@@ -18,17 +18,7 @@ import type { FamilyChild } from "../model/family.ts";
 import { COMMENT_MAX, VACATION_AHEAD_DAYS, vacationValid } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
 import type { Load } from "./loads.ts";
-import {
-  alert,
-  apiError,
-  faceImage,
-  icon,
-  label,
-  listOf,
-  loading,
-  minis,
-  turnedOff,
-} from "./primitives.ts";
+import { alert, apiError, faceImage, icon, label, listOf, loading, minis } from "./primitives.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -490,7 +480,7 @@ export function renderVacations(
     }
     ${
       allowed.length === 0
-        ? turnedOff("vacations", t)
+        ? nothing
         : html`<div class="window-actions">
             <button
               class="text-button"

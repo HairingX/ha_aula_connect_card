@@ -520,6 +520,11 @@ describe("an album's window", () => {
     viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "i" }));
     await settled(card);
     expect(texts(card, "dialog .viewer-facts dt")).toEqual(["Album", "Tilføjet"]);
+    await tap(card, 'dialog [aria-label="Næste"]');
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(texts(card, "dialog .viewer-facts dd").at(-1)).toBe(
+      "Ida Testesen, Oskar Testesen og Bo Sample",
+    );
     await tap(card, 'dialog .viewer-info [aria-label="Luk"]');
     expect(all(card, "dialog .viewer-info")).toEqual([]);
     await tap(card, info);
@@ -752,7 +757,7 @@ describe("marking an album seen", () => {
     });
     await tap(off, ALBUM_ONE);
     await settled(off);
-    expect(all(off, "dialog .off")).toHaveLength(1);
+    expect(all(off, "dialog .off")).toEqual([]);
     expect(all(off, "dialog .window-actions .filled-button")).toEqual([]);
     unmountAll();
     const { card } = await mount(GALLERY, "thu-1000", {
@@ -827,7 +832,10 @@ describe("the gallery as the card reads it", () => {
           album: { title: "No id" },
           total: 2,
           index: 0,
-          media: [{ id: 5, video: "yes", children: [1001, "1002", 1.5], new: 1 }, { video: true }],
+          media: [
+            { id: 5, video: "yes", children: [1001, "1002", 1.5], new: 1, tagged: ["Bo", "", 3] },
+            { video: true },
+          ],
         }),
       "entry-a",
       1,
@@ -847,6 +855,7 @@ describe("the gallery as the card reads it", () => {
           large: null,
           url: null,
           by: null,
+          tagged: ["Bo"],
           children: [1001],
           new: false,
         },

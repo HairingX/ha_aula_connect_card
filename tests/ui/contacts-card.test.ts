@@ -82,7 +82,7 @@ describe("the contact lists", () => {
     expect(texts(card, ".empty")).toEqual(["Ingen matcher “Zoe”"]);
   });
 
-  it("shows how to reach a guardian, each a tap away, or that they share none", async () => {
+  it("shows how to reach a guardian, a number calling and an email writing on a tap, or that they share none", async () => {
     const { card } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands(),
@@ -103,10 +103,16 @@ describe("the contact lists", () => {
       ["sms:12345678", "Send SMS"],
       ["tel:87654321", "Ring op"],
       ["mailto:sam@example.org", "Skriv"],
-      [
-        "https://www.google.com/maps/search/?api=1&query=Skolevej%201%2C%201234%20Byen",
-        "Vis på kort",
-      ],
+    ]);
+    expect(
+      [...root(card).querySelectorAll("dialog a.contact-way-value")].map((link) => [
+        link.getAttribute("href"),
+        link.textContent,
+      ]),
+    ).toEqual([
+      ["tel:12345678", "12 34 56 78"],
+      ["tel:87654321", "87 65 43 21"],
+      ["mailto:sam@example.org", "sam@example.org"],
     ]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["Far til Bo og Mo"]);
     await tap(card, "dialog .detail-close");
@@ -116,6 +122,26 @@ describe("the contact lists", () => {
     await tap(card, '[data-detail="contact|43"]');
     expect(windowText(card)).toContain("Har ikke delt sine kontaktoplysninger i Aula.");
     expect(all(card, "dialog .detail-meta")).toEqual([]);
+  });
+
+  it("asks whether to show the address on a map on a tap of it or its pin", async () => {
+    const { card } = await mount(CONTACTS_CARD, "thu-1000", {
+      children: ALLOWING,
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="contact|41"]');
+    expect(all(card, "dialog .contact-way-ask")).toEqual([]);
+    await tap(card, "dialog button.contact-way-value", "Skolevej");
+    expect(texts(card, "dialog .contact-way-ask > span:first-child")).toEqual([
+      "Vis adressen på et kort?",
+    ]);
+    expect(root(card).querySelector("dialog .contact-way-ask a")?.getAttribute("href")).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Skolevej%201%2C%201234%20Byen",
+    );
+    await tap(card, "dialog .contact-way-ask .text-button", "Annullér");
+    expect(all(card, "dialog .contact-way-ask")).toEqual([]);
+    await tap(card, 'dialog .contact-way-links [aria-label="Vis på kort"]');
+    expect(all(card, "dialog .contact-way-ask")).toHaveLength(1);
   });
 
   it("says the contact lists are turned off where no login allows them, and reads nothing", async () => {

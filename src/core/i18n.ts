@@ -274,6 +274,7 @@ const TEXTS = {
   contactsText: ["Text", "Send SMS"],
   contactsWrite: ["Write", "Skriv"],
   contactsMap: ["Show on a map", "Vis på kort"],
+  contactsMapAsk: ["Show the address on a map?", "Vis adressen på et kort?"],
   contactsHidden: [
     "Has not let Aula show how to reach them.",
     "Har ikke delt sine kontaktoplysninger i Aula.",

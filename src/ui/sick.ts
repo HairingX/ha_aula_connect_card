@@ -387,14 +387,6 @@ function part(
   const route = today?.sick.route ?? "none";
   const reports = may(family, "sick_reports");
   const writes = may(family, "messages");
-  if (!reports && !writes)
-    return {
-      view: html`${today?.sick.today === true ? doneLine(t("sickDone", { name })) : nothing}
-      ${turnedOff("sick_reports", t)}${turnedOff("messages", t)}`,
-      report: false,
-      thread: undefined,
-      ready: false,
-    };
   const check = flow.check;
   const found = check !== undefined && !("error" in check) ? check : undefined;
   const sickToday =
@@ -482,11 +474,9 @@ function part(
     (flow.threads === undefined || flow.threads.threads.length > 0);
   const canWrite = chosen !== undefined && flow.text.trim() !== "";
   return {
-    view: html`${flow.undone ? alert("info", t("undone")) : nothing}
-    ${reports ? nothing : turnedOff("sick_reports", t)} ${routeLine}
+    view: html`${flow.undone ? alert("info", t("undone")) : nothing} ${routeLine}
     ${senders(current, allowing(family, reporting ? "sick_reports" : "messages"), ctx, state, busy)}
-    ${summary} ${notes}
-    ${writes ? messagePart(current, name, ctx, state, busy, report) : turnedOff("messages", t)}
+    ${summary} ${notes} ${writes ? messagePart(current, name, ctx, state, busy, report) : nothing}
     ${flow.error === undefined ? nothing : alert("error", actionErrorText(flow.error, t))}`,
     report,
     thread: message && canWrite ? chosen : undefined,
@@ -503,10 +493,14 @@ function doneLine(text: string, after: unknown = nothing): TemplateResult {
 /**
  * Opens the window that reports a child sick and writes about it, with one tap, once the child is
  * chosen in it: none is chosen at first, so that nothing is sent by a tap alone, and one child at
- * a time. A child reported sick already, or one whose reports are turned off, is written about.
- * `key` is the opening button's `data-detail`.
+ * a time. A child reported sick already, or one whose reports are turned off, is written about;
+ * one none of whose entries allows reporting or writing is not offered. `key` is the opening
+ * button's `data-detail`.
  */
-export function openSick(state: CardState, targets: readonly SickTarget[], key: string): void {
+export function openSick(state: CardState, offered: readonly SickTarget[], key: string): void {
+  const targets = offered.filter(
+    (target) => may(target.family, "sick_reports") || may(target.family, "messages"),
+  );
   const items = new Map<number, Item>();
   const win: { busy: boolean; done: boolean; chosen: number | undefined } = {
     busy: false,
@@ -686,7 +680,6 @@ function doneWindow(
     ${
       failed ? alert("error", `${t("messageFailed")} ${actionErrorText(failed.error, t)}`) : nothing
     }
-    ${may(target.family, "messages") ? nothing : turnedOff("messages", t)}
     <div class="window-actions">
       ${
         failed

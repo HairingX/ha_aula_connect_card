@@ -406,8 +406,7 @@ children's bar hides the posts for it alone. A post two guardians both get is sh
 text, its last day important in its **Vigtigt** mark, its files, which open in Aula's own storage, and the groups it
 is shared with. The posts are read when the card is shown, and each quarter of an hour. A post is
 new while Aula counts it unread; its window then has **Markér som læst**, which tells Aula you have
-seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen - else
-the window says it is turned off. Nothing is marked read by being shown. A post's text is shown as plain text, never as markup.
+seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen. Nothing is marked read by being shown. A post's text is shown as plain text, never as markup.
 
 ## Pictures card
 
@@ -427,13 +426,12 @@ before or after, reading the album's next 60 at its end, a swipe up shows its in
 swipe down closes that, or the picture. With a mouse, **‹** and **›** and the arrow keys step
 too. **←** at the top left goes back to the album. **ⓘ**, or the **i** key, shows what Aula tells
 of the picture, in a sheet under it on a phone and a panel beside it on a wide screen: the album,
-its title and description, when it was added, by whom - an employee, or you, by name, never
-another guardian - and the children tagged.
+its title and description, when it was added, by whom, and every child tagged, by name.
 **Hent** saves the picture or
 the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
 from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has new pictures its window has
 **Markér som set**, which tells Aula you have seen them, as showing them in Aula does, where Aula
-Connect's options allow marking pictures seen - else the window says it is turned off. Nothing is
+Connect's options allow marking pictures seen. Nothing is
 marked seen by being shown. The overview's **Billeder** tile counts the new pictures. Aula's links
 to the pictures expire, so the albums are read when the card is shown, and each quarter of an hour.
 
@@ -445,15 +443,13 @@ to the pictures expire, so the albums are read when the card is shown, and each 
 
 `custom:aula-connect-messages-card` shows the newest threads of Aula's messages for the logins the
 children the bar shows are read through, where Aula Connect's options allow reading messages -
-else it says reading them is turned off, and the overview has no **Beskeder** tile. Each thread's
-day, subject, the newest message's first words, the children it is about and the employee who
-started it; **Ulæst** on a thread you have not read, and **Følsom** on one marked sensitive. A tap
+else the dashboard has no **Beskeder** page and the overview no tile. Each thread's day, subject,
+the newest message's first words, the children it is about and who started it; **Ulæst** on a thread you have not read, and **Følsom** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
-when - an employee and you by name, another guardian only as **En forælder** - and what Aula notes,
+when, by name, as Aula shows it - **Dig** for you - and what Aula notes,
 such as recipients changed; it opens at the newest message. At its foot, staying there while the
 conversation scrolls, **Skriv til alle i tråden…** takes a reply, and **Send svar til alle**
-sends it, once, to everyone in the thread, where Aula Connect's options allow replying -
-else the window says it is turned off; where it fails, what was written stays to be sent again.
+sends it, once, to everyone in the thread, where Aula Connect's options allow replying; where it fails, what was written stays to be sent again.
 Once sent, the thread is read, as writing in it in Aula leaves it: Aula Connect marks it read to
 the reply. An unread thread's window has **Markér som læst**, which tells Aula you have read it, as opening it
 in Aula does; nothing is marked read by being shown. A thread marked
@@ -473,11 +469,11 @@ read it.
 
 `custom:aula-connect-contacts-card` shows the guardians of the groups the children the bar shows
 are in - a child's class first, then its other groups, such as the after-school club - where Aula
-Connect's options allow the contact lists; else it says they are turned off, and the overview has
-no **Kontakter** tile. The search finds a guardian by their name or a child's. Each guardian is a
+Connect's options allow the contact lists; else the dashboard has no **Kontakter** page and the
+overview no tile. The search finds a guardian by their name or a child's. Each guardian is a
 line with whose guardian they are, and a tap opens what they let Aula show of how to reach them:
-mobile, home and work phone, email and address, each a tap away from calling, texting, writing
-or a map. The household's own guardians are left out. The lists are read when the card is shown,
+mobile, home and work phone, email and address. A tap on a number calls it, on the email writes
+to it, and on the address asks whether to show it on a map, where it is pinned to navigate to. The household's own guardians are left out. The lists are read when the card is shown,
 once a day, and kept only while it is.
 
 ![A contact](docs/contacts-thu-1000-380-light-blue-da-2child-contact.png)
@@ -545,8 +541,8 @@ A child two guardians each have in Aula Connect is reported as the guardian in `
 the one used last for the child, else the first; the window lets you choose.
 
 The report and the message show only where Aula Connect's options allow them: reporting sick, and writing in a
-thread, are each turned on in an entry's options, and where no entry of the child allows one the
-window says it is turned off instead. A guardian is offered for a step only where their entry
+thread, are each turned on in an entry's options; what no entry of the child allows is not offered,
+and a child whose entries allow neither is not in the window. A guardian is offered for a step only where their entry
 allows it.
 
 ```yaml
@@ -583,7 +579,7 @@ answered, and after the deadline nothing is.
 a last day within a year, with a comment of up to 250 characters; **Holder fri i dag** opens it
 for today. A vacation is deleted once confirmed, for the children chosen of those it is for.
 Answering, registering and deleting show only where Aula Connect's options allow them, for the
-children whose entry does; otherwise the card says they are turned off.
+children whose entry does; otherwise they are not offered.
 
 ## Configuration
 

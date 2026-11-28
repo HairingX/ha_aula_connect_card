@@ -729,9 +729,7 @@ describe("a child's presence window", () => {
     });
     await tap(card, ".presence", "I skole");
     expect(all(card, "dialog .window-actions button")).toEqual([]);
-    expect(texts(card, "dialog .off")).toEqual([
-      "Sygemelding er slået fra i Aula Connects indstillinger.",
-    ]);
+    expect(all(card, "dialog .off")).toEqual([]);
     unmountAll();
     const { card: sick } = await mount(OVERVIEW, "thu-1000", {
       children: only(["sick_reports"]),
@@ -739,9 +737,7 @@ describe("a child's presence window", () => {
     });
     await tap(sick, ".presence", "Syg");
     expect(all(sick, "dialog .window-actions button")).toEqual([]);
-    expect(texts(sick, "dialog .off")).toEqual([
-      "Svar i tråde er slået fra i Aula Connects indstillinger.",
-    ]);
+    expect(all(sick, "dialog .off")).toEqual([]);
   });
 
   it("shows a child reported sick without times, on a day without school", async () => {

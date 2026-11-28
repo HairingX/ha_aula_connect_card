@@ -60,7 +60,6 @@ import {
   segments,
   timeSpan,
   timeText,
-  turnedOff,
   weekBreak,
   weekdayWord,
   whose,
@@ -1047,7 +1046,7 @@ export function openPresence(
           ${
             today.sick.today
               ? allowing(family, "messages").length === 0
-                ? turnedOff("messages", t)
+                ? nothing
                 : html`<button
                     class="filled-button"
                     type="button"
@@ -1058,7 +1057,7 @@ export function openPresence(
                     ${t("writeMessage")}
                   </button>`
               : allowing(family, "sick_reports").length === 0
-                ? turnedOff("sick_reports", t)
+                ? nothing
                 : route === "none"
                   ? html`<p class="window-note">
                       ${icon("mdi:thermometer")}<span

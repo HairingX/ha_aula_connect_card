@@ -464,6 +464,13 @@ function family(width: number, large = false): Shot[] {
       dialog: '[data-detail="contact|41"]',
       tag: "contact",
     }),
+    shot("contacts", "thu-1000", width, {
+      ...look,
+      allow: ["contacts"],
+      dialog: '[data-detail="contact|41"]',
+      then: ["dialog button.contact-way-value"],
+      tag: "contact-map",
+    }),
     shot("absence", "thu-1000", width, look),
     shot("absence", "thu-1000", width, {
       ...look,

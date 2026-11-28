@@ -31,8 +31,8 @@ import {
   loading,
   minis,
   names,
-  turnedOff,
   whose,
+  listOf,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
@@ -116,7 +116,7 @@ function seenPart(
     </div>`;
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("mark_seen"));
-  if (logins.length === 0) return turnedOff("mark_seen", t);
+  if (logins.length === 0) return nothing;
   return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
     <div class="window-actions">
       <button
@@ -322,7 +322,12 @@ function viewer(
         `${formatDate(dayOf(at, ctx.zone), ctx.language)}, ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`,
     ],
     [t("galleryInfoBy"), media.by && aula(media.by, ctx)],
-    [t("galleryInfoTagged"), tagged.length > 0 && names(tagged, ctx)],
+    [
+      t("galleryInfoTagged"),
+      media.tagged.length > 0
+        ? aula(listOf(media.tagged, ctx), ctx)
+        : tagged.length > 0 && names(tagged, ctx),
+    ],
   ];
   return html`<dialog
     class="viewer ${open.bare ? "is-bare" : ""} ${open.info ? "is-info" : ""}"

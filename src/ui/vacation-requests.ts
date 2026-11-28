@@ -21,7 +21,7 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { alert, aula, faceImage, icon, label, listOf, minis, turnedOff } from "./primitives.ts";
+import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 /** A child's own answer for a day. */
@@ -295,7 +295,7 @@ function requestWindow(
         ${icon("mdi:information-outline")}<span>${aula(first.request.note, ctx)}</span>
       </p>`
     : nothing;
-  if (items.length === 0) return html`${top}${note}${turnedOff("vacation_requests", t)}`;
+  if (items.length === 0) return html`${top}${note}`;
   const nameOf = (item: RequestFor): string => state.face(item.child).name;
   const sentTo = items.filter((item) => answer.sent.has(item));
   const sentLine =

@@ -8,7 +8,7 @@
 
 import { fetchChildren } from "./core/api.ts";
 import { translator } from "./core/i18n.ts";
-import type { HomeAssistant } from "./core/types.ts";
+import type { Change, HomeAssistant } from "./core/types.ts";
 import { DAY_CARD } from "./config/day.ts";
 import {
   ABSENCE_ICON,
@@ -112,15 +112,18 @@ function page(title: string, path: string, icon: string, cards: readonly CardCon
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
  * pages, each under the bar: Vigtigt, Uge, Fravær with the Fravær card, unless `sick` and
- * `vacation` leave both out, Nyheder, Billeder, Beskeder and Kontakter. Each card is given the
- * settings of `config` it has.
+ * `vacation` leave both out, Nyheder, Billeder, and Beskeder and Kontakter where `allowed` has
+ * reading the messages and the contact lists, or is undefined. Each card is given the settings of
+ * `config` it has.
  */
 export function dashboard(
   config: DashboardOptions,
   language: string | undefined,
+  allowed?: ReadonlySet<Change>,
 ): { title: string; views: ViewConfig[] } {
   const t = translator(language);
   const { children } = config;
+  const allows = (change: Change): boolean => allowed === undefined || allowed.has(change);
   const of = (type: string, extra: CardConfig = {}): CardConfig =>
     card(type, children, extra, config);
   const bar = (looks: boolean): CardConfig =>
@@ -154,14 +157,22 @@ export function dashboard(
         : []),
       page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)]),
       page(t("navGallery"), DEFAULT_PATHS.gallery, GALLERY_ICON, [bar(false), of(GALLERY_CARD)]),
-      page(t("navMessages"), DEFAULT_PATHS.messages, MESSAGES_ICON, [
-        bar(false),
-        of(MESSAGES_CARD),
-      ]),
-      page(t("navContacts"), DEFAULT_PATHS.contacts, CONTACTS_ICON, [
-        bar(false),
-        of(CONTACTS_CARD),
-      ]),
+      ...(allows("read_messages")
+        ? [
+            page(t("navMessages"), DEFAULT_PATHS.messages, MESSAGES_ICON, [
+              bar(false),
+              of(MESSAGES_CARD),
+            ]),
+          ]
+        : []),
+      ...(allows("contacts")
+        ? [
+            page(t("navContacts"), DEFAULT_PATHS.contacts, CONTACTS_ICON, [
+              bar(false),
+              of(CONTACTS_CARD),
+            ]),
+          ]
+        : []),
     ],
   };
 }
@@ -202,12 +213,20 @@ export class AulaConnectStrategy extends HTMLElement {
     return { title: "Aula", icon: ICON };
   }
 
-  /** Builds the dashboard. */
-  static generate(
+  /**
+   * Builds the dashboard, with the pages of what Aula Connect's options allow; every page where the
+   * children cannot be listed.
+   */
+  static async generate(
     config: DashboardOptions,
-    hass: Pick<HomeAssistant, "language">,
+    hass: Pick<HomeAssistant, "language" | "callWS">,
   ): Promise<{ title: string; views: ViewConfig[] }> {
-    return Promise.resolve(dashboard(config, hass.language));
+    const children = await fetchChildren(hass.callWS).catch(() => undefined);
+    return dashboard(
+      config,
+      hass.language,
+      children && new Set(children.flatMap((child) => child.allowed)),
+    );
   }
 }
 

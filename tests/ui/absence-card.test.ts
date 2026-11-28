@@ -183,18 +183,14 @@ describe("the Fravær card", () => {
     expect(all(card, ".alert")).toHaveLength(1);
   });
 
-  it("offers no way in that the options turn off, saying so", async () => {
+  it("offers no way in that the options turn off", async () => {
     const { card } = await mount(ABSENCE, "thu-1000", {
       children: allowing([]),
       today: todayOf,
       commands: commands(),
     });
     expect(all(card, ".absence-actions button")).toEqual([]);
-    expect(texts(card, ".off")).toEqual([
-      "Sygemelding er slået fra i Aula Connects indstillinger.",
-      "Svar i tråde er slået fra i Aula Connects indstillinger.",
-      "Registrering og sletning af ferie er slået fra i Aula Connects indstillinger.",
-    ]);
+    expect(all(card, ".off")).toEqual([]);
     unmountAll();
     const { card: writes } = await mount(ABSENCE, "thu-1000", {
       children: allowing(["messages"]),

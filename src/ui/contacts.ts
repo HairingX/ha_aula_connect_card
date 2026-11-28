@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
+import type { TextKey } from "../core/i18n.ts";
 import type { Contact } from "../core/types.ts";
 import { findContacts, type GroupItem, type GroupsView } from "../model/contacts.ts";
 import type { CardState } from "./card.ts";
@@ -48,69 +49,115 @@ function relations(contact: Contact, ctx: ViewContext): string {
 
 function way(
   name: string,
-  value: string,
-  links: readonly (readonly [string, string, string])[],
+  value: TemplateResult,
+  actions: readonly TemplateResult[],
+  after: unknown = nothing,
 ): TemplateResult {
   return html`<li class="contact-way">
-    <span class="contact-way-text"
-      ><span class="contact-way-name">${name}</span
-      ><span class="contact-way-value">${value}</span></span
-    >
-    <span class="contact-way-links"
-      >${links.map(
-        ([href, mark, text]) =>
-          html`<a class="icon-button" href=${href} target="_blank" rel="noopener" aria-label=${text}
-            >${icon(mark)}</a
-          >`,
-      )}</span
-    >
+    <span class="contact-way-row">
+      <span class="contact-way-text"><span class="contact-way-name">${name}</span>${value}</span>
+      <span class="contact-way-links">${actions}</span>
+    </span>
+    ${after}
   </li>`;
 }
 
-/** Opens a guardian's window: their children, and each way to reach them they let Aula show. */
+function action(href: string, mark: string, text: string): TemplateResult {
+  return html`<a class="icon-button" href=${href} target="_blank" rel="noopener" aria-label=${text}
+    >${icon(mark)}</a
+  >`;
+}
+
+// A number to call or text, as a phone dials it.
+function dialled(number: string): string {
+  return number.replace(/[^\d+]/g, "");
+}
+
+// What a tap on it does, as a phone's contacts have it: a number calls, an email writes.
+function linked(href: string, value: string): TemplateResult {
+  return html`<a class="contact-way-value" href=${href} target="_blank" rel="noopener"
+    >${value}</a
+  >`;
+}
+
+/**
+ * Opens a guardian's window: their children, and each way to reach them they let Aula show, a tap
+ * on a number calling it, on an email writing, and on the address asking whether to show it on a
+ * map.
+ */
 export function openContact(contact: Contact, state: CardState, key: string): void {
+  const open = { map: false };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
-    const tel = (number: string): string => number.replace(/[^\d+]/g, "");
+    const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
+      number
+        ? [
+            way(t(label), linked(`tel:${dialled(number)}`, number), [
+              action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
+              ...(text
+                ? [action(`sms:${dialled(number)}`, "mdi:message-text-outline", t("contactsText"))]
+                : []),
+            ]),
+          ]
+        : [];
+    const address = contact.address;
+    const map = address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+      : "";
+    const ask = (): void => {
+      open.map = true;
+      state.requestUpdate();
+    };
     const ways = [
-      ...(contact.mobile_phone
-        ? [
-            way(t("contactsMobile"), contact.mobile_phone, [
-              [`tel:${tel(contact.mobile_phone)}`, "mdi:phone-outline", t("contactsCall")],
-              [`sms:${tel(contact.mobile_phone)}`, "mdi:message-text-outline", t("contactsText")],
-            ]),
-          ]
-        : []),
-      ...(contact.home_phone
-        ? [
-            way(t("contactsHome"), contact.home_phone, [
-              [`tel:${tel(contact.home_phone)}`, "mdi:phone-outline", t("contactsCall")],
-            ]),
-          ]
-        : []),
-      ...(contact.work_phone
-        ? [
-            way(t("contactsWork"), contact.work_phone, [
-              [`tel:${tel(contact.work_phone)}`, "mdi:phone-outline", t("contactsCall")],
-            ]),
-          ]
-        : []),
+      ...phone("contactsMobile", contact.mobile_phone, true),
+      ...phone("contactsHome", contact.home_phone, false),
+      ...phone("contactsWork", contact.work_phone, false),
       ...(contact.email
         ? [
-            way(t("contactsEmail"), contact.email, [
-              [`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")],
+            way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
+              action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
             ]),
           ]
         : []),
-      ...(contact.address
+      ...(address
         ? [
-            way(t("contactsAddress"), contact.address, [
+            way(
+              t("contactsAddress"),
+              html`<button class="contact-way-value" type="button" @click=${ask}>
+                ${address}
+              </button>`,
               [
-                `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}`,
-                "mdi:map-marker-outline",
-                t("contactsMap"),
+                html`<button
+                  class="icon-button"
+                  type="button"
+                  aria-label=${t("contactsMap")}
+                  aria-expanded=${open.map ? "true" : "false"}
+                  @click=${ask}
+                >
+                  ${icon("mdi:map-marker-outline")}
+                </button>`,
               ],
-            ]),
+              open.map
+                ? html`<span class="contact-way-ask">
+                    <span>${t("contactsMapAsk")}</span>
+                    <span class="window-actions">
+                      <button
+                        class="text-button"
+                        type="button"
+                        @click=${() => {
+                          open.map = false;
+                          state.requestUpdate();
+                        }}
+                      >
+                        ${t("cancel")}
+                      </button>
+                      <a class="filled-button" href=${map} target="_blank" rel="noopener"
+                        >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
+                      >
+                    </span>
+                  </span>`
+                : nothing,
+            ),
           ]
         : []),
     ];

@@ -685,6 +685,7 @@ function media(item: Fields): Media | undefined {
     large: link(item.large),
     url: link(item.url),
     by: link(item.by),
+    tagged: list(item.tagged).filter((name): name is string => text(name) && name !== ""),
     children: ids(item.children),
     new: item.new === true,
   };

@@ -141,7 +141,7 @@ describe("the messages", () => {
 });
 
 describe("a thread's window", () => {
-  it("shows the messages as a conversation, naming no other guardian, and marks it read on a tap", async () => {
+  it("shows the messages as a conversation, naming whoever wrote, and marks it read on a tap", async () => {
     const threads = vi.fn(() => MESSAGE_THREADS);
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: [...READING, ...SECOND_ENTRY.map((child) => ({ ...child, allowed: [] }))],
@@ -152,7 +152,7 @@ describe("a thread's window", () => {
     expect(asked(hass.callWS.mock.calls, "thread")).toEqual([
       { type: "aula_connect/thread", entry_id: IDA.entry_id, thread_id: 601 },
     ]);
-    expect(texts(card, "dialog .msg-from")).toEqual(["Dig", "En forælder", "Karen Lund"]);
+    expect(texts(card, "dialog .msg-from")).toEqual(["Dig", "Mette Jensen", "Karen Lund"]);
     expect(texts(card, "dialog .msg-text")).toEqual([
       "Vi glæder os.",
       "Skal de have regntøj med?",
@@ -324,16 +324,14 @@ describe("a thread's window", () => {
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
   });
 
-  it("offers no reply where the login does not allow replying, saying so", async () => {
+  it("offers no reply where the login does not allow replying", async () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: CHILDREN.map((child) => ({ ...child, allowed: ["read_messages"] })),
       commands: commands(),
     });
     await tap(card, '[data-detail="thread|602"]');
     await settled(card);
-    expect(texts(card, "dialog .off")).toEqual([
-      "Svar i tråde er slået fra i Aula Connects indstillinger.",
-    ]);
+    expect(all(card, "dialog .off")).toEqual([]);
     expect(all(card, "dialog textarea")).toEqual([]);
     expect(all(card, "dialog .window-actions")).toEqual([]);
   });

@@ -14,7 +14,7 @@ import { ABSENCE_ICON } from "../config/family.ts";
 import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
-import { alert, apiError, icon, label, loading, minis, turnedOff } from "./primitives.ts";
+import { alert, apiError, icon, label, loading, minis } from "./primitives.ts";
 import { openSick, type SickOptions } from "./sick.ts";
 import {
   openAddVacation,
@@ -200,8 +200,6 @@ export function renderAbsence(
           : nothing
       }
     </div>
-    ${reports ? nothing : html`${turnedOff("sick_reports", t)}${turnedOff("messages", t)}`}
-    ${allowed.length > 0 ? nothing : turnedOff("vacations", t)}
     ${[...errors.values()].map((error) => apiError(error, t))}
     ${
       missing.length > 0

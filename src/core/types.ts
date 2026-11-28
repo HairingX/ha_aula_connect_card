@@ -528,8 +528,10 @@ export interface Media {
   large: string | null;
   /** Its file: the picture in full, or the video. */
   url: string | null;
-  /** Who put it in the album, where that is an employee or the family's own; null otherwise. */
+  /** Who put it in the album; null where Aula does not say. */
   by: string | null;
+  /** The names of every child tagged in it. */
+  tagged: string[];
   /** The children tagged in it, by Aula's id. */
   children: number[];
   /** Whether it is new to the guardian. */

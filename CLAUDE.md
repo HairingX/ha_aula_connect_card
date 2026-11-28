@@ -45,7 +45,9 @@ how it is set up: the README.
   - `aula_connect/children` lists the children: `entry_id`, `child_id`, `first_name`, `name`,
     `institution_name`, and `allowed`, the changes the entry's options allow (`sick_reports`,
     `vacations`, `vacation_requests`, `messages`, `mark_seen`, `read_messages`, `contacts`); a change none of a
-    child's entries allows is not offered, and the card says it is turned off.
+    child's entries allows is not offered, nor said to be off; a page of what no entry allows is
+    left out of the dashboard, and a card placed by hand whose whole purpose no entry allows says
+    it is turned off.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
     `tasks`, `birthdays` - whenever it can have changed, and `{"ended": true}` once when the

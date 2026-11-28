@@ -303,6 +303,7 @@ export const ALBUM = {
     large: picture(hue, shape),
     url: video ? "https://media.example/video.mp4" : picture(hue, shape),
     by: index === 0 ? "Karen Lund" : null,
+    tagged: index === 3 ? ["Ida Testesen", "Oskar Testesen", "Bo Sample"] : [],
     children: tags,
     new: isNew,
   })),
@@ -360,7 +361,7 @@ export const THREAD_MESSAGES = {
       kind: "Message",
       time: "2026-10-28T19:30:00+01:00",
       html: "<p>Skal de have regntøj med?</p>",
-      from: { name: null, role: "guardian", own: false },
+      from: { name: "Mette Jensen", role: "guardian", own: false },
     },
     {
       id: "m2",

@@ -388,9 +388,7 @@ describe("a request's state", () => {
       commands: commands(),
     });
     await tap(card, ".family-row", "Juleferie");
-    expect(windowText(card)).toContain(
-      "Svar på ferieanmodninger er slået fra i Aula Connects indstillinger.",
-    );
+    expect(windowText(card)).not.toContain("slået fra");
     expect(all(card, "dialog .answer-day")).toEqual([]);
     expect(all(card, "dialog .window-actions")).toEqual([]);
     expect(sent(hass.callWS.mock, "vacation_request/answer")).toEqual([]);
@@ -592,9 +590,7 @@ describe("the vacation card", () => {
     ]);
     expect(all(card, ".family-row .icon-button")).toEqual([]);
     expect(all(card, ".window-actions")).toEqual([]);
-    expect(texts(card, ".off")).toEqual([
-      "Registrering og sletning af ferie er slået fra i Aula Connects indstillinger.",
-    ]);
+    expect(all(card, ".off")).toEqual([]);
   });
 
   it("registers a vacation only for the children whose entry allows it", async () => {

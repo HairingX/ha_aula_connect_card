@@ -469,7 +469,7 @@ describe("the sick card", () => {
       commands: commands(),
     });
     await choose(card, "Ida");
-    expect(windowText(card)).toContain("Sygemelding er slået fra i Aula Connects indstillinger.");
+    expect(windowText(card)).not.toContain("slået fra");
     expect(windowText(card)).not.toContain("Meldes syg hos");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Send besked"]);
     expect(all(card, "dialog .switch-row")).toEqual([]);
@@ -484,12 +484,12 @@ describe("the sick card", () => {
       commands: commands(),
     });
     await choose(card, "Ida");
-    expect(windowText(card)).toContain("Svar i tråde er slået fra i Aula Connects indstillinger.");
+    expect(all(card, "dialog textarea")).toEqual([]);
     expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Meld syg i dag"]);
     await tap(card, PRIMARY, "Meld syg i dag");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
-    expect(windowText(card)).toContain("Svar i tråde er slået fra");
+    expect(windowText(card)).not.toContain("slået fra");
     expect(windowText(card)).not.toContain("Beskeden er sendt");
     expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
@@ -525,7 +525,7 @@ describe("the sick card", () => {
     expect(texts(card, ".family-title")).toEqual(["Ida", "Oskar"]);
     await choose(card, "Ida");
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
-    expect(windowText(card)).toContain("Svar i tråde er slået fra");
+    expect(windowText(card)).not.toContain("slået fra");
     expect(texts(card, "dialog .done-line .text-button")).toEqual(["Fortryd sygemeldingen"]);
     unmountAll();
     const { card: neither } = await mount(SICK, "thu-1000", {
@@ -793,24 +793,17 @@ describe("choosing the child", () => {
     );
   });
 
-  it("says a child's changes are turned off beside a child that can be reported", async () => {
+  it("offers no child whose changes are all turned off, beside one that can be reported", async () => {
     const [ida, oskar] = CHILDREN as [Child, Child];
-    for (const sick of [false, true]) {
-      const { card, hass } = await mount(SICK, "thu-1000", {
-        children: [{ ...ida, allowed: [] }, oskar],
-        today: (child) => day({ today: sick && child.child_id === 1001 })(child),
-        commands: commands(),
-      });
-      await choose(card, "Ida");
-      expect(texts(card, "dialog .off")).toHaveLength(2);
-      expect(texts(card, "dialog .done-line > span")).toEqual(
-        sick ? ["Ida er meldt syg i dag"] : [],
-      );
-      expect(find(card, PRIMARY).disabled).toBe(true);
-      await tap(card, "dialog .face-choice", "Oskar");
-      expect(sent(hass.callWS.mock.calls, "sick/check")).toMatchObject([{ child_id: 1002 }]);
-      unmountAll();
-    }
+    const { card, hass } = await mount(SICK, "thu-1000", {
+      children: [{ ...ida, allowed: [] }, oskar],
+      today: day({}),
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="sick"]');
+    expect(texts(card, "dialog .face-choice span:not(.face)")).toEqual(["Oskar"]);
+    await tap(card, "dialog .face-choice", "Oskar");
+    expect(sent(hass.callWS.mock.calls, "sick/check")).toMatchObject([{ child_id: 1002 }]);
   });
 
   it("says why a report could not be taken back, and offers it again", async () => {
@@ -891,6 +884,6 @@ describe("choosing the child", () => {
     await tap(card, PRIMARY, "Meld syg i dag");
     expect(texts(card, "dialog .done-line > span")).toEqual(["Ida er meldt syg i dag"]);
     expect(texts(card, "dialog .window-actions button")).toEqual(["Færdig"]);
-    expect(texts(card, "dialog .off")).toHaveLength(1);
+    expect(all(card, "dialog .off")).toEqual([]);
   });
 });

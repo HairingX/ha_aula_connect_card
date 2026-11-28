@@ -222,7 +222,7 @@ describe("marking a post read", () => {
       commands: { "aula_connect/posts": () => POSTS },
     });
     await tap(off, '[data-detail="post|9001"]');
-    expect(windowText(off)).toContain("Markering af nyheder som set er slået fra");
+    expect(windowText(off)).not.toContain("slået fra");
     expect(all(off, "dialog .filled-button")).toEqual([]);
   });
 

@@ -144,7 +144,7 @@ function replyPart(
     able.find((entry) => entry.entry_id === open.sender) ??
     able.find((entry) => entry.entry_id === viewer) ??
     able[0];
-  if (!sender) return { above: turnedOff("messages", t), action: nothing };
+  if (!sender) return DONE;
   const step = open.reply;
   if (step.done) {
     return {

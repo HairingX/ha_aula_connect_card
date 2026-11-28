@@ -27,7 +27,6 @@ import {
   loading,
   minis,
   names,
-  turnedOff,
   weekBreak,
   whose,
 } from "./primitives.ts";
@@ -96,7 +95,7 @@ function seenPart(
     </div>`;
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("mark_seen"));
-  if (logins.length === 0) return turnedOff("mark_seen", t);
+  if (logins.length === 0) return nothing;
   return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
     <div class="window-actions">
       <button

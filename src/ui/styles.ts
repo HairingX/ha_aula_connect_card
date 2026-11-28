@@ -3427,10 +3427,28 @@ export const family = css`
   }
   .contact-way {
     display: flex;
-    align-items: center;
-    gap: var(--aula-space-3);
+    flex-direction: column;
+    gap: var(--aula-space-2);
     padding: var(--aula-space-2) 0;
     border-bottom: 1px solid var(--aula-line);
+  }
+  .contact-way-row {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+  }
+  .contact-way-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-2);
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-muted);
+  }
+  a.filled-button {
+    text-decoration: none;
   }
   .contact-way:last-child {
     border-bottom: 0;
@@ -3446,7 +3464,16 @@ export const family = css`
     font-size: var(--aula-font-s);
   }
   .contact-way-value {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--aula-accent);
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
     overflow-wrap: anywhere;
+    cursor: pointer;
   }
   .contact-way-links {
     display: flex;

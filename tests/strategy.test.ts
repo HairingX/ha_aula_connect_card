@@ -8,6 +8,7 @@ import {
   dashboard,
   registerStrategies,
 } from "../src/strategy.ts";
+import type { Change } from "../src/core/types.ts";
 import { AulaConnectDashboardEditor } from "../src/ui/dashboard-editor.ts";
 import { CHILDREN } from "./fixtures/week.ts";
 import { fakeHass } from "./fake-hass.ts";
@@ -29,8 +30,28 @@ describe("the dashboard", () => {
     expect(registerStrategies()).toBe(false);
   });
 
+  it("leaves out the pages of what no entry's options allow", async () => {
+    const paths = async (allowed: readonly Change[]) =>
+      (
+        await AulaConnectStrategy.generate(
+          {},
+          fakeHass({
+            children: CHILDREN.map((child) => ({ ...child, allowed })),
+          }),
+        )
+      ).views.map((view) => view.path);
+    expect(await paths([])).not.toContain("beskeder");
+    expect(await paths([])).not.toContain("kontakter");
+    expect(await paths(["read_messages"])).toContain("beskeder");
+    expect(await paths(["read_messages"])).not.toContain("kontakter");
+    expect(await paths(["contacts"])).toContain("kontakter");
+  });
+
   it("has the overview's view and its pages, each under the children's bar", async () => {
-    const generated = await AulaConnectStrategy.generate({}, { language: "da" });
+    const generated = await AulaConnectStrategy.generate(
+      {},
+      { language: "da", callWS: () => Promise.reject(new Error("no Aula Connect")) },
+    );
     expect(generated.title).toBe("Aula");
     expect(generated.views.map((view) => [view.path, view.title, view.subview ?? false])).toEqual([
       ["aula", "Aula", false],
