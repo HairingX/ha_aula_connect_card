@@ -170,6 +170,20 @@ describe("a thread's window", () => {
     expect(threads.mock.calls.length).toBeGreaterThan(1);
   });
 
+  it("opens at the newest message, and again once a reply has come back", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const { card } = await mount(MESSAGES, "thu-1000", { children: READING, commands: commands() });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(scrolled.mock.calls).toEqual([[{ block: "end" }]]);
+    await type(card, "dialog textarea", "Ja.");
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    expect(scrolled).toHaveBeenCalledTimes(2);
+  });
+
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {
     const roles = ["child", "employee", "", "other"].map((role, index) => ({
       id: `r${String(index)}`,
@@ -241,7 +255,9 @@ describe("a thread's window", () => {
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
-    expect(texts(card, "dialog .field-label")).toEqual(["Svar til alle i tråden"]);
+    const input = find(card, "dialog textarea", undefined, HTMLTextAreaElement);
+    expect(input.getAttribute("aria-label")).toBe("Svar til alle i tråden");
+    expect(input.placeholder).toBe("Skriv til alle i tråden…");
     const send = () => find(card, "dialog .window-actions button", "Send svar til alle");
     expect(texts(card, "dialog .window-actions button")).toEqual([
       "Markér som læst",

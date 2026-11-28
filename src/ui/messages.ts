@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
@@ -71,6 +72,8 @@ interface ThreadWindow {
   reply: Step;
   /** The reply being written. */
   text: string;
+  /** Whether the newest message has been brought into view since the messages last came. */
+  scrolled: boolean;
 }
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
@@ -78,6 +81,7 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
     (messages) => {
       open.messages = messages;
       open.error = undefined;
+      open.scrolled = false;
       state.requestUpdate();
     },
     (error: unknown) => {
@@ -146,22 +150,19 @@ function replyPart(
       </button>`,
     };
   }
-  const id = `reply-${String(item.thread.id)}`;
   return {
-    above: html`<div class="field">
-        <label class="field-label" for=${id}>${t("replyAllLabel")}</label>
-        <textarea
-          id=${id}
-          class="text-input"
-          rows="3"
-          .value=${open.text}
-          ?disabled=${step.busy}
-          @input=${(event: Event) => {
-            open.text = (event.target as HTMLTextAreaElement).value;
-            state.requestUpdate();
-          }}
-        ></textarea>
-      </div>
+    above: html`<textarea
+        class="text-input msg-input"
+        rows="2"
+        aria-label=${t("replyAllLabel")}
+        placeholder=${t("replyAllPlaceholder")}
+        .value=${open.text}
+        ?disabled=${step.busy}
+        @input=${(event: Event) => {
+          open.text = (event.target as HTMLTextAreaElement).value;
+          state.requestUpdate();
+        }}
+      ></textarea>
       ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}`,
     action: html`<button
       class="filled-button"
@@ -222,7 +223,8 @@ function readPart(
   };
 }
 
-// Marking read and replying share one row, the reply's button last, as the main one.
+// Replying and marking read stay at the foot of the window, under the conversation, as in a
+// messaging app; the reply's button last, as the main one.
 function actions(
   item: MessagesItem,
   open: ThreadWindow,
@@ -232,12 +234,14 @@ function actions(
 ): TemplateResult {
   const reply = replyPart(item, open, state, ctx, changed);
   const read = readPart(item, open, state, ctx, changed);
-  return html`${reply.above} ${read.above}
-  ${
-    read.action === nothing && reply.action === nothing
-      ? nothing
-      : html`<div class="window-actions">${read.action} ${reply.action}</div>`
-  }`;
+  return html`<div class="msg-composer">
+    ${reply.above} ${read.above}
+    ${
+      read.action === nothing && reply.action === nothing
+        ? nothing
+        : html`<div class="window-actions">${read.action} ${reply.action}</div>`
+    }
+  </div>`;
 }
 
 /**
@@ -258,6 +262,7 @@ export function openThread(
     read: { busy: false, error: undefined, done: false },
     reply: { busy: false, error: undefined, done: false },
     text: "",
+    scrolled: false,
   };
   if (!item.thread.sensitive) load(item, open, state);
   state.openModal(key, (ctx, close) => {
@@ -277,8 +282,15 @@ export function openThread(
     } else if (open.messages === undefined) {
       body = loading(t);
     } else {
+      // The window opens at the newest message, as a conversation does.
+      const newest = (element?: Element): void => {
+        if (!element || open.scrolled) return;
+        open.scrolled = true;
+        element.scrollIntoView({ block: "end" });
+      };
       body = html`<ol class="msg-list">
         ${[...open.messages].reverse().map((message) => messageRow(message, ctx))}
+        <li class="msg-end" aria-hidden="true" ${ref(newest)}></li>
       </ol>`;
     }
     return modal(

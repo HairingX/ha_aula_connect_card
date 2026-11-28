@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 
+import { keyed } from "lit/directives/keyed.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, fetchAlbum, markAlbumSeen } from "../core/api.ts";
@@ -58,6 +59,10 @@ interface AlbumWindow {
   info: boolean;
   /** A first tap waiting for a second; undefined when none waits. */
   tapped: ReturnType<typeof setTimeout> | undefined;
+  /** The side the one shown came in from, as a class; empty for none. */
+  entering: "" | "is-from-next" | "is-from-previous";
+  /** The large pictures already asked for ahead of being shown. */
+  preloaded: Set<string>;
 }
 
 /** How long a first tap waits for a second, in milliseconds. */
@@ -192,7 +197,8 @@ export async function saveFile(url: string, name: string): Promise<void> {
 
 // The whole screen for one picture, as photo viewers have it: a tap shows or hides what is over
 // it, a double tap shows it from its file at its own size to be moved about, a swipe to the side
-// steps through the album and a swipe down closes it; its information on a tap of its own.
+// steps through the album, following the finger, a swipe up shows its information and a swipe
+// down closes that, or the picture.
 function viewer(
   media: Media,
   index: number,
@@ -209,6 +215,7 @@ function viewer(
   // Past the last one read, the next page is read, once, and its first shown once it has come.
   const go = (to: number): void => {
     open.zoomed = false;
+    open.entering = to < index ? "is-from-previous" : "is-from-next";
     if (to < open.media.length) open.shown = to;
     else if (!open.busy) {
       open.advance = true;
@@ -221,7 +228,12 @@ function viewer(
     open.zoomed = false;
     open.info = false;
     open.bare = false;
+    open.entering = "";
     if (document.fullscreenElement) void document.exitFullscreen();
+    state.requestUpdate();
+  };
+  const showInfo = (shown: boolean): void => {
+    open.info = shown;
     state.requestUpdate();
   };
   // A first tap waits for a second, as a double tap is not two taps.
@@ -240,9 +252,38 @@ function viewer(
     }, DOUBLE_TAP);
   };
   let start: { x: number; y: number } | undefined;
+  // The picture follows the finger while it moves, set on the element itself, as rendering on
+  // every move would be too slow.
+  const drag = (stage: Element, x: number, y: number): void => {
+    const moved = stage.querySelector<HTMLElement>(".viewer-media");
+    if (!moved) return;
+    const across = Math.abs(x) > Math.abs(y);
+    moved.style.transition = "none";
+    moved.style.transform = across
+      ? `translateX(${String(x)}px)`
+      : `translateY(${String(y > 0 ? y : y / 3)}px) scale(${String(y > 0 ? Math.max(0.8, 1 - y / 1000) : 1)})`;
+  };
+  const release = (stage: Element): void => {
+    const moved = stage.querySelector<HTMLElement>(".viewer-media");
+    if (!moved) return;
+    moved.style.transition = "";
+    moved.style.transform = "";
+  };
   const file = media.url;
   const picture = open.zoomed ? (file ?? media.large) : (media.large ?? file);
   const shown = picture ?? media.thumbnail;
+  // The tile's picture stands in while the large one comes.
+  const standIn =
+    media.thumbnail && shown !== media.thumbnail
+      ? `background-image: url(${JSON.stringify(media.thumbnail)})`
+      : nothing;
+  for (const near of [open.media[index + 1], open.media[index - 1]]) {
+    const url = near?.large;
+    if (url && !open.preloaded.has(url)) {
+      open.preloaded.add(url);
+      new Image().src = url;
+    }
+  }
   const what = t(media.video ? "galleryVideo" : "galleryPicture", {
     n: index + 1,
     total: open.total,
@@ -262,22 +303,17 @@ function viewer(
     [t("galleryInfoTagged"), tagged.length > 0 && names(tagged, ctx)],
   ];
   return html`<dialog
-    class="viewer ${open.bare ? "is-bare" : ""}"
+    class="viewer ${open.bare ? "is-bare" : ""} ${open.info ? "is-info" : ""}"
     aria-label=${what}
     @cancel=${(event: Event) => {
       event.preventDefault();
-      if (open.info) {
-        open.info = false;
-        state.requestUpdate();
-      } else back();
+      if (open.info) showInfo(false);
+      else back();
     }}
     @keydown=${(event: KeyboardEvent) => {
       if (event.key === "ArrowLeft" && index > 0) go(index - 1);
       if (event.key === "ArrowRight" && hasNext) go(index + 1);
-      if (event.key === "i") {
-        open.info = !open.info;
-        state.requestUpdate();
-      }
+      if (event.key === "i") showInfo(!open.info);
     }}
   >
     <div
@@ -287,22 +323,34 @@ function viewer(
       }}
       @touchstart=${(event: TouchEvent) => {
         const touch = event.touches.length === 1 ? event.touches[0] : undefined;
-        start = touch ? { x: touch.clientX, y: touch.clientY } : undefined;
+        start = touch && !open.zoomed ? { x: touch.clientX, y: touch.clientY } : undefined;
+      }}
+      @touchmove=${(event: TouchEvent) => {
+        const touch = event.touches[0];
+        if (start === undefined || touch === undefined) return;
+        drag(event.currentTarget as Element, touch.clientX - start.x, touch.clientY - start.y);
       }}
       @touchend=${(event: TouchEvent) => {
+        release(event.currentTarget as Element);
         const end = event.changedTouches[0];
-        if (open.zoomed || start === undefined || end === undefined) return;
+        if (start === undefined || end === undefined) return;
         const across = end.clientX - start.x;
         const down = end.clientY - start.y;
-        if (down > SWIPE * 2 && down > Math.abs(across)) back();
-        else if (across > SWIPE && index > 0) go(index - 1);
+        start = undefined;
+        if (Math.abs(down) > Math.abs(across)) {
+          if (down > SWIPE * 2) {
+            if (open.info) showInfo(false);
+            else back();
+          } else if (down < -SWIPE) showInfo(true);
+        } else if (across > SWIPE && index > 0) go(index - 1);
         else if (across < -SWIPE && hasNext) go(index + 1);
       }}
     >
-      ${
+      ${keyed(
+        media.id,
         media.video && media.url
           ? html`<video
-              class="viewer-media"
+              class="viewer-media ${open.entering}"
               src=${media.url}
               poster=${media.large ?? media.thumbnail ?? nothing}
               controls
@@ -310,11 +358,19 @@ function viewer(
               preload="metadata"
             ></video>`
           : shown
-            ? html`<img class="viewer-media" src=${shown} alt=${media.description ?? ""} />`
-            : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`
-      }
+            ? html`<img
+                class="viewer-media ${open.entering}"
+                src=${shown}
+                alt=${media.description ?? ""}
+                style=${standIn}
+              />`
+            : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`,
+      )}
     </div>
     <div class="viewer-bar">
+      <button class="viewer-button" type="button" aria-label=${t("galleryBack")} @click=${back}>
+        ${icon("mdi:arrow-left")}
+      </button>
       <span class="viewer-count">${what}</span>
       <button
         class="viewer-button ${open.info ? "is-on" : ""}"
@@ -322,8 +378,7 @@ function viewer(
         aria-label=${t("galleryInfo")}
         aria-pressed=${open.info ? "true" : "false"}
         @click=${() => {
-          open.info = !open.info;
-          state.requestUpdate();
+          showInfo(!open.info);
         }}
       >
         ${icon("mdi:information-outline")}
@@ -358,9 +413,6 @@ function viewer(
             </button>`
           : nothing
       }
-      <button class="viewer-button" type="button" aria-label=${t("galleryBack")} @click=${back}>
-        ${icon("mdi:close")}
-      </button>
     </div>
     <button
       class="viewer-button viewer-step is-previous"
@@ -386,7 +438,20 @@ function viewer(
     </button>
     ${
       open.info
-        ? html`<section class="viewer-info" aria-label=${t("galleryInfo")}>
+        ? html`<section class="viewer-info" aria-labelledby="viewer-info-title">
+            <header class="viewer-info-head">
+              <h2 id="viewer-info-title">${t("galleryInfo")}</h2>
+              <button
+                class="viewer-button"
+                type="button"
+                aria-label=${t("close")}
+                @click=${() => {
+                  showInfo(false);
+                }}
+              >
+                ${icon("mdi:close")}
+              </button>
+            </header>
             <dl class="viewer-facts">
               ${facts
                 .filter(([, value]) => Boolean(value))
@@ -440,6 +505,8 @@ export function openAlbum(
     bare: false,
     info: false,
     tapped: undefined,
+    entering: "",
+    preloaded: new Set(),
   };
   readPage(item, open, state);
   state.openModal(key, (ctx, close) => {

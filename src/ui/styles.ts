@@ -3375,6 +3375,32 @@ export const family = css`
   }
   /* A thread's messages read as a conversation: the guardian's own at the right, each with who
      wrote it and when above it, and what Aula notes of the thread as a quiet line. */
+  /* The reply stays at the foot of the window while the conversation scrolls. */
+  .msg-composer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    margin: 0 calc(-1 * var(--detail-pad)) calc(-1 * var(--aula-space-6));
+    padding: var(--aula-space-3) var(--detail-pad)
+      max(var(--aula-space-4), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--aula-line);
+    background: var(
+      --ha-dialog-surface-background,
+      var(--mdc-theme-surface, var(--card-background-color, #fff))
+    );
+  }
+  textarea.msg-input {
+    min-height: calc(2lh + 2 * var(--aula-space-2));
+    max-height: 40dvh;
+    field-sizing: content;
+    resize: none;
+  }
+  .msg-end {
+    height: 0;
+    margin-top: calc(-1 * var(--aula-space-3));
+  }
   .msg-list {
     display: flex;
     flex-direction: column;
@@ -3508,9 +3534,12 @@ export const family = css`
     border-radius: 50%;
     background: var(--aula-accent);
   }
-  /* The viewer: the whole screen, black, the picture as large as it fits, and at its own size
-     to be moved about once tapped; its bar and arrows over it. */
+  /* The viewer, as photo viewers have it: the whole screen, black, the picture as large as it
+     fits, and at its own size to be moved about once double tapped; the way back at the top left,
+     what can be done with the picture at the top right, and its information in a sheet from the
+     bottom, or a panel at the side on a wide screen, the picture moving aside for it. */
   .viewer {
+    --viewer-panel: 360px;
     box-sizing: border-box;
     width: 100vw;
     max-width: none;
@@ -3523,16 +3552,22 @@ export const family = css`
     color: #fff;
     overflow: hidden;
   }
+  .viewer[open] {
+    display: flex;
+    flex-direction: column;
+  }
   .viewer::backdrop {
     background: #000;
   }
   .viewer-stage {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
     display: grid;
     place-items: center;
-    width: 100%;
-    height: 100%;
     overflow: hidden;
-    touch-action: pan-y pinch-zoom;
+    touch-action: pinch-zoom;
   }
   .viewer-stage.is-zoomed {
     place-items: start;
@@ -3540,12 +3575,42 @@ export const family = css`
     touch-action: auto;
   }
   .viewer-media {
-    max-width: 100%;
-    max-height: 100%;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
+    background: center / contain no-repeat;
     cursor: zoom-in;
+    transition: transform 0.2s ease;
+    animation: viewer-in 0.2s ease-out;
+  }
+  .viewer-media.is-from-next {
+    animation-name: viewer-from-next;
+  }
+  .viewer-media.is-from-previous {
+    animation-name: viewer-from-previous;
+  }
+  @keyframes viewer-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes viewer-from-next {
+    from {
+      opacity: 0;
+      transform: translateX(15%);
+    }
+  }
+  @keyframes viewer-from-previous {
+    from {
+      opacity: 0;
+      transform: translateX(-15%);
+    }
   }
   .viewer-stage.is-zoomed .viewer-media {
+    width: auto;
+    height: auto;
     max-width: none;
     max-height: none;
     cursor: zoom-out;
@@ -3560,24 +3625,32 @@ export const family = css`
     left: 0;
     display: flex;
     align-items: center;
-    gap: var(--aula-space-2);
+    gap: var(--aula-space-1);
     padding: max(var(--aula-space-2), env(safe-area-inset-top)) var(--aula-space-2)
-      var(--aula-space-2) var(--aula-space-4);
-    background: linear-gradient(rgba(0, 0, 0, 0.6), transparent);
+      var(--aula-space-6);
+    background: linear-gradient(rgba(0, 0, 0, 0.55), transparent);
+    transition:
+      opacity 0.2s ease,
+      visibility 0.2s,
+      right 0.25s ease;
   }
   .viewer-count {
     flex: 1;
+    min-width: 0;
+    padding-left: var(--aula-space-1);
     font-size: var(--aula-font-s);
+    color: rgba(255, 255, 255, 0.85);
   }
   .viewer-button {
     display: grid;
+    flex: none;
     place-items: center;
     width: var(--aula-target);
     height: var(--aula-target);
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.35);
+    background: transparent;
     color: #fff;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -3585,20 +3658,36 @@ export const family = css`
   .viewer-button ha-icon {
     color: inherit;
   }
-  .viewer-button:disabled {
-    opacity: 0.3;
-    cursor: default;
+  .viewer-button:hover,
+  .viewer-button.is-on {
+    background: rgba(255, 255, 255, 0.18);
   }
   .viewer-step {
     position: absolute;
     top: 50%;
+    background: rgba(0, 0, 0, 0.35);
     transform: translateY(-50%);
+    transition:
+      opacity 0.2s ease,
+      visibility 0.2s;
+  }
+  .viewer-step:hover {
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .viewer-step:disabled {
+    visibility: hidden;
   }
   .viewer-step.is-previous {
     left: var(--aula-space-2);
   }
   .viewer-step.is-next {
     right: var(--aula-space-2);
+  }
+  /* A finger steps by swiping; arrows are for a mouse. */
+  @media (hover: none) {
+    .viewer-step {
+      display: none;
+    }
   }
   .viewer-stage.is-zoomed ~ .viewer-step,
   .viewer-stage.is-zoomed ~ .viewer-caption {
@@ -3613,72 +3702,97 @@ export const family = css`
     flex-direction: column;
     gap: var(--aula-space-1);
     margin: 0;
-    padding: var(--aula-space-4) var(--aula-space-4)
+    padding: var(--aula-space-8) var(--aula-space-4)
       max(var(--aula-space-4), env(safe-area-inset-bottom));
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
-  }
-  /* A tap hides what is over the picture, fading, as photo viewers do. */
-  .viewer-bar,
-  .viewer-step,
-  .viewer-caption,
-  .viewer-info {
     transition:
       opacity 0.2s ease,
       visibility 0.2s;
   }
+  /* A tap hides what is over the picture, fading. */
   .viewer.is-bare .viewer-bar,
   .viewer.is-bare .viewer-step,
-  .viewer.is-bare .viewer-caption,
-  .viewer.is-bare .viewer-info {
+  .viewer.is-bare .viewer-caption {
     opacity: 0;
     visibility: hidden;
   }
-  .viewer-button.is-on {
-    background: #fff;
-    color: #000;
-  }
   .viewer-info {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    max-height: 55%;
+    flex: none;
+    box-sizing: border-box;
+    max-height: 60%;
     overflow-y: auto;
-    padding: var(--aula-space-4) var(--aula-space-4)
+    padding: var(--aula-space-2) var(--aula-space-4)
       max(var(--aula-space-4), env(safe-area-inset-bottom));
     border-radius: 16px 16px 0 0;
-    background: rgba(28, 28, 30, 0.88);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background: #1c1c1e;
+    animation: viewer-sheet 0.25s ease-out;
+  }
+  @keyframes viewer-sheet {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (max-width: 899px) {
+    .viewer.is-info .viewer-step {
+      display: none;
+    }
+  }
+  .viewer-info-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-2);
+    margin-bottom: var(--aula-space-2);
+  }
+  .viewer-info-head h2 {
+    margin: 0;
+    font-size: var(--aula-font-l, 1.125rem);
+    font-weight: 500;
   }
   .viewer-facts {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: var(--aula-space-2) var(--aula-space-4);
+    gap: var(--aula-space-3) var(--aula-space-4);
     margin: 0;
-    font-size: var(--aula-font-s);
   }
   .viewer-facts dt {
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(255, 255, 255, 0.6);
   }
   .viewer-facts dd {
     margin: 0;
     overflow-wrap: anywhere;
   }
-  @media (min-width: 601px) {
+  @media (min-width: 900px) {
+    .viewer[open] {
+      flex-direction: row;
+    }
     .viewer-info {
-      right: auto;
-      left: 50%;
-      width: min(100%, 560px);
-      transform: translateX(-50%);
+      width: var(--viewer-panel);
+      max-height: none;
+      padding-top: max(var(--aula-space-2), env(safe-area-inset-top));
+      border-radius: 0;
+      animation-name: viewer-panel;
+    }
+    @keyframes viewer-panel {
+      from {
+        transform: translateX(100%);
+      }
+    }
+    .viewer.is-info .viewer-bar {
+      right: var(--viewer-panel);
+    }
+    .viewer.is-info .viewer-step.is-next {
+      right: calc(var(--viewer-panel) + var(--aula-space-2));
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .viewer-media,
     .viewer-bar,
     .viewer-step,
     .viewer-caption,
     .viewer-info {
       transition: none;
+      animation: none;
     }
   }
   @media (min-width: 601px) {

@@ -1051,6 +1051,11 @@ for (const item of shots) {
       );
     }
   }
+  // The layout is measured where the windows' animations end, as the picture is taken.
+  await tab.evaluate((selector) => {
+    const root = document.querySelector(selector)?.shadowRoot;
+    for (const animation of root?.getAnimations() ?? []) animation.finish();
+  }, tag);
   const problems = [
     ...((await tab.evaluate(layout, { tag, box: ".body" })) as string[]),
     ...(item.dialog === undefined

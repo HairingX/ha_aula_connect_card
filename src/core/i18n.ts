@@ -372,6 +372,7 @@ const TEXTS = {
   writeTitle: ["Write about {name}", "Skriv om {name}"],
   messageLabel: ["Message", "Besked"],
   replyAllLabel: ["Reply to everyone in the thread", "Svar til alle i tråden"],
+  replyAllPlaceholder: ["Write to everyone in the thread…", "Skriv til alle i tråden…"],
   replyAllSend: ["Send reply to all", "Send svar til alle"],
   replyAllSent: [
     "The reply was sent to everyone in the thread",

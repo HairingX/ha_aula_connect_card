@@ -399,12 +399,16 @@ children the bar shows are read through, as tiles: each album's first picture, t
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
 tiles, the new marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
 shows it on the whole screen, as large as it fits - a video plays there - with the children
-tagged in it. A tap on the picture hides the buttons and the text over it, and the next shows them
+tagged in it, its tile standing in while the large picture comes and the pictures beside it read
+ahead. A tap on the picture hides the buttons and the text over it, and the next shows them
 again; a double tap shows it from its file at its own size, to be moved about with a finger, and
-another as large as it fits. A swipe to the side, **‹** and **›** and the arrow keys step to the
-one before and after, reading the album's next 60 at its end; a swipe down closes it. **ⓘ**, or
-the **i** key, shows what Aula tells of it: the album, its title and description, when it was
-added, by whom - an employee, or you, by name, never another guardian - and the children tagged.
+another as large as it fits. The picture follows the finger: a swipe to the side steps to the one
+before or after, reading the album's next 60 at its end, a swipe up shows its information and a
+swipe down closes that, or the picture. With a mouse, **‹** and **›** and the arrow keys step
+too. **←** at the top left goes back to the album. **ⓘ**, or the **i** key, shows what Aula tells
+of the picture, in a sheet under it on a phone and a panel beside it on a wide screen: the album,
+its title and description, when it was added, by whom - an employee, or you, by name, never
+another guardian - and the children tagged.
 **Hent** saves the picture or
 the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
 from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has new pictures its window has
@@ -426,8 +430,9 @@ day, subject, the newest message's first words, the children it is about and the
 started it; **Ulæst** on a thread you have not read, and **Følsom** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
 when - an employee and you by name, another guardian only as **En forælder** - and what Aula notes,
-such as recipients changed. Below it, **Svar til alle i tråden** takes a reply, and **Send svar til
-alle** sends it, once, to everyone in the thread, where Aula Connect's options allow replying -
+such as recipients changed; it opens at the newest message. At its foot, staying there while the
+conversation scrolls, **Skriv til alle i tråden…** takes a reply, and **Send svar til alle**
+sends it, once, to everyone in the thread, where Aula Connect's options allow replying -
 else the window says it is turned off; where it fails, what was written stays to be sent again. An
 unread thread's window has **Markér som læst**, which tells Aula you have read it, as opening it
 in Aula does; nothing is marked read by being shown. A thread marked

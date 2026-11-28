@@ -65,6 +65,7 @@ afterEach(() => {
   forget();
   window.localStorage.clear();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("the gallery", () => {
@@ -310,7 +311,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
   });
 
-  it("closes on a swipe down, but not while the picture is at its own size", async () => {
+  it("shows the information on a swipe up, closes it and then the picture on a swipe down, but not while at its own size", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -331,7 +332,14 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
     await swipe(-150, 120);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 2 af 5"]);
-    await swipe(0, -200);
+    await swipe(10, -30);
+    await swipe(10, 60);
+    expect(all(card, "dialog .viewer-info")).toEqual([]);
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+    await swipe(10, -200);
+    expect(all(card, "dialog.viewer.is-info .viewer-info")).toHaveLength(1);
+    await swipe(10, 200);
+    expect(all(card, "dialog .viewer-info")).toEqual([]);
     expect(all(card, "dialog.viewer")).toHaveLength(1);
     await twice(card);
     await swipe(0, 200);
@@ -340,6 +348,97 @@ describe("an album's window", () => {
     await swipe(40, 200);
     expect(all(card, "dialog.viewer")).toEqual([]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
+  it("moves the picture with the finger, and lets it go back when the finger lifts", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": () => ({
+          ...ALBUM,
+          total: 2,
+          media: [ALBUM.media[0], { id: 2, large: null, url: null, thumbnail: null }],
+        }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const stage = (): Element => present(root(card).querySelector("dialog .viewer-stage"));
+    const media = (): HTMLElement =>
+      present(root(card).querySelector<HTMLElement>("dialog .viewer-media"));
+    const touch = (type: string, x: number, y: number): void => {
+      const event = new Event(type);
+      Object.defineProperty(event, type === "touchend" ? "changedTouches" : "touches", {
+        value: [{ clientX: x, clientY: y }],
+      });
+      stage().dispatchEvent(event);
+    };
+    touch("touchmove", 120, 100);
+    expect(media().style.transform).toBe("");
+    touch("touchstart", 100, 100);
+    touch("touchmove", 60, 105);
+    expect(media().style.transform).toBe("translateX(-40px)");
+    touch("touchmove", 100, 300);
+    expect(media().style.transform).toBe("translateY(200px) scale(0.8)");
+    touch("touchmove", 100, 150);
+    expect(media().style.transform).toBe("translateY(50px) scale(0.95)");
+    touch("touchmove", 100, 40);
+    expect(media().style.transform).toBe("translateY(-20px) scale(1)");
+    const moving = new Event("touchmove");
+    Object.defineProperty(moving, "touches", { value: [] });
+    stage().dispatchEvent(moving);
+    touch("touchend", 100, 110);
+    expect(media().style.transform).toBe("");
+    expect(media().style.transition).toBe("");
+    await settled(card);
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(all(card, "dialog .viewer-none")).toHaveLength(1);
+    touch("touchstart", 100, 100);
+    touch("touchmove", 60, 100);
+    touch("touchend", 160, 100);
+    await settled(card);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 2"]);
+  });
+
+  it("brings the next picture in from its side, the large one asked for ahead, the tile's standing in", async () => {
+    const asked: string[] = [];
+    vi.spyOn(window, "Image").mockImplementation(function (this: { src: string }) {
+      Object.defineProperty(this, "src", {
+        set: (url: string) => {
+          asked.push(url);
+        },
+      });
+      return this as unknown as HTMLImageElement;
+    });
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": () => ({
+          ...ALBUM,
+          total: 3,
+          media: [
+            { id: 1, large: "l1.jpg", thumbnail: "t1.jpg" },
+            { id: 2, large: "l2.jpg", thumbnail: "t2.jpg" },
+            { id: 3, thumbnail: "t3.jpg" },
+          ],
+        }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const media = (): HTMLElement =>
+      present(root(card).querySelector<HTMLElement>("dialog .viewer-media"));
+    expect(asked).toEqual(["l2.jpg"]);
+    expect(media().className.trim()).toBe("viewer-media");
+    expect(media().getAttribute("style")).toBe('background-image: url("t1.jpg")');
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(media().classList.contains("is-from-next")).toBe(true);
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(media().getAttribute("src")).toBe("t3.jpg");
+    expect(media().hasAttribute("style")).toBe(false);
+    await tap(card, 'dialog [aria-label="Forrige"]');
+    expect(media().classList.contains("is-from-previous")).toBe(true);
+    expect(asked).toEqual(["l2.jpg", "l1.jpg"]);
   });
 
   it("shows what Aula tells of a picture on its own button or the i key, and closes it first on Escape", async () => {
@@ -377,8 +476,7 @@ describe("an album's window", () => {
     viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "i" }));
     await settled(card);
     expect(texts(card, "dialog .viewer-facts dt")).toEqual(["Album", "Tilføjet"]);
-    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "i" }));
-    await settled(card);
+    await tap(card, 'dialog .viewer-info [aria-label="Luk"]');
     expect(all(card, "dialog .viewer-info")).toEqual([]);
     await tap(card, info);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
