@@ -2766,7 +2766,10 @@ export const family = css`
     order: 2;
     flex-basis: 100%;
     height: 0;
-    margin-top: calc(-1 * var(--aula-space-2));
+  }
+  /* The break between the lines is a line of its own: half the gap on each side of it. */
+  .look-rows .ov-top {
+    row-gap: var(--aula-space-1);
   }
   .look-rows .ov-status > .ov-hours {
     order: 3;
