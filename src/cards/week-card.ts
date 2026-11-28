@@ -8,7 +8,8 @@ import type { TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { DayRange, HomeAssistant } from "../core/types.ts";
+import { fetchOpeningHours } from "../core/api.ts";
+import type { DayRange, HomeAssistant, OpeningHours } from "../core/types.ts";
 import type { ConfigForm } from "../config/form.ts";
 import {
   resolveWeekConfig,
@@ -17,9 +18,11 @@ import {
   type WeekCardConfig,
 } from "../config/week.ts";
 import type { Hold } from "../model/child.ts";
+import { hoursPeriod } from "../model/hours.ts";
 import { extraWeeks, weekCardView, type WeekCardView } from "../model/week-view.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { base, blocks, details, weekStyles } from "../ui/styles.ts";
+import { Loads } from "../ui/loads.ts";
+import { base, blocks, details, familyRows, hoursStyles, weekStyles } from "../ui/styles.ts";
 import { renderWeek, type WeekBrowser } from "../ui/week.ts";
 
 /** The week card. */
@@ -28,8 +31,11 @@ export class AulaConnectWeekCard
   implements WeekBrowser
 {
   /** The card's styles. */
-  static override styles = base + blocks + details + weekStyles;
+  static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles;
   #offset = 0;
+  readonly #hours = new Loads<OpeningHours>(() => {
+    this.requestUpdate();
+  });
 
   /** Shows the week before (-1) or after (1), or with 0 the weeks the card shows by itself. */
   browse(step: -1 | 0 | 1): void {
@@ -86,7 +92,19 @@ export class AulaConnectWeekCard
     _config: WeekCardConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    return renderWeek(view, ctx, this);
+    // A child's hours are read once a day, through the first of its entries, as every guardian's
+    // login tells the same institution's hours.
+    const { start, end } = hoursPeriod(ctx.today);
+    const hours = new Map<number, OpeningHours>();
+    for (const { child } of view.children) {
+      const { data } = this.#hours.get(
+        `${child.entry_id}|${String(child.child_id)}`,
+        ctx.today,
+        () => fetchOpeningHours(this.callWS, child, start, end),
+      );
+      if (data) hours.set(child.child_id, data);
+    }
+    return renderWeek(view, ctx, this, hours);
   }
 
   protected override emptySize(config: WeekCardConfig | undefined): number {

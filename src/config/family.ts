@@ -182,12 +182,15 @@ export function parseFlag(value: unknown, name: string): boolean {
   return value;
 }
 
+// The week plan has no tile unless it is given a path, as the week shows its notes.
+const DEFAULT_TILES: Paths = { ...DEFAULT_PATHS, weekplan: null };
+
 /** Reads `paths`: the views the overview's tiles go to. */
 export function parsePaths(value: unknown): Paths {
-  if (absent(value)) return DEFAULT_PATHS;
+  if (absent(value)) return DEFAULT_TILES;
   if (!isRecord(value))
     throw new Error("paths: must be a mapping of important, weekplan, week, absence and news");
-  const paths: { -readonly [key in keyof Paths]: string | null } = { ...DEFAULT_PATHS };
+  const paths: { -readonly [key in keyof Paths]: string | null } = { ...DEFAULT_TILES };
   for (const [key, path] of Object.entries(value)) {
     if (!(key in DEFAULT_PATHS))
       throw new Error(

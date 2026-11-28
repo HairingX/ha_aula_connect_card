@@ -120,6 +120,8 @@ interface Shot {
   readonly then?: readonly string[];
   /** The children's day as it is now, when not the made-up one. */
   readonly today?: (child: Child) => Record<string, unknown>;
+  /** What commands answer, over the made-up answers, as `answers` in the page has them. */
+  readonly answers?: Readonly<Record<string, unknown>>;
 }
 
 // What a family would set up: the things to bring for sports and swimming.
@@ -167,6 +169,25 @@ const ADD_VACATION = '[data-detail="vacation-add"]';
 const PRESENCE = '.presence[data-detail="presence|1001"]';
 const IMPORTANT = '[data-detail="important|1001"]';
 
+// Ida's institution closes early today, and Oskar's is closed for a planning day.
+const HOURS_ANSWERS = {
+  "aula_connect/opening_hours#1001": {
+    ...OPENING_HOURS,
+    days: OPENING_HOURS.days.map((day) =>
+      day.date === "2026-10-29" ? { ...day, close: "14:00" } : day,
+    ),
+  },
+  "aula_connect/opening_hours#1002": {
+    closed_days: [
+      ...OPENING_HOURS.closed_days,
+      { name: "Planlægningsdag", start: "2026-10-29", end: "2026-10-29" },
+    ],
+    days: OPENING_HOURS.days.map((day) =>
+      day.date === "2026-10-29" ? { ...day, closed: true, open: null, close: null } : day,
+    ),
+  },
+};
+
 function family(width: number, large = false): Shot[] {
   const look = { children: 2 as const, large };
   return [
@@ -177,6 +198,14 @@ function family(width: number, large = false): Shot[] {
     ]),
     shot("overview", "thu-1000", width, { ...look, theme: "dark", tag: "rows" }),
     shot("overview", "thu-1000", width, { ...look, dialog: IMPORTANT, tag: "important" }),
+    shot("overview", "thu-1000", width, { ...look, answers: HOURS_ANSWERS, tag: "hours" }),
+    shot("week", "thu-1000", width, { ...look, answers: HOURS_ANSWERS, tag: "hours" }),
+    shot("overview", "thu-1000", width, {
+      ...look,
+      answers: HOURS_ANSWERS,
+      dialog: '[data-detail="hours|1001"]',
+      tag: "hours-open",
+    }),
     shot("overview", "thu-1530", width, { ...look, dialog: PRESENCE, tag: "presence" }),
     shot("important", "thu-1000", width, look),
     shot("news", "thu-1000", width, look),
@@ -883,6 +912,7 @@ for (const item of shots) {
       "aula_connect/opening_hours": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
       "aula_connect/vacation_request/answer": null,
+      ...item.answers,
     },
     today: Object.fromEntries(
       scenario.children.map((child) => [childKey(child), (item.today ?? familyToday)(child)]),

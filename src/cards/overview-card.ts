@@ -7,12 +7,23 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import { fetchPosts, fetchVacationRequests, fetchVacations } from "../core/api.ts";
+import {
+  fetchOpeningHours,
+  fetchPosts,
+  fetchVacationRequests,
+  fetchVacations,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays } from "../core/dates.ts";
 import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant, Post, Vacation, VacationRequest } from "../core/types.ts";
+import type {
+  HomeAssistant,
+  OpeningHours,
+  Post,
+  Vacation,
+  VacationRequest,
+} from "../core/types.ts";
 import {
   familyForm,
   OVERVIEW_CARD,
@@ -29,6 +40,7 @@ import {
 } from "../model/absence.ts";
 import type { Hold } from "../model/child.ts";
 import { loginsOf, senderOf } from "../model/family.ts";
+import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { newsView, type NewsView } from "../model/news.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { AulaCard, stub } from "../ui/card.ts";
@@ -48,6 +60,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.requestUpdate();
   });
   readonly #posts = new Loads<Post[]>(() => {
+    this.requestUpdate();
+  });
+  readonly #hours = new Loads<OpeningHours>(() => {
     this.requestUpdate();
   });
 
@@ -86,6 +101,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     config: OverviewConfig,
     ctx: ViewContext,
   ): TemplateResult {
+    const hours = this.#institutions(view, ctx);
     return renderOverview(view, ctx, this, {
       look: config.look ?? selection().look,
       paths: config.paths,
@@ -94,7 +110,21 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       absence: this.#absence(view, config, ctx),
       news: config.paths.news === null ? 0 : this.#news(view, ctx).fresh,
       looks: { rows: config.rows, columns: config.columns, board: config.board },
+      hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
+      closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
     });
+  }
+
+  // A child's hours are read once a day, through the first of its entries, as every guardian's
+  // login tells the same institution's hours.
+  #institutions(view: OverviewView, ctx: ViewContext) {
+    const { start, end } = hoursPeriod(ctx.today);
+    return view.children.map(({ child }) => ({
+      child,
+      data: this.#hours.get(`${child.entry_id}|${String(child.child_id)}`, ctx.today, () =>
+        fetchOpeningHours(this.callWS, child, start, end),
+      ).data,
+    }));
   }
 
   // A login's posts are read each quarter of an hour while the overview is shown.

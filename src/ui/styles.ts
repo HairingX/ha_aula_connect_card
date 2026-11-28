@@ -7,7 +7,8 @@
  */
 
 // Each sheet is one template without expressions, so that the build can minify it.
-const css = (strings: TemplateStringsArray): string => strings.join("");
+const css = (strings: TemplateStringsArray, ...parts: string[]): string =>
+  strings.reduce((out, text, index) => out + text + (parts[index] ?? ""), "");
 
 /** The tokens, the card's frame, and what every card shares. */
 export const base = css`
@@ -1851,6 +1852,209 @@ export const weekStyles = css`
   }
 `;
 
+/** The rows of the cards that act, and their headings and folds. */
+export const familyRows = css`
+  /* The cards that act: a row for each child or thing, which opens its window. */
+  .family-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .family-rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0 calc(-1 * var(--aula-space-2));
+  }
+  .family-head {
+    margin: 0;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-medium);
+  }
+  .label.count {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--aula-line);
+    color: var(--aula-text-2);
+  }
+  .family-fold > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: calc(44px * var(--aula-scale));
+    color: var(--aula-text-2);
+    list-style: none;
+    cursor: pointer;
+  }
+  .family-fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .family-fold[open] > summary .chevron {
+    transform: rotate(180deg);
+  }
+  .family-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aula-space-3);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: calc(56px * var(--aula-scale));
+    padding: var(--aula-space-2);
+    border: 0;
+    border-radius: var(--aula-radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  li.family-row {
+    border-radius: 0;
+  }
+  button.family-row {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: hover) {
+    button.family-row:hover {
+      background: var(--aula-fill-muted);
+    }
+  }
+  button.family-row:active {
+    background: var(--aula-fill-strong);
+  }
+  .family-rows > li + li {
+    border-top: 1px solid var(--aula-line);
+  }
+  /* A narrow card puts a row's label and chevron under its text rather than squeeze the text. */
+  .family-text {
+    display: flex;
+    flex: 1 1 9em;
+    flex-direction: column;
+    gap: 2px;
+    min-width: min(9em, 100%);
+  }
+  .family-title {
+    font-weight: var(--aula-medium);
+    overflow-wrap: anywhere;
+  }
+  .family-sub {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .chevron-end {
+    margin-inline-start: auto;
+  }
+  .answered-mark {
+    color: var(--success-color, #43a047);
+  }
+`;
+
+/** The opening hours: today's, this week's and next week's, and the days closed ahead. */
+export const hoursStyles = css`
+  .hours-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    margin-top: var(--aula-space-4);
+    padding-top: var(--aula-space-4);
+    border-top: 1px solid var(--aula-line);
+  }
+  /* The opening hours: today's at the top, the two weeks side by side where there is room, and
+     the closed days as rows. */
+  .hours-only {
+    margin-inline-start: auto;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: normal;
+    text-align: end;
+  }
+  .hours-place {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .hours-place + .hours-place {
+    padding-top: var(--aula-space-3);
+    border-top: 1px solid var(--aula-line);
+  }
+  .hours-place-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .hours-today {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+    font-size: var(--aula-font-l);
+    --mdc-icon-size: calc(20px * var(--aula-scale));
+  }
+  .hours-today.is-closed {
+    background: var(--aula-warning-fill);
+  }
+  .hours-today strong {
+    font-weight: var(--aula-medium);
+  }
+  .hours-weeks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(calc(260px * var(--aula-scale)), 1fr));
+    gap: var(--aula-space-3) var(--aula-space-4);
+  }
+  .hours-week-head {
+    margin: 0 0 var(--aula-space-1);
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-medium);
+  }
+  .hours-days {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hours-days > li {
+    display: flex;
+    gap: var(--aula-space-3);
+  }
+  .hours-when {
+    flex: 0 0 4.5em;
+    color: var(--aula-text-2);
+  }
+  .hours-days > li.is-today .hours-when {
+    color: var(--aula-accent);
+    font-weight: var(--aula-medium);
+  }
+  .hours-days > li.is-closed .hours-time {
+    color: var(--aula-text-2);
+  }
+  .hours-time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--aula-space-2);
+    min-width: 0;
+  }
+  .hours-why {
+    min-width: 0;
+  }
+  .hours-none {
+    margin: 0;
+    color: var(--aula-text-2);
+  }
+  .hours-closed-icon {
+    color: var(--aula-text-2);
+  }
+`;
+
 /**
  * The family's cards: children's faces, the children's bar, the overview's looks, the Important
  * page and the cards that act on Aula. Colour is only the subjects' and a warning's.
@@ -2385,99 +2589,7 @@ export const family = css`
     font-size: var(--aula-font-s);
   }
 
-  /* The cards that act: a row for each child or thing, which opens its window. */
-  .family-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-3);
-  }
-  .family-rows {
-    display: flex;
-    flex-direction: column;
-    margin: 0 calc(-1 * var(--aula-space-2));
-  }
-  .family-head {
-    margin: 0;
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    font-weight: var(--aula-medium);
-  }
-  .label.count {
-    background: none;
-    box-shadow: inset 0 0 0 1px var(--aula-line);
-    color: var(--aula-text-2);
-  }
-  .family-fold > summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: calc(44px * var(--aula-scale));
-    color: var(--aula-text-2);
-    list-style: none;
-    cursor: pointer;
-  }
-  .family-fold > summary::-webkit-details-marker {
-    display: none;
-  }
-  .family-fold[open] > summary .chevron {
-    transform: rotate(180deg);
-  }
-  .family-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--aula-space-3);
-    box-sizing: border-box;
-    width: 100%;
-    min-height: calc(56px * var(--aula-scale));
-    padding: var(--aula-space-2);
-    border: 0;
-    border-radius: var(--aula-radius);
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-  }
-  li.family-row {
-    border-radius: 0;
-  }
-  button.family-row {
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  @media (hover: hover) {
-    button.family-row:hover {
-      background: var(--aula-fill-muted);
-    }
-  }
-  button.family-row:active {
-    background: var(--aula-fill-strong);
-  }
-  .family-rows > li + li {
-    border-top: 1px solid var(--aula-line);
-  }
-  /* A narrow card puts a row's label and chevron under its text rather than squeeze the text. */
-  .family-text {
-    display: flex;
-    flex: 1 1 9em;
-    flex-direction: column;
-    gap: 2px;
-    min-width: min(9em, 100%);
-  }
-  .family-title {
-    font-weight: var(--aula-medium);
-    overflow-wrap: anywhere;
-  }
-  .family-sub {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-  }
-  .chevron-end {
-    margin-inline-start: auto;
-  }
-  .answered-mark {
-    color: var(--success-color, #43a047);
-  }
+  ${familyRows}
   .family-card > .window-actions {
     justify-content: flex-start;
   }
@@ -2577,6 +2689,36 @@ export const family = css`
     min-width: 0;
   }
   /* The hours and the presence share a line, the presence at its end. */
+  /* The institution's hours on the day shown: quiet as usual, marked where it closes early or
+     is closed. */
+  .ov-open {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-height: calc(28px * var(--aula-scale));
+    padding: 0 var(--aula-space-2);
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--aula-text-2);
+    font: inherit;
+    font-size: var(--aula-font-s);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    --mdc-icon-size: calc(16px * var(--aula-scale));
+  }
+  .ov-open.is-early,
+  .ov-open.is-closed {
+    background: var(--aula-warning-fill);
+    color: var(--aula-text);
+  }
+  .ov-open.is-closed {
+    font-weight: var(--aula-medium);
+  }
+  .ov-col > .ov-open,
+  .ov-panel-main > .ov-open {
+    align-self: flex-start;
+  }
   .ov-status {
     display: flex;
     flex: 1 1 auto;
@@ -3458,100 +3600,7 @@ export const family = css`
       grid-template-columns: repeat(auto-fill, minmax(calc(320px * var(--aula-scale)), 1fr));
     }
   }
-  /* The opening hours: today's at the top, the two weeks side by side where there is room, and
-     the closed days as rows. */
-  .hours-only {
-    margin-inline-start: auto;
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    font-weight: normal;
-    text-align: end;
-  }
-  .hours-place {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-3);
-  }
-  .hours-place + .hours-place {
-    padding-top: var(--aula-space-3);
-    border-top: 1px solid var(--aula-line);
-  }
-  .hours-place-head {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-3);
-    margin: 0;
-    font-size: inherit;
-    font-weight: inherit;
-  }
-  .hours-today {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--aula-space-2);
-    margin: 0;
-    padding: var(--aula-space-2) var(--aula-space-3);
-    border-radius: var(--aula-radius);
-    background: var(--aula-fill-faint);
-    font-size: var(--aula-font-l);
-    --mdc-icon-size: calc(20px * var(--aula-scale));
-  }
-  .hours-today.is-closed {
-    background: var(--aula-warning-fill);
-  }
-  .hours-today strong {
-    font-weight: var(--aula-medium);
-  }
-  .hours-weeks {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(calc(260px * var(--aula-scale)), 1fr));
-    gap: var(--aula-space-3) var(--aula-space-4);
-  }
-  .hours-week-head {
-    margin: 0 0 var(--aula-space-1);
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    font-weight: var(--aula-medium);
-  }
-  .hours-days {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .hours-days > li {
-    display: flex;
-    gap: var(--aula-space-3);
-  }
-  .hours-when {
-    flex: 0 0 4.5em;
-    color: var(--aula-text-2);
-  }
-  .hours-days > li.is-today .hours-when {
-    color: var(--aula-accent);
-    font-weight: var(--aula-medium);
-  }
-  .hours-days > li.is-closed .hours-time {
-    color: var(--aula-text-2);
-  }
-  .hours-time {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--aula-space-2);
-    min-width: 0;
-  }
-  .hours-why {
-    min-width: 0;
-  }
-  .hours-none {
-    margin: 0;
-    color: var(--aula-text-2);
-  }
-  .hours-closed-icon {
-    color: var(--aula-text-2);
-  }
+  ${hoursStyles}
   /* Where a list of days goes into another week: a thin line in the accent, the week's number at
      its start. The row or section after it needs no line of its own. */
   .week-break {

@@ -19,13 +19,14 @@ import {
   formatWeekdayShort,
 } from "../core/dates.ts";
 import type { Look } from "../core/selection.ts";
-import type { Child, Day, Vacation } from "../core/types.ts";
+import type { Child, Day, OpeningHours, Vacation } from "../core/types.ts";
 import { ABSENCE_ICON, NEWS_ICON, type Paths } from "../config/family.ts";
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { isHolidayEvent } from "../model/days.ts";
 import type { LessonRow, TimetableRow } from "../model/blocks.ts";
 import { allowing } from "../model/family.ts";
+import { dayHours, type ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
 import type {
   ComingItem,
@@ -38,9 +39,11 @@ import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
 import { renderDayBar, subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import { schoolClock } from "./clock.ts";
+import { openHours } from "./hours.ts";
 import {
   aula,
   childState,
+  clockText,
   eventIcon,
   faceImage,
   factStack,
@@ -89,6 +92,10 @@ export interface OverviewOptions {
   readonly absence: AbsenceView;
   /** How many of the news feed's posts are new. */
   readonly news: number;
+  /** What each child's institution tells of its hours, by child id; none for a child not told. */
+  readonly hours: ReadonlyMap<number, OpeningHours>;
+  /** The periods the institutions are closed within the week, once with the children each concerns. */
+  readonly closed: readonly ClosedFor[];
   /** How each look shows what is important, and the board the school hours. */
   readonly looks: {
     readonly rows: LookSettings;
@@ -167,12 +174,6 @@ export function packIcon(item: string, configured: Readonly<Record<string, strin
 /** Returns a subject's icon on the board. */
 export function subjectIcon(subject: SubjectLabel): string {
   return SUBJECT_ICONS[subjectKey(subject.name)] ?? "mdi:book-outline";
-}
-
-/** Returns a time of day written "HH:MM" as the user reads times, such as "07.05" or "7:05 AM". */
-export function clockText(clock: string, ctx: ViewContext): string {
-  const at = new Date(Date.UTC(2000, 0, 1, Number(clock.slice(0, 2)), Number(clock.slice(3, 5))));
-  return formatTime(at, ctx.language, "UTC", ctx.amPm);
 }
 
 /** Returns when a day is, from today: "i dag", "i morgen", a weekday, or a date further on. */
@@ -402,6 +403,39 @@ function waiting(item: OverviewChild, ctx: ViewContext): unknown {
     : childState(item.state, ctx.t);
 }
 
+// The institution's hours on the day shown: quiet while it is open as usual, marked where it
+// closes early, and plain to see where it is closed. A tap shows the weeks' hours.
+function openChip(
+  item: OverviewChild,
+  ctx: ViewContext,
+  state: CardState,
+  options: OverviewOptions,
+): unknown {
+  const data = options.hours.get(item.child.child_id);
+  const day = item.focus.day;
+  const told = data && day ? dayHours(data, day) : undefined;
+  if (!data || !told) return nothing;
+  const { t } = ctx;
+  let text: string;
+  if (told.closed) text = [t("hoursClosed"), told.name].filter(Boolean).join(" · ");
+  else if (told.close !== null) text = t("openUntil", { time: clockText(told.close, ctx) });
+  else return nothing;
+  const key = `hours|${String(item.child.child_id)}`;
+  return html`<button
+    class="ov-open ${told.closed ? "is-closed" : told.early ? "is-early" : ""}"
+    type="button"
+    aria-haspopup="dialog"
+    data-detail=${key}
+    @click=${() => {
+      openHours(state, item.child, data, key);
+    }}
+  >
+    ${told.closed || told.early ? icon(told.closed ? "mdi:door-closed" : "mdi:clock-alert-outline") : nothing}<span
+      >${aula(text, ctx)}</span
+    >
+  </button>`;
+}
+
 // From when to when, in large: what a child reads first.
 function hoursBig(item: OverviewChild, ctx: ViewContext): unknown {
   const span = item.content?.hours;
@@ -521,7 +555,8 @@ function rows(
               ><span class="ov-hours"
                 >${dayLine(item, ctx, view.sameDay !== undefined)}${hoursOf(item, ctx)}</span
               >
-              ${sickLabel(item, ctx)} ${presencePill(item, ctx, state, options)}</span
+              ${openChip(item, ctx, state, options)} ${sickLabel(item, ctx)}
+              ${presencePill(item, ctx, state, options)}</span
             >
           </div>
           ${waiting(item, ctx)}
@@ -549,6 +584,7 @@ function columns(
           <div class="ov-col-head">
             ${who(item, state)} ${sickLabel(item, ctx)} ${presencePill(item, ctx, state, options)}
           </div>
+          ${openChip(item, ctx, state, options)}
           <span class="ov-hours"
             >${dayLine(item, ctx, view.sameDay !== undefined)}${hoursOf(item, ctx)}</span
           >
@@ -579,7 +615,8 @@ function panel(
   return html`<section class="ov-panel">
     <div class="ov-panel-top">
       <div class="ov-panel-main">
-        ${who(item, state)} ${hoursBig(item, ctx)} ${sickLabel(item, ctx)}
+        ${who(item, state)} ${hoursBig(item, ctx)} ${openChip(item, ctx, state, options)}
+        ${sickLabel(item, ctx)}
         ${
           content
             ? html`<span class="board-head"
@@ -708,6 +745,22 @@ function vacationRow(group: VacationGroup, ctx: ViewContext, state: CardState): 
   </li>`;
 }
 
+function closedRow(item: ClosedFor, ctx: ViewContext, state: CardState): TemplateResult {
+  const { period } = item;
+  const until = `${weekdayWord(period.end, ctx)} ${formatShortDate(period.end, ctx.language)}`;
+  const text = [
+    period.start === period.end ? ctx.t("hoursClosed") : ctx.t("closedUntilDay", { day: until }),
+    period.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return html`<li class="ov-coming-row">
+    ${comingDay(period.start, ctx)} ${icon("mdi:door-closed")}<span class="ov-coming-text"
+      >${aula(text, ctx)}</span
+    >${facesOf(item.children, state, ctx)}
+  </li>`;
+}
+
 function comingList(
   view: OverviewView,
   ctx: ViewContext,
@@ -720,6 +773,7 @@ function comingList(
       day: group.start,
       row: vacationRow(group, ctx, state),
     })),
+    ...options.closed.map((item) => ({ day: item.period.start, row: closedRow(item, ctx, state) })),
   ].sort((a, b) => a.day.localeCompare(b.day));
   return html`<section class="ov-coming">
     <h3 class="block-head">

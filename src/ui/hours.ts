@@ -9,11 +9,11 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatDayRange, formatWeekdayShort } from "../core/dates.ts";
-import type { ClosedDays } from "../core/types.ts";
-import type { HoursSpan, HoursView, Place } from "../model/hours.ts";
+import type { Child, ClosedDays, OpeningHours } from "../core/types.ts";
+import { hoursView, type HoursSpan, type HoursView, type Place } from "../model/hours.ts";
 import type { CardState } from "./card.ts";
-import { clockText } from "./overview.ts";
-import { apiError, aula, icon, label, loading, minis, names } from "./primitives.ts";
+import { head, modal } from "./window.ts";
+import { apiError, aula, clockText, icon, label, loading, minis, names } from "./primitives.ts";
 
 /** The closed periods shown before the rest are folded away. */
 export const CLOSED_SHOWN = 4;
@@ -147,4 +147,20 @@ export function renderHours(view: HoursView, ctx: ViewContext, state: CardState)
     }
     ${view.places.map((item) => place(item, ctx, state, !only))}
   </section>`;
+}
+
+/**
+ * Opens the window that shows a child's institution's hours this week and next, and the days it
+ * is closed ahead; `key` is the opening button's `data-detail`.
+ */
+export function openHours(state: CardState, child: Child, data: OpeningHours, key: string): void {
+  state.openModal(key, (ctx, close) => {
+    const { t } = ctx;
+    const { places } = hoursView([{ child, data, error: undefined, loading: false }], ctx.today);
+    return modal(
+      html`${head(t("hoursTitle"), [child.institution_name], [], ctx, close)}
+      ${places.map((item) => place(item, ctx, state, false))}`,
+      close,
+    );
+  });
 }

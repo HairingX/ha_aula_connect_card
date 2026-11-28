@@ -190,6 +190,10 @@ and next week opens at Monday:
 
 ![The week card on a Sunday evening](docs/week-sun-1800-380-light-blue-da-1child.png)
 
+A day the child's institution is closed says so on its row (**Lukket · Planlægningsdag**), and
+after the weeks come the institutions' hours this week and next and the days they are closed
+ahead, each institution once, as on the opening hours card.
+
 **‹ and ›** step a week back or ahead, as far as you like: to see what last week's plan said, or
 what is on in three weeks. A week back shows every day as a row of its own. **I dag** brings the
 card back, and it comes back by itself after ten minutes without a touch, so a shared screen is
@@ -204,7 +208,7 @@ The **Aula Connect** dashboard is made from the cards, and shows on its first pa
 matters now: the children's bar and the overview, the whole width. What needs you comes to the
 overview by itself - a vacation request awaiting an answer, a child sick yesterday who may still
 be - and goes again once it is done. Under it the overview's pages are subviews, each under the
-children's bar: **Vigtigt**, **Ugeplan**, **Uge**, **Fravær**, with the
+children's bar: **Vigtigt**, **Uge**, **Fravær**, with the
 [absence card](#absence-card), and **Nyheder**, with the news feed. Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
 menu opens its settings in Home Assistant's own form, as the cards' editors do. The settings are
 set once for the whole dashboard and given to every card that has them: the children, whether it
@@ -284,14 +288,19 @@ coming, gone home, or sick; **Ferie/fri til fre. 30. okt.** on a vacation regist
 `switch_time` comes, as Aula takes a report back by itself the next day. After `switch_time` it
 says that it is today's.
 
+Beside the hours, quietly, until when the child's institution is open that day as Aula tells it
+(**Åbent til 16.00**); marked where it closes earlier than on the same weekday the other week, and
+plain to see where it is closed (**Lukket · Planlægningsdag**). A tap shows its hours this week
+and next and the days it is closed ahead.
+
 ![A vacation request awaiting an answer, on the overview](docs/overview-thu-1000-380-light-blue-da-2child-request.png)
 
 Under the children, a vacation request awaiting an answer is a row, once for every child it is
-asked of: two at most, and a way to Fravær for the rest. Tiles go to what is important, the week
-plan, the week, Fravær, its badge counting the requests awaiting an answer, and the news, its
+asked of: two at most, and a way to Fravær for the rest. Tiles go to what is important, the
+week, Fravær, its badge counting the requests awaiting an answer, and the news, its
 badge counting the posts new to you; **Det sker** lists
 what is coming the next seven days once, with the faces of the children it is for, a vacation
-registered among it. Where a list of days - Det sker, the important notes' window, the news -
+registered and a day an institution is closed among it. Where a list of days - Det sker, the important notes' window, the news -
 goes into another week, a thin line with the new week's number marks it.
 
 The overview is a snapshot of the day that matters; the week card is for browsing. A tap on a
@@ -333,7 +342,7 @@ type: custom:aula-connect-overview-card
 look: board # rows, columns or board; the children's bar's when left out
 paths: # the views the tiles go to; false leaves a tile out
   important: vigtigt
-  weekplan: ugeplan
+  weekplan: ugeplan # no tile unless given: the week shows the plan's notes
   week: uge
   absence: fravaer
   news: nyheder
@@ -500,7 +509,7 @@ children whose entry does; otherwise the card says they are turned off.
 | `people`               | children's bar           | none                                                    | A `person` whose name and picture stand in for a child's, on every card of the page.                                                                                   |
 | `look_switch`          | children's bar           | `true`                                                  | `false` leaves out the switch between the overview's looks.                                                                                                            |
 | `look`                 | overview                 | the bar's                                               | `rows`, `columns` or `board`, kept whatever the children's bar chooses.                                                                                                |
-| `paths`                | overview                 | `vigtigt`, `ugeplan`, `uge`, `fravaer`, `nyheder`       | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out.        |
+| `paths`                | overview                 | `vigtigt`, no week plan, `uge`, `fravaer`, `nyheder`    | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out.        |
 | `pack_icons`           | overview                 | none                                                    | An mdi icon for a thing to bring, as a list of `thing` and `icon`, over the built-in ones.                                                                             |
 | `rows`, `columns`      | overview                 | `important: list`, `important_max: 3`                   | How the look shows what is important: `list`, the next `important_max` notes (1 to 99), or `button`, how much for when.                                                |
 | `board`                | overview                 | `important: list`, `important_max: 3`, `clock: digital` | As `rows`, and `clock`: `analog` adds a clock of the school hours beside the name.                                                                                     |
@@ -703,7 +712,7 @@ holds the day, each child's hours and what each child is to bring.
 - `aula_connect/posts` with an `entry_id`, by the news card and the overview, when shown and each
   quarter of an hour; `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
-  the days asked, both included, by the opening hours card once a day.
+  the days asked, both included, by the opening hours, overview and week cards once a day.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
   while some await an answer - and
   `aula_connect/vacation_request/answer` with a `request_id`, the `days` and a `comment`, on a tap.

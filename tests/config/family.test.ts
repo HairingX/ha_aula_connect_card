@@ -42,7 +42,7 @@ describe("the family's cards' configuration", () => {
     expect(resolveChildrenConfig({})).toMatchObject({ children: [], people: [], lookSwitch: true });
     expect(resolveOverviewConfig({})).toMatchObject({
       look: undefined,
-      paths: DEFAULT_PATHS,
+      paths: { ...DEFAULT_PATHS, weekplan: null },
       packIcons: {},
       sickMessage: undefined,
       sender: undefined,
@@ -73,7 +73,7 @@ describe("the family's cards' configuration", () => {
     expect(
       resolveOverviewConfig({
         look: "board",
-        paths: { important: " /aula/vigtigt ", week: null, absence: false },
+        paths: { important: " /aula/vigtigt ", weekplan: "ugeplan", week: null, absence: false },
         pack_icons: { " Fløjte ": " mdi:music-note " },
         sick_message: " {name} er syg. ",
         sender: "Peter Testesen",

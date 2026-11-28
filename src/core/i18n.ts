@@ -315,6 +315,8 @@ const TEXTS = {
   sendAgain: ["Send again", "Send igen"],
   undoReport: ["Take the report back", "Fortryd sygemeldingen"],
   undoShort: ["Take back", "Fortryd"],
+  openUntil: ["Open until {time}", "Åbent til {time}"],
+  closedUntilDay: ["Closed until {day}", "Lukket til {day}"],
   awayAhead: ["Today and ahead", "I dag og frem"],
   noAbsence: ["No absence ahead", "Intet fravær forude"],
   writeMessage: ["Write a message", "Skriv en besked"],

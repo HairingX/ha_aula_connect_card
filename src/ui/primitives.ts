@@ -456,3 +456,9 @@ export function weekBreak(
     ? html`<li class="week-break" role="separator"><span>${text}</span></li>`
     : html`<div class="week-break" role="separator"><span>${text}</span></div>`;
 }
+
+/** Returns a time of day written "HH:MM" as the user reads times, such as "07.05" or "7:05 AM". */
+export function clockText(clock: string, ctx: ViewContext): string {
+  const at = new Date(Date.UTC(2000, 0, 1, Number(clock.slice(0, 2)), Number(clock.slice(3, 5))));
+  return formatTime(at, ctx.language, "UTC", ctx.amPm);
+}

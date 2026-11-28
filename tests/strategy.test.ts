@@ -35,12 +35,11 @@ describe("the dashboard", () => {
     expect(generated.views.map((view) => [view.path, view.title, view.subview ?? false])).toEqual([
       ["aula", "Aula", false],
       ["vigtigt", "Vigtigt", true],
-      ["ugeplan", "Ugeplan", true],
       ["uge", "Uge", true],
       ["fravaer", "Fravær", true],
       ["nyheder", "Nyheder", true],
     ]);
-    const [main, important, , , absence, news] = generated.views;
+    const [main, important, , absence, news] = generated.views;
     expect(news?.icon).toBe("mdi:newspaper-variant-outline");
     expect(news?.sections.flatMap((section) => section.cards.map((card) => card.type))).toEqual([
       "custom:aula-connect-children-card",
@@ -91,12 +90,11 @@ describe("the dashboard", () => {
     expect(generated.views.map((view) => view.title)).toEqual([
       "Aula",
       "Important",
-      "Week plan",
       "Week",
       "News",
     ]);
     const absence = (options: { sick?: boolean; vacation?: boolean }) =>
-      dashboard(options, "da").views[4]?.sections.flatMap((section) =>
+      dashboard(options, "da").views[3]?.sections.flatMap((section) =>
         section.cards.map((card) => card.type),
       );
     expect(absence({ sick: false })).toEqual([

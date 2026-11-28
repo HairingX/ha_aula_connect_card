@@ -142,10 +142,6 @@ export function dashboard(
         bar(false),
         of(IMPORTANT_CARD),
       ]),
-      page(t("navWeekPlan"), DEFAULT_PATHS.weekplan, "mdi:calendar-text-outline", [
-        bar(false),
-        of(WEEKPLAN_CARD),
-      ]),
       page(t("navWeek"), DEFAULT_PATHS.week, "mdi:calendar-week", [bar(false), of(WEEK_CARD)]),
       ...(absence
         ? [page(t("navAbsence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), absence])]

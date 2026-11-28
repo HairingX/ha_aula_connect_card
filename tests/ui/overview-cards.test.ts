@@ -245,7 +245,7 @@ describe("the overview", () => {
       "1 vigtig ting til i dag",
       "1 vigtig ting til mandag",
     ]);
-    expect(texts(card, ".ov-tile")).toEqual(["8 Vigtigt", "Ugeplan", "Uge", "Fravær", "Nyheder"]);
+    expect(texts(card, ".ov-tile")).toEqual(["8 Vigtigt", "Uge", "Fravær", "Nyheder"]);
     expect(texts(card, ".ov-coming-text")).toEqual([
       "Skolefoto",
       "Alma har fødselsdag",
@@ -374,12 +374,12 @@ describe("the overview", () => {
     await tap(card, ".ov-coming-row .opens", "Skolefoto");
     expect(windowText(card)).toContain("Skolefoto");
     await tap(card, ".detail-close");
-    await tap(card, ".ov-tile:nth-child(3)");
+    await tap(card, ".ov-tile:nth-child(2)");
     expect(location.pathname).toBe("/aula/uge");
     const { card: away } = await mount(OVERVIEW, "thu-1000", {
       config: { paths: { week: "/kiosk/uge" } },
     });
-    await tap(away, ".ov-tile:nth-child(3)");
+    await tap(away, ".ov-tile:nth-child(2)");
     expect(location.pathname).toBe("/kiosk/uge");
   });
 
@@ -887,7 +887,7 @@ describe("Fravær on the overview", () => {
 
   it("leaves out the tiles set to false, and the window's way to the Important page", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { paths: { important: false, absence: false, news: false } },
+      config: { paths: { important: false, weekplan: "ugeplan", absence: false, news: false } },
     });
     expect(texts(card, ".ov-tile")).toEqual(["Ugeplan", "Uge"]);
     await tap(card, ".ov-important");

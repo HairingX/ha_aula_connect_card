@@ -171,3 +171,65 @@ export function hoursView(loads: readonly ChildHours[], today: Day): HoursView {
     several: loads.length > 1,
   };
 }
+
+/** What an institution tells of one day. */
+export interface DayHours {
+  /** Whether it is closed. */
+  readonly closed: boolean;
+  /** Why it is closed, as the institution names it; empty when it names nothing or is open. */
+  readonly name: string;
+  /** When it closes, "HH:MM"; null when closed or not said. */
+  readonly close: string | null;
+  /** Whether it closes earlier than on the same weekday the week before or after. */
+  readonly early: boolean;
+}
+
+/** Returns what an institution tells of `day`; undefined where it tells nothing of it. */
+export function dayHours(hours: OpeningHours, day: Day): DayHours | undefined {
+  const told = hours.days.find((found) => found.date === day);
+  const period = hours.closed_days.find((found) => found.start <= day && day <= found.end);
+  if (!told) {
+    return period ? { closed: true, name: period.name, close: null, early: false } : undefined;
+  }
+  if (told.closed) return { closed: true, name: period?.name ?? "", close: null, early: false };
+  const close = told.close;
+  const later = [-7, 7].some((offset) => {
+    const other = hours.days.find((found) => found.date === addDays(day, offset));
+    return close !== null && other?.close != null && !other.closed && other.close > close;
+  });
+  return { closed: false, name: "", close, early: later };
+}
+
+/** A period an institution is closed, with the children who go there. */
+export interface ClosedFor {
+  /** The period. */
+  readonly period: ClosedDays;
+  /** The children whose institution it is. */
+  readonly children: readonly Child[];
+}
+
+/**
+ * Returns the periods the children's institutions are closed that begin after `from` and no
+ * later than `to`, each once with the children it concerns, the soonest first.
+ */
+export function closedBetween(
+  loads: readonly { readonly child: Child; readonly data: OpeningHours | undefined }[],
+  from: Day,
+  to: Day,
+): ClosedFor[] {
+  const found: { period: ClosedDays; children: Child[] }[] = [];
+  for (const { child, data } of loads) {
+    for (const period of data?.closed_days ?? []) {
+      if (period.start <= from || period.start > to) continue;
+      const known = found.find(
+        (item) =>
+          item.period.start === period.start &&
+          item.period.end === period.end &&
+          item.period.name === period.name,
+      );
+      if (known) known.children.push(child);
+      else found.push({ period, children: [child] });
+    }
+  }
+  return found.sort((a, b) => a.period.start.localeCompare(b.period.start));
+}
