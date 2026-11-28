@@ -3373,6 +3373,134 @@ export const family = css`
   .ov-nav.n-5 {
     --tiles: 5;
   }
+  /* The gallery: the albums as tiles with a cover, an album's pictures as a grid of squares, and
+     one of them as large as the window allows. */
+  .gallery-albums,
+  .gallery-grid {
+    display: grid;
+    gap: var(--aula-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gallery-albums {
+    grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--aula-scale)), 1fr));
+  }
+  .gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(calc(96px * var(--aula-scale)), 1fr));
+    gap: var(--aula-space-1);
+  }
+  .gallery-album {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gallery-cover,
+  .gallery-thumb {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-muted);
+  }
+  .gallery-cover {
+    aspect-ratio: 4 / 3;
+  }
+  .gallery-cover img,
+  .gallery-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gallery-none {
+    color: var(--aula-text-2);
+    --mdc-icon-size: calc(32px * var(--aula-scale));
+  }
+  /* Over a picture the label needs a ground of its own to be read. */
+  .label.gallery-badge {
+    position: absolute;
+    top: var(--aula-space-2);
+    left: var(--aula-space-2);
+    background: var(--aula-surface);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+  .gallery-title {
+    font-weight: var(--aula-medium);
+    overflow-wrap: anywhere;
+  }
+  .gallery-meta {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .gallery-thumb {
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gallery-play {
+    position: absolute;
+    color: #fff;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+    --mdc-icon-size: calc(36px * var(--aula-scale));
+  }
+  .gallery-dot {
+    position: absolute;
+    top: var(--aula-space-1);
+    right: var(--aula-space-1);
+    width: 10px;
+    height: 10px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--aula-accent);
+  }
+  @media (min-width: 601px) {
+    .detail:has(.gallery-grid, .gallery-shown) {
+      width: min(calc(100vw - 2 * var(--aula-space-4)), calc(960px * var(--aula-scale)));
+    }
+  }
+  .gallery-shown {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    margin: 0;
+  }
+  .gallery-large {
+    display: block;
+    width: 100%;
+    max-height: 70dvh;
+    border-radius: var(--aula-radius);
+    background: #000;
+    object-fit: contain;
+  }
+  .gallery-caption {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    color: var(--aula-text-2);
+  }
+  .gallery-tagged {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+  }
+  .gallery-steps {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
   /* The news feed: a post a line, its day at the left, the new marked in the accent and the
      important in the flag's colour. */
   .news-list {

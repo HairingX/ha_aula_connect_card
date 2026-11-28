@@ -238,3 +238,71 @@ export const OPENING_HOURS = {
     };
   }),
 };
+
+/** A made-up picture: a coloured square with a shape, as a data address. */
+export function picture(hue: number, shape = "circle"): string {
+  const drawn =
+    shape === "circle"
+      ? `<circle cx="60" cy="50" r="22" fill="hsl(${String(hue)},60%,85%)"/>`
+      : `<path d="M10 80 L45 35 L70 65 L85 48 L110 80 Z" fill="hsl(${String(hue)},45%,35%)"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="hsl(${String(hue)},55%,60%)"/>${drawn}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** Three made-up albums, the newest with two new pictures. */
+export const ALBUMS = {
+  albums: [
+    {
+      id: 701,
+      title: "Udflugt til skoven",
+      description: "3.B var i skoven og så på svampe.",
+      time: "2026-10-28T13:00:00+01:00",
+      creator: "Karen Lund",
+      thumbnails: [picture(120, "hills")],
+      new: 2,
+    },
+    {
+      id: 702,
+      title: "Motionsdag",
+      description: "",
+      time: "2026-10-16T12:00:00+02:00",
+      creator: "Bo Holm",
+      thumbnails: [picture(30)],
+      new: 0,
+    },
+    {
+      id: 703,
+      title: "Skolefoto",
+      description: "",
+      time: null,
+      creator: null,
+      thumbnails: [],
+      new: 0,
+    },
+  ],
+};
+
+/** The first album's pictures and a video, two of them new, Ida tagged in the first. */
+export const ALBUM = {
+  album: ALBUMS.albums[0],
+  total: 5,
+  index: 0,
+  media: [
+    { hue: 120, shape: "hills", video: false, isNew: true, tags: [1001] },
+    { hue: 200, shape: "circle", video: false, isNew: true, tags: [] },
+    { hue: 90, shape: "hills", video: true, isNew: false, tags: [] },
+    { hue: 45, shape: "circle", video: false, isNew: false, tags: [1001, 1002] },
+    { hue: 160, shape: "hills", video: false, isNew: false, tags: [] },
+  ].map(({ hue, shape, video, isNew, tags }, index) => ({
+    id: 801 + index,
+    video,
+    title: null,
+    description: index === 0 ? "Svampe ved søen" : null,
+    time: "2026-10-28T12:00:00+01:00",
+    thumbnail: picture(hue, shape),
+    large: picture(hue, shape),
+    url: video ? "https://media.example/video.mp4" : picture(hue, shape),
+    children: tags,
+    new: isNew,
+  })),
+};

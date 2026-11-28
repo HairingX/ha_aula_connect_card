@@ -27,7 +27,10 @@ import {
   type Unsubscribe,
   type Vacation,
   type VacationDay,
+  type Album,
+  type AlbumPage,
   type ClosedDays,
+  type Media,
   type OpeningDay,
   type OpeningHours,
   type Post,
@@ -639,6 +642,91 @@ export async function fetchPosts(callWS: CallWS, entryId: string): Promise<Post[
   return items(
     fields(await callWS({ type: "aula_connect/posts", entry_id: entryId }))?.posts,
     post,
+  );
+}
+
+const ids = (value: unknown): number[] =>
+  list(value).filter((item): item is number => typeof item === "number" && Number.isInteger(item));
+const link = (value: unknown): string | null => (text(value) && value !== "" ? value : null);
+
+function album(item: Fields): Album | undefined {
+  if (typeof item.id !== "number") return undefined;
+  return {
+    id: item.id,
+    title: or(item.title, ""),
+    description: or(item.description, ""),
+    time: link(item.time),
+    creator: link(item.creator),
+    thumbnails: list(item.thumbnails).filter((url): url is string => text(url) && url !== ""),
+    new: count(item.new),
+  };
+}
+
+function media(item: Fields): Media | undefined {
+  if (typeof item.id !== "number") return undefined;
+  return {
+    id: item.id,
+    video: item.video === true,
+    title: link(item.title),
+    description: link(item.description),
+    time: link(item.time),
+    thumbnail: link(item.thumbnail),
+    large: link(item.large),
+    url: link(item.url),
+    children: ids(item.children),
+    new: item.new === true,
+  };
+}
+
+/**
+ * Lists the newest albums of an entry's gallery, the newest first.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchAlbums(callWS: CallWS, entryId: string): Promise<Album[]> {
+  return items(
+    fields(await callWS({ type: "aula_connect/albums", entry_id: entryId }))?.albums,
+    album,
+  );
+}
+
+/**
+ * Tells an album of an entry's gallery, and its pictures and videos from the `index`th on.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchAlbum(
+  callWS: CallWS,
+  entryId: string,
+  albumId: number,
+  index = 0,
+): Promise<AlbumPage> {
+  const answer = fields(
+    await callWS({ type: "aula_connect/album", entry_id: entryId, album_id: albumId, index }),
+  );
+  const shown = fields(answer?.album);
+  return {
+    album: shown ? (album(shown) ?? null) : null,
+    total: count(answer?.total),
+    index: count(answer?.index),
+    media: items(answer?.media, media),
+  };
+}
+
+/**
+ * Tells Aula an album's new pictures were seen, through an entry; answers how many of Aula's
+ * notifications of them went.
+ *
+ * @throws The websocket error.
+ */
+export async function markAlbumSeen(
+  callWS: CallWS,
+  entryId: string,
+  albumId: number,
+): Promise<number> {
+  return count(
+    fields(await callWS({ type: "aula_connect/album/seen", entry_id: entryId, album_id: albumId }))
+      ?.marked,
   );
 }
 

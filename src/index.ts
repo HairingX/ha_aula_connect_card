@@ -10,6 +10,7 @@
 import { AulaConnectAbsenceCard } from "./cards/absence-card.ts";
 import { AulaConnectChildrenCard } from "./cards/children-card.ts";
 import { AulaConnectDayCard } from "./cards/day-card.ts";
+import { AulaConnectGalleryCard } from "./cards/gallery-card.ts";
 import { AulaConnectImportantCard } from "./cards/important-card.ts";
 import { AulaConnectNewsCard } from "./cards/news-card.ts";
 import { AulaConnectHoursCard } from "./cards/hours-card.ts";
@@ -23,6 +24,7 @@ import { DAY_CARD } from "./config/day.ts";
 import {
   ABSENCE_CARD,
   CHILDREN_CARD,
+  GALLERY_CARD,
   IMPORTANT_CARD,
   NEWS_CARD,
   HOURS_CARD,
@@ -83,6 +85,12 @@ const defined = [
     description: "pickerNewsDescription",
     preview: false,
     anchor: "#news-card",
+  }),
+  registerCard(GALLERY_CARD, AulaConnectGalleryCard, {
+    name: "pickerGalleryName",
+    description: "pickerGalleryDescription",
+    preview: false,
+    anchor: "#pictures-card",
   }),
   registerCard(HOURS_CARD, AulaConnectHoursCard, {
     name: "pickerHoursName",

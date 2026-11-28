@@ -160,7 +160,7 @@ describe("the news feed", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       commands: { "aula_connect/posts": () => POSTS },
     });
-    expect(texts(card, ".ov-tile").at(-1)).toBe("2 Nyheder");
+    expect(texts(card, ".ov-tile").at(-2)).toBe("2 Nyheder");
   });
 
   it("shows only the posts for the children shown, and then says no names", async () => {
@@ -179,7 +179,7 @@ describe("the news feed", () => {
       config: { children: [OSKAR.child_id] },
       commands: { "aula_connect/posts": () => POSTS },
     });
-    expect(texts(overview, ".ov-tile").at(-1)).toBe("1 Nyheder");
+    expect(texts(overview, ".ov-tile").at(-2)).toBe("1 Nyheder");
   });
 });
 

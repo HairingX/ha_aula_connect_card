@@ -20,7 +20,7 @@ import {
 } from "../core/dates.ts";
 import type { Look } from "../core/selection.ts";
 import type { Child, Day, OpeningHours, Vacation } from "../core/types.ts";
-import { ABSENCE_ICON, NEWS_ICON, type Paths } from "../config/family.ts";
+import { ABSENCE_ICON, GALLERY_ICON, NEWS_ICON, type Paths } from "../config/family.ts";
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { isHolidayEvent } from "../model/days.ts";
@@ -92,6 +92,8 @@ export interface OverviewOptions {
   readonly absence: AbsenceView;
   /** How many of the news feed's posts are new. */
   readonly news: number;
+  /** How many of the gallery's pictures are new. */
+  readonly gallery: number;
   /** What each child's institution tells of its hours, by child id; none for a child not told. */
   readonly hours: ReadonlyMap<number, OpeningHours>;
   /** The periods the institutions are closed within the week, once with the children each concerns. */
@@ -665,6 +667,7 @@ function nav(
     [options.paths.week, "mdi:calendar-week", ctx.t("navWeek"), 0],
     [options.paths.absence, ABSENCE_ICON, ctx.t("navAbsence"), options.absence.requests.length],
     [options.paths.news, NEWS_ICON, ctx.t("navNews"), options.news],
+    [options.paths.gallery, GALLERY_ICON, ctx.t("navGallery"), options.gallery],
   ];
   const shown = tiles.flatMap(([path, ...rest]) =>
     path === null ? [] : [[path, ...rest] as const],

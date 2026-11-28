@@ -444,6 +444,60 @@ export interface Post {
   children: number[];
 }
 
+/** An album of Aula's gallery. */
+export interface Album {
+  /** Aula's id of it. */
+  id: number;
+  /** Its title. */
+  title: string;
+  /** What it is about; may be empty. */
+  description: string;
+  /** When it was made, an ISO date-time with offset; null where Aula does not say. */
+  time: string | null;
+  /** Who made it, by name. */
+  creator: string | null;
+  /** Small pictures of it, for a while: Aula's links expire. */
+  thumbnails: string[];
+  /** How many of its pictures are new to the guardian. */
+  new: number;
+}
+
+/** A picture or a video in an album. */
+export interface Media {
+  /** Aula's id of it. */
+  id: number;
+  /** Whether it is a video. */
+  video: boolean;
+  /** Its title, where it has one. */
+  title: string | null;
+  /** What it shows, where Aula says. */
+  description: string | null;
+  /** When it was put in the album, an ISO date-time with offset. */
+  time: string | null;
+  /** A picture of it at the size of a tile; for a video, a still. */
+  thumbnail: string | null;
+  /** A picture of it at the size of a screen; for a video, a still. */
+  large: string | null;
+  /** Its file: the picture in full, or the video. */
+  url: string | null;
+  /** The children tagged in it, by Aula's id. */
+  children: number[];
+  /** Whether it is new to the guardian. */
+  new: boolean;
+}
+
+/** An album, and a page of its pictures and videos, the newest first. */
+export interface AlbumPage {
+  /** The album; null where Aula no longer has it. */
+  album: Album | null;
+  /** How many pictures and videos it has in all. */
+  total: number;
+  /** Where the page begins among them. */
+  index: number;
+  /** The page's pictures and videos. */
+  media: Media[];
+}
+
 /** A period an institution is closed, such as a holiday, by the name it gives it. */
 export interface ClosedDays {
   /** Its name, such as "Juleferie"; may be empty. */

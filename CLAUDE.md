@@ -71,6 +71,14 @@ how it is set up: the README.
     child. It only reads. `aula_connect/post/seen` with `entry_id` and `post_id` tells Aula the
     post was seen, where the entry allows `mark_seen`, on a tap, and answers `marked`, how many
     of Aula's notifications of it went; its errors are those of the other changes.
+  - `aula_connect/albums` with `entry_id` answers with the login's newest albums, `albums`, each
+    with `id`, `title`, `description`, `time`, `creator`, `thumbnails` and `new`, how many of its
+    pictures Aula has a notification of. `aula_connect/album` with `entry_id`, `album_id` and
+    `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
+    `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `children` (the
+    entry's children tagged) and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
+    and `album_id` tells Aula the album's new pictures were seen, where the entry allows
+    `mark_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and

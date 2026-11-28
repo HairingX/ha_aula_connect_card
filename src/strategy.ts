@@ -14,6 +14,8 @@ import {
   ABSENCE_ICON,
   CHILDREN_CARD,
   DEFAULT_PATHS,
+  GALLERY_CARD,
+  GALLERY_ICON,
   IMPORTANT_CARD,
   NEWS_CARD,
   NEWS_ICON,
@@ -147,6 +149,7 @@ export function dashboard(
         ? [page(t("navAbsence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), absence])]
         : []),
       page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)]),
+      page(t("navGallery"), DEFAULT_PATHS.gallery, GALLERY_ICON, [bar(false), of(GALLERY_CARD)]),
     ],
   };
 }

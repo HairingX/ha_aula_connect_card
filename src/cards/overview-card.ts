@@ -8,6 +8,7 @@
 import type { TemplateResult } from "lit/html.js";
 
 import {
+  fetchAlbums,
   fetchOpeningHours,
   fetchPosts,
   fetchVacationRequests,
@@ -18,6 +19,7 @@ import { addDays } from "../core/dates.ts";
 import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import type {
+  Album,
   HomeAssistant,
   OpeningHours,
   Post,
@@ -41,6 +43,7 @@ import {
 import type { Hold } from "../model/child.ts";
 import { loginsOf, senderOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
+import { galleryView } from "../model/gallery.ts";
 import { newsView, type NewsView } from "../model/news.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { AulaCard, stub } from "../ui/card.ts";
@@ -63,6 +66,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.requestUpdate();
   });
   readonly #hours = new Loads<OpeningHours>(() => {
+    this.requestUpdate();
+  });
+  readonly #albums = new Loads<Album[]>(() => {
     this.requestUpdate();
   });
 
@@ -109,10 +115,25 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       sick: sickOptions(config),
       absence: this.#absence(view, config, ctx),
       news: config.paths.news === null ? 0 : this.#news(view, ctx).fresh,
+      gallery: config.paths.gallery === null ? 0 : this.#gallery(view, ctx),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
     });
+  }
+
+  // A login's albums are read each quarter of an hour while the overview is shown.
+  #gallery(view: OverviewView, ctx: ViewContext): number {
+    const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
+    return galleryView(
+      loginsOf(view.children).map((entry) => ({
+        entry,
+        ...this.#albums.get(entry.entry_id, quarter, () =>
+          fetchAlbums(this.callWS, entry.entry_id),
+        ),
+      })),
+      ctx.zone,
+    ).fresh;
   }
 
   // A child's hours are read once a day, through the first of its entries, as every guardian's

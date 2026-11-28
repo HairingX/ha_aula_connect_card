@@ -9,6 +9,7 @@ import { AulaConnectOverviewCard } from "../../src/cards/overview-card.ts";
 import { AulaConnectSickCard } from "../../src/cards/sick-card.ts";
 import { AulaConnectVacationCard } from "../../src/cards/vacation-card.ts";
 import { AulaConnectAbsenceCard } from "../../src/cards/absence-card.ts";
+import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection, setLook } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
@@ -196,6 +197,11 @@ describe("the cards in a sections view", () => {
         "aula-connect-vacation-card",
       ],
       [
+        AulaConnectGalleryCard,
+        { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 },
+        "aula-connect-gallery-card",
+      ],
+      [
         AulaConnectAbsenceCard,
         { columns: "full", rows: "auto", min_columns: 4, min_rows: 2 },
         "aula-connect-absence-card",
@@ -224,6 +230,7 @@ describe("the cards in a sections view", () => {
     expect(new AulaConnectSickCard().getCardSize()).toBe(3);
     expect(new AulaConnectVacationCard().getCardSize()).toBe(3);
     expect(new AulaConnectAbsenceCard().getCardSize()).toBe(3);
+    expect(new AulaConnectGalleryCard().getCardSize()).toBe(4);
     expect(new AulaConnectNewsCard().getCardSize()).toBe(4);
     expect(new AulaConnectHoursCard().getCardSize()).toBe(3);
   });
@@ -245,7 +252,7 @@ describe("the overview", () => {
       "1 vigtig ting til i dag",
       "1 vigtig ting til mandag",
     ]);
-    expect(texts(card, ".ov-tile")).toEqual(["8 Vigtigt", "Uge", "Fravær", "Nyheder"]);
+    expect(texts(card, ".ov-tile")).toEqual(["8 Vigtigt", "Uge", "Fravær", "Nyheder", "Billeder"]);
     expect(texts(card, ".ov-coming-text")).toEqual([
       "Skolefoto",
       "Alma har fødselsdag",
@@ -887,7 +894,15 @@ describe("Fravær on the overview", () => {
 
   it("leaves out the tiles set to false, and the window's way to the Important page", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { paths: { important: false, weekplan: "ugeplan", absence: false, news: false } },
+      config: {
+        paths: {
+          important: false,
+          weekplan: "ugeplan",
+          absence: false,
+          news: false,
+          gallery: false,
+        },
+      },
     });
     expect(texts(card, ".ov-tile")).toEqual(["Ugeplan", "Uge"]);
     await tap(card, ".ov-important");
@@ -895,7 +910,14 @@ describe("Fravær on the overview", () => {
     unmountAll();
     const { card: bare } = await mount(OVERVIEW, "thu-1000", {
       config: {
-        paths: { important: false, weekplan: false, week: false, absence: false, news: false },
+        paths: {
+          important: false,
+          weekplan: false,
+          week: false,
+          absence: false,
+          news: false,
+          gallery: false,
+        },
       },
     });
     expect(all(bare, ".ov-nav")).toEqual([]);

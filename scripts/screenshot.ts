@@ -29,6 +29,8 @@ import { scenarioNamed, SCENARIOS, type Scenario } from "../tests/fixtures/scena
 import {
   OPENING_HOURS,
   POSTS,
+  ALBUMS,
+  ALBUM,
   REQUESTS,
   STATES,
   THREADS,
@@ -85,6 +87,7 @@ const CARDS = {
   sick: "aula-connect-sick-card",
   vacation: "aula-connect-vacation-card",
   absence: "aula-connect-absence-card",
+  gallery: "aula-connect-gallery-card",
 } as const;
 
 const PRIMARIES = {
@@ -265,6 +268,18 @@ function family(width: number, large = false): Shot[] {
     shot("vacation", "thu-1000", width, look),
     shot("vacation", "thu-1000", width, { ...look, dialog: REQUEST_ROW, tag: "answer" }),
     shot("vacation", "thu-1000", width, { ...look, dialog: ADD_VACATION, tag: "add" }),
+    shot("gallery", "thu-1000", width, look),
+    shot("gallery", "thu-1000", width, {
+      ...look,
+      dialog: '[data-detail="album|701"]',
+      tag: "album",
+    }),
+    shot("gallery", "thu-1000", width, {
+      ...look,
+      dialog: '[data-detail="album|701"]',
+      then: ["dialog .gallery-thumb"],
+      tag: "picture",
+    }),
     shot("absence", "thu-1000", width, look),
     shot("absence", "thu-1000", width, {
       ...look,
@@ -328,6 +343,12 @@ const SETS: Record<string, () => Shot[]> = {
     shot("overview", "thu-1000", 800, { children: 2, config: { look: "board" }, tag: "board" }),
     shot("important", "thu-1000", 380, { children: 2 }),
     shot("news", "thu-1000", 380, { children: 2 }),
+    shot("gallery", "thu-1000", 380, { children: 2 }),
+    shot("gallery", "thu-1000", 380, {
+      children: 2,
+      dialog: '[data-detail="album|701"]',
+      tag: "album",
+    }),
     shot("hours", "thu-1000", 380, { children: 2 }),
     shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
@@ -909,6 +930,9 @@ for (const item of shots) {
       "aula_connect/vacation/delete": null,
       "aula_connect/vacation_requests": REQUESTS,
       "aula_connect/posts": POSTS,
+      "aula_connect/albums": ALBUMS,
+      "aula_connect/album": ALBUM,
+      "aula_connect/album/seen": { marked: 2 },
       "aula_connect/opening_hours": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
       "aula_connect/vacation_request/answer": null,

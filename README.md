@@ -209,7 +209,8 @@ matters now: the children's bar and the overview, the whole width. What needs yo
 overview by itself - a vacation request awaiting an answer, a child sick yesterday who may still
 be - and goes again once it is done. Under it the overview's pages are subviews, each under the
 children's bar: **Vigtigt**, **Uge**, **Fravær**, with the
-[absence card](#absence-card), and **Nyheder**, with the news feed. Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
+[absence card](#absence-card), **Nyheder**, with the news feed, and **Billeder**, with the
+[pictures card](#pictures-card). Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
 menu opens its settings in Home Assistant's own form, as the cards' editors do. The settings are
 set once for the whole dashboard and given to every card that has them: the children, whether it
 has the sick card and the vacations, the [things to bring](#things-to-bring), the
@@ -346,6 +347,7 @@ paths: # the views the tiles go to; false leaves a tile out
   week: uge
   absence: fravaer
   news: nyheder
+  gallery: billeder
 pack_icons: # over the built-in icons, by the thing
   - thing: Blokfløjte
     icon: mdi:music
@@ -385,6 +387,24 @@ is shared with. The posts are read when the card is shown, and each quarter of a
 new while Aula counts it unread; its window then has **Markér som læst**, which tells Aula you have
 seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen - else
 the window says it is turned off. Nothing is marked read by being shown. A post's text is shown as plain text, never as markup.
+
+## Pictures card
+
+![The pictures](docs/gallery-thu-1000-380-light-blue-da-2child.png)
+
+`custom:aula-connect-gallery-card` shows the newest albums of Aula's gallery for the logins the
+children the bar shows are read through, as tiles: each album's first picture, title and day, and
+**2 nye** on one with pictures Aula counts unseen. An album two guardians both get is shown once.
+A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
+tiles, the new marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one shows
+it as large as the window allows - a video plays there - with the children tagged in it, and
+**‹** and **›** step to the one before and after. Where the album has new pictures its window has
+**Markér som set**, which tells Aula you have seen them, as showing them in Aula does, where Aula
+Connect's options allow marking pictures seen - else the window says it is turned off. Nothing is
+marked seen by being shown. The overview's **Billeder** tile counts the new pictures. Aula's links
+to the pictures expire, so the albums are read when the card is shown, and each quarter of an hour.
+
+![An album](docs/gallery-thu-1000-380-light-blue-da-2child-album.png)
 
 ## Opening hours card
 
@@ -491,32 +511,32 @@ children whose entry does; otherwise the card says they are turned off.
 
 ## Configuration
 
-| Option                 | Cards                    | Default                                                 | What it does                                                                                                                                                           |
-| ---------------------- | ------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `children`             | all                      | every child                                             | The children to show, by Aula's child id, in this order.                                                                                                               |
-| `group_by`             | school day, week plan    | `child`                                                 | `child`: each child's own in a [column of its own](#several-children). `block` (school day) or `day` (week plan): the children lined up, block by block or day by day. |
-| `switch_time`          | all                      | `"12:00"`                                               | When the next school day takes over from today. `"00:00"` keeps today all day.                                                                                         |
-| `size`                 | all                      | `normal`                                                | `large` for a wall screen: text 1.5 times as large, and the wall's sizes from a 480 px card.                                                                           |
-| `subject_names`        | all                      | none                                                    | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                                                                                |
-| `expand_abbreviations` | all                      | `true`                                                  | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).                                                          |
-| `info_lines`           | all                      | `6`                                                     | The lines of a note shown before "Vis mere", 0 to 50; `0` shows every note whole.                                                                                      |
-| `notes`                | week plan                | `all`                                                   | `all`, `tasks` (what is marked important) or `comments` (the notes): what the card shows of the week plan.                                                             |
-| `order`                | school day, week         | none; week: `[timetable]`                               | The blocks to put first, in this order: `task`, `timetable`, `comment`. The rest follow the standard order: Vigtigt with Husk in it, Skema, Noter.                     |
-| `show`                 | school day, week         | everything shown                                        | Hide a block with `false`: `task`, `timetable`, `comment`; `pack: false` leaves Husk out of Vigtigt, `events: false` the events, `birthdays: false` the birthdays.     |
-| `timetable`            | school day, week         | `compact`                                               | `compact` shows the timetable as a bar; `full` opens it whole, still to be folded.                                                                                     |
-| `packing`              | school day, week         | none                                                    | [Things to bring](#things-to-bring) when a subject is on the timetable.                                                                                                |
-| `weeks`                | week                     | `2`                                                     | `1` shows the week of the day that matters now, `2` this week and next.                                                                                                |
-| `people`               | children's bar           | none                                                    | A `person` whose name and picture stand in for a child's, on every card of the page.                                                                                   |
-| `look_switch`          | children's bar           | `true`                                                  | `false` leaves out the switch between the overview's looks.                                                                                                            |
-| `look`                 | overview                 | the bar's                                               | `rows`, `columns` or `board`, kept whatever the children's bar chooses.                                                                                                |
-| `paths`                | overview                 | `vigtigt`, no week plan, `uge`, `fravaer`, `nyheder`    | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out.        |
-| `pack_icons`           | overview                 | none                                                    | An mdi icon for a thing to bring, as a list of `thing` and `icon`, over the built-in ones.                                                                             |
-| `rows`, `columns`      | overview                 | `important: list`, `important_max: 3`                   | How the look shows what is important: `list`, the next `important_max` notes (1 to 99), or `button`, how much for when.                                                |
-| `board`                | overview                 | `important: list`, `important_max: 3`, `clock: digital` | As `rows`, and `clock`: `analog` adds a clock of the school hours beside the name.                                                                                     |
-| `sick_message`         | overview, sick           | a sentence                                              | The message about the illness; `{name}` is the child's first name.                                                                                                     |
-| `sick_threads`         | overview, sick           | the one written in last                                 | The thread each child's illness is written about in: `child` and `thread`, Aula's ids.                                                                                 |
-| `sick_write`           | overview, sick           | `true`                                                  | `false` ends a report at the report, the message a tap away.                                                                                                           |
-| `sender`               | overview, sick, vacation | the one used last                                       | The guardian to act as, by the name Aula Connect gives the entry.                                                                                                      |
+| Option                 | Cards                    | Default                                                          | What it does                                                                                                                                                               |
+| ---------------------- | ------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `children`             | all                      | every child                                                      | The children to show, by Aula's child id, in this order.                                                                                                                   |
+| `group_by`             | school day, week plan    | `child`                                                          | `child`: each child's own in a [column of its own](#several-children). `block` (school day) or `day` (week plan): the children lined up, block by block or day by day.     |
+| `switch_time`          | all                      | `"12:00"`                                                        | When the next school day takes over from today. `"00:00"` keeps today all day.                                                                                             |
+| `size`                 | all                      | `normal`                                                         | `large` for a wall screen: text 1.5 times as large, and the wall's sizes from a 480 px card.                                                                               |
+| `subject_names`        | all                      | none                                                             | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                                                                                    |
+| `expand_abbreviations` | all                      | `true`                                                           | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).                                                              |
+| `info_lines`           | all                      | `6`                                                              | The lines of a note shown before "Vis mere", 0 to 50; `0` shows every note whole.                                                                                          |
+| `notes`                | week plan                | `all`                                                            | `all`, `tasks` (what is marked important) or `comments` (the notes): what the card shows of the week plan.                                                                 |
+| `order`                | school day, week         | none; week: `[timetable]`                                        | The blocks to put first, in this order: `task`, `timetable`, `comment`. The rest follow the standard order: Vigtigt with Husk in it, Skema, Noter.                         |
+| `show`                 | school day, week         | everything shown                                                 | Hide a block with `false`: `task`, `timetable`, `comment`; `pack: false` leaves Husk out of Vigtigt, `events: false` the events, `birthdays: false` the birthdays.         |
+| `timetable`            | school day, week         | `compact`                                                        | `compact` shows the timetable as a bar; `full` opens it whole, still to be folded.                                                                                         |
+| `packing`              | school day, week         | none                                                             | [Things to bring](#things-to-bring) when a subject is on the timetable.                                                                                                    |
+| `weeks`                | week                     | `2`                                                              | `1` shows the week of the day that matters now, `2` this week and next.                                                                                                    |
+| `people`               | children's bar           | none                                                             | A `person` whose name and picture stand in for a child's, on every card of the page.                                                                                       |
+| `look_switch`          | children's bar           | `true`                                                           | `false` leaves out the switch between the overview's looks.                                                                                                                |
+| `look`                 | overview                 | the bar's                                                        | `rows`, `columns` or `board`, kept whatever the children's bar chooses.                                                                                                    |
+| `paths`                | overview                 | `vigtigt`, no week plan, `uge`, `fravaer`, `nyheder`, `billeder` | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`, `gallery`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out. |
+| `pack_icons`           | overview                 | none                                                             | An mdi icon for a thing to bring, as a list of `thing` and `icon`, over the built-in ones.                                                                                 |
+| `rows`, `columns`      | overview                 | `important: list`, `important_max: 3`                            | How the look shows what is important: `list`, the next `important_max` notes (1 to 99), or `button`, how much for when.                                                    |
+| `board`                | overview                 | `important: list`, `important_max: 3`, `clock: digital`          | As `rows`, and `clock`: `analog` adds a clock of the school hours beside the name.                                                                                         |
+| `sick_message`         | overview, sick           | a sentence                                                       | The message about the illness; `{name}` is the child's first name.                                                                                                         |
+| `sick_threads`         | overview, sick           | the one written in last                                          | The thread each child's illness is written about in: `child` and `thread`, Aula's ids.                                                                                     |
+| `sick_write`           | overview, sick           | `true`                                                           | `false` ends a report at the report, the message a tap away.                                                                                                               |
+| `sender`               | overview, sick, vacation | the one used last                                                | The guardian to act as, by the name Aula Connect gives the entry.                                                                                                          |
 
 A school day card in YAML, every option at its default but the children:
 
