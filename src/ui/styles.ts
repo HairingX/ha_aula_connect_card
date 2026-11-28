@@ -2179,10 +2179,10 @@ export const family = css`
     opacity: 0.6;
   }
   @container aula (max-width: 559px) {
-    .look {
+    .look:not(.guardian:has(.face)) {
       padding: 0;
     }
-    .look-name {
+    .look-name:not(.guardian:has(.face) .look-name) {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -3396,6 +3396,69 @@ export const family = css`
   }
   /* A thread's messages read as a conversation: the guardian's own at the right, each with who
      wrote it and when above it, and what Aula notes of the thread as a quiet line. */
+  /* The contact lists: the groups as choices, a search with its glass inside, and a guardian's
+     ways to be reached, each with what it does a tap away. */
+  .contacts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .contact-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .contact-search ha-icon {
+    position: absolute;
+    inset-inline-start: var(--aula-space-3);
+    color: var(--aula-text-2);
+    pointer-events: none;
+  }
+  .contact-search .text-input {
+    width: 100%;
+    padding-inline-start: calc(var(--aula-space-3) * 2 + 24px);
+  }
+  .contact-ways {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .contact-way {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    padding: var(--aula-space-2) 0;
+    border-bottom: 1px solid var(--aula-line);
+  }
+  .contact-way:last-child {
+    border-bottom: 0;
+  }
+  .contact-way-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .contact-way-name {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .contact-way-value {
+    overflow-wrap: anywhere;
+  }
+  .contact-way-links {
+    display: flex;
+    gap: var(--aula-space-1);
+  }
+  .contact-way-links .icon-button {
+    margin: 0;
+    background: var(--aula-fill-muted);
+    color: var(--aula-text);
+    text-decoration: none;
+  }
+
   /* The reply stays at the foot of the window while the conversation scrolls. */
   .msg-composer {
     position: sticky;

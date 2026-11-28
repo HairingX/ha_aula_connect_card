@@ -23,6 +23,7 @@ import type { Child, Day, OpeningHours, Vacation } from "../core/types.ts";
 import {
   ABSENCE_ICON,
   GALLERY_ICON,
+  CONTACTS_ICON,
   MESSAGES_ICON,
   NEWS_ICON,
   type Paths,
@@ -103,6 +104,8 @@ export interface OverviewOptions {
   readonly gallery: Unread;
   /** How many threads are unread, and for whom; undefined where no login allows reading messages. */
   readonly messages: Unread | undefined;
+  /** Whether a login allows the contact lists. */
+  readonly contacts: boolean;
   /** What each child's institution tells of its hours, by child id; none for a child not told. */
   readonly hours: ReadonlyMap<number, OpeningHours>;
   /** The periods the institutions are closed within the week, once with the children each concerns. */
@@ -699,6 +702,12 @@ function nav(
       MESSAGES_ICON,
       ctx.t("navMessages"),
       options.messages ?? NONE_UNREAD,
+    ],
+    [
+      options.contacts ? options.paths.contacts : null,
+      CONTACTS_ICON,
+      ctx.t("navContacts"),
+      NONE_UNREAD,
     ],
   ];
   const shown = tiles.flatMap(([path, ...rest]) =>

@@ -133,6 +133,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       news: config.paths.news === null ? NONE_UNREAD : this.#news(view, ctx),
       gallery: config.paths.gallery === null ? NONE_UNREAD : this.#gallery(view, ctx),
       messages: config.paths.messages === null ? undefined : this.#messages(view, ctx),
+      contacts: loginsOf(view.children).some((entry) => entry.allowed.includes("contacts")),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),

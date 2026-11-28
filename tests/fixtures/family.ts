@@ -378,3 +378,53 @@ export const THREAD_MESSAGES = {
     },
   ],
 };
+
+/** Two made-up groups: Ida's class, and the after-school club both children are in. */
+export const CONTACT_GROUPS = {
+  groups: [
+    { id: 61, name: "3.B", default: true, children: [1001] },
+    { id: 62, name: "SFO Myretuen", default: false, children: [1001, 1002] },
+  ],
+};
+
+/** Made-up guardians of Ida's class: one who shows every way to reach them, one who shows none. */
+export const CONTACTS = {
+  contacts: [
+    {
+      id: 41,
+      name: "Sam Sample",
+      first_name: "Sam",
+      address: "Skolevej 1, 1234 Byen",
+      home_phone: null,
+      mobile_phone: "12 34 56 78",
+      work_phone: "87 65 43 21",
+      email: "sam@example.org",
+      children: [
+        { name: "Bo Sample", first_name: "Bo", relation: "Far" },
+        { name: "Mo Sample", first_name: "Mo", relation: "Far" },
+      ],
+    },
+    {
+      id: 42,
+      name: "Kim Hansen",
+      first_name: "Kim",
+      address: null,
+      home_phone: "11 22 33 44",
+      mobile_phone: null,
+      work_phone: null,
+      email: null,
+      children: [{ name: "Alma Hansen", first_name: "", relation: "" }],
+    },
+    {
+      id: 43,
+      name: "Ulla Ukendt",
+      first_name: "Ulla",
+      address: null,
+      home_phone: null,
+      mobile_phone: null,
+      work_phone: null,
+      email: null,
+      children: [],
+    },
+  ],
+};

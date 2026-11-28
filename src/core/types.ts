@@ -91,6 +91,7 @@ export const CHANGES = [
   "messages",
   "mark_seen",
   "read_messages",
+  "contacts",
 ] as const;
 
 /**
@@ -575,4 +576,48 @@ export interface OpeningHours {
   closed_days: ClosedDays[];
   /** Its hours, day by day, for the days asked. */
   days: OpeningDay[];
+}
+
+/** A group the children are in, such as a class, for its contact list. */
+export interface ContactGroup {
+  /** Aula's id of it. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Whether Aula's portal shows it first, as a child's own class. */
+  default: boolean;
+  /** The children in it, by Aula's id. */
+  children: number[];
+}
+
+/** A child of a contact, as the contact list tells it. */
+export interface ContactChild {
+  /** The child's name. */
+  name: string;
+  /** The child's first name. */
+  first_name: string;
+  /** What the contact is to the child, in Aula's words, such as "Mor"; empty where not told. */
+  relation: string;
+}
+
+/** A guardian of a group's contact list, with what they let Aula show of how to reach them. */
+export interface Contact {
+  /** Aula's id of them. */
+  id: number;
+  /** Their name. */
+  name: string;
+  /** Their first name. */
+  first_name: string;
+  /** Their address on one line; null where not shown. */
+  address: string | null;
+  /** Their home phone number; null where not shown. */
+  home_phone: string | null;
+  /** Their mobile phone number; null where not shown. */
+  mobile_phone: string | null;
+  /** Their work phone number; null where not shown. */
+  work_phone: string | null;
+  /** Their email; null where not shown. */
+  email: string | null;
+  /** Their children in the group's institution. */
+  children: ContactChild[];
 }

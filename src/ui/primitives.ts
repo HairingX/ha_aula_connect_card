@@ -50,6 +50,7 @@ const OFF: Readonly<Record<Change, TextKey>> = {
   messages: "messagesOff",
   mark_seen: "markSeenOff",
   read_messages: "readMessagesOff",
+  contacts: "contactsOff",
 };
 
 /** Shows, in one line, that a change in Aula is turned off in Aula Connect's options. */

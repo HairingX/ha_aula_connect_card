@@ -11,6 +11,8 @@ import {
   type Birthday,
   type CalendarEvent,
   type CallWS,
+  type Contact,
+  type ContactGroup,
   type Child,
   type DayRange,
   type EventCreator,
@@ -874,4 +876,62 @@ export async function fetchOpeningHours(
     closed_days: items(answer?.closed_days, closedDays),
     days: items(answer?.days, openingDay),
   };
+}
+
+function contactGroup(item: Fields): ContactGroup | undefined {
+  if (typeof item.id !== "number") return undefined;
+  return {
+    id: item.id,
+    name: or(item.name, ""),
+    default: item.default === true,
+    children: ids(item.children),
+  };
+}
+
+function contact(item: Fields): Contact | undefined {
+  if (typeof item.id !== "number") return undefined;
+  return {
+    id: item.id,
+    name: or(item.name, ""),
+    first_name: or(item.first_name, ""),
+    address: link(item.address),
+    home_phone: link(item.home_phone),
+    mobile_phone: link(item.mobile_phone),
+    work_phone: link(item.work_phone),
+    email: link(item.email),
+    children: items(item.children, (child) => ({
+      name: or(child.name, ""),
+      first_name: or(child.first_name, ""),
+      relation: or(child.relation, ""),
+    })),
+  };
+}
+
+/**
+ * Lists the groups an entry's children are in, for their contact lists.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchContactGroups(callWS: CallWS, entryId: string): Promise<ContactGroup[]> {
+  return items(
+    fields(await callWS({ type: "aula_connect/contact_groups", entry_id: entryId }))?.groups,
+    contactGroup,
+  );
+}
+
+/**
+ * Lists the guardians of a group's contact list, by name.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchContacts(
+  callWS: CallWS,
+  entryId: string,
+  groupId: number,
+): Promise<Contact[]> {
+  return items(
+    fields(await callWS({ type: "aula_connect/contacts", entry_id: entryId, group_id: groupId }))
+      ?.contacts,
+    contact,
+  );
 }

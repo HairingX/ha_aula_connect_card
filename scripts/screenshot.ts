@@ -39,6 +39,8 @@ import {
   ALBUM,
   MESSAGE_THREADS,
   THREAD_MESSAGES,
+  CONTACT_GROUPS,
+  CONTACTS,
   REQUESTS,
   STATES,
   THREADS,
@@ -103,6 +105,7 @@ const CARDS = {
   absence: "aula-connect-absence-card",
   gallery: "aula-connect-gallery-card",
   messages: "aula-connect-messages-card",
+  contacts: "aula-connect-contacts-card",
 } as const;
 
 const PRIMARIES = {
@@ -150,6 +153,8 @@ interface Shot {
   readonly wait?: number;
   /** Whether the phone is turned to its other side after the taps and swipes. */
   readonly rotate?: boolean;
+  /** Whether a second guardian has the children too, through an entry of their own. */
+  readonly second?: boolean;
 }
 
 /** The phone the phone shots are taken on: its screen in CSS pixels. */
@@ -432,6 +437,33 @@ function family(width: number, large = false): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread",
     }),
+    shot("children", "thu-1000", width, { ...look, second: true, tag: "guardians" }),
+    shot("overview", "thu-1000", width, {
+      ...look,
+      second: true,
+      allow: ["read_messages", "contacts"],
+      tag: "whose",
+    }),
+    shot("messages", "thu-1000", width, {
+      ...look,
+      second: true,
+      allow: ["read_messages"],
+      tag: "whose",
+    }),
+    shot("messages", "thu-1000", width, {
+      ...look,
+      second: true,
+      allow: ["read_messages"],
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread-send-as",
+    }),
+    shot("contacts", "thu-1000", width, { ...look, allow: ["contacts"] }),
+    shot("contacts", "thu-1000", width, {
+      ...look,
+      allow: ["contacts"],
+      dialog: '[data-detail="contact|41"]',
+      tag: "contact",
+    }),
     shot("absence", "thu-1000", width, look),
     shot("absence", "thu-1000", width, {
       ...look,
@@ -507,6 +539,20 @@ const SETS: Record<string, () => Shot[]> = {
       children: 2,
       dialog: '[data-detail="album|701"]',
       tag: "album",
+    }),
+    shot("children", "thu-1000", 380, { children: 2, second: true, tag: "guardians" }),
+    shot("messages", "thu-1000", 380, {
+      children: 2,
+      second: true,
+      allow: ["read_messages"],
+      tag: "whose",
+    }),
+    shot("contacts", "thu-1000", 380, { children: 2, allow: ["contacts"] }),
+    shot("contacts", "thu-1000", 380, {
+      children: 2,
+      allow: ["contacts"],
+      dialog: '[data-detail="contact|41"]',
+      tag: "contact",
     }),
     shot("hours", "thu-1000", 380, { children: 2 }),
     shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
@@ -798,17 +844,25 @@ function mount(arg: Mount): void {
     },
     config: { time_zone: arg.zone },
     states: arg.states,
-    callWS: (message: { type: string; event_id?: number; child_id?: number }) => {
+    callWS: (message: {
+      type: string;
+      event_id?: number;
+      child_id?: number;
+      entry_id?: string;
+    }) => {
       const own = `${message.type}#${String(message.child_id)}`;
+      const login = `${message.type}@${String(message.entry_id)}`;
       return message.type === "aula_connect/children"
         ? Promise.resolve({ children: arg.children })
         : message.type === "aula_connect/event" && arg.events[Number(message.event_id)]
           ? Promise.resolve(arg.events[Number(message.event_id)])
-          : own in arg.answers
-            ? Promise.resolve(arg.answers[own])
-            : message.type in arg.answers
-              ? Promise.resolve(arg.answers[message.type])
-              : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
+          : login in arg.answers
+            ? Promise.resolve(arg.answers[login])
+            : own in arg.answers
+              ? Promise.resolve(arg.answers[own])
+              : message.type in arg.answers
+                ? Promise.resolve(arg.answers[message.type])
+                : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
     },
     connection: {
       subscribeMessage: (
@@ -1132,7 +1186,16 @@ for (const item of shots) {
       ...(item.large ? { size: "large" } : {}),
       ...item.config,
     },
-    children: scenario.children.map((child) => ({
+    children: [
+      ...scenario.children,
+      ...(item.second
+        ? scenario.children.map((child) => ({
+            ...child,
+            entry_id: "entry-b",
+            guardian: "Peter Testesen",
+          }))
+        : []),
+    ].map((child) => ({
       ...child,
       allowed: [...child.allowed, ...(item.allow ?? [])],
     })),
@@ -1172,6 +1235,9 @@ for (const item of shots) {
       "aula_connect/messages": MESSAGE_THREADS,
       "aula_connect/thread": THREAD_MESSAGES,
       "aula_connect/thread/read": { marked: true },
+      "aula_connect/thread/reply": { read: true },
+      "aula_connect/contact_groups": CONTACT_GROUPS,
+      "aula_connect/contacts": CONTACTS,
       "aula_connect/opening_hours": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
       "aula_connect/vacation_request/answer": null,

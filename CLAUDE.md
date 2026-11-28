@@ -23,9 +23,14 @@ how it is set up: the README.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. Sickness, vacations and vacation requests are Fravær, a
   page of their own, as Aula's Komme/gå has them.
-- The children's bar's choice (hidden children, the overview's look, the guardian last acted as)
-  is kept per device in browser storage, wrapped in try/catch: ids and words, never a child's
-  data. People standing in for children come from configuration.
+- The children's bar's choice (hidden children, the overview's look, the guardian the cards show
+  for, the guardian last acted as) is kept per device in browser storage, wrapped in try/catch:
+  ids and words, never a child's data. People standing in for children, and the guardians with
+  their Home Assistant users and pictures, come from configuration.
+- Each child is shown once, however many guardians' entries list it. Shown for every guardian,
+  news, pictures and messages are read through each, the faces of those something is new for
+  beside it; a guardian chosen is read and acted through alone, and goes back after
+  `guardian_reset` minutes without a touch on the page, never at 0 or less.
 - The dashboard strategy `custom:aula-connect` and the section strategy `custom:aula-connect-child`
   are defined as soon as the bundle loads.
 - The day that matters is today until `switch_time` (noon), then the next school day; the cards
@@ -39,7 +44,7 @@ how it is set up: the README.
 - Its data is the integration's websocket API, and nothing else:
   - `aula_connect/children` lists the children: `entry_id`, `child_id`, `first_name`, `name`,
     `institution_name`, and `allowed`, the changes the entry's options allow (`sick_reports`,
-    `vacations`, `vacation_requests`, `messages`, `mark_seen`, `read_messages`); a change none of a
+    `vacations`, `vacation_requests`, `messages`, `mark_seen`, `read_messages`, `contacts`); a change none of a
     child's entries allows is not offered, and the card says it is turned off.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
@@ -93,6 +98,14 @@ how it is set up: the README.
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
     `read`, whether the thread was marked read to the reply after; their errors are those of the
     other changes.
+  - `aula_connect/contact_groups` with `entry_id`, where the entry allows `contacts`, answers with
+    `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
+    `children`, the ids of the children in it. `aula_connect/contacts` with `entry_id` and
+    `group_id` answers with `contacts`, the guardians of its contact list by name, each with
+    `id`, `name`, `first_name`, `address`, `home_phone`, `mobile_phone`, `work_phone` and `email`
+    (null where not shown) and `children` (`name`, `first_name`, `relation`); the household's own
+    are left out. Both only read; a group none of the children is in is `not_found`. Other
+    families' data: kept in the card only while it is shown, never in browser storage.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and
