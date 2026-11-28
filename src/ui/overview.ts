@@ -20,7 +20,13 @@ import {
 } from "../core/dates.ts";
 import type { Look } from "../core/selection.ts";
 import type { Child, Day, OpeningHours, Vacation } from "../core/types.ts";
-import { ABSENCE_ICON, GALLERY_ICON, NEWS_ICON, type Paths } from "../config/family.ts";
+import {
+  ABSENCE_ICON,
+  GALLERY_ICON,
+  MESSAGES_ICON,
+  NEWS_ICON,
+  type Paths,
+} from "../config/family.ts";
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { isHolidayEvent } from "../model/days.ts";
@@ -94,6 +100,8 @@ export interface OverviewOptions {
   readonly news: number;
   /** How many of the gallery's pictures are new. */
   readonly gallery: number;
+  /** How many threads are unread; undefined where no login allows reading messages. */
+  readonly messages: number | undefined;
   /** What each child's institution tells of its hours, by child id; none for a child not told. */
   readonly hours: ReadonlyMap<number, OpeningHours>;
   /** The periods the institutions are closed within the week, once with the children each concerns. */
@@ -668,6 +676,12 @@ function nav(
     [options.paths.absence, ABSENCE_ICON, ctx.t("navAbsence"), options.absence.requests.length],
     [options.paths.news, NEWS_ICON, ctx.t("navNews"), options.news],
     [options.paths.gallery, GALLERY_ICON, ctx.t("navGallery"), options.gallery],
+    [
+      options.messages === undefined ? null : options.paths.messages,
+      MESSAGES_ICON,
+      ctx.t("navMessages"),
+      options.messages ?? 0,
+    ],
   ];
   const shown = tiles.flatMap(([path, ...rest]) =>
     path === null ? [] : [[path, ...rest] as const],

@@ -9,6 +9,7 @@ import type { TemplateResult } from "lit/html.js";
 
 import {
   fetchAlbums,
+  fetchMessages,
   fetchOpeningHours,
   fetchPosts,
   fetchVacationRequests,
@@ -21,6 +22,7 @@ import type { StoreSnapshot } from "../core/store.ts";
 import type {
   Album,
   HomeAssistant,
+  MessageThread,
   OpeningHours,
   Post,
   Vacation,
@@ -44,6 +46,7 @@ import type { Hold } from "../model/child.ts";
 import { loginsOf, senderOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { galleryView } from "../model/gallery.ts";
+import { messagesView } from "../model/messages.ts";
 import { newsView, type NewsView } from "../model/news.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { AulaCard, stub } from "../ui/card.ts";
@@ -69,6 +72,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.requestUpdate();
   });
   readonly #albums = new Loads<Album[]>(() => {
+    this.requestUpdate();
+  });
+  readonly #threads = new Loads<MessageThread[]>(() => {
     this.requestUpdate();
   });
 
@@ -116,10 +122,31 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       absence: this.#absence(view, config, ctx),
       news: config.paths.news === null ? 0 : this.#news(view, ctx).fresh,
       gallery: config.paths.gallery === null ? 0 : this.#gallery(view, ctx),
+      messages: config.paths.messages === null ? undefined : this.#messages(view, ctx),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
     });
+  }
+
+  // A login's threads are read each quarter of an hour while the overview is shown, and only
+  // where its options allow reading them; with none that does, the tile is left out.
+  #messages(view: OverviewView, ctx: ViewContext): number | undefined {
+    const logins = loginsOf(view.children).filter((entry) =>
+      entry.allowed.includes("read_messages"),
+    );
+    if (logins.length === 0) return undefined;
+    const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
+    return messagesView(
+      logins.map((entry) => ({
+        entry,
+        ...this.#threads.get(entry.entry_id, quarter, () =>
+          fetchMessages(this.callWS, entry.entry_id),
+        ),
+      })),
+      ctx.zone,
+      view.children.map((item) => item.child),
+    ).unread;
   }
 
   // A login's albums are read each quarter of an hour while the overview is shown.

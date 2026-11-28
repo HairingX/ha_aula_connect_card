@@ -1,0 +1,312 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../src/index.ts";
+import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
+import { fetchMessages, fetchThread, markThreadRead } from "../../src/core/api.ts";
+import { forget } from "../../src/core/memory.ts";
+import { reloadSelection } from "../../src/core/selection.ts";
+import type { Child } from "../../src/core/types.ts";
+import { messagesView } from "../../src/model/messages.ts";
+import { present, wsError } from "../fake-hass.ts";
+import { MESSAGE_THREADS, SECOND_ENTRY, THREAD_MESSAGES } from "../fixtures/family.ts";
+import { all, mount, unmountAll } from "../fixtures/mount.ts";
+import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
+import { settled, tap, texts, windowText } from "./family-helpers.ts";
+
+const MESSAGES = "aula-connect-messages-card";
+const OVERVIEW = "aula-connect-overview-card";
+const READING: Child[] = CHILDREN.map((child) => ({
+  ...child,
+  allowed: [...EVERY_CHANGE, "read_messages"],
+}));
+const IDA = present(READING[0]);
+const OSKAR = present(READING[1]);
+
+type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
+
+function commands(overrides: Commands = {}): Commands {
+  return {
+    "aula_connect/messages": () => MESSAGE_THREADS,
+    "aula_connect/thread": () => THREAD_MESSAGES,
+    "aula_connect/thread/read": () => ({ marked: true }),
+    ...overrides,
+  };
+}
+
+function asked(calls: readonly (readonly unknown[])[], kind: string): Record<string, unknown>[] {
+  return calls
+    .map(([message]) => message as Record<string, unknown>)
+    .filter((message) => message.type === `aula_connect/${kind}`);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  window.localStorage.clear();
+  reloadSelection();
+});
+
+afterEach(() => {
+  unmountAll();
+  forget();
+  window.localStorage.clear();
+  vi.useRealTimers();
+});
+
+describe("the messages", () => {
+  it("lists the threads, the newest first, the unread and the sensitive marked", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", { children: READING, commands: commands() });
+    expect(card).toBeInstanceOf(AulaConnectMessagesCard);
+    expect(texts(card, ".news-when")).toEqual(["I dag", "Tirsdag", "20. okt."]);
+    expect(texts(card, ".news-title")).toEqual([
+      "Tur til skoven fredag Ulæst",
+      "Forældremøde 3.B",
+      "Samtale Følsom",
+    ]);
+    expect(texts(card, ".news-excerpt")).toEqual([
+      "Husk gummistøvler og madpakke.",
+      "Tak for i aftes.",
+    ]);
+    expect(texts(card, ".news-by > span:not(.ov-minis)")).toEqual([
+      "Ida · Karen Lund",
+      "Ida og Oskar",
+      "Oskar · Bo Holm",
+    ]);
+    expect(all(card, ".news-item.is-new")).toHaveLength(1);
+  });
+
+  it("reads no thread where no login allows it, saying it is turned off", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", { commands: commands() });
+    expect(texts(card, ".off")).toEqual([
+      "Læsning af beskeder er slået fra i Aula Connects indstillinger.",
+    ]);
+    expect(asked(hass.callWS.mock.calls, "messages")).toEqual([]);
+  });
+
+  it("names no one under a thread with one child shown and no employee, and says when there are none", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: [IDA],
+      commands: commands({
+        "aula_connect/messages": () => ({
+          threads: [{ ...MESSAGE_THREADS.threads[1], children: [] }, MESSAGE_THREADS.threads[0]],
+        }),
+      }),
+    });
+    expect(texts(card, ".news-by")).toEqual(["Karen Lund"]);
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(texts(card, "dialog .detail-meta")).toEqual(["Karen Lund"]);
+    unmountAll();
+    const { card: none } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/messages": () => ({ threads: [] }) }),
+    });
+    expect(texts(none, ".empty")).toEqual(["Ingen beskeder"]);
+  });
+
+  it("says while the threads come, and why they could not be read", async () => {
+    const { card: waiting } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/messages": () => new Promise(() => undefined) }),
+    });
+    expect(all(waiting, ".status")).toHaveLength(1);
+    unmountAll();
+    const { card: broken } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/messages": () => {
+          throw wsError("home_assistant_error", "Aula could not be reached");
+        },
+      }),
+    });
+    await settled(broken);
+    expect(all(broken, ".alert")).toHaveLength(1);
+  });
+
+  it("counts the unread threads on the overview's tile, only where reading them is allowed", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", { children: READING, commands: commands() });
+    expect(texts(card, ".ov-tile").at(-1)).toBe("1 Beskeder");
+    unmountAll();
+    const { card: off } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
+    expect(texts(off, ".ov-tile")).not.toContain("Beskeder");
+    unmountAll();
+    const { card: left, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: READING,
+      config: { paths: { messages: false } },
+      commands: commands(),
+    });
+    expect(texts(left, ".ov-tile").join()).not.toContain("Beskeder");
+    expect(asked(hass.callWS.mock.calls, "messages")).toEqual([]);
+  });
+});
+
+describe("a thread's window", () => {
+  it("shows the messages as a conversation, naming no other guardian, and marks it read on a tap", async () => {
+    const threads = vi.fn(() => MESSAGE_THREADS);
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: [...READING, ...SECOND_ENTRY.map((child) => ({ ...child, allowed: [] }))],
+      commands: commands({ "aula_connect/messages": threads }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread")).toEqual([
+      { type: "aula_connect/thread", entry_id: IDA.entry_id, thread_id: 601 },
+    ]);
+    expect(texts(card, "dialog .msg-from")).toEqual(["Dig", "En forælder", "Karen Lund"]);
+    expect(texts(card, "dialog .msg-text")).toEqual([
+      "Vi glæder os.",
+      "Skal de have regntøj med?",
+      "Husk gummistøvler og madpakke.",
+    ]);
+    expect(texts(card, "dialog .msg-note")).toEqual(["Modtagerne blev ændret · I går 12.00"]);
+    expect(all(card, "dialog .msg.is-own")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "thread/read")).toEqual([]);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/read")).toEqual([
+      { type: "aula_connect/thread/read", entry_id: IDA.entry_id, thread_id: 601 },
+    ]);
+    expect(windowText(card)).toContain("Markeret som læst");
+    expect(threads.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("names whoever wrote by their role where Aula Connect gives no name", async () => {
+    const roles = ["child", "employee", "", "other"].map((role, index) => ({
+      id: `r${String(index)}`,
+      kind: index === 3 ? "MessageDeleted" : "Message",
+      time: index === 2 ? "soon" : "2026-10-28T11:00:00+01:00",
+      html: "<p>Hej</p>",
+      from: { name: null, role, own: false },
+    }));
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread": () => ({ messages: roles }) }),
+    });
+    await tap(card, '[data-detail="thread|602"]');
+    await settled(card);
+    expect(texts(card, "dialog .msg-from")).toEqual(["Nogen", "En medarbejder", "En elev"]);
+    expect(texts(card, "dialog .msg-note")).toEqual(["En besked blev slettet · I går 11.00"]);
+    expect(texts(card, "dialog .msg-time")).toContain("");
+    expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
+  });
+
+  it("reads nothing of a thread marked sensitive, saying to read it in Aula", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="thread|603"]');
+    await settled(card);
+    expect(windowText(card)).toContain("Beskeden er markeret følsom. Læs den i Aula.");
+    expect(texts(card, "dialog .detail-labels .label")).toEqual(["Følsom"]);
+    expect(asked(hass.callWS.mock.calls, "thread")).toEqual([]);
+    expect(all(card, "dialog .window-actions")).toEqual([]);
+  });
+
+  it("says while the messages come, why they could not be read, and why marking failed", async () => {
+    const { card: waiting } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread": () => new Promise(() => undefined) }),
+    });
+    await tap(waiting, '[data-detail="thread|601"]');
+    expect(all(waiting, "dialog .status")).toHaveLength(1);
+    unmountAll();
+    const down = () => {
+      throw wsError("home_assistant_error", "Aula could not be reached");
+    };
+    const { card: broken } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread": down }),
+    });
+    await tap(broken, '[data-detail="thread|601"]');
+    await settled(broken);
+    expect(all(broken, "dialog .alert")).toHaveLength(1);
+    unmountAll();
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread/read": down }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    await settled(card);
+    expect(all(card, "dialog .alert")).toHaveLength(1);
+    expect(all(card, "dialog .window-actions .filled-button")).toHaveLength(1);
+  });
+});
+
+describe("the messages as the card reads them", () => {
+  it("shows a thread two logins share once, unread where either has not read it", () => {
+    const [first] = MESSAGE_THREADS.threads as [(typeof MESSAGE_THREADS.threads)[number]];
+    const view = messagesView(
+      [
+        { entry: IDA, data: [{ ...first, read: true }], error: undefined, loading: false },
+        {
+          entry: present(SECOND_ENTRY[0]),
+          data: [first, { ...first, id: 9, time: "later" }],
+          error: undefined,
+          loading: false,
+        },
+        { entry: OSKAR, data: undefined, error: new Error("down"), loading: false },
+      ],
+      "Europe/Copenhagen",
+      [IDA, OSKAR],
+    );
+    expect(view.items.map((item) => [item.thread.id, item.unread, item.entry])).toEqual([
+      [601, true, IDA],
+    ]);
+    expect(view.unread).toBe(1);
+    expect(view.errors).toHaveLength(1);
+  });
+
+  it("takes a thread and a message only with an id and a time, and their fields only with their types", async () => {
+    await expect(
+      fetchMessages(
+        () =>
+          Promise.resolve({
+            threads: [
+              { id: 1, time: "2026-10-29T08:00:00+01:00", subject: 7, children: [1001, "x"] },
+              { id: 2 },
+            ],
+          }),
+        "entry-a",
+      ),
+    ).resolves.toEqual([
+      {
+        id: 1,
+        subject: "",
+        time: "2026-10-29T08:00:00+01:00",
+        text: null,
+        read: true,
+        sensitive: false,
+        children: [1001],
+        from: null,
+      },
+    ]);
+    await expect(fetchMessages(() => Promise.resolve(null), "entry-a")).resolves.toEqual([]);
+    await expect(
+      fetchThread(
+        () =>
+          Promise.resolve({
+            messages: [
+              { id: "a", time: "2026-10-29T08:00:00+01:00" },
+              { id: 3, time: "x" },
+            ],
+          }),
+        "entry-a",
+        1,
+      ),
+    ).resolves.toEqual([
+      {
+        id: "a",
+        kind: "",
+        time: "2026-10-29T08:00:00+01:00",
+        html: "",
+        from: { name: null, role: "", own: false },
+      },
+    ]);
+    await expect(
+      markThreadRead(() => Promise.resolve({ marked: true }), "entry-a", 1),
+    ).resolves.toBe(true);
+    await expect(markThreadRead(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(false);
+  });
+});

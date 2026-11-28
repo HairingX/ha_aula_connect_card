@@ -38,8 +38,8 @@ how it is set up: the README.
 - Its data is the integration's websocket API, and nothing else:
   - `aula_connect/children` lists the children: `entry_id`, `child_id`, `first_name`, `name`,
     `institution_name`, and `allowed`, the changes the entry's options allow (`sick_reports`,
-    `vacations`, `vacation_requests`, `messages`); a change none of a child's entries allows is
-    not offered, and the card says it is turned off.
+    `vacations`, `vacation_requests`, `messages`, `mark_seen`, `read_messages`); a change none of a
+    child's entries allows is not offered, and the card says it is turned off.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
     `tasks`, `birthdays` - whenever it can have changed, and `{"ended": true}` once when the
@@ -79,6 +79,14 @@ how it is set up: the README.
     entry's children tagged) and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
     and `album_id` tells Aula the album's new pictures were seen, where the entry allows
     `mark_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
+  - `aula_connect/messages` with `entry_id`, where the entry allows `read_messages`, answers with
+    the login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
+    sensitive), `read`, `sensitive`, `children` and `from` (the employee who started it).
+    `aula_connect/thread` with `entry_id` and `thread_id` answers with its newest `messages`, each
+    with `id`, `kind`, `time`, `html` and `from` (`name`, null for anyone but an employee and the
+    guardian, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
+    `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read, on
+    a tap, and answers `marked`; its errors are those of the other changes.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and

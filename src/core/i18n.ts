@@ -256,6 +256,26 @@ const TEXTS = {
   navAbsence: ["Absence", "Fravær"],
   navNews: ["News", "Nyheder"],
   navGallery: ["Pictures", "Billeder"],
+  navMessages: ["Messages", "Beskeder"],
+  messagesNone: ["No messages", "Ingen beskeder"],
+  messageUnread: ["Unread", "Ulæst"],
+  messageSensitive: ["Sensitive", "Følsom"],
+  messageSensitiveNote: [
+    "The message is marked sensitive. Read it in Aula.",
+    "Beskeden er markeret følsom. Læs den i Aula.",
+  ],
+  messageDeleted: ["A message was deleted", "En besked blev slettet"],
+  messageRecipients: ["The recipients changed", "Modtagerne blev ændret"],
+  senderYou: ["You", "Dig"],
+  senderEmployee: ["An employee", "En medarbejder"],
+  senderGuardian: ["A guardian", "En forælder"],
+  senderChild: ["A pupil", "En elev"],
+  senderSomeone: ["Someone", "Nogen"],
+  pickerMessagesName: ["Aula Connect · Messages", "Aula Connect · Beskeder"],
+  pickerMessagesDescription: [
+    "The threads of Aula's messages, the unread marked, each read on a tap, where Aula Connect's options allow reading them.",
+    "Trådene i Aulas beskeder, de ulæste markeret, hver læst med et tryk, hvor Aula Connects indstillinger tillader det.",
+  ],
   galleryNone: ["No albums", "Ingen albummer"],
   galleryEmpty: ["The album has no pictures", "Albummet har ingen billeder"],
   galleryNew: ["{n} new", "{n} nye"],
@@ -371,6 +391,10 @@ const TEXTS = {
   messagesOff: [
     "Replying in threads is turned off in Aula Connect's options.",
     "Svar i tråde er slået fra i Aula Connects indstillinger.",
+  ],
+  readMessagesOff: [
+    "Reading messages is turned off in Aula Connect's options.",
+    "Læsning af beskeder er slået fra i Aula Connects indstillinger.",
   ],
   markSeenOff: [
     "Marking news seen is turned off in Aula Connect's options.",

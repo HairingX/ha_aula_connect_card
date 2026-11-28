@@ -31,6 +31,8 @@ import {
   type AlbumPage,
   type ClosedDays,
   type Media,
+  type MessageThread,
+  type ThreadMessage,
   type OpeningDay,
   type OpeningHours,
   type Post,
@@ -728,6 +730,82 @@ export async function markAlbumSeen(
     fields(await callWS({ type: "aula_connect/album/seen", entry_id: entryId, album_id: albumId }))
       ?.marked,
   );
+}
+
+function messageThread(item: Fields): MessageThread | undefined {
+  if (typeof item.id !== "number" || !text(item.time)) return undefined;
+  return {
+    id: item.id,
+    subject: or(item.subject, ""),
+    time: item.time,
+    text: link(item.text),
+    read: item.read !== false,
+    sensitive: item.sensitive === true,
+    children: ids(item.children),
+    from: link(item.from),
+  };
+}
+
+function threadMessage(item: Fields): ThreadMessage | undefined {
+  if (!text(item.id) || !text(item.time)) return undefined;
+  const from = fields(item.from);
+  return {
+    id: item.id,
+    kind: or(item.kind, ""),
+    time: item.time,
+    html: or(item.html, ""),
+    from: {
+      name: link(from?.name),
+      role: or(from?.role, ""),
+      own: from?.own === true,
+    },
+  };
+}
+
+/**
+ * Lists the newest threads of an entry's messages, the one with the newest message first.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchMessages(callWS: CallWS, entryId: string): Promise<MessageThread[]> {
+  return items(
+    fields(await callWS({ type: "aula_connect/messages", entry_id: entryId }))?.threads,
+    messageThread,
+  );
+}
+
+/**
+ * Lists a thread's newest messages, the newest first.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchThread(
+  callWS: CallWS,
+  entryId: string,
+  threadId: number,
+): Promise<ThreadMessage[]> {
+  return items(
+    fields(await callWS({ type: "aula_connect/thread", entry_id: entryId, thread_id: threadId }))
+      ?.messages,
+    threadMessage,
+  );
+}
+
+/**
+ * Tells Aula a thread has been read to its newest message, through an entry; answers whether
+ * there was one to mark.
+ *
+ * @throws The websocket error.
+ */
+export async function markThreadRead(
+  callWS: CallWS,
+  entryId: string,
+  threadId: number,
+): Promise<boolean> {
+  const answer = fields(
+    await callWS({ type: "aula_connect/thread/read", entry_id: entryId, thread_id: threadId }),
+  );
+  return answer?.marked === true;
 }
 
 function closedDays(item: Fields): ClosedDays | undefined {

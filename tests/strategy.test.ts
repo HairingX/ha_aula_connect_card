@@ -39,6 +39,7 @@ describe("the dashboard", () => {
       ["fravaer", "Fravær", true],
       ["nyheder", "Nyheder", true],
       ["billeder", "Billeder", true],
+      ["beskeder", "Beskeder", true],
     ]);
     const [main, important, , absence, news] = generated.views;
     expect(news?.icon).toBe("mdi:newspaper-variant-outline");
@@ -94,6 +95,7 @@ describe("the dashboard", () => {
       "Week",
       "News",
       "Pictures",
+      "Messages",
     ]);
     const absence = (options: { sick?: boolean; vacation?: boolean }) =>
       dashboard(options, "da").views[3]?.sections.flatMap((section) =>

@@ -3373,6 +3373,48 @@ export const family = css`
   .ov-nav.n-5 {
     --tiles: 5;
   }
+  /* A thread's messages read as a conversation: the guardian's own at the right, each with who
+     wrote it and when above it, and what Aula notes of the thread as a quiet line. */
+  .msg-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    max-width: 85%;
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+  }
+  .msg.is-own {
+    align-self: flex-end;
+    background: var(--aula-fill-muted);
+  }
+  .msg-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--aula-space-2);
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .msg-from {
+    font-weight: var(--aula-medium);
+  }
+  .msg-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .msg-note {
+    align-self: center;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
   /* The gallery: the albums as tiles with a cover, an album's pictures as a grid of squares, and
      one of them as large as the window allows. */
   .gallery-albums,

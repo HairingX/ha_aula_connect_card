@@ -10,6 +10,7 @@ import { AulaConnectSickCard } from "../../src/cards/sick-card.ts";
 import { AulaConnectVacationCard } from "../../src/cards/vacation-card.ts";
 import { AulaConnectAbsenceCard } from "../../src/cards/absence-card.ts";
 import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
+import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection, setLook } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
@@ -197,6 +198,11 @@ describe("the cards in a sections view", () => {
         "aula-connect-vacation-card",
       ],
       [
+        AulaConnectMessagesCard,
+        { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 },
+        "aula-connect-messages-card",
+      ],
+      [
         AulaConnectGalleryCard,
         { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 },
         "aula-connect-gallery-card",
@@ -231,6 +237,7 @@ describe("the cards in a sections view", () => {
     expect(new AulaConnectVacationCard().getCardSize()).toBe(3);
     expect(new AulaConnectAbsenceCard().getCardSize()).toBe(3);
     expect(new AulaConnectGalleryCard().getCardSize()).toBe(4);
+    expect(new AulaConnectMessagesCard().getCardSize()).toBe(4);
     expect(new AulaConnectNewsCard().getCardSize()).toBe(4);
     expect(new AulaConnectHoursCard().getCardSize()).toBe(3);
   });

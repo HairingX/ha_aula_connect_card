@@ -1,0 +1,272 @@
+/**
+ * The messages' template: the threads a line each, the unread marked, and a thread's messages in
+ * its window, read as a conversation, with marking it read on its own button.
+ *
+ * @packageDocumentation
+ */
+
+import { html, nothing, type TemplateResult } from "lit/html.js";
+
+import { actionErrorText, fetchThread, markThreadRead } from "../core/api.ts";
+import type { ViewContext } from "../core/context.ts";
+import {
+  capitalize,
+  daysBetween,
+  dayOf,
+  formatShortDate,
+  formatTime,
+  formatWeekday,
+  instant,
+} from "../core/dates.ts";
+import { htmlToParagraphs } from "../core/text.ts";
+import type { TextKey } from "../core/i18n.ts";
+import type { ThreadMessage } from "../core/types.ts";
+import type { MessagesItem, MessagesView } from "../model/messages.ts";
+import type { CardState } from "./card.ts";
+import {
+  alert,
+  apiError,
+  aula,
+  icon,
+  label,
+  loading,
+  minis,
+  names,
+  turnedOff,
+} from "./primitives.ts";
+import { run, type Step } from "./vacation.ts";
+import { head, modal } from "./window.ts";
+
+function when(day: string, ctx: ViewContext): string {
+  const ago = daysBetween(day, ctx.today);
+  if (ago === 0) return ctx.t("today");
+  if (ago === 1) return ctx.t("yesterday");
+  return ago < 7
+    ? capitalize(formatWeekday(day, ctx.language), ctx.language)
+    : formatShortDate(day, ctx.language);
+}
+
+const ROLES: Readonly<Record<string, TextKey>> = {
+  employee: "senderEmployee",
+  guardian: "senderGuardian",
+  child: "senderChild",
+};
+
+function sender(message: ThreadMessage, ctx: ViewContext): string {
+  if (message.from.own) return ctx.t("senderYou");
+  if (message.from.name) return message.from.name;
+  return ctx.t(ROLES[message.from.role] ?? "senderSomeone");
+}
+
+/** What a thread's window holds while it is open. */
+interface ThreadWindow {
+  /** The thread's newest messages, the newest first; undefined until they have come. */
+  messages: ThreadMessage[] | undefined;
+  /** Why they could not be read. */
+  error: unknown;
+  /** Marking the thread read. */
+  read: Step;
+}
+
+function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
+  const at = instant(message.time);
+  const time = at
+    ? `${when(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
+    : "";
+  if (!["Message", "MessageEdited", "AutoReply"].includes(message.kind)) {
+    const key = message.kind === "MessageDeleted" ? "messageDeleted" : "messageRecipients";
+    return html`<li class="msg-note">${[ctx.t(key), time].filter(Boolean).join(" · ")}</li>`;
+  }
+  return html`<li class="msg ${message.from.own ? "is-own" : ""}">
+    <span class="msg-head"
+      ><span class="msg-from">${aula(sender(message, ctx), ctx)}</span
+      ><span class="msg-time">${time}</span></span
+    >
+    <span class="msg-text">${aula(htmlToParagraphs(message.html), ctx)}</span>
+  </li>`;
+}
+
+function readPart(
+  item: MessagesItem,
+  open: ThreadWindow,
+  state: CardState,
+  ctx: ViewContext,
+  changed: () => void,
+): unknown {
+  const step = open.read;
+  if (!item.unread && !step.done) return nothing;
+  const { t } = ctx;
+  // The answer takes the button's place, so that nothing below it moves.
+  if (step.done) {
+    return html`<div class="window-actions">
+      <p class="done-line done-action">
+        ${icon("mdi:check-circle-outline")}<span>${t("markedSeen")}</span>
+      </p>
+    </div>`;
+  }
+  return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
+    <div class="window-actions">
+      <button
+        class="filled-button"
+        type="button"
+        ?disabled=${step.busy || open.messages === undefined}
+        @click=${() => {
+          run(
+            state,
+            step,
+            async () => {
+              await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
+            },
+            changed,
+          );
+        }}
+      >
+        ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("markSeen")}</span>
+      </button>
+    </div>`;
+}
+
+/**
+ * Opens a thread's window: its newest messages, the oldest of them first, as a conversation, and
+ * the button that marks it read. A thread marked sensitive is not read: its window says to read it
+ * in Aula. `key` is the opening row's `data-detail`; `changed` is called once it is marked read.
+ */
+export function openThread(
+  item: MessagesItem,
+  view: MessagesView,
+  state: CardState,
+  key: string,
+  changed: () => void,
+): void {
+  const open: ThreadWindow = {
+    messages: undefined,
+    error: undefined,
+    read: { busy: false, error: undefined, done: false },
+  };
+  if (!item.thread.sensitive) {
+    fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
+      (messages) => {
+        open.messages = messages;
+        state.requestUpdate();
+      },
+      (error: unknown) => {
+        open.error = error;
+        state.requestUpdate();
+      },
+    );
+  }
+  state.openModal(key, (ctx, close) => {
+    const { t } = ctx;
+    const meta = [
+      ...(view.several ? [names(item.children, ctx)] : []),
+      ...(item.thread.from ? [aula(item.thread.from, ctx)] : []),
+    ];
+    const marks = item.thread.sensitive ? [label(t("messageSensitive"), "warning")] : [];
+    let body: unknown;
+    if (item.thread.sensitive) {
+      body = html`<p class="window-note">
+        ${icon("mdi:lock-outline")}<span>${t("messageSensitiveNote")}</span>
+      </p>`;
+    } else if (open.error !== undefined) {
+      body = apiError(open.error, t);
+    } else if (open.messages === undefined) {
+      body = loading(t);
+    } else {
+      body = html`<ol class="msg-list">
+        ${[...open.messages].reverse().map((message) => messageRow(message, ctx))}
+      </ol>`;
+    }
+    return modal(
+      html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close)} ${body}
+      ${item.thread.sensitive ? nothing : readPart(item, open, state, ctx, changed)}`,
+      close,
+    );
+  });
+}
+
+/**
+ * Renders the messages: the threads, the one with the newest message first, the unread marked,
+ * each opened on a tap; where no login allows reading messages, that it is turned off.
+ */
+export function renderMessages(
+  view: MessagesView | undefined,
+  ctx: ViewContext,
+  state: CardState,
+  changed: () => void,
+): TemplateResult {
+  const { t } = ctx;
+  if (!view) {
+    return html`<section class="news" aria-label=${t("navMessages")}>
+      ${turnedOff("read_messages", t)}
+    </section>`;
+  }
+  return html`<section class="news" aria-label=${t("navMessages")}>
+    ${view.errors.length > 0 && view.items.length === 0 ? apiError(view.errors[0], t) : nothing}
+    ${view.loading ? loading(t) : nothing}
+    ${
+      !view.loading && view.items.length === 0 && view.errors.length === 0
+        ? html`<p class="empty">${t("messagesNone")}</p>`
+        : nothing
+    }
+    <ul class="news-list">
+      ${view.items.map((item) => {
+        const key = `thread|${String(item.thread.id)}`;
+        return html`<li>
+          <button
+            class="news-item ${item.unread ? "is-new" : ""}"
+            type="button"
+            aria-haspopup="dialog"
+            data-detail=${key}
+            @click=${() => {
+              openThread(item, view, state, key, changed);
+            }}
+          >
+            <span class="news-when">${when(item.day, ctx)}</span>
+            <span class="news-main">
+              <span class="news-title"
+                >${aula(item.thread.subject, ctx)}${
+                  item.unread ? html` ${label(t("messageUnread"), "news-new")}` : nothing
+                }${
+                  item.thread.sensitive
+                    ? html` ${label(t("messageSensitive"), "warning")}`
+                    : nothing
+                }</span
+              >
+              ${
+                item.text
+                  ? html`<span class="news-excerpt"
+                      >${aula(item.text.replace(/\s*\n+\s*/g, " "), ctx)}</span
+                    >`
+                  : nothing
+              }
+              ${
+                view.several || item.thread.from
+                  ? html`<span class="news-by"
+                      >${
+                        view.several
+                          ? minis(
+                              item.children.map((child) => state.face(child)),
+                              ctx,
+                              "news-faces",
+                            )
+                          : nothing
+                      }<span
+                        >${aula(
+                          [
+                            ...(view.several ? [names(item.children, ctx)] : []),
+                            ...(item.thread.from ? [item.thread.from] : []),
+                          ].join(" · "),
+                          ctx,
+                        )}</span
+                      ></span
+                    >`
+                  : nothing
+              }
+            </span>
+            ${icon("mdi:chevron-right", "chevron-end")}
+          </button>
+        </li>`;
+      })}
+    </ul>
+  </section>`;
+}

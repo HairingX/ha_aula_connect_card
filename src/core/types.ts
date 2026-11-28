@@ -88,12 +88,13 @@ export const CHANGES = [
   "vacation_requests",
   "messages",
   "mark_seen",
+  "read_messages",
 ] as const;
 
 /**
  * A change in Aula: reporting a child sick and taking it back, registering and deleting a
- * vacation, answering a vacation request, writing in a thread about a child, or telling Aula a
- * post has been seen.
+ * vacation, answering a vacation request, writing in a thread about a child, telling Aula a post or
+ * a picture has been seen, or reading the messages and telling Aula a thread has been read.
  */
 export type Change = (typeof CHANGES)[number];
 
@@ -442,6 +443,50 @@ export interface Post {
   attachments: PostAttachment[];
   /** The children it is for, by Aula's id; empty where Aula Connect does not say. */
   children: number[];
+}
+
+/** A thread of Aula's messages, as the list of threads shows it. */
+export interface MessageThread {
+  /** Aula's id of it. */
+  id: number;
+  /** Its subject. */
+  subject: string;
+  /** When its newest message was sent, an ISO date-time with offset. */
+  time: string;
+  /** Its newest message's text, as Aula's HTML; null for a thread marked sensitive. */
+  text: string | null;
+  /** Whether the guardian has read it. */
+  read: boolean;
+  /** Whether it is marked sensitive, to be read in Aula alone. */
+  sensitive: boolean;
+  /** The children it is about, by Aula's id. */
+  children: number[];
+  /** Who started it, where it was an employee. */
+  from: string | null;
+}
+
+/** Who wrote a message: an employee and the guardian by name, anyone else only by their role. */
+export interface MessageSender {
+  /** Their name; null where it is not the family's to read. */
+  name: string | null;
+  /** Their role in Aula: "employee", "guardian" or "child"; empty where Aula does not say. */
+  role: string;
+  /** Whether the guardian wrote it. */
+  own: boolean;
+}
+
+/** A message of a thread. */
+export interface ThreadMessage {
+  /** Aula's id of it. */
+  id: string;
+  /** What it is: "Message", or one of Aula's own, such as "RecipientsAdded". */
+  kind: string;
+  /** When it was sent, an ISO date-time with offset. */
+  time: string;
+  /** Its text, as Aula's HTML; shown as plain text. */
+  html: string;
+  /** Who wrote it. */
+  from: MessageSender;
 }
 
 /** An album of Aula's gallery. */

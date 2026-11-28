@@ -23,7 +23,13 @@ import * as mdi from "@mdi/js";
 
 import { localTime } from "../src/core/dates.ts";
 import { extraKey, rangeFor } from "../src/core/store.ts";
-import { childKey, type Child, type DayRange, type WeekData } from "../src/core/types.ts";
+import {
+  childKey,
+  type Change,
+  type Child,
+  type DayRange,
+  type WeekData,
+} from "../src/core/types.ts";
 import { extraWeeks } from "../src/model/week-view.ts";
 import { scenarioNamed, SCENARIOS, type Scenario } from "../tests/fixtures/scenarios.ts";
 import {
@@ -31,6 +37,8 @@ import {
   POSTS,
   ALBUMS,
   ALBUM,
+  MESSAGE_THREADS,
+  THREAD_MESSAGES,
   REQUESTS,
   STATES,
   THREADS,
@@ -88,6 +96,7 @@ const CARDS = {
   vacation: "aula-connect-vacation-card",
   absence: "aula-connect-absence-card",
   gallery: "aula-connect-gallery-card",
+  messages: "aula-connect-messages-card",
 } as const;
 
 const PRIMARIES = {
@@ -125,6 +134,8 @@ interface Shot {
   readonly today?: (child: Child) => Record<string, unknown>;
   /** What commands answer, over the made-up answers, as `answers` in the page has them. */
   readonly answers?: Readonly<Record<string, unknown>>;
+  /** Changes the children's entries allow besides the made-up ones. */
+  readonly allow?: readonly Change[];
 }
 
 // What a family would set up: the things to bring for sports and swimming.
@@ -280,6 +291,13 @@ function family(width: number, large = false): Shot[] {
       then: ["dialog .gallery-thumb"],
       tag: "picture",
     }),
+    shot("messages", "thu-1000", width, { ...look, allow: ["read_messages"] }),
+    shot("messages", "thu-1000", width, {
+      ...look,
+      allow: ["read_messages"],
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread",
+    }),
     shot("absence", "thu-1000", width, look),
     shot("absence", "thu-1000", width, {
       ...look,
@@ -343,6 +361,13 @@ const SETS: Record<string, () => Shot[]> = {
     shot("overview", "thu-1000", 800, { children: 2, config: { look: "board" }, tag: "board" }),
     shot("important", "thu-1000", 380, { children: 2 }),
     shot("news", "thu-1000", 380, { children: 2 }),
+    shot("messages", "thu-1000", 380, { children: 2, allow: ["read_messages"] }),
+    shot("messages", "thu-1000", 380, {
+      children: 2,
+      allow: ["read_messages"],
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread",
+    }),
     shot("gallery", "thu-1000", 380, { children: 2 }),
     shot("gallery", "thu-1000", 380, {
       children: 2,
@@ -899,7 +924,10 @@ for (const item of shots) {
       ...(item.large ? { size: "large" } : {}),
       ...item.config,
     },
-    children: scenario.children,
+    children: scenario.children.map((child) => ({
+      ...child,
+      allowed: [...child.allowed, ...(item.allow ?? [])],
+    })),
     data: Object.fromEntries(children.map((child) => [childKey(child), scenario.data(child)])),
     range,
     extra: Object.fromEntries(
@@ -933,6 +961,9 @@ for (const item of shots) {
       "aula_connect/albums": ALBUMS,
       "aula_connect/album": ALBUM,
       "aula_connect/album/seen": { marked: 2 },
+      "aula_connect/messages": MESSAGE_THREADS,
+      "aula_connect/thread": THREAD_MESSAGES,
+      "aula_connect/thread/read": { marked: true },
       "aula_connect/opening_hours": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
       "aula_connect/vacation_request/answer": null,

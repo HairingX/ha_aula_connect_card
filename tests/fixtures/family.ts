@@ -306,3 +306,74 @@ export const ALBUM = {
     new: isNew,
   })),
 };
+
+/** Three made-up threads: one unread about Ida, one read about both, one marked sensitive. */
+export const MESSAGE_THREADS = {
+  threads: [
+    {
+      id: 601,
+      subject: "Tur til skoven fredag",
+      time: "2026-10-29T08:15:00+01:00",
+      text: "<p>Husk gummistøvler og madpakke.</p>",
+      read: false,
+      sensitive: false,
+      children: [1001],
+      from: "Karen Lund",
+    },
+    {
+      id: 602,
+      subject: "Forældremøde 3.B",
+      time: "2026-10-27T16:00:00+01:00",
+      text: "<p>Tak for i aftes.</p>",
+      read: true,
+      sensitive: false,
+      children: [1001, 1002],
+      from: null,
+    },
+    {
+      id: 603,
+      subject: "Samtale",
+      time: "2026-10-20T10:00:00+02:00",
+      text: null,
+      read: true,
+      sensitive: true,
+      children: [1002],
+      from: "Bo Holm",
+    },
+  ],
+};
+
+/** The first thread's messages, the newest first: the teacher, the guardian, another guardian. */
+export const THREAD_MESSAGES = {
+  thread: { id: 601, subject: "Tur til skoven fredag", read: false },
+  messages: [
+    {
+      id: "m4",
+      kind: "Message",
+      time: "2026-10-29T08:15:00+01:00",
+      html: "<p>Husk gummistøvler og madpakke.</p>",
+      from: { name: "Karen Lund", role: "employee", own: false },
+    },
+    {
+      id: "m3",
+      kind: "Message",
+      time: "2026-10-28T19:30:00+01:00",
+      html: "<p>Skal de have regntøj med?</p>",
+      from: { name: null, role: "guardian", own: false },
+    },
+    {
+      id: "m2",
+      kind: "RecipientsAdded",
+      time: "2026-10-28T12:00:00+01:00",
+      html: "",
+      from: { name: null, role: "", own: false },
+    },
+    {
+      id: "m1",
+      kind: "Message",
+      time: "2026-10-28T11:00:00+01:00",
+      html: "<p>Vi glæder os.</p>",
+      from: { name: "Lise Testesen", role: "guardian", own: true },
+    },
+  ],
+};
