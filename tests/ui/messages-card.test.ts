@@ -29,7 +29,7 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/messages": () => MESSAGE_THREADS,
     "aula_connect/thread": () => THREAD_MESSAGES,
     "aula_connect/thread/read": () => ({ marked: true }),
-    "aula_connect/thread/reply": () => null,
+    "aula_connect/thread/reply": () => ({ read: true }),
     ...overrides,
   };
 }
@@ -280,11 +280,28 @@ describe("a thread's window", () => {
       },
     ]);
     expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Skriv et svar mere"]);
     expect(all(card, "dialog textarea")).toEqual([]);
     expect(asked(hass.callWS.mock.calls, "thread").length).toBeGreaterThan(reads);
     await tap(card, "dialog .text-button", "Skriv et svar mere");
     expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe("");
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
+  });
+
+  it("still offers marking read where the reply left the thread unread", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread/reply": () => ({ read: false }) }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    await type(card, "dialog textarea", "Ja.");
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    expect(texts(card, "dialog .window-actions button")).toEqual([
+      "Markér som læst",
+      "Skriv et svar mere",
+    ]);
   });
 
   it("says why a reply failed, keeping what was written to send again", async () => {
@@ -396,8 +413,9 @@ describe("the messages as the card reads them", () => {
       markThreadRead(() => Promise.resolve({ marked: true }), "entry-a", 1),
     ).resolves.toBe(true);
     await expect(markThreadRead(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(false);
-    await expect(replyAll(() => Promise.resolve(null), "entry-a", 1, "Hej")).resolves.toBe(
-      undefined,
-    );
+    await expect(replyAll(() => Promise.resolve(null), "entry-a", 1, "Hej")).resolves.toBe(false);
+    await expect(
+      replyAll(() => Promise.resolve({ read: true }), "entry-a", 1, "Hej"),
+    ).resolves.toBe(true);
   });
 });

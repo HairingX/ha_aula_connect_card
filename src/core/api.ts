@@ -817,7 +817,8 @@ export async function markThreadRead(
 }
 
 /**
- * Replies to everyone in a thread, through an entry, once.
+ * Replies to everyone in a thread, through an entry, once; answers whether Aula Connect marked
+ * the thread read to the reply after.
  *
  * @throws The websocket error.
  */
@@ -826,13 +827,16 @@ export async function replyAll(
   entryId: string,
   threadId: number,
   text: string,
-): Promise<void> {
-  await callWS({
-    type: "aula_connect/thread/reply",
-    entry_id: entryId,
-    thread_id: threadId,
-    text,
-  });
+): Promise<boolean> {
+  const answer = fields(
+    await callWS({
+      type: "aula_connect/thread/reply",
+      entry_id: entryId,
+      thread_id: threadId,
+      text,
+    }),
+  );
+  return answer?.read === true;
 }
 
 function closedDays(item: Fields): ClosedDays | undefined {

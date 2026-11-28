@@ -74,6 +74,8 @@ interface ThreadWindow {
   text: string;
   /** Whether the newest message has been brought into view since the messages last came. */
   scrolled: boolean;
+  /** Whether a reply sent from the window left the thread read. */
+  readByReply: boolean;
 }
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
@@ -174,7 +176,12 @@ function replyPart(
           state,
           step,
           async () => {
-            await replyAll(state.callWS, item.entry.entry_id, item.thread.id, text);
+            open.readByReply = await replyAll(
+              state.callWS,
+              item.entry.entry_id,
+              item.thread.id,
+              text,
+            );
           },
           () => {
             open.text = "";
@@ -197,7 +204,7 @@ function readPart(
   changed: () => void,
 ): Part {
   const step = open.read;
-  if (!item.unread && !step.done) return DONE;
+  if ((!item.unread || open.readByReply) && !step.done) return DONE;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
   if (step.done) return { above: nothing, action: done(t("markedSeen")) };
@@ -263,6 +270,7 @@ export function openThread(
     reply: { busy: false, error: undefined, done: false },
     text: "",
     scrolled: false,
+    readByReply: false,
   };
   if (!item.thread.sensitive) load(item, open, state);
   state.openModal(key, (ctx, close) => {

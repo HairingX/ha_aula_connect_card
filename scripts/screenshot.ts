@@ -63,6 +63,7 @@ interface Page {
   };
   screenshot(options: { path: string; animations: string }): Promise<void>;
   waitForTimeout(milliseconds: number): Promise<void>;
+  setViewportSize(size: { width: number; height: number }): Promise<void>;
   viewportSize(): { width: number; height: number } | null;
 }
 interface Context {
@@ -147,6 +148,8 @@ interface Shot {
   readonly swipes?: readonly { readonly x: number; readonly y: number }[];
   /** Milliseconds to wait before the shot, after the taps and swipes. */
   readonly wait?: number;
+  /** Whether the phone is turned to its other side after the taps and swipes. */
+  readonly rotate?: boolean;
 }
 
 /** The phone the phone shots are taken on: its screen in CSS pixels. */
@@ -272,6 +275,50 @@ function phone(): Shot[] {
       then: picture,
       swipes: [{ x: 10, y: 300 }],
       tag: "picture-swipe-down",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      rotate: true,
+      tag: "picture-turned",
+    }),
+    shot("gallery", "thu-1000", wide, {
+      ...side,
+      then: picture,
+      rotate: true,
+      tag: "picture-turned",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: [...picture, 'dialog .viewer-bar [aria-label="Information"]'],
+      rotate: true,
+      tag: "picture-info-turned",
+    }),
+    shot("gallery", "thu-1000", wide, {
+      ...side,
+      then: [...picture, 'dialog .viewer-bar [aria-label="Information"]'],
+      rotate: true,
+      tag: "picture-info-turned",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: [...picture, "dialog .viewer-stage"],
+      wait: 400,
+      rotate: true,
+      tag: "picture-tap-turned",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: [...picture, "dialog .viewer-stage", "dialog .viewer-stage"],
+      rotate: true,
+      tag: "picture-double-tap-turned",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      swipes: [{ x: -220, y: 10 }],
+      rotate: true,
+      tag: "picture-swipe-next-turned",
     }),
     shot("messages", "thu-1000", tall, {
       children: 2,
@@ -797,7 +844,9 @@ function mount(arg: Mount): void {
     hass: unknown;
   };
   card.style.display = "block";
-  card.style.width = `${String(arg.width)}px`;
+  // On a phone the card is as wide as the screen, as a dashboard lays it out, and follows it when
+  // the phone is turned.
+  if (arg.width > 0) card.style.width = `${String(arg.width)}px`;
   card.setConfig(arg.config);
   card.hass = hass;
   document.body.append(card);
@@ -871,6 +920,68 @@ function glance(arg: { tag: string; screen: number; packing: boolean }): string[
  * dot or a dash; no word is broken where the line had room for it whole; and no thing to bring
  * is cut short.
  */
+/**
+ * Checks a picture shown on the whole screen: the viewer fills the screen, and its stage, its bar,
+ * its information and the picture as large as it fits are all within it, whichever way the screen
+ * is turned.
+ */
+function viewerFits(tag: string): string[] {
+  const root = document.querySelector(tag)?.shadowRoot;
+  const viewer = root?.querySelector(".viewer");
+  if (!root || !viewer) return [];
+  const screen = { width: window.innerWidth, height: window.innerHeight };
+  const problems: string[] = [];
+  const within = (name: string, rect: DOMRect): void => {
+    if (
+      rect.left < -1 ||
+      rect.top < -1 ||
+      rect.right > screen.width + 1 ||
+      rect.bottom > screen.height + 1
+    )
+      problems.push(
+        `the viewer's ${name} reaches past the screen: ${[rect.left, rect.top, rect.right, rect.bottom].map((n) => String(Math.round(n))).join(", ")} on ${String(screen.width)}x${String(screen.height)}`,
+      );
+  };
+  const whole = viewer.getBoundingClientRect();
+  if (Math.abs(whole.width - screen.width) > 1 || Math.abs(whole.height - screen.height) > 1)
+    problems.push(
+      `the viewer is ${String(Math.round(whole.width))}x${String(Math.round(whole.height))} on a ${String(screen.width)}x${String(screen.height)} screen`,
+    );
+  for (const [name, selector] of [
+    ["stage", ".viewer-stage"],
+    ["bar", ".viewer-bar"],
+    ["information", ".viewer-info"],
+    ["caption", ".viewer-caption"],
+  ] as const) {
+    const element = viewer.querySelector(selector);
+    if (element) within(name, element.getBoundingClientRect());
+  }
+  const stage = viewer.querySelector(".viewer-stage");
+  const picture = viewer.querySelector<HTMLImageElement>("img.viewer-media");
+  if (stage && picture && !stage.classList.contains("is-zoomed")) {
+    const box = picture.getBoundingClientRect();
+    const room = stage.getBoundingClientRect();
+    // The picture as drawn: its box, fitted to its own shape.
+    const ratio = picture.naturalWidth / picture.naturalHeight || 1;
+    const width = Math.min(box.width, box.height * ratio);
+    const height = width / ratio;
+    within(
+      "picture",
+      new DOMRect(
+        box.left + (box.width - width) / 2,
+        box.top + (box.height - height) / 2,
+        width,
+        height,
+      ),
+    );
+    if (Math.abs(box.width - room.width) > 1 || Math.abs(box.height - room.height) > 1)
+      problems.push("the picture does not fill the stage it is fitted in");
+    if (width < room.width - 1 && height < room.height - 1)
+      problems.push("the picture is smaller than the stage on both sides");
+  }
+  return problems;
+}
+
 function layout({ tag, box }: { tag: string; box: string }): string[] {
   const root = document.querySelector(tag)?.shadowRoot;
   const body = root?.querySelector(box);
@@ -1070,7 +1181,7 @@ for (const item of shots) {
       scenario.children.map((child) => [childKey(child), (item.today ?? familyToday)(child)]),
     ),
     states: STATES,
-    width: item.width,
+    width: item.phone ? 0 : item.width,
     language: item.locale.slice(0, 2),
     locale: item.locale,
     zone: scenario.zone,
@@ -1162,6 +1273,11 @@ for (const item of shots) {
       await tab.waitForTimeout(150);
     }
   }
+  if (item.rotate) {
+    const size = tab.viewportSize() ?? PHONE;
+    await tab.setViewportSize({ width: size.height, height: size.width });
+    await tab.waitForTimeout(400);
+  }
   if (item.wait) await tab.waitForTimeout(item.wait);
   // The layout is measured where the windows' animations end, as the picture is taken.
   await tab.evaluate((selector) => {
@@ -1169,6 +1285,7 @@ for (const item of shots) {
     for (const animation of root?.getAnimations() ?? []) animation.finish();
   }, tag);
   const problems = [
+    ...((await tab.evaluate(viewerFits, tag)) as string[]),
     ...((await tab.evaluate(layout, { tag, box: ".body" })) as string[]),
     ...(item.dialog === undefined
       ? []

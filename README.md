@@ -433,8 +433,9 @@ when - an employee and you by name, another guardian only as **En forælder** - 
 such as recipients changed; it opens at the newest message. At its foot, staying there while the
 conversation scrolls, **Skriv til alle i tråden…** takes a reply, and **Send svar til alle**
 sends it, once, to everyone in the thread, where Aula Connect's options allow replying -
-else the window says it is turned off; where it fails, what was written stays to be sent again. An
-unread thread's window has **Markér som læst**, which tells Aula you have read it, as opening it
+else the window says it is turned off; where it fails, what was written stays to be sent again.
+Once sent, the thread is read, as writing in it in Aula leaves it: Aula Connect marks it read to
+the reply. An unread thread's window has **Markér som læst**, which tells Aula you have read it, as opening it
 in Aula does; nothing is marked read by being shown. A thread marked
 sensitive is never read: its window says to read it in Aula. The overview's **Beskeder** tile
 counts the unread threads. A message's text is shown as plain text, never as markup.

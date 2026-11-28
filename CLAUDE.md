@@ -90,8 +90,9 @@ how it is set up: the README.
     guardian, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read, on
     a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
-    `text` replies to everyone in it, where the entry allows `messages`, on a tap; their errors
-    are those of the other changes.
+    `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
+    `read`, whether the thread was marked read to the reply after; their errors are those of the
+    other changes.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and
