@@ -2707,6 +2707,30 @@ export const family = css`
     -webkit-tap-highlight-color: transparent;
     --mdc-icon-size: calc(16px * var(--aula-scale));
   }
+  /* As usual it reads on with the school hours, after a dot. */
+  .ov-open:not(.is-early, .is-closed) {
+    min-height: 0;
+    padding: 0;
+  }
+  .ov-hours:has(> .ov-open:not(.is-early, .is-closed)) {
+    align-items: baseline;
+  }
+  .ov-hours:has(> :is(.is-early, .is-closed)) {
+    align-items: center;
+  }
+  .ov-hours > * + .ov-open:not(.is-early, .is-closed)::before {
+    content: "·";
+    margin-inline-end: var(--aula-space-1);
+  }
+  /* Where the school hours are large, the institution's stand under them instead. */
+  .ov-open-big,
+  .large .ov-row .ov-hours > .ov-open {
+    display: none;
+  }
+  .large .ov-open-big {
+    display: inline-flex;
+    align-self: flex-start;
+  }
   .ov-open.is-early,
   .ov-open.is-closed {
     background: var(--aula-warning-fill);
@@ -2715,7 +2739,6 @@ export const family = css`
   .ov-open.is-closed {
     font-weight: var(--aula-medium);
   }
-  .ov-col > .ov-open,
   .ov-panel-main > .ov-open {
     align-self: flex-start;
   }
@@ -2730,6 +2753,23 @@ export const family = css`
   .ov-status > .presence,
   .ov-col-head > :is(.presence, .ov-clock) {
     margin-inline-start: auto;
+  }
+  /* A row's name shares its line with the presence and a sick report, the hours their own line
+     under it, so that the line of the hours never pushes the presence onto a line apart. */
+  .look-rows .ov-status {
+    display: contents;
+  }
+  .look-rows .ov-status > :is(.label, .presence) {
+    order: 1;
+  }
+  .look-rows .ov-break {
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+    margin-top: calc(-1 * var(--aula-space-2));
+  }
+  .look-rows .ov-status > .ov-hours {
+    order: 3;
   }
   .ov-who {
     display: flex;
@@ -3493,8 +3533,12 @@ export const family = css`
       grid-column: 1;
     }
     .look-rows .ov-top > .ov-status {
+      display: flex;
       grid-row: 1;
       grid-column: 2;
+    }
+    .look-rows .ov-break {
+      display: none;
     }
     .look-rows .ov-status > .presence {
       margin-inline-start: 0;

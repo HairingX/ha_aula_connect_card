@@ -203,7 +203,7 @@ function family(width: number, large = false): Shot[] {
     shot("overview", "thu-1000", width, {
       ...look,
       answers: HOURS_ANSWERS,
-      dialog: '[data-detail="hours|1001"]',
+      dialog: '[data-detail^="hours|1001"]:visible',
       tag: "hours-open",
     }),
     shot("overview", "thu-1530", width, { ...look, dialog: PRESENCE, tag: "presence" }),
