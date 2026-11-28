@@ -21,6 +21,7 @@ import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import type {
   Album,
+  Child,
   HomeAssistant,
   MessageThread,
   OpeningHours,
@@ -43,17 +44,26 @@ import {
   type ChildReads,
 } from "../model/absence.ts";
 import type { Hold } from "../model/child.ts";
-import { loginsOf, senderOf } from "../model/family.ts";
+import { eachOnce, loginsOf, senderOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { galleryView } from "../model/gallery.ts";
 import { messagesView } from "../model/messages.ts";
-import { newsView, type NewsView } from "../model/news.ts";
+import { newsView } from "../model/news.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
-import { renderOverview, type AbsenceView } from "../ui/overview.ts";
+import { NONE_UNREAD, renderOverview, type AbsenceView, type Unread } from "../ui/overview.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
+
+// How many things are new, and for whom where they are read through more than one guardian.
+function unread(
+  count: number,
+  guardians: boolean,
+  items: readonly { readonly from: readonly Child[] }[],
+): Unread {
+  return { count, who: guardians ? eachOnce(items.map((item) => item.from)) : [] };
+}
 
 /** The overview. */
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
@@ -120,8 +130,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       packIcons: config.packIcons,
       sick: sickOptions(config),
       absence: this.#absence(view, config, ctx),
-      news: config.paths.news === null ? 0 : this.#news(view, ctx).fresh,
-      gallery: config.paths.gallery === null ? 0 : this.#gallery(view, ctx),
+      news: config.paths.news === null ? NONE_UNREAD : this.#news(view, ctx),
+      gallery: config.paths.gallery === null ? NONE_UNREAD : this.#gallery(view, ctx),
       messages: config.paths.messages === null ? undefined : this.#messages(view, ctx),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
@@ -131,13 +141,13 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
 
   // A login's threads are read each quarter of an hour while the overview is shown, and only
   // where its options allow reading them; with none that does, the tile is left out.
-  #messages(view: OverviewView, ctx: ViewContext): number | undefined {
+  #messages(view: OverviewView, ctx: ViewContext): Unread | undefined {
     const logins = loginsOf(view.children).filter((entry) =>
       entry.allowed.includes("read_messages"),
     );
     if (logins.length === 0) return undefined;
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
-    return messagesView(
+    const messages = messagesView(
       logins.map((entry) => ({
         entry,
         ...this.#threads.get(entry.entry_id, quarter, () =>
@@ -146,13 +156,18 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       })),
       ctx.zone,
       view.children.map((item) => item.child),
-    ).unread;
+    );
+    return unread(
+      messages.unread,
+      messages.guardians,
+      messages.items.filter((item) => item.unread),
+    );
   }
 
   // A login's albums are read each quarter of an hour while the overview is shown.
-  #gallery(view: OverviewView, ctx: ViewContext): number {
+  #gallery(view: OverviewView, ctx: ViewContext): Unread {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
-    return galleryView(
+    const gallery = galleryView(
       loginsOf(view.children).map((entry) => ({
         entry,
         ...this.#albums.get(entry.entry_id, quarter, () =>
@@ -160,7 +175,12 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         ),
       })),
       ctx.zone,
-    ).fresh;
+    );
+    return unread(
+      gallery.fresh,
+      gallery.guardians,
+      gallery.items.filter((item) => item.fresh > 0),
+    );
   }
 
   // A child's hours are read once a day, through the first of its entries, as every guardian's
@@ -176,9 +196,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   }
 
   // A login's posts are read each quarter of an hour while the overview is shown.
-  #news(view: OverviewView, ctx: ViewContext): NewsView {
+  #news(view: OverviewView, ctx: ViewContext): Unread {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
-    return newsView(
+    const news = newsView(
       loginsOf(view.children).map((entry) => ({
         entry,
         ...this.#posts.get(entry.entry_id, quarter, () => fetchPosts(this.callWS, entry.entry_id)),
@@ -186,6 +206,11 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       ctx.zone,
       view.children.map((item) => item.child),
       ctx.today,
+    );
+    return unread(
+      news.fresh,
+      news.guardians,
+      news.items.filter((item) => item.fresh),
     );
   }
 

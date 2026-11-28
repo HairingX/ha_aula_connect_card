@@ -13,7 +13,7 @@ import { eventId, fetchEvent } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
 import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
-import { onSelection, selection, shownIds } from "../core/selection.ts";
+import { markActive, onSelection, selection, shownIds } from "../core/selection.ts";
 import { storeFor, type StoreSnapshot } from "../core/store.ts";
 import type { CallWS, Child, ChildKey, DayRange, HomeAssistant } from "../core/types.ts";
 import type { Hold } from "../model/child.ts";
@@ -88,6 +88,8 @@ export interface CardState {
   requestUpdate(): void;
   /** Returns how a child is shown: a person's name and picture where one stands in for it. */
   face(child: Child): Face;
+  /** Returns how the guardian of an entry is shown: their first name, and their person's picture. */
+  guardianFace(entry: Child): Face;
   /** Goes to another view of the dashboard, `path` relative to the dashboard unless it is absolute. */
   navigate(path: string): void;
   /** Sends a command to Aula Connect. */
@@ -253,6 +255,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
         child.picture_entity ? [child.picture_entity] : [],
       ),
       ...selection().people.values(),
+      ...selection().guardianPeople.values(),
     ];
     return JSON.stringify(
       ids.flatMap((id) => {
@@ -281,6 +284,24 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       };
     }
     return { name: child.first_name, picture: picture(child.picture_entity) };
+  }
+
+  /** The Home Assistant user signed in; undefined before Home Assistant has told it. */
+  protected get user(): { readonly id: string; readonly name: string } | undefined {
+    return this.#hassValue?.user;
+  }
+
+  /** Returns how the guardian of an entry is shown: their first name, and their person's picture. */
+  guardianFace(entry: Child): Face {
+    const person = selection().guardianPeople.get(entry.guardian);
+    const value =
+      person === undefined
+        ? undefined
+        : this.#hassValue?.states?.[person]?.attributes.entity_picture;
+    return {
+      name: entry.guardian.trim().replace(/\s[\s\S]*$/, ""),
+      picture: typeof value === "string" && value !== "" ? value : undefined,
+    };
   }
 
   /** Goes to another view of the dashboard, `path` relative to the dashboard unless it is absolute. */
@@ -322,6 +343,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   readonly #touched = (): void => {
     this.#lastInteraction = Date.now();
+    markActive();
   };
 
   // While the card was touched in the last minute, the focus day it shows stays; when it moves
@@ -341,7 +363,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   // On a shared screen, what someone opened closes again after ten minutes without a touch.
   #tick(now: Date): void {
     if (now.getTime() - this.#lastInteraction >= IDLE_RESET_MS) this.idle();
+    this.minute?.(now);
   }
+
+  /** What the card does as the clock moves on, besides rendering the time anew. */
+  protected minute?: (now: Date) => void;
 
   /** How the configuration folds a day's timetable and plan. */
   get folding(): Folding {

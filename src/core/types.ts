@@ -71,6 +71,8 @@ export interface HomeAssistant {
   callWS: <T>(message: Record<string, unknown>) => Promise<T>;
   /** The entities' states, as far as the cards read them: pictures and names. */
   states?: Readonly<Record<string, HassEntity | undefined>>;
+  /** The user signed in, as far as the cards read it. */
+  user?: { readonly id: string; readonly name: string };
 }
 
 /** An entity's state, as far as the cards read it. */

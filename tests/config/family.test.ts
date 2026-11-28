@@ -232,7 +232,7 @@ describe("the family's cards' editor", () => {
   const names = (schema: readonly FormSchema[]): string[] => schema.map((item) => item.name);
 
   it.each<[FamilyCard, string[]]>([
-    [CHILDREN_CARD, ["children", "people", "look_switch", "size"]],
+    [CHILDREN_CARD, ["children", "people", "guardians", "guardian_reset", "look_switch", "size"]],
     [
       OVERVIEW_CARD,
       [

@@ -25,7 +25,7 @@ import type { Change, Child, SickCheck, Thread, ThreadList, TodayData } from "..
 import type { ActionConfig, SickThread } from "../config/family.ts";
 import { allowing, senderOf, type FamilyChild, type FamilyView } from "../model/family.ts";
 import type { CardState } from "./card.ts";
-import { alert, faceImage, icon, label, loading, turnedOff } from "./primitives.ts";
+import { alert, faceImage, icon, label, loading, turnedOff, guardianName } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -246,7 +246,7 @@ function senders(
               state.requestUpdate();
             }}
           >
-            ${entry.guardian || entry.entry_id}
+            ${guardianName(entry)}
           </button>`,
       )}
     </div>

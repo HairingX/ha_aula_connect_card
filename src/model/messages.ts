@@ -23,6 +23,10 @@ export interface MessagesItem {
   readonly unread: boolean;
   /** A login it was read through, as one of its children. */
   readonly entry: Child;
+  /** Every login it was read through, each once, as one of its children. */
+  readonly logins: readonly Child[];
+  /** The logins whose guardian has not read it, each once. */
+  readonly from: readonly Child[];
   /** The children shown it is about; all of them for a thread about none. */
   readonly children: readonly Child[];
 }
@@ -39,6 +43,8 @@ export interface MessagesView {
   readonly errors: readonly unknown[];
   /** Whether more than one child is shown, so that each thread says whom it is about. */
   readonly several: boolean;
+  /** Whether the threads are read through more than one guardian, so that each says whose it is unread. */
+  readonly guardians: boolean;
 }
 
 /** What came of one login's threads. */
@@ -55,7 +61,7 @@ export interface ThreadsLoad {
 
 /**
  * Returns the messages of the logins' threads for the children shown: a thread two logins share
- * once, unread where either guardian has not read it. A thread about none of the children is for
+ * once, unread where either guardian has not read it, saying whose. A thread about none of the children is for
  * every child.
  */
 export function messagesView(
@@ -76,6 +82,8 @@ export function messagesView(
         at,
         unread: !thread.read || (known?.unread ?? false),
         entry: known?.entry ?? load.entry,
+        logins: [...(known?.logins ?? []), load.entry],
+        from: [...(known?.from ?? []), ...(thread.read ? [] : [load.entry])],
         children: shown.filter(
           (child) => thread.children.length === 0 || thread.children.includes(child.child_id),
         ),
@@ -91,5 +99,6 @@ export function messagesView(
     loading: items.length === 0 && loads.some((load) => load.loading),
     errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
     several: shown.length > 1,
+    guardians: new Set(loads.map((load) => load.entry.entry_id)).size > 1,
   };
 }

@@ -41,6 +41,8 @@ export interface NewsView {
   readonly errors: readonly unknown[];
   /** Whether more than one child is shown, so that each post says whom it is for. */
   readonly several: boolean;
+  /** Whether the posts are read through more than one guardian, so that each says whose it is new to. */
+  readonly guardians: boolean;
 }
 
 /** What came of one login's posts. */
@@ -102,5 +104,6 @@ export function newsView(
     loading: items.length === 0 && loads.some((load) => load.loading),
     errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
     several: shown.length > 1,
+    guardians: new Set(loads.map((load) => load.entry.entry_id)).size > 1,
   };
 }

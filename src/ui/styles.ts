@@ -2137,6 +2137,8 @@ export const family = css`
   .kid-tick ha-icon {
     color: var(--aula-surface);
   }
+  /* The guardian the cards show for, beside the children, as the looks are switched. */
+  .guardians,
   .looks {
     display: inline-flex;
     gap: 2px;
@@ -2169,6 +2171,13 @@ export const family = css`
   .look[aria-pressed="true"] ha-icon {
     color: var(--aula-text);
   }
+  .guardian .face.mini {
+    --aula-face: calc(24px * var(--aula-scale));
+  }
+  .guardian[aria-pressed="false"] .face.mini {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
   @container aula (max-width: 559px) {
     .look {
       padding: 0;
@@ -2186,6 +2195,18 @@ export const family = css`
   .face.mini {
     --aula-face: calc(24px * var(--aula-scale));
     box-shadow: 0 0 0 2px var(--aula-surface);
+  }
+  /* The guardians something is new for, small beside the mark that it is new. */
+  .whose {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  .whose .face.mini {
+    --aula-face: calc(20px * var(--aula-scale));
+    font-size: calc(10px * var(--aula-scale));
+  }
+  .ov-tile .whose {
+    margin-top: var(--aula-space-1);
   }
   .face.window-face {
     --aula-face: calc(48px * var(--aula-scale));

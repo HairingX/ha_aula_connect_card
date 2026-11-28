@@ -32,6 +32,7 @@ import {
   minis,
   names,
   turnedOff,
+  whose,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
@@ -632,7 +633,11 @@ export function renderGallery(
                   : nothing
               }</span
             >
-            <span class="gallery-title">${aula(item.album.title, ctx)}</span>
+            <span class="gallery-title"
+              >${aula(item.album.title, ctx)}${
+                view.guardians && item.fresh > 0 ? html` ${whose(item.from, state, ctx)}` : nothing
+              }</span
+            >
             ${
               item.day
                 ? html`<span class="gallery-meta">${formatShortDate(item.day, ctx.language)}</span>`

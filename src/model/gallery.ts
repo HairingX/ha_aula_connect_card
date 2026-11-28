@@ -32,6 +32,8 @@ export interface GalleryView {
   readonly loading: boolean;
   /** Why a login's albums could not be read. */
   readonly errors: readonly unknown[];
+  /** Whether the albums are read through more than one guardian, so that each says whose its new pictures are. */
+  readonly guardians: boolean;
 }
 
 /** What came of one login's albums. */
@@ -74,5 +76,6 @@ export function galleryView(loads: readonly AlbumsLoad[], zone: string): Gallery
     fresh: items.reduce((sum, item) => sum + item.fresh, 0),
     loading: items.length === 0 && loads.some((load) => load.loading),
     errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
+    guardians: new Set(loads.map((load) => load.entry.entry_id)).size > 1,
   };
 }

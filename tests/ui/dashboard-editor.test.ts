@@ -52,6 +52,8 @@ describe("the dashboard's editor", () => {
       "subject_names_group",
       "switch_time",
       "people",
+      "guardians",
+      "guardian_reset",
       "sick_write",
       "sick_message",
       "sick_threads",

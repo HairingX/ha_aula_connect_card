@@ -13,6 +13,7 @@ import {
   knownThreads,
   rememberedLanguage,
 } from "../core/memory.ts";
+import { DEFAULT_GUARDIAN_RESET } from "../core/selection.ts";
 import { translator, type TextKey, type Translate } from "../core/i18n.ts";
 import type { Child, Thread } from "../core/types.ts";
 import { BLOCKS, ORDERED, type BlockId } from "../model/blocks.ts";
@@ -93,6 +94,8 @@ const LABELS: Readonly<Record<string, TextKey>> = {
   subject_names: "editorSubjectNamesList",
   expand_abbreviations: "editorExpand",
   people: "editorPeople",
+  guardians: "editorGuardians",
+  guardian_reset: "editorGuardianReset",
   look: "editorLook",
   important: "editorImportant",
   important_max: "editorImportantMax",
@@ -120,6 +123,8 @@ const HELPERS: Readonly<Record<string, TextKey>> = {
   pack_icons: "editorPackIconsHelper",
   subject_names_group: "editorSubjectNamesHelper",
   people: "editorPeopleHelper",
+  guardians: "editorGuardiansHelper",
+  guardian_reset: "editorGuardianResetHelper",
   look: "editorLookHelper",
   important: "editorImportantHelper",
   important_max: "editorImportantMaxHelper",
@@ -151,6 +156,8 @@ export type FieldName =
   | "packing_group"
   | "subject_names_group"
   | "people"
+  | "guardians"
+  | "guardian_reset"
   | "look"
   | "rows"
   | "columns"
@@ -423,6 +430,41 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
           },
         },
       },
+    },
+    guardians: {
+      name: "guardians",
+      selector: {
+        object: {
+          multiple: true,
+          label_field: "guardian",
+          fields: {
+            guardian: {
+              label: t("editorGuardiansGuardian"),
+              required: true,
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  custom_value: true,
+                  options: [...new Set(children.map((child) => child.guardian).filter(Boolean))],
+                },
+              },
+            },
+            user: {
+              label: t("editorGuardiansUser"),
+              selector: { text: {} },
+            },
+            person: {
+              label: t("editorGuardiansPerson"),
+              selector: { entity: { filter: { domain: "person" } } },
+            },
+          },
+        },
+      },
+    },
+    guardian_reset: {
+      name: "guardian_reset",
+      default: DEFAULT_GUARDIAN_RESET,
+      selector: { number: { min: 0, max: 1440, step: 1, mode: "box", unit_of_measurement: "min" } },
     },
     look: {
       name: "look",

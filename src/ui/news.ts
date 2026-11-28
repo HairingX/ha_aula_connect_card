@@ -29,6 +29,7 @@ import {
   names,
   turnedOff,
   weekBreak,
+  whose,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal, section } from "./window.ts";
@@ -204,7 +205,9 @@ export function renderNews(
               <span class="news-when">${when(item, ctx)}</span>
               <span class="news-main">
                 <span class="news-title"
-                  >${aula(item.post.title, ctx)}${marks(item, ctx).map((mark) => html` ${mark}`)}</span
+                  >${aula(item.post.title, ctx)}${marks(item, ctx).map((mark) => html` ${mark}`)}${
+                    view.guardians && item.fresh ? html` ${whose(item.from, state, ctx)}` : nothing
+                  }</span
                 >
                 <span class="news-excerpt">${aula(item.text.replace(/\s*\n+\s*/g, " "), ctx)}</span>
                 ${byLine(item, view, ctx, state)}

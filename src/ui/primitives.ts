@@ -156,6 +156,36 @@ export function faceImage(face: Face, cls = ""): TemplateResult {
       >`;
 }
 
+/** Returns the name a guardian's entry is shown by: the guardian's, else the entry's id. */
+export function guardianName(entry: Child): string {
+  return entry.guardian || entry.entry_id;
+}
+
+/**
+ * Shows the guardians something is new or unread for, by their faces, with their names for a
+ * screen reader; nothing for none.
+ */
+export function whose(
+  from: readonly Child[],
+  state: Pick<CardState, "guardianFace">,
+  ctx: ViewContext,
+): TemplateResult | typeof nothing {
+  if (from.length === 0) return nothing;
+  return html`<span
+    class="whose"
+    title=${ctx.t("unreadFor", {
+      names: listOf(
+        from.map((entry) => state.guardianFace(entry).name),
+        ctx,
+      ),
+    })}
+    >${minis(
+      from.map((entry) => state.guardianFace(entry)),
+      ctx,
+    )}</span
+  >`;
+}
+
 /**
  * Shows the faces of the children something concerns, side by side and overlapping, with their
  * names for a screen reader.

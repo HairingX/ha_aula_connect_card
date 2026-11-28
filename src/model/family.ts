@@ -6,7 +6,7 @@
  */
 
 import { selectChildren } from "../core/children.ts";
-import { selection } from "../core/selection.ts";
+import { selection, viewing } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import { childKey, type Change, type Child, type TodayData } from "../core/types.ts";
 
@@ -64,8 +64,8 @@ export function allowing(family: Pick<FamilyChild, "entries">, change: Change): 
 
 /**
  * Returns the entry to make a change from for a child, among those that allow it where any does:
- * the one of the guardian `sender` names, else the one last acted from, else the first, else the
- * child as it is shown.
+ * the one of the guardian the cards show for, else the one of the guardian `sender` names, else
+ * the one last acted from, else the first, else the child as it is shown.
  */
 export function senderOf(
   family: Pick<FamilyChild, "child" | "entries">,
@@ -76,7 +76,9 @@ export function senderOf(
   const allowed = allowing(family, change);
   const entries = allowed.length > 0 ? allowed : family.entries;
   const last = selection().senders.get(child.child_id);
+  const viewer = viewing();
   return (
+    entries.find((entry) => entry.entry_id === viewer) ??
     entries.find((entry) => sender !== undefined && entry.guardian === sender) ??
     entries.find((entry) => entry.entry_id === last) ??
     entries[0] ??
@@ -84,11 +86,29 @@ export function senderOf(
   );
 }
 
-/** Returns the logins the children are read through, each once, as the first of its children. */
-export function loginsOf(children: readonly Pick<FamilyChild, "entries">[]): Child[] {
+/** Returns every guardian the children are read through, each once, as the first of its children. */
+export function guardiansOf(children: readonly Pick<FamilyChild, "entries">[]): Child[] {
   const found = new Map<string, Child>();
   for (const entry of children.flatMap((item) => item.entries)) {
     if (!found.has(entry.entry_id)) found.set(entry.entry_id, entry);
   }
+  return [...found.values()];
+}
+
+/**
+ * Returns the logins the children are read through, each once, as the first of its children: the
+ * one of the guardian the cards show for where it is among them, else every one.
+ */
+export function loginsOf(children: readonly Pick<FamilyChild, "entries">[]): Child[] {
+  const every = guardiansOf(children);
+  const viewer = viewing();
+  const viewed = every.find((entry) => entry.entry_id === viewer);
+  return viewed ? [viewed] : every;
+}
+
+/** Returns the guardians among `from`, each once, in their order. */
+export function eachOnce(from: readonly (readonly Child[])[]): Child[] {
+  const found = new Map<string, Child>();
+  for (const entry of from.flat()) if (!found.has(entry.entry_id)) found.set(entry.entry_id, entry);
   return [...found.values()];
 }
