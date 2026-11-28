@@ -326,12 +326,19 @@ function thread(item: Fields): Thread | undefined {
 }
 
 /**
- * Lists the threads a family can write about a child in, the newest first.
+ * Lists the threads a family can write about a child in, the newest first; those `threadIds`
+ * names, and the one remembered, are found further back than the newest page too.
  *
  * @throws The websocket error.
  */
-export async function fetchThreads(callWS: CallWS, child: Child): Promise<ThreadList> {
-  const item = fields(await callWS(about(child, "threads"))) ?? {};
+export async function fetchThreads(
+  callWS: CallWS,
+  child: Child,
+  threadIds: readonly number[] = [],
+): Promise<ThreadList> {
+  // The threads named are found further back than the newest page too.
+  const asked = threadIds.length > 0 ? { thread_ids: threadIds } : {};
+  const item = fields(await callWS({ ...about(child, "threads"), ...asked })) ?? {};
   return {
     threads: items(item.threads, thread),
     remembered: anId(item.remembered) ? item.remembered : null,

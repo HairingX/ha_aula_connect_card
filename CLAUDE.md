@@ -53,7 +53,8 @@ how it is set up: the README.
   - `aula_connect/today/subscribe` with `entry_id` and `child_id` sends the child's presence, its
     sick-report route (`none` until first read) and memory, and the vacation requests pending,
     whenever they can have changed, and `{"ended": true}` like the week. `sick/report` and
-    `sick/undo`, `threads`, `message/reply` (`thread_id`, `text`), `vacations`, `vacation/add`
+    `sick/undo`, `threads` (with `thread_ids`, those to find further back than the newest page),
+    `message/reply` (`thread_id`, `text`), `vacations`, `vacation/add`
     (`entry_id`, `child_ids`, `start`, `end`, `comment`), `vacation/delete` (`entry_id`,
     `vacation_id`), `vacation_requests` and `vacation_request/answer` (`request_id`, the days from
     today, `comment`) act on a tap; their errors are `not_found`, `invalid_format`,

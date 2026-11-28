@@ -152,12 +152,12 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
     flow.threadsOf = entry;
     flow.threads = undefined;
     flow.threadsError = undefined;
-    fetchThreads(state.callWS, entry).then(
+    const set = target.threads.find((found) => found.child === family.child.child_id);
+    fetchThreads(state.callWS, entry, set ? [set.thread] : []).then(
       (threads) => {
         if (flow.threadsOf !== entry) return;
         flow.threads = threads;
         rememberThreads(family.child.child_id, threads.threads);
-        const set = target.threads.find((found) => found.child === family.child.child_id);
         const open = (id: string | number | null): Thread | undefined =>
           threads.threads.find(
             (found) => String(found.thread_id) === String(id) && found.can_reply,

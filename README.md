@@ -473,7 +473,7 @@ window names the institution only where the card shows children at more than one
   instead.
 - **Send også en besked** writes the message with the report: made from `sick_message`, as a
   reply to all in a thread - the one `sick_threads` sets for the child, else the one written in
-  last, shown alone with **Skift** to choose another. The editor offers each child's threads by
+  last, found however far back it is, shown alone with **Skift** to choose another. The editor offers each child's threads by
   their subject and staff. The message is left out at first where the child has been ill since
   before today, or you wrote from here the weekday before, and with `sick_write: false`; the
   button is then **Meld syg i dag**.

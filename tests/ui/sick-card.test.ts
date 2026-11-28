@@ -174,6 +174,9 @@ describe("the sick card", () => {
       }),
     });
     await choose(card, "Ida");
+    expect(sent(hass.callWS.mock.calls, "threads")).toEqual([
+      { type: "aula_connect/threads", entry_id: "entry-a", child_id: 1001, thread_ids: [501] },
+    ]);
     expect(texts(card, "dialog .thread-chosen .thread-subject")).toEqual(["Sygdom 3.B"]);
     expect(all(card, "dialog .alert")).toEqual([]);
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
