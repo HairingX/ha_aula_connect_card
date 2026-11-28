@@ -2189,6 +2189,21 @@ export const family = css`
     flex-direction: column;
     gap: var(--aula-space-2);
   }
+  /* The sick window: each child chosen has a part of its own, set apart from the one before. */
+  .sick-child {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-4);
+  }
+  .sick-child + .sick-child {
+    padding-top: var(--aula-space-4);
+    border-top: 1px solid var(--aula-line);
+  }
+  .sick-child-name {
+    margin: 0;
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-medium);
+  }
   /* The sick window: what the report does, said once above the message. */
   .sick-summary {
     display: flex;

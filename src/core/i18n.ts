@@ -279,10 +279,11 @@ const TEXTS = {
   ],
   // Reporting sick and writing a message
   sickTitle: ["Illness", "Sygdom"],
-  reportSeveralSick: ["Report several sick", "Meld flere syge"],
-  sickSeveralSummary: ["Reported sick today: {names}", "Meldes syg i dag: {names}"],
+  reportSickTitle: ["Report sick", "Meld syg"],
+  whoIsSick: ["Who is ill?", "Hvem er syg?"],
   reportSick: ["Report {name} sick", "Meld {name} syg"],
   sickToday: ["Reported sick today", "Meldt syg i dag"],
+  notSick: ["Not reported sick", "Ikke meldt syg"],
   sickSince: ["Ill since {day}", "Syg siden {day}"],
   sickRoute: ["Reported sick at {institution}", "Meldes syg hos {institution}"],
   sickFinal: [
@@ -302,6 +303,8 @@ const TEXTS = {
   sickDoneTitle: ["{name} is reported sick", "{name} er meldt syg"],
   reportAndSend: ["Report {name} sick and send", "Meld {name} syg og send besked"],
   sendMessage: ["Send message", "Send besked"],
+  sendMessages: ["Send messages", "Send beskeder"],
+  reportAndSendMany: ["Report {name} sick and send", "Meld {name} syg og send beskeder"],
   sendAlso: ["Send a message too", "Send også en besked"],
   changeThread: ["Change", "Skift"],
   sentIn: ["The message is sent in {thread}", "Beskeden er sendt i {thread}"],

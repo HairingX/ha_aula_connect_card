@@ -394,10 +394,12 @@ day, for Monday this week to Sunday next week.
 
 ![Reporting sick, with a message](docs/sick-thu-1000-380-light-blue-da-2child-form.png)
 
-`custom:aula-connect-sick-card` has a row for each child. Reporting a child sick is one window
-and one tap: it says what is done - "Ida meldes syg i dag", the day, and whether it can be taken
-back - and holds the message about it, so that the button, **Meld Ida syg og send besked**, sends
-both. The window names the institution only where the card shows children at more than one.
+`custom:aula-connect-sick-card` has a row for each child, saying whether it is reported sick
+today, and one button, **Meld syg**. It opens one window, which asks **Hvem er syg?**: no child is
+chosen at first, so nothing is sent until a child is tapped in the window. For each child chosen
+it says what is done - "Ida meldes syg i dag", the day, and whether it can be taken back - and
+holds the message about it, so that the button, **Meld Ida syg og send besked**, sends both. The
+window names the institution only where the card shows children at more than one.
 
 - Before the button can be tapped, the card checks that the child can be reported sick from here;
   it sends nothing doing so. Where the child can't be, the window says so and to report sick in
@@ -412,10 +414,14 @@ both. The window names the institution only where the card shows children at mor
 - The report is sent first, then the message. Where the message fails, the window says the child
   is reported sick and the message not sent, with **Send igen**. Where a report can be taken back,
   **Fortryd sygemeldingen** takes it back the same day; where it can't, the window says so before
-  you tap. A child reported sick already is written about with **Skriv en besked**.
+  you tap. A child reported sick already is chosen the same way, and written about with
+  **Send besked**; after a report without a message, **Skriv en besked** writes about that child
+  alone.
 
-**Meld flere syge** reports the children chosen sick at once - all that can be, at first - each
-checked first and each reported once; then each can be written about on its own.
+Several children chosen are reported and written about with the one button - **Meld Ida og
+Oskar syg og send beskeder** - each checked first, each in a part of its own with its own thread
+and message, and each reported once, then written about. Where one report fails, the window says
+so for that child, sends nothing more for it, and says what was done for the others.
 
 A child two guardians each have in Aula Connect is reported as the guardian in `sender`, else as
 the one used last for the child, else the first; the window lets you choose.

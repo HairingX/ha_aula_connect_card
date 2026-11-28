@@ -337,6 +337,9 @@ describe("the overview", () => {
     expect(windowText(card)).toContain("Hentes af Mor");
     expect(windowText(card)).toContain("Skema 08.00–12.55");
     await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .face-choice span:not(.face)")).toEqual(["Ida"]);
+    expect(find(card, "dialog .window-actions .filled-button").disabled).toBe(true);
+    await tap(card, "dialog .face-choice", "Ida");
     expect(windowText(card)).toContain("Ida meldes syg i dag");
     await tap(card, "dialog .window-actions .filled-button", "Meld Ida syg");
     expect(hass.callWS).toHaveBeenCalledWith({
@@ -353,8 +356,10 @@ describe("the overview", () => {
     });
     await tap(card, ".presence", "Syg");
     expect(windowText(card)).toContain("Nu Syg");
-    await tap(card, "dialog .filled-button");
-    expect(windowText(card)).toContain("Skriv om Ida");
+    await tap(card, "dialog .filled-button", "Skriv en besked");
+    await tap(card, "dialog .face-choice", "Ida");
+    expect(windowText(card)).toContain("Ida er meldt syg i dag");
+    expect(windowText(card)).toContain("Ingen tråd om Ida at skrive i");
   });
 
   it("opens an event coming, and goes to the pages", async () => {

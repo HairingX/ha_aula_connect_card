@@ -929,7 +929,7 @@ export function openPresence(
         : []),
     ];
     const sick = () => {
-      openSick(state, { family, ...options.sick }, key);
+      openSick(state, [{ family, ...options.sick }], key);
     };
     return modal(
       html`${head(t("presenceTitle", { name: face.name }), [t("presenceMeta", { day: formatDay(ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
@@ -946,7 +946,7 @@ export function openPresence(
                     class="filled-button"
                     type="button"
                     @click=${() => {
-                      openSick(state, { family, ...options.sick }, key, true);
+                      openSick(state, [{ family, ...options.sick }], key);
                     }}
                   >
                     ${t("writeMessage")}

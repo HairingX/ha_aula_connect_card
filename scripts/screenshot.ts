@@ -159,9 +159,10 @@ const ALL_CARDS: Shot["card"][] = ["day", "weekplan", "week"];
 
 // What the family's cards act on: the overview's looks, the steps of reporting a child sick,
 // and the vacations.
-const SICK_ROW = '.family-row[data-detail="sick|1001"]';
+const SICK = '[data-detail="sick"]';
+const IDA_SICK = "dialog .face-choice";
+const OSKAR_SICK = "dialog .face-choice:nth-of-type(2)";
 const REQUEST_ROW = '.family-row[data-detail="request|1001|91"]';
-const SICK_SEVERAL = '[data-detail="sick-several"]';
 const ADD_VACATION = '[data-detail="vacation-add"]';
 const PRESENCE = '.presence[data-detail="presence|1001"]';
 const IMPORTANT = '[data-detail="important|1001"]';
@@ -187,11 +188,12 @@ function family(width: number, large = false): Shot[] {
       tag: "post-read",
     }),
     shot("sick", "thu-1000", width, look),
-    shot("sick", "thu-1000", width, { ...look, dialog: SICK_ROW, tag: "form" }),
+    shot("sick", "thu-1000", width, { ...look, dialog: SICK, tag: "who" }),
+    shot("sick", "thu-1000", width, { ...look, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("sick", "thu-1000", width, {
       ...look,
-      dialog: SICK_ROW,
-      then: ["dialog .window-actions .filled-button"],
+      dialog: SICK,
+      then: [IDA_SICK, "dialog .window-actions .filled-button"],
       tag: "sent",
     }),
     shot("sick", "thu-1000", width, {
@@ -200,10 +202,16 @@ function family(width: number, large = false): Shot[] {
         ...familyToday(child),
         sick: { route: "aula", today: true, since: "2026-10-28", wrote_yesterday: true },
       }),
-      dialog: SICK_ROW,
+      dialog: SICK,
+      then: [IDA_SICK],
       tag: "since-yesterday",
     }),
-    shot("sick", "thu-1000", width, { ...look, dialog: SICK_SEVERAL, tag: "several" }),
+    shot("sick", "thu-1000", width, {
+      ...look,
+      dialog: SICK,
+      then: [IDA_SICK, OSKAR_SICK],
+      tag: "several",
+    }),
     shot("overview", "thu-1000", width, {
       ...look,
       today: (child) => ({ ...familyToday(child), vacation_requests_pending: 1 }),
@@ -269,7 +277,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("important", "thu-1000", 380, { children: 2 }),
     shot("news", "thu-1000", 380, { children: 2 }),
     shot("hours", "thu-1000", 380, { children: 2 }),
-    shot("sick", "thu-1000", 380, { children: 2, dialog: SICK_ROW, tag: "form" }),
+    shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
     shot("vacation", "thu-1000", 380, { children: 2 }),
   ],
