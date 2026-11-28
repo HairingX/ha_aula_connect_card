@@ -11,7 +11,7 @@ import { present, wsError } from "../fake-hass.ts";
 import { ALBUM, ALBUMS, SECOND_ENTRY } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const GALLERY = "aula-connect-gallery-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -126,47 +126,156 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .window-actions .text-button")).toEqual([]);
   });
 
-  it("shows a picture large, with the children tagged, and steps through them", async () => {
+  it("shows a picture on the whole screen, with the children tagged, and steps through them", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
-    expect(windowText(card)).toContain("Billede 1 af 5");
-    expect(all(card, "dialog img.gallery-large")).toHaveLength(1);
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
     expect(texts(card, "dialog .gallery-tagged > span:not(.ov-minis)")).toEqual(["Ida"]);
     expect(windowText(card)).toContain("Svampe ved søen");
-    const previous = (): HTMLButtonElement => find(card, "dialog .gallery-steps .icon-button");
-    const next = (): HTMLButtonElement =>
-      present(all(card, "dialog .gallery-steps .icon-button")[1] as HTMLButtonElement | undefined);
-    expect(previous().disabled).toBe(true);
-    next().click();
+    const step = (which: "previous" | "next"): HTMLButtonElement =>
+      present(root(card).querySelector<HTMLButtonElement>(`dialog .viewer-step.is-${which}`));
+    expect(step("previous").disabled).toBe(true);
+    step("next").click();
     await settled(card);
-    next().click();
+    step("next").click();
     await settled(card);
-    expect(windowText(card)).toContain("Video 3 af 5");
-    const video = present(root(card).querySelector("dialog video"));
-    expect(video.getAttribute("src")).toBe("https://media.example/video.mp4");
-    next().click();
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Video 3 af 5"]);
+    expect(root(card).querySelector("dialog video")?.getAttribute("src")).toBe(
+      "https://media.example/video.mp4",
+    );
+    step("next").click();
     await settled(card);
     expect(texts(card, "dialog .gallery-tagged > span:not(.ov-minis)")).toEqual(["Ida og Oskar"]);
-    next().click();
+    step("next").click();
     await settled(card);
-    expect(next().disabled).toBe(true);
-    expect(all(card, "dialog .gallery-caption")).toEqual([]);
-    previous().click();
+    expect(step("next").disabled).toBe(true);
+    expect(all(card, "dialog .viewer-caption")).toEqual([]);
+    step("previous").click();
     await settled(card);
-    expect(windowText(card)).toContain("Billede 4 af 5");
-    await tap(card, "dialog .gallery-steps .text-button", "Alle billeder");
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
+  it("steps by a swipe and the arrow keys, closes on Escape, and reads the next page at the end", async () => {
+    let answer: (page: unknown) => void = () => undefined;
+    const album = vi.fn((message: Record<string, unknown>) =>
+      message.index === 0
+        ? { ...ALBUM, total: 6 }
+        : new Promise((resolve) => {
+            answer = resolve;
+          }),
+    );
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({ "aula_connect/album": album }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const viewer = (): HTMLDialogElement => present(root(card).querySelector("dialog.viewer"));
+    const touch = (type: string, x: number | undefined, count = 1): void => {
+      const event = new Event(type);
+      const points = x === undefined ? [] : Array.from({ length: count }, () => ({ clientX: x }));
+      Object.defineProperty(event, type === "touchend" ? "changedTouches" : "touches", {
+        value: points,
+      });
+      present(viewer().querySelector(".viewer-stage")).dispatchEvent(event);
+    };
+    const count = (): string[] => texts(card, "dialog .viewer-count");
+    touch("touchstart", 300);
+    touch("touchend", 100);
+    await settled(card);
+    expect(count()).toEqual(["Billede 2 af 6"]);
+    touch("touchstart", 100);
+    touch("touchend", 300);
+    await settled(card);
+    expect(count()).toEqual(["Billede 1 af 6"]);
+    touch("touchstart", 100, 2);
+    touch("touchend", 300);
+    touch("touchstart", 100);
+    touch("touchend", undefined);
+    touch("touchstart", 100);
+    touch("touchend", 120);
+    await settled(card);
+    expect(count()).toEqual(["Billede 1 af 6"]);
+    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    await settled(card);
+    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settled(card);
+    expect(count()).toEqual(["Billede 1 af 6"]);
+    for (let n = 0; n < 4; n++) {
+      viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+      await settled(card);
+    }
+    expect(count()).toEqual(["Billede 5 af 6"]);
+    const next = present(
+      root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next"),
+    );
+    next.click();
+    await settled(card);
+    next.click();
+    await settled(card);
+    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5]);
+    expect(count()).toEqual(["Billede 5 af 6"]);
+    answer({ ...ALBUM, total: 6, index: 5, media: [{ ...ALBUM.media[1], id: 900 }] });
+    await settled(card);
+    expect(count()).toEqual(["Billede 6 af 6"]);
+    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    await settled(card);
+    expect(count()).toEqual(["Billede 6 af 6"]);
+    viewer().dispatchEvent(new Event("cancel", { cancelable: true }));
+    await settled(card);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(6);
+  });
+
+  it("shows a picture at its own size from its file on a tap, and as large as it fits again", async () => {
+    const zoomable = {
+      ...ALBUM,
+      total: 3,
+      media: [
+        { id: 1, large: "https://media.example/1l.jpg", url: "https://media.example/1.jpg" },
+        { id: 2, url: "https://media.example/2.jpg", description: "Kun tekst" },
+        { id: 3, large: "https://media.example/3l.jpg" },
+      ],
+    };
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({ "aula_connect/album": () => zoomable }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const media = (): string | null | undefined =>
+      root(card).querySelector("dialog .viewer-media")?.getAttribute("src");
+    expect(media()).toBe("https://media.example/1l.jpg");
+    await tap(card, "dialog img.viewer-media");
+    expect(media()).toBe("https://media.example/1.jpg");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
+    await tap(card, "dialog img.viewer-media");
+    expect(media()).toBe("https://media.example/1l.jpg");
+    await tap(card, "dialog img.viewer-media");
+    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
+    await settled(card);
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    expect(media()).toBe("https://media.example/2.jpg");
+    expect(texts(card, "dialog .viewer-caption")).toEqual(["Kun tekst"]);
+    await tap(card, "dialog img.viewer-media");
+    expect(media()).toBe("https://media.example/2.jpg");
+    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
+    await settled(card);
+    await tap(card, "dialog img.viewer-media");
+    expect(media()).toBe("https://media.example/3l.jpg");
   });
 
   it("shows what Aula gives of a picture without its pictures", async () => {
     const bare = {
       ...ALBUM,
-      total: 4,
+      total: 3,
       media: [
         { id: 1, video: true, url: "https://media.example/1.mp4", children: [] },
-        { id: 2, url: "https://media.example/2.jpg", description: "Kun tekst", children: [] },
         { id: 3, thumbnail: "https://media.example/3s.jpg", children: [] },
         {
           id: 4,
@@ -181,24 +290,138 @@ describe("an album's window", () => {
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
-    expect(all(card, "dialog .gallery-thumb .gallery-none")).toHaveLength(2);
+    expect(all(card, "dialog .gallery-thumb .gallery-none")).toHaveLength(1);
     const next = async (): Promise<void> => {
-      present(
-        all(card, "dialog .gallery-steps .icon-button")[1] as HTMLButtonElement | undefined,
-      ).click();
+      present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
       await settled(card);
     };
-    const large = (attribute: string) =>
-      root(card).querySelector("dialog .gallery-large")?.getAttribute(attribute);
+    const media = (attribute: string) =>
+      root(card).querySelector("dialog .viewer-media")?.getAttribute(attribute);
     await tap(card, "dialog .gallery-thumb");
-    expect(large("poster")).toBeNull();
+    expect(media("poster")).toBeNull();
     await next();
-    expect(large("src")).toBe("https://media.example/2.jpg");
-    expect(texts(card, "dialog .gallery-caption")).toEqual(["Kun tekst"]);
+    expect(media("src")).toBe("https://media.example/3s.jpg");
+    expect(all(card, 'dialog [aria-label="Hent"]')).toEqual([]);
     await next();
-    expect(large("src")).toBe("https://media.example/3s.jpg");
-    await next();
-    expect(large("poster")).toBe("https://media.example/4s.jpg");
+    expect(media("poster")).toBe("https://media.example/4s.jpg");
+  });
+
+  it("saves a picture's file, or opens it where Aula's storage does not let it be read", async () => {
+    const files = {
+      ...ALBUM,
+      total: 2,
+      media: [
+        { id: 1, large: "https://media.example/1l.jpg", url: "https://media.example/a/sø.jpg?x=1" },
+        { id: 2, video: true, url: "https://media.example/v?id=2" },
+      ],
+    };
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes("?id=2")
+            ? { ok: false, status: 403 }
+            : { ok: true, blob: () => Promise.resolve(new Blob(["x"])) },
+        ),
+      ),
+    );
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({ "aula_connect/album": () => files }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    await tap(card, 'dialog [aria-label="Hent"]');
+    await settled(card);
+    expect(saved).toEqual(["sø.jpg"]);
+    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
+    await settled(card);
+    await tap(card, 'dialog [aria-label="Hent"]');
+    await settled(card);
+    expect(opened).toHaveBeenCalledWith("https://media.example/v?id=2", "_blank", "noopener");
+    expect(saved).toEqual(["sø.jpg"]);
+    vi.unstubAllGlobals();
+    click.mockRestore();
+    opened.mockRestore();
+  });
+
+  it("names a file without a name by the picture's id", async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob(["x"])) })),
+    );
+    const named = {
+      ...ALBUM,
+      total: 2,
+      media: [
+        { id: 7, url: "https://media.example/file" },
+        { id: 8, video: true, url: "https://media.example/clip" },
+      ],
+    };
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({ "aula_connect/album": () => named }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    await tap(card, 'dialog [aria-label="Hent"]');
+    await settled(card);
+    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
+    await settled(card);
+    await tap(card, 'dialog [aria-label="Hent"]');
+    await settled(card);
+    expect(saved).toEqual(["aula-7.jpg", "aula-8.mp4"]);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("goes to full screen and back where the browser lets it", async () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    let full: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", {
+      get: () => full,
+      configurable: true,
+    });
+    const exit = vi.fn(() => {
+      full = null;
+      return Promise.resolve();
+    });
+    Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
+    const enter = vi.fn((): Promise<void> => {
+      full = document.body;
+      return Promise.resolve();
+    });
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      value: enter,
+      configurable: true,
+    });
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    await tap(card, 'dialog [aria-label="Fuld skærm"]');
+    expect(enter).toHaveBeenCalledTimes(1);
+    await tap(card, 'dialog [aria-label="Fuld skærm"]');
+    expect(exit).toHaveBeenCalledTimes(1);
+    await tap(card, 'dialog [aria-label="Fuld skærm"]');
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    expect(exit).toHaveBeenCalledTimes(2);
+    for (const name of ["fullscreenEnabled", "fullscreenElement", "exitFullscreen"])
+      Reflect.deleteProperty(document, name);
+    Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
   });
 
   it("says when Aula shows nothing of a picture, and counts one picture alone", async () => {
@@ -211,6 +434,7 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["1 billede"]);
     await tap(card, "dialog .gallery-thumb");
     expect(windowText(card)).toContain("Aula viser intet billede af det");
+    expect(all(card, "dialog .viewer-caption")).toEqual([]);
   });
 
   it("says why the pictures could not be read, and when the album has none", async () => {

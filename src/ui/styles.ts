@@ -3508,41 +3508,127 @@ export const family = css`
     border-radius: 50%;
     background: var(--aula-accent);
   }
-  @media (min-width: 601px) {
-    .detail:has(.gallery-grid, .gallery-shown) {
-      width: min(calc(100vw - 2 * var(--aula-space-4)), calc(960px * var(--aula-scale)));
-    }
-  }
-  .gallery-shown {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-2);
+  /* The viewer: the whole screen, black, the picture as large as it fits, and at its own size
+     to be moved about once tapped; its bar and arrows over it. */
+  .viewer {
+    box-sizing: border-box;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
     margin: 0;
-  }
-  .gallery-large {
-    display: block;
-    width: 100%;
-    max-height: 70dvh;
-    border-radius: var(--aula-radius);
+    padding: 0;
+    border: 0;
     background: #000;
-    object-fit: contain;
+    color: #fff;
+    overflow: hidden;
   }
-  .gallery-caption {
+  .viewer::backdrop {
+    background: #000;
+  }
+  .viewer-stage {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    touch-action: pan-y pinch-zoom;
+  }
+  .viewer-stage.is-zoomed {
+    place-items: start;
+    overflow: auto;
+    touch-action: auto;
+  }
+  .viewer-media {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    cursor: zoom-in;
+  }
+  .viewer-stage.is-zoomed .viewer-media {
+    max-width: none;
+    max-height: none;
+    cursor: zoom-out;
+  }
+  .viewer-none {
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .viewer-bar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    padding: max(var(--aula-space-2), env(safe-area-inset-top)) var(--aula-space-2)
+      var(--aula-space-2) var(--aula-space-4);
+    background: linear-gradient(rgba(0, 0, 0, 0.6), transparent);
+  }
+  .viewer-count {
+    flex: 1;
+    font-size: var(--aula-font-s);
+  }
+  .viewer-button {
+    display: grid;
+    place-items: center;
+    width: var(--aula-target);
+    height: var(--aula-target);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .viewer-button ha-icon {
+    color: inherit;
+  }
+  .viewer-button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .viewer-step {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .viewer-step.is-previous {
+    left: var(--aula-space-2);
+  }
+  .viewer-step.is-next {
+    right: var(--aula-space-2);
+  }
+  .viewer-stage.is-zoomed ~ .viewer-step,
+  .viewer-stage.is-zoomed ~ .viewer-caption {
+    display: none;
+  }
+  .viewer-caption {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-1);
-    color: var(--aula-text-2);
+    margin: 0;
+    padding: var(--aula-space-4) var(--aula-space-4)
+      max(var(--aula-space-4), env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
   }
+  @media (min-width: 601px) {
+    .detail:has(.gallery-grid) {
+      width: min(calc(100vw - 2 * var(--aula-space-4)), calc(960px * var(--aula-scale)));
+    }
+  }
+
   .gallery-tagged {
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
   }
-  .gallery-steps {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
+
   /* The news feed: a post a line, its day at the left, the new marked in the accent and the
      important in the flag's colour. */
   .news-list {

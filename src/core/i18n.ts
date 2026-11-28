@@ -288,6 +288,8 @@ const TEXTS = {
   galleryPrevious: ["Previous", "Forrige"],
   galleryNext: ["Next", "Næste"],
   galleryBack: ["All pictures", "Alle billeder"],
+  galleryDownload: ["Download", "Hent"],
+  galleryFullscreen: ["Full screen", "Fuld skærm"],
   galleryMarkSeen: ["Mark as seen", "Markér som set"],
   galleryMarkedSeen: ["Marked as seen", "Markeret som set"],
   pickerGalleryName: ["Aula Connect · Pictures", "Aula Connect · Billeder"],

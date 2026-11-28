@@ -1049,7 +1049,7 @@ for (const item of shots) {
     ...((await tab.evaluate(layout, { tag, box: ".body" })) as string[]),
     ...(item.dialog === undefined
       ? []
-      : ((await tab.evaluate(layout, { tag, box: ".detail-body" })) as string[])),
+      : ((await tab.evaluate(layout, { tag, box: ".detail-body, .viewer" })) as string[])),
     ...(item.glance === true
       ? ((await tab.evaluate(glance, {
           tag,

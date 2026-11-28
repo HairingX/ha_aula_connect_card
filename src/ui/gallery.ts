@@ -41,6 +41,10 @@ interface AlbumWindow {
   shown: number | undefined;
   /** Marking the album's new pictures seen. */
   seen: Step;
+  /** Whether the one shown large is shown at its own size. */
+  zoomed: boolean;
+  /** Whether the next one is shown once the page on its way has come. */
+  advance: boolean;
 }
 
 function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void {
@@ -49,9 +53,12 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
   state.requestUpdate();
   fetchAlbum(state.callWS, item.entry.entry_id, item.album.id, open.media.length).then(
     (page) => {
+      const before = open.media.length;
       open.media = [...open.media, ...page.media];
       open.total = page.total;
       open.busy = false;
+      if (open.advance && open.media.length > before) open.shown = before;
+      open.advance = false;
       state.requestUpdate();
     },
     (error: unknown) => {
@@ -137,76 +144,196 @@ function thumb(
   </li>`;
 }
 
-function large(
+// The file's name is the last part of its address, where it has one.
+function fileName(url: string, media: Media): string {
+  const path = new URL(url, "https://aula.invalid/").pathname;
+  const last = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
+  return /\.[a-z0-9]{2,5}$/i.test(last)
+    ? last
+    : `aula-${String(media.id)}${media.video ? ".mp4" : ".jpg"}`;
+}
+
+/**
+ * Saves a picture's or a video's file. Aula's storage may not let a page read it, as browsers keep
+ * a page from reading another's files; then the file opens on its own, to be saved from there.
+ */
+export async function saveFile(url: string, name: string): Promise<void> {
+  try {
+    const answer = await fetch(url);
+    if (!answer.ok) throw new Error(String(answer.status));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await answer.blob());
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+}
+
+// The whole screen for one picture: as large as it fits, and at its own size, to be moved about,
+// on a tap; a swipe, the arrows and the arrow keys step through the album.
+function viewer(
   media: Media,
   index: number,
   open: AlbumWindow,
+  item: GalleryItem,
   children: readonly Child[],
   state: CardState,
   ctx: ViewContext,
 ): TemplateResult {
   const { t } = ctx;
   const tagged = children.filter((child) => media.children.includes(child.child_id));
-  const step = (to: number) => () => {
-    open.shown = to;
+  const more = open.media.length < open.total;
+  const hasNext = index < open.media.length - 1 || more;
+  // Past the last one read, the next page is read, once, and its first shown once it has come.
+  const go = (to: number): void => {
+    open.zoomed = false;
+    if (to < open.media.length) open.shown = to;
+    else if (!open.busy) {
+      open.advance = true;
+      readPage(item, open, state);
+    }
     state.requestUpdate();
   };
-  const last = open.media.length - 1;
-  const picture = media.large ?? media.url ?? media.thumbnail;
-  return html`<figure class="gallery-shown">
+  const back = (): void => {
+    open.shown = undefined;
+    open.zoomed = false;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    state.requestUpdate();
+  };
+  let startX: number | undefined;
+  const file = media.url;
+  const picture = open.zoomed ? (file ?? media.large) : (media.large ?? file);
+  const shown = picture ?? media.thumbnail;
+  const what = t(media.video ? "galleryVideo" : "galleryPicture", {
+    n: index + 1,
+    total: open.total,
+  });
+  return html`<dialog
+    class="viewer"
+    aria-label=${what}
+    @cancel=${(event: Event) => {
+      event.preventDefault();
+      back();
+    }}
+    @keydown=${(event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft" && index > 0) go(index - 1);
+      if (event.key === "ArrowRight" && hasNext) go(index + 1);
+    }}
+  >
+    <div
+      class="viewer-stage ${open.zoomed ? "is-zoomed" : ""}"
+      @touchstart=${(event: TouchEvent) => {
+        startX = event.touches.length === 1 ? event.touches[0]?.clientX : undefined;
+      }}
+      @touchend=${(event: TouchEvent) => {
+        const endX = event.changedTouches[0]?.clientX;
+        if (open.zoomed || startX === undefined || endX === undefined) return;
+        const moved = endX - startX;
+        if (moved > 50 && index > 0) go(index - 1);
+        if (moved < -50 && hasNext) go(index + 1);
+      }}
+    >
       ${
         media.video && media.url
           ? html`<video
-              class="gallery-large"
+              class="viewer-media"
               src=${media.url}
               poster=${media.large ?? media.thumbnail ?? nothing}
               controls
               playsinline
               preload="metadata"
             ></video>`
-          : picture
-            ? html`<img class="gallery-large" src=${picture} alt=${media.description ?? ""} />`
-            : html`<p class="empty">${t("galleryNoPicture")}</p>`
+          : shown
+            ? html`<img
+                class="viewer-media"
+                src=${shown}
+                alt=${media.description ?? ""}
+                @click=${() => {
+                  open.zoomed = !open.zoomed;
+                  state.requestUpdate();
+                }}
+              />`
+            : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`
       }
+    </div>
+    <div class="viewer-bar">
+      <span class="viewer-count">${what}</span>
       ${
-        tagged.length > 0 || media.description
-          ? html`<figcaption class="gallery-caption">
-              ${
-                tagged.length > 0
-                  ? html`<span class="gallery-tagged"
-                      >${minis(
-                        tagged.map((child) => state.face(child)),
-                        ctx,
-                      )}<span>${names(tagged, ctx)}</span></span
-                    >`
-                  : nothing
-              }
-              ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
-            </figcaption>`
+        file
+          ? html`<button
+              class="viewer-button"
+              type="button"
+              aria-label=${t("galleryDownload")}
+              @click=${() => {
+                void saveFile(file, fileName(file, media));
+              }}
+            >
+              ${icon("mdi:download")}
+            </button>`
           : nothing
       }
-    </figure>
-    <div class="gallery-steps">
-      <button
-        class="icon-button"
-        type="button"
-        aria-label=${t("galleryPrevious")}
-        ?disabled=${index === 0}
-        @click=${step(index - 1)}
-      >
-        ${icon("mdi:chevron-left")}
+      ${
+        document.fullscreenEnabled
+          ? html`<button
+              class="viewer-button"
+              type="button"
+              aria-label=${t("galleryFullscreen")}
+              @click=${(event: Event) => {
+                const dialog = (event.currentTarget as HTMLElement).closest("dialog");
+                if (document.fullscreenElement) void document.exitFullscreen();
+                else void dialog?.requestFullscreen();
+              }}
+            >
+              ${icon("mdi:fullscreen")}
+            </button>`
+          : nothing
+      }
+      <button class="viewer-button" type="button" aria-label=${t("galleryBack")} @click=${back}>
+        ${icon("mdi:close")}
       </button>
-      <button class="text-button" type="button" @click=${step(-1)}>${t("galleryBack")}</button>
-      <button
-        class="icon-button"
-        type="button"
-        aria-label=${t("galleryNext")}
-        ?disabled=${index === last}
-        @click=${step(index + 1)}
-      >
-        ${icon("mdi:chevron-right")}
-      </button>
-    </div>`;
+    </div>
+    <button
+      class="viewer-button viewer-step is-previous"
+      type="button"
+      aria-label=${t("galleryPrevious")}
+      ?disabled=${index === 0}
+      @click=${() => {
+        go(index - 1);
+      }}
+    >
+      ${icon("mdi:chevron-left")}
+    </button>
+    <button
+      class="viewer-button viewer-step is-next"
+      type="button"
+      aria-label=${t("galleryNext")}
+      ?disabled=${!hasNext}
+      @click=${() => {
+        go(index + 1);
+      }}
+    >
+      ${icon("mdi:chevron-right")}
+    </button>
+    ${
+      tagged.length > 0 || media.description
+        ? html`<p class="viewer-caption">
+            ${
+              tagged.length > 0
+                ? html`<span class="gallery-tagged"
+                    >${minis(
+                      tagged.map((child) => state.face(child)),
+                      ctx,
+                    )}<span>${names(tagged, ctx)}</span></span
+                  >`
+                : nothing
+            }
+            ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
+          </p>`
+        : nothing
+    }
+  </dialog>`;
 }
 
 /**
@@ -228,6 +355,8 @@ export function openAlbum(
     error: undefined,
     shown: undefined,
     seen: { busy: false, error: undefined, done: false },
+    zoomed: false,
+    advance: false,
   };
   readPage(item, open, state);
   state.openModal(key, (ctx, close) => {
@@ -243,15 +372,7 @@ export function openAlbum(
         ? [label(t(open.total === 1 ? "galleryOne" : "galleryCount", { n: open.total }))]
         : [];
     if (shown && open.shown !== undefined) {
-      const what = t(shown.video ? "galleryVideo" : "galleryPicture", {
-        n: open.shown + 1,
-        total: open.total,
-      });
-      return modal(
-        html`${head(aula(album.title, ctx), [what], [], ctx, close)}
-        ${large(shown, open.shown, open, children, state, ctx)}`,
-        close,
-      );
+      return viewer(shown, open.shown, open, item, children, state, ctx);
     }
     return modal(
       html`${head(aula(album.title, ctx), meta, count, ctx, close)}

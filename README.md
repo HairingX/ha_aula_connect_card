@@ -397,9 +397,13 @@ the window says it is turned off. Nothing is marked read by being shown. A post'
 children the bar shows are read through, as tiles: each album's first picture, title and day, and
 **2 nye** on one with pictures Aula counts unseen. An album two guardians both get is shown once.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
-tiles, the new marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one shows
-it as large as the window allows - a video plays there - with the children tagged in it, and
-**‹** and **›** step to the one before and after. Where the album has new pictures its window has
+tiles, the new marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
+shows it on the whole screen, as large as it fits - a video plays there - with the children
+tagged in it. A tap on the picture shows it from its file at its own size, to be moved about with
+a finger, and a tap again as large as it fits. A swipe, **‹** and **›** and the arrow keys step to
+the one before and after, reading the album's next 60 at its end. **Hent** saves the picture or
+the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
+from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has new pictures its window has
 **Markér som set**, which tells Aula you have seen them, as showing them in Aula does, where Aula
 Connect's options allow marking pictures seen - else the window says it is turned off. Nothing is
 marked seen by being shown. The overview's **Billeder** tile counts the new pictures. Aula's links
