@@ -398,7 +398,7 @@ day, for Monday this week to Sunday next week.
 today, and one button, **Meld syg**. It opens one window, which asks **Hvem er syg?**: no child is
 chosen at first, so nothing is sent until a child is tapped in the window, and one child is
 reported at a time. For the child chosen it says what is done - "Ida meldes syg i dag", the day, and whether it can be taken back - and
-holds the message about it, so that the button, **Meld Ida syg og send besked**, sends both. The
+holds the message about it, so that the button, **Meld syg i dag og send besked**, sends both; the button names no child, as the window shows it. The
 window names the institution only where the card shows children at more than one.
 
 - Before the button can be tapped, the card checks that the child can be reported sick from here;
@@ -410,7 +410,7 @@ window names the institution only where the card shows children at more than one
   last, shown alone with **Skift** to choose another. The editor offers each child's threads by
   their subject and staff. The message is left out at first where the child has been ill since
   before today, or you wrote from here the weekday before, and with `sick_write: false`; the
-  button is then **Meld Ida syg**.
+  button is then **Meld syg i dag**.
 - The report is sent first, then the message. Where the message fails, the window says the child
   is reported sick and the message not sent, with **Send igen**. Where a report can be taken back,
   **Fortryd sygemeldingen** takes it back the same day; where it can't, the window says so before

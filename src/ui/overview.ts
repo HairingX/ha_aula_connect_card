@@ -960,7 +960,7 @@ export function openPresence(
                       >
                     </p>`
                   : html`<button class="filled-button" type="button" @click=${sick}>
-                      ${t("reportSick", { name: face.name })}
+                      ${t("reportSickTitle")}
                     </button>`
           }
         </div>`,

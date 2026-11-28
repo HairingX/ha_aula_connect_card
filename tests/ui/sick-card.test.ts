@@ -97,7 +97,7 @@ describe("the sick card", () => {
     ]);
     expect(windowText(card)).not.toContain("Tabulex");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([
       { type: "aula_connect/sick/report", entry_id: "entry-a", child_id: 1001 },
     ]);
@@ -124,7 +124,7 @@ describe("the sick card", () => {
     expect(all(card, "dialog .choice:not(.face-choice)")).toEqual([]);
     expect(texts(card, "dialog .window-actions button")).toEqual([
       "Annullér",
-      "Meld Ida syg og send besked",
+      "Meld syg i dag og send besked",
     ]);
     expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe(
       "Ida er syg og bliver derfor hjemme.",
@@ -145,7 +145,7 @@ describe("the sick card", () => {
     ]);
     await type(card, "dialog textarea", "Ida har feber.");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([
       { type: "aula_connect/sick/report", entry_id: "entry-a", child_id: 1001 },
     ]);
@@ -176,7 +176,7 @@ describe("the sick card", () => {
     await choose(card, "Ida");
     expect(texts(card, "dialog .thread-chosen .thread-subject")).toEqual(["Sygdom 3.B"]);
     expect(all(card, "dialog .alert")).toEqual([]);
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(hass.callWS.mock.calls, "message/reply")).toMatchObject([{ thread_id: 501 }]);
   });
 
@@ -205,13 +205,13 @@ describe("the sick card", () => {
     expect(all(card, "dialog textarea")).toEqual([]);
     expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
     expect(windowText(card)).not.toContain("slået fra");
-    expect(find(card, PRIMARY).textContent).toContain("Meld Ida syg");
+    expect(find(card, PRIMARY).textContent).toContain("Meld syg i dag");
     await tap(card, "dialog .switch-row");
     expect(sent(hass.callWS.mock.calls, "threads")).toHaveLength(1);
-    expect(find(card, PRIMARY).textContent).toContain("Meld Ida syg og send besked");
+    expect(find(card, PRIMARY).textContent).toContain("Meld syg i dag og send besked");
     await tap(card, "dialog .switch-row");
     expect(all(card, "dialog textarea")).toEqual([]);
-    await tap(card, PRIMARY, "Meld Ida syg");
+    await tap(card, PRIMARY, "Meld syg i dag");
     expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([]);
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).not.toContain("Beskeden er sendt");
@@ -226,11 +226,11 @@ describe("the sick card", () => {
   it("takes a report back, today", async () => {
     const { card, hass } = await mount(SICK, "thu-1000", { today: day({}), commands: commands() });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
-    expect(find(card, PRIMARY, "Meld Ida syg").disabled).toBe(false);
+    expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(false);
   });
 
   it("says the child is reported sick where the message failed, and sends it again", async () => {
@@ -245,7 +245,7 @@ describe("the sick card", () => {
       }),
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).toContain("Beskeden blev ikke sendt.");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
@@ -323,7 +323,7 @@ describe("the sick card", () => {
     });
     await choose(reporting, "Ida");
     expect(windowText(reporting)).toContain("Ingen tråd om Ida at skrive i");
-    await tap(reporting, PRIMARY, "Meld Ida syg");
+    await tap(reporting, PRIMARY, "Meld syg i dag");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([]);
     unmountAll();
@@ -349,7 +349,7 @@ describe("the sick card", () => {
       }),
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(windowText(card)).toContain("Aula Connect kan ikke gøre det for dette barn endnu.");
     expect(all(card, "dialog .sick-summary")).toHaveLength(1);
     unmountAll();
@@ -385,7 +385,7 @@ describe("the sick card", () => {
       config: { sender: "Peter Testesen" },
     });
     await choose(named, "Ida");
-    await tap(named, PRIMARY, "Meld Ida syg og send besked");
+    await tap(named, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(second.callWS.mock.calls, "sick/report")).toEqual([
       { type: "aula_connect/sick/report", entry_id: "entry-b", child_id: 1001 },
     ]);
@@ -482,8 +482,8 @@ describe("the sick card", () => {
     });
     await choose(card, "Ida");
     expect(windowText(card)).toContain("Svar i tråde er slået fra i Aula Connects indstillinger.");
-    expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Meld Ida syg"]);
-    await tap(card, PRIMARY, "Meld Ida syg");
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Meld syg i dag"]);
+    await tap(card, PRIMARY, "Meld syg i dag");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).toContain("Svar i tråde er slået fra");
@@ -492,7 +492,7 @@ describe("the sick card", () => {
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
-    await tap(card, PRIMARY, "Meld Ida syg");
+    await tap(card, PRIMARY, "Meld syg i dag");
     await tap(card, PRIMARY, "Færdig");
     expect(windowText(card)).toBe("");
   });
@@ -560,7 +560,7 @@ describe("the sick card", () => {
       "Peter Testesen",
     ]);
     await tap(card, "dialog .choice:not(.face-choice)", "Peter");
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(all(card, "dialog .choice:not(.face-choice)")).toEqual([]);
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     const entries = (kind: string) =>
@@ -585,7 +585,7 @@ describe("the sick card", () => {
       config: { sender: "Peter Testesen" },
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     const entries = (kind: string) =>
       sent(hass.callWS.mock.calls, kind).map(
@@ -607,7 +607,7 @@ describe("the sick card", () => {
       }),
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(windowText(card)).toContain("Aula Connects indstillinger tillader ikke dette.");
   });
 
@@ -675,7 +675,7 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
     expect(windowText(card)).not.toContain("Ida er meldt syg i dag");
-    expect(find(card, PRIMARY, "Meld Ida syg").disabled).toBe(false);
+    expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(false);
     expect(sent(hass.callWS.mock.calls, "sick/check")).toHaveLength(1);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
   });
@@ -689,7 +689,7 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     expect(sent(hass.callWS.mock.calls, "sick/check")).toHaveLength(1);
-    expect(find(card, PRIMARY, "Meld Ida syg og send besked").disabled).toBe(false);
+    expect(find(card, PRIMARY, "Meld syg i dag og send besked").disabled).toBe(false);
   });
 
   it("says why the check failed, and keeps the report from being sent", async () => {
@@ -733,7 +733,7 @@ describe("the sick card", () => {
     answers["entry-b"]?.({ route: "aula", child_found: true, sick_today: false });
     await settled(card);
     expect(find(card, PRIMARY).disabled).toBe(false);
-    await tap(card, PRIMARY, "Meld Ida syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([
       { type: "aula_connect/sick/report", entry_id: "entry-b", child_id: 1001 },
     ]);
@@ -760,18 +760,18 @@ describe("choosing the child", () => {
     expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
     expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
     await tap(card, "dialog .face-choice", "Ida");
-    expect(find(card, PRIMARY, "Meld Ida syg og send besked").disabled).toBe(false);
+    expect(find(card, PRIMARY, "Meld syg i dag og send besked").disabled).toBe(false);
     await tap(card, "dialog .face-choice", "Oskar");
     expect(pressed()).toEqual(["OOskar"]);
     expect(windowText(card)).not.toContain("Ida meldes syg");
-    expect(find(card, PRIMARY, "Meld Oskar syg og send besked").disabled).toBe(false);
+    expect(find(card, PRIMARY, "Meld syg i dag og send besked").disabled).toBe(false);
     await tap(card, "dialog .face-choice", "Oskar");
     expect(pressed()).toEqual(["OOskar"]);
     expect(sent(hass.callWS.mock.calls, "sick/check")).toMatchObject([
       { child_id: 1001 },
       { child_id: 1002 },
     ]);
-    await tap(card, PRIMARY, "Meld Oskar syg og send besked");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toMatchObject([{ child_id: 1002 }]);
     expect(sent(hass.callWS.mock.calls, "message/reply")).toMatchObject([{ child_id: 1002 }]);
   });
@@ -821,7 +821,7 @@ describe("choosing the child", () => {
       }),
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg");
+    await tap(card, PRIMARY, "Meld syg i dag");
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(texts(card, "dialog .alert")).toEqual([
@@ -838,7 +838,7 @@ describe("choosing the child", () => {
       commands: commands(),
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg");
+    await tap(card, PRIMARY, "Meld syg i dag");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Skriv en besked", "Færdig"]);
     await tap(card, "dialog .window-actions .text-button", "Skriv en besked");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Send besked"]);
@@ -885,7 +885,7 @@ describe("choosing the child", () => {
       commands: commands(),
     });
     await choose(card, "Ida");
-    await tap(card, PRIMARY, "Meld Ida syg");
+    await tap(card, PRIMARY, "Meld syg i dag");
     expect(texts(card, "dialog .done-line > span")).toEqual(["Ida er meldt syg i dag"]);
     expect(texts(card, "dialog .window-actions button")).toEqual(["Færdig"]);
     expect(texts(card, "dialog .off")).toHaveLength(1);

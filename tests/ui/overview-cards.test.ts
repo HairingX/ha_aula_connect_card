@@ -341,7 +341,7 @@ describe("the overview", () => {
     expect(find(card, "dialog .window-actions .filled-button").disabled).toBe(true);
     await tap(card, "dialog .face-choice", "Ida");
     expect(windowText(card)).toContain("Ida meldes syg i dag");
-    await tap(card, "dialog .window-actions .filled-button", "Meld Ida syg");
+    await tap(card, "dialog .window-actions .filled-button", "Meld syg i dag");
     expect(hass.callWS).toHaveBeenCalledWith({
       type: "aula_connect/sick/report",
       entry_id: "entry-a",
@@ -684,7 +684,7 @@ describe("a child's presence window", () => {
     expect(windowText(card)).toContain("Planlagt 15.00");
     expect(windowText(card)).toContain("I dag gik 14.10");
     expect(windowText(card)).not.toContain("Hentes af");
-    expect(texts(card, "dialog .filled-button")).toContain("Meld Ida syg");
+    expect(texts(card, "dialog .filled-button")).toContain("Meld syg");
     await tap(card, ".detail-close");
     await tap(card, ".presence", "Kommer");
     expect(windowText(card)).toContain("Planlagt 07.45");
@@ -841,7 +841,7 @@ describe("Fravær on the overview", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", { today: yesterday, commands: quiet });
     expect(texts(card, ".presence")).toEqual(["I skole", "Syg i går – stadig syg?"]);
     await tap(card, ".presence.ask");
-    expect(windowText(card)).toContain("Meld Oskar syg");
+    expect(texts(card, "dialog .filled-button")).toEqual(["Meld syg"]);
     unmountAll();
     const { card: switched } = await mount(OVERVIEW, "thu-1000", {
       today: yesterday,

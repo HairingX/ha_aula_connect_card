@@ -566,7 +566,7 @@ export function openSick(state: CardState, targets: readonly SickTarget[], key: 
       return modal(doneWindow(current, name, ctx, close, win.busy, { undo, run, write }), close);
     const own = current && part(current, ctx, state, win.busy, undo);
     let label = t("reportSickTitle");
-    if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend", { name });
+    if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend");
     else if (own) label = t("sendMessage");
     const submit = (found: Item, ready: Part): void => {
       const { flow } = found;
