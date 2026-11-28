@@ -6,6 +6,7 @@
  */
 
 import { keyed } from "lit/directives/keyed.js";
+import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, fetchAlbum, markAlbumSeen } from "../core/api.ts";
@@ -59,6 +60,8 @@ interface AlbumWindow {
   info: boolean;
   /** A first tap waiting for a second; undefined when none waits. */
   tapped: ReturnType<typeof setTimeout> | undefined;
+  /** Where a double tap asked to see the picture at its own size, as parts of its width and height. */
+  focus: { x: number; y: number } | undefined;
   /** The side the one shown came in from, as a class; empty for none. */
   entering: "" | "is-from-next" | "is-from-previous";
   /** The large pictures already asked for ahead of being shown. */
@@ -236,12 +239,21 @@ function viewer(
     open.info = shown;
     state.requestUpdate();
   };
-  // A first tap waits for a second, as a double tap is not two taps.
-  const tap = (): void => {
+  // A first tap waits for a second, as a double tap is not two taps. A double tap shows the
+  // picture at its own size around the place tapped, as photo viewers do.
+  const tap = (event: MouseEvent): void => {
     if (open.tapped !== undefined) {
       clearTimeout(open.tapped);
       open.tapped = undefined;
       open.zoomed = !open.zoomed;
+      const box = (event.currentTarget as Element).getBoundingClientRect();
+      open.focus =
+        open.zoomed && box.width > 0 && box.height > 0
+          ? {
+              x: (event.clientX - box.left) / box.width,
+              y: (event.clientY - box.top) / box.height,
+            }
+          : undefined;
       state.requestUpdate();
       return;
     }
@@ -250,6 +262,15 @@ function viewer(
       open.bare = !open.bare;
       state.requestUpdate();
     }, DOUBLE_TAP);
+  };
+  // Once the picture is there at its own size, the place tapped is brought to the middle.
+  const centre = (picture: HTMLImageElement): void => {
+    const focus = open.focus;
+    if (!open.zoomed || !focus || picture.naturalWidth === 0) return;
+    open.focus = undefined;
+    const stage = picture.parentElement as Element;
+    stage.scrollLeft = focus.x * stage.scrollWidth - stage.clientWidth / 2;
+    stage.scrollTop = focus.y * stage.scrollHeight - stage.clientHeight / 2;
   };
   let start: { x: number; y: number } | undefined;
   // The picture follows the finger while it moves, set on the element itself, as rendering on
@@ -318,8 +339,8 @@ function viewer(
   >
     <div
       class="viewer-stage ${open.zoomed ? "is-zoomed" : ""}"
-      @click=${(event: Event) => {
-        if (!(event.target instanceof HTMLVideoElement)) tap();
+      @click=${(event: MouseEvent) => {
+        if (!(event.target instanceof HTMLVideoElement)) tap(event);
       }}
       @touchstart=${(event: TouchEvent) => {
         const touch = event.touches.length === 1 ? event.touches[0] : undefined;
@@ -363,6 +384,12 @@ function viewer(
                 src=${shown}
                 alt=${media.description ?? ""}
                 style=${standIn}
+                @load=${(event: Event) => {
+                  centre(event.target as HTMLImageElement);
+                }}
+                ${ref((element) => {
+                  if (element instanceof HTMLImageElement && element.complete) centre(element);
+                })}
               />`
             : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`,
       )}
@@ -505,6 +532,7 @@ export function openAlbum(
     bare: false,
     info: false,
     tapped: undefined,
+    focus: undefined,
     entering: "",
     preloaded: new Set(),
   };

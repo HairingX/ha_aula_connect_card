@@ -290,6 +290,50 @@ describe("an album's window", () => {
     expect(media()).toBe("https://media.example/3l.jpg");
   });
 
+  it("shows the place double tapped in the middle once the picture is there at its own size", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const stage = present(root(card).querySelector<HTMLElement>("dialog .viewer-stage"));
+    stage.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
+    for (const [name, value] of [
+      ["scrollWidth", 2000],
+      ["scrollHeight", 1500],
+      ["clientWidth", 400],
+      ["clientHeight", 300],
+    ] as const)
+      Object.defineProperty(stage, name, { value, configurable: true });
+    const doubleTap = async (x: number, y: number): Promise<void> => {
+      for (let n = 0; n < 2; n++)
+        stage.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+      await settled(card);
+    };
+    const picture = (): HTMLImageElement =>
+      present(root(card).querySelector<HTMLImageElement>("dialog img.viewer-media"));
+    await doubleTap(100, 150);
+    picture().dispatchEvent(new Event("load"));
+    expect(stage.scrollLeft).toBe(0);
+    Object.defineProperty(picture(), "naturalWidth", { value: 1200, configurable: true });
+    picture().dispatchEvent(new Event("load"));
+    expect([stage.scrollLeft, stage.scrollTop]).toEqual([300, 600]);
+    stage.scrollLeft = 0;
+    picture().dispatchEvent(new Event("load"));
+    expect(stage.scrollLeft).toBe(0);
+    await doubleTap(100, 150);
+    picture().dispatchEvent(new Event("load"));
+    expect(stage.scrollLeft).toBe(0);
+    Object.defineProperty(picture(), "complete", { value: true, configurable: true });
+    await doubleTap(200, 150);
+    expect([stage.scrollLeft, stage.scrollTop]).toEqual([800, 600]);
+    stage.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+    await doubleTap(200, 150);
+    await doubleTap(200, 150);
+    stage.scrollLeft = 0;
+    picture().dispatchEvent(new Event("load"));
+    expect(stage.scrollLeft).toBe(0);
+  });
+
   it("hides what is over the picture on a tap, and shows it again on the next, but not for a video's", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);

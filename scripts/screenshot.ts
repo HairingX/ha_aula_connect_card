@@ -2,7 +2,7 @@
  * Renders the built cards with made-up data in Chromium, as Home Assistant shows them: on its own
  * design tokens (`scripts/ha-tokens.css`), in a light or dark theme, with a primary colour as a
  * theme sets it, at a fixed time. Run `npm run build` first, then
- * `node scripts/screenshot.ts [--set docs|review|round|extra|family|all] [--out DIR] [--only GLOB]`.
+ * `node scripts/screenshot.ts [--set docs|review|round|extra|family|phone|all] [--out DIR] [--only GLOB]`.
  * Playwright with Chromium is installed outside the repository; Roboto is used when installed.
  *
  * Each shot is a scenario of `tests/fixtures/scenarios.ts`, so that it shows a tested case. The
@@ -62,9 +62,12 @@ interface Page {
     click(): Promise<void>;
   };
   screenshot(options: { path: string; animations: string }): Promise<void>;
+  waitForTimeout(milliseconds: number): Promise<void>;
+  viewportSize(): { width: number; height: number } | null;
 }
 interface Context {
   newPage(): Promise<Page>;
+  newCDPSession(page: Page): Promise<{ send(method: string, params: object): Promise<unknown> }>;
   close(): Promise<void>;
 }
 interface Browser {
@@ -74,6 +77,8 @@ interface Browser {
     locale: string;
     timezoneId: string;
     viewport: { width: number; height: number };
+    isMobile?: boolean;
+    hasTouch?: boolean;
   }): Promise<Context>;
   close(): Promise<void>;
 }
@@ -136,7 +141,16 @@ interface Shot {
   readonly answers?: Readonly<Record<string, unknown>>;
   /** Changes the children's entries allow besides the made-up ones. */
   readonly allow?: readonly Change[];
+  /** A phone, held upright or on its side: a touch screen without a mouse, at a phone's size. */
+  readonly phone?: "portrait" | "landscape";
+  /** Swipes of a finger across the middle of the screen, in order, after `then`. */
+  readonly swipes?: readonly { readonly x: number; readonly y: number }[];
+  /** Milliseconds to wait before the shot, after the taps and swipes. */
+  readonly wait?: number;
 }
+
+/** The phone the phone shots are taken on: its screen in CSS pixels. */
+const PHONE = { width: 390, height: 844 } as const;
 
 // What a family would set up: the things to bring for sports and swimming.
 const PACKING = [
@@ -201,6 +215,73 @@ const HOURS_ANSWERS = {
     ),
   },
 };
+
+// The pictures and a thread on a phone, upright and on its side, tapped and swiped by a finger.
+function phone(): Shot[] {
+  const album = '[data-detail="album|701"]';
+  const picture = ["dialog .gallery-thumb"];
+  const upright = { children: 2 as const, phone: "portrait" as const, dialog: album };
+  const side = { ...upright, phone: "landscape" as const };
+  const tall = PHONE.width - 32;
+  const wide = PHONE.height - 32;
+  return [
+    shot("gallery", "thu-1000", tall, { children: 2, phone: "portrait" }),
+    shot("gallery", "thu-1000", tall, { ...upright, tag: "album" }),
+    shot("gallery", "thu-1000", tall, { ...upright, then: picture, tag: "picture" }),
+    shot("gallery", "thu-1000", wide, { ...side, then: picture, tag: "picture" }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: [...picture, "dialog .viewer-stage"],
+      wait: 400,
+      tag: "picture-tap",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: [...picture, "dialog .viewer-stage", "dialog .viewer-stage"],
+      tag: "picture-double-tap",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      swipes: [{ x: -220, y: 10 }],
+      tag: "picture-swipe-next",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      swipes: [{ x: 10, y: -260 }],
+      tag: "picture-swipe-up",
+    }),
+    shot("gallery", "thu-1000", wide, {
+      ...side,
+      then: picture,
+      swipes: [{ x: 10, y: -200 }],
+      tag: "picture-swipe-up",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      swipes: [
+        { x: 10, y: -260 },
+        { x: 10, y: 260 },
+      ],
+      tag: "picture-swipe-up-down",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      swipes: [{ x: 10, y: 300 }],
+      tag: "picture-swipe-down",
+    }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread",
+    }),
+  ];
+}
 
 function family(width: number, large = false): Shot[] {
   const look = { children: 2 as const, large };
@@ -387,6 +468,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("absence", "thu-1000", 380, { children: 2 }),
   ],
   family: () => [...family(380), ...family(800), ...family(1216, true)],
+  phone,
   review: () => [
     ...ALL_CARDS.flatMap((card) => SCENARIOS.map((item) => shot(card, item.id, 380))),
     ...ALL_CARDS.flatMap((card) =>
@@ -575,6 +657,7 @@ function name(item: Shot): string {
     item.locale,
     `${String(item.children)}child`,
     ...(item.large ? ["large"] : []),
+    ...(item.phone ? [`phone-${item.phone}`] : []),
     ...(item.tag === undefined ? [] : [item.tag]),
   ].join("-");
 }
@@ -624,7 +707,8 @@ customElements.define("ha-card", class extends HTMLElement {
 function page(item: Shot): string {
   const primary = PRIMARIES[item.primary];
   return `<!doctype html>
-<html lang="${item.locale.slice(0, 2)}"><head><meta charset="utf-8"><style>
+<html lang="${item.locale.slice(0, 2)}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>
 ${tokens}
 body { margin: 0; padding: 16px; background: var(--primary-background-color);
   font-family: var(--ha-font-family-body); -webkit-font-smoothing: antialiased; }
@@ -912,8 +996,15 @@ for (const item of shots) {
     colorScheme: item.theme,
     locale: item.locale,
     timezoneId: scenario.zone,
-    // A window on the wall is shot on a kitchen tablet's screen.
-    viewport: { width: item.width + 32, height: item.dialog && item.large ? 800 : 900 },
+    ...(item.phone
+      ? {
+          isMobile: true,
+          hasTouch: true,
+          viewport:
+            item.phone === "portrait" ? PHONE : { width: PHONE.height, height: PHONE.width },
+        }
+      : // A window on the wall is shot on a kitchen tablet's screen.
+        { viewport: { width: item.width + 32, height: item.dialog && item.large ? 800 : 900 } }),
   });
   const tab = await context.newPage();
   await tab.clock.setFixedTime(new Date(scenario.clock));
@@ -1051,6 +1142,27 @@ for (const item of shots) {
       );
     }
   }
+  if (item.swipes) {
+    // A finger, as the phone's touch screen sends it: down, moving in steps, and up.
+    const cdp = await context.newCDPSession(tab);
+    const size = tab.viewportSize() ?? PHONE;
+    for (const swipe of item.swipes) {
+      const from = { x: size.width / 2, y: size.height / 2 };
+      const touch = (type: string, step: number): Promise<unknown> =>
+        cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints:
+            type === "touchEnd"
+              ? []
+              : [{ x: from.x + (swipe.x * step) / 8, y: from.y + (swipe.y * step) / 8 }],
+        });
+      await touch("touchStart", 0);
+      for (let step = 1; step <= 8; step++) await touch("touchMove", step);
+      await touch("touchEnd", 8);
+      await tab.waitForTimeout(150);
+    }
+  }
+  if (item.wait) await tab.waitForTimeout(item.wait);
   // The layout is measured where the windows' animations end, as the picture is taken.
   await tab.evaluate((selector) => {
     const root = document.querySelector(selector)?.shadowRoot;

@@ -3391,6 +3391,10 @@ export const family = css`
       var(--mdc-theme-surface, var(--card-background-color, #fff))
     );
   }
+  /* Its buttons share the row, and each takes a row of its own where they do not fit. */
+  .msg-composer .window-actions > * {
+    flex: 1 1 auto;
+  }
   textarea.msg-input {
     min-height: calc(2lh + 2 * var(--aula-space-2));
     max-height: 40dvh;
@@ -3574,7 +3578,10 @@ export const family = css`
     overflow: auto;
     touch-action: auto;
   }
+  /* Set in the stage's box, as a height in a grid would follow the picture's own. */
   .viewer-media {
+    position: absolute;
+    inset: 0;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
@@ -3609,6 +3616,7 @@ export const family = css`
     }
   }
   .viewer-stage.is-zoomed .viewer-media {
+    position: static;
     width: auto;
     height: auto;
     max-width: none;
@@ -3626,8 +3634,9 @@ export const family = css`
     display: flex;
     align-items: center;
     gap: var(--aula-space-1);
-    padding: max(var(--aula-space-2), env(safe-area-inset-top)) var(--aula-space-2)
-      var(--aula-space-6);
+    padding: max(var(--aula-space-2), env(safe-area-inset-top))
+      max(var(--aula-space-2), env(safe-area-inset-right)) var(--aula-space-6)
+      max(var(--aula-space-2), env(safe-area-inset-left));
     background: linear-gradient(rgba(0, 0, 0, 0.55), transparent);
     transition:
       opacity 0.2s ease,
@@ -3732,7 +3741,8 @@ export const family = css`
       transform: translateY(100%);
     }
   }
-  @media (max-width: 899px) {
+  @media (max-width: 899px) and (orientation: portrait),
+    (max-width: 899px) and (min-height: 501px) {
     .viewer.is-info .viewer-step {
       display: none;
     }
@@ -3762,13 +3772,15 @@ export const family = css`
     margin: 0;
     overflow-wrap: anywhere;
   }
-  @media (min-width: 900px) {
+  /* A wide screen, and a phone on its side, have room beside the picture, not under it. */
+  @media (min-width: 900px), (orientation: landscape) and (max-height: 500px) {
     .viewer[open] {
       flex-direction: row;
     }
     .viewer-info {
       width: var(--viewer-panel);
       max-height: none;
+      padding-right: max(var(--aula-space-4), env(safe-area-inset-right));
       padding-top: max(var(--aula-space-2), env(safe-area-inset-top));
       border-radius: 0;
       animation-name: viewer-panel;
