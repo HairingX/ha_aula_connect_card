@@ -85,16 +85,15 @@ how it is set up: the README.
     pictures Aula has a notification of. `aula_connect/album` with `entry_id`, `album_id` and
     `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
     `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `by` (who put it
-    there, null for anyone but an employee and the family), `children` (the entry's children
-    tagged) and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
+    there), `tagged` (the names of every child tagged), `children` (the entry's children tagged)
+    and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
     and `album_id` tells Aula the album's new pictures were seen, where the entry allows
     `mark_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
   - `aula_connect/messages` with `entry_id`, where the entry allows `read_messages`, answers with
     the login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
-    sensitive), `read`, `sensitive`, `children` and `from` (the employee who started it).
+    sensitive), `read`, `sensitive`, `children` and `from` (who started it).
     `aula_connect/thread` with `entry_id` and `thread_id` answers with its newest `messages`, each
-    with `id`, `kind`, `time`, `html` and `from` (`name`, null for anyone but an employee and the
-    guardian, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
+    with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read, on
     a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
