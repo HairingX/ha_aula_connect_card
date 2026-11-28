@@ -525,6 +525,8 @@ export interface Media {
   large: string | null;
   /** Its file: the picture in full, or the video. */
   url: string | null;
+  /** Who put it in the album, where that is an employee or the family's own; null otherwise. */
+  by: string | null;
   /** The children tagged in it, by Aula's id. */
   children: number[];
   /** Whether it is new to the guardian. */

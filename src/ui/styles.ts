@@ -3617,6 +3617,70 @@ export const family = css`
       max(var(--aula-space-4), env(safe-area-inset-bottom));
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
   }
+  /* A tap hides what is over the picture, fading, as photo viewers do. */
+  .viewer-bar,
+  .viewer-step,
+  .viewer-caption,
+  .viewer-info {
+    transition:
+      opacity 0.2s ease,
+      visibility 0.2s;
+  }
+  .viewer.is-bare .viewer-bar,
+  .viewer.is-bare .viewer-step,
+  .viewer.is-bare .viewer-caption,
+  .viewer.is-bare .viewer-info {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .viewer-button.is-on {
+    background: #fff;
+    color: #000;
+  }
+  .viewer-info {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 55%;
+    overflow-y: auto;
+    padding: var(--aula-space-4) var(--aula-space-4)
+      max(var(--aula-space-4), env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+    background: rgba(28, 28, 30, 0.88);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .viewer-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--aula-space-2) var(--aula-space-4);
+    margin: 0;
+    font-size: var(--aula-font-s);
+  }
+  .viewer-facts dt {
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .viewer-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 601px) {
+    .viewer-info {
+      right: auto;
+      left: 50%;
+      width: min(100%, 560px);
+      transform: translateX(-50%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .viewer-bar,
+    .viewer-step,
+    .viewer-caption,
+    .viewer-info {
+      transition: none;
+    }
+  }
   @media (min-width: 601px) {
     .detail:has(.gallery-grid) {
       width: min(calc(100vw - 2 * var(--aula-space-4)), calc(960px * var(--aula-scale)));

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
 import { fetchAlbum, fetchAlbums, markAlbumSeen } from "../../src/core/api.ts";
+import { DOUBLE_TAP } from "../../src/ui/gallery.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
@@ -28,6 +29,23 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/album/seen": () => ({ marked: 2 }),
     ...overrides,
   };
+}
+
+type Card = Parameters<typeof root>[0];
+
+/** Taps the picture twice in a row, as a double tap. */
+async function twice(card: Card): Promise<void> {
+  const stage = present(root(card).querySelector<HTMLElement>("dialog .viewer-stage"));
+  stage.click();
+  stage.click();
+  await settled(card);
+}
+
+/** Taps the picture once, and waits as long as a second tap is waited for. */
+async function once(card: Card, selector = "dialog .viewer-stage"): Promise<void> {
+  present(root(card).querySelector<HTMLElement>(selector)).click();
+  vi.advanceTimersByTime(DOUBLE_TAP);
+  await settled(card);
 }
 
 function asked(calls: readonly (readonly unknown[])[], kind: string): Record<string, unknown>[] {
@@ -232,7 +250,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(6);
   });
 
-  it("shows a picture at its own size from its file on a tap, and as large as it fits again", async () => {
+  it("shows a picture at its own size from its file on a double tap, and as large as it fits again", async () => {
     const zoomable = {
       ...ALBUM,
       total: 3,
@@ -251,23 +269,121 @@ describe("an album's window", () => {
     const media = (): string | null | undefined =>
       root(card).querySelector("dialog .viewer-media")?.getAttribute("src");
     expect(media()).toBe("https://media.example/1l.jpg");
-    await tap(card, "dialog img.viewer-media");
+    await twice(card);
     expect(media()).toBe("https://media.example/1.jpg");
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
-    await tap(card, "dialog img.viewer-media");
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+    await twice(card);
     expect(media()).toBe("https://media.example/1l.jpg");
-    await tap(card, "dialog img.viewer-media");
+    await twice(card);
     present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
     await settled(card);
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
     expect(media()).toBe("https://media.example/2.jpg");
     expect(texts(card, "dialog .viewer-caption")).toEqual(["Kun tekst"]);
-    await tap(card, "dialog img.viewer-media");
+    await twice(card);
     expect(media()).toBe("https://media.example/2.jpg");
     present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
     await settled(card);
-    await tap(card, "dialog img.viewer-media");
+    await twice(card);
     expect(media()).toBe("https://media.example/3l.jpg");
+  });
+
+  it("hides what is over the picture on a tap, and shows it again on the next, but not for a video's", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    await once(card);
+    expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    await once(card);
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+    await tap(card, 'dialog [aria-label="Næste"]');
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(all(card, "dialog video")).toHaveLength(1);
+    await once(card, "dialog video");
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+    await once(card);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    await tap(card, "dialog .gallery-thumb");
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+  });
+
+  it("closes on a swipe down, but not while the picture is at its own size", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const swipe = async (x: number, y: number): Promise<void> => {
+      const stage = present(root(card).querySelector("dialog .viewer-stage"));
+      const start = new Event("touchstart");
+      Object.defineProperty(start, "touches", { value: [{ clientX: 200, clientY: 200 }] });
+      const end = new Event("touchend");
+      Object.defineProperty(end, "changedTouches", {
+        value: [{ clientX: 200 + x, clientY: 200 + y }],
+      });
+      stage.dispatchEvent(start);
+      stage.dispatchEvent(end);
+      await settled(card);
+    };
+    await swipe(150, 120);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
+    await swipe(-150, 120);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 2 af 5"]);
+    await swipe(0, -200);
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+    await twice(card);
+    await swipe(0, 200);
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+    await twice(card);
+    await swipe(40, 200);
+    expect(all(card, "dialog.viewer")).toEqual([]);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
+  it("shows what Aula tells of a picture on its own button or the i key, and closes it first on Escape", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const info = 'dialog .viewer-bar [aria-label="Information"]';
+    expect(present(root(card).querySelector(info)).getAttribute("aria-pressed")).toBe("false");
+    await tap(card, info);
+    expect(present(root(card).querySelector(info)).getAttribute("aria-pressed")).toBe("true");
+    expect(texts(card, "dialog .viewer-facts dt")).toEqual([
+      "Album",
+      "Titel",
+      "Beskrivelse",
+      "Tilføjet",
+      "Af",
+      "Tagget",
+    ]);
+    expect(texts(card, "dialog .viewer-facts dd")).toEqual([
+      "Udflugt til skoven",
+      "Skovtur",
+      "Svampe ved søen",
+      "28. oktober 2026, 12.00",
+      "Karen Lund",
+      "Ida",
+    ]);
+    expect(all(card, "dialog .viewer-caption")).toEqual([]);
+    const viewer = (): HTMLDialogElement => present(root(card).querySelector("dialog.viewer"));
+    viewer().dispatchEvent(new Event("cancel", { cancelable: true }));
+    await settled(card);
+    expect(all(card, "dialog .viewer-info")).toEqual([]);
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+    await tap(card, 'dialog [aria-label="Næste"]');
+    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "i" }));
+    await settled(card);
+    expect(texts(card, "dialog .viewer-facts dt")).toEqual(["Album", "Tilføjet"]);
+    viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "i" }));
+    await settled(card);
+    expect(all(card, "dialog .viewer-info")).toEqual([]);
+    await tap(card, info);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    await tap(card, "dialog .gallery-thumb");
+    expect(all(card, "dialog .viewer-info")).toEqual([]);
   });
 
   it("shows what Aula gives of a picture without its pictures", async () => {
@@ -588,6 +704,7 @@ describe("the gallery as the card reads it", () => {
           thumbnail: null,
           large: null,
           url: null,
+          by: null,
           children: [1001],
           new: false,
         },

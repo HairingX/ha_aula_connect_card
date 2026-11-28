@@ -9,7 +9,14 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, fetchAlbum, markAlbumSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { formatDay, formatShortDate } from "../core/dates.ts";
+import {
+  dayOf,
+  formatDate,
+  formatDay,
+  formatShortDate,
+  formatTime,
+  instant,
+} from "../core/dates.ts";
 import type { Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
 import type { CardState } from "./card.ts";
@@ -45,7 +52,19 @@ interface AlbumWindow {
   zoomed: boolean;
   /** Whether the next one is shown once the page on its way has come. */
   advance: boolean;
+  /** Whether what is over the picture is hidden, for the picture alone. */
+  bare: boolean;
+  /** Whether the picture's information is shown. */
+  info: boolean;
+  /** A first tap waiting for a second; undefined when none waits. */
+  tapped: ReturnType<typeof setTimeout> | undefined;
 }
+
+/** How long a first tap waits for a second, in milliseconds. */
+export const DOUBLE_TAP = 250;
+
+/** How far a finger moves for a swipe, in pixels. */
+const SWIPE = 50;
 
 function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void {
   open.busy = true;
@@ -171,8 +190,9 @@ export async function saveFile(url: string, name: string): Promise<void> {
   }
 }
 
-// The whole screen for one picture: as large as it fits, and at its own size, to be moved about,
-// on a tap; a swipe, the arrows and the arrow keys step through the album.
+// The whole screen for one picture, as photo viewers have it: a tap shows or hides what is over
+// it, a double tap shows it from its file at its own size to be moved about, a swipe to the side
+// steps through the album and a swipe down closes it; its information on a tap of its own.
 function viewer(
   media: Media,
   index: number,
@@ -199,10 +219,27 @@ function viewer(
   const back = (): void => {
     open.shown = undefined;
     open.zoomed = false;
+    open.info = false;
+    open.bare = false;
     if (document.fullscreenElement) void document.exitFullscreen();
     state.requestUpdate();
   };
-  let startX: number | undefined;
+  // A first tap waits for a second, as a double tap is not two taps.
+  const tap = (): void => {
+    if (open.tapped !== undefined) {
+      clearTimeout(open.tapped);
+      open.tapped = undefined;
+      open.zoomed = !open.zoomed;
+      state.requestUpdate();
+      return;
+    }
+    open.tapped = setTimeout(() => {
+      open.tapped = undefined;
+      open.bare = !open.bare;
+      state.requestUpdate();
+    }, DOUBLE_TAP);
+  };
+  let start: { x: number; y: number } | undefined;
   const file = media.url;
   const picture = open.zoomed ? (file ?? media.large) : (media.large ?? file);
   const shown = picture ?? media.thumbnail;
@@ -210,29 +247,56 @@ function viewer(
     n: index + 1,
     total: open.total,
   });
+  const at = media.time ? instant(media.time) : undefined;
+  // What Aula wrote is marked as Danish; the time and the children's names are the card's own.
+  const facts: [string, unknown][] = [
+    [t("galleryInfoAlbum"), aula(item.album.title, ctx)],
+    [t("galleryInfoTitle"), media.title && aula(media.title, ctx)],
+    [t("galleryInfoDescription"), media.description && aula(media.description, ctx)],
+    [
+      t("galleryInfoAdded"),
+      at &&
+        `${formatDate(dayOf(at, ctx.zone), ctx.language)}, ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`,
+    ],
+    [t("galleryInfoBy"), media.by && aula(media.by, ctx)],
+    [t("galleryInfoTagged"), tagged.length > 0 && names(tagged, ctx)],
+  ];
   return html`<dialog
-    class="viewer"
+    class="viewer ${open.bare ? "is-bare" : ""}"
     aria-label=${what}
     @cancel=${(event: Event) => {
       event.preventDefault();
-      back();
+      if (open.info) {
+        open.info = false;
+        state.requestUpdate();
+      } else back();
     }}
     @keydown=${(event: KeyboardEvent) => {
       if (event.key === "ArrowLeft" && index > 0) go(index - 1);
       if (event.key === "ArrowRight" && hasNext) go(index + 1);
+      if (event.key === "i") {
+        open.info = !open.info;
+        state.requestUpdate();
+      }
     }}
   >
     <div
       class="viewer-stage ${open.zoomed ? "is-zoomed" : ""}"
+      @click=${(event: Event) => {
+        if (!(event.target instanceof HTMLVideoElement)) tap();
+      }}
       @touchstart=${(event: TouchEvent) => {
-        startX = event.touches.length === 1 ? event.touches[0]?.clientX : undefined;
+        const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+        start = touch ? { x: touch.clientX, y: touch.clientY } : undefined;
       }}
       @touchend=${(event: TouchEvent) => {
-        const endX = event.changedTouches[0]?.clientX;
-        if (open.zoomed || startX === undefined || endX === undefined) return;
-        const moved = endX - startX;
-        if (moved > 50 && index > 0) go(index - 1);
-        if (moved < -50 && hasNext) go(index + 1);
+        const end = event.changedTouches[0];
+        if (open.zoomed || start === undefined || end === undefined) return;
+        const across = end.clientX - start.x;
+        const down = end.clientY - start.y;
+        if (down > SWIPE * 2 && down > Math.abs(across)) back();
+        else if (across > SWIPE && index > 0) go(index - 1);
+        else if (across < -SWIPE && hasNext) go(index + 1);
       }}
     >
       ${
@@ -246,20 +310,24 @@ function viewer(
               preload="metadata"
             ></video>`
           : shown
-            ? html`<img
-                class="viewer-media"
-                src=${shown}
-                alt=${media.description ?? ""}
-                @click=${() => {
-                  open.zoomed = !open.zoomed;
-                  state.requestUpdate();
-                }}
-              />`
+            ? html`<img class="viewer-media" src=${shown} alt=${media.description ?? ""} />`
             : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`
       }
     </div>
     <div class="viewer-bar">
       <span class="viewer-count">${what}</span>
+      <button
+        class="viewer-button ${open.info ? "is-on" : ""}"
+        type="button"
+        aria-label=${t("galleryInfo")}
+        aria-pressed=${open.info ? "true" : "false"}
+        @click=${() => {
+          open.info = !open.info;
+          state.requestUpdate();
+        }}
+      >
+        ${icon("mdi:information-outline")}
+      </button>
       ${
         file
           ? html`<button
@@ -317,21 +385,33 @@ function viewer(
       ${icon("mdi:chevron-right")}
     </button>
     ${
-      tagged.length > 0 || media.description
-        ? html`<p class="viewer-caption">
-            ${
-              tagged.length > 0
-                ? html`<span class="gallery-tagged"
-                    >${minis(
-                      tagged.map((child) => state.face(child)),
-                      ctx,
-                    )}<span>${names(tagged, ctx)}</span></span
-                  >`
-                : nothing
-            }
-            ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
-          </p>`
-        : nothing
+      open.info
+        ? html`<section class="viewer-info" aria-label=${t("galleryInfo")}>
+            <dl class="viewer-facts">
+              ${facts
+                .filter(([, value]) => Boolean(value))
+                .map(
+                  ([term, value]) =>
+                    html`<dt>${term}</dt>
+                      <dd>${value}</dd>`,
+                )}
+            </dl>
+          </section>`
+        : tagged.length > 0 || media.description
+          ? html`<p class="viewer-caption">
+              ${
+                tagged.length > 0
+                  ? html`<span class="gallery-tagged"
+                      >${minis(
+                        tagged.map((child) => state.face(child)),
+                        ctx,
+                      )}<span>${names(tagged, ctx)}</span></span
+                    >`
+                  : nothing
+              }
+              ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
+            </p>`
+          : nothing
     }
   </dialog>`;
 }
@@ -357,6 +437,9 @@ export function openAlbum(
     seen: { busy: false, error: undefined, done: false },
     zoomed: false,
     advance: false,
+    bare: false,
+    info: false,
+    tapped: undefined,
   };
   readPage(item, open, state);
   state.openModal(key, (ctx, close) => {

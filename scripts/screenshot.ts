@@ -291,6 +291,12 @@ function family(width: number, large = false): Shot[] {
       then: ["dialog .gallery-thumb"],
       tag: "picture",
     }),
+    shot("gallery", "thu-1000", width, {
+      ...look,
+      dialog: '[data-detail="album|701"]',
+      then: ["dialog .gallery-thumb", 'dialog .viewer-bar [aria-label="Information"]'],
+      tag: "picture-info",
+    }),
     shot("messages", "thu-1000", width, { ...look, allow: ["read_messages"] }),
     shot("messages", "thu-1000", width, {
       ...look,

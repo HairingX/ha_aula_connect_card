@@ -682,6 +682,7 @@ function media(item: Fields): Media | undefined {
     thumbnail: link(item.thumbnail),
     large: link(item.large),
     url: link(item.url),
+    by: link(item.by),
     children: ids(item.children),
     new: item.new === true,
   };
@@ -813,6 +814,25 @@ export async function markThreadRead(
     await callWS({ type: "aula_connect/thread/read", entry_id: entryId, thread_id: threadId }),
   );
   return answer?.marked === true;
+}
+
+/**
+ * Replies to everyone in a thread, through an entry, once.
+ *
+ * @throws The websocket error.
+ */
+export async function replyAll(
+  callWS: CallWS,
+  entryId: string,
+  threadId: number,
+  text: string,
+): Promise<void> {
+  await callWS({
+    type: "aula_connect/thread/reply",
+    entry_id: entryId,
+    thread_id: threadId,
+    text,
+  });
 }
 
 function closedDays(item: Fields): ClosedDays | undefined {

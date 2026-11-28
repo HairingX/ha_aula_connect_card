@@ -1,13 +1,14 @@
 /**
  * The messages' template: the threads a line each, the unread marked, and a thread's messages in
- * its window, read as a conversation, with marking it read on its own button.
+ * its window, read as a conversation, with a reply to everyone in it and marking it read each on
+ * its own button.
  *
  * @packageDocumentation
  */
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, fetchThread, markThreadRead } from "../core/api.ts";
+import { actionErrorText, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import {
   capitalize,
@@ -66,6 +67,24 @@ interface ThreadWindow {
   error: unknown;
   /** Marking the thread read. */
   read: Step;
+  /** Replying to everyone in it. */
+  reply: Step;
+  /** The reply being written. */
+  text: string;
+}
+
+function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
+  fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
+    (messages) => {
+      open.messages = messages;
+      open.error = undefined;
+      state.requestUpdate();
+    },
+    (error: unknown) => {
+      open.error = error;
+      state.requestUpdate();
+    },
+  );
 }
 
 function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
@@ -86,50 +105,145 @@ function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
   </li>`;
 }
 
+/** A part of a thread's window: what goes above its buttons, and its button. */
+interface Part {
+  readonly above: unknown;
+  readonly action: unknown;
+}
+
+const DONE: Part = { above: nothing, action: nothing };
+
+function done(text: string): TemplateResult {
+  return html`<p class="done-line done-action">
+    ${icon("mdi:check-circle-outline")}<span>${text}</span>
+  </p>`;
+}
+
+function replyPart(
+  item: MessagesItem,
+  open: ThreadWindow,
+  state: CardState,
+  ctx: ViewContext,
+  changed: () => void,
+): Part {
+  const { t } = ctx;
+  if (!item.entry.allowed.includes("messages")) {
+    return { above: turnedOff("messages", t), action: nothing };
+  }
+  const step = open.reply;
+  if (step.done) {
+    return {
+      above: done(t("replyAllSent")),
+      action: html`<button
+        class="text-button"
+        type="button"
+        @click=${() => {
+          open.reply = { busy: false, error: undefined, done: false };
+          state.requestUpdate();
+        }}
+      >
+        ${t("replyAgain")}
+      </button>`,
+    };
+  }
+  const id = `reply-${String(item.thread.id)}`;
+  return {
+    above: html`<div class="field">
+        <label class="field-label" for=${id}>${t("replyAllLabel")}</label>
+        <textarea
+          id=${id}
+          class="text-input"
+          rows="3"
+          .value=${open.text}
+          ?disabled=${step.busy}
+          @input=${(event: Event) => {
+            open.text = (event.target as HTMLTextAreaElement).value;
+            state.requestUpdate();
+          }}
+        ></textarea>
+      </div>
+      ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}`,
+    action: html`<button
+      class="filled-button"
+      type="button"
+      ?disabled=${step.busy || open.messages === undefined || open.text.trim() === ""}
+      @click=${() => {
+        const text = open.text.trim();
+        run(
+          state,
+          step,
+          async () => {
+            await replyAll(state.callWS, item.entry.entry_id, item.thread.id, text);
+          },
+          () => {
+            open.text = "";
+            load(item, open, state);
+            changed();
+          },
+        );
+      }}
+    >
+      ${icon("mdi:reply-all")}<span>${step.busy ? t("sending") : t("replyAllSend")}</span>
+    </button>`,
+  };
+}
+
 function readPart(
   item: MessagesItem,
   open: ThreadWindow,
   state: CardState,
   ctx: ViewContext,
   changed: () => void,
-): unknown {
+): Part {
   const step = open.read;
-  if (!item.unread && !step.done) return nothing;
+  if (!item.unread && !step.done) return DONE;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
-  if (step.done) {
-    return html`<div class="window-actions">
-      <p class="done-line done-action">
-        ${icon("mdi:check-circle-outline")}<span>${t("markedSeen")}</span>
-      </p>
-    </div>`;
-  }
-  return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
-    <div class="window-actions">
-      <button
-        class="filled-button"
-        type="button"
-        ?disabled=${step.busy || open.messages === undefined}
-        @click=${() => {
-          run(
-            state,
-            step,
-            async () => {
-              await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
-            },
-            changed,
-          );
-        }}
-      >
-        ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("markSeen")}</span>
-      </button>
-    </div>`;
+  if (step.done) return { above: nothing, action: done(t("markedSeen")) };
+  return {
+    above: step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t)),
+    action: html`<button
+      class="filled-button tonal"
+      type="button"
+      ?disabled=${step.busy || open.messages === undefined}
+      @click=${() => {
+        run(
+          state,
+          step,
+          async () => {
+            await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
+          },
+          changed,
+        );
+      }}
+    >
+      ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("markSeen")}</span>
+    </button>`,
+  };
+}
+
+// Marking read and replying share one row, the reply's button last, as the main one.
+function actions(
+  item: MessagesItem,
+  open: ThreadWindow,
+  state: CardState,
+  ctx: ViewContext,
+  changed: () => void,
+): TemplateResult {
+  const reply = replyPart(item, open, state, ctx, changed);
+  const read = readPart(item, open, state, ctx, changed);
+  return html`${reply.above} ${read.above}
+  ${
+    read.action === nothing && reply.action === nothing
+      ? nothing
+      : html`<div class="window-actions">${read.action} ${reply.action}</div>`
+  }`;
 }
 
 /**
- * Opens a thread's window: its newest messages, the oldest of them first, as a conversation, and
- * the button that marks it read. A thread marked sensitive is not read: its window says to read it
- * in Aula. `key` is the opening row's `data-detail`; `changed` is called once it is marked read.
+ * Opens a thread's window: its newest messages, the oldest of them first, as a conversation, a
+ * reply to everyone in it where the login allows replying, and the button that marks it read. A thread marked sensitive is not read: its window says to read it
+ * in Aula. `key` is the opening row's `data-detail`; `changed` is called once it is marked read or replied in.
  */
 export function openThread(
   item: MessagesItem,
@@ -142,19 +256,10 @@ export function openThread(
     messages: undefined,
     error: undefined,
     read: { busy: false, error: undefined, done: false },
+    reply: { busy: false, error: undefined, done: false },
+    text: "",
   };
-  if (!item.thread.sensitive) {
-    fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
-      (messages) => {
-        open.messages = messages;
-        state.requestUpdate();
-      },
-      (error: unknown) => {
-        open.error = error;
-        state.requestUpdate();
-      },
-    );
-  }
+  if (!item.thread.sensitive) load(item, open, state);
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const meta = [
@@ -178,7 +283,7 @@ export function openThread(
     }
     return modal(
       html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close)} ${body}
-      ${item.thread.sensitive ? nothing : readPart(item, open, state, ctx, changed)}`,
+      ${item.thread.sensitive ? nothing : actions(item, open, state, ctx, changed)}`,
       close,
     );
   });

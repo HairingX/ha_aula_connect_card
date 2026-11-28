@@ -11,13 +11,14 @@ how it is set up: the README.
 ## These cards
 
 - The school day, week plan, week, overview, important and opening hours cards only show. The
-  sick, Ferie/fri and Fravær cards, the overview's presence and request windows, and a new post's
-  window act in Aula only on a tap: one window for what is done, saying what it does and for whom,
+  sick, Ferie/fri and Fravær cards, the overview's presence and request windows, a new post's
+  window, an album's window and a thread's window act in Aula only on a tap: one window for what is done, saying what it does and for whom,
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
   that Aula is told. What cannot be taken back - a sick report, a message - is sent only after a
-  choice made in the window, such as the child, nothing chosen for the user: a tap in a pocket
-  never sends it. Where part of it fails, the window says what was done and offers the rest
-  again. A post is marked read only by its own button, never by being shown. What is
+  choice made in the window, such as the child or the reply written, nothing chosen for the
+  user: a tap in a pocket never sends it. Where part of it fails, the window says what was done and offers the rest
+  again. A post, an album's pictures and a thread are marked read only by their own button, never by
+  being shown. What is
   opened closes again by itself.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. Sickness, vacations and vacation requests are Fravær, a
@@ -76,8 +77,9 @@ how it is set up: the README.
     with `id`, `title`, `description`, `time`, `creator`, `thumbnails` and `new`, how many of its
     pictures Aula has a notification of. `aula_connect/album` with `entry_id`, `album_id` and
     `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
-    `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `children` (the
-    entry's children tagged) and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
+    `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `by` (who put it
+    there, null for anyone but an employee and the family), `children` (the entry's children
+    tagged) and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
     and `album_id` tells Aula the album's new pictures were seen, where the entry allows
     `mark_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
   - `aula_connect/messages` with `entry_id`, where the entry allows `read_messages`, answers with
@@ -87,7 +89,9 @@ how it is set up: the README.
     with `id`, `kind`, `time`, `html` and `from` (`name`, null for anyone but an employee and the
     guardian, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read, on
-    a tap, and answers `marked`; its errors are those of the other changes.
+    a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
+    `text` replies to everyone in it, where the entry allows `messages`, on a tap; their errors
+    are those of the other changes.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and

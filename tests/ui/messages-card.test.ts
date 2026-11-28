@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
-import { fetchMessages, fetchThread, markThreadRead } from "../../src/core/api.ts";
+import { fetchMessages, fetchThread, markThreadRead, replyAll } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
@@ -11,7 +11,7 @@ import { present, wsError } from "../fake-hass.ts";
 import { MESSAGE_THREADS, SECOND_ENTRY, THREAD_MESSAGES } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
-import { settled, tap, texts, windowText } from "./family-helpers.ts";
+import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 
 const MESSAGES = "aula-connect-messages-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -29,6 +29,7 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/messages": () => MESSAGE_THREADS,
     "aula_connect/thread": () => THREAD_MESSAGES,
     "aula_connect/thread/read": () => ({ marked: true }),
+    "aula_connect/thread/reply": () => null,
     ...overrides,
   };
 }
@@ -186,7 +187,7 @@ describe("a thread's window", () => {
     expect(texts(card, "dialog .msg-from")).toEqual(["Nogen", "En medarbejder", "En elev"]);
     expect(texts(card, "dialog .msg-note")).toEqual(["En besked blev slettet · I går 11.00"]);
     expect(texts(card, "dialog .msg-time")).toContain("");
-    expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Send svar til alle"]);
   });
 
   it("reads nothing of a thread marked sensitive, saying to read it in Aula", async () => {
@@ -230,7 +231,78 @@ describe("a thread's window", () => {
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
     await settled(card);
     expect(all(card, "dialog .alert")).toHaveLength(1);
-    expect(all(card, "dialog .window-actions .filled-button")).toHaveLength(1);
+    expect(find(card, "dialog .window-actions button", "Markér som læst").disabled).toBe(false);
+  });
+
+  it("replies to everyone in the thread once, only with something written, and offers another", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(texts(card, "dialog .field-label")).toEqual(["Svar til alle i tråden"]);
+    const send = () => find(card, "dialog .window-actions button", "Send svar til alle");
+    expect(texts(card, "dialog .window-actions button")).toEqual([
+      "Markér som læst",
+      "Send svar til alle",
+    ]);
+    expect(send().disabled).toBe(true);
+    await type(card, "dialog textarea", "  ");
+    expect(send().disabled).toBe(true);
+    await type(card, "dialog textarea", " Ja, regntøj. ");
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
+    const reads = asked(hass.callWS.mock.calls, "thread").length;
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toEqual([
+      {
+        type: "aula_connect/thread/reply",
+        entry_id: IDA.entry_id,
+        thread_id: 601,
+        text: "Ja, regntøj.",
+      },
+    ]);
+    expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
+    expect(all(card, "dialog textarea")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread").length).toBeGreaterThan(reads);
+    await tap(card, "dialog .text-button", "Skriv et svar mere");
+    expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe("");
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
+  });
+
+  it("says why a reply failed, keeping what was written to send again", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/thread/reply": () => {
+          throw wsError("home_assistant_error", "Aula could not be reached");
+        },
+      }),
+    });
+    await tap(card, '[data-detail="thread|602"]');
+    await settled(card);
+    await type(card, "dialog textarea", "Tak.");
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    expect(all(card, "dialog .alert")).toHaveLength(1);
+    expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe("Tak.");
+    expect(find(card, "dialog .window-actions button", "Send svar til alle").disabled).toBe(false);
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
+  });
+
+  it("offers no reply where the login does not allow replying, saying so", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: CHILDREN.map((child) => ({ ...child, allowed: ["read_messages"] })),
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="thread|602"]');
+    await settled(card);
+    expect(texts(card, "dialog .off")).toEqual([
+      "Svar i tråde er slået fra i Aula Connects indstillinger.",
+    ]);
+    expect(all(card, "dialog textarea")).toEqual([]);
+    expect(all(card, "dialog .window-actions")).toEqual([]);
   });
 });
 
@@ -308,5 +380,8 @@ describe("the messages as the card reads them", () => {
       markThreadRead(() => Promise.resolve({ marked: true }), "entry-a", 1),
     ).resolves.toBe(true);
     await expect(markThreadRead(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(false);
+    await expect(replyAll(() => Promise.resolve(null), "entry-a", 1, "Hej")).resolves.toBe(
+      undefined,
+    );
   });
 });

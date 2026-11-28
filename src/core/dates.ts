@@ -159,6 +159,16 @@ export function formatDayMonth(day: Day, language: string): string {
   return format(language, { timeZone: "UTC", day: "numeric", month: "long" }).format(utc(day));
 }
 
+/** Formats a day as its day of month, month and year, such as "28. oktober 2026". */
+export function formatDate(day: Day, language: string): string {
+  return format(language, {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(utc(day));
+}
+
 /** Formats a day with the month abbreviated, such as "30. okt." or "Oct 30". */
 export function formatShortDate(day: Day, language: string): string {
   return format(language, { timeZone: "UTC", day: "numeric", month: "short" }).format(utc(day));
