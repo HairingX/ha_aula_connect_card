@@ -84,6 +84,7 @@ const CARDS = {
   hours: "aula-connect-hours-card",
   sick: "aula-connect-sick-card",
   vacation: "aula-connect-vacation-card",
+  absence: "aula-connect-absence-card",
 } as const;
 
 const PRIMARIES = {
@@ -235,6 +236,35 @@ function family(width: number, large = false): Shot[] {
     shot("vacation", "thu-1000", width, look),
     shot("vacation", "thu-1000", width, { ...look, dialog: REQUEST_ROW, tag: "answer" }),
     shot("vacation", "thu-1000", width, { ...look, dialog: ADD_VACATION, tag: "add" }),
+    shot("absence", "thu-1000", width, look),
+    shot("absence", "thu-1000", width, {
+      ...look,
+      today: (child) => ({
+        ...familyToday(child),
+        vacation_requests_pending: 1,
+        sick: {
+          route: "aula",
+          today: child.child_id === 1002,
+          since: null,
+          wrote_yesterday: false,
+        },
+      }),
+      tag: "busy",
+    }),
+    shot("absence", "thu-1000", width, {
+      ...look,
+      today: (child) => ({
+        ...familyToday(child),
+        sick: {
+          route: "aula",
+          today: child.child_id === 1002,
+          since: null,
+          wrote_yesterday: false,
+        },
+      }),
+      dialog: '[data-detail="sick-undo|1002"]',
+      tag: "undo",
+    }),
   ];
 }
 
@@ -273,6 +303,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
     shot("vacation", "thu-1000", 380, { children: 2 }),
+    shot("absence", "thu-1000", 380, { children: 2 }),
   ],
   family: () => [...family(380), ...family(800), ...family(1216, true)],
   review: () => [

@@ -14,12 +14,12 @@ import {
   ABSENCE_ICON,
   CHILDREN_CARD,
   DEFAULT_PATHS,
-  HOURS_CARD,
   IMPORTANT_CARD,
   NEWS_CARD,
   NEWS_ICON,
   OVERVIEW_CARD,
   SICK_CARD,
+  ABSENCE_CARD,
   VACATION_CARD,
 } from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
@@ -90,15 +90,8 @@ function card(
   };
 }
 
-// A page of the overview: its first section the whole width, the others side by side where the
-// screen has room for two columns.
-function page(
-  title: string,
-  path: string,
-  icon: string,
-  cards: readonly CardConfig[],
-  beside: readonly CardConfig[] = [],
-): ViewConfig {
+// A page of the overview: one section, the whole width.
+function page(title: string, path: string, icon: string, cards: readonly CardConfig[]): ViewConfig {
   return {
     title,
     path,
@@ -106,17 +99,14 @@ function page(
     subview: true,
     type: "sections",
     max_columns: 2,
-    sections: [
-      { type: "grid", column_span: 2, cards },
-      ...beside.map((item): SectionConfig => ({ type: "grid", column_span: 1, cards: [item] })),
-    ],
+    sections: [{ type: "grid", column_span: 2, cards }],
   };
 }
 
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
- * pages, each under the bar: Vigtigt, Ugeplan, Uge, and Fravær with the sick card and the Ferie/fri
- * card, unless `sick` and `vacation` leave both out. Each card is given the settings of `config` it
+ * pages, each under the bar: Vigtigt, Ugeplan, Uge, Fravær with the Fravær card, unless `sick`
+ * and `vacation` leave both out, and Nyheder. Each card is given the settings of `config` it
  * has.
  */
 export function dashboard(
@@ -129,11 +119,14 @@ export function dashboard(
     card(type, children, extra, config);
   const bar = (looks: boolean): CardConfig =>
     of(CHILDREN_CARD, looks ? {} : { look_switch: false });
-  const acting = [
-    ...(config.sick === false ? [] : [of(SICK_CARD)]),
-    ...(config.vacation === false ? [] : [of(VACATION_CARD)]),
-  ];
-  const overview = of(OVERVIEW_CARD, acting.length > 0 ? {} : { paths: { absence: false } });
+  // Fravær is one card; where one half is left out, the card of the other half alone.
+  const absence =
+    config.sick === false
+      ? config.vacation === false
+        ? undefined
+        : of(VACATION_CARD)
+      : of(config.vacation === false ? SICK_CARD : ABSENCE_CARD);
+  const overview = of(OVERVIEW_CARD, absence ? {} : { paths: { absence: false } });
   return {
     title: "Aula",
     views: [
@@ -154,16 +147,8 @@ export function dashboard(
         of(WEEKPLAN_CARD),
       ]),
       page(t("navWeek"), DEFAULT_PATHS.week, "mdi:calendar-week", [bar(false), of(WEEK_CARD)]),
-      ...(acting.length > 0
-        ? [
-            page(
-              t("navAbsence"),
-              DEFAULT_PATHS.absence,
-              ABSENCE_ICON,
-              [bar(false)],
-              [...acting, of(HOURS_CARD)],
-            ),
-          ]
+      ...(absence
+        ? [page(t("navAbsence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), absence])]
         : []),
       page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)]),
     ],

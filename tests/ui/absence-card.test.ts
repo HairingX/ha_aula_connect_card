@@ -1,0 +1,232 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../src/index.ts";
+import { AulaConnectAbsenceCard } from "../../src/cards/absence-card.ts";
+import { forget } from "../../src/core/memory.ts";
+import { reloadSelection } from "../../src/core/selection.ts";
+import type { Change, Child } from "../../src/core/types.ts";
+import { wsError } from "../fake-hass.ts";
+import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { all, mount, unmountAll } from "../fixtures/mount.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
+
+const ABSENCE = "aula-connect-absence-card";
+const [, OSKAR] = CHILDREN as [Child, Child];
+
+type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
+
+/** Oskar's requests and vacations; Ida has none. */
+function commands(overrides: Commands = {}): Commands {
+  return {
+    "aula_connect/vacation_requests": (message) =>
+      message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
+    "aula_connect/vacations": (message) =>
+      message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
+    "aula_connect/sick/undo": () => ({ route: "aula" }),
+    "aula_connect/vacation_request/answer": () => null,
+    "aula_connect/vacation/delete": () => null,
+    ...overrides,
+  };
+}
+
+/** Each child's day, Oskar reported sick today as `sick` says. */
+function sickOskar(sick: Record<string, unknown> = {}) {
+  return (child: Child): Record<string, unknown> => ({
+    ...todayOf(child),
+    sick: {
+      route: "aula",
+      today: child.child_id === OSKAR.child_id,
+      since: null,
+      wrote_yesterday: false,
+      ...sick,
+    },
+  });
+}
+
+function allowing(allowed: readonly Change[]): Child[] {
+  return CHILDREN.map((child) => ({ ...child, allowed }));
+}
+
+function sent(calls: readonly (readonly unknown[])[], kind: string): unknown[] {
+  return calls
+    .map(([message]) => message as Record<string, unknown>)
+    .filter((message) => message.type === `aula_connect/${kind}`);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  window.localStorage.clear();
+  reloadSelection();
+});
+
+afterEach(async () => {
+  unmountAll();
+  forget();
+  window.localStorage.clear();
+  reloadSelection();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+describe("the Fravær card", () => {
+  it("has the two ways in, the requests awaiting an answer, who is away, and those answered", async () => {
+    const { card } = await mount(ABSENCE, "thu-1000", {
+      today: sickOskar(),
+      commands: commands(),
+    });
+    expect(card).toBeInstanceOf(AulaConnectAbsenceCard);
+    expect(texts(card, ".absence-actions button")).toEqual(["Meld syg", "Meld ferie/fri"]);
+    expect(texts(card, ".family-head")).toEqual(["Mangler svar", "I dag og frem"]);
+    expect(texts(card, ".family-title")).toEqual([
+      "Juleferie",
+      "Oskar er meldt syg i dag",
+      "29.–30. oktober",
+      "21.–23. december",
+      "16. februar",
+      "Ferien: 15.–16. feb.",
+    ]);
+    expect(texts(card, ".family-row .label.warning")).toEqual(["Svar"]);
+    expect(texts(card, ".family-row .text-button")).toEqual(["Fortryd"]);
+    expect(texts(card, ".family-fold summary")).toEqual(["Besvarede (1)"]);
+    expect(all(card, ".off")).toEqual([]);
+  });
+
+  it("opens the sick window with every child and none chosen, and the vacation window", async () => {
+    const { card } = await mount(ABSENCE, "thu-1000", { today: todayOf, commands: commands() });
+    await tap(card, '.absence-actions [data-detail="sick"]');
+    expect(texts(card, "dialog .face-choice span:not(.face)")).toEqual(["Ida", "Oskar"]);
+    expect(all(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual([]);
+    await tap(card, "dialog .text-button", "Annullér");
+    await tap(card, '.absence-actions [data-detail="vacation-add"]');
+    expect(windowText(card)).toContain("Meld ferie/fri");
+  });
+
+  it("says since when a child has been ill, and offers no taking back that cannot be done", async () => {
+    const { card } = await mount(ABSENCE, "thu-1000", {
+      today: sickOskar({ route: "tabulex", since: "2026-10-27" }),
+      commands: commands(),
+    });
+    expect(texts(card, ".family-sub")).toContain("Syg siden tirsdag 27. oktober");
+    expect(all(card, ".family-row .text-button")).toEqual([]);
+    expect(texts(card, ".family-row .label.warning")).toContain("Meldt syg i dag");
+  });
+
+  it("takes a report back in a window of its own, with one tap", async () => {
+    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+      today: sickOskar(),
+      commands: commands(),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    expect(windowText(card)).toContain("Oskar er meldt syg i dag");
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toEqual([]);
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toEqual([
+      { type: "aula_connect/sick/undo", entry_id: "entry-a", child_id: OSKAR.child_id },
+    ]);
+    expect(texts(card, "dialog .done-line")).toEqual(["Sygemeldingen er taget tilbage"]);
+    await tap(card, "dialog .filled-button", "Færdig");
+    expect(windowText(card)).toBe("");
+  });
+
+  it("says why a report could not be taken back, and offers it again", async () => {
+    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+      today: sickOskar(),
+      commands: commands({
+        "aula_connect/sick/undo": () => {
+          throw wsError("home_assistant_error", "Aula is down");
+        },
+      }),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
+    ]);
+    expect(find(card, "dialog .filled-button", "Fortryd sygemeldingen").disabled).toBe(false);
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
+  });
+
+  it("says when nobody is away, and while the vacations come", async () => {
+    const { card } = await mount(ABSENCE, "thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacations": () => ({ vacations: [] }),
+      }),
+    });
+    expect(texts(card, ".family-head")).toEqual(["I dag og frem"]);
+    expect(texts(card, ".empty-line")).toEqual(["Intet fravær forude"]);
+    expect(all(card, ".family-fold")).toEqual([]);
+    unmountAll();
+    const { card: waiting } = await mount(ABSENCE, "thu-1000", {
+      today: todayOf,
+      commands: commands({ "aula_connect/vacations": () => new Promise(() => undefined) }),
+    });
+    expect(all(waiting, ".status")).toHaveLength(1);
+  });
+
+  it("says once why the vacations and the requests cannot be had", async () => {
+    const down = () => {
+      throw wsError("home_assistant_error", "Aula is down");
+    };
+    const { card } = await mount(ABSENCE, "thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": down,
+        "aula_connect/vacations": down,
+      }),
+    });
+    await settled(card);
+    expect(all(card, ".alert")).toHaveLength(1);
+  });
+
+  it("offers no way in that the options turn off, saying so", async () => {
+    const { card } = await mount(ABSENCE, "thu-1000", {
+      children: allowing([]),
+      today: todayOf,
+      commands: commands(),
+    });
+    expect(all(card, ".absence-actions button")).toEqual([]);
+    expect(texts(card, ".off")).toEqual([
+      "Sygemelding er slået fra i Aula Connects indstillinger.",
+      "Svar i tråde er slået fra i Aula Connects indstillinger.",
+      "Registrering og sletning af ferie er slået fra i Aula Connects indstillinger.",
+    ]);
+    unmountAll();
+    const { card: writes } = await mount(ABSENCE, "thu-1000", {
+      children: allowing(["messages"]),
+      today: todayOf,
+      commands: commands(),
+    });
+    expect(texts(writes, ".absence-actions button")).toEqual(["Meld syg"]);
+  });
+
+  it("reads the vacations again once one is deleted, and the requests once one is answered", async () => {
+    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+      today: todayOf,
+      commands: commands(),
+    });
+    const asked = (kind: string) => sent(hass.callWS.mock.calls, kind).length;
+    const vacations = asked("vacations");
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .filled-button", "Slet");
+    await settled(card);
+    expect(sent(hass.callWS.mock.calls, "vacation/delete")).toHaveLength(1);
+    expect(asked("vacations")).toBeGreaterThan(vacations);
+    await tap(card, "dialog .filled-button", "Færdig");
+    const requests = asked("vacation_requests");
+    await tap(card, ".family-row", "Juleferie");
+    for (const day of root(card).querySelectorAll<HTMLButtonElement>(
+      "dialog .answer-day .choice:nth-child(2)",
+    ))
+      day.click();
+    await settled(card);
+    await tap(card, "dialog .filled-button", "Send svar");
+    await settled(card);
+    expect(sent(hass.callWS.mock.calls, "vacation_request/answer")).toHaveLength(1);
+    expect(asked("vacation_requests")).toBeGreaterThan(requests);
+  });
+});

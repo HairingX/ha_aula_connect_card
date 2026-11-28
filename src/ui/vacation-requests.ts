@@ -390,12 +390,16 @@ function requestWindow(
     </div>`;
 }
 
-/** Shows a request's row, once for every child it is asked of; a tap opens its window. */
+/**
+ * Shows a request's row, once for every child it is asked of; a tap opens its window. `mark` is
+ * what a request awaiting an answer is labelled, "Mangler svar" unless given.
+ */
 export function requestRow(
   group: RequestGroup,
   ctx: ViewContext,
   state: CardState,
   answered: () => void,
+  mark = ctx.t("missingAnswer"),
 ): TemplateResult {
   const { t } = ctx;
   const key = `request|${group.key}`;
@@ -417,7 +421,7 @@ export function requestRow(
       </span>
       ${
         group.missing
-          ? html`${label(t("missingAnswer"), "warning")}${icon("mdi:chevron-right", "chevron-end")}`
+          ? html`${label(mark, "warning")}${icon("mdi:chevron-right", "chevron-end")}`
           : html`<ha-icon
               class="chevron-end answered-mark"
               icon="mdi:check-circle"

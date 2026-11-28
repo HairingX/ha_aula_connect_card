@@ -24,6 +24,8 @@ export const HOURS_CARD = "aula-connect-hours-card";
 export const SICK_CARD = "aula-connect-sick-card";
 /** Ferie/fri: the vacations and the vacation requests. */
 export const VACATION_CARD = "aula-connect-vacation-card";
+/** Fravær: sickness, vacations and vacation requests in one card. */
+export const ABSENCE_CARD = "aula-connect-absence-card";
 
 /** A person whose name and picture stand in for a child's. */
 export interface PersonFor {
@@ -354,7 +356,8 @@ export type FamilyCard =
   | typeof NEWS_CARD
   | typeof HOURS_CARD
   | typeof SICK_CARD
-  | typeof VACATION_CARD;
+  | typeof VACATION_CARD
+  | typeof ABSENCE_CARD;
 
 const FORMS: Readonly<Record<FamilyCard, readonly FieldName[]>> = {
   [CHILDREN_CARD]: ["children", "people", "look_switch", "size"],
@@ -378,6 +381,7 @@ const FORMS: Readonly<Record<FamilyCard, readonly FieldName[]>> = {
   [HOURS_CARD]: ["children", "size"],
   [SICK_CARD]: ["children", "sick_write", "sick_message", "sick_threads", "sender", "size"],
   [VACATION_CARD]: ["children", "sender", "size"],
+  [ABSENCE_CARD]: ["children", "sick_write", "sick_message", "sick_threads", "sender", "size"],
 };
 
 const RESOLVE: Readonly<Record<FamilyCard, (config: unknown, lenient: boolean) => unknown>> = {
@@ -388,6 +392,7 @@ const RESOLVE: Readonly<Record<FamilyCard, (config: unknown, lenient: boolean) =
   [HOURS_CARD]: resolveImportantConfig,
   [SICK_CARD]: resolveActionConfig,
   [VACATION_CARD]: resolveActionConfig,
+  [ABSENCE_CARD]: resolveActionConfig,
 };
 
 /** Returns the form of one of the family's cards, by its element. */

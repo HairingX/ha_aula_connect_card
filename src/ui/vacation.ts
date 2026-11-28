@@ -367,7 +367,8 @@ export function openDeleteVacation(
   });
 }
 
-function vacationRow(
+/** Shows a vacation's row, with the button that deletes it where that is allowed. */
+export function vacationRow(
   group: VacationGroup,
   ctx: ViewContext,
   state: CardState,

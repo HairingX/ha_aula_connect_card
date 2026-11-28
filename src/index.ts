@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { AulaConnectAbsenceCard } from "./cards/absence-card.ts";
 import { AulaConnectChildrenCard } from "./cards/children-card.ts";
 import { AulaConnectDayCard } from "./cards/day-card.ts";
 import { AulaConnectImportantCard } from "./cards/important-card.ts";
@@ -20,6 +21,7 @@ import { AulaConnectWeekCard } from "./cards/week-card.ts";
 import { AulaConnectWeekplanCard } from "./cards/weekplan-card.ts";
 import { DAY_CARD } from "./config/day.ts";
 import {
+  ABSENCE_CARD,
   CHILDREN_CARD,
   IMPORTANT_CARD,
   NEWS_CARD,
@@ -98,7 +100,13 @@ const defined = [
     name: "pickerVacationName",
     description: "pickerVacationDescription",
     preview: true,
-    anchor: "#vacation-card",
+    anchor: "#ferifri-card",
+  }),
+  registerCard(ABSENCE_CARD, AulaConnectAbsenceCard, {
+    name: "pickerAbsenceName",
+    description: "pickerAbsenceDescription",
+    preview: true,
+    anchor: "#absence-card",
   }),
 ];
 

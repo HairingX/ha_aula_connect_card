@@ -2017,6 +2017,20 @@ export const family = css`
     background: var(--error-color, #db4437);
     color: #fff;
   }
+  .filled-button.tonal {
+    background: var(--aula-fill-muted);
+    color: var(--aula-text);
+  }
+  /* Fravær's two ways in side by side, as wide as the card allows. */
+  .absence-actions {
+    display: grid;
+    max-width: 560px;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--aula-space-3);
+  }
+  .absence-actions .filled-button {
+    justify-content: center;
+  }
   .text-button {
     padding: 0 var(--aula-space-4);
   }

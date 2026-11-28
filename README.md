@@ -204,8 +204,8 @@ The **Aula Connect** dashboard is made from the cards, and shows on its first pa
 matters now: the children's bar and the overview, the whole width. What needs you comes to the
 overview by itself - a vacation request awaiting an answer, a child sick yesterday who may still
 be - and goes again once it is done. Under it the overview's pages are subviews, each under the
-children's bar: **Vigtigt**, **Ugeplan**, **Uge**, **Fravær**, with the sick card, the
-Ferie/fri card and the opening hours, and **Nyheder**, with the news feed. Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
+children's bar: **Vigtigt**, **Ugeplan**, **Uge**, **Fravær**, with the
+[absence card](#absence-card), and **Nyheder**, with the news feed. Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
 menu opens its settings in Home Assistant's own form, as the cards' editors do. The settings are
 set once for the whole dashboard and given to every card that has them: the children, whether it
 has the sick card and the vacations, the [things to bring](#things-to-bring), the
@@ -218,8 +218,8 @@ to act as. In YAML:
 strategy:
   type: custom:aula-connect
   children: [1001, 1002] # every child when left out
-  sick: true # false leaves the sick card out
-  vacation: true # false leaves the Ferie/fri card out; both false leave Fravær out
+  sick: true # false leaves reporting sick out: Fravær is then the Ferie/fri card
+  vacation: true # false leaves the vacations out: Fravær is then the sick card; both false leave Fravær out
   packing:
     - subject: Idræt
       items: [Idrætstøj, Idrætstaske]
@@ -389,6 +389,24 @@ folded. A weekend the institution is closed is left out. Children at the same in
 it; where the card shows more than one child, each institution shows the faces and names of its
 children. The hours are read once a
 day, for Monday this week to Sunday next week.
+
+## Absence card
+
+![Fravær](docs/absence-thu-1000-380-light-blue-da-2child.png)
+
+`custom:aula-connect-absence-card` is Fravær in one card, as Aula's Komme/gå has it:
+
+- **Meld syg** opens the [sick window](#sick-card), and **Meld ferie/fri** the window that
+  registers a vacation, as the [Ferie/fri card](#ferifri-card) does.
+- **Mangler svar**: the vacation requests awaiting an answer, each opening its window.
+- **I dag og frem**: the children reported sick today - with **Fortryd**, where the report can be
+  taken back, in a window of its own - and the vacations registered and not over yet, each
+  deletable where Aula allows it. Without either it says **Intet fravær forude**.
+- **Besvarede**: the requests answered, folded.
+
+It takes the sick card's settings - `sick_write`, `sick_message`, `sick_threads` and `sender` -
+and a way in none of the children's entries allows is left out, with a note that it is turned
+off. The sick card and the Ferie/fri card can still be used on their own.
 
 ## Sick card
 

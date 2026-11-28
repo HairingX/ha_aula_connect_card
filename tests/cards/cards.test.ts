@@ -131,7 +131,12 @@ describe("registration", () => {
       [
         "aula-connect-vacation-card",
         true,
-        "https://github.com/HairingX/ha_aula_connect_card#vacation-card",
+        "https://github.com/HairingX/ha_aula_connect_card#ferifri-card",
+      ],
+      [
+        "aula-connect-absence-card",
+        true,
+        "https://github.com/HairingX/ha_aula_connect_card#absence-card",
       ],
     ]);
   });

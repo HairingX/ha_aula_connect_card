@@ -64,11 +64,11 @@ describe("the dashboard", () => {
       {
         type: "grid",
         column_span: 2,
-        cards: [{ type: "custom:aula-connect-children-card", look_switch: false }],
+        cards: [
+          { type: "custom:aula-connect-children-card", look_switch: false },
+          { type: "custom:aula-connect-absence-card" },
+        ],
       },
-      { type: "grid", column_span: 1, cards: [{ type: "custom:aula-connect-sick-card" }] },
-      { type: "grid", column_span: 1, cards: [{ type: "custom:aula-connect-vacation-card" }] },
-      { type: "grid", column_span: 1, cards: [{ type: "custom:aula-connect-hours-card" }] },
     ]);
   });
 
@@ -95,12 +95,17 @@ describe("the dashboard", () => {
       "Week",
       "News",
     ]);
-    expect(
-      dashboard({ sick: false }, "da").views[4]?.sections.map((section) => section.cards),
-    ).toEqual([
-      [{ type: "custom:aula-connect-children-card", look_switch: false }],
-      [{ type: "custom:aula-connect-vacation-card" }],
-      [{ type: "custom:aula-connect-hours-card" }],
+    const absence = (options: { sick?: boolean; vacation?: boolean }) =>
+      dashboard(options, "da").views[4]?.sections.flatMap((section) =>
+        section.cards.map((card) => card.type),
+      );
+    expect(absence({ sick: false })).toEqual([
+      "custom:aula-connect-children-card",
+      "custom:aula-connect-vacation-card",
+    ]);
+    expect(absence({ vacation: false })).toEqual([
+      "custom:aula-connect-children-card",
+      "custom:aula-connect-sick-card",
     ]);
   });
 });
@@ -141,16 +146,13 @@ describe("the dashboard's settings", () => {
     expect(types("aula-connect-week-card")).toEqual([
       { type: "custom:aula-connect-week-card", children: [1001], switch_time: "15:00", packing },
     ]);
-    expect(types("aula-connect-sick-card")).toEqual([
+    expect(types("aula-connect-absence-card")).toEqual([
       {
-        type: "custom:aula-connect-sick-card",
+        type: "custom:aula-connect-absence-card",
         children: [1001],
         sick_message: "{name} er syg.",
         sender: "Lise",
       },
-    ]);
-    expect(types("aula-connect-vacation-card")).toEqual([
-      { type: "custom:aula-connect-vacation-card", children: [1001], sender: "Lise" },
     ]);
     expect(types("aula-connect-children-card")[0]).toEqual({
       type: "custom:aula-connect-children-card",
