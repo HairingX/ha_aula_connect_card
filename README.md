@@ -396,8 +396,8 @@ day, for Monday this week to Sunday next week.
 
 `custom:aula-connect-sick-card` has a row for each child, saying whether it is reported sick
 today, and one button, **Meld syg**. It opens one window, which asks **Hvem er syg?**: no child is
-chosen at first, so nothing is sent until a child is tapped in the window. For each child chosen
-it says what is done - "Ida meldes syg i dag", the day, and whether it can be taken back - and
+chosen at first, so nothing is sent until a child is tapped in the window, and one child is
+reported at a time. For the child chosen it says what is done - "Ida meldes syg i dag", the day, and whether it can be taken back - and
 holds the message about it, so that the button, **Meld Ida syg og send besked**, sends both. The
 window names the institution only where the card shows children at more than one.
 
@@ -417,11 +417,6 @@ window names the institution only where the card shows children at more than one
   you tap. A child reported sick already is chosen the same way, and written about with
   **Send besked**; after a report without a message, **Skriv en besked** writes about that child
   alone.
-
-Several children chosen are reported and written about with the one button - **Meld Ida og
-Oskar syg og send beskeder** - each checked first, each in a part of its own with its own thread
-and message, and each reported once, then written about. Where one report fails, the window says
-so for that child, sends nothing more for it, and says what was done for the others.
 
 A child two guardians each have in Aula Connect is reported as the guardian in `sender`, else as
 the one used last for the child, else the first; the window lets you choose.

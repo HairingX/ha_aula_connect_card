@@ -303,8 +303,6 @@ const TEXTS = {
   sickDoneTitle: ["{name} is reported sick", "{name} er meldt syg"],
   reportAndSend: ["Report {name} sick and send", "Meld {name} syg og send besked"],
   sendMessage: ["Send message", "Send besked"],
-  sendMessages: ["Send messages", "Send beskeder"],
-  reportAndSendMany: ["Report {name} sick and send", "Meld {name} syg og send beskeder"],
   sendAlso: ["Send a message too", "Send også en besked"],
   changeThread: ["Change", "Skift"],
   sentIn: ["The message is sent in {thread}", "Beskeden er sendt i {thread}"],

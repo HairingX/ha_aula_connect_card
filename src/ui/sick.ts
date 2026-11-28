@@ -25,7 +25,7 @@ import type { Change, Child, SickCheck, Thread, ThreadList, TodayData } from "..
 import type { ActionConfig, SickThread } from "../config/family.ts";
 import { allowing, senderOf, type FamilyChild, type FamilyView } from "../model/family.ts";
 import type { CardState } from "./card.ts";
-import { alert, faceImage, icon, label, listOf, loading, turnedOff } from "./primitives.ts";
+import { alert, faceImage, icon, label, loading, turnedOff } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -501,127 +501,108 @@ function doneLine(text: string, after: unknown = nothing): TemplateResult {
 }
 
 /**
- * Opens the window that reports children sick and writes about it, with one tap, once the
- * children are chosen in it: none is chosen at first, so that nothing is sent by a tap alone. A
- * child reported sick already, or one whose reports are turned off, is written about. `key` is
- * the opening button's `data-detail`.
+ * Opens the window that reports a child sick and writes about it, with one tap, once the child is
+ * chosen in it: none is chosen at first, so that nothing is sent by a tap alone, and one child at
+ * a time. A child reported sick already, or one whose reports are turned off, is written about.
+ * `key` is the opening button's `data-detail`.
  */
 export function openSick(state: CardState, targets: readonly SickTarget[], key: string): void {
   const items = new Map<number, Item>();
-  const chosen: number[] = [];
-  const win = { busy: false, done: false };
-  const run = (action: () => Promise<void>, done: () => void): void => {
+  const win: { busy: boolean; done: boolean; chosen: number | undefined } = {
+    busy: false,
+    done: false,
+    chosen: undefined,
+  };
+  const run = (action: () => Promise<void>): void => {
     win.busy = true;
     state.requestUpdate();
     void action().then(() => {
       win.busy = false;
-      done();
       state.requestUpdate();
     });
   };
   const undo = (current: Item): void => {
     const entry = current.entryFor("sick_reports");
     const { flow } = current;
-    run(
-      async () => {
-        try {
-          await undoSick(state.callWS, entry);
-          flow.entry = entry;
-          flow.reported = false;
-          flow.undone = true;
-          flow.sentIn = undefined;
-          flow.failed = undefined;
-          flow.error = undefined;
-          flow.mode = "report";
-          win.done = false;
-        } catch (error: unknown) {
-          flow.error = error;
-        }
-      },
-      () => undefined,
-    );
+    run(async () => {
+      try {
+        await undoSick(state.callWS, entry);
+        flow.entry = entry;
+        flow.reported = false;
+        flow.undone = true;
+        flow.sentIn = undefined;
+        flow.failed = undefined;
+        flow.error = undefined;
+        flow.mode = "report";
+        win.done = false;
+      } catch (error: unknown) {
+        flow.error = error;
+      }
+    });
   };
-  // Writing after a report narrows the window to that child, so that nothing else is sent again.
-  const write = (found: Item): void => {
-    chosen.splice(0, chosen.length, found.target.family.child.child_id);
-    found.flow.withMessage = true;
-    found.loadThreads();
+  const write = (current: Item): void => {
+    current.flow.withMessage = true;
+    current.loadThreads();
     win.done = false;
     state.requestUpdate();
   };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
-    const picked = targets.filter((target) => chosen.includes(target.family.child.child_id));
-    const current = picked.map((target) => {
+    const target = targets.find((found) => found.family.child.child_id === win.chosen);
+    let current: Item | undefined;
+    if (target) {
       const id = target.family.child.child_id;
-      let found = items.get(id);
-      if (!found) {
-        found = item(state, target, ctx);
-        items.set(id, found);
-        if (found.flow.withMessage) found.loadThreads();
+      current = items.get(id);
+      if (!current) {
+        current = item(state, target, ctx);
+        items.set(id, current);
+        if (current.flow.withMessage) current.loadThreads();
       }
-      found.check();
-      return found;
-    });
-    const nameOf = (current: Item): string => state.face(current.target.family.child).name;
-    if (win.done)
-      return modal(doneWindow(current, ctx, close, win.busy, nameOf, { undo, run, write }), close);
-    const rows = current.map((found) => ({ found, part: part(found, ctx, state, win.busy, undo) }));
-    const reports = rows.filter((row) => row.part.report).map((row) => nameOf(row.found));
-    const messages = rows.filter((row) => row.part.thread !== undefined).length;
-    const enabled = !win.busy && rows.length > 0 && rows.every((row) => row.part.ready);
-    let label = t(messages > 1 ? "sendMessages" : "sendMessage");
-    if (rows.length === 0) label = t("reportSickTitle");
-    if (reports.length > 0) {
-      const name = listOf(reports, ctx);
-      label =
-        messages === 0
-          ? t("reportSick", { name })
-          : t(messages > 1 ? "reportAndSendMany" : "reportAndSend", { name });
+      current.check();
     }
-    const submit = (): void => {
-      run(
-        async () => {
-          // Each child in turn: its report, then its message; a failure stops that child alone.
-          for (const { found, part: own } of rows) {
-            if (own.report) {
-              try {
-                await reportSick(state.callWS, found.flow.entry);
-                rememberSender(found.target.family.child.child_id, found.flow.entry.entry_id);
-                found.flow.reported = true;
-                found.flow.undone = false;
-                found.flow.error = undefined;
-              } catch (error: unknown) {
-                found.flow.error = error;
-                continue;
-              }
-            }
-            if (own.thread) await found.send(own.thread);
+    const name = current ? state.face(current.target.family.child).name : "";
+    if (current && win.done)
+      return modal(doneWindow(current, name, ctx, close, win.busy, { undo, run, write }), close);
+    const own = current && part(current, ctx, state, win.busy, undo);
+    let label = t("reportSickTitle");
+    if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend", { name });
+    else if (own) label = t("sendMessage");
+    const submit = (found: Item, ready: Part): void => {
+      const { flow } = found;
+      run(async () => {
+        // The report first, then the message: a failed report sends nothing more.
+        if (ready.report) {
+          try {
+            await reportSick(state.callWS, flow.entry);
+            rememberSender(found.target.family.child.child_id, flow.entry.entry_id);
+            flow.reported = true;
+            flow.undone = false;
+            flow.error = undefined;
+          } catch (error: unknown) {
+            flow.error = error;
+            return;
           }
-        },
-        () => {
-          win.done = current.some((found) => found.flow.error === undefined);
-        },
-      );
+        }
+        if (ready.thread) await found.send(ready.thread);
+        win.done = true;
+      });
     };
     return modal(
       html`${head(t("reportSickTitle"), [day], [], ctx, close)}
         <div class="field">
           <span class="field-label" id="sick-who">${t("whoIsSick")}</span>
           <div class="choices" role="group" aria-labelledby="sick-who">
-            ${targets.map((target) => {
-              const id = target.family.child.child_id;
-              const face = state.face(target.family.child);
+            ${targets.map((option) => {
+              const id = option.family.child.child_id;
+              const face = state.face(option.family.child);
               return html`<button
                 class="choice face-choice"
                 type="button"
-                aria-pressed=${chosen.includes(id) ? "true" : "false"}
+                aria-pressed=${id === win.chosen ? "true" : "false"}
                 ?disabled=${win.busy}
                 @click=${() => {
-                  const at = chosen.indexOf(id);
-                  if (at >= 0) chosen.splice(at, 1);
-                  else chosen.push(id);
+                  win.chosen = id;
                   state.requestUpdate();
                 }}
               >
@@ -630,16 +611,21 @@ export function openSick(state: CardState, targets: readonly SickTarget[], key: 
             })}
           </div>
         </div>
-        ${rows.map(
-          (row) =>
-            html`<section class="sick-child">
-              ${rows.length > 1 ? html`<h3 class="sick-child-name">${nameOf(row.found)}</h3>` : nothing}
-              ${row.part.view}
-            </section>`,
-        )}
+        ${own?.view ?? nothing}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
-          <button class="filled-button" type="button" ?disabled=${!enabled} @click=${submit}>
+          <button
+            class="filled-button"
+            type="button"
+            ?disabled=${win.busy || !own?.ready}
+            @click=${
+              current && own
+                ? () => {
+                    submit(current, own);
+                  }
+                : undefined
+            }
+          >
             ${win.busy ? t("sending") : label}
           </button>
         </div>`,
@@ -651,103 +637,84 @@ export function openSick(state: CardState, targets: readonly SickTarget[], key: 
 /** What the done window can do again: take a report back, send again, and write after a report. */
 interface Actions {
   readonly undo: (current: Item) => void;
-  readonly run: (action: () => Promise<void>, done: () => void) => void;
+  readonly run: (action: () => Promise<void>) => void;
   readonly write: (current: Item) => void;
 }
 
 function doneWindow(
-  current: readonly Item[],
+  current: Item,
+  name: string,
   ctx: ViewContext,
   close: () => void,
   busy: boolean,
-  nameOf: (current: Item) => string,
   actions: Actions,
 ): TemplateResult {
   const { undo, run, write } = actions;
   const { t } = ctx;
   const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
+  const { flow, target } = current;
+  const { sentIn, failed } = flow;
+  const sickToday = flow.reported || (target.family.today?.sick.today === true && !flow.undone);
   return html`${head(t("reportSickTitle"), [day], [], ctx, close)}
-    ${current.map((found) => {
-      const { flow, target } = found;
-      const name = nameOf(found);
-      const { sentIn, failed } = flow;
-      const sickToday = flow.reported || (target.family.today?.sick.today === true && !flow.undone);
-      return html`<section class="sick-child">
-        ${
-          flow.error !== undefined
-            ? alert("error", `${name}: ${actionErrorText(flow.error, t)}`)
-            : nothing
-        }
-        ${
-          sickToday
-            ? doneLine(
-                t("sickDone", { name }),
-                flow.reported && target.family.today?.sick.route === "aula"
+    ${flow.error === undefined ? nothing : alert("error", actionErrorText(flow.error, t))}
+    ${
+      sickToday
+        ? doneLine(
+            t("sickDone", { name }),
+            flow.reported && target.family.today?.sick.route === "aula"
+              ? html`<button
+                  class="text-button"
+                  type="button"
+                  ?disabled=${busy}
+                  @click=${() => {
+                    undo(current);
+                  }}
+                >
+                  ${t("undoReport")}
+                </button>`
+              : nothing,
+          )
+        : nothing
+    }
+    ${
+      sentIn
+        ? html`<p class="done-line">
+            ${icon("mdi:send-check-outline")}<span>${t("sentIn", { thread: sentIn.subject })}</span>
+          </p>`
+        : nothing
+    }
+    ${
+      failed ? alert("error", `${t("messageFailed")} ${actionErrorText(failed.error, t)}`) : nothing
+    }
+    ${may(target.family, "messages") ? nothing : turnedOff("messages", t)}
+    <div class="window-actions">
+      ${
+        failed
+          ? html`<button
+              class="filled-button"
+              type="button"
+              ?disabled=${busy}
+              @click=${() => {
+                run(() => current.send(failed.thread));
+              }}
+            >
+              ${busy ? t("sending") : t("sendAgain")}
+            </button>`
+          : html`${
+                sickToday && !sentIn && may(target.family, "messages")
                   ? html`<button
                       class="text-button"
                       type="button"
                       ?disabled=${busy}
                       @click=${() => {
-                        undo(found);
+                        write(current);
                       }}
                     >
-                      ${t("undoReport")}
+                      ${t("writeMessage")}
                     </button>`
-                  : nothing,
-              )
-            : nothing
-        }
-        ${
-          sentIn
-            ? html`<p class="done-line">
-                ${icon("mdi:send-check-outline")}<span
-                  >${t("sentIn", { thread: sentIn.subject })}</span
-                >
-              </p>`
-            : nothing
-        }
-        ${
-          failed
-            ? html`${alert("error", `${t("messageFailed")} ${actionErrorText(failed.error, t)}`)}
-                <div class="window-actions">
-                  <button
-                    class="filled-button"
-                    type="button"
-                    ?disabled=${busy}
-                    @click=${() => {
-                      run(
-                        () => found.send(failed.thread),
-                        () => undefined,
-                      );
-                    }}
-                  >
-                    ${busy ? t("sending") : t("sendAgain")}
-                  </button>
-                </div>`
-            : nothing
-        }
-        ${
-          !may(target.family, "messages")
-            ? turnedOff("messages", t)
-            : sickToday && !sentIn && !failed
-              ? html`<div class="window-actions">
-                  <button
-                    class="text-button"
-                    type="button"
-                    ?disabled=${busy}
-                    @click=${() => {
-                      write(found);
-                    }}
-                  >
-                    ${t("writeMessage")}
-                  </button>
-                </div>`
-              : nothing
-        }
-      </section>`;
-    })}
-    <div class="window-actions">
-      <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>
+                  : nothing
+              } <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>`
+      }
     </div>`;
 }
 

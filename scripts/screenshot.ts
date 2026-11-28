@@ -161,7 +161,6 @@ const ALL_CARDS: Shot["card"][] = ["day", "weekplan", "week"];
 // and the vacations.
 const SICK = '[data-detail="sick"]';
 const IDA_SICK = "dialog .face-choice";
-const OSKAR_SICK = "dialog .face-choice:nth-of-type(2)";
 const REQUEST_ROW = '.family-row[data-detail="request|1001|91"]';
 const ADD_VACATION = '[data-detail="vacation-add"]';
 const PRESENCE = '.presence[data-detail="presence|1001"]';
@@ -205,12 +204,6 @@ function family(width: number, large = false): Shot[] {
       dialog: SICK,
       then: [IDA_SICK],
       tag: "since-yesterday",
-    }),
-    shot("sick", "thu-1000", width, {
-      ...look,
-      dialog: SICK,
-      then: [IDA_SICK, OSKAR_SICK],
-      tag: "several",
     }),
     shot("overview", "thu-1000", width, {
       ...look,
