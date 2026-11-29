@@ -32,6 +32,7 @@ import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { isHolidayEvent } from "../model/days.ts";
 import type { LessonRow, TimetableRow } from "../model/blocks.ts";
+import { oneLine } from "../model/notes.ts";
 import { allowing } from "../model/family.ts";
 import { dayHours, type ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
@@ -376,7 +377,13 @@ function importantBlock(
                           style=${due.note.subject ? subjectColor(due.note.subject) : ""}
                           >${due.note.subject ? subjectLabel(due.note.subject, ctx) : nothing}<span
                             class="ov-important-text"
-                            >${aula(due.note.title ?? due.note.text.replace(/\n[\s\S]*$/, ""), ctx)}</span
+                            >${
+                              due.note.title
+                                ? html`<span class="ov-important-title"
+                                      >${aula(due.note.title, ctx)}</span
+                                    >${due.note.text ? " " : ""}`
+                                : nothing
+                            }${aula(oneLine(due.note.text), ctx)}</span
                           ></span
                         >`,
                     )}</span

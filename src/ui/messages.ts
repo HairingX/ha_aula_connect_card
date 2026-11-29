@@ -18,6 +18,7 @@ import { viewing } from "../core/selection.ts";
 import type { Child, ThreadMessage } from "../core/types.ts";
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
 import { readStatus } from "../model/family.ts";
+import { oneLine } from "../model/notes.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
@@ -389,9 +390,7 @@ export function renderMessages(
               >
               ${
                 item.text
-                  ? html`<span class="news-excerpt"
-                      >${aula(item.text.replace(/\s*\n+\s*/g, " "), ctx)}</span
-                    >`
+                  ? html`<span class="news-excerpt">${aula(oneLine(item.text), ctx)}</span>`
                   : nothing
               }
               ${

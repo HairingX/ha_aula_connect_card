@@ -21,6 +21,11 @@ export interface NoteView {
   readonly text: string;
 }
 
+/** Returns a text on one line: its lines joined by a space, so that none is left out unseen. */
+export function oneLine(text: string): string {
+  return text.replace(/\s*\n+\s*/g, " ").trim();
+}
+
 /** Tells whether a note is important: Meebook's type `task`. Every other type is the plan. */
 export function isImportant(note: Task): boolean {
   return note.type === "task";

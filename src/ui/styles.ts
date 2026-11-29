@@ -3249,11 +3249,17 @@ export const family = css`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The board has the room to say each note whole. */
+  .ov-important-title {
+    font-weight: var(--aula-bold);
+  }
+  /* The board says a note on up to three lines, a longer one ending in an ellipsis. */
   .ov-panel .ov-important-line {
     padding-block: var(--aula-space-1);
   }
   .ov-panel .ov-important-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
     white-space: normal;
   }
   /* In the window, the flag starts the first day's line, and the heading stands beside it. */

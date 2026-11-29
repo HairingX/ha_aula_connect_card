@@ -303,7 +303,9 @@ look_switch: true
 
 `custom:aula-connect-overview-card` shows each child's day that matters now at a glance: its
 hours, its day as a bar on one axis for all the children, what to bring with an icon for each
-thing, and what the week plan marks as important from that day on. Beside the name, the child's
+thing, and what the week plan marks as important from that day on. Each note is said whole, its title first and every
+line of it: on one line in the rows and columns, on up to three on the board, ending in "…" where
+it is longer, and a tap opens them all. Beside the name, the child's
 presence today as the institution registers it: at school, here since a time,
 coming, gone home, or sick; **Ferie/fri til fre. 30. okt.** on a vacation registered; and
 **Syg i går – stadig syg?** for a child sick the school day before, until it is checked in or

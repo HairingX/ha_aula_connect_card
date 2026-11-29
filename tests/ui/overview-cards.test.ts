@@ -534,6 +534,28 @@ describe("the overview", () => {
     expect(all(card, ".ov-panel .ov-important.is-list")).toHaveLength(2);
   });
 
+  it("shows a note's every line and its title in the list, so that a line cut short ends in an ellipsis", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      today: todayOf,
+      week: (_child, start) => {
+        const data = weekData(start);
+        return {
+          ...data,
+          tasks: data.tasks.map((task) =>
+            task.id === 7 ? { ...task, title: "Matematik til fredag" } : task,
+          ),
+        };
+      },
+    });
+    expect(texts(card, ".ov-row:nth-child(1) .ov-important-text").slice(1)).toEqual([
+      "Læs kapitel 4 i Rejsen til Saturn. Skriv tre spørgsmål til teksten.",
+      "Matematik til fredag Side 32–33, opgave 1–6.",
+    ]);
+    expect(texts(card, ".ov-row:nth-child(1) .ov-important-title")).toEqual([
+      "Matematik til fredag",
+    ]);
+  });
+
   it("lists as many important notes as a look is set to, and says how many more there are", async () => {
     setLook("columns");
     const { card } = await mount(OVERVIEW, "thu-1000", {
