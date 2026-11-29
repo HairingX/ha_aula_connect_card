@@ -6,9 +6,9 @@
  */
 
 import { selectChildren } from "../core/children.ts";
-import { selection, viewing } from "../core/selection.ts";
+import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import { childKey, type Change, type Child, type TodayData } from "../core/types.ts";
+import { childKey, type Change, type Child, type Read, type TodayData } from "../core/types.ts";
 
 /** A child, the entries it is in, and its day as it is now. */
 export interface FamilyChild {
@@ -63,9 +63,9 @@ export function allowing(family: Pick<FamilyChild, "entries">, change: Change): 
 }
 
 /**
- * Returns the entry to make a change from for a child, among those that allow it where any does:
- * the one of the guardian the cards show for, else the one of the guardian `sender` names, else
- * the one last acted from, else the first, else the child as it is shown.
+ * Returns the entry to make a change from for a child, among those that allow it where any does,
+ * else among those its day is read through: the one of the guardian `sender` names, else the
+ * one last acted from, else the first, else the child as it is shown.
  */
 export function senderOf(
   family: Pick<FamilyChild, "child" | "entries">,
@@ -74,11 +74,10 @@ export function senderOf(
 ): Child {
   const { child } = family;
   const allowed = allowing(family, change);
-  const entries = allowed.length > 0 ? allowed : family.entries;
+  const entries =
+    allowed.length > 0 ? allowed : family.entries.filter((entry) => entry.reads.includes("day"));
   const last = selection().senders.get(child.child_id);
-  const viewer = viewing();
   return (
-    entries.find((entry) => entry.entry_id === viewer) ??
     entries.find((entry) => sender !== undefined && entry.guardian === sender) ??
     entries.find((entry) => entry.entry_id === last) ??
     entries[0] ??
@@ -86,44 +85,19 @@ export function senderOf(
   );
 }
 
-/** Returns every guardian the children are read through, each once, as the first of its children. */
-export function guardiansOf(children: readonly Pick<FamilyChild, "entries">[]): Child[] {
-  const found = new Map<string, Child>();
-  for (const entry of children.flatMap((item) => item.entries)) {
-    if (!found.has(entry.entry_id)) found.set(entry.entry_id, entry);
-  }
-  return [...found.values()];
-}
-
 /**
- * Returns the logins the children are read through, each once, as the first of its children: the
- * one of the guardian the cards show for where it is among them, else every one.
+ * Returns the entry the children's `read` comes through: the first of their entries the user may
+ * read it through, their own logins coming first; undefined where none may.
  */
-export function loginsOf(children: readonly Pick<FamilyChild, "entries">[]): Child[] {
-  const every = guardiansOf(children);
-  const viewer = viewing();
-  const viewed = every.find((entry) => entry.entry_id === viewer);
-  return viewed ? [viewed] : every;
+export function sourceOf(
+  children: readonly Pick<FamilyChild, "entries">[],
+  read: Read,
+): Child | undefined {
+  return children.flatMap((item) => item.entries).find((entry) => entry.reads.includes(read));
 }
 
-/** Returns the guardians among `from`, each once, in their order. */
-export function eachOnce(from: readonly (readonly Child[])[]): Child[] {
-  const found = new Map<string, Child>();
-  for (const entry of from.flat()) if (!found.has(entry.entry_id)) found.set(entry.entry_id, entry);
-  return [...found.values()];
-}
-
-/** Who of the guardians something was read through has read it, and who has not. */
-export interface ReadStatus {
-  /** The guardians who have read it, each once. */
-  readonly read: readonly Child[];
-  /** The guardians who have not, each once. */
-  readonly unread: readonly Child[];
-}
-
-/** Returns who of the guardians of `logins` has read something that is unread for `from`. */
-export function readStatus(logins: readonly Child[], from: readonly Child[]): ReadStatus {
-  const unread = eachOnce([from]);
-  const ids = new Set(unread.map((entry) => entry.entry_id));
-  return { read: eachOnce([logins]).filter((entry) => !ids.has(entry.entry_id)), unread };
+/** Returns the entry the children's `read` comes through, in a list of one; none where none may. */
+export function sourcesOf(children: readonly Pick<FamilyChild, "entries">[], read: Read): Child[] {
+  const source = sourceOf(children, read);
+  return source ? [source] : [];
 }

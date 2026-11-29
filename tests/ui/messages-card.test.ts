@@ -17,8 +17,11 @@ const MESSAGES = "aula-connect-messages-card";
 const OVERVIEW = "aula-connect-overview-card";
 const READING: Child[] = CHILDREN.map((child) => ({
   ...child,
+  reads: [...child.reads, "messages"],
   allowed: [...EVERY_CHANGE, "read_messages"],
 }));
+// A login the user may read only the children's days through.
+const UNREAD: Child[] = CHILDREN.map((child) => ({ ...child, reads: ["day"] }));
 const IDA = present(READING[0]);
 const OSKAR = present(READING[1]);
 
@@ -75,8 +78,11 @@ describe("the messages", () => {
     expect(all(card, ".news-item.is-new")).toHaveLength(1);
   });
 
-  it("reads no thread where no login allows it, saying it is turned off", async () => {
-    const { card, hass } = await mount(MESSAGES, "thu-1000", { commands: commands() });
+  it("reads no thread where the user may read no login's messages, saying they are turned off", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: UNREAD,
+      commands: commands(),
+    });
     expect(texts(card, ".off")).toEqual([
       "Læsning af beskeder er slået fra i Aula Connects indstillinger.",
     ]);
@@ -125,9 +131,12 @@ describe("the messages", () => {
 
   it("counts the unread threads on the overview's tile, only where reading them is allowed", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", { children: READING, commands: commands() });
-    expect(texts(card, ".ov-tile").at(-1)).toBe("1 Beskeder");
+    expect(texts(card, ".ov-tile")).toContain("1 Beskeder");
     unmountAll();
-    const { card: off } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
+    const { card: off } = await mount(OVERVIEW, "thu-1000", {
+      children: UNREAD,
+      commands: commands(),
+    });
     expect(texts(off, ".ov-tile")).not.toContain("Beskeder");
     unmountAll();
     const { card: left, hass } = await mount(OVERVIEW, "thu-1000", {
@@ -326,7 +335,7 @@ describe("a thread's window", () => {
 
   it("offers no reply where the login does not allow replying", async () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
-      children: CHILDREN.map((child) => ({ ...child, allowed: ["read_messages"] })),
+      children: READING.map((child) => ({ ...child, allowed: ["read_messages"] })),
       commands: commands(),
     });
     await tap(card, '[data-detail="thread|602"]');

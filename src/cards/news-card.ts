@@ -15,7 +15,7 @@ import type { HomeAssistant, Post } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { familyForm, NEWS_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
-import { familyView, loginsOf, type FamilyView } from "../model/family.ts";
+import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { newsView } from "../model/news.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
@@ -56,14 +56,14 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
     return familyView(snapshot, config.children);
   }
 
-  // A login's posts are read each quarter of an hour while the feed is shown.
+  // The login the news comes through is read each quarter of an hour while the feed is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
-    const loads = loginsOf(view.children).map((entry) => ({
+    const loads = sourcesOf(view.children, "news").map((entry) => ({
       entry,
       ...this.#posts.get(entry.entry_id, quarter, () => fetchPosts(this.callWS, entry.entry_id)),
     }));

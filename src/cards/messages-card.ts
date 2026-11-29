@@ -15,7 +15,7 @@ import type { HomeAssistant, MessageThread } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { familyForm, MESSAGES_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
-import { familyView, loginsOf, type FamilyView } from "../model/family.ts";
+import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { messagesView } from "../model/messages.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
@@ -53,17 +53,15 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // A login's threads are read each quarter of an hour while the messages are shown, and only
-  // where its options allow reading them.
+  // The login the messages come through is read each quarter of an hour while they are shown;
+  // none where no login lets the user read them.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
-    const logins = loginsOf(view.children).filter((entry) =>
-      entry.allowed.includes("read_messages"),
-    );
+    const logins = sourcesOf(view.children, "messages");
     const loads = logins.map((entry) => ({
       entry,
       ...this.#threads.get(entry.entry_id, quarter, () =>

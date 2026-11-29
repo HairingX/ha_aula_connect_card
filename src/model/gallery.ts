@@ -20,8 +20,6 @@ export interface GalleryItem {
   readonly entry: Child;
   /** The logins its pictures are new to, each as one of its children. */
   readonly from: readonly Child[];
-  /** Every login it was read through, each as one of its children. */
-  readonly logins: readonly Child[];
 }
 
 /** The gallery. */
@@ -34,8 +32,6 @@ export interface GalleryView {
   readonly loading: boolean;
   /** Why a login's albums could not be read. */
   readonly errors: readonly unknown[];
-  /** Whether the albums are read through more than one guardian, so that each says whose its new pictures are. */
-  readonly guardians: boolean;
 }
 
 /** What came of one login's albums. */
@@ -67,7 +63,6 @@ export function galleryView(loads: readonly AlbumsLoad[], zone: string): Gallery
           fresh: Math.max(known?.fresh ?? 0, album.new),
           entry: known?.entry ?? load.entry,
           from: [...(known?.from ?? []), ...(album.new > 0 ? [load.entry] : [])],
-          logins: [...(known?.logins ?? []), load.entry],
         },
         at: at ? at.getTime() : -Infinity,
       });
@@ -79,6 +74,5 @@ export function galleryView(loads: readonly AlbumsLoad[], zone: string): Gallery
     fresh: items.reduce((sum, item) => sum + item.fresh, 0),
     loading: items.length === 0 && loads.some((load) => load.loading),
     errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
-    guardians: new Set(loads.map((load) => load.entry.entry_id)).size > 1,
   };
 }

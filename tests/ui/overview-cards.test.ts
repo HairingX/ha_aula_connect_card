@@ -165,7 +165,7 @@ describe("the children's bar's view", () => {
         { ...snapshot, children: { list: undefined, error: undefined, refreshing: true } },
         [],
       ),
-    ).toEqual({ children: [], missing: [], guardians: [], size: 2 });
+    ).toEqual({ children: [], missing: [], size: 2 });
   });
 });
 

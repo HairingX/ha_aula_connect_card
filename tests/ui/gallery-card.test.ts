@@ -108,7 +108,7 @@ describe("the gallery", () => {
 
   it("counts the new pictures on the overview's tile", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
-    expect(texts(card, ".ov-tile").at(-1)).toBe("2 Billeder");
+    expect(texts(card, ".ov-tile")).toContain("2 Billeder");
   });
 });
 
@@ -726,7 +726,7 @@ describe("an album's window", () => {
 });
 
 describe("marking an album seen", () => {
-  it("tells Aula once, on a tap, through each login its pictures are new to, and reads the albums again", async () => {
+  it("tells Aula once, on a tap, through the login the pictures come through, and reads the albums again", async () => {
     const albums = vi.fn(() => ALBUMS);
     const seen = vi.fn(() => ({ marked: 2 }));
     const { card, hass } = await mount(GALLERY, "thu-1000", {
@@ -740,11 +740,10 @@ describe("marking an album seen", () => {
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "album/seen")).toEqual([
       { type: "aula_connect/album/seen", entry_id: "entry-a", album_id: 701 },
-      { type: "aula_connect/album/seen", entry_id: "entry-b", album_id: 701 },
     ]);
     expect(windowText(card)).toContain("Markeret som set");
     expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
-    expect(albums.mock.calls.length).toBeGreaterThan(2);
+    expect(albums.mock.calls.length).toBeGreaterThan(1);
   });
 
   it("says where the options turn it off, and why it failed", async () => {
@@ -792,15 +791,17 @@ describe("the gallery as the card reads it", () => {
           { ...first, id: 9, time: null, new: 0 },
         ]),
         load(present(SECOND_ENTRY[0]), [{ ...first, new: 3 }]),
+        load(OSKAR, [{ ...first, title: "Fewer", new: 1 }]),
         { entry: OSKAR, data: undefined, error: new Error("down"), loading: false },
       ],
       "Europe/Copenhagen",
     );
     expect(view.items.map((item) => [item.album.id, item.fresh, item.from.length])).toEqual([
-      [701, 3, 1],
+      [701, 3, 2],
       [9, 0, 0],
     ]);
     expect(view.items[0]?.entry).toBe(IDA);
+    expect(view.items[0]?.album.title).toBe(first.title);
     expect(view.fresh).toBe(3);
     expect(view.errors).toHaveLength(1);
   });

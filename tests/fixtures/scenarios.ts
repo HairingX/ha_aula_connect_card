@@ -9,6 +9,7 @@ import type { Child, DayRange, Task, WeekData } from "../../src/core/types.ts";
 import { oskarData } from "./oskar.ts";
 import {
   allDay,
+  BASIC_READS,
   CHILDREN,
   events,
   EVERY_CHANGE,
@@ -55,8 +56,8 @@ export const EMMA: Child = {
   picture_entity: null,
   guardian: "Lise Testesen",
   allowed: EVERY_CHANGE,
-  locked: [],
-  person: null,
+  own: true,
+  reads: BASIC_READS,
 };
 
 const EMMA_SUBJECTS: Subjects = {

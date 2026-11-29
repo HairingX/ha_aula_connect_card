@@ -101,6 +101,15 @@ export const CHANGES = [
  */
 export type Change = (typeof CHANGES)[number];
 
+/** What an entry can be read for: the children's days, the news, pictures, messages and contact lists. */
+export const READS = ["day", "news", "gallery", "messages", "contacts"] as const;
+
+/**
+ * What an entry is read for: the children's days - their timetables, week plans, opening hours,
+ * presence, sickness and vacations; the news; the pictures; the messages; or the contact lists.
+ */
+export type Read = (typeof READS)[number];
+
 /** A child as `aula_connect/children` lists it. */
 export interface Child {
   /** The Aula Connect entry the child is in. */
@@ -117,12 +126,12 @@ export interface Child {
   picture_entity: string | null;
   /** The display name of the guardian whose entry this is; empty when Aula Connect names none. */
   guardian: string;
-  /** The changes in Aula the entry allows; a command for any other is refused. */
+  /** Whether the entry's login is the user's own: theirs, or no one's. */
+  own: boolean;
+  /** What the user may read through the entry, of this child. */
+  reads: readonly Read[];
+  /** The changes in Aula the user may make through the entry; a command for any other is refused. */
   allowed: readonly Change[];
-  /** What the entry keeps from the user signed in, as one the family shares; none where absent. */
-  locked?: readonly Change[];
-  /** The `person` entity the entry's guardian is; null or absent for none. */
-  person?: string | null;
 }
 
 /** The result of `aula_connect/children`. */

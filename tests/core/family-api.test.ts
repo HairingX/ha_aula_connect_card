@@ -52,22 +52,20 @@ describe("the children's listing", () => {
     expect(listed.map((child) => child.allowed)).toEqual([["sick_reports", "messages"], [], []]);
   });
 
-  it("takes what is locked for the user as not allowed, but the list of threads, and the guardian's person", async () => {
-    const [child] = await fetchChildren(
+  it("takes whose a login is and what the user may read through it, and every read from an Aula Connect that does not say", async () => {
+    const [shared, older] = await fetchChildren(
       answering({
         children: [
-          {
-            ...IDA,
-            allowed: ["read_messages", "messages", "contacts"],
-            locked: ["read_messages", "messages", "teleport"],
-            person: "person.lise",
-          },
+          { ...IDA, own: false, reads: ["news", "teleport", "day"], allowed: [] },
+          { ...OSKAR, own: undefined, reads: undefined },
         ],
       }),
     );
-    expect(child?.allowed).toEqual(["read_messages", "contacts"]);
-    expect(child?.locked).toEqual(["messages", "read_messages"]);
-    expect(child?.person).toBe("person.lise");
+    expect([shared?.own, shared?.reads, shared?.allowed]).toEqual([false, ["day", "news"], []]);
+    expect([older?.own, older?.reads]).toEqual([
+      true,
+      ["day", "news", "gallery", "messages", "contacts"],
+    ]);
   });
 });
 

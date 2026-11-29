@@ -14,10 +14,8 @@ import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import { htmlToParagraphs } from "../core/text.ts";
 import type { TextKey } from "../core/i18n.ts";
-import { viewing } from "../core/selection.ts";
-import type { Child, ThreadMessage } from "../core/types.ts";
+import type { ThreadMessage } from "../core/types.ts";
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
-import { readStatus } from "../model/family.ts";
 import { oneLine } from "../model/notes.ts";
 import type { CardState } from "./card.ts";
 import {
@@ -25,15 +23,12 @@ import {
   apiError,
   agoText,
   aula,
-  readLine,
-  guardianName,
   icon,
   label,
   loading,
   minis,
   names,
   turnedOff,
-  whose,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
@@ -64,14 +59,12 @@ interface ThreadWindow {
   text: string;
   /** Whether the newest message has been brought into view since the messages last came. */
   scrolled: boolean;
-  /** The guardians who have not read the thread, as far as the window knows. */
-  unreadFor: readonly Child[];
-  /** The guardian chosen to reply as, by their entry's id; undefined for the one offered first. */
-  sender: string | undefined;
+  /** Whether the thread is unread, as far as the window knows. */
+  unread: boolean;
 }
 
-function load(item: MessagesItem, reader: Child, open: ThreadWindow, state: CardState): void {
-  fetchThread(state.callWS, reader.entry_id, item.thread.id).then(
+function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
+  fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
     (messages) => {
       open.messages = messages;
       open.error = undefined;
@@ -125,13 +118,7 @@ function replyPart(
   changed: () => void,
 ): Part {
   const { t } = ctx;
-  const able = item.logins.filter((entry) => entry.allowed.includes("messages"));
-  const viewer = viewing();
-  const sender =
-    able.find((entry) => entry.entry_id === open.sender) ??
-    able.find((entry) => entry.entry_id === viewer) ??
-    able[0];
-  if (!sender) return DONE;
+  if (!item.entry.allowed.includes("messages")) return DONE;
   const step = open.reply;
   if (step.done) {
     return {
@@ -148,32 +135,8 @@ function replyPart(
       </button>`,
     };
   }
-  const id = `reply-as-${String(item.thread.id)}`;
   return {
-    above: html`${
-        able.length > 1
-          ? html`<div class="field">
-              <span class="field-label" id=${id}>${t("sendAs")}</span>
-              <div class="choices" role="group" aria-labelledby=${id}>
-                ${able.map(
-                  (entry) =>
-                    html`<button
-                      class="choice"
-                      type="button"
-                      aria-pressed=${entry === sender ? "true" : "false"}
-                      ?disabled=${step.busy}
-                      @click=${() => {
-                        open.sender = entry.entry_id;
-                        state.requestUpdate();
-                      }}
-                    >
-                      ${guardianName(entry)}
-                    </button>`,
-                )}
-              </div>
-            </div>`
-          : nothing
-      }<textarea
+    above: html`<textarea
         class="text-input msg-input"
         rows="2"
         aria-label=${t("replyAllLabel")}
@@ -196,12 +159,12 @@ function replyPart(
           state,
           step,
           async () => {
-            const read = await replyAll(state.callWS, sender.entry_id, item.thread.id, text);
-            if (read) open.unreadFor = open.unreadFor.filter((entry) => entry !== sender);
+            if (await replyAll(state.callWS, item.entry.entry_id, item.thread.id, text))
+              open.unread = false;
           },
           () => {
             open.text = "";
-            load(item, sender, open, state);
+            load(item, open, state);
             changed();
           },
         );
@@ -220,12 +183,7 @@ function readPart(
   changed: () => void,
 ): Part {
   const step = open.read;
-  // Each guardian who has not read it, where their login may mark it, as on the wall it is read
-  // for everyone together.
-  const logins = open.unreadFor.filter(
-    (entry) => entry.allowed.includes("read_messages") && !entry.locked?.includes("read_messages"),
-  );
-  if (logins.length === 0 && !step.done) return DONE;
+  if ((!open.unread || !item.entry.allowed.includes("read_messages")) && !step.done) return DONE;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
   if (step.done) return { above: nothing, action: done(t("markedSeen")) };
@@ -240,10 +198,8 @@ function readPart(
           state,
           step,
           async () => {
-            for (const entry of logins) {
-              await markThreadRead(state.callWS, entry.entry_id, item.thread.id);
-            }
-            open.unreadFor = [];
+            await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
+            open.unread = false;
           },
           changed,
         );
@@ -293,28 +249,20 @@ export function openThread(
     reply: { busy: false, error: undefined, done: false },
     text: "",
     scrolled: false,
-    unreadFor: item.from,
-    sender: undefined,
+    unread: item.unread,
   };
-  // A login the thread may be read through; none where its text is kept from the user signed in.
-  const reader = item.logins.find((entry) => !entry.locked?.includes("read_messages"));
-  if (!item.thread.sensitive && reader) load(item, reader, open, state);
+  if (!item.thread.sensitive) load(item, open, state);
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const meta = [
       ...(view.several ? [names(item.children, ctx)] : []),
       ...(item.thread.from ? [aula(item.thread.from, ctx)] : []),
-      ...[readLine(readStatus(item.logins, open.unreadFor), state, ctx)].filter(Boolean),
     ];
     const marks = item.thread.sensitive ? [label(t("messageSensitive"), "warning")] : [];
     let body: unknown;
     if (item.thread.sensitive) {
       body = html`<p class="window-note">
         ${icon("mdi:lock-outline")}<span>${t("messageSensitiveNote")}</span>
-      </p>`;
-    } else if (!reader) {
-      body = html`<p class="window-note">
-        ${icon("mdi:cellphone-lock")}<span>${t("lockedOpenOwn")}</span>
       </p>`;
     } else if (open.error !== undefined) {
       body = apiError(open.error, t);
@@ -382,7 +330,7 @@ export function renderMessages(
               <span class="news-title"
                 >${aula(item.thread.subject, ctx)}${
                   item.unread ? html` ${label(t("messageUnread"), "news-new")}` : nothing
-                }${view.guardians && item.unread ? html` ${whose(item.from, state, ctx)}` : nothing}${
+                }${
                   item.thread.sensitive
                     ? html` ${label(t("messageSensitive"), "warning")}`
                     : nothing

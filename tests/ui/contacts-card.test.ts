@@ -17,8 +17,11 @@ const CONTACTS_CARD = "aula-connect-contacts-card";
 const OVERVIEW = "aula-connect-overview-card";
 const ALLOWING: Child[] = CHILDREN.map((child) => ({
   ...child,
+  reads: [...child.reads, "contacts"],
   allowed: [...EVERY_CHANGE, "contacts"],
 }));
+// A login the user may read only the children's days through.
+const UNREAD: Child[] = CHILDREN.map((child) => ({ ...child, reads: ["day"] }));
 const [IDA, OSKAR] = ALLOWING.map((child) => present(child)) as [Child, Child];
 
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
@@ -144,8 +147,11 @@ describe("the contact lists", () => {
     expect(all(card, "dialog .contact-way-ask")).toHaveLength(1);
   });
 
-  it("says the contact lists are turned off where no login allows them, and reads nothing", async () => {
-    const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", { commands: commands() });
+  it("says the contact lists are turned off where the user may read no login's, and reads nothing", async () => {
+    const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", {
+      children: UNREAD,
+      commands: commands(),
+    });
     expect(texts(card, ".off")).toEqual([
       "Kontaktlister er slået fra i Aula Connects indstillinger.",
     ]);
@@ -206,7 +212,10 @@ describe("the contact lists", () => {
     });
     expect(texts(card, ".ov-tile")).toContain("Kontakter");
     unmountAll();
-    const { card: off } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
+    const { card: off } = await mount(OVERVIEW, "thu-1000", {
+      children: UNREAD,
+      commands: commands(),
+    });
     expect(texts(off, ".ov-tile")).not.toContain("Kontakter");
   });
 });

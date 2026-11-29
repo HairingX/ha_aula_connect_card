@@ -34,9 +34,6 @@ describe("the choice", () => {
       look: DEFAULT_LOOK,
       people: new Map(),
       senders: new Map(),
-      viewer: undefined,
-      defaultViewer: undefined,
-      guardianPeople: new Map(),
     });
   });
 
@@ -115,9 +112,6 @@ describe("reading the choice kept", () => {
       look: "board",
       people: new Map(),
       senders: new Map([[1001, "entry-b"]]),
-      viewer: "entry-b",
-      defaultViewer: undefined,
-      guardianPeople: new Map(),
     });
   });
 

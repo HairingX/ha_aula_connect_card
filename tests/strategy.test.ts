@@ -8,7 +8,7 @@ import {
   dashboard,
   registerStrategies,
 } from "../src/strategy.ts";
-import type { Change } from "../src/core/types.ts";
+import type { Read } from "../src/core/types.ts";
 import { AulaConnectDashboardEditor } from "../src/ui/dashboard-editor.ts";
 import { CHILDREN } from "./fixtures/week.ts";
 import { fakeHass } from "./fake-hass.ts";
@@ -30,21 +30,27 @@ describe("the dashboard", () => {
     expect(registerStrategies()).toBe(false);
   });
 
-  it("leaves out the pages of what no entry's options allow", async () => {
-    const paths = async (allowed: readonly Change[]) =>
+  it("leaves out the pages of what the user may read nothing of", async () => {
+    const paths = async (reads: readonly Read[]) =>
       (
         await AulaConnectStrategy.generate(
           {},
           fakeHass({
-            children: CHILDREN.map((child) => ({ ...child, allowed })),
+            children: CHILDREN.map((child) => ({ ...child, reads })),
           }),
         )
       ).views.map((view) => view.path);
-    expect(await paths([])).not.toContain("beskeder");
-    expect(await paths([])).not.toContain("kontakter");
-    expect(await paths(["read_messages"])).toContain("beskeder");
-    expect(await paths(["read_messages"])).not.toContain("kontakter");
-    expect(await paths(["contacts"])).toContain("kontakter");
+    expect(await paths(["day"])).toEqual(["aula", "vigtigt", "uge", "fravaer"]);
+    expect(await paths(["day", "messages"])).toContain("beskeder");
+    expect(await paths(["day", "news", "gallery", "contacts"])).toEqual([
+      "aula",
+      "vigtigt",
+      "uge",
+      "fravaer",
+      "nyheder",
+      "billeder",
+      "kontakter",
+    ]);
   });
 
   it("has the overview's view and its pages, each under the children's bar", async () => {

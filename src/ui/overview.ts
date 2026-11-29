@@ -64,7 +64,6 @@ import {
   timeText,
   weekBreak,
   weekdayWord,
-  whose,
 } from "./primitives.ts";
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { requestRow } from "./vacation-requests.ts";
@@ -99,12 +98,12 @@ export interface OverviewOptions {
   readonly sick: SickOptions;
   /** What it knows of Fravær. */
   readonly absence: AbsenceView;
-  /** How many of the news feed's posts are new, and for whom. */
-  readonly news: Unread;
-  /** How many of the gallery's pictures are new, and for whom. */
-  readonly gallery: Unread;
-  /** How many threads are unread, and for whom; undefined where no login allows reading messages. */
-  readonly messages: Unread | undefined;
+  /** How many of the news feed's posts are new. */
+  readonly news: number;
+  /** How many of the gallery's pictures are new. */
+  readonly gallery: number;
+  /** How many threads are unread; undefined where no login lets the user read the messages. */
+  readonly messages: number | undefined;
   /** What waits for the family, and who of the guardians has read it. */
   readonly attention: AttentionView;
   /** Whether a login allows the contact lists. */
@@ -676,48 +675,26 @@ function panel(
   </section>`;
 }
 
-/** How many things are new on a page, and the guardians they are new for, where that is said. */
-export interface Unread {
-  /** How many. */
-  readonly count: number;
-  /** The guardians they are new for; empty where it is not said. */
-  readonly who: readonly Child[];
-}
-
-/** Nothing new. */
-export const NONE_UNREAD: Unread = { count: 0, who: [] };
-
 function nav(
   view: OverviewView,
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
 ): unknown {
-  const count = (n: number): Unread => ({ count: n, who: [] });
-  const tiles: readonly [string | null, string, string, Unread][] = [
-    [options.paths.important, "mdi:flag-outline", ctx.t("navImportant"), count(view.importantSoon)],
-    [options.paths.weekplan, "mdi:calendar-text-outline", ctx.t("navWeekPlan"), NONE_UNREAD],
-    [options.paths.week, "mdi:calendar-week", ctx.t("navWeek"), NONE_UNREAD],
-    [
-      options.paths.absence,
-      ABSENCE_ICON,
-      ctx.t("navAbsence"),
-      count(options.absence.requests.length),
-    ],
+  const tiles: readonly [string | null, string, string, number][] = [
+    [options.paths.important, "mdi:flag-outline", ctx.t("navImportant"), view.importantSoon],
+    [options.paths.weekplan, "mdi:calendar-text-outline", ctx.t("navWeekPlan"), 0],
+    [options.paths.week, "mdi:calendar-week", ctx.t("navWeek"), 0],
+    [options.paths.absence, ABSENCE_ICON, ctx.t("navAbsence"), options.absence.requests.length],
     [options.paths.news, NEWS_ICON, ctx.t("navNews"), options.news],
     [options.paths.gallery, GALLERY_ICON, ctx.t("navGallery"), options.gallery],
     [
       options.messages === undefined ? null : options.paths.messages,
       MESSAGES_ICON,
       ctx.t("navMessages"),
-      options.messages ?? NONE_UNREAD,
+      options.messages ?? 0,
     ],
-    [
-      options.contacts ? options.paths.contacts : null,
-      CONTACTS_ICON,
-      ctx.t("navContacts"),
-      NONE_UNREAD,
-    ],
+    [options.contacts ? options.paths.contacts : null, CONTACTS_ICON, ctx.t("navContacts"), 0],
   ];
   const shown = tiles.flatMap(([path, ...rest]) =>
     path === null ? [] : [[path, ...rest] as const],
@@ -734,12 +711,9 @@ function nav(
           }}
         >
           <span class="ov-tile-icon"
-            >${icon(mark)}${
-              unread.count > 0 ? html`<span class="ov-badge">${unread.count}</span>` : nothing
-            }</span
+            >${icon(mark)}${unread > 0 ? html`<span class="ov-badge">${unread}</span>` : nothing}</span
           >
           <span>${text}</span>
-          ${unread.count > 0 ? whose(unread.who, state, ctx) : nothing}
         </button>`,
     )}
   </nav>`;

@@ -8,6 +8,7 @@
 import type { Translate } from "./i18n.ts";
 import {
   CHANGES,
+  READS,
   type Birthday,
   type CalendarEvent,
   type CallWS,
@@ -150,15 +151,12 @@ function child(value: unknown): Child | undefined {
     institution_name: item.institution_name,
     picture_entity: or(item.picture_entity, null),
     guardian: or(item.guardian, ""),
-    // What is locked for the user is not allowed them, but the list of threads, which shows what
-    // waits, and for whom.
-    allowed: CHANGES.filter(
-      (change) =>
-        list(item.allowed).includes(change) &&
-        (change === "read_messages" || !list(item.locked).includes(change)),
-    ),
-    locked: CHANGES.filter((change) => list(item.locked).includes(change)),
-    person: or(item.person, null),
+    // An Aula Connect that does not say whose a login is, or what it is read for, lets every user
+    // read all of it.
+    own: item.own !== false,
+    reads:
+      item.reads === undefined ? READS : READS.filter((read) => list(item.reads).includes(read)),
+    allowed: CHANGES.filter((change) => list(item.allowed).includes(change)),
   };
 }
 

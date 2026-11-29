@@ -14,8 +14,6 @@ import {
   parseFlag,
   parseLookSettings,
   parsePackIcons,
-  parseGuardianReset,
-  parseGuardians,
   parsePeople,
   parseSickThreads,
   parseText,
@@ -34,8 +32,6 @@ export type SharedKey =
   | "subject_names"
   | "expand_abbreviations"
   | "people"
-  | "guardians"
-  | "guardian_reset"
   | "sick_write"
   | "sick_message"
   | "sick_threads"
@@ -46,7 +42,7 @@ export type SharedKey =
 
 /** The keys each card of the dashboard takes from the dashboard's configuration. */
 export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
-  [CHILDREN_CARD]: ["people", "guardians", "guardian_reset"],
+  [CHILDREN_CARD]: ["people"],
   [OVERVIEW_CARD]: [
     "switch_time",
     "packing",
@@ -88,8 +84,6 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseFlag(raw.sick, "sick");
   parseFlag(raw.vacation, "vacation");
   parsePeople(raw.people, lenient);
-  parseGuardians(raw.guardians, lenient);
-  parseGuardianReset(raw.guardian_reset);
   parsePackIcons(raw.pack_icons, lenient);
   parseText(raw.sick_message, "sick_message");
   parseSickThreads(raw.sick_threads, lenient);
@@ -114,8 +108,6 @@ export function dashboardForm(): ConfigForm {
       "subject_names_group",
       "switch_time",
       "people",
-      "guardians",
-      "guardian_reset",
       "sick_write",
       "sick_message",
       "sick_threads",

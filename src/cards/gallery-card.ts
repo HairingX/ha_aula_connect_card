@@ -15,7 +15,7 @@ import type { Album, HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { familyForm, GALLERY_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
-import { familyView, loginsOf, type FamilyView } from "../model/family.ts";
+import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { galleryView } from "../model/gallery.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { renderGallery } from "../ui/gallery.ts";
@@ -53,14 +53,14 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
     return familyView(snapshot, config.children);
   }
 
-  // A login's albums are read each quarter of an hour while the gallery is shown.
+  // The login the pictures come through is read each quarter of an hour while the gallery is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
-    const loads = loginsOf(view.children).map((entry) => ({
+    const loads = sourcesOf(view.children, "gallery").map((entry) => ({
       entry,
       ...this.#albums.get(entry.entry_id, quarter, () => fetchAlbums(this.callWS, entry.entry_id)),
     }));

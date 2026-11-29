@@ -8,7 +8,7 @@
 
 import { fetchChildren } from "./core/api.ts";
 import { translator } from "./core/i18n.ts";
-import type { Change, HomeAssistant } from "./core/types.ts";
+import type { HomeAssistant, Read } from "./core/types.ts";
 import { DAY_CARD } from "./config/day.ts";
 import {
   ABSENCE_ICON,
@@ -112,18 +112,18 @@ function page(title: string, path: string, icon: string, cards: readonly CardCon
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
  * pages, each under the bar: Vigtigt, Uge, Fravær with the Fravær card, unless `sick` and
- * `vacation` leave both out, Nyheder, Billeder, and Beskeder and Kontakter where `allowed` has
- * reading the messages and the contact lists, or is undefined. Each card is given the settings of
- * `config` it has.
+ * `vacation` leave both out, and Nyheder, Billeder, Beskeder and Kontakter where `reads` has the
+ * news, the pictures, the messages and the contact lists, or is undefined. Each card is given the
+ * settings of `config` it has.
  */
 export function dashboard(
   config: DashboardOptions,
   language: string | undefined,
-  allowed?: ReadonlySet<Change>,
+  reads?: ReadonlySet<Read>,
 ): { title: string; views: ViewConfig[] } {
   const t = translator(language);
   const { children } = config;
-  const allows = (change: Change): boolean => allowed === undefined || allowed.has(change);
+  const allows = (read: Read): boolean => reads === undefined || reads.has(read);
   const of = (type: string, extra: CardConfig = {}): CardConfig =>
     card(type, children, extra, config);
   const bar = (looks: boolean): CardConfig =>
@@ -155,9 +155,18 @@ export function dashboard(
       ...(absence
         ? [page(t("navAbsence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), absence])]
         : []),
-      page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)]),
-      page(t("navGallery"), DEFAULT_PATHS.gallery, GALLERY_ICON, [bar(false), of(GALLERY_CARD)]),
-      ...(allows("read_messages")
+      ...(allows("news")
+        ? [page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)])]
+        : []),
+      ...(allows("gallery")
+        ? [
+            page(t("navGallery"), DEFAULT_PATHS.gallery, GALLERY_ICON, [
+              bar(false),
+              of(GALLERY_CARD),
+            ]),
+          ]
+        : []),
+      ...(allows("messages")
         ? [
             page(t("navMessages"), DEFAULT_PATHS.messages, MESSAGES_ICON, [
               bar(false),
@@ -214,8 +223,8 @@ export class AulaConnectStrategy extends HTMLElement {
   }
 
   /**
-   * Builds the dashboard, with the pages of what Aula Connect's options allow; every page where the
-   * children cannot be listed.
+   * Builds the dashboard, with the pages of what the user may read through Aula Connect; every page
+   * where the children cannot be listed.
    */
   static async generate(
     config: DashboardOptions,
@@ -225,7 +234,7 @@ export class AulaConnectStrategy extends HTMLElement {
     return dashboard(
       config,
       hass.language,
-      children && new Set(children.flatMap((child) => child.allowed)),
+      children && new Set(children.flatMap((child) => child.reads)),
     );
   }
 }

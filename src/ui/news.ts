@@ -11,21 +11,19 @@ import { actionErrorText, markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
-import { readStatus } from "../model/family.ts";
+import { oneLine } from "../model/notes.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
   apiError,
   agoText,
   aula,
-  readLine,
   icon,
   label,
   loading,
   minis,
   names,
   weekBreak,
-  whose,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal, section } from "./window.ts";
@@ -123,9 +121,6 @@ export function openPost(
       `${agoText(item.day, ctx)} ${at}`,
       ...(post.author ? [aula(post.author, ctx)] : []),
       ...(post.institution ? [aula(post.institution, ctx)] : []),
-      ...[readLine(readStatus(item.logins, step.done ? [] : item.from), state, ctx)].filter(
-        Boolean,
-      ),
     ];
     return modal(
       html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
@@ -195,11 +190,9 @@ export function renderNews(
               <span class="news-when">${agoText(item.day, ctx)}</span>
               <span class="news-main">
                 <span class="news-title"
-                  >${aula(item.post.title, ctx)}${marks(item, ctx).map((mark) => html` ${mark}`)}${
-                    view.guardians && item.fresh ? html` ${whose(item.from, state, ctx)}` : nothing
-                  }</span
+                  >${aula(item.post.title, ctx)}${marks(item, ctx).map((mark) => html` ${mark}`)}</span
                 >
-                <span class="news-excerpt">${aula(item.text.replace(/\s*\n+\s*/g, " "), ctx)}</span>
+                <span class="news-excerpt">${aula(oneLine(item.text), ctx)}</span>
                 ${byLine(item, view, ctx, state)}
               </span>
               ${item.post.attachments.length > 0 ? icon("mdi:paperclip", "news-clip") : nothing}

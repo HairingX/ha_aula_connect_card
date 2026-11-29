@@ -8,13 +8,7 @@
 import type { TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import {
-  lastActive,
-  resetSelection,
-  resetViewer,
-  setGuardians,
-  setPeople,
-} from "../core/selection.ts";
+import { resetSelection, setPeople } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import type { HomeAssistant } from "../core/types.ts";
 import {
@@ -53,7 +47,6 @@ export class AulaConnectChildrenCard extends AulaCard<ChildrenBarConfig, Childre
   protected override resolve(raw: unknown): ChildrenBarConfig {
     const config = resolveChildrenConfig(raw);
     setPeople(new Map(config.people.map((item) => [item.child, item.person])));
-    this.#guardianReset = config.guardianReset;
     return config;
   }
 
@@ -63,32 +56,9 @@ export class AulaConnectChildrenCard extends AulaCard<ChildrenBarConfig, Childre
     if (this.config?.size === "large") resetSelection();
   }
 
-  // The guardian a signed-in user is shows for them by themselves, by the configuration or by the
-  // person their entry names; on a shared screen, every one.
   protected override view(snapshot: StoreSnapshot, config: ChildrenBarConfig): ChildrenBarView {
-    const view = childrenBarView(snapshot, config.children);
-    const user = this.user;
-    const own =
-      user && config.guardians.find((item) => item.user === user.name || item.user === user.id);
-    const entry = own
-      ? view.guardians.find((item) => item.guardian === own.guardian)
-      : user && view.guardians.find((item) => this.userOf(item.person) === user.id);
-    setGuardians(
-      entry?.entry_id,
-      new Map(
-        config.guardians.flatMap((item) => (item.person ? [[item.guardian, item.person]] : [])),
-      ),
-    );
-    return view;
+    return childrenBarView(snapshot, config.children);
   }
-
-  // A guardian chosen goes back after the minutes set without a touch anywhere on the page.
-  protected override minute = (now: Date): void => {
-    const minutes = this.#guardianReset;
-    if (minutes > 0 && now.getTime() - lastActive() >= minutes * 60_000) resetViewer();
-  };
-
-  #guardianReset = 0;
 
   protected override content(
     view: ChildrenBarView,

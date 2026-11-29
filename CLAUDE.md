@@ -23,14 +23,14 @@ how it is set up: the README.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. Sickness, vacations and vacation requests are Fravær, a
   page of their own, as Aula's Komme/gå has them.
-- The children's bar's choice (hidden children, the overview's look, the guardian the cards show
-  for, the guardian last acted as) is kept per device in browser storage, wrapped in try/catch:
-  ids and words, never a child's data. People standing in for children, and the guardians with
-  their Home Assistant users and pictures, come from configuration.
-- Each child is shown once, however many guardians' entries list it. Shown for every guardian,
-  news, pictures and messages are read through each, the faces of those something is new for
-  beside it; a guardian chosen is read and acted through alone, and goes back after
-  `guardian_reset` minutes without a touch on the page, never at 0 or less.
+- The children's bar's choice (hidden children, the overview's look, the guardian last acted as)
+  is kept per device in browser storage, wrapped in try/catch: ids and words, never a child's
+  data. People standing in for children come from configuration.
+- Each child is shown once, however many guardians' entries list it, where its day is read
+  through one of them, from the first. Whose a login is, what the user signed in may read through
+  it and what they may change is Aula Connect's to say: the cards choose nothing of it. The news,
+  the pictures, the messages and the contact lists are each read through one login, the first the
+  user may read them through, as Aula Connect lists the user's own first.
 - The dashboard strategy `custom:aula-connect` and the section strategy `custom:aula-connect-child`
   are defined as soon as the bundle loads.
 - The day that matters is today until `switch_time` (noon), then the next school day; the cards
@@ -43,11 +43,15 @@ how it is set up: the README.
   under it.
 - Its data is the integration's websocket API, and nothing else:
   - `aula_connect/children` lists the children: `entry_id`, `child_id`, `first_name`, `name`,
-    `institution_name`, and `allowed`, the changes the entry's options allow (`sick_reports`,
-    `vacations`, `vacation_requests`, `messages`, `mark_seen`, `read_messages`, `contacts`); a change none of a
-    child's entries allows is not offered, nor said to be off; a page of what no entry allows is
-    left out of the dashboard, and a card placed by hand whose whole purpose no entry allows says
-    it is turned off.
+    `institution_name`, `own` (whether the login is the user's own: theirs, or no one's), `reads`,
+    what the user may read through the entry (`day`, `news`, `gallery`, `messages`, `contacts`),
+    and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
+    `vacation_requests`, `messages`, `mark_seen`, `read_messages`, `contacts`), none where the
+    login is another's; a change none of a child's entries allows is not offered, nor said to be
+    off; a page of what the user may read through no entry is left out of the dashboard, and a card
+    placed by hand whose whole purpose no entry allows says it is turned off. Through a login that
+    is not the user's own, nothing is new or unread. Without `own` and `reads`, as an older Aula
+    Connect answers, a login is the user's own and read for all.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
     `tasks`, `birthdays` - whenever it can have changed, and `{"ended": true}` once when the
@@ -71,9 +75,7 @@ how it is set up: the README.
     route other than `none`, and again for another sender, and answers `route`, `child_found`,
     `same_institution`, `sick_today` and `would_send`, with the same errors; the report waits for
     it. `aula_connect/children` also gives each child's `picture_entity` and its entry's
-    `guardian`, its `person` (the guardian's `person` entity, null for none) and `locked`, the
-    changes it keeps from the user signed in as one the family shares: those are not offered, but
-    the list of threads, which shows what waits, and for whom.
+    `guardian`.
   - `aula_connect/posts` with `entry_id` answers with the login's newest posts, `posts`, each with
     `id`, `title`, `html`, `time`, `new` (while Aula has a notification of it, as Aula counts it
     unread), `important` with `important_from` and `important_to`, `author`,

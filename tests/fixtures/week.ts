@@ -11,10 +11,14 @@ import type {
   CalendarEvent,
   Change,
   Child,
+  Read,
   Lesson,
   Task,
   WeekData,
 } from "../../src/core/types.ts";
+
+/** What every login is read for, where its options allow neither the messages nor the contact lists. */
+export const BASIC_READS: readonly Read[] = ["day", "news", "gallery"];
 
 /** Every change in Aula, as an entry whose options allow them all has them. */
 export const EVERY_CHANGE: readonly Change[] = [
@@ -36,8 +40,8 @@ export const CHILDREN: Child[] = [
     picture_entity: "image.ida_testesen",
     guardian: "Lise Testesen",
     allowed: EVERY_CHANGE,
-    locked: [],
-    person: null,
+    own: true,
+    reads: BASIC_READS,
   },
   {
     entry_id: "entry-a",
@@ -48,8 +52,8 @@ export const CHILDREN: Child[] = [
     picture_entity: "image.oskar_testesen",
     guardian: "Lise Testesen",
     allowed: EVERY_CHANGE,
-    locked: [],
-    person: null,
+    own: true,
+    reads: BASIC_READS,
   },
 ];
 

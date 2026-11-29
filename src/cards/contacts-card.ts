@@ -16,7 +16,7 @@ import type { CommonConfig } from "../config/common.ts";
 import { CONTACTS_CARD, familyForm, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
 import { groupsView } from "../model/contacts.ts";
-import { familyView, loginsOf, type FamilyView } from "../model/family.ts";
+import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { renderContacts } from "../ui/contacts.ts";
 import { Loads } from "../ui/loads.ts";
@@ -58,14 +58,14 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // A login's groups and a group's guardians are read once a day while the card is shown, and
-  // only where the login allows the contact lists; they are kept in the card alone.
+  // The login's groups and a group's guardians are read once a day while the card is shown,
+  // through the login the contact lists come through; they are kept in the card alone.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    const logins = loginsOf(view.children).filter((entry) => entry.allowed.includes("contacts"));
+    const logins = sourcesOf(view.children, "contacts");
     const groups =
       logins.length === 0
         ? undefined

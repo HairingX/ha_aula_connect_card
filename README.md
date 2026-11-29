@@ -216,7 +216,7 @@ menu opens its settings in Home Assistant's own form, as the cards' editors do. 
 set once for the whole dashboard and given to every card that has them: the children, whether it
 has the sick card and the vacations, the [things to bring](#things-to-bring), the
 [subject names](#subject-names), when the next school day takes over (`switch_time`), the people
-standing in for children, the guardians and how long one chosen is kept, how each of the overview's looks shows what is important, the message about an
+standing in for children, how each of the overview's looks shows what is important, the message about an
 illness, the thread each child's is written in, whether a report goes on to it, and the guardian
 to act as. In YAML:
 
@@ -267,33 +267,21 @@ shows it again; the last child shown stays. The switch at its end chooses the ov
 **Rækker**, **Kolonner** or **Tavle**. The choice is kept in the browser, per device; on a wall
 screen (`size: large`) every child and the rows come back after ten minutes without a touch.
 
-Where two guardians each have Aula Connect set up for the same children, each child is still shown
-once, and the bar has **Alle** and each guardian. **Alle** shows the news, pictures and messages of
-both together, the faces of those something is new or unread for beside it and on the overview's
-tiles; a thread is then marked read for both, and a reply asks whom to send it as. A guardian
-chosen shows theirs alone, and is the one reported sick, written and answered as. A Home Assistant
-user set as a guardian in `guardians`, or the user of the `person` Aula Connect's options name for
-the guardian, is shown for by themselves - your phone shows yours, a wall screen signed in as its
-own user shows **Alle**; that person's picture is the guardian's. A guardian chosen goes back after
-`guardian_reset` minutes without a touch on the page, a quarter of an hour unless set; `0` or less
-keeps the choice.
+Where two guardians each have Aula Connect set up for the same children, each child is still
+shown once. What is shown, and as whom anything is done, is Aula Connect's to say, by whose each
+login is: your phone, signed in as you, reads your own login and acts as you; a wall screen,
+signed in as its own user, reads only what each login shares with the other users - the
+children's days, the news or the pictures - with nothing new or unread on it, and acts as no one.
+Each thing is read through one login: your own first, else the first that shares it. There is
+nothing to choose.
 
-![Alle and each guardian](docs/children-thu-1000-380-light-blue-da-2child-guardians.png)
-
-`people` puts a `person` in a child's place, with that person's name and picture; `guardians`
-names each guardian as Aula Connect names their entry, the Home Assistant user that is them, by name
-or id, and the `person` with their picture:
+`people` puts a `person` in a child's place, with that person's name and picture:
 
 ```yaml
 type: custom:aula-connect-children-card
 people:
   - child: 1001
     person: person.ida
-guardians:
-  - guardian: Lise Testesen
-    user: Lise
-    person: person.lise
-guardian_reset: 15
 look_switch: true
 ```
 
@@ -338,12 +326,12 @@ children.
 **Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer, the
 unread threads, the new posts and the albums with new pictures, the first three of each and a way
 to the page for the rest. On a wide screen it heads the column at the right; on a narrow one it is
-a row of small symbols at the top, each with its count, a tap on one opening its list. Each thing
-says who of the guardians has read it - **Peter har læst · mangler Lise** - and what none of you
-has read, or a request none has answered, is marked, as that is what must not be forgotten. A tap
-opens it, and once it is answered, read or seen it is gone. Where Aula Connect's options keep the
-messages from a user the family shares, such as a wall screen's, a thread's window shows who has
-read it and says to open it on your own phone.
+a row of small symbols at the top, each with its count, a tap on one opening its list. A request
+awaiting an answer is marked, as that is what must not be forgotten. A tap opens it, and once it
+is answered, read or seen it is gone. What is new or unread is the guardian's own: a wall screen,
+whose user no login belongs to, shows the requests alone.
+
+![What waits, on a wall screen a login shares the children's days, the news and the pictures with](docs/overview-thu-1000-1920-light-blue-da-2child-large-attention-shared.png)
 
 | Mangler jer on a phone                                                                                             | Its list                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -417,11 +405,11 @@ without a touch.
 ![The news feed](docs/news-thu-1000-380-light-blue-da-2child.png)
 
 `custom:aula-connect-news-card` shows the newest posts of Aula's news feed ("Overblik") for the
-logins the children the bar shows are read through: each post's day, title, first words and
+login the news comes through: each post's day, title, first words and
 author, **Ny** on a post Aula counts unread, and **Vigtigt** on one marked important - only while
 it is, from its first day important to its last, as Aula shows it. Where the card shows more than one child, each post shows the faces and names
 of the children Aula relates it to; a child hidden in the
-children's bar hides the posts for it alone. A post two guardians both get is shown once. A tap opens the post whole: its
+children's bar hides the posts for it alone. A tap opens the post whole: its
 text, its last day important in its **Vigtigt** mark, its files, which open in Aula's own storage, and the groups it
 is shared with. The posts are read when the card is shown, and each quarter of an hour. A post is
 new while Aula counts it unread; its window then has **Markér som læst**, which tells Aula you have
@@ -431,9 +419,9 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 
 ![The pictures](docs/gallery-thu-1000-380-light-blue-da-2child.png)
 
-`custom:aula-connect-gallery-card` shows the newest albums of Aula's gallery for the logins the
-children the bar shows are read through, as tiles: each album's first picture, title and day, and
-**2 nye** on one with pictures Aula counts unseen. An album two guardians both get is shown once.
+`custom:aula-connect-gallery-card` shows the newest albums of Aula's gallery for the login the
+pictures come through, as tiles: each album's first picture, title and day, and
+**2 nye** on one with pictures Aula counts unseen.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
 tiles, the new marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
 shows it on the whole screen, as large as it fits - a video plays there - with the children
@@ -460,9 +448,9 @@ to the pictures expire, so the albums are read when the card is shown, and each 
 
 ![The messages](docs/messages-thu-1000-380-light-blue-da-2child.png)
 
-`custom:aula-connect-messages-card` shows the newest threads of Aula's messages for the logins the
-children the bar shows are read through, where Aula Connect's options allow reading messages -
-else the dashboard has no **Beskeder** page and the overview no tile. Each thread's day, subject,
+`custom:aula-connect-messages-card` shows the newest threads of Aula's messages for the login the
+messages come through, where Aula Connect lets you read them - else the dashboard has no
+**Beskeder** page and the overview no tile. Each thread's day, subject,
 the newest message's first words, the children it is about and who started it; **Ulæst** on a thread you have not read, and **Følsom** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
 when, by name, as Aula shows it - **Dig** for you - and what Aula notes,
@@ -476,11 +464,6 @@ sensitive is never read: its window says to read it in Aula. The overview's **Be
 counts the unread threads. A message's text is shown as plain text, never as markup.
 
 ![A thread](docs/messages-thu-1000-380-light-blue-da-2child-thread.png)
-
-With two guardians and **Alle** chosen, each unread thread has the faces of those who have not
-read it.
-
-![Whose a thread is unread](docs/messages-thu-1000-380-light-blue-da-2child-whose.png)
 
 ## Contacts card
 
@@ -618,8 +601,6 @@ children whose entry does; otherwise they are not offered.
 | `packing`              | school day, week         | none                                                                                      | [Things to bring](#things-to-bring) when a subject is on the timetable.                                                                                                                            |
 | `weeks`                | week                     | `2`                                                                                       | `1` shows the week of the day that matters now, `2` this week and next.                                                                                                                            |
 | `people`               | children's bar           | none                                                                                      | A `person` whose name and picture stand in for a child's, on every card of the page.                                                                                                               |
-| `guardians`            | children's bar           | none                                                                                      | Each guardian as Aula Connect names their entry, the Home Assistant `user` that is them, and the `person` with their picture.                                                                      |
-| `guardian_reset`       | children's bar           | `15`                                                                                      | The minutes without a touch after which a guardian chosen goes back; `0` or less keeps the choice.                                                                                                 |
 | `look_switch`          | children's bar           | `true`                                                                                    | `false` leaves out the switch between the overview's looks.                                                                                                                                        |
 | `look`                 | overview                 | the bar's                                                                                 | `rows`, `columns` or `board`, kept whatever the children's bar chooses.                                                                                                                            |
 | `paths`                | overview                 | `vigtigt`, no week plan, `uge`, `fravaer`, `nyheder`, `billeder`, `beskeder`, `kontakter` | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`, `gallery`, `messages`, `contacts`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out. |
@@ -849,7 +830,7 @@ sends a reply only on a tap of **Send svar til alle**. The sick and Ferie/fri ca
 request windows, act in Aula only on a tap of a button that names what it does, in a window that
 says first what is sent for whom: a report and its message, an answer, a vacation or its deletion. Everything goes through Home Assistant's own
 connection to Aula Connect, and nothing anywhere else. The children's bar keeps the children it
-hides, the look, the guardian chosen and the guardian last acted as in the browser's storage on
+hides, the look and the guardian last acted as in the browser's storage on
 that device: ids and words, never a child's data. The contact lists are kept in the card only
 while it is shown, never in the browser's storage.
 

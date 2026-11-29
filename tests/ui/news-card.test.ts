@@ -114,23 +114,19 @@ describe("the news feed", () => {
     expect(texts(card, "dialog .label")).toEqual(["Ny", "Vigtigt"]);
   });
 
-  it("shows a post two logins share once, new where either guardian has not seen it", async () => {
+  it("reads the news through the first login the user may read it through, and no other", async () => {
     const other = { ...IDA, entry_id: "entry-b" };
     const { card, hass } = await mount(NEWS, "thu-1000", {
       children: [IDA, OSKAR, other],
-      commands: {
-        "aula_connect/posts": (message) =>
-          message.entry_id === "entry-b"
-            ? { posts: [{ ...POSTS.posts[2], new: true, children: [IDA.child_id] }] }
-            : POSTS,
-      },
+      commands: { "aula_connect/posts": () => POSTS },
     });
     expect(texts(card, ".news-title")).toHaveLength(3);
-    expect(all(card, ".news-item.is-new")).toHaveLength(3);
-    expect(texts(card, ".news-by > span:last-child")[2]).toBe("Ida og Oskar · Karen Lund");
     expect(
-      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/posts"),
-    ).toHaveLength(2);
+      hass.callWS.mock.calls
+        .map(([message]) => message)
+        .filter((message) => message.type === "aula_connect/posts")
+        .map((message) => message.entry_id),
+    ).toEqual(["entry-a"]);
   });
 
   it("says when there are no posts, while they come, and why they could not be read", async () => {

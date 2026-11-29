@@ -28,6 +28,7 @@ import {
   type Change,
   type Child,
   type DayRange,
+  type Read,
   type WeekData,
 } from "../src/core/types.ts";
 import { extraWeeks } from "../src/model/week-view.ts";
@@ -153,10 +154,8 @@ interface Shot {
   readonly wait?: number;
   /** Whether the phone is turned to its other side after the taps and swipes. */
   readonly rotate?: boolean;
-  /** Whether a second guardian has the children too, through an entry of their own. */
-  readonly second?: boolean;
-  /** What the entries keep from the user signed in, as one the family shares. */
-  readonly locked?: readonly Change[];
+  /** What a login that belongs to another lets the user signed in read; the user's own unless given. */
+  readonly shared?: readonly Read[];
 }
 
 /** The phone the phone shots are taken on: its screen in CSS pixels. */
@@ -344,31 +343,23 @@ function phone(): Shot[] {
   ];
 }
 
-// Two guardians: Peter has read the thread about the trip, Lise has not; a request awaits an
-// answer, and neither has seen the new posts and pictures.
+// A request awaits an answer, a thread is unread, and the new posts and pictures are unseen.
 const WAITING = {
   children: 2 as const,
-  second: true,
   allow: ["read_messages"] as const,
   today: (child: Child) => ({ ...familyToday(child), vacation_requests_pending: 1 }),
-  answers: {
-    "aula_connect/messages@entry-b": {
-      threads: MESSAGE_THREADS.threads.map((thread) =>
-        thread.id === 601 ? { ...thread, read: true } : thread,
-      ),
-    },
-  },
 };
 
-// The wall's user, whom the entries keep the messages' text and the changes from.
-const SHARED: readonly Change[] = [
-  "read_messages",
-  "messages",
-  "mark_seen",
-  "sick_reports",
-  "vacations",
-  "vacation_requests",
-];
+// The wall's user, whom a login that belongs to a guardian shares the children's days, the news
+// and the pictures with: nothing is new to them, as Aula Connect tells it.
+const SHARED = {
+  ...WAITING,
+  shared: ["day", "news", "gallery"] as const,
+  answers: {
+    "aula_connect/posts": { posts: POSTS.posts.map((post) => ({ ...post, new: false })) },
+    "aula_connect/albums": { albums: ALBUMS.albums.map((album) => ({ ...album, new: 0 })) },
+  },
+};
 
 function family(width: number, large = false): Shot[] {
   const look = { children: 2 as const, large };
@@ -378,13 +369,7 @@ function family(width: number, large = false): Shot[] {
     ...(large
       ? [
           shot("overview", "thu-1000", 1920, { ...WAITING, large, tag: "attention" }),
-          shot("overview", "thu-1000", 1920, {
-            ...WAITING,
-            large,
-            locked: SHARED,
-            dialog: '.attn [data-detail="thread|601"]',
-            tag: "attention-shared",
-          }),
+          shot("overview", "thu-1000", 1920, { ...SHARED, large, tag: "attention-shared" }),
         ]
       : []),
     shot("children", "thu-1000", width, look),
@@ -486,26 +471,6 @@ function family(width: number, large = false): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread",
     }),
-    shot("children", "thu-1000", width, { ...look, second: true, tag: "guardians" }),
-    shot("overview", "thu-1000", width, {
-      ...look,
-      second: true,
-      allow: ["read_messages", "contacts"],
-      tag: "whose",
-    }),
-    shot("messages", "thu-1000", width, {
-      ...look,
-      second: true,
-      allow: ["read_messages"],
-      tag: "whose",
-    }),
-    shot("messages", "thu-1000", width, {
-      ...look,
-      second: true,
-      allow: ["read_messages"],
-      dialog: '[data-detail="thread|601"]',
-      tag: "thread-send-as",
-    }),
     shot("contacts", "thu-1000", width, { ...look, allow: ["contacts"] }),
     shot("contacts", "thu-1000", width, {
       ...look,
@@ -582,6 +547,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("overview", "thu-1000", 1216, { children: 2, large: true, tag: "rows" }),
     shot("overview", "thu-1000", 800, { children: 2, config: { look: "board" }, tag: "board" }),
     shot("overview", "thu-1000", 1920, { ...WAITING, large: true, tag: "attention" }),
+    shot("overview", "thu-1000", 1920, { ...SHARED, large: true, tag: "attention-shared" }),
     shot("overview", "thu-1000", PHONE.width - 32, {
       ...WAITING,
       phone: "portrait",
@@ -607,13 +573,6 @@ const SETS: Record<string, () => Shot[]> = {
       children: 2,
       dialog: '[data-detail="album|701"]',
       tag: "album",
-    }),
-    shot("children", "thu-1000", 380, { children: 2, second: true, tag: "guardians" }),
-    shot("messages", "thu-1000", 380, {
-      children: 2,
-      second: true,
-      allow: ["read_messages"],
-      tag: "whose",
     }),
     shot("contacts", "thu-1000", 380, { children: 2, allow: ["contacts"] }),
     shot("contacts", "thu-1000", 380, {
@@ -1254,22 +1213,19 @@ for (const item of shots) {
       ...(item.large ? { size: "large" } : {}),
       ...item.config,
     },
-    children: [
-      ...scenario.children,
-      ...(item.second
-        ? scenario.children.map((child) => ({
+    children: scenario.children.map((child) =>
+      item.shared
+        ? { ...child, own: false, reads: item.shared, allowed: [] }
+        : {
             ...child,
-            entry_id: "entry-b",
-            guardian: "Peter Testesen",
-          }))
-        : []),
-    ].map((child) => ({
-      ...child,
-      allowed: [...child.allowed, ...(item.allow ?? [])].filter(
-        (change) => change === "read_messages" || !item.locked?.includes(change),
-      ),
-      locked: item.locked ?? [],
-    })),
+            reads: [
+              ...child.reads,
+              ...(item.allow?.includes("read_messages") ? (["messages"] as const) : []),
+              ...(item.allow?.includes("contacts") ? (["contacts"] as const) : []),
+            ],
+            allowed: [...child.allowed, ...(item.allow ?? [])],
+          },
+    ),
     data: Object.fromEntries(children.map((child) => [childKey(child), scenario.data(child)])),
     range,
     extra: Object.fromEntries(

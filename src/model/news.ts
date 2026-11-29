@@ -25,8 +25,6 @@ export interface NewsItem {
   readonly important: boolean;
   /** The logins it is new to, each as one of its children. */
   readonly from: readonly Child[];
-  /** Every login it was read through, each as one of its children. */
-  readonly logins: readonly Child[];
   /** The children shown it is for. */
   readonly children: readonly Child[];
 }
@@ -43,8 +41,6 @@ export interface NewsView {
   readonly errors: readonly unknown[];
   /** Whether more than one child is shown, so that each post says whom it is for. */
   readonly several: boolean;
-  /** Whether the posts are read through more than one guardian, so that each says whose it is new to. */
-  readonly guardians: boolean;
 }
 
 /** What came of one login's posts. */
@@ -93,7 +89,6 @@ export function newsView(
           (post.important_from === null || post.important_from <= today) &&
           (post.important_to === null || today <= post.important_to),
         from: [...(known?.from ?? []), ...(post.new ? [load.entry] : [])],
-        logins: [...(known?.logins ?? []), load.entry],
         children,
       });
     }
@@ -107,6 +102,5 @@ export function newsView(
     loading: items.length === 0 && loads.some((load) => load.loading),
     errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
     several: shown.length > 1,
-    guardians: new Set(loads.map((load) => load.entry.entry_id)).size > 1,
   };
 }

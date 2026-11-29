@@ -21,21 +21,8 @@ import {
 } from "../core/dates.ts";
 import type { Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
-import { readStatus } from "../model/family.ts";
 import type { CardState } from "./card.ts";
-import {
-  alert,
-  apiError,
-  aula,
-  readLine,
-  icon,
-  label,
-  loading,
-  minis,
-  names,
-  whose,
-  listOf,
-} from "./primitives.ts";
+import { alert, apiError, aula, icon, label, loading, minis, names, listOf } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
 
@@ -552,9 +539,6 @@ export function openAlbum(
     const meta = [
       ...(item.day ? [formatDay(item.day, ctx.language)] : []),
       ...(album.creator ? [aula(album.creator, ctx)] : []),
-      ...[readLine(readStatus(item.logins, open.seen.done ? [] : item.from), state, ctx)].filter(
-        Boolean,
-      ),
     ];
     const count =
       open.total > 0
@@ -643,11 +627,7 @@ export function renderGallery(
                   : nothing
               }</span
             >
-            <span class="gallery-title"
-              >${aula(item.album.title, ctx)}${
-                view.guardians && item.fresh > 0 ? html` ${whose(item.from, state, ctx)}` : nothing
-              }</span
-            >
+            <span class="gallery-title">${aula(item.album.title, ctx)}</span>
             ${
               item.day
                 ? html`<span class="gallery-meta">${formatShortDate(item.day, ctx.language)}</span>`

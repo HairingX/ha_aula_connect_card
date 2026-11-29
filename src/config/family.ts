@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import { DEFAULT_GUARDIAN_RESET, LOOKS, type Look } from "../core/selection.ts";
+import { LOOKS, type Look } from "../core/selection.ts";
 import { configRecord, isRecord, resolveCommon, type CommonConfig } from "./common.ts";
 import { configForm, type ConfigForm, type FieldName } from "./form.ts";
 import { LOOK_DEFAULTS, MAX_NOTES, type BoardSettings, type LookSettings } from "./looks.ts";
@@ -91,27 +91,10 @@ export const DEFAULT_PATHS: { readonly [key in keyof Paths]: string } = {
   contacts: "kontakter",
 };
 
-/** A guardian, the Home Assistant user that is them, and the `person` entity with their picture. */
-export interface GuardianFor {
-  /** The guardian, by the name Aula Connect gives their entry. */
-  readonly guardian: string;
-  /** The Home Assistant user that is the guardian, by name or id; undefined for none. */
-  readonly user: string | undefined;
-  /** The `person` entity with the guardian's picture; undefined for none. */
-  readonly person: string | undefined;
-}
-
 /** The children's bar's configuration. */
 export interface ChildrenBarConfig extends CommonConfig {
   /** People standing in for children. */
   readonly people: readonly PersonFor[];
-  /** The guardians, the Home Assistant users that are them, and their pictures. */
-  readonly guardians: readonly GuardianFor[];
-  /**
-   * The minutes without a touch after which a guardian chosen goes back to the one the cards show
-   * for by themselves; 0 or less keeps the one chosen.
-   */
-  readonly guardianReset: number;
   /** Whether the bar has the switch between the overview's looks. */
   readonly lookSwitch: boolean;
 }
@@ -180,38 +163,6 @@ export function parsePeople(value: unknown, lenient = false): PersonFor[] {
     }
     return [{ child, person }];
   });
-}
-
-/** Reads `guardians`: the guardians, the Home Assistant users that are them, and their pictures. */
-export function parseGuardians(value: unknown, lenient = false): GuardianFor[] {
-  if (absent(value)) return [];
-  if (!Array.isArray(value)) throw new Error("guardians: must be a list of guardians");
-  return (value as unknown[]).flatMap((item, index) => {
-    const name = `guardians[${String(index)}]`;
-    if (!isRecord(item)) throw new Error(`${name}: must be a mapping of guardian, user and person`);
-    const text = (field: unknown): string | undefined =>
-      typeof field === "string" && field.trim() !== "" ? field.trim() : undefined;
-    const guardian = text(item.guardian);
-    const person = text(item.person);
-    if (guardian === undefined || (person !== undefined && !/^person\.\w+$/.test(person))) {
-      if (lenient) return [];
-      throw new Error(
-        guardian === undefined
-          ? `${name}.guardian: must be a guardian, as Aula Connect names their entry`
-          : `${name}.person: must be a person, such as person.pat`,
-      );
-    }
-    return [{ guardian, user: text(item.user), person }];
-  });
-}
-
-/** Reads `guardian_reset`: minutes, 0 or less to keep a guardian chosen. */
-export function parseGuardianReset(value: unknown): number {
-  if (absent(value)) return DEFAULT_GUARDIAN_RESET;
-  const minutes = typeof value === "string" ? Number(value) : value;
-  if (typeof minutes !== "number" || !Number.isFinite(minutes))
-    throw new Error("guardian_reset: must be a number of minutes, 0 or less to keep the choice");
-  return minutes;
 }
 
 /** Reads `sick_threads`: the thread each child's illness is written about in. */
@@ -379,8 +330,6 @@ export function resolveChildrenConfig(config: unknown, lenient = false): Childre
   return {
     ...resolveCommon(raw, lenient),
     people: parsePeople(raw.people, lenient),
-    guardians: parseGuardians(raw.guardians, lenient),
-    guardianReset: parseGuardianReset(raw.guardian_reset),
     lookSwitch: parseFlag(raw.look_switch, "look_switch"),
   };
 }
@@ -443,7 +392,7 @@ export type FamilyCard =
   | typeof CONTACTS_CARD;
 
 const FORMS: Readonly<Record<FamilyCard, readonly FieldName[]>> = {
-  [CHILDREN_CARD]: ["children", "people", "guardians", "guardian_reset", "look_switch", "size"],
+  [CHILDREN_CARD]: ["children", "people", "look_switch", "size"],
   [OVERVIEW_CARD]: [
     "children",
     "look",

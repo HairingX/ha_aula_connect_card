@@ -1,7 +1,7 @@
 /**
  * What waits for the family, "Mangler jer": the vacation requests awaiting an answer, the unread
- * threads, the new posts and the albums with new pictures, each with who of the guardians has
- * read it. Beside the overview on a wide card, and as a row of counts on a narrow one.
+ * threads, the new posts and the albums with new pictures. Beside the overview on a wide card, and
+ * as a row of counts on a narrow one.
  *
  * @packageDocumentation
  */
@@ -13,7 +13,6 @@ import type { TextKey } from "../core/i18n.ts";
 import type { Child } from "../core/types.ts";
 import { ABSENCE_ICON, GALLERY_ICON, MESSAGES_ICON, NEWS_ICON } from "../config/family.ts";
 import type { RequestGroup } from "../model/absence.ts";
-import { readStatus, type ReadStatus } from "../model/family.ts";
 import type { GalleryView } from "../model/gallery.ts";
 import type { MessagesView } from "../model/messages.ts";
 import type { NewsView } from "../model/news.ts";
@@ -21,7 +20,7 @@ import type { CardState } from "./card.ts";
 import { openAlbum } from "./gallery.ts";
 import { openThread } from "./messages.ts";
 import { openPost } from "./news.ts";
-import { agoText, aula, icon, readLine, whose } from "./primitives.ts";
+import { agoText, aula, icon } from "./primitives.ts";
 import { openRequestGroup, requestLine, requestTitle } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -53,8 +52,6 @@ interface Row {
   readonly key: string;
   readonly title: string;
   readonly sub: string;
-  readonly status: ReadStatus | undefined;
-  readonly place: number;
   readonly open: (key: string) => void;
 }
 
@@ -63,12 +60,6 @@ interface Group {
   readonly icon: string;
   readonly title: TextKey;
   readonly rows: readonly Row[];
-}
-
-// Something none of the guardians has read comes before what one of them has.
-function ordered(rows: readonly Row[]): Row[] {
-  const none = (row: Row): number => (row.status?.read.length === 0 ? 0 : 1);
-  return [...rows].sort((a, b) => none(a) - none(b) || a.place - b.place);
 }
 
 function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[] {
@@ -82,8 +73,6 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
         key: `request|${group.key}`,
         title: requestTitle(group, ctx),
         sub: requestLine(group, ctx),
-        status: undefined,
-        place: 0,
         open: (key) => {
           openRequestGroup(state, group, key, () => {
             view.changed("requests");
@@ -96,22 +85,18 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       icon: MESSAGES_ICON,
       title: "attnMessages",
       rows: messages
-        ? ordered(
-            messages.items
-              .filter((item) => item.unread)
-              .map((item, index) => ({
-                key: `thread|${String(item.thread.id)}`,
-                title: item.thread.subject,
-                sub: [item.thread.from, agoText(item.day, ctx)].filter(Boolean).join(" · "),
-                status: messages.guardians ? readStatus(item.logins, item.from) : undefined,
-                place: index,
-                open: (key) => {
-                  openThread(item, messages, state, key, () => {
-                    view.changed("messages");
-                  });
-                },
-              })),
-          )
+        ? messages.items
+            .filter((item) => item.unread)
+            .map((item) => ({
+              key: `thread|${String(item.thread.id)}`,
+              title: item.thread.subject,
+              sub: [item.thread.from, agoText(item.day, ctx)].filter(Boolean).join(" · "),
+              open: (key) => {
+                openThread(item, messages, state, key, () => {
+                  view.changed("messages");
+                });
+              },
+            }))
         : [],
     },
     {
@@ -119,22 +104,18 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       icon: NEWS_ICON,
       title: "attnNews",
       rows: news
-        ? ordered(
-            news.items
-              .filter((item) => item.fresh)
-              .map((item, index) => ({
-                key: `post|${String(item.post.id)}`,
-                title: item.post.title,
-                sub: [item.post.author, agoText(item.day, ctx)].filter(Boolean).join(" · "),
-                status: news.guardians ? readStatus(item.logins, item.from) : undefined,
-                place: index,
-                open: (key) => {
-                  openPost(item, news, state, key, () => {
-                    view.changed("news");
-                  });
-                },
-              })),
-          )
+        ? news.items
+            .filter((item) => item.fresh)
+            .map((item) => ({
+              key: `post|${String(item.post.id)}`,
+              title: item.post.title,
+              sub: [item.post.author, agoText(item.day, ctx)].filter(Boolean).join(" · "),
+              open: (key) => {
+                openPost(item, news, state, key, () => {
+                  view.changed("news");
+                });
+              },
+            }))
         : [],
     },
     {
@@ -142,35 +123,29 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       icon: GALLERY_ICON,
       title: "attnGallery",
       rows: gallery
-        ? ordered(
-            gallery.items
-              .filter((item) => item.fresh > 0)
-              .map((item, index) => ({
-                key: `album|${String(item.album.id)}`,
-                title: item.album.title,
-                sub: ctx.t("attnPictures", { n: item.fresh }),
-                status: gallery.guardians ? readStatus(item.logins, item.from) : undefined,
-                place: index,
-                open: (key) => {
-                  openAlbum(item, view.children, state, key, () => {
-                    view.changed("gallery");
-                  });
-                },
-              })),
-          )
+        ? gallery.items
+            .filter((item) => item.fresh > 0)
+            .map((item) => ({
+              key: `album|${String(item.album.id)}`,
+              title: item.album.title,
+              sub: ctx.t("attnPictures", { n: item.fresh }),
+              open: (key) => {
+                openAlbum(item, view.children, state, key, () => {
+                  view.changed("gallery");
+                });
+              },
+            }))
         : [],
     },
   ];
   return all.filter((group) => group.rows.length > 0);
 }
 
-function rowOf(row: Row, ctx: ViewContext, state: CardState, opener?: string): TemplateResult {
-  const line = row.status ? readLine(row.status, state, ctx) : "";
-  // A request awaits everyone's answer, as what none has read does.
-  const none = row.status ? row.status.read.length === 0 : row.key.startsWith("request|");
+// A request awaits an answer, which is what must not be forgotten.
+function rowOf(row: Row, ctx: ViewContext, opener?: string): TemplateResult {
   return html`<li>
     <button
-      class="attn-row ${none ? "is-none" : row.status ? "is-some" : ""}"
+      class="attn-row ${row.key.startsWith("request|") ? "is-none" : ""}"
       type="button"
       aria-haspopup="dialog"
       data-detail=${opener ?? row.key}
@@ -181,9 +156,7 @@ function rowOf(row: Row, ctx: ViewContext, state: CardState, opener?: string): T
       <span class="attn-text">
         <span class="attn-title">${aula(row.title, ctx)}</span>
         <span class="attn-sub">${aula(row.sub, ctx)}</span>
-        ${line ? html`<span class="attn-status">${line}</span>` : nothing}
       </span>
-      ${row.status ? whose(row.status.unread, state, ctx) : nothing}
       ${icon("mdi:chevron-right", "chevron-end")}
     </button>
   </li>`;
@@ -227,7 +200,7 @@ export function renderAttention(
                   ><span class="attn-count">${group.rows.length}</span>
                 </h4>
                 <ul class="attn-list">
-                  ${group.rows.slice(0, ATTENTION_ROWS).map((row) => rowOf(row, ctx, state))}
+                  ${group.rows.slice(0, ATTENTION_ROWS).map((row) => rowOf(row, ctx))}
                 </ul>
                 ${more(group, view, ctx, state)}
               </section>`,
@@ -263,7 +236,7 @@ export function renderAttentionStrip(
             modal(
               html`${head(title, [], [], inner, close)}
                 <ul class="attn-list">
-                  ${group.rows.map((row) => rowOf(row, inner, state, key))}
+                  ${group.rows.map((row) => rowOf(row, inner, key))}
                 </ul>`,
               close,
             ),
