@@ -44,6 +44,7 @@ import type {
 } from "../model/overview.ts";
 import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
 import { renderDayBar, subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
+import { renderAttention, renderAttentionStrip, type AttentionView } from "./attention.ts";
 import type { CardState } from "./card.ts";
 import { schoolClock } from "./clock.ts";
 import { openHours } from "./hours.ts";
@@ -103,6 +104,8 @@ export interface OverviewOptions {
   readonly gallery: Unread;
   /** How many threads are unread, and for whom; undefined where no login allows reading messages. */
   readonly messages: Unread | undefined;
+  /** What waits for the family, and who of the guardians has read it. */
+  readonly attention: AttentionView;
   /** Whether a login allows the contact lists. */
   readonly contacts: boolean;
   /** What each child's institution tells of its hours, by child id; none for a child not told. */
@@ -908,6 +911,7 @@ export function renderOverview(
   // is coming lead elsewhere, beside it where the card is wide.
   return html`<section class="overview look-${options.look}" aria-label=${label}>
     <div class="ov-main">
+      ${renderAttentionStrip(options.attention, ctx, state)}
       ${shared ? html`<h2 class="ov-title">${sharedTitle(shared, ctx)}</h2>` : nothing}
       ${
         options.look === "rows"
@@ -921,7 +925,8 @@ export function renderOverview(
       ${requestBand(ctx, state, options)}
     </div>
     <div class="ov-aside">
-      ${nav(view, ctx, state, options)} ${comingList(view, ctx, state, options)}
+      ${renderAttention(options.attention, ctx, state)} ${nav(view, ctx, state, options)}
+      ${comingList(view, ctx, state, options)}
     </div>
   </section>`;
 }

@@ -155,6 +155,8 @@ interface Shot {
   readonly rotate?: boolean;
   /** Whether a second guardian has the children too, through an entry of their own. */
   readonly second?: boolean;
+  /** What the entries keep from the user signed in, as one the family shares. */
+  readonly locked?: readonly Change[];
 }
 
 /** The phone the phone shots are taken on: its screen in CSS pixels. */
@@ -332,12 +334,59 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread",
     }),
+    shot("overview", "thu-1000", tall, { ...WAITING, phone: "portrait", tag: "attention" }),
+    shot("overview", "thu-1000", tall, {
+      ...WAITING,
+      phone: "portrait",
+      dialog: '.attn-chip[data-detail="attn|news"]',
+      tag: "attention-list",
+    }),
   ];
 }
+
+// Two guardians: Peter has read the thread about the trip, Lise has not; a request awaits an
+// answer, and neither has seen the new posts and pictures.
+const WAITING = {
+  children: 2 as const,
+  second: true,
+  allow: ["read_messages"] as const,
+  today: (child: Child) => ({ ...familyToday(child), vacation_requests_pending: 1 }),
+  answers: {
+    "aula_connect/messages@entry-b": {
+      threads: MESSAGE_THREADS.threads.map((thread) =>
+        thread.id === 601 ? { ...thread, read: true } : thread,
+      ),
+    },
+  },
+};
+
+// The wall's user, whom the entries keep the messages' text and the changes from.
+const SHARED: readonly Change[] = [
+  "read_messages",
+  "messages",
+  "mark_seen",
+  "sick_reports",
+  "vacations",
+  "vacation_requests",
+];
 
 function family(width: number, large = false): Shot[] {
   const look = { children: 2 as const, large };
   return [
+    shot("overview", "thu-1000", width, { ...WAITING, large, tag: "attention" }),
+    // A wall screen is wider than the card's large text needs for the list beside the children.
+    ...(large
+      ? [
+          shot("overview", "thu-1000", 1920, { ...WAITING, large, tag: "attention" }),
+          shot("overview", "thu-1000", 1920, {
+            ...WAITING,
+            large,
+            locked: SHARED,
+            dialog: '.attn [data-detail="thread|601"]',
+            tag: "attention-shared",
+          }),
+        ]
+      : []),
     shot("children", "thu-1000", width, look),
     ...(["rows", "columns", "board"] as const).flatMap((view) => [
       shot("overview", "thu-1000", width, { ...look, config: { look: view }, tag: view }),
@@ -532,6 +581,18 @@ const SETS: Record<string, () => Shot[]> = {
     }),
     shot("overview", "thu-1000", 1216, { children: 2, large: true, tag: "rows" }),
     shot("overview", "thu-1000", 800, { children: 2, config: { look: "board" }, tag: "board" }),
+    shot("overview", "thu-1000", 1920, { ...WAITING, large: true, tag: "attention" }),
+    shot("overview", "thu-1000", PHONE.width - 32, {
+      ...WAITING,
+      phone: "portrait",
+      tag: "attention",
+    }),
+    shot("overview", "thu-1000", PHONE.width - 32, {
+      ...WAITING,
+      phone: "portrait",
+      dialog: '.attn-chip[data-detail="attn|news"]',
+      tag: "attention-list",
+    }),
     shot("important", "thu-1000", 380, { children: 2 }),
     shot("news", "thu-1000", 380, { children: 2 }),
     shot("messages", "thu-1000", 380, { children: 2, allow: ["read_messages"] }),
@@ -1204,7 +1265,10 @@ for (const item of shots) {
         : []),
     ].map((child) => ({
       ...child,
-      allowed: [...child.allowed, ...(item.allow ?? [])],
+      allowed: [...child.allowed, ...(item.allow ?? [])].filter(
+        (change) => change === "read_messages" || !item.locked?.includes(change),
+      ),
+      locked: item.locked ?? [],
     })),
     data: Object.fromEntries(children.map((child) => [childKey(child), scenario.data(child)])),
     range,

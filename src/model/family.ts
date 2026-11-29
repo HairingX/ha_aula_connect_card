@@ -112,3 +112,18 @@ export function eachOnce(from: readonly (readonly Child[])[]): Child[] {
   for (const entry of from.flat()) if (!found.has(entry.entry_id)) found.set(entry.entry_id, entry);
   return [...found.values()];
 }
+
+/** Who of the guardians something was read through has read it, and who has not. */
+export interface ReadStatus {
+  /** The guardians who have read it, each once. */
+  readonly read: readonly Child[];
+  /** The guardians who have not, each once. */
+  readonly unread: readonly Child[];
+}
+
+/** Returns who of the guardians of `logins` has read something that is unread for `from`. */
+export function readStatus(logins: readonly Child[], from: readonly Child[]): ReadStatus {
+  const unread = eachOnce([from]);
+  const ids = new Set(unread.map((entry) => entry.entry_id));
+  return { read: eachOnce([logins]).filter((entry) => !ids.has(entry.entry_id)), unread };
+}

@@ -119,6 +119,10 @@ export interface Child {
   guardian: string;
   /** The changes in Aula the entry allows; a command for any other is refused. */
   allowed: readonly Change[];
+  /** What the entry keeps from the user signed in, as one the family shares; none where absent. */
+  locked?: readonly Change[];
+  /** The `person` entity the entry's guardian is; null or absent for none. */
+  person?: string | null;
 }
 
 /** The result of `aula_connect/children`. */

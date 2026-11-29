@@ -4044,6 +4044,151 @@ export const family = css`
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
+  /* What waits for the family: beside the children on a wide card, a row of counts above them on
+     a narrow one, each kind opening its list. */
+  .attn {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .attn-count,
+  .attn-chip-count {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: calc(20px * var(--aula-scale));
+    height: calc(20px * var(--aula-scale));
+    padding: 0 calc(6px * var(--aula-scale));
+    border-radius: 999px;
+    background: var(--error-color, #db4437);
+    color: #fff;
+    font-size: var(--aula-font-xs);
+    font-weight: var(--aula-bold);
+    line-height: 1;
+  }
+  .attn-head .attn-count {
+    margin-inline-start: var(--aula-space-1);
+  }
+  .attn-head > ha-icon {
+    color: var(--error-color, #db4437);
+  }
+  .attn-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    padding-top: var(--aula-space-3);
+    border-top: 1px solid var(--aula-line);
+  }
+  .attn-group-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+    --mdc-icon-size: calc(18px * var(--aula-scale));
+  }
+  .attn-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .attn-row {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--aula-target, 48px);
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border: 0;
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-muted);
+    color: var(--aula-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* None of the guardians has read it: that is what must not be forgotten. */
+  .attn-row.is-none {
+    background: var(--aula-warning-fill);
+    box-shadow: inset calc(3px * var(--aula-scale)) 0 0 var(--aula-warning);
+  }
+  .attn-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .attn-title {
+    overflow: hidden;
+    font-weight: var(--aula-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .attn-row.is-some .attn-title {
+    font-weight: var(--aula-normal);
+  }
+  .attn-sub,
+  .attn-status {
+    overflow: hidden;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .attn-row.is-none .attn-status {
+    color: var(--aula-text);
+    font-weight: var(--aula-bold);
+  }
+  .attn-more {
+    align-self: flex-start;
+  }
+  .attn-strip {
+    display: flex;
+    gap: var(--aula-space-2);
+    padding-top: calc(8px * var(--aula-scale));
+    overflow-x: auto;
+  }
+  .attn-chip {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: calc(52px * var(--aula-scale));
+    height: calc(44px * var(--aula-scale));
+    margin-inline-end: calc(6px * var(--aula-scale));
+    border: 0;
+    border-radius: 999px;
+    background: var(--aula-fill-muted);
+    color: var(--aula-text);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    --mdc-icon-size: calc(22px * var(--aula-scale));
+  }
+  .attn-chip-count {
+    position: absolute;
+    top: calc(-6px * var(--aula-scale));
+    inset-inline-end: calc(-6px * var(--aula-scale));
+  }
+  .ov-aside .attn {
+    display: none;
+  }
+  @container aula (min-width: 78em) {
+    .ov-aside .attn {
+      display: flex;
+    }
+    .attn-strip,
+    .ov-band {
+      display: none;
+    }
+  }
   span.presence {
     cursor: default;
   }

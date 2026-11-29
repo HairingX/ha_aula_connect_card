@@ -251,9 +251,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #facesKey(): string {
     const states = this.#hassValue?.states ?? {};
     const ids = [
-      ...(this.aula.snapshot?.children.list ?? []).flatMap((child) =>
-        child.picture_entity ? [child.picture_entity] : [],
-      ),
+      ...(this.aula.snapshot?.children.list ?? []).flatMap((child) => [
+        ...(child.picture_entity ? [child.picture_entity] : []),
+        ...(child.person ? [child.person] : []),
+      ]),
       ...selection().people.values(),
       ...selection().guardianPeople.values(),
     ];
@@ -291,9 +292,15 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return this.#hassValue?.user;
   }
 
+  /** The Home Assistant user a `person` entity is; undefined for none, or one not known. */
+  protected userOf(person: string | null | undefined): string | undefined {
+    const user = person ? this.#hassValue?.states?.[person]?.attributes.user_id : undefined;
+    return typeof user === "string" ? user : undefined;
+  }
+
   /** Returns how the guardian of an entry is shown: their first name, and their person's picture. */
   guardianFace(entry: Child): Face {
-    const person = selection().guardianPeople.get(entry.guardian);
+    const person = selection().guardianPeople.get(entry.guardian) ?? entry.person ?? undefined;
     const value =
       person === undefined
         ? undefined

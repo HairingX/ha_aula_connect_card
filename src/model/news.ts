@@ -25,6 +25,8 @@ export interface NewsItem {
   readonly important: boolean;
   /** The logins it is new to, each as one of its children. */
   readonly from: readonly Child[];
+  /** Every login it was read through, each as one of its children. */
+  readonly logins: readonly Child[];
   /** The children shown it is for. */
   readonly children: readonly Child[];
 }
@@ -91,6 +93,7 @@ export function newsView(
           (post.important_from === null || post.important_from <= today) &&
           (post.important_to === null || today <= post.important_to),
         from: [...(known?.from ?? []), ...(post.new ? [load.entry] : [])],
+        logins: [...(known?.logins ?? []), load.entry],
         children,
       });
     }

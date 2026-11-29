@@ -272,8 +272,9 @@ once, and the bar has **Alle** and each guardian. **Alle** shows the news, pictu
 both together, the faces of those something is new or unread for beside it and on the overview's
 tiles; a thread is then marked read for both, and a reply asks whom to send it as. A guardian
 chosen shows theirs alone, and is the one reported sick, written and answered as. A Home Assistant
-user set as a guardian in `guardians` is shown for by themselves - your phone shows yours, a wall
-screen signed in as its own user shows **Alle**. A guardian chosen goes back after
+user set as a guardian in `guardians`, or the user of the `person` Aula Connect's options name for
+the guardian, is shown for by themselves - your phone shows yours, a wall screen signed in as its
+own user shows **Alle**; that person's picture is the guardian's. A guardian chosen goes back after
 `guardian_reset` minutes without a touch on the page, a quarter of an hour unless set; `0` or less
 keeps the choice.
 
@@ -329,6 +330,22 @@ lesson or an event in a child's bar opens its window, as in the school day card.
 the child sick from there, where Aula Connect's options allow it; a tap on a request answers it.
 On a screen wide enough, the tiles and **Det sker** stand in a column at the right, apart from the
 children.
+
+![What waits for the family, on the wall](docs/overview-thu-1000-1920-light-blue-da-2child-large-attention.png)
+
+**Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer, the
+unread threads, the new posts and the albums with new pictures, the first three of each and a way
+to the page for the rest. On a wide screen it heads the column at the right; on a narrow one it is
+a row of small symbols at the top, each with its count, a tap on one opening its list. Each thing
+says who of the guardians has read it - **Peter har læst · mangler Lise** - and what none of you
+has read, or a request none has answered, is marked, as that is what must not be forgotten. A tap
+opens it, and once it is answered, read or seen it is gone. Where Aula Connect's options keep the
+messages from a user the family shares, such as a wall screen's, a thread's window shows who has
+read it and says to open it on your own phone.
+
+| Mangler jer on a phone                                                                                             | Its list                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| ![The row of what waits, on a phone](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-attention.png) | ![The new posts, on a phone](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-attention-list.png) |
 
 Three looks, chosen in the children's bar or kept with `look`:
 

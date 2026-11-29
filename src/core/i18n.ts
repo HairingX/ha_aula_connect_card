@@ -652,6 +652,22 @@ const TEXTS = {
   ],
   viewerGroup: ["Show for", "Vis for"],
   unreadFor: ["New for {names}", "Nyt for {names}"],
+  lockedOpenOwn: [
+    "Only on your own devices: open it on your phone.",
+    "Kun på jeres egne enheder: åbn den på din telefon.",
+  ],
+  readBy: ["{names} has read it", "{names} har læst"],
+  notReadBy: ["not {names}", "mangler {names}"],
+  unreadByAll: ["None of you has read it", "Ingen af jer har læst"],
+  attnTitle: ["Waiting for you", "Mangler jer"],
+  attnNone: ["Nothing is waiting", "Intet mangler"],
+  attnMessages: ["Unread messages", "Ulæste beskeder"],
+  attnNews: ["New posts", "Nye opslag"],
+  attnGallery: ["New pictures", "Nye billeder"],
+  attnPictures: [
+    { one: "{n} new picture", other: "{n} new pictures" },
+    { one: "{n} nyt billede", other: "{n} nye billeder" },
+  ],
   viewerAll: ["All", "Alle"],
   editorGuardians: ["Guardians", "Forældre"],
   editorGuardiansHelper: [

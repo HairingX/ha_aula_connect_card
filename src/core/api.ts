@@ -150,7 +150,15 @@ function child(value: unknown): Child | undefined {
     institution_name: item.institution_name,
     picture_entity: or(item.picture_entity, null),
     guardian: or(item.guardian, ""),
-    allowed: CHANGES.filter((change) => list(item.allowed).includes(change)),
+    // What is locked for the user is not allowed them, but the list of threads, which shows what
+    // waits, and for whom.
+    allowed: CHANGES.filter(
+      (change) =>
+        list(item.allowed).includes(change) &&
+        (change === "read_messages" || !list(item.locked).includes(change)),
+    ),
+    locked: CHANGES.filter((change) => list(item.locked).includes(change)),
+    person: or(item.person, null),
   };
 }
 

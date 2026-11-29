@@ -13,6 +13,7 @@ import {
   formatDayMonth,
   formatDayNumber,
   formatDaysAhead,
+  formatShortDate,
   formatTime,
   formatTimeParts,
   formatWeekday,
@@ -28,6 +29,7 @@ import type { Change, Child, Day } from "../core/types.ts";
 import type { Fact, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
 import type { CardState, Face } from "./card.ts";
+import type { ReadStatus } from "../model/family.ts";
 import type { FocusReason } from "../model/focus.ts";
 
 /** Shows an mdi icon, hidden from screen readers. */
@@ -160,6 +162,37 @@ export function faceImage(face: Face, cls = ""): TemplateResult {
 /** Returns the name a guardian's entry is shown by: the guardian's, else the entry's id. */
 export function guardianName(entry: Child): string {
   return entry.guardian || entry.entry_id;
+}
+
+/**
+ * Returns who of the guardians has read something and who has not: "Ina har læst · mangler
+ * Patrick", or that none has; empty where it is read through one guardian alone.
+ */
+export function readLine(
+  status: ReadStatus,
+  state: Pick<CardState, "guardianFace">,
+  ctx: ViewContext,
+): string {
+  if (status.read.length + status.unread.length < 2) return "";
+  const named = (entries: readonly Child[]): string =>
+    listOf(
+      entries.map((entry) => state.guardianFace(entry).name),
+      ctx,
+    );
+  if (status.read.length === 0) return ctx.t("unreadByAll");
+  return status.unread.length === 0
+    ? ctx.t("readBy", { names: named(status.read) })
+    : `${ctx.t("readBy", { names: named(status.read) })} · ${ctx.t("notReadBy", { names: named(status.unread) })}`;
+}
+
+/** Returns when something was written, from today: "i dag", "i går", a weekday, or a date. */
+export function agoText(day: Day, ctx: ViewContext): string {
+  const ago = daysBetween(day, ctx.today);
+  if (ago === 0) return ctx.t("today");
+  if (ago === 1) return ctx.t("yesterday");
+  return ago < 7
+    ? capitalize(formatWeekday(day, ctx.language), ctx.language)
+    : formatShortDate(day, ctx.language);
 }
 
 /**

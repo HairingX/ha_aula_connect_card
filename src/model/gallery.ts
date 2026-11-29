@@ -20,6 +20,8 @@ export interface GalleryItem {
   readonly entry: Child;
   /** The logins its pictures are new to, each as one of its children. */
   readonly from: readonly Child[];
+  /** Every login it was read through, each as one of its children. */
+  readonly logins: readonly Child[];
 }
 
 /** The gallery. */
@@ -65,6 +67,7 @@ export function galleryView(loads: readonly AlbumsLoad[], zone: string): Gallery
           fresh: Math.max(known?.fresh ?? 0, album.new),
           entry: known?.entry ?? load.entry,
           from: [...(known?.from ?? []), ...(album.new > 0 ? [load.entry] : [])],
+          logins: [...(known?.logins ?? []), load.entry],
         },
         at: at ? at.getTime() : -Infinity,
       });

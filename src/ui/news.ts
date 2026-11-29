@@ -9,19 +9,16 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import {
-  capitalize,
-  daysBetween,
-  formatShortDate,
-  formatTime,
-  formatWeekday,
-} from "../core/dates.ts";
+import { formatShortDate, formatTime } from "../core/dates.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
+import { readStatus } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
   apiError,
+  agoText,
   aula,
+  readLine,
   icon,
   label,
   loading,
@@ -32,15 +29,6 @@ import {
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal, section } from "./window.ts";
-
-function when(item: NewsItem, ctx: ViewContext): string {
-  const ago = daysBetween(item.day, ctx.today);
-  if (ago === 0) return ctx.t("today");
-  if (ago === 1) return ctx.t("yesterday");
-  return ago < 7
-    ? capitalize(formatWeekday(item.day, ctx.language), ctx.language)
-    : formatShortDate(item.day, ctx.language);
-}
 
 function marks(item: NewsItem, ctx: ViewContext, until = false, seen = false): TemplateResult[] {
   const last = until ? item.post.important_to : null;
@@ -119,7 +107,7 @@ function seenPart(
     </div>`;
 }
 
-function openPost(
+export function openPost(
   item: NewsItem,
   view: NewsView,
   state: CardState,
@@ -132,9 +120,12 @@ function openPost(
     const at = formatTime(item.at, ctx.language, ctx.zone, ctx.amPm);
     const meta = [
       ...(view.several ? [names(item.children, ctx)] : []),
-      `${when(item, ctx)} ${at}`,
+      `${agoText(item.day, ctx)} ${at}`,
       ...(post.author ? [aula(post.author, ctx)] : []),
       ...(post.institution ? [aula(post.institution, ctx)] : []),
+      ...[readLine(readStatus(item.logins, step.done ? [] : item.from), state, ctx)].filter(
+        Boolean,
+      ),
     ];
     return modal(
       html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
@@ -201,7 +192,7 @@ export function renderNews(
                 openPost(item, view, state, key, changed);
               }}
             >
-              <span class="news-when">${when(item, ctx)}</span>
+              <span class="news-when">${agoText(item.day, ctx)}</span>
               <span class="news-main">
                 <span class="news-title"
                   >${aula(item.post.title, ctx)}${marks(item, ctx).map((mark) => html` ${mark}`)}${

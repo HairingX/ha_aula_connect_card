@@ -63,13 +63,16 @@ export class AulaConnectChildrenCard extends AulaCard<ChildrenBarConfig, Childre
     if (this.config?.size === "large") resetSelection();
   }
 
-  // The guardian a signed-in user is shows for them by themselves; on a shared screen, every one.
+  // The guardian a signed-in user is shows for them by themselves, by the configuration or by the
+  // person their entry names; on a shared screen, every one.
   protected override view(snapshot: StoreSnapshot, config: ChildrenBarConfig): ChildrenBarView {
     const view = childrenBarView(snapshot, config.children);
     const user = this.user;
     const own =
       user && config.guardians.find((item) => item.user === user.name || item.user === user.id);
-    const entry = own && view.guardians.find((item) => item.guardian === own.guardian);
+    const entry = own
+      ? view.guardians.find((item) => item.guardian === own.guardian)
+      : user && view.guardians.find((item) => this.userOf(item.person) === user.id);
     setGuardians(
       entry?.entry_id,
       new Map(

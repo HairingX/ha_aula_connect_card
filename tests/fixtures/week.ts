@@ -36,6 +36,8 @@ export const CHILDREN: Child[] = [
     picture_entity: "image.ida_testesen",
     guardian: "Lise Testesen",
     allowed: EVERY_CHANGE,
+    locked: [],
+    person: null,
   },
   {
     entry_id: "entry-a",
@@ -46,6 +48,8 @@ export const CHILDREN: Child[] = [
     picture_entity: "image.oskar_testesen",
     guardian: "Lise Testesen",
     allowed: EVERY_CHANGE,
+    locked: [],
+    person: null,
   },
 ];
 

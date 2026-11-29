@@ -11,25 +11,20 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import {
-  capitalize,
-  daysBetween,
-  dayOf,
-  formatShortDate,
-  formatTime,
-  formatWeekday,
-  instant,
-} from "../core/dates.ts";
+import { dayOf, formatTime, instant } from "../core/dates.ts";
 import { htmlToParagraphs } from "../core/text.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { viewing } from "../core/selection.ts";
 import type { Child, ThreadMessage } from "../core/types.ts";
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
+import { readStatus } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
   apiError,
+  agoText,
   aula,
+  readLine,
   guardianName,
   icon,
   label,
@@ -41,15 +36,6 @@ import {
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
-
-function when(day: string, ctx: ViewContext): string {
-  const ago = daysBetween(day, ctx.today);
-  if (ago === 0) return ctx.t("today");
-  if (ago === 1) return ctx.t("yesterday");
-  return ago < 7
-    ? capitalize(formatWeekday(day, ctx.language), ctx.language)
-    : formatShortDate(day, ctx.language);
-}
 
 const ROLES: Readonly<Record<string, TextKey>> = {
   employee: "senderEmployee",
@@ -83,8 +69,8 @@ interface ThreadWindow {
   sender: string | undefined;
 }
 
-function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
-  fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
+function load(item: MessagesItem, reader: Child, open: ThreadWindow, state: CardState): void {
+  fetchThread(state.callWS, reader.entry_id, item.thread.id).then(
     (messages) => {
       open.messages = messages;
       open.error = undefined;
@@ -101,7 +87,7 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
 function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
   const at = instant(message.time);
   const time = at
-    ? `${when(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
+    ? `${agoText(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
     : "";
   if (!["Message", "MessageEdited", "AutoReply"].includes(message.kind)) {
     const key = message.kind === "MessageDeleted" ? "messageDeleted" : "messageRecipients";
@@ -214,7 +200,7 @@ function replyPart(
           },
           () => {
             open.text = "";
-            load(item, open, state);
+            load(item, sender, open, state);
             changed();
           },
         );
@@ -235,7 +221,9 @@ function readPart(
   const step = open.read;
   // Each guardian who has not read it, where their login may mark it, as on the wall it is read
   // for everyone together.
-  const logins = open.unreadFor.filter((entry) => entry.allowed.includes("read_messages"));
+  const logins = open.unreadFor.filter(
+    (entry) => entry.allowed.includes("read_messages") && !entry.locked?.includes("read_messages"),
+  );
   if (logins.length === 0 && !step.done) return DONE;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
@@ -273,16 +261,15 @@ function actions(
   state: CardState,
   ctx: ViewContext,
   changed: () => void,
-): TemplateResult {
+): unknown {
   const reply = replyPart(item, open, state, ctx, changed);
   const read = readPart(item, open, state, ctx, changed);
+  // Where the user may neither reply nor mark it read, nothing stands under the messages; a part
+  // says something above only beside its action.
+  if (read.action === nothing && reply.action === nothing) return nothing;
   return html`<div class="msg-composer">
     ${reply.above} ${read.above}
-    ${
-      read.action === nothing && reply.action === nothing
-        ? nothing
-        : html`<div class="window-actions">${read.action} ${reply.action}</div>`
-    }
+    <div class="window-actions">${read.action} ${reply.action}</div>
   </div>`;
 }
 
@@ -308,18 +295,25 @@ export function openThread(
     unreadFor: item.from,
     sender: undefined,
   };
-  if (!item.thread.sensitive) load(item, open, state);
+  // A login the thread may be read through; none where its text is kept from the user signed in.
+  const reader = item.logins.find((entry) => !entry.locked?.includes("read_messages"));
+  if (!item.thread.sensitive && reader) load(item, reader, open, state);
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const meta = [
       ...(view.several ? [names(item.children, ctx)] : []),
       ...(item.thread.from ? [aula(item.thread.from, ctx)] : []),
+      ...[readLine(readStatus(item.logins, open.unreadFor), state, ctx)].filter(Boolean),
     ];
     const marks = item.thread.sensitive ? [label(t("messageSensitive"), "warning")] : [];
     let body: unknown;
     if (item.thread.sensitive) {
       body = html`<p class="window-note">
         ${icon("mdi:lock-outline")}<span>${t("messageSensitiveNote")}</span>
+      </p>`;
+    } else if (!reader) {
+      body = html`<p class="window-note">
+        ${icon("mdi:cellphone-lock")}<span>${t("lockedOpenOwn")}</span>
       </p>`;
     } else if (open.error !== undefined) {
       body = apiError(open.error, t);
@@ -382,7 +376,7 @@ export function renderMessages(
               openThread(item, view, state, key, changed);
             }}
           >
-            <span class="news-when">${when(item.day, ctx)}</span>
+            <span class="news-when">${agoText(item.day, ctx)}</span>
             <span class="news-main">
               <span class="news-title"
                 >${aula(item.thread.subject, ctx)}${

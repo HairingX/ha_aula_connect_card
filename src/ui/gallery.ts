@@ -21,11 +21,13 @@ import {
 } from "../core/dates.ts";
 import type { Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
+import { readStatus } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
   apiError,
   aula,
+  readLine,
   icon,
   label,
   loading,
@@ -550,6 +552,9 @@ export function openAlbum(
     const meta = [
       ...(item.day ? [formatDay(item.day, ctx.language)] : []),
       ...(album.creator ? [aula(album.creator, ctx)] : []),
+      ...[readLine(readStatus(item.logins, open.seen.done ? [] : item.from), state, ctx)].filter(
+        Boolean,
+      ),
     ];
     const count =
       open.total > 0

@@ -55,6 +55,8 @@ export const EMMA: Child = {
   picture_entity: null,
   guardian: "Lise Testesen",
   allowed: EVERY_CHANGE,
+  locked: [],
+  person: null,
 };
 
 const EMMA_SUBJECTS: Subjects = {

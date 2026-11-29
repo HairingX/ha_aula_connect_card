@@ -71,7 +71,9 @@ how it is set up: the README.
     route other than `none`, and again for another sender, and answers `route`, `child_found`,
     `same_institution`, `sick_today` and `would_send`, with the same errors; the report waits for
     it. `aula_connect/children` also gives each child's `picture_entity` and its entry's
-    `guardian`.
+    `guardian`, its `person` (the guardian's `person` entity, null for none) and `locked`, the
+    changes it keeps from the user signed in as one the family shares: those are not offered, but
+    the list of threads, which shows what waits, and for whom.
   - `aula_connect/posts` with `entry_id` answers with the login's newest posts, `posts`, each with
     `id`, `title`, `html`, `time`, `new` (while Aula has a notification of it, as Aula counts it
     unread), `important` with `important_from` and `important_to`, `author`,

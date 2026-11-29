@@ -51,6 +51,24 @@ describe("the children's listing", () => {
     );
     expect(listed.map((child) => child.allowed)).toEqual([["sick_reports", "messages"], [], []]);
   });
+
+  it("takes what is locked for the user as not allowed, but the list of threads, and the guardian's person", async () => {
+    const [child] = await fetchChildren(
+      answering({
+        children: [
+          {
+            ...IDA,
+            allowed: ["read_messages", "messages", "contacts"],
+            locked: ["read_messages", "messages", "teleport"],
+            person: "person.lise",
+          },
+        ],
+      }),
+    );
+    expect(child?.allowed).toEqual(["read_messages", "contacts"]);
+    expect(child?.locked).toEqual(["messages", "read_messages"]);
+    expect(child?.person).toBe("person.lise");
+  });
 });
 
 describe("subscribeToday", () => {
