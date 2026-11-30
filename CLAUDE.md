@@ -44,14 +44,15 @@ how it is set up: the README.
 - Its data is the integration's websocket API, and nothing else:
   - `aula_connect/children` lists the children: `entry_id`, `child_id`, `first_name`, `name`,
     `institution_name`, `own` (whether the login is the user's own: theirs, or no one's), `reads`,
-    what the user may read through the entry (`day`, `news`, `gallery`, `messages`, `contacts`),
+    what the user may read through the entry (`day`, `unread`, `news`, `gallery`, `messages`,
+    `contacts`),
     and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
     `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`); a login the
     user may do nothing through is not listed, and where none is, the cards say that Aula Connect
     has no children set up or shares none with the user. A change none of a child's entries
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a card
-    placed by hand whose whole purpose no entry allows says it is turned off. Through a login that
-    is not the user's own, nothing is new or unread. Without `own` and `reads`, as an older Aula
+    placed by hand whose whole purpose no entry allows says it is turned off. Without `unread`,
+    nothing is new or unread through a login. Without `own` and `reads`, as an older Aula
     Connect answers, a login is the user's own and read for all.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
@@ -112,6 +113,12 @@ how it is set up: the README.
     (null where not shown) and `children` (`name`, `first_name`, `relation`); the household's own
     are left out. Both only read; a group none of the children is in is `not_found`. Other
     families' data: kept in the card only while it is shown, never in browser storage.
+  - `aula_connect/changes/subscribe` with `entry_id` and `kinds` (`posts`, `albums`, `threads`,
+    `contacts`, each needing its read) sends `{"changed": kind}` each time what Aula Connect keeps of
+    a kind, or what is new of it, changes, and `{"ended": true}` once when the entry is unloaded;
+    while subscribed, Aula Connect reads it again once old. A card asks for a kind again only at a
+    change; refused, as by an older Aula Connect, each quarter of an hour, the contact lists once a
+    day. `aula_connect/refresh` with `entry_id` and `kind` reads it now, on a tap of **Opdater**.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and

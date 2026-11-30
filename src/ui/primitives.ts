@@ -72,6 +72,32 @@ export function loading(t: Translate): TemplateResult {
   </p>`;
 }
 
+/** What reads what a card shows again on a tap, and whether it is doing so. */
+export interface Refresh {
+  /** Whether it is being read again. */
+  readonly busy: boolean;
+  /** Reads it again now. */
+  readonly run: () => void;
+}
+
+/** Shows, at the end of a line of its own, the button that reads what is shown again now. */
+export function refreshButton(refresh: Refresh, t: Translate): TemplateResult {
+  return html`<div class="refresh-line">
+    <button
+      class="text-button refresh-button"
+      type="button"
+      ?disabled=${refresh.busy}
+      @click=${() => {
+        refresh.run();
+      }}
+    >
+      ${icon("mdi:refresh", refresh.busy ? "is-turning" : "")}<span
+        >${t(refresh.busy ? "refreshingNow" : "refresh")}</span
+      >
+    </button>
+  </div>`;
+}
+
 /** Shows, quietly, that data is being renewed. */
 export function refreshing(t: Translate): TemplateResult {
   return html`<p class="status" role="status">${t("updating")}</p>`;

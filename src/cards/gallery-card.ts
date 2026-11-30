@@ -53,7 +53,8 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
     return familyView(snapshot, config.children);
   }
 
-  // The login the pictures come through is read each quarter of an hour while the gallery is shown.
+  // The albums are asked again each time Aula Connect tells they changed; with an older Aula
+  // Connect, each quarter of an hour while the gallery is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
@@ -62,7 +63,11 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
     const loads = sourcesOf(view.children, "gallery").map((entry) => ({
       entry,
-      ...this.#albums.get(entry.entry_id, quarter, () => fetchAlbums(this.callWS, entry.entry_id)),
+      ...this.#albums.get(
+        entry.entry_id,
+        this.feeds.version(this.connection, entry.entry_id, "albums", quarter),
+        () => fetchAlbums(this.callWS, entry.entry_id),
+      ),
     }));
     return renderGallery(
       galleryView(loads, ctx.zone),
@@ -72,6 +77,13 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
       () => {
         this.#albums.refresh();
       },
+      this.refresher(
+        "albums",
+        loads.map(({ entry }) => entry.entry_id),
+        () => {
+          this.#albums.refresh();
+        },
+      ),
     );
   }
 

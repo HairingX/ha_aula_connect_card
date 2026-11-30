@@ -270,8 +270,9 @@ screen (`size: large`) every child and the rows come back after ten minutes with
 Where two guardians each have Aula Connect set up for the same children, each child is still
 shown once. What is shown, and as whom anything is done, is Aula Connect's to say, by whose each
 login is: your phone, signed in as you, reads your own login and acts as you; a wall screen,
-signed in as its own user, reads only what each login shares with the other users - the
-children's days, the news or the pictures - with nothing new or unread on it, and acts as no one.
+signed in as its own user, reads and does only what each login shares with everyone else - the
+children's days always, and the news, the pictures or more where it shares them - with nothing
+new or unread on it unless that is shared too.
 Each thing is read through one login: your own first, else the first that shares it. There is
 nothing to choose.
 
@@ -328,8 +329,8 @@ unread threads, the new posts and the albums with new pictures, the first three 
 to the page for the rest. On a wide screen it heads the column at the right; on a narrow one it is
 a row of small symbols at the top, each with its count, a tap on one opening its list. A request
 awaiting an answer is marked, as that is what must not be forgotten. A tap opens it, and once it
-is answered, read or seen it is gone. What is new or unread is the guardian's own: a wall screen,
-whose user no login belongs to, shows the requests alone.
+is answered, read or seen it is gone. What is new or unread is shown only to a user whom Aula
+Connect lets see it: a wall screen without that right shows the requests alone.
 
 ![What waits, on a wall screen a login shares the children's days, the news and the pictures with](docs/overview-thu-1000-1920-light-blue-da-2child-large-attention-shared.png)
 
@@ -411,7 +412,8 @@ it is, from its first day important to its last, as Aula shows it. Where the car
 of the children Aula relates it to; a child hidden in the
 children's bar hides the posts for it alone. A tap opens the post whole: its
 text, its last day important in its **Vigtigt** mark, its files, which open in Aula's own storage, and the groups it
-is shared with. The posts are read when the card is shown, and each quarter of an hour. A post is
+is shared with. Aula Connect keeps the posts for every screen alike, and tells the card when they
+change; **Opdater**, at the top, has them read from Aula now. A post is
 new while Aula counts it unread; its window then has **Markér som læst**, which tells Aula you have
 seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen. Nothing is marked read by being shown. A post's text is shown as plain text, never as markup.
 
@@ -440,7 +442,9 @@ from there. **Fuld skærm** hides the browser too, where it lets a page do so. W
 **Markér som set**, which tells Aula you have seen them, as showing them in Aula does, where Aula
 Connect's options allow marking pictures seen. Nothing is
 marked seen by being shown. The overview's **Billeder** tile counts the new pictures. Aula's links
-to the pictures expire, so the albums are read when the card is shown, and each quarter of an hour.
+to the pictures expire, so Aula Connect reads the albums again while the card is shown, once an
+hour and when Aula tells of new pictures, and tells the card; **Opdater**, at the top, has them read
+now.
 
 ![An album](docs/gallery-thu-1000-380-light-blue-da-2child-album.png)
 
@@ -475,8 +479,9 @@ Connect's options allow the contact lists; else the dashboard has no **Kontakter
 overview no tile. The search finds a guardian by their name or a child's. Each guardian is a
 line with whose guardian they are, and a tap opens what they let Aula show of how to reach them:
 mobile, home and work phone, email and address. A tap on a number calls it, on the email writes
-to it, and on the address asks whether to show it on a map, where it is pinned to navigate to. The household's own guardians are left out. The lists are read when the card is shown,
-once a day, and kept only while it is.
+to it, and on the address asks whether to show it on a map, where it is pinned to navigate to. The household's own guardians are left out. Aula Connect keeps the lists in memory for a
+day, never on disk, and the card only while it is shown; **Opdater**, at the top, has them read
+from Aula now.
 
 ![A contact](docs/contacts-thu-1000-380-light-blue-da-2child-contact.png)
 
@@ -805,18 +810,24 @@ holds the day, each child's hours and what each child is to bring.
 - `aula_connect/vacations` with a child's `entry_id` and `child_id`;
   `aula_connect/vacation/add` with an `entry_id`, `child_ids`, `start`, `end` and a `comment`, and
   `aula_connect/vacation/delete` with an `entry_id` and a `vacation_id`, on a tap.
-- `aula_connect/posts` with an `entry_id`, by the news card and the overview, when shown and each
-  quarter of an hour; `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap.
+- `aula_connect/changes/subscribe` with an `entry_id` and the `kinds` a card shows - `posts`,
+  `albums`, `threads` or `contacts` - by the news, pictures, messages, contacts and overview cards:
+  Aula Connect tells each change, and the card asks again only then; with an older Aula Connect,
+  which refuses it, each quarter of an hour, and the contact lists once a day.
+  `aula_connect/refresh` with an `entry_id` and a `kind`, on a tap of **Opdater**.
+- `aula_connect/posts` with an `entry_id`, by the news card and the overview, when shown and at
+  each change; `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap.
 - `aula_connect/albums` with an `entry_id`, by the pictures card and the overview, when shown and
-  each quarter of an hour; `aula_connect/album` with an `entry_id`, an `album_id` and an `index`
+  at each change; `aula_connect/album` with an `entry_id`, an `album_id` and an `index`
   when an album is opened and for its next pictures; `aula_connect/album/seen` with an `entry_id`
   and an `album_id`, on a tap.
-- `aula_connect/messages` with an `entry_id`, by the messages card and the overview;
+- `aula_connect/messages` with an `entry_id`, by the messages card and the overview, when shown and
+  at each change;
   `aula_connect/thread` with an `entry_id` and a `thread_id` when a thread is opened, and again
   after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the `text`, and
   `aula_connect/thread/read` with an `entry_id` and a `thread_id`, each on a tap.
 - `aula_connect/contact_groups` with an `entry_id`, and `aula_connect/contacts` with an
-  `entry_id` and a `group_id`, by the contacts card, when shown, once a day.
+  `entry_id` and a `group_id`, by the contacts card, when shown and at each change.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the opening hours, overview and week cards once a day.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only

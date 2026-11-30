@@ -15,6 +15,8 @@ const TEXTS = {
   // Status
   loading: ["Loading from Aula…", "Henter fra Aula…"],
   updating: ["Updating from Aula…", "Opdaterer fra Aula…"],
+  refresh: ["Refresh", "Opdater"],
+  refreshingNow: ["Refreshing…", "Opdaterer…"],
   notLoaded: [
     "Aula Connect is not loaded, or is too old for this card. Install or update the Aula Connect integration.",
     "Aula Connect er ikke indlæst, eller for gammel til dette kort. Installér eller opdatér integrationen Aula Connect.",

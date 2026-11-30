@@ -64,7 +64,7 @@ describe("the children's listing", () => {
     expect([shared?.own, shared?.reads, shared?.allowed]).toEqual([false, ["day", "news"], []]);
     expect([older?.own, older?.reads]).toEqual([
       true,
-      ["day", "news", "gallery", "messages", "contacts"],
+      ["day", "unread", "news", "gallery", "messages", "contacts"],
     ]);
   });
 });

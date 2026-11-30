@@ -29,6 +29,8 @@ import {
   minis,
   names,
   turnedOff,
+  refreshButton,
+  type Refresh,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
@@ -297,6 +299,7 @@ export function renderMessages(
   ctx: ViewContext,
   state: CardState,
   changed: () => void,
+  refresh: Refresh,
 ): TemplateResult {
   const { t } = ctx;
   if (!view) {
@@ -305,6 +308,7 @@ export function renderMessages(
     </section>`;
   }
   return html`<section class="news" aria-label=${t("navMessages")}>
+    ${refreshButton(refresh, t)}
     ${view.errors.length > 0 && view.items.length === 0 ? apiError(view.errors[0], t) : nothing}
     ${view.loading ? loading(t) : nothing}
     ${

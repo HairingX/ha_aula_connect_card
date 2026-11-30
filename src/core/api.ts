@@ -277,6 +277,45 @@ export function subscribeToday(
   );
 }
 
+/** What an entry of Aula Connect reads when it is looked at, and tells the cards when it changes. */
+export type Feed = "posts" | "albums" | "threads" | "contacts";
+
+/**
+ * Subscribes to the changes of what an entry reads when it is looked at: `onChanged` is called
+ * with the kind each time it, or what is new of it, changes; `onEnded` instead when the
+ * integration ends the subscription, and nothing follows. While subscribed, the integration
+ * reads it again once it is old.
+ *
+ * @throws The websocket error when the subscription is refused, as by an older Aula Connect.
+ */
+export function subscribeChanges(
+  connection: HassConnection,
+  entryId: string,
+  feeds: readonly Feed[],
+  onChanged: (feed: Feed) => void,
+  onEnded: () => void,
+): Promise<Unsubscribe> {
+  return connection.subscribeMessage(
+    (message) => {
+      const event = fields(message);
+      const changed = feeds.find((feed) => feed === event?.changed);
+      if (event?.ended === true) onEnded();
+      else if (changed !== undefined) onChanged(changed);
+    },
+    { type: "aula_connect/changes/subscribe", entry_id: entryId, kinds: [...feeds] },
+    { resubscribe: false },
+  );
+}
+
+/**
+ * Asks the integration to read a kind of what an entry reads when it is looked at again now.
+ *
+ * @throws The websocket error.
+ */
+export async function refreshFeed(callWS: CallWS, entryId: string, feed: Feed): Promise<void> {
+  await callWS({ type: "aula_connect/refresh", entry_id: entryId, kind: feed });
+}
+
 const anId = (value: unknown): value is string | number =>
   text(value) || (typeof value === "number" && Number.isFinite(value));
 

@@ -13,7 +13,16 @@ import type { Contact } from "../core/types.ts";
 import { findContacts, type GroupItem, type GroupsView } from "../model/contacts.ts";
 import type { CardState } from "./card.ts";
 import type { Load } from "./loads.ts";
-import { apiError, aula, icon, listOf, loading, turnedOff } from "./primitives.ts";
+import {
+  apiError,
+  aula,
+  icon,
+  listOf,
+  loading,
+  turnedOff,
+  refreshButton,
+  type Refresh,
+} from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 /** What the contact lists show, and what changes it. */
@@ -188,6 +197,7 @@ export function renderContacts(
   choice: ContactsChoice,
   ctx: ViewContext,
   state: CardState,
+  refresh: Refresh,
 ): TemplateResult {
   const { t } = ctx;
   if (!groups) {
@@ -198,6 +208,7 @@ export function renderContacts(
   const { group, contacts, query } = choice;
   const found = findContacts(contacts?.data ?? [], query);
   return html`<section class="contacts" aria-label=${t("navContacts")}>
+    ${refreshButton(refresh, t)}
     ${groups.errors.length > 0 && groups.items.length === 0 ? apiError(groups.errors[0], t) : nothing}
     ${groups.loading ? loading(t) : nothing}
     ${

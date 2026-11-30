@@ -2060,6 +2060,30 @@ export const hoursStyles = css`
  * page and the cards that act on Aula. Colour is only the subjects' and a warning's.
  */
 export const family = css`
+  /* Refresh stands quietly at the end of a line of its own, above what it reads again. */
+  .refresh-line {
+    display: flex;
+    justify-content: flex-end;
+    margin-block-end: var(--aula-space-2);
+  }
+  .text-button.refresh-button {
+    min-height: calc(32px * var(--aula-scale));
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .refresh-button .is-turning {
+    animation: turn 1s linear infinite;
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .refresh-button .is-turning {
+      animation: none;
+    }
+  }
   .face {
     flex: none;
     display: grid;

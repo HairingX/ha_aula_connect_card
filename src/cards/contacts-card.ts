@@ -58,8 +58,9 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // The login's groups and a group's guardians are read once a day while the card is shown,
-  // through the login the contact lists come through; they are kept in the card alone.
+  // The login's groups and a group's guardians are asked again each time Aula Connect tells they
+  // changed, and with an older Aula Connect once a day, through the login the contact lists come
+  // through; the card keeps them only while it is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
@@ -72,8 +73,10 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
         : groupsView(
             logins.map((entry) => ({
               entry,
-              ...this.#groups.get(entry.entry_id, ctx.today, () =>
-                fetchContactGroups(this.callWS, entry.entry_id),
+              ...this.#groups.get(
+                entry.entry_id,
+                this.feeds.version(this.connection, entry.entry_id, "contacts", ctx.today),
+                () => fetchContactGroups(this.callWS, entry.entry_id),
               ),
             })),
             view.children.map((item) => item.child),
@@ -82,8 +85,10 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     const group = items.find((item) => item.group.id === this.#group) ?? items[0];
     const contacts =
       group &&
-      this.#contacts.get(`${group.entry.entry_id}|${String(group.group.id)}`, ctx.today, () =>
-        fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
+      this.#contacts.get(
+        `${group.entry.entry_id}|${String(group.group.id)}`,
+        this.feeds.version(this.connection, group.entry.entry_id, "contacts", ctx.today),
+        () => fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
       );
     return renderContacts(
       groups,
@@ -102,6 +107,14 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       },
       ctx,
       this,
+      this.refresher(
+        "contacts",
+        logins.map((entry) => entry.entry_id),
+        () => {
+          this.#groups.refresh();
+          this.#contacts.refresh();
+        },
+      ),
     );
   }
 

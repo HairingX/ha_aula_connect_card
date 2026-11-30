@@ -24,6 +24,8 @@ import {
   minis,
   names,
   weekBreak,
+  refreshButton,
+  type Refresh,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal, section } from "./window.ts";
@@ -163,9 +165,11 @@ export function renderNews(
   state: CardState,
   max: number,
   changed: () => void,
+  refresh: Refresh,
 ): TemplateResult {
   const shown = view.items.slice(0, max);
   return html`<section class="news" aria-label=${ctx.t("navNews")}>
+    ${refreshButton(refresh, ctx.t)}
     ${view.errors.length > 0 && view.items.length === 0 ? apiError(view.errors[0], ctx.t) : nothing}
     ${view.loading ? loading(ctx.t) : nothing}
     ${

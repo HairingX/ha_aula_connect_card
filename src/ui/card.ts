@@ -9,21 +9,29 @@
 
 import { html, nothing, render as renderTemplate, type TemplateResult } from "lit/html.js";
 
-import { eventId, fetchEvent } from "../core/api.ts";
+import { eventId, fetchEvent, refreshFeed, type Feed } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
 import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
 import { onSelection, selection, shownIds } from "../core/selection.ts";
 import { storeFor, type StoreSnapshot } from "../core/store.ts";
-import type { CallWS, Child, ChildKey, DayRange, HomeAssistant } from "../core/types.ts";
+import type {
+  CallWS,
+  Child,
+  ChildKey,
+  DayRange,
+  HassConnection,
+  HomeAssistant,
+} from "../core/types.ts";
 import type { Hold } from "../model/child.ts";
 import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
 import { heldFocus, IDLE_RESET_MS, type Focus } from "../model/focus.ts";
+import { Changes } from "./changes.ts";
 import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
-import { alert, apiError, loading, refreshing } from "./primitives.ts";
+import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
 
 const FITS = [
   ["", ""],
@@ -158,6 +166,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #lastSize: number | undefined;
   #resized: ResizeObserver | undefined;
   #connected = false;
+  /** What the card follows of what Aula Connect reads when it is looked at. */
+  protected readonly feeds = new Changes(() => {
+    this.requestUpdate();
+  });
   #pending: Promise<void> | undefined;
 
   constructor() {
@@ -239,6 +251,33 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (this.aula.setHass(hass) || changed) this.requestUpdate();
   }
 
+  readonly #refreshing = new Set<Feed>();
+
+  /**
+   * Returns what reads `feed` of each of `entryIds` again on a tap: Aula Connect reads it now,
+   * then `then` is called, so that the card asks for it again.
+   */
+  protected refresher(feed: Feed, entryIds: readonly string[], then: () => void): Refresh {
+    return {
+      busy: this.#refreshing.has(feed),
+      run: () => {
+        this.#refreshing.add(feed);
+        this.requestUpdate();
+        void Promise.allSettled(entryIds.map((id) => refreshFeed(this.callWS, id, feed))).then(
+          () => {
+            this.#refreshing.delete(feed);
+            then();
+          },
+        );
+      },
+    };
+  }
+
+  /** Home Assistant's websocket connection; the card renders only while it is on the page. */
+  protected get connection(): HassConnection | undefined {
+    return this.#hassValue?.connection;
+  }
+
   /** Sends a command to Aula Connect; refused while the card has no `hass`. */
   readonly callWS: CallWS = (message) =>
     this.#hassValue
@@ -310,6 +349,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Stops watching, and tracking touches and sizes. */
   disconnectedCallback(): void {
     this.#connected = false;
+    this.feeds.close();
     this.#holdPage(false);
     this.aula.hostDisconnected();
     for (const type of INTERACTIONS) this.removeEventListener(type, this.#touched);

@@ -53,8 +53,8 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // The login the messages come through is read each quarter of an hour while they are shown;
-  // none where no login lets the user read them.
+  // The threads are asked again each time Aula Connect tells they changed, and with an older Aula
+  // Connect each quarter of an hour while they are shown; none where no login lets the user read them.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
@@ -64,8 +64,10 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     const logins = sourcesOf(view.children, "messages");
     const loads = logins.map((entry) => ({
       entry,
-      ...this.#threads.get(entry.entry_id, quarter, () =>
-        fetchMessages(this.callWS, entry.entry_id),
+      ...this.#threads.get(
+        entry.entry_id,
+        this.feeds.version(this.connection, entry.entry_id, "threads", quarter),
+        () => fetchMessages(this.callWS, entry.entry_id),
       ),
     }));
     return renderMessages(
@@ -81,6 +83,13 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       () => {
         this.#threads.refresh();
       },
+      this.refresher(
+        "threads",
+        logins.map((entry) => entry.entry_id),
+        () => {
+          this.#threads.refresh();
+        },
+      ),
     );
   }
 

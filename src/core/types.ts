@@ -101,12 +101,16 @@ export const CHANGES = [
  */
 export type Change = (typeof CHANGES)[number];
 
-/** What an entry can be read for: the children's days, the news, pictures, messages and contact lists. */
-export const READS = ["day", "news", "gallery", "messages", "contacts"] as const;
+/**
+ * What an entry can be read for: the children's days, what is new or unread, the news, the
+ * pictures, the messages and the contact lists.
+ */
+export const READS = ["day", "unread", "news", "gallery", "messages", "contacts"] as const;
 
 /**
  * What an entry is read for: the children's days - their timetables, week plans, opening hours,
- * presence, sickness and vacations; the news; the pictures; the messages; or the contact lists.
+ * presence, sickness and vacations; what is new or unread to its guardian; the news; the
+ * pictures; the messages; or the contact lists.
  */
 export type Read = (typeof READS)[number];
 

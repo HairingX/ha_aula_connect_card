@@ -171,8 +171,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.requestUpdate();
   }
 
-  // The login the messages come through is read each quarter of an hour while the overview is
-  // shown; with none, the tile is left out.
+  // The threads are asked again each time Aula Connect tells they changed, and with an older Aula
+  // Connect each quarter of an hour while the overview is shown; with no login, the tile is left out.
   #messages(view: OverviewView, ctx: ViewContext): MessagesView | undefined {
     const logins = sourcesOf(view.children, "messages");
     if (logins.length === 0) return undefined;
@@ -180,8 +180,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     return messagesView(
       logins.map((entry) => ({
         entry,
-        ...this.#threads.get(entry.entry_id, quarter, () =>
-          fetchMessages(this.callWS, entry.entry_id),
+        ...this.#threads.get(
+          entry.entry_id,
+          this.feeds.version(this.connection, entry.entry_id, "threads", quarter),
+          () => fetchMessages(this.callWS, entry.entry_id),
         ),
       })),
       ctx.zone,
@@ -189,14 +191,17 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     );
   }
 
-  // The login the pictures come through is read each quarter of an hour while the overview is shown.
+  // The albums are asked again each time Aula Connect tells they changed; with an older Aula
+  // Connect, each quarter of an hour while the overview is shown.
   #gallery(view: OverviewView, ctx: ViewContext): GalleryView {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
     return galleryView(
       sourcesOf(view.children, "gallery").map((entry) => ({
         entry,
-        ...this.#albums.get(entry.entry_id, quarter, () =>
-          fetchAlbums(this.callWS, entry.entry_id),
+        ...this.#albums.get(
+          entry.entry_id,
+          this.feeds.version(this.connection, entry.entry_id, "albums", quarter),
+          () => fetchAlbums(this.callWS, entry.entry_id),
         ),
       })),
       ctx.zone,
@@ -215,13 +220,18 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     }));
   }
 
-  // The login the news comes through is read each quarter of an hour while the overview is shown.
+  // The news is asked again each time Aula Connect tells it changed; with an older Aula Connect,
+  // each quarter of an hour while the overview is shown.
   #news(view: OverviewView, ctx: ViewContext): NewsView {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
     return newsView(
       sourcesOf(view.children, "news").map((entry) => ({
         entry,
-        ...this.#posts.get(entry.entry_id, quarter, () => fetchPosts(this.callWS, entry.entry_id)),
+        ...this.#posts.get(
+          entry.entry_id,
+          this.feeds.version(this.connection, entry.entry_id, "posts", quarter),
+          () => fetchPosts(this.callWS, entry.entry_id),
+        ),
       })),
       ctx.zone,
       view.children.map((item) => item.child),

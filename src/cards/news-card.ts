@@ -56,7 +56,8 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
     return familyView(snapshot, config.children);
   }
 
-  // The login the news comes through is read each quarter of an hour while the feed is shown.
+  // The news is asked again each time Aula Connect tells it changed; with an older Aula Connect,
+  // each quarter of an hour while the feed is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
@@ -65,7 +66,11 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
     const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
     const loads = sourcesOf(view.children, "news").map((entry) => ({
       entry,
-      ...this.#posts.get(entry.entry_id, quarter, () => fetchPosts(this.callWS, entry.entry_id)),
+      ...this.#posts.get(
+        entry.entry_id,
+        this.feeds.version(this.connection, entry.entry_id, "posts", quarter),
+        () => fetchPosts(this.callWS, entry.entry_id),
+      ),
     }));
     return renderNews(
       newsView(
@@ -80,6 +85,13 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
       () => {
         this.#posts.refresh();
       },
+      this.refresher(
+        "posts",
+        loads.map(({ entry }) => entry.entry_id),
+        () => {
+          this.#posts.refresh();
+        },
+      ),
     );
   }
 

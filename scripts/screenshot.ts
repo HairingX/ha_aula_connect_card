@@ -897,6 +897,9 @@ function mount(arg: Mount): void {
         message: Record<string, unknown>,
       ) => {
         const key = `${String(message.entry_id)}/${String(message.child_id)}`;
+        // What Aula Connect reads when it is looked at is taken as it is, and tells no change.
+        if (message.type === "aula_connect/changes/subscribe")
+          return Promise.resolve(() => Promise.resolve());
         if (message.type === "aula_connect/today/subscribe") {
           setTimeout(() => {
             callback(arg.today[key]);
