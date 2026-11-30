@@ -3110,6 +3110,13 @@ export const family = css`
   :is(.ov-panel, .ov-col) > .ov-important {
     margin-top: var(--aula-space-6);
   }
+  /* On a phone the page is short of height: close by, so that what is important is in sight. */
+  @container aula (max-width: 599px) {
+    .ov-panel > .ov-important,
+    .ov-col > .ov-important {
+      margin-top: var(--aula-space-1);
+    }
+  }
   .ov-important-head {
     display: flex;
     align-items: center;

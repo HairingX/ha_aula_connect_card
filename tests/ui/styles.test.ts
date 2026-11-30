@@ -324,3 +324,12 @@ describe("a list of days", () => {
     expect(declared(family, ".week-break + li:not(.x)")).toContain("border-top: 0");
   });
 });
+
+describe("what is important on the overview", () => {
+  it("stands apart from the subjects and things to bring, but close by on a narrow card such as a phone's", () => {
+    const narrow = "@container aula (max-width: 599px)";
+    for (const selector of [".ov-panel > .ov-important", ".ov-col > .ov-important"]) {
+      expect(declared(family, selector, narrow)).toContain("margin-top: var(--aula-space-1)");
+    }
+  });
+});
