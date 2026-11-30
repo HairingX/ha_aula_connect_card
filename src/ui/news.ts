@@ -80,7 +80,7 @@ function seenPart(
       </p>
     </div>`;
   }
-  const logins = item.from.filter((entry) => entry.allowed.includes("mark_seen"));
+  const logins = item.from.filter((entry) => entry.allowed.includes("news_seen"));
   if (logins.length === 0) return nothing;
   return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
     <div class="window-actions">

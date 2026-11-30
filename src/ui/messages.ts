@@ -301,7 +301,7 @@ export function renderMessages(
   const { t } = ctx;
   if (!view) {
     return html`<section class="news" aria-label=${t("navMessages")}>
-      ${turnedOff("read_messages", t)}
+      ${turnedOff("readMessagesOff", t)}
     </section>`;
   }
   return html`<section class="news" aria-label=${t("navMessages")}>

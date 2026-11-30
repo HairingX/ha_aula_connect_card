@@ -779,7 +779,7 @@ export function renderSickCard(
               ${icon("mdi:thermometer")}<span>${t("reportSickTitle")}</span>
             </button>
           </div>`
-        : html`${turnedOff("sick_reports", t)}${turnedOff("messages", t)}`
+        : html`${turnedOff("sickReportsOff", t)}${turnedOff("messagesOff", t)}`
     }
   </section>`;
 }

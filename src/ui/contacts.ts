@@ -192,7 +192,7 @@ export function renderContacts(
   const { t } = ctx;
   if (!groups) {
     return html`<section class="contacts" aria-label=${t("navContacts")}>
-      ${turnedOff("contacts", t)}
+      ${turnedOff("contactsOff", t)}
     </section>`;
   }
   const { group, contacts, query } = choice;

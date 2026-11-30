@@ -84,7 +84,7 @@ describe("the messages", () => {
       commands: commands(),
     });
     expect(texts(card, ".off")).toEqual([
-      "Læsning af beskeder er slået fra i Aula Connects indstillinger.",
+      "Aula Connects indstillinger giver dig ikke lov at læse beskederne.",
     ]);
     expect(asked(hass.callWS.mock.calls, "messages")).toEqual([]);
   });

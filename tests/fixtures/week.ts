@@ -20,13 +20,14 @@ import type {
 /** What every login is read for, where its options allow neither the messages nor the contact lists. */
 export const BASIC_READS: readonly Read[] = ["day", "news", "gallery"];
 
-/** Every change in Aula, as an entry whose options allow them all has them. */
+/** Every change in Aula but marking a thread read, which goes with reading the messages. */
 export const EVERY_CHANGE: readonly Change[] = [
   "sick_reports",
   "vacations",
   "vacation_requests",
   "messages",
-  "mark_seen",
+  "news_seen",
+  "gallery_seen",
 ];
 
 /** Two made-up children at a made-up school. */

@@ -783,8 +783,10 @@ holds the day, each child's hours and what each child is to bring.
 
 ## The API it uses
 
-- `aula_connect/children`, to list the children, with the changes in Aula each entry's options
-  allow (`allowed`). A command for a change they do not allow is refused with `not_allowed`.
+- `aula_connect/children`, to list the children, with what Aula Connect's options let the user
+  read through each entry (`reads`) and the changes in Aula they let the user make (`allowed`). A
+  command for what they do not allow is refused with `not_allowed`. Where no entry lets the user
+  do anything, the cards say that Aula Connect has no children set up, or shares none with them.
 - `aula_connect/week/subscribe`, with a child's `entry_id` and `child_id` and the days from the
   Monday of this week to the Sunday of the next; browsed to other weeks, the week card subscribes
   for those days too, for as long as it shows them and a minute after. The integration sends the range again whenever

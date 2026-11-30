@@ -508,8 +508,8 @@ describe("the sick card", () => {
     });
     expect(all(card, '[data-detail="sick"]')).toEqual([]);
     expect(texts(card, ".off")).toEqual([
-      "Sygemelding er slået fra i Aula Connects indstillinger.",
-      "Svar i tråde er slået fra i Aula Connects indstillinger.",
+      "Aula Connects indstillinger giver dig ikke lov at sygemelde.",
+      "Aula Connects indstillinger giver dig ikke lov at svare i tråde.",
     ]);
     expect(hass.callWS.mock.calls.map(([message]) => message.type)).toEqual([
       "aula_connect/children",

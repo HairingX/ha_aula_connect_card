@@ -144,8 +144,8 @@ interface Shot {
   readonly today?: (child: Child) => Record<string, unknown>;
   /** What commands answer, over the made-up answers, as `answers` in the page has them. */
   readonly answers?: Readonly<Record<string, unknown>>;
-  /** Changes the children's entries allow besides the made-up ones. */
-  readonly allow?: readonly Change[];
+  /** Changes the children's entries allow besides the made-up ones, and "contacts" for the contact lists to be read. */
+  readonly allow?: readonly (Change | "contacts")[];
   /** A phone, held upright or on its side: a touch screen without a mouse, at a phone's size. */
   readonly phone?: "portrait" | "landscape";
   /** Swipes of a finger across the middle of the screen, in order, after `then`. */
@@ -1223,7 +1223,10 @@ for (const item of shots) {
               ...(item.allow?.includes("read_messages") ? (["messages"] as const) : []),
               ...(item.allow?.includes("contacts") ? (["contacts"] as const) : []),
             ],
-            allowed: [...child.allowed, ...(item.allow ?? [])],
+            allowed: [
+              ...child.allowed,
+              ...(item.allow ?? []).filter((change): change is Change => change !== "contacts"),
+            ],
           },
     ),
     data: Object.fromEntries(children.map((child) => [childKey(child), scenario.data(child)])),

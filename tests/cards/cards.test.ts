@@ -267,7 +267,9 @@ describe("before there is anything to show", () => {
     expect(text(empty.card)).not.toContain("ingen børn");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
     await empty.card.updateComplete;
-    expect(text(empty.card)).toContain("Aula Connect har ingen børn sat op.");
+    expect(text(empty.card)).toContain(
+      "Aula Connect har ingen børn sat op, eller deler ingen med dig.",
+    );
   });
 
   it("shows only the warning when none of its children is listed", async () => {

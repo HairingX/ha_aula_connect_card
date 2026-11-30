@@ -218,8 +218,18 @@ describe("marking a post read", () => {
       commands: { "aula_connect/posts": () => POSTS },
     });
     await tap(off, '[data-detail="post|9001"]');
-    expect(windowText(off)).not.toContain("slået fra");
+    expect(windowText(off)).not.toContain("indstillinger");
     expect(all(off, "dialog .filled-button")).toEqual([]);
+    unmountAll();
+    const { card: pictures } = await mount(NEWS, "thu-1000", {
+      children: [
+        { ...IDA, allowed: ["gallery_seen"] },
+        { ...OSKAR, allowed: ["gallery_seen"] },
+      ],
+      commands: { "aula_connect/posts": () => POSTS },
+    });
+    await tap(pictures, '[data-detail="post|9001"]');
+    expect(all(pictures, "dialog .filled-button")).toEqual([]);
   });
 
   it("says Aula may or may not have it where marking failed, and lets it be tried again", async () => {

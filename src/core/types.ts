@@ -83,21 +83,21 @@ export interface HassEntity {
   readonly attributes: Readonly<Record<string, unknown>>;
 }
 
-/** The changes in Aula an entry of Aula Connect can allow, each off until its options allow it. */
+/** The changes in Aula a user may be let make through an entry of Aula Connect. */
 export const CHANGES = [
   "sick_reports",
   "vacations",
   "vacation_requests",
   "messages",
-  "mark_seen",
   "read_messages",
-  "contacts",
+  "news_seen",
+  "gallery_seen",
 ] as const;
 
 /**
  * A change in Aula: reporting a child sick and taking it back, registering and deleting a
- * vacation, answering a vacation request, writing in a thread about a child, telling Aula a post or
- * a picture has been seen, or reading the messages and telling Aula a thread has been read.
+ * vacation, answering a vacation request, writing in a thread about a child, telling Aula a thread
+ * has been read, or telling Aula a post or an album's pictures have been seen.
  */
 export type Change = (typeof CHANGES)[number];
 

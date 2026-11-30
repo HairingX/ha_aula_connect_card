@@ -46,9 +46,10 @@ how it is set up: the README.
     `institution_name`, `own` (whether the login is the user's own: theirs, or no one's), `reads`,
     what the user may read through the entry (`day`, `news`, `gallery`, `messages`, `contacts`),
     and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
-    `vacation_requests`, `messages`, `mark_seen`, `read_messages`, `contacts`), none where the
-    login is another's; a change none of a child's entries allows is not offered, nor said to be
-    off; a page of what the user may read through no entry is left out of the dashboard, and a card
+    `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`); a login the
+    user may do nothing through is not listed, and where none is, the cards say that Aula Connect
+    has no children set up or shares none with the user. A change none of a child's entries
+    allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a card
     placed by hand whose whole purpose no entry allows says it is turned off. Through a login that
     is not the user's own, nothing is new or unread. Without `own` and `reads`, as an older Aula
     Connect answers, a login is the user's own and read for all.
@@ -82,7 +83,7 @@ how it is set up: the README.
     `institution`, `groups`, `comments`, `attachments` (`name`, `url`, `thumbnail`, `media`) and
     `children`, the ids of the children Aula relates it to; a post that names none is for every
     child. It only reads. `aula_connect/post/seen` with `entry_id` and `post_id` tells Aula the
-    post was seen, where the entry allows `mark_seen`, on a tap, and answers `marked`, how many
+    post was seen, where the entry allows `news_seen`, on a tap, and answers `marked`, how many
     of Aula's notifications of it went; its errors are those of the other changes.
   - `aula_connect/albums` with `entry_id` answers with the login's newest albums, `albums`, each
     with `id`, `title`, `description`, `time`, `creator`, `thumbnails` and `new`, how many of its
@@ -92,18 +93,18 @@ how it is set up: the README.
     there), `tagged` (the names of every child tagged), `children` (the entry's children tagged)
     and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
     and `album_id` tells Aula the album's new pictures were seen, where the entry allows
-    `mark_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
-  - `aula_connect/messages` with `entry_id`, where the entry allows `read_messages`, answers with
+    `gallery_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
+  - `aula_connect/messages` with `entry_id`, where the entry reads `messages`, answers with
     the login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
     sensitive), `read`, `sensitive`, `children` and `from` (who started it).
     `aula_connect/thread` with `entry_id` and `thread_id` answers with its newest `messages`, each
     with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
-    `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read, on
-    a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
+    `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read,
+    where the entry allows `read_messages`, on a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
     `read`, whether the thread was marked read to the reply after; their errors are those of the
     other changes.
-  - `aula_connect/contact_groups` with `entry_id`, where the entry allows `contacts`, answers with
+  - `aula_connect/contact_groups` with `entry_id`, where the entry reads `contacts`, answers with
     `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
     `children`, the ids of the children in it. `aula_connect/contacts` with `entry_id` and
     `group_id` answers with `contacts`, the guardians of its contact list by name, each with

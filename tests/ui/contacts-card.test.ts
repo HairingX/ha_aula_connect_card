@@ -18,7 +18,7 @@ const OVERVIEW = "aula-connect-overview-card";
 const ALLOWING: Child[] = CHILDREN.map((child) => ({
   ...child,
   reads: [...child.reads, "contacts"],
-  allowed: [...EVERY_CHANGE, "contacts"],
+  allowed: EVERY_CHANGE,
 }));
 // A login the user may read only the children's days through.
 const UNREAD: Child[] = CHILDREN.map((child) => ({ ...child, reads: ["day"] }));
@@ -153,7 +153,7 @@ describe("the contact lists", () => {
       commands: commands(),
     });
     expect(texts(card, ".off")).toEqual([
-      "Kontaktlister er slået fra i Aula Connects indstillinger.",
+      "Aula Connects indstillinger giver dig ikke lov at læse kontaktlisterne.",
     ]);
     expect(asked(hass.callWS.mock.calls, "contact_groups")).toEqual([]);
   });

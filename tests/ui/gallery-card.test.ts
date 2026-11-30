@@ -759,6 +759,17 @@ describe("marking an album seen", () => {
     expect(all(off, "dialog .off")).toEqual([]);
     expect(all(off, "dialog .window-actions .filled-button")).toEqual([]);
     unmountAll();
+    const { card: news } = await mount(GALLERY, "thu-1000", {
+      children: [
+        { ...IDA, allowed: ["news_seen"] },
+        { ...OSKAR, allowed: ["news_seen"] },
+      ],
+      commands: commands(),
+    });
+    await tap(news, ALBUM_ONE);
+    await settled(news);
+    expect(all(news, "dialog .window-actions .filled-button")).toEqual([]);
+    unmountAll();
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
         "aula_connect/album/seen": () => {

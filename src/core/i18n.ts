@@ -19,7 +19,10 @@ const TEXTS = {
     "Aula Connect is not loaded, or is too old for this card. Install or update the Aula Connect integration.",
     "Aula Connect er ikke indlæst, eller for gammel til dette kort. Installér eller opdatér integrationen Aula Connect.",
   ],
-  noChildren: ["Aula Connect has no children set up.", "Aula Connect har ingen børn sat op."],
+  noChildren: [
+    "Aula Connect has no children set up, or shares none with you.",
+    "Aula Connect har ingen børn sat op, eller deler ingen med dig.",
+  ],
   childNotFound: [
     "Aula Connect has no child with id {id}.",
     "Aula Connect har intet barn med id {id}.",
@@ -429,24 +432,20 @@ const TEXTS = {
     "{name} er syg og bliver derfor hjemme.",
   ],
   sickReportsOff: [
-    "Reporting sick is turned off in Aula Connect's options.",
-    "Sygemelding er slået fra i Aula Connects indstillinger.",
+    "Aula Connect's options do not let you report sick.",
+    "Aula Connects indstillinger giver dig ikke lov at sygemelde.",
   ],
   messagesOff: [
-    "Replying in threads is turned off in Aula Connect's options.",
-    "Svar i tråde er slået fra i Aula Connects indstillinger.",
+    "Aula Connect's options do not let you reply in threads.",
+    "Aula Connects indstillinger giver dig ikke lov at svare i tråde.",
   ],
   contactsOff: [
-    "The contact lists are turned off in Aula Connect's options.",
-    "Kontaktlister er slået fra i Aula Connects indstillinger.",
+    "Aula Connect's options do not let you read the contact lists.",
+    "Aula Connects indstillinger giver dig ikke lov at læse kontaktlisterne.",
   ],
   readMessagesOff: [
-    "Reading messages is turned off in Aula Connect's options.",
-    "Læsning af beskeder er slået fra i Aula Connects indstillinger.",
-  ],
-  markSeenOff: [
-    "Marking news seen is turned off in Aula Connect's options.",
-    "Markering af nyheder som set er slået fra i Aula Connects indstillinger.",
+    "Aula Connect's options do not let you read the messages.",
+    "Aula Connects indstillinger giver dig ikke lov at læse beskederne.",
   ],
   markSeen: ["Mark as read", "Markér som læst"],
   markedSeen: ["Marked as read", "Markeret som læst"],
@@ -509,12 +508,12 @@ const TEXTS = {
   ],
   commentCount: ["{n} of 250 characters", "{n} af 250 tegn"],
   vacationsOff: [
-    "Registering and deleting vacations is turned off in Aula Connect's options.",
-    "Registrering og sletning af ferie er slået fra i Aula Connects indstillinger.",
+    "Aula Connect's options do not let you register and delete vacations.",
+    "Aula Connects indstillinger giver dig ikke lov at registrere og slette ferie.",
   ],
   vacationRequestsOff: [
-    "Answering vacation requests is turned off in Aula Connect's options.",
-    "Svar på ferieanmodninger er slået fra i Aula Connects indstillinger.",
+    "Aula Connect's options do not let you answer vacation requests.",
+    "Aula Connects indstillinger giver dig ikke lov at besvare ferieanmodninger.",
   ],
   // What the cards ask Aula to do
   allHidden: [
