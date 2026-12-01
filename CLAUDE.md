@@ -12,7 +12,8 @@ how it is set up: the README.
 
 - The school day, week plan, week, overview, important and opening hours cards only show. The
   sick, Ferie/fri and Fravær cards, the overview's presence and request windows, a new post's
-  window, an album's window and a thread's window act in Aula only on a tap: one window for what is done, saying what it does and for whom,
+  window, an album's window, a thread's window and the window that clears notifications act in
+  Aula only on a tap: one window for what is done, saying what it does and for whom,
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
   that Aula is told. What cannot be taken back - a sick report, a message - is sent only after a
   choice made in the window, such as the child or the reply written, nothing chosen for the
@@ -196,11 +197,11 @@ how it is set up: the README.
     again when `unread/subscribe` changes that kind.
   - `aula_connect/notifications/clear` with `entry_id` and `kind`, or none for every part, where
     the entry allows `clear_notifications`, tells Aula once to clear the guardian's notifications
-    of the part of Aula the kind is in, as Aula's "Ryd notifikationer fra" does: `calendar`,
-    `presence`, `messages`, `documents`, `posts` and `file_scanning` together (Aula's Overblik),
-    and `pictures` (Aula's Galleri; whether that leaves the notifications of new pictures, as
-    Aula's portal counts them apart, is not yet known and awaits the owner's test); `schedule`
-    and `administration` are `not_supported`. Without `kind`, only the parts with something
+    of the part of Aula the kind is in, as Aula's "Ryd notifikationer fra" does: `calendar`
+    (Kalender), `presence` (Komme/gå), `messages` (Beskeder), `documents` (Dokumenter), `posts`
+    and `file_scanning` together (Overblik), and `pictures` (Galleri; whether that leaves the
+    notifications of new pictures, as Aula's portal counts them apart, is not yet known and awaits
+    the owner's test); `schedule` and `administration` are `not_supported`. Without `kind`, only the parts with something
     unread are cleared, and nothing is sent where none has. It answers `cleared`, how many unread
     items of each kind it cleared (a kind with none left out), and where the messages were
     cleared `threads_unread`, how many threads stay unread by their own read mark, which clearing
