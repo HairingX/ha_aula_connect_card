@@ -9,12 +9,12 @@
 import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
+import { actionErrorText, errorCode, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import { htmlToParagraphs } from "../core/text.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { ThreadMessage } from "../core/types.ts";
+import type { Child, MessageThread, ThreadMessage, ThreadPage } from "../core/types.ts";
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
 import { oneLine } from "../model/notes.ts";
 import type { Address } from "./address.ts";
@@ -50,6 +50,14 @@ function sender(message: ThreadMessage, ctx: ViewContext): string {
 
 /** What a thread's window holds while it is open. */
 interface ThreadWindow {
+  /** The thread, as the list gives it or, opened by its id, as Aula Connect tells it. */
+  item: MessagesItem;
+  /** Whether the thread is known: it is listed, or Aula Connect has told it. */
+  found: boolean;
+  /** Whether Aula has no thread by the id it was opened by. */
+  gone: boolean;
+  /** The children shown, for a thread opened by its id to say whom it is about. */
+  shown: readonly Child[];
   /** The thread's newest messages, the newest first; undefined until they have come. */
   messages: ThreadMessage[] | undefined;
   /** Why they could not be read. */
@@ -68,17 +76,43 @@ interface ThreadWindow {
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
   fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
-    (messages) => {
+    ({ thread, messages }) => {
+      if (!open.found) found(open, thread, messages[0]?.time);
       open.messages = messages;
       open.error = undefined;
       open.scrolled = false;
       state.requestUpdate();
     },
     (error: unknown) => {
+      if (!open.found) {
+        const code = errorCode(error);
+        open.gone = code === "not_found";
+        if (code === "not_supported") {
+          open.item = { ...open.item, thread: { ...open.item.thread, sensitive: true } };
+          open.found = true;
+        }
+      }
       open.error = error;
       state.requestUpdate();
     },
   );
+}
+
+// A thread opened by its id is what Aula Connect tells of it, and its newest message.
+function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | undefined): void {
+  const known = thread ?? { ...open.item.thread, read: true };
+  const at = time === undefined ? undefined : instant(time);
+  open.item = {
+    ...open.item,
+    thread: { ...open.item.thread, ...known, ...(time === undefined ? {} : { time }) },
+    unread: !known.read,
+    children: open.shown.filter(
+      (child) => known.children.length === 0 || known.children.includes(child.child_id),
+    ),
+    ...(at ? { at } : {}),
+  };
+  open.unread = !known.read;
+  open.found = true;
 }
 
 function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
@@ -245,7 +279,51 @@ export function openThread(
   key: string,
   changed: () => void,
 ): void {
-  const open: ThreadWindow = {
+  openWindow(windowOf(item, true, []), view, state, key, changed);
+}
+
+/**
+ * Opens the window of a thread by its id alone, read through a login, as for one no longer among
+ * the newest: as a listed one's, once Aula Connect has told it, about those of `shown` it names;
+ * it says so where Aula has none.
+ */
+export function openThreadById(
+  entry: Child,
+  threadId: number,
+  view: MessagesView,
+  shown: readonly Child[],
+  state: CardState,
+  key: string,
+  changed: () => void,
+): void {
+  const thread: MessageThread = {
+    id: threadId,
+    subject: "",
+    time: "",
+    text: null,
+    read: true,
+    sensitive: false,
+    children: [],
+    from: null,
+  };
+  const item: MessagesItem = {
+    thread,
+    text: "",
+    day: "",
+    at: new Date(0),
+    unread: false,
+    entry,
+    children: shown,
+  };
+  openWindow(windowOf(item, false, shown), view, state, key, changed);
+}
+
+function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): ThreadWindow {
+  return {
+    item,
+    found: known,
+    gone: false,
+    shown,
     messages: undefined,
     error: undefined,
     read: { busy: false, error: undefined, done: false },
@@ -254,12 +332,37 @@ export function openThread(
     scrolled: false,
     unread: item.unread,
   };
-  if (!item.thread.sensitive) load(item, open, state);
-  const address: Address = { kind: "traad", ids: [String(item.thread.id)] };
+}
+
+function openWindow(
+  open: ThreadWindow,
+  view: MessagesView,
+  state: CardState,
+  key: string,
+  changed: () => void,
+): void {
+  if (!open.item.thread.sensitive) load(open.item, open, state);
+  const address: Address = { kind: "traad", ids: [String(open.item.thread.id)] };
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
+      const { item } = open;
+      if (open.gone) {
+        return modal(
+          html`${head(t("addressTitle"), [], [], ctx, close)}
+            <p class="window-note">${t("addressGone")}</p>`,
+          close,
+        );
+      }
+      if (!open.found) {
+        return modal(
+          html`${head(t("navMessages"), [], [], ctx, close)}${
+            open.error === undefined ? loading(t) : apiError(open.error, t)
+          }`,
+          close,
+        );
+      }
       const meta = [
         ...(view.several ? [names(item.children, ctx)] : []),
         ...(item.thread.from ? [aula(item.thread.from, ctx)] : []),

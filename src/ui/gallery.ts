@@ -9,7 +9,14 @@ import { keyed } from "lit/directives/keyed.js";
 import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, fetchAlbum, markAlbumSeen } from "../core/api.ts";
+import {
+  actionErrorText,
+  errorCode,
+  fetchAlbum,
+  markAlbumOpened,
+  markAlbumSeen,
+  markMediaShown,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import {
   dayOf,
@@ -41,6 +48,14 @@ import { head, modal } from "./window.ts";
 
 /** What an album's window holds while it is open. */
 interface AlbumWindow {
+  /** The album, as the list gives it or, opened by its id, as its first page tells it. */
+  item: GalleryItem;
+  /** Whether the album is known: it is listed, or its first page has told it. */
+  found: boolean;
+  /** Whether Aula has no album by the id it was opened by. */
+  gone: boolean;
+  /** The pictures and videos told seen, by their id. */
+  told: Set<number>;
   /** The pictures and videos read so far, the newest first. */
   media: Media[];
   /** How many it has in all. */
@@ -85,6 +100,17 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
   state.requestUpdate();
   fetchAlbum(state.callWS, item.entry.entry_id, item.album.id, open.media.length).then(
     (page) => {
+      if (!open.found) {
+        if (page.album === null) {
+          open.gone = true;
+          open.busy = false;
+          state.requestUpdate();
+          return;
+        }
+        const { unread } = page.album;
+        open.item = { ...item, album: page.album, unread, from: unread > 0 ? [item.entry] : [] };
+        open.found = true;
+      }
       const before = open.media.length;
       open.media = [...open.media, ...page.media];
       open.total = page.total;
@@ -99,11 +125,41 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       state.requestUpdate();
     },
     (error: unknown) => {
+      open.gone = !open.found && errorCode(error) === "not_found";
       open.error = error;
       open.busy = false;
       state.requestUpdate();
     },
   );
+}
+
+// The logins that may tell Aula the album's pictures were seen: the one it is read through, and
+// each whose guardian has not seen them.
+function seeing(item: GalleryItem): Child[] {
+  return [item.entry, ...item.from].filter(
+    (entry, index, all) =>
+      entry.allowed.includes("gallery_seen") &&
+      all.findIndex((other) => other.entry_id === entry.entry_id) === index,
+  );
+}
+
+// A picture shown large is told seen once, as Aula marks a picture shown; one already seen is not.
+function told(open: AlbumWindow, index: number, state: CardState): void {
+  const media = open.media[index];
+  if (!media?.unread || open.told.has(media.id)) return;
+  open.told.add(media.id);
+  const logins = seeing(open.item);
+  if (logins.length === 0) return;
+  void Promise.allSettled(
+    logins.map((entry) => markMediaShown(state.callWS, entry.entry_id, media.id)),
+  ).then((answers) => {
+    if (answers.some((answer) => answer.status === "fulfilled")) {
+      open.media = open.media.map((each) =>
+        each.id === media.id ? { ...each, unread: false } : each,
+      );
+      state.requestUpdate();
+    }
+  });
 }
 
 // The address of the album's window, or of a picture in it.
@@ -125,6 +181,7 @@ function show(
 ): void {
   open.shown = index;
   const media = index === undefined ? undefined : open.media[index];
+  if (index !== undefined) told(open, index, state);
   state.readdress(addressOf(item, media), step);
 }
 
@@ -552,10 +609,17 @@ function leave(open: AlbumWindow): void {
   if (document.fullscreenElement) void document.exitFullscreen();
 }
 
+// What an album opened by its id shows until its first page tells it.
+function apiErrorOr(open: AlbumWindow, t: ViewContext["t"]): unknown {
+  return open.error === undefined ? loading(t) : apiError(open.error, t);
+}
+
 /**
  * Opens an album's window: its pictures and videos as tiles, read a page at a time, one of them
- * large on a tap, and the button that marks its unseen pictures seen. `key` is the opening button's
- * `data-detail`; `changed` is called once they are marked.
+ * large on a tap, and the button that marks its unseen pictures seen; where the login allows it,
+ * Aula is told the album was opened, and each unseen picture opened was seen. `key` is the
+ * opening button's `data-detail`; `changed` is called once they are marked. An album not `found`
+ * in the list is told by its first page, and the window says so where Aula has none by its id.
  */
 export function openAlbum(
   item: GalleryItem,
@@ -564,8 +628,13 @@ export function openAlbum(
   key: string,
   changed: () => void,
   picture?: number,
+  found = true,
 ): void {
   const open: AlbumWindow = {
+    item,
+    found,
+    gone: false,
+    told: new Set(),
     media: [],
     total: 0,
     busy: false,
@@ -583,15 +652,35 @@ export function openAlbum(
     wanted: picture,
   };
   readPage(item, open, state);
+  // Opening an album deletes its own notifications, as Aula does.
+  for (const entry of seeing(item)) {
+    markAlbumOpened(state.callWS, entry.entry_id, item.album.id).catch(() => undefined);
+  }
   const album = String(item.album.id);
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
+      if (open.gone) {
+        return modal(
+          html`${head(t("addressTitle"), [], [], ctx, close)}
+            <p class="window-note">${t("addressGone")}</p>`,
+          close,
+        );
+      }
+      if (!open.found) {
+        return modal(
+          html`${head(t("navGallery"), [], [], ctx, close)}${apiErrorOr(open, t)}`,
+          close,
+        );
+      }
+      const { item } = open;
       const { album } = item;
       const shown = open.shown === undefined ? undefined : open.media[open.shown];
+      const at = album.time ? instant(album.time) : undefined;
+      const day = item.day ?? (at ? dayOf(at, ctx.zone) : null);
       const meta = [
-        ...(item.day ? [formatDay(item.day, ctx.language)] : []),
+        ...(day ? [formatDay(day, ctx.language)] : []),
         ...(album.creator ? [aula(album.creator, ctx)] : []),
       ];
       const count =
@@ -650,9 +739,36 @@ export function openAlbum(
       const at = open.media.findIndex((media) => String(media.id) === address.ids[1]);
       if (address.kind !== "billede" || at < 0) return false;
       open.shown = at;
+      told(open, at, state);
       return true;
     },
   );
+}
+
+/**
+ * Opens the window of an album by its id alone, read through a login, as for one no longer among
+ * the newest; it says so where Aula has none.
+ */
+export function openAlbumById(
+  entry: Child,
+  albumId: number,
+  children: readonly Child[],
+  state: CardState,
+  key: string,
+  changed: () => void,
+  picture?: number,
+): void {
+  const album = {
+    id: albumId,
+    title: "",
+    description: "",
+    time: null,
+    creator: null,
+    thumbnails: [],
+    unread: 0,
+  };
+  const item: GalleryItem = { album, day: null, unread: 0, entry, from: [] };
+  openAlbum(item, children, state, key, changed, picture, false);
 }
 
 /** Renders the gallery: the albums as tiles, the newest first, those with unseen pictures marked. */

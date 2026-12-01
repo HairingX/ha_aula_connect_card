@@ -17,7 +17,7 @@ import type { ConfigForm } from "../config/form.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { galleryView, type AlbumsLoad } from "../model/gallery.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { openAlbum, renderGallery } from "../ui/gallery.ts";
+import { openAlbum, openAlbumById, renderGallery } from "../ui/gallery.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The gallery. */
@@ -78,27 +78,35 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
     );
   }
 
-  // An album or a picture the page's address names opens once the albums have come.
+  // An album or a picture the page's address names opens once the albums have come; one not among
+  // the newest is read by its id.
   #follow(loads: readonly AlbumsLoad[], ctx: ViewContext): void {
     this.follow((address) => {
-      if (loads.length === 0) return "addressNotShared";
+      const [first] = loads;
+      if (first === undefined) return "addressNotShared";
       if (loads.some((load) => load.loading)) return "wait";
-      const [album, picture] = address.ids;
+      const [album = "", picture] = address.ids;
       const item = galleryView(loads, ctx.zone).items.find(
         (found) => String(found.album.id) === album,
       );
-      if (!item) return "addressGone";
+      if (!item && !/^\d+$/.test(album)) return "addressGone";
+      const shown = picture === undefined ? undefined : Number(picture);
+      const changed = (): void => {
+        this.requestUpdate();
+      };
+      const key = `album|${album}`;
       return () => {
-        openAlbum(
-          item,
-          this.listedChildren(),
-          this,
-          `album|${String(item.album.id)}`,
-          () => {
-            this.requestUpdate();
-          },
-          picture === undefined ? undefined : Number(picture),
-        );
+        if (item) openAlbum(item, this.listedChildren(), this, key, changed, shown);
+        else
+          openAlbumById(
+            first.entry,
+            Number(album),
+            this.listedChildren(),
+            this,
+            key,
+            changed,
+            shown,
+          );
       };
     });
   }

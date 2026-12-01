@@ -756,6 +756,51 @@ describe("marking an album seen", () => {
     expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
   });
 
+  it("tells Aula an album was opened, and each unseen picture opened was seen, once", async () => {
+    const opened = vi.fn(() => ({ marked: 1 }));
+    const shown = vi.fn(() => ({ marked: 1 }));
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album/opened": opened,
+        "aula_connect/media/shown": shown,
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([
+      { type: "aula_connect/album/opened", entry_id: "entry-a", album_id: 701 },
+    ]);
+    expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(2);
+    await tap(card, ".gallery-thumb");
+    await settled(card);
+    await tap(card, '.viewer-button[aria-label="Alle billeder"]');
+    await tap(card, ".gallery-thumb");
+    await settled(card);
+    await tap(card, '.viewer-button[aria-label="Alle billeder"]');
+    expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([
+      { type: "aula_connect/media/shown", entry_id: "entry-a", media_id: 801 },
+    ]);
+    expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(1);
+    const read = all(card, ".gallery-thumb")[2] as HTMLButtonElement;
+    read.click();
+    await settled(card);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells Aula nothing of an album or a picture opened where the login does not allow it", async () => {
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
+      children: [
+        { ...IDA, allowed: [] },
+        { ...OSKAR, allowed: [] },
+      ],
+      commands: commands(),
+    });
+    await tap(card, ALBUM_ONE);
+    await tap(card, ".gallery-thumb");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([]);
+  });
+
   it("says where the options turn it off, and why it failed", async () => {
     const { card: off } = await mount(GALLERY, "thu-1000", {
       children: [

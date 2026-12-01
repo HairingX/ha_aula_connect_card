@@ -17,7 +17,7 @@ import type { ConfigForm } from "../config/form.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { messagesView, type ThreadsLoad } from "../model/messages.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { openThread, renderMessages } from "../ui/messages.ts";
+import { openThread, openThreadById, renderMessages } from "../ui/messages.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The messages. */
@@ -82,19 +82,32 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     );
   }
 
-  // A thread the page's address names opens once the threads have come; one marked sensitive
-  // opens to say that it is read in Aula.
+  // A thread the page's address names opens once the threads have come, one not among the newest
+  // by its id; one marked sensitive opens to say that it is read in Aula.
   #follow(loads: readonly ThreadsLoad[], ctx: ViewContext): void {
     this.follow((address) => {
-      if (loads.length === 0) return "addressNotShared";
+      const [first] = loads;
+      if (first === undefined) return "addressNotShared";
       if (loads.some((load) => load.loading)) return "wait";
+      const [id = ""] = address.ids;
       const all = messagesView(loads, ctx.zone, this.listedChildren());
-      const item = all.items.find((found) => String(found.thread.id) === address.ids[0]);
-      if (!item) return "addressGone";
+      const item = all.items.find((found) => String(found.thread.id) === id);
+      if (!item && !/^\d+$/.test(id)) return "addressGone";
+      const changed = (): void => {
+        this.requestUpdate();
+      };
       return () => {
-        openThread(item, all, this, `thread|${String(item.thread.id)}`, () => {
-          this.requestUpdate();
-        });
+        if (item) openThread(item, all, this, `thread|${id}`, changed);
+        else
+          openThreadById(
+            first.entry,
+            Number(id),
+            all,
+            this.listedChildren(),
+            this,
+            `thread|${id}`,
+            changed,
+          );
       };
     });
   }

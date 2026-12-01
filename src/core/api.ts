@@ -37,6 +37,7 @@ import {
   type Media,
   type MessageThread,
   type ThreadMessage,
+  type ThreadPage,
   type OpeningDay,
   type OpeningHours,
   type Post,
@@ -791,6 +792,41 @@ export async function markAlbumSeen(
   );
 }
 
+/**
+ * Tells Aula an album was opened, through an entry, as opening it in Aula does: its own
+ * notifications, that it was shared or had pictures added, go; answers how many went.
+ *
+ * @throws The websocket error.
+ */
+export async function markAlbumOpened(
+  callWS: CallWS,
+  entryId: string,
+  albumId: number,
+): Promise<number> {
+  return count(
+    fields(
+      await callWS({ type: "aula_connect/album/opened", entry_id: entryId, album_id: albumId }),
+    )?.marked,
+  );
+}
+
+/**
+ * Tells Aula a picture or video was shown, through an entry, as showing it in Aula does: its
+ * badges that it is new or that the guardian is tagged in it go; answers how many went.
+ *
+ * @throws The websocket error.
+ */
+export async function markMediaShown(
+  callWS: CallWS,
+  entryId: string,
+  mediaId: number,
+): Promise<number> {
+  return count(
+    fields(await callWS({ type: "aula_connect/media/shown", entry_id: entryId, media_id: mediaId }))
+      ?.marked,
+  );
+}
+
 function messageThread(item: Fields): MessageThread | undefined {
   if (typeof item.id !== "number" || !text(item.time)) return undefined;
   return {
@@ -830,7 +866,7 @@ export function threadsOf(message: unknown): MessageThread[] {
 }
 
 /**
- * Lists a thread's newest messages, the newest first.
+ * Tells what a thread is and lists its newest messages, the newest first.
  *
  * @throws The websocket error.
  */
@@ -838,12 +874,23 @@ export async function fetchThread(
   callWS: CallWS,
   entryId: string,
   threadId: number,
-): Promise<ThreadMessage[]> {
-  return items(
-    fields(await callWS({ type: "aula_connect/thread", entry_id: entryId, thread_id: threadId }))
-      ?.messages,
-    threadMessage,
+): Promise<ThreadPage> {
+  const answer = fields(
+    await callWS({ type: "aula_connect/thread", entry_id: entryId, thread_id: threadId }),
   );
+  const thread = fields(answer?.thread);
+  return {
+    thread:
+      thread && typeof thread.id === "number"
+        ? {
+            id: thread.id,
+            subject: or(thread.subject, ""),
+            read: thread.read !== false,
+            children: ids(thread.children),
+          }
+        : null,
+    messages: items(answer?.messages, threadMessage),
+  };
 }
 
 /**

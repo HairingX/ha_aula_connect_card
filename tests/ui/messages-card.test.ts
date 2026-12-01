@@ -414,15 +414,31 @@ describe("the messages as the card reads them", () => {
         "entry-a",
         1,
       ),
-    ).resolves.toEqual([
-      {
-        id: "a",
-        kind: "",
-        time: "2026-10-29T08:00:00+01:00",
-        html: "",
-        from: { name: null, role: "", own: false },
-      },
-    ]);
+    ).resolves.toEqual({
+      thread: null,
+      messages: [
+        {
+          id: "a",
+          kind: "",
+          time: "2026-10-29T08:00:00+01:00",
+          html: "",
+          from: { name: null, role: "", own: false },
+        },
+      ],
+    });
+    await expect(
+      fetchThread(
+        () => Promise.resolve({ thread: { id: 7, read: false, children: [1001, "x"] } }),
+        "entry-a",
+        7,
+      ),
+    ).resolves.toEqual({
+      thread: { id: 7, subject: "", read: false, children: [1001] },
+      messages: [],
+    });
+    await expect(
+      fetchThread(() => Promise.resolve({ thread: { id: "7" } }), "entry-a", 7),
+    ).resolves.toMatchObject({ thread: null });
     await expect(
       markThreadRead(() => Promise.resolve({ marked: true }), "entry-a", 1),
     ).resolves.toBe(true);

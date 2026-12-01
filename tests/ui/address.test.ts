@@ -359,9 +359,74 @@ describe("a window opened from an address", () => {
     expect(missing.shadowRoot?.querySelector(".viewer")).toBeNull();
     expect(location.search).toBe("?aula=album-701");
     unmountAll();
-    at("/aula/billeder?aula=album-1");
+    at("/aula/billeder?aula=album-x");
     const gone = await mountOn("gallery");
     expect(windowText(gone)).toContain("Ikke fundet");
+  });
+
+  it("opens an album not among the newest by its id, and says so where Aula has none", async () => {
+    const older = { ...ALBUM, album: { ...ALBUMS.albums[0], id: 705, title: "Høstfest" } };
+    const albums = (message: Record<string, unknown>): unknown => {
+      if (message.album_id === 705) return older;
+      if (message.album_id === 708) return { ...ALBUM, album: { ...ALBUMS.albums[1], id: 708 } };
+      if (message.album_id === 706) throw wsError("not_found", "No such album");
+      if (message.album_id === 707) throw wsError("home_assistant_error", "Aula is down");
+      return { album: null, total: 0, index: 0, media: [] };
+    };
+    at("/aula/billeder?aula=billede-705-802");
+    const card = await mountOn("gallery", {
+      commands: { ...COMMANDS, "aula_connect/album": albums },
+    });
+    expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
+    await tap(card, '.viewer-button[aria-label="Alle billeder"]');
+    expect(texts(card, "dialog .detail-title")).toEqual(["Høstfest"]);
+    expect(windowText(card)).toContain("Markér som set");
+    for (const [id, text] of [
+      ["708", "Motionsdag"],
+      ["704", "Ikke fundet"],
+      ["706", "Ikke fundet"],
+      ["707", "Aula is down"],
+    ] as const) {
+      unmountAll();
+      at(`/aula/billeder?aula=album-${id}`);
+      const missing = await mountOn("gallery", {
+        commands: { ...COMMANDS, "aula_connect/album": albums },
+      });
+      expect(windowText(missing)).toContain(text);
+    }
+  });
+
+  it("opens a thread not among the newest by its id, and says so where Aula has none", async () => {
+    const thread = (message: Record<string, unknown>): unknown => {
+      if (message.thread_id === 607)
+        return {
+          thread: { id: 607, subject: "Gammel tråd", read: false, children: [1002] },
+          messages: THREAD_MESSAGES.messages,
+        };
+      if (message.thread_id === 608) return { messages: [] };
+      if (message.thread_id === 609) throw wsError("not_supported", "Sensitive");
+      if (message.thread_id === 610) throw wsError("home_assistant_error", "Aula is down");
+      throw wsError("not_found", "No such thread");
+    };
+    const commands = { ...COMMANDS, "aula_connect/thread": thread };
+    at("/aula/beskeder?aula=traad-607");
+    const card = await mountOn("messages", { commands });
+    expect(texts(card, "dialog .detail-title")).toEqual(["Gammel tråd"]);
+    expect(windowText(card)).toContain("Oskar");
+    expect(texts(card, "dialog .window-actions button")).toContain("Markér som læst");
+    for (const [id, text] of [
+      ["608", "Markér"],
+      ["609", "Følsom"],
+      ["610", "Aula is down"],
+      ["611", "Ikke fundet"],
+      ["x", "Ikke fundet"],
+    ] as const) {
+      unmountAll();
+      at(`/aula/beskeder?aula=traad-${id}`);
+      const other = await mountOn("messages", { commands });
+      if (id === "608") expect(windowText(other)).not.toContain(text);
+      else expect(windowText(other)).toContain(text);
+    }
   });
 
   it("opens an event or a lesson of the week the address names", async () => {

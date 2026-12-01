@@ -527,6 +527,14 @@ export interface ThreadMessage {
   from: MessageSender;
 }
 
+/** A thread as `aula_connect/thread` tells it, and its newest messages, the newest first. */
+export interface ThreadPage {
+  /** The thread: its id, subject, whether it is read, and the children it is about. */
+  thread: Pick<MessageThread, "id" | "subject" | "read" | "children"> | null;
+  /** Its newest messages. */
+  messages: ThreadMessage[];
+}
+
 /** An album of Aula's gallery. */
 export interface Album {
   /** Aula's id of it. */
