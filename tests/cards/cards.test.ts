@@ -76,119 +76,37 @@ afterEach(() => {
 });
 
 describe("registration", () => {
-  it("defines the cards and lists them in the card picker", () => {
+  it("defines the cards' elements and lists none in the card picker", () => {
     expect(customElements.get("aula-connect-day-card")).toBe(AulaConnectDayCard);
     expect(customElements.get("aula-connect-weekplan-card")).toBe(AulaConnectWeekplanCard);
     expect(customElements.get("aula-connect-week-card")).toBe(AulaConnectWeekCard);
+    for (const tag of [
+      "children",
+      "overview",
+      "important",
+      "news",
+      "gallery",
+      "messages",
+      "contacts",
+      "notifications",
+      "hours",
+      "sick",
+      "vacation",
+      "absence",
+    ]) {
+      expect(customElements.get(`aula-connect-${tag}-card`)).toBeDefined();
+    }
     expect(customElements.get("aula-connect-card")).toBeUndefined();
-    const entries = window.customCards ?? [];
-    expect(entries.map((entry) => [entry.type, entry.preview, entry.documentationURL])).toEqual([
-      [
-        "aula-connect-day-card",
-        true,
-        "https://github.com/HairingX/ha_aula_connect_card#school-day-card",
-      ],
-      [
-        "aula-connect-weekplan-card",
-        true,
-        "https://github.com/HairingX/ha_aula_connect_card#week-plan-card",
-      ],
-      [
-        "aula-connect-week-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#week-card",
-      ],
-      [
-        "aula-connect-children-card",
-        true,
-        "https://github.com/HairingX/ha_aula_connect_card#childrens-bar",
-      ],
-      [
-        "aula-connect-overview-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#overview-card",
-      ],
-      [
-        "aula-connect-important-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#important-card",
-      ],
-      [
-        "aula-connect-news-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#news-card",
-      ],
-      [
-        "aula-connect-gallery-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#pictures-card",
-      ],
-      [
-        "aula-connect-messages-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#messages-card",
-      ],
-      [
-        "aula-connect-contacts-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#contacts-card",
-      ],
-      [
-        "aula-connect-notifications-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#notifications-card",
-      ],
-      [
-        "aula-connect-hours-card",
-        false,
-        "https://github.com/HairingX/ha_aula_connect_card#hours-card",
-      ],
-      [
-        "aula-connect-sick-card",
-        true,
-        "https://github.com/HairingX/ha_aula_connect_card#sick-card",
-      ],
-      [
-        "aula-connect-vacation-card",
-        true,
-        "https://github.com/HairingX/ha_aula_connect_card#ferifri-card",
-      ],
-      [
-        "aula-connect-absence-card",
-        true,
-        "https://github.com/HairingX/ha_aula_connect_card#absence-card",
-      ],
-    ]);
-  });
-
-  it("names the cards in the page's language each time the picker reads them", () => {
-    const [day] = window.customCards ?? [];
-    document.documentElement.lang = "da";
-    expect(day?.name).toBe("Aula Connect · Skoledag");
-    document.documentElement.lang = "en";
-    expect(day?.name).toBe("Aula Connect · School day");
-    expect(day?.description).toContain("The school day that matters now");
-  });
-
-  it("suggests a card for an entity of Aula Connect", () => {
-    const [day] = window.customCards ?? [];
-    const hass = {
-      entities: { "sensor.ida": { platform: "aula_connect" }, "light.x": { platform: "hue" } },
-    };
-    expect(day?.getEntitySuggestion(hass, "sensor.ida")).toEqual({
-      config: { type: "custom:aula-connect-day-card" },
-    });
-    expect(day?.getEntitySuggestion(hass, "light.x")).toBeNull();
-    expect(day?.getEntitySuggestion({}, "sensor.ida")).toBeNull();
+    expect("customCards" in window).toBe(false);
   });
 
   it("defines nothing and logs nothing when the bundle is loaded twice", async () => {
     vi.resetModules();
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
-    const before = window.customCards?.length;
+    const define = vi.spyOn(customElements, "define");
     await import("../../src/index.ts");
     expect(info).not.toHaveBeenCalled();
-    expect(window.customCards?.length).toBe(before);
+    expect(define).not.toHaveBeenCalled();
   });
 
   it("logs its version once when it defines the cards", async () => {
@@ -196,12 +114,9 @@ describe("registration", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(customElements, "get").mockReturnValue(undefined);
     vi.spyOn(customElements, "define").mockImplementation(() => undefined);
-    const saved = window.customCards ?? [];
-    delete window.customCards;
     await import("../../src/index.ts");
     expect(info).toHaveBeenCalledOnce();
     expect(info.mock.calls[0]?.[0]).toBe("AULA-CONNECT-CARD 0.0.0");
-    window.customCards = saved;
   });
 });
 

@@ -18,7 +18,7 @@ import { AulaConnectNewsCard } from "./cards/news-card.ts";
 import { AulaConnectNotificationsCard } from "./cards/notifications-card.ts";
 import { AulaConnectHoursCard } from "./cards/hours-card.ts";
 import { AulaConnectOverviewCard } from "./cards/overview-card.ts";
-import { registerCard } from "./cards/register.ts";
+import { defineCard } from "./cards/register.ts";
 import { AulaConnectSickCard } from "./cards/sick-card.ts";
 import { AulaConnectVacationCard } from "./cards/vacation-card.ts";
 import { AulaConnectWeekCard } from "./cards/week-card.ts";
@@ -49,97 +49,21 @@ export const CARD_VERSION = __CARD_VERSION__;
 const strategies = registerStrategies();
 
 const defined = [
-  registerCard(DAY_CARD, AulaConnectDayCard, {
-    name: "pickerDayName",
-    description: "pickerDayDescription",
-    preview: true,
-    anchor: "#school-day-card",
-  }),
-  registerCard(WEEKPLAN_CARD, AulaConnectWeekplanCard, {
-    name: "pickerWeekplanName",
-    description: "pickerWeekplanDescription",
-    preview: true,
-    anchor: "#week-plan-card",
-  }),
-  // A week is about 1300 px high: as a preview it would stretch its row of the picker.
-  registerCard(WEEK_CARD, AulaConnectWeekCard, {
-    name: "pickerWeekName",
-    description: "pickerWeekDescription",
-    preview: false,
-    anchor: "#week-card",
-  }),
-  registerCard(CHILDREN_CARD, AulaConnectChildrenCard, {
-    name: "pickerChildrenName",
-    description: "pickerChildrenDescription",
-    preview: true,
-    anchor: "#childrens-bar",
-  }),
-  registerCard(OVERVIEW_CARD, AulaConnectOverviewCard, {
-    name: "pickerOverviewName",
-    description: "pickerOverviewDescription",
-    preview: false,
-    anchor: "#overview-card",
-  }),
-  registerCard(IMPORTANT_CARD, AulaConnectImportantCard, {
-    name: "pickerImportantPageName",
-    description: "pickerImportantPageDescription",
-    preview: false,
-    anchor: "#important-card",
-  }),
-  registerCard(NEWS_CARD, AulaConnectNewsCard, {
-    name: "pickerNewsName",
-    description: "pickerNewsDescription",
-    preview: false,
-    anchor: "#news-card",
-  }),
-  registerCard(GALLERY_CARD, AulaConnectGalleryCard, {
-    name: "pickerGalleryName",
-    description: "pickerGalleryDescription",
-    preview: false,
-    anchor: "#pictures-card",
-  }),
-  registerCard(MESSAGES_CARD, AulaConnectMessagesCard, {
-    name: "pickerMessagesName",
-    description: "pickerMessagesDescription",
-    preview: false,
-    anchor: "#messages-card",
-  }),
-  registerCard(CONTACTS_CARD, AulaConnectContactsCard, {
-    name: "pickerContactsName",
-    description: "pickerContactsDescription",
-    preview: false,
-    anchor: "#contacts-card",
-  }),
-  registerCard(NOTIFICATIONS_CARD, AulaConnectNotificationsCard, {
-    name: "pickerNotificationsName",
-    description: "pickerNotificationsDescription",
-    preview: false,
-    anchor: "#notifications-card",
-  }),
-  registerCard(HOURS_CARD, AulaConnectHoursCard, {
-    name: "pickerHoursName",
-    description: "pickerHoursDescription",
-    preview: false,
-    anchor: "#hours-card",
-  }),
-  registerCard(SICK_CARD, AulaConnectSickCard, {
-    name: "pickerSickName",
-    description: "pickerSickDescription",
-    preview: true,
-    anchor: "#sick-card",
-  }),
-  registerCard(VACATION_CARD, AulaConnectVacationCard, {
-    name: "pickerVacationName",
-    description: "pickerVacationDescription",
-    preview: true,
-    anchor: "#ferifri-card",
-  }),
-  registerCard(ABSENCE_CARD, AulaConnectAbsenceCard, {
-    name: "pickerAbsenceName",
-    description: "pickerAbsenceDescription",
-    preview: true,
-    anchor: "#absence-card",
-  }),
+  defineCard(DAY_CARD, AulaConnectDayCard),
+  defineCard(WEEKPLAN_CARD, AulaConnectWeekplanCard),
+  defineCard(WEEK_CARD, AulaConnectWeekCard),
+  defineCard(CHILDREN_CARD, AulaConnectChildrenCard),
+  defineCard(OVERVIEW_CARD, AulaConnectOverviewCard),
+  defineCard(IMPORTANT_CARD, AulaConnectImportantCard),
+  defineCard(NEWS_CARD, AulaConnectNewsCard),
+  defineCard(GALLERY_CARD, AulaConnectGalleryCard),
+  defineCard(MESSAGES_CARD, AulaConnectMessagesCard),
+  defineCard(CONTACTS_CARD, AulaConnectContactsCard),
+  defineCard(NOTIFICATIONS_CARD, AulaConnectNotificationsCard),
+  defineCard(HOURS_CARD, AulaConnectHoursCard),
+  defineCard(SICK_CARD, AulaConnectSickCard),
+  defineCard(VACATION_CARD, AulaConnectVacationCard),
+  defineCard(ABSENCE_CARD, AulaConnectAbsenceCard),
 ];
 
 if (strategies || defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);

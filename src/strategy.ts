@@ -32,7 +32,6 @@ import {
 } from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
 import { WEEKPLAN_CARD } from "./config/weekplan.ts";
-import { DOCUMENTATION } from "./cards/register.ts";
 import { sharedWith } from "./config/dashboard.ts";
 import { AulaConnectDashboardEditor, DASHBOARD_EDITOR } from "./ui/dashboard-editor.ts";
 
@@ -41,6 +40,9 @@ export const DASHBOARD_STRATEGY = "aula-connect";
 
 /** The dashboard's icon. */
 const ICON = "mdi:school-outline";
+
+/** The repository's README, where the dashboard is described. */
+export const DOCUMENTATION = "https://github.com/HairingX/ha_aula_connect_card";
 
 /** The child's section strategy's name, after `custom:`. */
 export const CHILD_STRATEGY = "aula-connect-child";

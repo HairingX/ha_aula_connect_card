@@ -42,61 +42,6 @@ const TEXTS = {
   regionDay: ["School day – {names}", "Skoledag – {names}"],
   regionWeekplan: ["Week plan – {names}", "Ugeplan – {names}"],
   regionWeek: ["Week – {names}", "Uge – {names}"],
-  pickerDayName: ["Aula Connect · School day", "Aula Connect · Skoledag"],
-  pickerDayDescription: [
-    "The school day that matters now: today, and from noon the next school day – the week plan, things to bring, timetable and events.",
-    "Dagen, der gælder nu: i dag, og fra middag næste skoledag – ugeplanen, hvad der skal med, skema og begivenheder.",
-  ],
-  pickerWeekplanName: ["Aula Connect · Week plan", "Aula Connect · Ugeplan"],
-  pickerWeekplanDescription: [
-    "The week plan for the days ahead, by the day it is for: what is important and the notes, or one of them.",
-    "Ugeplanen for de kommende dage, samlet efter dagen, den gælder: det vigtige og noterne, eller det ene af dem.",
-  ],
-  pickerWeekName: ["Aula Connect · Week", "Aula Connect · Uge"],
-  pickerWeekDescription: [
-    "The week day by day: timetable, the week plan, events and birthdays.",
-    "Ugen dag for dag: skema, ugeplanen, begivenheder og fødselsdage.",
-  ],
-  pickerChildrenName: ["Aula Connect · Children", "Aula Connect · Børn"],
-  pickerChildrenDescription: [
-    "A face for each child, which shows or hides the child on every Aula card of the page, and the overview's look.",
-    "Et ansigt for hvert barn, der viser eller skjuler barnet på alle sidens Aula-kort, og oversigtens udseende.",
-  ],
-  pickerOverviewName: ["Aula Connect · Overview", "Aula Connect · Overblik"],
-  pickerOverviewDescription: [
-    "Every child's day at a glance: presence, timetable, things to bring and what is important, the pages, and what is coming.",
-    "Alle børnenes dag med et blik: fremmøde, skema, hvad der skal med og det vigtige, siderne, og hvad der sker.",
-  ],
-  pickerNewsName: ["Aula Connect · News", "Aula Connect · Nyheder"],
-  pickerNewsDescription: [
-    "The newest posts of Aula's news feed, the unread and the important marked.",
-    "De nyeste opslag fra Aulas nyhedsfeed, de ulæste og de vigtige markeret.",
-  ],
-  pickerHoursName: ["Aula Connect · Opening hours", "Aula Connect · Åbningstider"],
-  pickerHoursDescription: [
-    "The hours of the children's schools and institutions this week and next, and the days they are closed.",
-    "Åbningstiderne for børnenes skoler og institutioner denne og næste uge, og de dage de har lukket.",
-  ],
-  pickerImportantPageName: ["Aula Connect · Important", "Aula Connect · Vigtigt"],
-  pickerImportantPageDescription: [
-    "What the week plan marks as important for every child, by the day it is for, a week at a time.",
-    "Det, ugeplanen markerer som vigtigt, for alle børn, efter dagen det gælder, en uge ad gangen.",
-  ],
-  pickerSickName: ["Aula Connect · Report sick", "Aula Connect · Sygemelding"],
-  pickerSickDescription: [
-    "Reports a child sick in Aula, and writes a message, each on its own tap.",
-    "Melder et barn sygt i Aula og skriver en besked, hver med sit eget tryk.",
-  ],
-  pickerAbsenceName: ["Aula Connect · Absence", "Aula Connect · Fravær"],
-  pickerAbsenceDescription: [
-    "Report a child sick, register vacations, answer vacation requests, and see who is away.",
-    "Meld et barn syg, meld ferie/fri, svar på ferieanmodninger, og se hvem der har fravær.",
-  ],
-  pickerVacationName: ["Aula Connect · Vacation", "Aula Connect · Ferie/fri"],
-  pickerVacationDescription: [
-    "The vacation requests awaiting an answer, the children's registered vacations, and registering one.",
-    "Ferieanmodningerne, der mangler svar, børnenes meldte ferie/fri, og at melde ferie/fri.",
-  ],
   // Days
   today: ["Today", "I dag"],
   tomorrow: ["Tomorrow", "I morgen"],
@@ -284,11 +229,6 @@ const TEXTS = {
     "Has not let Aula show how to reach them.",
     "Har ikke delt sine kontaktoplysninger i Aula.",
   ],
-  pickerContactsName: ["Aula Connect · Contacts", "Aula Connect · Kontakter"],
-  pickerContactsDescription: [
-    "The guardians of the children's groups, searched by name or child, each with how to reach them, where Aula Connect's options allow the contact lists.",
-    "Forældrene i børnenes grupper, søgt efter navn eller barn, hver med hvordan de kan nås, hvor Aula Connects indstillinger tillader kontaktlister.",
-  ],
   messagesNone: ["No messages", "Ingen beskeder"],
   messageUnread: ["Unread", "Ulæst"],
   messageSensitive: ["Sensitive", "Følsom"],
@@ -303,11 +243,6 @@ const TEXTS = {
   senderGuardian: ["A guardian", "En forælder"],
   senderChild: ["A pupil", "En elev"],
   senderSomeone: ["Someone", "Nogen"],
-  pickerMessagesName: ["Aula Connect · Messages", "Aula Connect · Beskeder"],
-  pickerMessagesDescription: [
-    "The threads of Aula's messages, the unread marked, each read on a tap, where Aula Connect's options allow reading them.",
-    "Trådene i Aulas beskeder, de ulæste markeret, hver læst med et tryk, hvor Aula Connects indstillinger tillader det.",
-  ],
   galleryNone: ["No albums", "Ingen albummer"],
   galleryEmpty: ["The album has no pictures", "Albummet har ingen billeder"],
   galleryUnread: ["{n} unseen", "{n} usete"],
@@ -331,11 +266,6 @@ const TEXTS = {
   galleryInfoTagged: ["Tagged", "Tagget"],
   galleryMarkSeen: ["Mark as seen", "Markér som set"],
   galleryMarkedSeen: ["Marked as seen", "Markeret som set"],
-  pickerGalleryName: ["Aula Connect · Pictures", "Aula Connect · Billeder"],
-  pickerGalleryDescription: [
-    "The albums of Aula's gallery, their unseen pictures marked, each opened on a tap.",
-    "Albummerne i Aulas galleri, usete billeder markeret, hvert åbnet med et tryk.",
-  ],
   yesterday: ["Yesterday", "I går"],
   newsUnread: ["Unread", "Ulæst"],
   newsImportant: ["Important", "Vigtigt"],
@@ -679,11 +609,6 @@ const TEXTS = {
     "Aula viser ingen af jeres børn blandt de inviterede.",
   ],
   navNotifications: ["Notifications", "Notifikationer"],
-  pickerNotificationsName: ["Aula Connect · Notifications", "Aula Connect · Notifikationer"],
-  pickerNotificationsDescription: [
-    "What is unread in Aula, by Aula's areas, each opened to what it is, and clearing Aula's notifications, where Aula Connect's options allow it.",
-    "Det ulæste i Aula efter Aulas områder, hvert åbnet til det, det er, og rydning af Aulas notifikationer, hvor Aula Connects indstillinger tillader det.",
-  ],
   notificationsOff: [
     "Aula Connect's options do not let you see what is unread.",
     "Aula Connects indstillinger giver dig ikke lov at se det ulæste.",
