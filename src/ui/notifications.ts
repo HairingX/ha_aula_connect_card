@@ -321,7 +321,7 @@ export function openClear(
                 ${parts.length > 0 ? html`<li>${t("clearAreas", { areas: names })}</li>` : nothing}
                 <li>${label(t("clearCount", { n: count }))}</li>
                 <li>${t("clearAfter")}</li>
-                ${clearsMessages(kind) ? html`<li>${t("clearThreads")}</li>` : nothing}
+                ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
         ${step.error === undefined ? nothing : alert("error", t("clearFailed"))}

@@ -295,11 +295,26 @@ describe("clearing notifications", () => {
     expect(windowText(card)).toContain(
       "Områder: Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter",
     );
+    expect(windowText(card)).toContain("Tråde, der er markeret som ulæste i Aula");
     await tap(card, "dialog .filled-button", "Ryd alle 10 notifikationer");
     expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
       { type: "aula_connect/notifications/clear", entry_id: "entry-a" },
     ]);
     expect(windowText(card)).toContain("5 notifikationer ryddet");
+  });
+
+  it("says nothing of threads marked unread where no notification of a message is cleared", async () => {
+    const { card } = await mountOn("/aula/notifikationer", {
+      commands: commands({
+        "aula_connect/notifications/items": (message) =>
+          message.kind === "messages"
+            ? { ...(notificationItems(message) as object), notifications: 0 }
+            : notificationItems(message),
+      }),
+    });
+    await tap(card, ".notif-clear button", "Ryd alle notifikationer");
+    expect(windowText(card)).not.toContain("Beskeder");
+    expect(windowText(card)).not.toContain("Tråde");
   });
 
   it("offers no clearing of an area Aula clears nothing of, nor where the login does not allow it", async () => {
