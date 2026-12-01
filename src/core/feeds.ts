@@ -10,7 +10,9 @@
  *
  * What a subscription sent last is kept in memory, for `KEPT_MS`: a collection made again, as
  * when the page was hidden and its cards left it, shows it at once until the subscription sends,
- * and a subscription that sends the same again changes nothing.
+ * and a subscription that sends the same again changes nothing. What is kept of an entry is
+ * forgotten once Aula Connect ends or refuses its subscription, or Home Assistant tells the entry
+ * was unloaded, loaded anew or removed, as the user's rights or the children may have changed.
  *
  * @packageDocumentation
  */
@@ -179,7 +181,15 @@ export function entriesCollection(connection: HassConnection): Collection<Entrie
       connection
         .subscribeMessage(
           (message) => {
-            if (current()) store.setState(applyEntries(store.state, message), true);
+            if (!current()) return;
+            const before = store.state;
+            const after = applyEntries(before, message);
+            for (const [id, entry] of before ?? []) {
+              const now = after.get(id);
+              if (!now || (entry.loaded && !now.loaded) || now.loads > entry.loads)
+                forgetEntry(connection, id);
+            }
+            store.setState(after, true);
           },
           { type: "config_entries/subscribe" },
           { resubscribe: false },
@@ -196,11 +206,11 @@ export function entriesCollection(connection: HassConnection): Collection<Entrie
 const retries = new WeakMap<HassConnection, Map<string, () => void>>();
 
 /**
- * How long what a subscription sent is kept in memory, in milliseconds: no longer than the
- * pictures it may link to stay valid, as Aula's links expire within the hour and Aula Connect
- * sends no album list older than 45 minutes.
+ * How long what a subscription sent is kept in memory, in milliseconds, from when it came. Aula's
+ * links expire within the hour, and Aula Connect sends an album list up to 45 minutes after it
+ * read it, without saying when: a list kept 15 minutes has links at most an hour old.
  */
-export const KEPT_MS = 45 * 60 * 1000;
+export const KEPT_MS = 15 * 60 * 1000;
 
 interface Kept {
   readonly state: FeedState<unknown>;
@@ -209,6 +219,26 @@ interface Kept {
 }
 
 const kept = new WeakMap<HassConnection, Map<string, Kept>>();
+
+const forgetting = new Set<(entryId: string) => void>();
+
+/**
+ * Calls `listener` with an entry's id each time what is kept in memory of the entry is to be
+ * forgotten, until the returned function is called.
+ */
+export function onEntryForgotten(listener: (entryId: string) => void): () => void {
+  forgetting.add(listener);
+  return () => {
+    forgetting.delete(listener);
+  };
+}
+
+function forgetEntry(connection: HassConnection, entryId: string): void {
+  const byKey = kept.get(connection) ?? new Map<string, Kept>();
+  for (const key of [...byKey.keys()])
+    if (key.startsWith(`_aula_connect:${entryId}:`)) byKey.delete(key);
+  for (const listener of [...forgetting]) listener(entryId);
+}
 
 // What the subscription of `key` sent last on `connection`, while it is kept.
 function keptOf(connection: HassConnection, key: string): Kept | undefined {
@@ -245,6 +275,8 @@ export function feedCollection<K extends FeedKind>(
     if (store.state === undefined && before)
       store.setState(before.state as FeedState<FeedData[K]>, true);
     let sent = before?.sent;
+    // Whether what is shown came from memory rather than from this subscription.
+    let remembered = before !== undefined;
     let since = 0;
     const set = (status: FeedStatus, data: FeedData[K] | undefined, error: unknown): void => {
       store.setState({ status, data, error }, true);
@@ -261,11 +293,13 @@ export function feedCollection<K extends FeedKind>(
           (message) => {
             if (!current()) return;
             if ((message as { ended?: unknown } | null)?.ended === true) {
+              forgetEntry(connection, entryId);
               set("ended", store.state?.data, undefined);
               again();
               return;
             }
             const text = JSON.stringify(message);
+            remembered = false;
             if (text === sent && store.state?.status === "ready") return;
             sent = text;
             set("ready", PARSE[kind](message), undefined);
@@ -283,7 +317,10 @@ export function feedCollection<K extends FeedKind>(
         .catch((error: unknown) => {
           // The connection's own loss is not the subscription's: it is made again once ready.
           if (current() && !isConnectionLost(error)) {
-            set(refusedStatus(error), store.state?.data, error);
+            kept.get(connection)?.delete(key);
+            // What memory showed is not shown where the subscription is refused.
+            set(refusedStatus(error), remembered ? undefined : store.state?.data, error);
+            remembered = false;
             again();
           }
           return undefined;

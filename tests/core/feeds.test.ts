@@ -6,13 +6,14 @@ import {
   entriesCollection,
   feedCollection,
   KEPT_MS,
+  onEntryForgotten,
   retryFeed,
   type FeedState,
 } from "../../src/core/feeds.ts";
 import type { Post } from "../../src/core/types.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../../src/model/unread.ts";
 import { Feeds, loadOf } from "../../src/ui/feeds.ts";
-import { FakeConnection, settle, wsError } from "../fake-hass.ts";
+import { FakeConnection, settle, wsError, type FakeSubscription } from "../fake-hass.ts";
 import { POSTS, UNREAD, unreadItem } from "../fixtures/family.ts";
 
 const changed = (id: string, state: string, type: string | null = "updated") => ({
@@ -196,7 +197,7 @@ describe("a collection of what an entry keeps", () => {
     expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
   });
 
-  it("shows what it sent last at once when it is made again after it was let go, for 45 minutes", async () => {
+  it("shows what it sent last at once when it is made again after it was let go, for 15 minutes", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
     const first = posts();
@@ -217,6 +218,87 @@ describe("a collection of what an entry keeps", () => {
     vi.setSystemTime(Date.now() + KEPT_MS);
     posts();
     expect(feedCollection(connection, "entry-a", "posts").state).toBeUndefined();
+  });
+
+  it("forgets what it kept of an entry once it ends or is refused, never showing it from memory then", async () => {
+    let refuse: Error | undefined;
+    connection.feeds = {
+      "aula_connect/posts/subscribe": () => {
+        if (refuse) throw refuse;
+        return POSTS;
+      },
+    };
+    const away = async (): Promise<void> => {
+      connection.emit("disconnected");
+      vi.advanceTimersByTime(5_000);
+      await settle();
+    };
+    const first = posts();
+    await settle();
+    first.stop();
+    await away();
+    // The rights withdrawn meanwhile: what memory showed goes once the subscription is refused.
+    refuse = wsError("not_allowed", "No");
+    const second = posts();
+    expect(feedCollection(connection, "entry-a", "posts").state?.data).toBeDefined();
+    await settle();
+    expect(second.states.at(-1)).toMatchObject({ status: "error", data: undefined });
+    second.stop();
+    await away();
+    posts().stop();
+    expect(feedCollection(connection, "entry-a", "posts").state).toBeUndefined();
+    await away();
+    refuse = undefined;
+    const third = posts();
+    await settle();
+    connection.last("aula_connect/posts/subscribe").callback({ ended: true });
+    // Ended, it keeps what it shows, but nothing is kept for a collection made again.
+    expect(third.states.at(-1)?.data).toBeDefined();
+    third.stop();
+    await away();
+    posts();
+    expect(feedCollection(connection, "entry-a", "posts").state).toBeUndefined();
+  });
+
+  it("forgets what it kept of an entry unloaded, loaded anew or removed, and tells who listens", async () => {
+    connection.entries = [{ entry_id: "entry-a" }, { entry_id: "entry-b" }];
+    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    const forgotten: string[] = [];
+    const stop = onEntryForgotten((id) => forgotten.push(id));
+    // Reads the entry's posts, and lets them go while the connection is lost.
+    const read = async (id: string): Promise<void> => {
+      feedCollection(connection, id, "posts").subscribe(() => undefined)();
+      await settle();
+      connection.emit("disconnected");
+    };
+    // Whether a collection of the entry's posts is made again with what it sent.
+    const restored = (id: string): boolean => {
+      const again = feedCollection(connection, id, "posts").subscribe(() => undefined);
+      const found = feedCollection(connection, id, "posts").state !== undefined;
+      again();
+      connection.emit("disconnected");
+      return found;
+    };
+    const entries = (): FakeSubscription => connection.last("config_entries/subscribe");
+    const watching = entriesCollection(connection).subscribe(() => undefined);
+    await settle();
+    await read("entry-a");
+    expect(restored("entry-a")).toBe(true);
+    await read("entry-a");
+    entries().callback([changed("entry-a", "loaded")]);
+    entries().callback([changed("entry-b", "loaded")]);
+    expect(forgotten).toEqual([]);
+    entries().callback([changed("entry-a", "not_loaded")]);
+    expect(forgotten).toEqual(["entry-a"]);
+    expect(restored("entry-a")).toBe(false);
+    entries().callback([changed("entry-a", "loaded")]);
+    expect(forgotten).toEqual(["entry-a", "entry-a"]);
+    entries().callback([changed("entry-b", "loaded", "removed")]);
+    expect(forgotten).toEqual(["entry-a", "entry-a", "entry-b"]);
+    stop();
+    entries().callback([changed("entry-a", "loaded", "removed")]);
+    expect(forgotten).toHaveLength(3);
+    watching();
   });
 
   it("changes nothing when it sends again what it sent, as after a lost connection", async () => {
