@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
-import { AulaConnectHoursCard } from "../../src/cards/hours-card.ts";
 import { fetchOpeningHours } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
@@ -13,7 +12,7 @@ import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { settled, texts } from "./family-helpers.ts";
 
-const HOURS = "aula-connect-hours-card";
+const WEEK = "aula-connect-week-card";
 const IDA = present(CHILDREN[0]);
 const OSKAR = present(CHILDREN[1]);
 
@@ -38,33 +37,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the opening hours", () => {
+describe("the week card's opening hours", () => {
   it("shows today's hours, each week with the days alike together, and the closed days ahead", async () => {
-    const { card, hass } = await mount(HOURS, "thu-1000", {
+    const { card, hass } = await mount(WEEK, "thu-1000", {
       commands: { "aula_connect/opening_hours": () => OPENING_HOURS },
     });
-    expect(card).toBeInstanceOf(AulaConnectHoursCard);
-    expect(all(card, ".hours-only")).toEqual([]);
-    expect(texts(card, ".hours-place-head .family-title")).toEqual(["Bakkedal Skole"]);
-    expect(texts(card, ".hours-place-head .family-sub")).toEqual(["Ida og Oskar"]);
-    expect(texts(card, ".hours-today")).toEqual(["I dag 06.30–17.00"]);
-    expect(texts(card, ".hours-week-head")).toEqual(["Denne uge", "Næste uge"]);
-    expect(texts(card, ".hours-when")).toEqual(["Man–Tors", "Fre", "Man–Tors", "Fre"]);
-    expect(texts(card, ".hours-time")).toEqual([
+    expect(all(card, ".hours-section .hours-only")).toEqual([]);
+    expect(texts(card, ".hours-section .hours-place-head .family-title")).toEqual([
+      "Bakkedal Skole",
+    ]);
+    expect(texts(card, ".hours-section .hours-place-head .family-sub")).toEqual(["Ida og Oskar"]);
+    expect(texts(card, ".hours-section .hours-today")).toEqual(["I dag 06.30–17.00"]);
+    expect(texts(card, ".hours-section .hours-week-head")).toEqual(["Denne uge", "Næste uge"]);
+    expect(texts(card, ".hours-section .hours-when")).toEqual([
+      "Man–Tors",
+      "Fre",
+      "Man–Tors",
+      "Fre",
+    ]);
+    expect(texts(card, ".hours-section .hours-time")).toEqual([
       "06.30–17.00",
       "06.30–16.00",
       "06.30–17.00",
       "Lukket · Planlægningsdag",
     ]);
-    expect(all(card, ".hours-days .is-today")).toHaveLength(1);
-    expect(texts(card, ".family-rows .family-title")).toEqual([
+    expect(all(card, ".hours-section .hours-days .is-today")).toHaveLength(1);
+    expect(texts(card, ".hours-section .family-rows .family-title")).toEqual([
       "Planlægningsdag",
       "Juleferie",
       "Vinterferie",
       "Påskeferie",
       "Grundlovsdag",
     ]);
-    expect(texts(card, ".family-fold summary")).toEqual(["Senere (1)"]);
+    expect(texts(card, ".hours-section .family-fold summary")).toEqual(["Senere (1)"]);
     const asked = hass.callWS.mock.calls
       .map(([message]) => message)
       .filter((message) => message.type === "aula_connect/opening_hours");
@@ -90,35 +95,41 @@ describe("the opening hours", () => {
         shut("2026-11-08"),
       ],
     };
-    const { card } = await mount(HOURS, "thu-1000", {
+    const { card } = await mount(WEEK, "thu-1000", {
       children: [IDA],
       commands: { "aula_connect/opening_hours": () => hours },
     });
-    expect(texts(card, ".hours-only")).toEqual(["Bakkedal Skole"]);
-    expect(all(card, ".hours-place-head")).toEqual([]);
-    expect(texts(card, ".hours-today")).toEqual(["I dag Lukket · Efterårsferie"]);
-    expect(all(card, ".hours-today.is-closed")).toHaveLength(1);
-    expect(texts(card, ".hours-when")).toEqual(["Man–Fre", "Man–Tirs", "Ons", "Tors", "Lør"]);
-    expect(texts(card, ".hours-time")).toEqual([
+    expect(texts(card, ".hours-section .hours-only")).toEqual(["Bakkedal Skole"]);
+    expect(all(card, ".hours-section .hours-place-head")).toEqual([]);
+    expect(texts(card, ".hours-section .hours-today")).toEqual(["I dag Lukket · Efterårsferie"]);
+    expect(all(card, ".hours-section .hours-today.is-closed")).toHaveLength(1);
+    expect(texts(card, ".hours-section .hours-when")).toEqual([
+      "Man–Fre",
+      "Man–Tirs",
+      "Ons",
+      "Tors",
+      "Lør",
+    ]);
+    expect(texts(card, ".hours-section .hours-time")).toEqual([
       "Lukket · Efterårsferie",
       "07.00–16.00",
       "Lukket",
       "Åbent",
       "09.00–12.00",
     ]);
-    expect(texts(card, ".family-title")).toEqual(["Efterårsferie", "Lukket"]);
-    expect(texts(card, ".family-row .label")).toEqual(["I gang"]);
-    expect(all(card, ".family-fold")).toEqual([]);
+    expect(texts(card, ".hours-section .family-title")).toEqual(["Efterårsferie", "Lukket"]);
+    expect(texts(card, ".hours-section .family-row .label")).toEqual(["I gang"]);
+    expect(all(card, ".hours-section .family-fold")).toEqual([]);
   });
 
   it("leaves out a day Aula tells nothing of, and says when a week has none", async () => {
     const hours: OpeningHours = { closed_days: [], days: [open("2026-10-26")] };
-    const { card } = await mount(HOURS, "thu-1000", {
+    const { card } = await mount(WEEK, "thu-1000", {
       commands: { "aula_connect/opening_hours": () => hours },
     });
-    expect(all(card, ".hours-today")).toEqual([]);
-    expect(texts(card, ".hours-when")).toEqual(["Man"]);
-    expect(texts(card, ".hours-none")).toEqual([
+    expect(all(card, ".hours-section .hours-today")).toEqual([]);
+    expect(texts(card, ".hours-section .hours-when")).toEqual(["Man"]);
+    expect(texts(card, ".hours-section .hours-none")).toEqual([
       "Aula oplyser ingen tider",
       "Ingen lukkedage forude",
     ]);
@@ -126,7 +137,7 @@ describe("the opening hours", () => {
 
   it("shows each institution once, with the children who go there", async () => {
     const nursery = { ...OSKAR, institution_name: "Lærkereden" };
-    const { card } = await mount(HOURS, "thu-1000", {
+    const { card } = await mount(WEEK, "thu-1000", {
       children: [IDA, nursery],
       commands: {
         "aula_connect/opening_hours": (message) =>
@@ -135,44 +146,43 @@ describe("the opening hours", () => {
             : { closed_days: [], days: [open("2026-10-29")] },
       },
     });
-    expect(all(card, ".hours-only")).toEqual([]);
-    expect(texts(card, ".hours-place-head .family-title")).toEqual([
+    expect(all(card, ".hours-section .hours-only")).toEqual([]);
+    expect(texts(card, ".hours-section .hours-place-head .family-title")).toEqual([
       "Bakkedal Skole",
       "Lærkereden",
     ]);
-    expect(texts(card, ".hours-place-head .family-sub")).toEqual(["Ida", "Oskar"]);
+    expect(texts(card, ".hours-section .hours-place-head .family-sub")).toEqual(["Ida", "Oskar"]);
   });
 
-  it("says while the hours come, why they could not be read, and when Aula tells none", async () => {
-    const { card: waiting } = await mount(HOURS, "thu-1000", {
-      commands: { "aula_connect/opening_hours": () => new Promise(() => undefined) },
-    });
-    expect(all(waiting, ".status")).toHaveLength(1);
-    unmountAll();
-    const { card: broken } = await mount(HOURS, "thu-1000", {
-      commands: {
-        "aula_connect/opening_hours": () => {
-          throw wsError("home_assistant_error", "Aula could not be reached");
-        },
-      },
-    });
-    await settled(broken);
-    expect(all(broken, ".alert")).toHaveLength(1);
-    expect(all(broken, ".empty")).toEqual([]);
-    unmountAll();
-    const { card: none } = await mount(HOURS, "thu-1000", {
-      commands: {
-        "aula_connect/opening_hours": () => ({
-          closed_days: [{ name: "Efterårsferie", start: "2026-10-12", end: "2026-10-16" }],
-          days: [],
-        }),
-      },
-    });
-    expect(texts(none, ".empty")).toEqual(["Aula oplyser ingen åbningstider"]);
+  it("leaves the hours out while they come, when they could not be read, and when Aula tells none", async () => {
+    const shown = async (answer: () => unknown): Promise<number> => {
+      const { card } = await mount(WEEK, "thu-1000", {
+        commands: { "aula_connect/opening_hours": answer },
+      });
+      await settled(card);
+      expect(all(card, ".week .child")).not.toEqual([]);
+      expect(all(card, '[role="alert"]')).toEqual([]);
+      const found = all(card, ".hours-section").length;
+      unmountAll();
+      return found;
+    };
+    expect(await shown(() => new Promise(() => undefined))).toBe(0);
+    expect(
+      await shown(() => {
+        throw wsError("home_assistant_error", "Aula could not be reached");
+      }),
+    ).toBe(0);
+    expect(
+      await shown(() => ({
+        closed_days: [{ name: "Efterårsferie", start: "2026-10-12", end: "2026-10-16" }],
+        days: [],
+      })),
+    ).toBe(0);
+    expect(await shown(() => OPENING_HOURS)).toBe(1);
   });
 });
 
-describe("the hours as the card reads them", () => {
+describe("the hours as the week card reads them", () => {
   it("are asked from Monday this week to Sunday next week", () => {
     expect(hoursPeriod("2026-11-01")).toEqual({ start: "2026-10-26", end: "2026-11-08" });
   });
@@ -181,9 +191,9 @@ describe("the hours as the card reads them", () => {
     const other = { ...OPENING_HOURS, closed_days: [] };
     const view = hoursView(
       [
-        { child: IDA, data: OPENING_HOURS, error: undefined, loading: false },
-        { child: OSKAR, data: other, error: undefined, loading: false },
-        { child: { ...OSKAR, child_id: 3 }, data: other, error: undefined, loading: false },
+        { child: IDA, data: OPENING_HOURS },
+        { child: OSKAR, data: other },
+        { child: { ...OSKAR, child_id: 3 }, data: other },
       ],
       "2026-10-29",
     );

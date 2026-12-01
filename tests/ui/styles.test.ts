@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  base,
-  family,
-  blocks,
-  dayStyles,
-  details,
-  hoursStyles,
-  weekplanStyles,
-  weekStyles,
-} from "../../src/ui/styles.ts";
+import { base, family, blocks, details, hoursStyles, weekStyles } from "../../src/ui/styles.ts";
 
 interface Rule {
   /** The at-rule the rule is in, such as "@container aula (min-width: 600px)"; "" for none. */
@@ -55,7 +46,7 @@ function declared(sheet: string, selector: string, within = ""): string[] {
     .flatMap((rule) => rule.declarations);
 }
 
-const ALL = [base, blocks, details, dayStyles, weekplanStyles, weekStyles];
+const ALL = [base, blocks, details, weekStyles];
 
 describe("the things to bring", () => {
   it("stand each in its subject's colour, its text black or white, grey without one", () => {
@@ -84,9 +75,6 @@ describe("the wall screen", () => {
   });
 
   it("stands three children side by side on a 1216 px kiosk", () => {
-    expect(declared(blocks, ".large .n-3 .cols", "@container child (min-width: 1100px)")).toContain(
-      "--aula-n: 3",
-    );
     // Three columns of 332 px and two gaps of 48 px fit in the 1168 px within the kiosk's padding.
     expect(declared(base, ".large .several")).toContain("--aula-column: 332px");
   });
@@ -172,19 +160,9 @@ describe("what is never cut", () => {
   it("keeps an institution's days, such as Man–Tors, on one line beside its hours", () => {
     expect(declared(hoursStyles, ".hours-when")).toContain("white-space: nowrap");
   });
-
-  it("gives a holiday's dates a line of their own beside a long name, at word boundaries", () => {
-    expect(declared(blocks, ".bridge")).toContain("flex-wrap: wrap");
-    expect(declared(blocks, ".bridge.alone .bridge-label")).toContain("flex: 1 1 8em");
-    expect(declared(blocks, ".bridge-label")).toContain("overflow-wrap: break-word");
-  });
 });
 
 describe("the cards' layout", () => {
-  it("keeps an empty part's sentence beside its name when a longer part beside stretches it", () => {
-    expect(declared(blocks, ".part.is-empty")).toContain("align-content: flex-start");
-  });
-
   it("pads a card 16 px at every width, as Home Assistant's own cards", () => {
     const padding = rules(base).filter(
       (rule) =>
@@ -198,27 +176,13 @@ describe("the cards' layout", () => {
     expect(declared(base, ".fact")).toContain("align-items: flex-start");
   });
 
-  it("lets a bridge row's time follow its text on a wide card", () => {
-    expect(declared(blocks, ".bridge-end", "@container aula (min-width: 600px)")).toContain(
-      "margin-inline-start: 0",
-    );
-  });
-
-  it("puts one child's week plan days in columns from 600 px", () => {
-    expect(
-      declared(weekplanStyles, ".normal .n-1 .note-days", "@container child (min-width: 600px)"),
-    ).toContain("grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))");
-  });
-
   it("keeps the week card's chevrons in one column at the trailing edge", () => {
     const moved = ALL.flatMap(rules).filter(
       (rule) =>
         rule.selectors.some((item) => item.endsWith(".chevron")) &&
         rule.declarations.includes("margin-inline-start: 0"),
     );
-    expect(moved.flatMap((rule) => rule.selectors)).toEqual([
-      ".weekplan-card > .fold > summary .chevron",
-    ]);
+    expect(moved.flatMap((rule) => rule.selectors)).toEqual([]);
   });
 });
 

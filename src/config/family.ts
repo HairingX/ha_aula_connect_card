@@ -16,8 +16,6 @@ export const OVERVIEW_CARD = "aula-connect-overview-card";
 export const IMPORTANT_CARD = "aula-connect-important-card";
 /** The news feed's element. */
 export const NEWS_CARD = "aula-connect-news-card";
-/** The hours and closed days of the children's institutions. */
-export const HOURS_CARD = "aula-connect-hours-card";
 /** The card that reports a child sick. */
 export const SICK_CARD = "aula-connect-sick-card";
 /** Ferie/fri: the vacations and the vacation requests. */

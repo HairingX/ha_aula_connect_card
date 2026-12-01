@@ -86,7 +86,7 @@ export function ticket(
   ctx: ViewContext,
 ): TemplateResult {
   return html`<div class="detail-ticket">
-    ${tile(day, ctx, false)}
+    ${tile(day, ctx)}
     <div class="detail-stub">
       ${what === undefined ? nothing : html`<span class="detail-what">${what}</span>`}
       <span class="detail-when">${when}</span>

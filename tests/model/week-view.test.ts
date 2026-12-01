@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { extraKey, type StoreSnapshot } from "../../src/core/store.ts";
-import { DEFAULT_ORDER } from "../../src/model/blocks.ts";
+import { TIMETABLE_FIRST } from "../../src/model/blocks.ts";
 import {
   extraWeeks,
   weekCardView,
@@ -18,7 +18,7 @@ const OPTIONS: WeekViewOptions = {
   packing: [],
   subjectNames: [],
   expandAbbreviations: true,
-  blocks: DEFAULT_ORDER,
+  blocks: TIMETABLE_FIRST,
 };
 
 function weeks(id: string, options: Partial<WeekViewOptions> = {}, snapshot?: StoreSnapshot) {
@@ -156,7 +156,7 @@ describe("the week card", () => {
     const [, monday] = weeks("fri-1400-noplan");
     expect(monday?.notYet).toBeUndefined();
     const focus = monday?.rows[0];
-    expect(focus?.kind === "focus" && focus.row.plan.blocks[0]).toEqual({
+    expect(focus?.kind === "focus" && focus.row.plan.blocks).toContainEqual({
       id: "task",
       empty: "planMissing",
     });

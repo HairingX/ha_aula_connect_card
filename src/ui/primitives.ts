@@ -29,7 +29,6 @@ import type { Child, Day } from "../core/types.ts";
 import type { Fact, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
 import type { CardState, Face } from "./card.ts";
-import type { FocusReason } from "../model/focus.ts";
 
 /** Shows an mdi icon, hidden from screen readers. */
 export function icon(name: string, cls = ""): TemplateResult {
@@ -151,18 +150,8 @@ export function nowLabel(t: Translate): TemplateResult {
   return label(html`<span class="dot" aria-hidden="true"></span>${t("now")}`, "now");
 }
 
-/**
- * Returns the classes of a set of children's columns: one column a child up to three; with more,
- * two rows, as a column narrower than a third of a wall screen cannot hold its type.
- */
-export function columns(count: number, prefix = "n-"): string {
-  return count > 3
-    ? `${prefix}${String(Math.min(3, Math.ceil(count / 2)))} tworow`
-    : `${prefix}${String(count)}`;
-}
-
 /** Shows a child's initial in a circle. */
-export function avatar(child: Child): TemplateResult {
+function avatar(child: Child): TemplateResult {
   return html`<span class="avatar" aria-hidden="true"
     >${child.first_name.charAt(0).toUpperCase()}</span
   >`;
@@ -282,24 +271,6 @@ export function factStack(items: readonly Fact[], ctx: ViewContext): unknown {
 }
 
 /**
- * Returns the parts a summary line gives a day's events and birthdays: each by itself when it
- * is the only one of its kind, else how many there are, as "2 begivenheder", "3 fødselsdage".
- */
-export function summed<T>(
-  items: readonly T[],
-  isEvent: (item: T) => boolean,
-  name: (item: T) => unknown,
-  ctx: ViewContext,
-): unknown[] {
-  const events = items.filter(isEvent);
-  const born = items.filter((item) => !isEvent(item));
-  return [
-    ...(events.length > 1 ? [ctx.t("eventCount", { n: events.length })] : events.map(name)),
-    ...(born.length > 1 ? [ctx.t("birthdayCount", { n: born.length })] : born.map(name)),
-  ];
-}
-
-/**
  * Shows the button that unfolds or folds what is kept by `key`: its words and a chevron, or with
  * `unfold` an unfold mark alone, its words left to a screen reader.
  */
@@ -363,43 +334,19 @@ export function dateLine(day: Day, ctx: ViewContext): string[] {
   return [formatDayMonth(day, ctx.language), formatDaysAhead(ahead, ctx.language)];
 }
 
-/** Shows the date tile: the weekday over the day of the month, with a bar for today. */
-export function tile(day: Day, ctx: ViewContext, isToday: boolean): TemplateResult {
-  return html`<span class="tile ${isToday ? "today" : ""}" aria-hidden="true">
+/** Shows the date tile: the weekday over the day of the month. */
+export function tile(day: Day, ctx: ViewContext): TemplateResult {
+  return html`<span class="tile" aria-hidden="true">
     <span class="weekday">${formatWeekdayShort(day, ctx.language)}</span>
     <span class="number">${formatDayNumber(day, ctx.language)}</span>
   </span>`;
 }
 
-/**
- * Shows a day's heading: its title, then its date line, read as one ("I morgen, fredag 30.
- * oktober, næste skoledag"). The next school day is named in the date line.
- */
-export function heading(
-  day: Day,
-  reason: FocusReason | undefined,
-  ctx: ViewContext,
-  titleClass = "title",
-): TemplateResult {
-  // "I dag" and "I morgen" say it already.
-  const next =
-    (reason === "tomorrow" || reason === "next_school_day") && daysBetween(ctx.today, day) > 1;
-  return titled(
-    dayTitle(day, ctx),
-    [...dateLine(day, ctx), ...(next ? [ctx.t("nextSchoolDay")] : [])],
-    titleClass,
-  );
-}
-
-/** Shows a title over its date line, read as one. */
-export function titled(
-  title: unknown,
-  line: readonly unknown[],
-  titleClass = "title",
-): TemplateResult {
+/** Shows a day's heading: its title, then its date line, read as one ("I morgen, 30. oktober"). */
+export function heading(day: Day, ctx: ViewContext): TemplateResult {
   return html`<span class="heading">
-    <span class=${titleClass}>${title}<span class="sr">,</span></span>
-    ${segments(line, "date-line")}
+    <span class="title">${dayTitle(day, ctx)}<span class="sr">,</span></span>
+    ${segments(dateLine(day, ctx), "date-line")}
   </span>`;
 }
 

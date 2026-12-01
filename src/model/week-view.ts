@@ -16,7 +16,14 @@ import {
 } from "../core/dates.ts";
 import { extraKey, type StoreSnapshot } from "../core/store.ts";
 import type { CalendarEvent, Child, Day, DayRange } from "../core/types.ts";
-import { dayContent, planBlocks, type BlockPlan, type DayContent, type Fact } from "./blocks.ts";
+import {
+  dayContent,
+  planBlocks,
+  type BlockId,
+  type BlockPlan,
+  type DayContent,
+  type Fact,
+} from "./blocks.ts";
 import {
   basisFor,
   childBases,
@@ -24,15 +31,18 @@ import {
   type ChildBasis,
   type ChildState,
   type Hold,
+  type ViewOptions,
 } from "./child.ts";
-import type { DayViewOptions } from "./day-view.ts";
 import { heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
 import type { Focus } from "./focus.ts";
 import type { DetailTarget } from "./details.ts";
 import { todayRest } from "./today.ts";
 
 /** What the week card's view takes from its configuration. */
-export type WeekViewOptions = DayViewOptions;
+export interface WeekViewOptions extends ViewOptions {
+  /** The blocks an open day shows, in order. */
+  readonly blocks: readonly BlockId[];
+}
 
 /** A day of a week, closed or open. */
 export interface DayRowView {

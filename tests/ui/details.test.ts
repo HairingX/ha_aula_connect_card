@@ -13,7 +13,6 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { EVENT_DETAILS, local, MEETING, ZONE } from "../fixtures/week.ts";
 
-const DAY = "aula-connect-day-card";
 const WEEK = "aula-connect-week-card";
 
 /** The start of Thursday's last lesson, which has a substitute. */
@@ -92,7 +91,7 @@ afterEach(async () => {
 
 describe("the whole timetable", () => {
   it("makes each lesson and event a button that opens a window", async () => {
-    const { card } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     expect(all(card, ".opens")).toEqual([]);
     await unfold(card);
     const buttons = all(card, ".opens");
@@ -116,7 +115,7 @@ describe("the whole timetable", () => {
 
 describe("an event's window", () => {
   it("shows the week's data at once, asks Aula for the rest, and keeps the timetable open", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);
     const answer = held(hass);
     await tap(card, "|4711");
@@ -165,7 +164,7 @@ describe("an event's window", () => {
   });
 
   it("is in English where Home Assistant is", async () => {
-    const { card } = await mount(DAY, "thu-1930-meeting", {
+    const { card } = await mount(WEEK, "thu-1930-meeting", {
       config: { children: [1001] },
       language: "en",
     });
@@ -186,7 +185,7 @@ describe("an event's window", () => {
     ["home_assistant_error", "Resten kunne ikke hentes fra Aula lige nu. Prøv igen senere."],
     ["unknown_command", "Opdatér Aula Connect for at se mere om begivenheder."],
   ])("says kindly when Aula answers %s, still showing what the week gave", async (code, says) => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);
     const answer = held(hass);
     await tap(card, "|4711");
@@ -199,7 +198,7 @@ describe("an event's window", () => {
   });
 
   it("asks nothing for an event whose id Aula would not know", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930", { config: { children: [1001] } });
     await unfold(card);
     hass.callWS.mockClear();
     await tap(card, "|e1");
@@ -210,7 +209,7 @@ describe("an event's window", () => {
   });
 
   it("asks for the event of the child whose timetable it is in", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", {
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
       config: { group_by: "block" },
     });
     await unfold(card);
@@ -219,7 +218,7 @@ describe("an event's window", () => {
   });
 
   it("forgets an answer that comes after the window closed", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);
     const answer = held(hass);
     await tap(card, "|4711");
@@ -234,7 +233,7 @@ describe("an event's window", () => {
 
 describe("a lesson's window", () => {
   it("names the teachers in full and the room, with the substitute marked, asking Aula nothing", async () => {
-    const { card, hass } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await unfold(card);
     hass.callWS.mockClear();
     await tap(card, SUBSTITUTE);
@@ -263,7 +262,7 @@ describe("a lesson's window", () => {
 
 describe("closing the window", () => {
   async function opened(): Promise<{ card: Card; button: HTMLButtonElement }> {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await unfold(card);
     const button = await tap(card, SUBSTITUTE);
     root(card).querySelector<HTMLButtonElement>(".detail-close")?.focus();
@@ -573,7 +572,7 @@ describe("the window's content", () => {
 
 describe("the page behind a window", () => {
   it("stays still while a window is open, and moves again once it closes", async () => {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await unfold(card);
     expect(document.documentElement.style.overflow).toBe("");
     await tap(card, SUBSTITUTE);
@@ -584,7 +583,7 @@ describe("the page behind a window", () => {
   });
 
   it("moves again when the card is taken away with its window open", async () => {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await unfold(card);
     await tap(card, SUBSTITUTE);
     unmountAll();

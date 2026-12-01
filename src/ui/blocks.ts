@@ -1,7 +1,7 @@
 /**
  * The blocks of a day, each with its own look: what is important on one surface, the things to bring as
- * rows, the timetable ruled, the plan as open text, events as icon rows. A block holds a part for
- * each child it is shown for.
+ * rows, the timetable ruled, the plan as open text, events as icon rows. A block shows one child's
+ * day.
  *
  * @packageDocumentation
  */
@@ -29,7 +29,6 @@ import type { SubjectLabel } from "../model/subjects.ts";
 import type { CardState } from "./card.ts";
 import {
   aula,
-  avatar,
   eventIcon,
   eventWhen,
   headingOf,
@@ -42,30 +41,24 @@ import {
   timeText,
 } from "./primitives.ts";
 
-/** A child's part of a block. */
+/** A child's day as a block shows it. */
 export interface Part {
   /** What the child's day holds. */
   readonly content: DayContent;
   /** What the child's blocks show of it. */
   readonly plan: BlockPlan;
-  /** Why the part says it has nothing; "none" for the block's own sentence. */
-  readonly empty: EmptyKind | "none" | undefined;
-  /** The child, named above the part when the block is for several. */
-  readonly child: Child | undefined;
-  /** The child whose day the part shows. */
+  /** Why the block says it has nothing; undefined when it has something. */
+  readonly empty: EmptyKind | undefined;
+  /** The child whose day it is. */
   readonly owner: Child;
   /** The key what a child has opened is kept by. */
   readonly key: string;
-  /** The column the part takes when the children stand side by side. */
-  readonly col: number;
 }
 
 /** How a day's blocks are shown. */
 export interface BlockOptions {
   /** The day the blocks are for. */
   readonly day: Day;
-  /** Whether the timetable names the teachers: in the week card, for planning. */
-  readonly detailed: boolean;
   /** The heading level of the blocks' headers. */
   readonly level: number;
   /** What is open, what is cut short, and how the configuration folds the day. */
@@ -110,31 +103,19 @@ function importantItems(notes: readonly NoteView[], ctx: ViewContext): unknown {
   );
 }
 
-/** Shows important notes on one surface: the subject as a label, Meebook's title, the text. */
-export function importantList(notes: readonly NoteView[], ctx: ViewContext): TemplateResult {
-  return html`<ul class="important">
-    ${importantItems(notes, ctx)}
-  </ul>`;
-}
-
 /**
  * Says why a part has nothing. A week plan not yet in Aula stands out, with its icon: its
  * important notes are unknown, not none.
  */
-export function emptyNote(text: string, empty: string | undefined): TemplateResult {
+function emptyNote(text: string, empty: string | undefined): TemplateResult {
   const missing = empty === "planMissing";
   return html`<p class="empty ${missing ? "missing" : ""}">
     ${missing ? icon("mdi:clock-alert-outline") : nothing}${text}
   </p>`;
 }
 
-/** Returns the sentence a part says when it has nothing. */
-export function emptyText(
-  id: BlockId,
-  empty: EmptyKind | "none",
-  content: DayContent,
-  ctx: ViewContext,
-): string {
+/** Returns the sentence a block says when it has nothing. */
+export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContext): string {
   switch (empty) {
     case "planMissing":
       return ctx.t("weekPlanNotYet", { n: String(content.planMissing) });
@@ -144,8 +125,6 @@ export function emptyText(
       return ctx.t("noLessons");
     case "noImportant":
       return ctx.t("noImportant");
-    default:
-      return ctx.t(id === "task" ? "noImportant" : id === "timetable" ? "noLessons" : "noPlan");
   }
 }
 
@@ -166,7 +145,7 @@ function importantBlock(part: Part, ctx: ViewContext): TemplateResult {
       ${
         important.length === 0 && noImportant
           ? html`<li class="hw">
-              ${emptyNote(emptyText("task", noImportant, part.content, ctx), noImportant)}
+              ${emptyNote(emptyText(noImportant, part.content, ctx), noImportant)}
             </li>`
           : nothing
       }
@@ -440,7 +419,6 @@ function opener(
 function lessonRow(
   row: TimetableRow,
   ctx: ViewContext,
-  detailed: boolean,
   key: string,
   state: CardState,
 ): TemplateResult {
@@ -454,7 +432,7 @@ function lessonRow(
   const teachers = lesson.teachers.map((name) => name.trim()).filter((name) => name !== "");
   const room = lesson.location?.trim();
   const meta: TemplateResult[] = [];
-  if (detailed && teachers.length > 0) {
+  if (teachers.length > 0) {
     meta.push(
       html`<span class="sr">${ctx.t("teachers")}: </span>${teachers.map(
           (name, index) =>
@@ -554,7 +532,7 @@ export const NOTE_LINES = 6;
  * Shows the week plan's other notes in a quiet column, each folded after `NOTE_LINES` lines and
  * opened by itself; `key` keeps their state.
  */
-export function planNotes(
+function planNotes(
   notes: readonly NoteView[],
   key: string,
   ctx: ViewContext,
@@ -615,7 +593,7 @@ function body(
         ${timeline(
           part,
           part.content.timetable,
-          (row) => lessonRow(row, ctx, options.detailed, key, state),
+          (row) => lessonRow(row, ctx, key, state),
           ctx,
           open,
         )}
@@ -627,31 +605,16 @@ function body(
 }
 
 /**
- * Returns the one sentence every part says when none has anything, so that it is said once for
- * every child; undefined when a part has something, or the parts say different things.
- */
-export function sameEmpty(texts: readonly (string | undefined)[]): string | undefined {
-  const [first] = texts;
-  return first !== undefined && texts.every((text) => text === first) ? first : undefined;
-}
-
-/**
- * Shows a block: its header, then each child's part, named when the block is for several. When
- * no child has anything and each would say the same, the block says it once, naming no one.
+ * Shows a block of a child's day: its header, then what the day has, or why it has nothing.
  */
 export function renderBlock(
   id: BlockId,
-  parts: readonly Part[],
+  part: Part,
   ctx: ViewContext,
   options: BlockOptions,
 ): TemplateResult {
-  const texts = parts.map((part) =>
-    part.empty === undefined ? undefined : emptyText(id, part.empty, part.content, ctx),
-  );
-  const once = sameEmpty(texts);
-  // One button unfolds every child's timetable of the block: kept by the first child's key, so
-  // that it folds again when that child's day moves on.
-  const key = `${String(parts[0]?.key)}|timetable|${options.day}`;
+  // The timetable unfolds by the child's key, so that it folds again when the day moves on.
+  const key = `${part.key}|timetable|${options.day}`;
   const unfolded = options.state.isOpen(key, false);
   return html`<section class="block" data-block=${id}>
     ${headingOf(
@@ -661,7 +624,7 @@ export function renderBlock(
       id === "comment" ? "block-head" : "block-head sr",
     )}
     ${
-      once === undefined
+      part.empty === undefined
         ? html`<div
               class="cols ${id === "timetable" ? "unfolds" : ""}"
               @click=${
@@ -672,35 +635,14 @@ export function renderBlock(
                   : nothing
               }
             >
-              ${parts.map(
-                (part, index) =>
-                  html`<div
-                    class="part ${texts[index] === undefined ? "" : "is-empty"}"
-                    style="--col: ${part.col}"
-                  >
-                    ${
-                      part.child
-                        ? headingOf(
-                            options.level + 1,
-                            html`${avatar(part.child)}<span>${part.child.first_name}</span>`,
-                            "part-who",
-                          )
-                        : nothing
-                    }
-                    ${
-                      texts[index] === undefined
-                        ? body(id, part, ctx, options, unfolded)
-                        : emptyNote(texts[index], part.empty)
-                    }
-                  </div>`,
-              )}
+              <div class="part">${body(id, part, ctx, options, unfolded)}</div>
             </div>
             ${
               id === "timetable"
                 ? more(key, unfolded, false, ctx.t("showTimetable"), options.state, ctx, true)
                 : nothing
             }`
-        : emptyNote(once, parts[0]?.empty)
+        : emptyNote(emptyText(part.empty, part.content, ctx), part.empty)
     }
   </section>`;
 }

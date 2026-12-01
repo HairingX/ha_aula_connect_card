@@ -399,70 +399,9 @@ export const base = css`
   }
 `;
 
-/** The day's header, its blocks with a part per child, and the rows above it. */
+/** A day's header and its blocks. */
 export const blocks = css`
-  .above {
-    display: flex;
-    flex-direction: column;
-    margin-bottom: var(--aula-space-2);
-  }
-  .bridge {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    column-gap: var(--aula-space-2);
-    min-height: calc(32px * var(--aula-scale));
-    min-width: 0;
-    color: var(--aula-text-2);
-  }
-  .bridge > * {
-    padding-top: calc(7px * var(--aula-scale));
-  }
-  .bridge-label {
-    flex: 0 1 auto;
-    min-width: 0;
-    font-weight: var(--aula-medium);
-    overflow-wrap: break-word;
-  }
-  .bridge-text {
-    flex: 1;
-    min-width: 0;
-  }
-  /* A name too long to share its line with its dates leaves them the next line. */
-  .bridge.alone .bridge-label {
-    flex: 1 1 8em;
-  }
-  .bridge-end {
-    margin-inline-start: auto;
-    font-variant-numeric: tabular-nums;
-  }
-  @container aula (min-width: 600px) {
-    .bridge-text,
-    .bridge.alone .bridge-label {
-      flex: 0 1 auto;
-    }
-    .bridge-end {
-      margin-inline-start: 0;
-    }
-    .bridge-end::before {
-      content: "· ";
-      content: "· " / "";
-    }
-  }
-  .bridge-more {
-    color: var(--aula-text-2);
-    padding: var(--aula-space-1) 0;
-    padding-inline-start: calc(var(--aula-icon) + var(--aula-space-2));
-  }
-
-  .hero {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--aula-space-3);
-    margin-bottom: var(--aula-space-2);
-  }
   .tile {
-    position: relative;
     flex: none;
     display: flex;
     flex-direction: column;
@@ -475,13 +414,6 @@ export const blocks = css`
     background: var(--aula-fill-muted);
     overflow: hidden;
     --mdc-icon-size: calc(28px * var(--aula-scale));
-  }
-  .tile.today::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: calc(4px * var(--aula-scale));
-    background: var(--aula-accent);
   }
   .weekday {
     color: var(--aula-text-2);
@@ -517,15 +449,7 @@ export const blocks = css`
   .date-line {
     color: var(--aula-text-2);
   }
-  @container aula (min-width: 600px) {
-    .hero .title {
-      font-size: calc(var(--ha-font-size-3xl, 28px) * var(--aula-scale));
-    }
-  }
   @container aula (min-width: 900px) {
-    .hero .title {
-      font-size: calc(var(--ha-font-size-4xl, 32px) * var(--aula-scale));
-    }
     .tile {
       width: calc(64px * var(--aula-scale));
       height: calc(68px * var(--aula-scale));
@@ -540,10 +464,6 @@ export const blocks = css`
     flex-basis: 100%;
   }
   @container aula (min-width: 480px) {
-    .large .hero .title {
-      font-size: calc(var(--ha-font-size-4xl, 32px) * 1.75);
-      font-weight: var(--aula-medium);
-    }
     .large .tile {
       width: 96px;
       height: 104px;
@@ -561,8 +481,7 @@ export const blocks = css`
     }
   }
 
-  .blocks,
-  .day-blocks {
+  .blocks {
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-6);
@@ -582,116 +501,18 @@ export const blocks = css`
     font-weight: var(--aula-medium);
     --mdc-icon-size: calc(20px * var(--aula-scale));
   }
-  /* The same columns in every block, so that a child's parts line up down the card. */
   .cols {
-    display: var(--aula-grid, flex);
+    display: flex;
     flex-direction: column;
-    grid-template-columns: repeat(var(--aula-n, 1), minmax(0, 1fr));
     gap: var(--aula-space-4) var(--aula-space-8);
   }
   .cols > * {
-    grid-column: var(--col);
     min-width: 0;
   }
   .part {
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-2);
-  }
-  /* Every part names its child, so that whose it is never rests on a column's place. */
-  .part-who {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    font-weight: var(--aula-medium);
-  }
-  /* A child with nothing says so on one line, after its name. */
-  .part.is-empty {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    /* Stretched to its row beside a longer part, its sentence still follows the name. */
-    align-content: flex-start;
-    column-gap: var(--aula-space-2);
-  }
-  .part-who .avatar {
-    width: calc(20px * var(--aula-scale));
-    height: calc(20px * var(--aula-scale));
-  }
-  @container child (min-width: 592px) {
-    .normal .n-2 .cols {
-      --aula-grid: grid;
-      --aula-n: 2;
-    }
-    .normal .n-2:not(.tworow) .part-who {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-  }
-  @container child (min-width: 712px) {
-    .large .n-2 .cols {
-      --aula-grid: grid;
-      --aula-n: 2;
-    }
-    .large .n-2:not(.tworow) .part-who {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-  }
-  @container child (min-width: 904px) {
-    .normal .n-3 .cols {
-      --aula-grid: grid;
-      --aula-n: 3;
-    }
-    .normal .n-3:not(.tworow) .part-who {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-  }
-  @container child (min-width: 1100px) {
-    .large .n-3 .cols {
-      --aula-grid: grid;
-      --aula-n: 3;
-    }
-    .large .n-3:not(.tworow) .part-who {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-  }
-  /* Children in two rows fill them in order. */
-  .tworow .cols > * {
-    grid-column: auto;
-  }
-  /* Grouped by child, each child's column flows on its own: a short one leaves no gap. */
-  .by-child {
-    align-items: start;
-    row-gap: var(--aula-space-8);
-  }
-  .kid-col {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-4);
-    min-width: 0;
-  }
-  /* A child's own parts fill its column; the card's columns are the children's. */
-  .by-child > .kid-col .cols {
-    --aula-n: 1;
   }
 
   /* Never clamped: what is important is what the family acts on. */
@@ -1391,166 +1212,6 @@ export const details = css`
   }
 `;
 
-/** The school day card. */
-export const dayStyles = css`
-  .strip {
-    --mdc-icon-size: 16px;
-  }
-  .kid {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    align-content: start;
-    gap: var(--aula-space-1) var(--aula-space-3);
-  }
-  .kid-who {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    flex: 1;
-    min-width: 0;
-  }
-  .kid-name {
-    font-size: var(--aula-font-l);
-    font-weight: var(--aula-medium);
-  }
-  .kid > .facts,
-  .kid > .alert {
-    flex-basis: 100%;
-  }
-  .single .day-blocks {
-    display: block;
-  }
-  .single .day-blocks > .block {
-    break-inside: avoid;
-    margin-bottom: var(--aula-space-6);
-  }
-  .single .day-blocks > .block:last-child {
-    margin-bottom: 0;
-  }
-  /* CSS columns keep the DOM's order, which Tab and screen readers follow. */
-  @container child (min-width: 600px) {
-    .normal :not(.several) > .single .day-blocks {
-      columns: 2;
-      column-gap: var(--aula-space-8);
-    }
-  }
-  @container child (min-width: 720px) {
-    .large :not(.several) > .single .day-blocks {
-      columns: 2;
-      column-gap: var(--aula-space-8);
-    }
-  }
-  @container child (min-width: 900px) {
-    .normal :not(.several) > .single .day-blocks {
-      columns: 3;
-    }
-  }
-  @container child (min-width: 1350px) {
-    .large :not(.several) > .single .day-blocks {
-      columns: 3;
-    }
-  }
-`;
-
-/** The week plan card. */
-export const weekplanStyles = css`
-  .weekplan-card {
-    container: child / inline-size;
-    gap: var(--aula-space-6);
-  }
-  /* What the week plan marks stands on a surface; its other notes follow quietly below. */
-  .part > .important + .plan {
-    margin-top: var(--aula-space-4);
-  }
-  .strip .who-name {
-    font-size: var(--aula-font-l);
-  }
-  .weekplan-card > .strip {
-    display: none;
-  }
-  .note-days {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-6);
-  }
-  .note-day {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-2);
-    min-width: 0;
-  }
-  .day-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--aula-space-3);
-  }
-  .day-title {
-    font-size: var(--aula-font-l);
-    font-weight: var(--aula-medium);
-  }
-  .note-day.focus .day-title {
-    font-size: var(--aula-font-xl);
-  }
-  .day-head ha-icon {
-    align-self: center;
-  }
-  .day-date {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-  }
-  .earlier .day-title {
-    color: var(--aula-text-2);
-  }
-  .earlier-days {
-    padding-top: var(--aula-space-2);
-  }
-  /* One child's days stand side by side in calendar order where there is room. */
-  @container child (min-width: 600px) {
-    .normal .n-1 .note-days {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: var(--aula-space-6) var(--aula-space-8);
-      align-items: start;
-    }
-    .weekplan-card > .fold > summary .chevron {
-      margin-inline-start: 0;
-    }
-  }
-  @container child (min-width: 720px) {
-    .large .n-1 .note-days {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-      gap: var(--aula-space-6) var(--aula-space-8);
-      align-items: start;
-    }
-  }
-  @container child (min-width: 592px) {
-    .normal .n-2 > .strip {
-      display: grid;
-    }
-  }
-  @container child (min-width: 712px) {
-    .large .n-2 > .strip {
-      display: grid;
-    }
-  }
-  @container child (min-width: 904px) {
-    .normal .n-3 > .strip {
-      display: grid;
-    }
-  }
-  @container child (min-width: 1100px) {
-    .large .n-3 > .strip {
-      display: grid;
-    }
-  }
-  .weekplan-card.tworow > .strip {
-    display: none;
-  }
-`;
-
 /** The week card. */
 export const weekStyles = css`
   /* The steps sit at the end, in reach of a thumb; "I dag" at the start, only while away. */
@@ -1774,7 +1435,7 @@ export const weekStyles = css`
     gap: var(--aula-space-3);
     padding: var(--aula-space-3);
   }
-  /* A step above the day's block headers, as the week plan card's focus day. */
+  /* A step above the day's block headers. */
   .open-title,
   .weekend-title {
     font-size: var(--aula-font-xl);

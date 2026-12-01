@@ -95,19 +95,9 @@ function blocks(row: DayRowView, child: Child, ctx: ViewContext, state: CardStat
       ${plan.blocks.map((block) =>
         renderBlock(
           block.id,
-          [
-            {
-              content,
-              plan,
-              empty: block.empty,
-              child: undefined,
-              owner: child,
-              key: childKey(child),
-              col: 1,
-            },
-          ],
+          { content, plan, empty: block.empty, owner: child, key: childKey(child) },
           ctx,
-          { day: row.day, detailed: true, level: 5, state },
+          { day: row.day, level: 5, state },
         ),
       )}
     </div>`;
@@ -220,7 +210,7 @@ function closedRow(
   >
     <summary>
       ${dayColumn(row.day, ctx)}
-      <h4 class="sr">${heading(row.day, undefined, ctx)}</h4>
+      <h4 class="sr">${heading(row.day, ctx)}</h4>
       ${summary(row, ctx, relationLabel(row, ctx), extra, closedMark(row.day, told, ctx))}
       ${icon("mdi:chevron-down", "chevron")}
     </summary>
@@ -549,7 +539,7 @@ function institutions(
   const told = hoursView(
     view.children.flatMap(({ child }) => {
       const data = hours.get(child.child_id);
-      return data ? [{ child, data, error: undefined, loading: false }] : [];
+      return data ? [{ child, data }] : [];
     }),
     ctx.today,
   );

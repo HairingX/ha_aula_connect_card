@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildDays } from "../../src/model/days.ts";
-import { isRunning, todayRest } from "../../src/model/today.ts";
+import { todayRest } from "../../src/model/today.ts";
 import { present } from "../fake-hass.ts";
 import { oskarData } from "../fixtures/oskar.ts";
 import { allDay, local, weekData, ZONE } from "../fixtures/week.ts";
@@ -24,8 +24,6 @@ describe("the rest of today", () => {
     expect(evening?.events.map((item) => [item.event.title, item.span])).toEqual([
       ["Forældremøde 3.B", "within"],
     ]);
-    expect(isRunning(present(tuesday.events[0]), at("2026-11-03", "17:30"))).toBe(true);
-    expect(isRunning(present(tuesday.events[0]), at("2026-11-03", "15:00"))).toBe(false);
     expect(todayRest(tuesday, at("2026-11-03", "18:30"), ZONE)).toBeUndefined();
   });
 

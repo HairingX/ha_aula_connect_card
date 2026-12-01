@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
-import { AulaConnectDayCard } from "../../src/cards/day-card.ts";
-import { AulaConnectWeekplanCard } from "../../src/cards/weekplan-card.ts";
 import { AulaConnectWeekCard } from "../../src/cards/week-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { RETRY_WINDOW_MS, STARTING_MS } from "../../src/core/store.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
-import { base, blocks, dayStyles, weekplanStyles, weekStyles } from "../../src/ui/styles.ts";
+import { base, blocks, weekStyles } from "../../src/ui/styles.ts";
 import { FakeConnection, fakeHass, present, settle, wsError, type FakeHass } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { local } from "../fixtures/week.ts";
@@ -51,18 +49,6 @@ function text(card: Card, selector = ".body"): string {
     .trim();
 }
 
-/** Returns what a screen reader reads of an element: without what is hidden from it. */
-function spoken(card: Card, selector: string): string {
-  const element = present(present(card.shadowRoot).querySelector(selector)).cloneNode(
-    true,
-  ) as Element;
-  for (const hidden of element.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
-  return element.textContent
-    .replace(/\u2060/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 });
@@ -76,8 +62,6 @@ afterEach(() => {
 
 describe("registration", () => {
   it("defines the cards' elements and lists none in the card picker", () => {
-    expect(customElements.get("aula-connect-day-card")).toBe(AulaConnectDayCard);
-    expect(customElements.get("aula-connect-weekplan-card")).toBe(AulaConnectWeekplanCard);
     expect(customElements.get("aula-connect-week-card")).toBe(AulaConnectWeekCard);
     for (const tag of [
       "children",
@@ -88,18 +72,18 @@ describe("registration", () => {
       "messages",
       "contacts",
       "notifications",
-      "hours",
       "sick",
       "vacation",
       "absence",
     ]) {
       expect(customElements.get(`aula-connect-${tag}-card`)).toBeDefined();
     }
-    expect(customElements.get("aula-connect-card")).toBeUndefined();
+    for (const tag of ["card", "day-card", "weekplan-card", "hours-card"]) {
+      expect(customElements.get(`aula-connect-${tag}`)).toBeUndefined();
+    }
     expect("customCards" in window).toBe(false);
-    for (const card of [AulaConnectDayCard, AulaConnectWeekplanCard, AulaConnectWeekCard])
-      for (const key of ["getConfigForm", "getConfigElement", "getStubConfig"])
-        expect(key in card, `${card.name}.${key}`).toBe(false);
+    for (const key of ["getConfigForm", "getConfigElement", "getStubConfig"])
+      expect(key in AulaConnectWeekCard, `AulaConnectWeekCard.${key}`).toBe(false);
   });
 
   it("defines nothing and logs nothing when the bundle is loaded twice", async () => {
@@ -124,14 +108,14 @@ describe("registration", () => {
 
 describe("the element", () => {
   it("renders only while on the page, once however often it is asked", async () => {
-    const card = document.createElement("aula-connect-day-card") as Card;
+    const card = document.createElement("aula-connect-week-card") as Card;
     cards.push(card);
-    card.setConfig({ type: "custom:aula-connect-day-card" });
+    card.setConfig({ type: "custom:aula-connect-week-card" });
     card.hass = fakeHass();
     await card.updateComplete;
     expect(card.shadowRoot?.querySelector("ha-card")).toBeNull();
     document.body.append(card);
-    card.setConfig({ type: "custom:aula-connect-day-card", size: "large" });
+    card.setConfig({ type: "custom:aula-connect-week-card", size: "large" });
     await card.updateComplete;
     expect(card.shadowRoot?.querySelectorAll("ha-card")).toHaveLength(1);
     expect(card.shadowRoot?.querySelector(".aula.large")).not.toBeNull();
@@ -141,7 +125,7 @@ describe("the element", () => {
 
 describe("before there is anything to show", () => {
   it("renders nothing without a configuration and hass", async () => {
-    const card = document.createElement("aula-connect-day-card") as Card;
+    const card = document.createElement("aula-connect-week-card") as Card;
     document.body.append(card);
     cards.push(card);
     await card.updateComplete;
@@ -149,7 +133,7 @@ describe("before there is anything to show", () => {
   });
 
   it("says it is loading while the children are listed", async () => {
-    const { card } = await mount("aula-connect-day-card", "thu-1930", {}, (hass) => {
+    const { card } = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
       hass.callWS.mockReturnValue(new Promise(() => undefined));
     });
     expect(card.shadowRoot?.querySelector('[aria-busy="true"]')?.textContent).toContain(
@@ -158,14 +142,14 @@ describe("before there is anything to show", () => {
   });
 
   it("shows why the children cannot be listed", async () => {
-    const { card } = await mount("aula-connect-day-card", "thu-1930", {}, (hass) => {
+    const { card } = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
       hass.callWS.mockRejectedValue(wsError("home_assistant_error", "Timeout"));
     });
     expect(text(card, '[role="alert"]')).toBe("Kunne ikke hente fra Aula: Timeout");
   });
 
   it("loads while Home Assistant starts, and only then says the integration is not loaded", async () => {
-    const { card } = await mount("aula-connect-day-card", "thu-1930", {}, (hass) => {
+    const { card } = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
       hass.callWS.mockRejectedValue(wsError("unknown_command", "Unknown command."));
     });
     expect(card.shadowRoot?.querySelector('[aria-busy="true"]')).not.toBeNull();
@@ -176,7 +160,7 @@ describe("before there is anything to show", () => {
   });
 
   it("says when there are no children, or names a missing child, once retries are over", async () => {
-    const { card } = await mount("aula-connect-weekplan-card", "thu-1930", { children: [1001, 9] });
+    const { card } = await mount("aula-connect-week-card", "thu-1930", { children: [1001, 9] });
     expect(text(card, '[role="alert"]')).toBe("");
     expect(text(card, '[role="status"]')).toBe("Opdaterer fra Aula…");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
@@ -195,94 +179,57 @@ describe("before there is anything to show", () => {
   });
 
   it("shows only the warning when none of its children is listed", async () => {
-    for (const tag of [
-      "aula-connect-day-card",
-      "aula-connect-weekplan-card",
-      "aula-connect-week-card",
-    ]) {
-      const { card } = await mount(tag, "thu-1930", { children: [9] });
-      await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
-      await card.updateComplete;
-      expect(text(card, '[role="alert"]')).toBe("Aula Connect har intet barn med id 9.");
-      expect(card.shadowRoot?.querySelector("section")).toBeNull();
-    }
+    const { card } = await mount("aula-connect-week-card", "thu-1930", { children: [9] });
+    await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
+    await card.updateComplete;
+    expect(text(card, '[role="alert"]')).toBe("Aula Connect har intet barn med id 9.");
+    expect(card.shadowRoot?.querySelector("section")).toBeNull();
   });
 
   it("shows a listing that fails after the window above what it has", async () => {
-    const { card, hass } = await mount("aula-connect-day-card", "thu-1930", { children: [1001] });
+    const { card, hass } = await mount("aula-connect-week-card", "thu-1930", { children: [1001] });
     hass.callWS.mockRejectedValue(wsError("home_assistant_error", "Timeout"));
     hass.connection.emit("ready");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
     await card.updateComplete;
     expect(text(card, '[role="alert"]')).toBe("Kunne ikke hente fra Aula: Timeout");
-    expect(text(card, ".hero")).toContain("I morgen");
+    expect(text(card, ".focus-day")).toContain("I morgen");
   });
 
   it("says what went wrong instead of going blank when a view fails", async () => {
     vi.spyOn(
-      AulaConnectDayCard.prototype as unknown as { view: () => unknown },
+      AulaConnectWeekCard.prototype as unknown as { view: () => unknown },
       "view",
     ).mockImplementation(() => {
       throw new Error("bad data");
     });
-    const { card } = await mount("aula-connect-day-card", "thu-1930");
+    const { card } = await mount("aula-connect-week-card", "thu-1930");
     expect(text(card, '[role="alert"]')).toBe("Kunne ikke hente fra Aula: Error: bad data");
   });
 });
 
 describe("the cards", () => {
-  it("show tomorrow in the evening, named three ways", async () => {
-    const { card } = await mount("aula-connect-day-card", "thu-1930", { children: [1001] });
-    expect(spoken(card, "h2")).toBe("I morgen, 30. oktober");
-    expect(card.shadowRoot?.querySelector(".tile.today")).toBeNull();
-    expect(text(card, "section")).toContain("Vigtigt");
-  });
-
   it("collapse this week at the weekend", async () => {
     const { card } = await mount("aula-connect-week-card", "sat-1000", { children: [1001] });
     expect(text(card, ".fold > summary")).toBe("Mandag–fredag (5)");
     expect(card.shadowRoot?.querySelector("details.focus-day")?.hasAttribute("open")).toBe(true);
   });
 
-  it("fold the earlier days", async () => {
-    const { card } = await mount("aula-connect-weekplan-card", "thu-1530", {
-      children: [1001],
-      notes: "tasks",
-    });
-    expect(text(card, ".fold > summary")).toBe("Tidligere (3)");
-  });
-
   it("size themselves for the masonry view and the sections grid", async () => {
-    const day = document.createElement("aula-connect-day-card") as Card & AulaConnectDayCard;
-    expect(day.getCardSize()).toBe(9);
-    day.setConfig({ size: "large" });
-    expect(day.getCardSize()).toBe(14);
-    expect(day.getGridOptions()).toEqual({
-      columns: "full",
-      rows: "auto",
-      min_columns: 12,
-      min_rows: 4,
-    });
-    const important = new AulaConnectWeekplanCard();
-    expect(important.getCardSize()).toBe(6);
-    expect(important.getGridOptions()).toEqual({
-      columns: "full",
-      rows: "auto",
-      min_columns: 12,
-      min_rows: 3,
-    });
     const week = new AulaConnectWeekCard();
     expect(week.getCardSize()).toBe(17);
     week.setConfig({ weeks: 1 });
     expect(week.getCardSize()).toBe(17);
+    week.setConfig({ size: "large" });
+    expect(week.getCardSize()).toBe(26);
     expect(week.getGridOptions()).toEqual({
       columns: "full",
       rows: "auto",
       min_columns: 12,
       min_rows: 6,
     });
-    const { card } = await mount("aula-connect-day-card", "thu-1930", { children: [1001] });
-    expect(card.getCardSize()).toBeGreaterThan(9);
+    const { card } = await mount("aula-connect-week-card", "thu-1930", { children: [1001] });
+    expect(card.getCardSize()).not.toBe(17);
   });
 });
 
@@ -291,51 +238,32 @@ describe("a shared screen", () => {
     // A tap at 11:59:40; the ticks at 12:00 and 12:01.
     const halfPast = new Date(local("2026-10-29", "11:59")).getTime() + 30_000;
     const { card } = await mount(
-      "aula-connect-day-card",
+      "aula-connect-week-card",
       "thu-1200",
       { children: [1001] },
       undefined,
       new Date(halfPast).toISOString(),
     );
-    expect(text(card, ".title")).toBe("I dag,");
+    expect(text(card, ".focus-day h4")).toMatch(/^I dag/);
     await vi.advanceTimersByTimeAsync(10_000);
     card.dispatchEvent(new Event("pointerdown"));
     await vi.advanceTimersByTimeAsync(20_050);
-    expect(text(card, ".title")).toBe("I dag,");
+    expect(text(card, ".focus-day h4")).toMatch(/^I dag/);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(text(card, ".title")).toBe("I morgen,");
+    expect(text(card, ".focus-day h4")).toMatch(/^I morgen/);
   });
 
   it("moves to the next day at the switch time when nobody touched it", async () => {
     const halfPast = new Date(local("2026-10-29", "11:59")).getTime() + 30_000;
     const { card } = await mount(
-      "aula-connect-day-card",
+      "aula-connect-week-card",
       "thu-1200",
       { children: [1001] },
       undefined,
       new Date(halfPast).toISOString(),
     );
     await vi.advanceTimersByTimeAsync(30_050);
-    expect(text(card, ".title")).toBe("I morgen,");
-  });
-
-  it("folds the timetable again when the day shown moves on", async () => {
-    const halfPast = new Date(local("2026-10-29", "11:59")).getTime() + 30_000;
-    const { card } = await mount(
-      "aula-connect-day-card",
-      "thu-1200",
-      {},
-      undefined,
-      new Date(halfPast).toISOString(),
-    );
-    const more = (): HTMLButtonElement =>
-      present(card.shadowRoot?.querySelector<HTMLButtonElement>('[data-block="timetable"] .more'));
-    more().click();
-    await card.updateComplete;
-    expect(more().getAttribute("aria-expanded")).toBe("true");
-    await vi.advanceTimersByTimeAsync(90_050);
-    expect(text(card, ".title")).toBe("I morgen,");
-    expect(more().getAttribute("aria-expanded")).toBe("false");
+    expect(text(card, ".focus-day h4")).toMatch(/^I morgen/);
   });
 
   it("closes what was opened for each child when that child's day moves on", async () => {
@@ -385,28 +313,28 @@ describe("a shared screen", () => {
 
 describe("Home Assistant's state", () => {
   it("renders again only for a new connection, language, time format or time zone", async () => {
-    const { card, hass } = await mount("aula-connect-day-card", "thu-1930", { children: [1001] });
+    const { card, hass } = await mount("aula-connect-week-card", "thu-1930", { children: [1001] });
     const update = vi.spyOn(card as unknown as { requestUpdate(): void }, "requestUpdate");
     card.hass = { ...hass, states: {} };
     expect(update).not.toHaveBeenCalled();
     card.hass = { ...hass, language: "en" };
     await card.updateComplete;
     expect(update).toHaveBeenCalled();
-    expect(text(card, ".hero")).toContain("Tomorrow");
+    expect(text(card, ".focus-day")).toContain("Tomorrow");
   });
 
   it("follows a new configuration on the same connection", async () => {
-    const { card } = await mount("aula-connect-day-card", "thu-1930", { children: [1001] });
-    expect(card.shadowRoot?.querySelector(".kid-name, .who")).toBeNull();
-    card.setConfig({ type: "custom:aula-connect-day-card", children: [1001, 1002] });
+    const { card } = await mount("aula-connect-week-card", "thu-1930", { children: [1001] });
+    expect(card.shadowRoot?.querySelectorAll(".child")).toHaveLength(1);
+    card.setConfig({ type: "custom:aula-connect-week-card", children: [1001, 1002] });
     await settle();
     await card.updateComplete;
-    expect(text(card, ".by-child")).toContain("Oskar");
+    expect(card.shadowRoot?.querySelectorAll(".child")).toHaveLength(2);
   });
 
   it("measures what is folded where the browser cannot watch sizes", async () => {
     vi.stubGlobal("ResizeObserver", undefined);
-    const { card } = await mount("aula-connect-day-card", "thu-1930-longplan", {
+    const { card } = await mount("aula-connect-week-card", "thu-1930-longplan", {
       children: [1001],
     });
     expect(card.shadowRoot?.querySelectorAll(".plan-text.clamp")).toHaveLength(3);
@@ -416,7 +344,7 @@ describe("Home Assistant's state", () => {
 
 describe("the theme's primary colour", () => {
   it("never colours text: it fills only the marks beside words, and outlines focus", () => {
-    const sheets = [base, blocks, dayStyles, weekplanStyles, weekStyles].join("\n");
+    const sheets = [base, blocks, weekStyles].join("\n");
     const uses = [
       ...sheets.matchAll(/([\w-]+)\s*:\s*[^;{}]*var\(--(?:aula-accent|primary-color)\b[^;{}]*;/g),
     ].map((match) => match[1]);

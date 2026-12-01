@@ -22,7 +22,6 @@ import {
   ABSENCE_CARD,
 } from "./family.ts";
 import { WEEK_CARD } from "./week.ts";
-import { WEEKPLAN_CARD } from "./weekplan.ts";
 
 /** A key the dashboard gives the cards, as written in its configuration. */
 export type SharedKey =
@@ -58,7 +57,6 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
     "board",
   ],
   [IMPORTANT_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
-  [WEEKPLAN_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
   [WEEK_CARD]: ["switch_time", "packing", "subject_names", "expand_abbreviations"],
   [SICK_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
   [VACATION_CARD]: ["sender"],

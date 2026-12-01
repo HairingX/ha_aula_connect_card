@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { AulaConnectChildrenCard } from "../../src/cards/children-card.ts";
 import { AulaConnectImportantCard } from "../../src/cards/important-card.ts";
-import { AulaConnectHoursCard } from "../../src/cards/hours-card.ts";
 import { AulaConnectNewsCard } from "../../src/cards/news-card.ts";
 import { AulaConnectOverviewCard } from "../../src/cards/overview-card.ts";
 import { AulaConnectSickCard } from "../../src/cards/sick-card.ts";
@@ -221,11 +220,6 @@ describe("the cards in a sections view", () => {
         "aula-connect-news-card",
       ],
       [
-        AulaConnectHoursCard,
-        { columns: "full", rows: "auto", min_columns: 4, min_rows: 3 },
-        "aula-connect-hours-card",
-      ],
-      [
         AulaConnectNotificationsCard,
         { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 },
         "aula-connect-notifications-card",
@@ -248,7 +242,6 @@ describe("the cards in a sections view", () => {
     expect(new AulaConnectMessagesCard().getCardSize()).toBe(4);
     expect(new AulaConnectContactsCard().getCardSize()).toBe(4);
     expect(new AulaConnectNewsCard().getCardSize()).toBe(4);
-    expect(new AulaConnectHoursCard().getCardSize()).toBe(3);
     expect(new AulaConnectNotificationsCard().getCardSize()).toBe(4);
   });
 

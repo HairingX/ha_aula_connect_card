@@ -6,13 +6,9 @@ import type { Child, WeekData } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
-import { OSKAR_ELSEWHERE, SCENARIOS, scenarioNamed } from "../fixtures/scenarios.ts";
-import { allDay, CHILDREN, local, weekData, without } from "../fixtures/week.ts";
+import { SCENARIOS, scenarioNamed } from "../fixtures/scenarios.ts";
+import { allDay, local, weekData } from "../fixtures/week.ts";
 
-const [IDA] = CHILDREN as [Child, Child];
-
-const DAY = "aula-connect-day-card";
-const WEEKPLAN = "aula-connect-weekplan-card";
 const WEEK = "aula-connect-week-card";
 
 /** Returns what a screen reader reads of an element: without what is hidden from it. */
@@ -23,10 +19,6 @@ function spokenOf(root: ParentNode, selector: string): string {
     .replace(/\u2060/g, "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function spoken(card: Card, selector: string): string {
-  return spokenOf(present(card.shadowRoot), selector);
 }
 
 function texts(card: Card, selector: string): string[] {
@@ -72,17 +64,6 @@ function oskar(error?: Error) {
   };
 }
 
-/** Removes everything of some days: lessons, notes and events. */
-function withoutDays(...days: string[]) {
-  const on = (start: string): boolean => days.some((day) => start.startsWith(day));
-  return (data: WeekData): WeekData => ({
-    ...data,
-    lessons: data.lessons.filter((lesson) => !on(lesson.start)),
-    tasks: data.tasks.filter((task) => !on(task.date)),
-    events: data.events.filter((event) => !on(event.start)),
-  });
-}
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 });
@@ -98,177 +79,43 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("every card in every scenario", () => {
-  const cases = [DAY, WEEKPLAN, WEEK].flatMap((tag) =>
-    SCENARIOS.flatMap((item) =>
-      ["da", "en"].flatMap((language) =>
-        [[1001], []].map((children) => [tag, item.id, language, children] as const),
-      ),
+describe("the week card in every scenario", () => {
+  const cases = SCENARIOS.flatMap((item) =>
+    ["da", "en"].flatMap((language) =>
+      [[1001], []].map((children) => [item.id, language, children] as const),
     ),
   );
 
-  it.each(cases)("%s at %s in %s for %j shows what it has", async (tag, id, language, children) => {
-    const { card } = await mount(tag, id, { config: { children }, language });
+  it.each(cases)("at %s in %s for %j shows what it has", async (id, language, children) => {
+    const { card } = await mount(WEEK, id, { config: { children }, language });
     expect(all(card, '[aria-busy="true"]')).toEqual([]);
     expect(all(card, '[role="alert"]')).toEqual([]);
     expect(text(card)).not.toBe("");
   });
 });
 
-describe("the school day card", () => {
-  it("answers each block for every child, naming the child, and says when one has nothing", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { group_by: "block" },
-    });
-    expect(texts(card, ".strip .kid-name")).toEqual(["Ida", "Oskar"]);
-    expect(texts(card, '[data-block="task"] .part-who span:last-child')).toEqual(["Ida", "Oskar"]);
-    expect(texts(card, '[data-block="task"] .empty')).toEqual(["Intet markeret som vigtigt."]);
-    expect(texts(card, ".daybar .bar-item.cancelled .bar-name")).toEqual(["Klassens tid"]);
-  });
-
-  it("says birthdays in the header as words with icons, and events in the timetable", async () => {
-    const { card } = await mount(DAY, "thu-1930", { config: { children: [1001] } });
-    expect(all(card, ".chip")).toEqual([]);
-    expect(all(card, ".hero .fact")).toHaveLength(1);
-    expect(text(card, ".hero-text > .hours")).toBe("08.00–13.40");
-    expect(texts(card, ".hero .facts > li")).toEqual(["Alma har fødselsdag"]);
-    expect(texts(card, '[data-block="timetable"] .daybar .bar-item.ev .bar-name')).toEqual([
-      "Skolefoto",
-    ]);
-    expect(all(card, '[data-block="events"], [data-block="birthdays"]')).toEqual([]);
-  });
-
-  it("keeps the dots of a line with the part after them, heard as pauses", async () => {
-    const { card } = await mount(DAY, "fri-1400", { config: { children: [1001] } });
-    expect(texts(card, ".hero .date-line .seg")).toEqual([
-      "2. november",
-      ", om 3 dage",
-      ", næste skoledag",
-    ]);
-    expect(all(card, '.hero [aria-hidden="true"]').map((item) => item.textContent)).not.toContain(
-      "·",
-    );
-  });
-
+describe("an open day", () => {
   it("puts a day's events in the timetable when it has no lessons, as a calendar does", async () => {
-    const { card } = await mount(DAY, "motionsdag", { config: { children: [1001] } });
-    expect(texts(card, ".block .empty")).toEqual(["Intet markeret som vigtigt."]);
+    const { card } = await mount(WEEK, "motionsdag", { config: { children: [1001] } });
     expect(texts(card, '[data-block="timetable"] .daybar .bar-item.ev .bar-name')).toEqual([
       "Motionsdag",
     ]);
   });
 
-  it("names the weekdays passed over in one row, and counts the days that do not fit", async () => {
-    const days = changed("thu-1930", withoutDays("2026-10-30", "2026-11-02", "2026-11-03"));
-    const { card } = await mount(DAY, "thu-1930", { config: { children: [1001] }, ...days });
-    expect(texts(card, ".bridge .bridge-label")).toEqual(["Fredag", "Lørdag", "Mandag–tirsdag"]);
-    unmountAll();
-    const { card: noon } = await mount(DAY, "thu-1200", {
-      config: { children: [1001] },
-      ...changed("thu-1200", withoutDays("2026-10-30", "2026-11-02", "2026-11-03")),
-    });
-    expect(texts(noon, ".bridge .bridge-label")).toEqual(["I dag", "Fredag"]);
-    expect(texts(noon, ".bridge-more")).toEqual(["+ 3 dage uden skole"]);
-  });
-
-  it("names the child a row above is for, and a weekend's birthday by its icon", async () => {
-    const { card } = await mount(DAY, "fri-1400", {
-      ...changed("fri-1400", (data, child) =>
-        child.child_id === 1002
-          ? data
-          : {
-              ...data,
-              events: data.events.filter((event) => !event.title.startsWith("Loppemarked")),
-              birthdays: [...data.birthdays, { date: "2026-11-01", name: "Karl" }],
-            },
-      ),
-    });
-    expect(texts(card, ".bridge")).toEqual([
-      "Lørdag Loppemarked i skolegården (Oskar) 10.00",
-      "Søndag Karl har fødselsdag (Ida)",
-    ]);
-    expect(all(card, ".bridge ha-icon").map((item) => item.getAttribute("icon"))).toEqual([
-      "mdi:calendar-star-outline",
-      "mdi:cake-variant-outline",
-    ]);
-  });
-
-  it("says what it knows when no school day and no holiday are in Aula", async () => {
-    const { card } = await mount(DAY, "before-holiday", {
-      config: { children: [1001] },
-      ...changed("before-holiday", (data) => ({
-        ...data,
-        events: data.events.filter((event) => event.type !== "holiday"),
-      })),
-    });
-    expect(spoken(card, "h2")).toBe("Ingen skoledage, i Aula til og med søndag 18. oktober");
-  });
-
-  it("shows the other children while one is loading, and why one cannot be shown", async () => {
-    const { card } = await mount(DAY, "thu-1930", oskar());
-    expect(all(card, ".child")).toHaveLength(2);
-    expect(all(card, '.child [aria-busy="true"]')).toHaveLength(1);
-    unmountAll();
-    const { card: refused } = await mount(DAY, "thu-1930", oskar(wsError("not_found", "gone")));
-    expect(all(refused, '.child [role="alert"]')).toHaveLength(1);
-    expect(texts(refused, ".who-name")).toEqual(["Ida", "Oskar"]);
-  });
-
-  it("names the holiday ahead and the day school starts again", async () => {
-    const { card } = await mount(DAY, "before-holiday", { config: { children: [1001] } });
-    expect(spoken(card, "h2")).toBe(
-      "Efterårsferie, 10.–18. oktober, skolen starter mandag 19. oktober",
-    );
-    expect(all(card, ".block")).toEqual([]);
-  });
-
-  it("names each child's header for screen readers when the children's days differ", async () => {
-    const { card } = await mount(DAY, "two-schools");
-    expect(spoken(card, ".child:first-child h2")).toBe("Ida: I morgen, 2. november");
-    expect(spoken(card, ".child:last-child h2")).toBe(
-      "Oskar: Tirsdag, 3. november, i overmorgen, næste skoledag",
-    );
-  });
-
-  it("says a week plan is not in Aula yet, not that there is nothing important", async () => {
-    const { card } = await mount(DAY, "sun-1800-noplan", { config: { children: [1001] } });
-    expect(text(card, '[data-block="task"] .empty')).toBe(
-      "Ugeplanen for uge 45 er ikke i Aula endnu.",
-    );
-  });
-
-  it("names an event over several days by when it began, and the days between as facts", async () => {
-    const { card } = await mount(DAY, "tue-1930-camp", {
+  it("puts an event over several days on the bar as one of the whole day", async () => {
+    const { card } = await mount(WEEK, "tue-1930-camp", {
       config: { children: [1001] },
       language: "en",
     });
-    expect(text(card, ".above")).toContain("Lejrskole i Thy 8:00 AM →");
-    expect(all(card, ".hero .fact")).toEqual([]);
     expect(texts(card, '[data-block="timetable"] .daybar .bar-item.all-day .bar-name')).toEqual([
       "Lejrskole i Thy",
-    ]);
-  });
-
-  it("puts the hours of each child on the wall in large type", async () => {
-    const { card } = await mount(DAY, "thu-0715", {
-      config: {
-        group_by: "block",
-        size: "large",
-        packing: [{ subject: "Idræt", items: ["Idrætstøj", "Indendørssko", "Håndklæde"] }],
-      },
-    });
-    expect(all(card, ".aula.large .strip .hours")).toHaveLength(2);
-    expect(all(card, ".aula.large .pack-item").map((item) => item.textContent)).toEqual([
-      "Idrætstøj",
-      "Indendørssko",
-      "Håndklæde",
     ]);
   });
 });
 
 describe("abbreviations", () => {
   it("are shown as Aula has them while writing out is off, and still match the things to bring", async () => {
-    const { card } = await mount(DAY, "thu-1010", {
+    const { card } = await mount(WEEK, "thu-1010", {
       config: {
         children: [1001],
         expand_abbreviations: false,
@@ -283,7 +130,7 @@ describe("abbreviations", () => {
 
   it("show what to bring in its subject's colour, naming the subject only to a screen reader", async () => {
     const packing = [{ subject: "Idræt", items: ["Idrætstøj", "Håndklæde"] }];
-    const { card } = await mount(DAY, "thu-1010", { config: { children: [1001], packing } });
+    const { card } = await mount(WEEK, "thu-1010", { config: { children: [1001], packing } });
     const sport = present(card.shadowRoot?.querySelector(".pack-row"));
     expect(sport.getAttribute("style")).toBe("--subject: #4db6ac");
     expect(present(sport.querySelector(".pack-source")).classList.contains("sr")).toBe(true);
@@ -292,13 +139,13 @@ describe("abbreviations", () => {
 
   it("stand last in Vigtigt's box, under what the week plan marks or why it marks nothing", async () => {
     const packing = [{ subject: "Idræt", items: ["Idrætstøj"] }];
-    const { card } = await mount(DAY, "thu-1010", {
+    const { card } = await mount(WEEK, "thu-1010", {
       config: { children: [1001], packing },
       ...changed("thu-1010", (data) => ({ ...data, tasks: [] })),
     });
     expect(all(card, ".block").map((block) => block.getAttribute("data-block"))).toEqual([
-      "task",
       "timetable",
+      "task",
     ]);
     const items = all(card, '[data-block="task"] .important > li');
     expect(items.map((item) => item.className.trim())).toEqual(["hw", "hw note-pack"]);
@@ -306,7 +153,7 @@ describe("abbreviations", () => {
   });
 
   it("name the subject of things to bring that has no colour", async () => {
-    const { card } = await mount(DAY, "thu-1010", {
+    const { card } = await mount(WEEK, "thu-1010", {
       config: {
         children: [1001],
         packing: [{ subject: "Idræt", items: ["Idrætstøj"] }],
@@ -319,58 +166,9 @@ describe("abbreviations", () => {
   });
 });
 
-describe("the school day card grouped by child", () => {
-  it("gives each child on the same day a column of its own under one header, by default", async () => {
-    const { card } = await mount(DAY, "thu-0715");
-    expect(all(card, ".children > .child")).toHaveLength(1);
-    expect(all(card, ".hero")).toHaveLength(1);
-    expect(all(card, ".strip")).toHaveLength(0);
-    const columns = all(card, ".by-child > .kid-col");
-    expect(columns.map((column) => column.querySelector(".kid-name")?.textContent)).toEqual([
-      "Ida",
-      "Oskar",
-    ]);
-    expect(columns.every((column) => column.querySelector(".day-blocks") !== null)).toBe(true);
-    expect(all(card, ".by-child .part-who")).toHaveLength(0);
-  });
-
-  it("lines the children's blocks up side by side with group_by: block", async () => {
-    const { card } = await mount(DAY, "thu-0715", { config: { group_by: "block" } });
-    expect(all(card, ".strip")).toHaveLength(1);
-    expect(all(card, ".by-child")).toHaveLength(0);
-  });
-});
-
-describe("the week plan card grouped by child", () => {
-  it("gives each child's days a column of its own by default: the focus day, and those with notes for the child", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1930");
-    expect(all(card, ".strip")).toHaveLength(0);
-    const columns = all(card, ".by-child > .kid-col");
-    expect(columns.map((column) => column.querySelector(".who-name")?.textContent)).toEqual([
-      "Ida",
-      "Oskar",
-    ]);
-    const titles = columns.map((column) =>
-      [...column.querySelectorAll(".note-day .day-title")].map((title) => title.textContent),
-    );
-    expect(titles).toEqual([
-      ["I morgen", "Mandag", "Tirsdag", "Onsdag"],
-      ["I morgen", "Mandag", "Onsdag"],
-    ]);
-    await open(card, ".fold");
-    expect(all(card, ".fold .by-child > .kid-col")).toHaveLength(2);
-  });
-
-  it("lines the children's days up side by side with group_by: day", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1930", { config: { group_by: "day" } });
-    expect(all(card, ".strip")).toHaveLength(1);
-    expect(all(card, ".by-child")).toHaveLength(0);
-  });
-});
-
 describe("the subjects' colours", () => {
   it("colour a subject's part of the bar and its line of the whole timetable", async () => {
-    const { card } = await mount(DAY, "thu-1010", {
+    const { card } = await mount(WEEK, "thu-1010", {
       config: {
         children: [1001],
         subject_names: [
@@ -393,7 +191,7 @@ describe("the subjects' colours", () => {
 
 describe("lessons at the very same time", () => {
   it("share a part of the bar, and keep their own lines in the whole timetable", async () => {
-    const { card } = await mount(DAY, "thu-1010", {
+    const { card } = await mount(WEEK, "thu-1010", {
       config: { children: [1001] },
       ...changed("thu-1010", (data) => ({
         ...data,
@@ -418,74 +216,9 @@ describe("lessons at the very same time", () => {
   });
 });
 
-describe("the school day card's rows above", () => {
-  it("names each child's time when school ends, never one child's as every child's", async () => {
-    const { card } = await mount(DAY, "thu-1300");
-    expect(text(card, ".above .bridge")).toBe("I dag Oskar fri kl. 14.30");
-    unmountAll();
-    const { card: both } = await mount(DAY, "fri-1240");
-    expect(text(both, ".above .bridge")).toBe("I dag Ida fri kl. 13.40, Oskar fri kl. 13.30");
-  });
-
-  it("names what is on now before the day's whole-day events and birthdays", async () => {
-    const { card } = await mount(DAY, "sat-1000-birthday", { config: { children: [1001] } });
-    expect(text(card, ".above .bridge")).toBe(
-      "I dag Loppemarked i skolegården 10.00–13.00, Spejdertur, Karl har fødselsdag",
-    );
-  });
-
-  it("names a child an event of today is for, when not every child has it", async () => {
-    const { card } = await mount(DAY, "sat-1000", {
-      ...changed("sat-1000", (data, child) =>
-        child.child_id === 1002
-          ? { ...data, events: data.events.filter((event) => event.id !== "e3") }
-          : data,
-      ),
-    });
-    expect(text(card, ".above .bridge")).toBe("I dag Loppemarked i skolegården 10.00–13.00 (Ida)");
-  });
-
-  it("gives a long holiday's dates a line of their own, by short month names", async () => {
-    const { card } = await mount(DAY, "juleferie", { config: { children: [1001] } });
-    expect(texts(card, ".bridge.alone .bridge-end")).toEqual(["19. dec. 2026–3. jan. 2027"]);
-  });
-
-  it("says a weekday passed over has every lesson cancelled", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { children: [1001] },
-      ...changed("thu-1930", (data) => ({
-        ...data,
-        lessons: data.lessons.map((lesson) =>
-          lesson.start.startsWith("2026-10-30") ? { ...lesson, status: "Aflyst" } : lesson,
-        ),
-        events: data.events.filter((event) => !event.start.startsWith("2026-10-30")),
-      })),
-    });
-    expect(texts(card, ".bridge")[0]).toBe("Fredag Alle timer aflyst");
-  });
-});
-
 describe("the school day card's blocks", () => {
-  it("says once what every child lacks, naming no one", async () => {
-    const { card } = await mount(DAY, "sun-1800-noplan", {
-      config: { group_by: "block" },
-    });
-    expect(texts(card, '[data-block="task"] .empty')).toEqual([
-      "Ugeplanen for uge 45 er ikke i Aula endnu.",
-    ]);
-    expect(all(card, '[data-block="task"] .part-who')).toEqual([]);
-  });
-
-  it("names a child with nothing on one line beside a child who has something", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { group_by: "block" },
-    });
-    const parts = all(card, '[data-block="task"] .part');
-    expect(parts.map((part) => part.classList.contains("is-empty"))).toEqual([false, true]);
-  });
-
   it("puts an event's place on a line under its title, with no dot", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
+    const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
@@ -510,34 +243,6 @@ describe("the school day card's blocks", () => {
     expect(text(card, '[data-block="timetable"] .event-place')).toBe("Kantinen");
     expect(texts(card, '[data-block="timetable"] .event-text')).toContain("HøstfestKantinen");
   });
-
-  it("says a child's every lesson is cancelled in its row", async () => {
-    const { card } = await mount(DAY, "thu-1930-allcancelled", {
-      config: { group_by: "block" },
-    });
-    expect(texts(card, ".strip .kid > .quiet")).toEqual(["Alle timer aflyst"]);
-  });
-
-  it("names no day without a timetable under a holiday's header", async () => {
-    const { card } = await mount(DAY, "before-holiday");
-    expect(texts(card, ".strip .kid-name")).toEqual(["Ida", "Oskar"]);
-    expect(all(card, ".strip .kid > .quiet")).toEqual([]);
-  });
-
-  it("stands children in two rows when there are more than three", async () => {
-    const four = { ...present(scenarioNamed("thu-0715-3child").children[2]), child_id: 1004 };
-    const { card } = await mount(DAY, "thu-0715-3child", {
-      setup: (hass) => {
-        const item = scenarioNamed("thu-0715-3child");
-        hass.callWS.mockResolvedValue({ children: [...item.children, four] });
-        hass.connection.respond = (message) =>
-          item.data(
-            present([...item.children, four].find((child) => child.child_id === message.child_id)),
-          );
-      },
-    });
-    expect(present(card.shadowRoot?.querySelector(".child")).className).toContain("n-2 tworow");
-  });
 });
 
 describe("the week card's children", () => {
@@ -547,128 +252,6 @@ describe("the week card's children", () => {
     unmountAll();
     const { card: one } = await mount(WEEK, "thu-0715-3child", { config: { children: [1001] } });
     expect(present(one.shadowRoot?.querySelector(".children")).className).toBe("children one");
-  });
-});
-
-describe("the week plan card", () => {
-  it("groups by the day the notes are for, then by child, with the earlier days folded first", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", {
-      config: { group_by: "day", notes: "tasks" },
-    });
-    const [tomorrow] = all(card, ".note-day");
-    expect(tomorrow?.classList.contains("focus")).toBe(true);
-    expect(texts(card, ".note-day:first-of-type .day-title")).toEqual(["I morgen"]);
-    expect(texts(card, ".note-day:first-of-type .day-date")).toEqual(["fredag 30. okt."]);
-    expect(tomorrow?.querySelectorAll(".part")).toHaveLength(2);
-    expect(text(card, ".fold > summary")).toBe("Tidligere (4)");
-    expect(all(card, ".earlier-days")).toEqual([]);
-    expect(all(card, ".fold, .note-day").map((element) => element.className)).toEqual([
-      "fold earlier",
-      ...all(card, ".note-day").map((element) => element.className),
-    ]);
-    await open(card, ".fold");
-    expect(all(card, ".earlier-days .note-day").length).toBeGreaterThan(0);
-  });
-
-  it("puts each note of a day on one surface", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", { config: { children: [1001] } });
-    expect(all(card, ".note-day:first-of-type .important")).toHaveLength(1);
-    expect(all(card, ".note-day:first-of-type .hw")).toHaveLength(2);
-  });
-
-  it("names the children above their columns, and each day's part for when they are stacked", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", {
-      config: { group_by: "day" },
-    });
-    expect(texts(card, ".strip .who-name")).toEqual(["Ida", "Oskar"]);
-    expect(texts(card, ".note-day:first-of-type .part-who")).toEqual(["IIda", "OOskar"]);
-  });
-
-  it("names the schools above the columns when the children go to different ones", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", {
-      config: { group_by: "day" },
-      setup: (hass) => {
-        hass.callWS.mockResolvedValue({ children: [IDA, OSKAR_ELSEWHERE] });
-      },
-    });
-    expect(texts(card, ".strip .who-name")).toEqual([IDA.first_name, "Oskar"]);
-    expect(texts(card, ".strip .who-meta")).toEqual([IDA.institution_name, "Lindegårdens Skole"]);
-  });
-
-  it("has no title of its own, as its section names it, nor a name for one child", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", { config: { children: [1001] } });
-    expect(all(card, "h2, .strip, .part-who")).toEqual([]);
-    expect(card.shadowRoot?.querySelector(".weekplan-card")?.getAttribute("aria-label")).toMatch(
-      /^Ugeplan\P{L}+Ida$/u,
-    );
-  });
-
-  it("shows what is marked, the other notes, or both, the marked on a surface first", async () => {
-    const day = async (notes: string): Promise<string[]> => {
-      const { card } = await mount(WEEKPLAN, "thu-1930", { config: { children: [1001], notes } });
-      return all(card, ".note-day:first-of-type .part > *").map((element) => element.className);
-    };
-    expect(await day("tasks")).toEqual(["important"]);
-    expect(await day("comments")).toEqual(["plan"]);
-    expect(await day("all")).toEqual(["important", "plan"]);
-  });
-
-  it("shows a child's notes while another loads, and why one cannot be shown", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1930", oskar());
-    expect(all(card, '.pending [aria-busy="true"]')).toHaveLength(1);
-    unmountAll();
-    const { card: refused } = await mount(
-      WEEKPLAN,
-      "thu-1930",
-      oskar(wsError("not_found", "gone")),
-    );
-    expect(all(refused, '.pending [role="alert"]')).toHaveLength(1);
-  });
-
-  it("says what it knows for each child without a school day ahead", async () => {
-    const { card } = await mount(WEEKPLAN, "before-holiday", {
-      ...changed("before-holiday", (data, child) =>
-        child.child_id === 1002
-          ? data
-          : { ...data, events: data.events.filter((event) => event.type !== "holiday") },
-      ),
-    });
-    expect(texts(card, ".day-title")).toEqual(["Ingen skoledage (Ida)", "Efterårsferie (Oskar)"]);
-  });
-
-  it("names the holiday ahead, after the earlier notes", async () => {
-    const { card } = await mount(WEEKPLAN, "before-holiday", { config: { children: [1001] } });
-    expect(text(card, ".note-day.focus .day-title")).toBe("Efterårsferie");
-    expect(text(card, ".note-day.focus .day-date")).toBe(
-      "10.–18. okt., skolen starter mandag 19. oktober",
-    );
-  });
-
-  it("says once what every child lacks on a day, naming no one", async () => {
-    const { card } = await mount(WEEKPLAN, "sun-1800-noplan", {
-      config: { group_by: "day" },
-    });
-    const [monday] = all(card, ".note-day");
-    expect(monday?.querySelectorAll(".part-who")).toHaveLength(0);
-    expect(texts(card, ".note-day:first-of-type .empty")).toEqual([
-      "Ugeplanen for uge 45 er ikke i Aula endnu.",
-    ]);
-  });
-
-  it("puts one child's days in a grid that becomes columns where there is room", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", { config: { children: [1001] } });
-    expect(all(card, ".note-days > .note-day")).toHaveLength(4);
-  });
-
-  it("says next week's plan is not in Aula yet on a line of its own", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1530", {
-      config: { children: [1001] },
-      ...changed("thu-1530", (data) => ({
-        ...data,
-        tasks: data.tasks.filter((task) => task.date < "2026-11-02"),
-      })),
-    });
-    expect(texts(card, ".not-yet")).toEqual(["Ugeplanen for uge 45 er ikke i Aula endnu."]);
   });
 });
 
@@ -858,7 +441,7 @@ describe("the folded day", () => {
     present(card.shadowRoot?.querySelector<HTMLButtonElement>('[data-block="timetable"] .more'));
 
   it("shows the timetable as a bar of its subjects, keeping what is news", async () => {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     expect(texts(card, ".daybar .bar-name")).toEqual(["Idræt", "Dansk", "Engelsk"]);
     expect(all(card, ".daybar .bar-item ha-icon").map((item) => item.getAttribute("icon"))).toEqual(
       ["mdi:account-switch-outline"],
@@ -884,16 +467,34 @@ describe("the folded day", () => {
   });
 
   it("outlines a cancelled lesson on the bar, and marks one with other news", async () => {
-    const { card } = await mount(DAY, "thu-1930", { config: { children: [1002] } });
+    const { card } = await mount(WEEK, "thu-1930", { config: { children: [1002] } });
     expect(texts(card, ".daybar .bar-item.cancelled .bar-name")).toEqual(["Klassens tid"]);
     unmountAll();
-    const { card: stress } = await mount(DAY, "thu-1930-stress", { config: { children: [1001] } });
+    const { card: stress } = await mount(WEEK, "thu-1930-stress", { config: { children: [1001] } });
     expect(
       all(stress, ".daybar .bar-item ha-icon").map((item) => item.getAttribute("icon")),
     ).toEqual(["mdi:account-switch-outline", "mdi:alert-circle-outline"]);
     expect(texts(stress, ".daybar + .sr li")).toContain(
       "Håndværk og design 10.05–11.35, Flyttet til lokale 117 pga. vandskade",
     );
+  });
+
+  it("marks a cancelled lesson, and one with other news, in the whole timetable", async () => {
+    const unfolded = async (scenario: string, child: number): Promise<Card> => {
+      const { card } = await mount(WEEK, scenario, { config: { children: [child] } });
+      present(
+        card.shadowRoot?.querySelector<HTMLButtonElement>('[data-block="timetable"] .more'),
+      ).click();
+      await card.updateComplete;
+      return card;
+    };
+    const cancelled = await unfolded("thu-1930", 1002);
+    expect(texts(cancelled, ".lessons .lesson.cancelled .subject")).toEqual(["Klassens tid"]);
+    unmountAll();
+    const stress = await unfolded("thu-1930-stress", 1001);
+    expect(texts(stress, ".lessons .lesson .label.warning")).toEqual([
+      "Flyttet til lokale 117 pga. vandskade",
+    ]);
   });
 
   it("shows the bar's first and last time, then the starts and the ends that touch no other", async () => {
@@ -914,7 +515,7 @@ describe("the folded day", () => {
         toJSON: () => ({}),
       };
     });
-    const { card } = await mount(DAY, "thu-1010", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1010", { config: { children: [1001] } });
     await card.updateComplete;
     const shown = all(card, ".daybar .ticks time")
       .filter((mark) => !(mark as HTMLElement).hidden)
@@ -928,14 +529,14 @@ describe("the folded day", () => {
   });
 
   it("names Vigtigt and the timetable to a screen reader only, and Noter quietly", async () => {
-    const { card } = await mount(DAY, "thu-1010", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1010", { config: { children: [1001] } });
     const heads = all(card, ".block-head").map((head) => [
       head.textContent.trim(),
       head.classList.contains("sr"),
     ]);
     expect(heads).toEqual([
-      ["Vigtigt", true],
       ["Skema", true],
+      ["Vigtigt", true],
       ["Noter", false],
     ]);
     expect(all(card, '[data-block="task"] .vital-flag ha-icon')).toHaveLength(1);
@@ -949,7 +550,7 @@ describe("the folded day", () => {
       return room[this.querySelector(".bar-name")?.textContent ?? ""]?.[`${fit}|${mark}`] ?? 0;
     });
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(50);
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await card.updateComplete;
     const parts = all(card, ".daybar .bar-item") as HTMLElement[];
     vi.restoreAllMocks();
@@ -997,7 +598,7 @@ describe("the folded day", () => {
   });
 
   it("unfolds the whole timetable on a tap, and folds it again", async () => {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     button(card).click();
     await card.updateComplete;
     expect(all(card, ".daybar")).toEqual([]);
@@ -1012,19 +613,8 @@ describe("the folded day", () => {
     expect(all(card, ".daybar")).toHaveLength(1);
   });
 
-  it("unfolds one timetable for every child of the block", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { group_by: "block" },
-    });
-    expect(all(card, '[data-block="timetable"] .more')).toHaveLength(1);
-    button(card).click();
-    await card.updateComplete;
-    expect(all(card, ".daybar")).toEqual([]);
-    expect(all(card, '[data-block="timetable"] .lessons')).toHaveLength(2);
-  });
-
   it("folds the timetable again after ten minutes without a touch", async () => {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     button(card).click();
     await card.updateComplete;
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
@@ -1033,30 +623,13 @@ describe("the folded day", () => {
   });
 
   it("folds each note of the plan after six lines, whatever else is set", async () => {
-    const { card } = await mount(DAY, "thu-1930-longplan", {
+    const { card } = await mount(WEEK, "thu-1930-longplan", {
       config: { children: [1001], info_lines: 0, timetable: "full" },
     });
     const notes = all(card, ".plan-text");
     expect(notes.map((note) => note.classList.contains("clamp"))).toEqual([true, true, true]);
     expect(notes[0]?.getAttribute("style")).toBe("--lines: 6");
     expect(all(card, ".daybar")).toHaveLength(1);
-  });
-
-  it("folds the week card's open day as the day card's", async () => {
-    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
-    expect(texts(card, ".focus-day .daybar .bar-name")).toEqual(["Idræt", "Dansk", "Engelsk"]);
-  });
-
-  it("names the child on every part of a block, in columns too", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { group_by: "block" },
-    });
-    for (const block of all(card, ".block")) {
-      const parts = [...block.querySelectorAll(".part")];
-      expect(parts.map((part) => part.querySelector(".part-who")?.textContent.trim())).toEqual(
-        parts.length > 0 ? ["IIda", "OOskar"] : [],
-      );
-    }
   });
 });
 
@@ -1093,7 +666,7 @@ describe("a shared screen", () => {
         }
       },
     );
-    const { card } = await mount(DAY, "thu-1930", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1930", { config: { children: [1001] } });
     expect(all(card, ".plan .more")).toEqual([]);
     tall = true;
     resized();
@@ -1108,16 +681,6 @@ describe("a shared screen", () => {
 });
 
 describe("rarer days", () => {
-  const event = (id: string, title: string, start: string, end: string) => ({
-    id,
-    start: local("2026-10-30", start),
-    end: local("2026-10-30", end),
-    all_day: false,
-    title,
-    type: "event",
-    location: null,
-  });
-
   it("names the open day's distance on its title's line, not that it is the next school day, and keeps its hours", async () => {
     const { card } = await mount(WEEK, "fri-1400", { config: { children: [1001] } });
     expect(texts(card, ".focus-day .heading > .date-line")).toEqual(["om 3 dage"]);
@@ -1132,7 +695,7 @@ describe("rarer days", () => {
   });
 
   it("folds the timetable at a tap on it, its button an unfold mark with its words for a screen reader", async () => {
-    const { card } = await mount(DAY, "thu-1010", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1010", { config: { children: [1001] } });
     const button = (): HTMLElement | null | undefined =>
       card.shadowRoot?.querySelector('[data-block="timetable"] > .more');
     expect(button()?.querySelector(".sr")?.textContent).toBe("Vis hele skemaet");
@@ -1207,11 +770,11 @@ describe("rarer days", () => {
   });
 
   it("leaves out a room Aula has not, and a title Aula's own name gives", async () => {
-    const { card } = await mount(DAY, "thu-0715", {
+    const { card } = await mount(WEEK, "thu-0715", {
       config: { children: [1001], subject_names: [{ aula: "IDR", name: "IDR" }] },
       ...changed("thu-0715", (data) => ({
         ...data,
-        lessons: data.lessons.map((lesson) => ({ ...lesson, location: null })),
+        lessons: data.lessons.map((lesson) => ({ ...lesson, location: null, teachers: [] })),
       })),
     });
     present(
@@ -1237,7 +800,7 @@ describe("rarer days", () => {
       group: "",
       author: "",
     });
-    const { card } = await mount(DAY, "thu-1930", {
+    const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
@@ -1253,106 +816,15 @@ describe("rarer days", () => {
     expect(all(card, ".plan-note").length - all(card, ".plan-subject").length).toBe(1);
   });
 
-  it("shows a timed event without a place, and folds what is left of today after three", async () => {
-    const { card } = await mount(DAY, "fri-1240", {
-      config: { children: [1001] },
-      ...changed("fri-1240", (data) => ({
-        ...data,
-        events: [
-          ...data.events,
-          event("e1", "Fodbold", "15:00", "16:00"),
-          event("e2", "Koncert", "19:00", "20:00"),
-        ],
-      })),
-    });
-    expect(text(card, ".above .bridge")).toContain("+1");
-    unmountAll();
-    const { card: day } = await mount(DAY, "thu-1930", {
-      config: { children: [1001] },
-      ...changed("thu-1930", (data) => ({
-        ...data,
-        events: [...data.events, event("e1", "Fodbold", "15:00", "16:00")],
-      })),
-    });
-    expect(all(day, '[data-block="events"] .item-place')).toEqual([]);
-  });
-
-  it("calls a Saturday and a Sunday with something on the weekend", async () => {
-    const { card } = await mount(DAY, "fri-1400", {
-      config: { children: [1001] },
-      ...changed("fri-1400", (data) => ({
-        ...data,
-        birthdays: [...data.birthdays, { date: "2026-11-01", name: "Bo" }],
-      })),
-    });
-    expect(texts(card, ".above .bridge-label")).toContain("Weekend");
-  });
-
-  it("names a holiday without the day school starts when no school day follows in the data", async () => {
-    const holiday = (data: WeekData): WeekData => {
-      const empty = without(data, "2026-10-30", "2026-11-08");
-      return {
-        ...empty,
-        events: [...empty.events, allDay("s1", "Studiedag", "holiday", "2026-10-30", "2026-10-30")],
-      };
-    };
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { children: [1001] },
-      ...changed("thu-1930", holiday),
-    });
-    expect(text(card, ".hero")).toContain("Studiedag");
-    expect(text(card, ".hero")).not.toContain("skolen starter");
-    unmountAll();
-    const { card: important } = await mount(WEEKPLAN, "thu-1930", {
-      config: { children: [1001] },
-      ...changed("thu-1930", holiday),
-    });
-    expect(text(important, ".note-day.focus")).toContain("Studiedag");
-    expect(text(important, ".note-day.focus")).not.toContain("skolen starter");
-  });
-
-  it("names each child's school beside the name when two schools share a day", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { group_by: "block" },
-      setup: (hass) => {
-        hass.callWS.mockResolvedValue({ children: [IDA, OSKAR_ELSEWHERE] });
-      },
-    });
-    expect(texts(card, ".strip .kid-who")).toEqual([
-      `I${IDA.first_name}, ${IDA.institution_name}`,
-      "OOskar, Lindegårdens Skole",
-    ]);
-  });
-
   it("keeps showing a child's last data with the error that stopped it", async () => {
-    for (const tag of [DAY, WEEK, WEEKPLAN]) {
-      const { card, hass } = await mount(tag, "thu-1930");
-      hass.connection.refuse = wsError("not_found", "gone");
-      hass.connection.emit("disconnected");
-      hass.connection.emit("ready");
-      await vi.advanceTimersByTimeAsync(1_000);
-      await card.updateComplete;
-      expect(texts(card, '[role="alert"]')).toHaveLength(2);
-      expect(all(card, ".hero, .weeks, .note-days").length).toBeGreaterThan(0);
-      unmountAll();
-    }
-  });
-
-  it("shows a week plan card's child that is loading or refused", async () => {
-    const { card } = await mount(WEEKPLAN, "thu-1930", {
-      config: { children: [1002] },
-      ...oskar(),
-    });
-    expect(all(card, ".pending .who")).toEqual([]);
-    expect(all(card, '.pending [aria-busy="true"]')).toHaveLength(1);
-    unmountAll();
-    const { card: refused } = await mount(
-      WEEKPLAN,
-      "thu-1930",
-      oskar(wsError("not_found", "gone")),
-    );
-    expect(text(refused, ".pending .who")).toBe("OOskar");
-    expect(all(refused, '.pending [role="alert"]')).toHaveLength(1);
+    const { card, hass } = await mount(WEEK, "thu-1930");
+    hass.connection.refuse = wsError("not_found", "gone");
+    hass.connection.emit("disconnected");
+    hass.connection.emit("ready");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await card.updateComplete;
+    expect(texts(card, '[role="alert"]')).toHaveLength(2);
+    expect(all(card, ".weeks").length).toBeGreaterThan(0);
   });
 
   it("says an opened day has nothing, and closes the focus day when asked", async () => {
@@ -1368,19 +840,20 @@ describe("rarer days", () => {
 });
 
 describe("several events and birthdays", () => {
-  const facts = (card: Card, selector = ".hero .facts > li"): string[] => texts(card, selector);
+  const facts = (card: Card, selector = ".focus-day .day-body .facts > li"): string[] =>
+    texts(card, selector);
   const events = (card: Card, scope = ""): string[] =>
     texts(card, `${scope} [data-block="timetable"] .daybar .bar-item.ev .bar-name`);
 
   it("give the hours a line of their own and the birthdays one, and the events the timetable", async () => {
-    const { card } = await mount(DAY, "thu-1930-events3", { config: { children: [1001] } });
-    expect(text(card, ".hero-text > .hours")).toBe("08.00–13.40");
+    const { card } = await mount(WEEK, "thu-1930-events3", { config: { children: [1001] } });
+    expect(text(card, ".focus-day .hero-text > .hours")).toBe("08.00–13.40");
     expect(facts(card)).toEqual(["Alma, Bo og Carl har fødselsdag"]);
     expect(events(card)).toEqual(["Skolefoto", "Motionsdag", "Tur til Naturcenter Vestskoven"]);
   });
 
   it("list every event in the timetable, never folded", async () => {
-    const { card } = await mount(DAY, "thu-1930-events5", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1930-events5", { config: { children: [1001] } });
     expect(events(card)).toEqual([
       "Skolefoto",
       "Motionsdag",
@@ -1389,22 +862,6 @@ describe("several events and birthdays", () => {
       "Trafikdag med cykelprøve",
     ]);
     expect(texts(card, '[data-block="timetable"] .more')).toEqual(["Vis hele skemaet"]);
-  });
-
-  it("keep each child's own birthdays in its part, and its events in its timetable", async () => {
-    const { card } = await mount(DAY, "thu-1930-events3", {
-      config: { group_by: "block" },
-    });
-    expect(facts(card)).toEqual([]);
-    expect(texts(card, ".strip .facts > li")).toEqual([
-      "Alma, Bo og Carl har fødselsdag",
-      "Freja, Malte og Sigrid har fødselsdag",
-    ]);
-    expect(events(card).slice(0, 3)).toEqual([
-      "Skolefoto",
-      "Motionsdag",
-      "Tur til Naturcenter Vestskoven",
-    ]);
   });
 
   it("are counted in a closed row of the week, and listed once it is opened", async () => {
@@ -1426,27 +883,6 @@ describe("several events and birthdays", () => {
     expect(events(card, friday)).toEqual(["Skolefoto", "Motionsdag"]);
   });
 
-  it("are counted in the rest of today on a day without school", async () => {
-    const { card } = await mount(DAY, "sat-1000", {
-      config: { children: [1001] },
-      ...changed("sat-1000", (data) => ({
-        ...data,
-        events: [
-          ...data.events,
-          allDay("w1", "Høstmarked", "event", "2026-10-31", "2026-10-31"),
-          allDay("w2", "Kræmmermarked", "event", "2026-10-31", "2026-10-31"),
-        ],
-        birthdays: [
-          ...data.birthdays,
-          { date: "2026-10-31", name: "Bo" },
-          { date: "2026-10-31", name: "Carl" },
-        ],
-      })),
-    });
-    expect(text(card, ".above .bridge")).toContain("2 begivenheder");
-    expect(text(card, ".above .bridge")).toContain("2 fødselsdage");
-  });
-
   it("show a closed open day's facts in its summary", async () => {
     const { card } = await mount(WEEK, "thu-1930-events3", { config: { children: [1001] } });
     const focus = present(card.shadowRoot?.querySelector<HTMLDetailsElement>(".focus-day"));
@@ -1462,7 +898,7 @@ describe("several events and birthdays", () => {
   });
 
   it("give an event lasting past the whole day a line with the events of the whole day", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
+    const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
@@ -1486,7 +922,7 @@ describe("several events and birthdays", () => {
   });
 
   it("say there is no timetable on a weekday with something else on it", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
+    const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
@@ -1528,7 +964,7 @@ describe("several events and birthdays", () => {
   });
 
   it("let an event that began the day before reach the bar's start", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
+    const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
@@ -1557,7 +993,7 @@ describe("several events and birthdays", () => {
   });
 
   it("give an event its time in a column of its own in the whole timetable", async () => {
-    const { card } = await mount(DAY, "thu-1930-timed4", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1930-timed4", { config: { children: [1001] } });
     present(
       card.shadowRoot?.querySelector<HTMLButtonElement>('[data-block="timetable"] .more'),
     ).click();
@@ -1568,7 +1004,7 @@ describe("several events and birthdays", () => {
   });
 
   it("put timed events on lanes of their own under the lessons", async () => {
-    const { card } = await mount(DAY, "thu-1930-timed4", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1930-timed4", { config: { children: [1001] } });
     expect(all(card, '[data-block="timetable"] .daybar .bar-item.ev:not(.all-day)')).toHaveLength(
       4,
     );
@@ -1670,26 +1106,5 @@ describe("browsing the weeks", () => {
     ).toContain("2026-10-19/2026-11-02");
     expect(heads(card)[0]).toMatch(/^Uge 43 · /);
     expect(location.search).toBe("?uge=2026-W43");
-  });
-});
-
-describe("the week plan card's empty day", () => {
-  it("says what it does not show, not that the week plan is empty", async () => {
-    const said = async (notes: string): Promise<string[]> => {
-      // Friday has nothing in the plan; the rest of the week has, so its plan is in Aula.
-      const { card } = await mount(WEEKPLAN, "thu-1530", {
-        config: { children: [1001], notes },
-        week: (_child, start) => {
-          const data = weekData(start);
-          return { ...data, tasks: data.tasks.filter((task) => task.date !== "2026-10-30") };
-        },
-      });
-      const found = texts(card, ".note-day.focus .empty");
-      unmountAll();
-      return found;
-    };
-    expect(await said("tasks")).toEqual(["Intet markeret som vigtigt."]);
-    expect(await said("comments")).toEqual(["Ingen noter."]);
-    expect(await said("all")).toEqual(["Intet i ugeplanen."]);
   });
 });

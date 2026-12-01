@@ -6,7 +6,6 @@
  */
 
 import { instant } from "../core/dates.ts";
-import type { CalendarEvent } from "../core/types.ts";
 import type { Fact, TimedEvent } from "./blocks.ts";
 import { isWholeDay, spanOn, type DayView } from "./days.ts";
 import { isCancelled, lessonTime, mergeLessons, schoolHours, type LessonBlock } from "./lessons.ts";
@@ -48,10 +47,4 @@ export function todayRest(
     .map((event) => ({ event, span: spanOn(event, view.day, zone) }));
   if (!running && ends === undefined && events.length === 0 && facts.length === 0) return undefined;
   return { running, ends, events, facts };
-}
-
-/** Tells whether an event is going on at `now`, rather than still to come. */
-export function isRunning(event: CalendarEvent, now: Date): boolean {
-  const start = instant(event.start);
-  return start !== undefined && start <= now && !ended(event.end, event.start, now);
 }

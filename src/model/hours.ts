@@ -49,24 +49,16 @@ export interface Place {
 export interface HoursView {
   /** Each institution once. */
   readonly places: readonly Place[];
-  /** Whether a child's hours are still on their way, and none has come. */
-  readonly loading: boolean;
-  /** Why a child's hours could not be read. */
-  readonly errors: readonly unknown[];
   /** Whether more than one child is shown, so that each institution says whose it is. */
   readonly several: boolean;
 }
 
-/** What came of one child's hours. */
+/** One child's hours. */
 export interface ChildHours {
   /** The child. */
   readonly child: Child;
-  /** The hours that came; undefined until they have. */
-  readonly data: OpeningHours | undefined;
-  /** Why the last request failed. */
-  readonly error: unknown;
-  /** Whether a request is on its way. */
-  readonly loading: boolean;
+  /** The hours its institution told. */
+  readonly data: OpeningHours;
 }
 
 /** Returns the first and last day to ask for: Monday this week to Sunday next week. */
@@ -130,17 +122,15 @@ function same(a: OpeningHours, b: OpeningHours): boolean {
  */
 export function hoursView(loads: readonly ChildHours[], today: Day): HoursView {
   const groups: { institution: string; data: OpeningHours; children: Child[] }[] = [];
-  for (const load of loads) {
-    if (!load.data) continue;
-    const institution = load.child.institution_name;
-    const data = load.data;
+  for (const { child, data } of loads) {
+    const institution = child.institution_name;
     const known = groups.find(
       (group) => group.institution === institution && same(group.data, data),
     );
     if (known) {
-      known.children.push(load.child);
+      known.children.push(child);
     } else {
-      groups.push({ institution, data, children: [load.child] });
+      groups.push({ institution, data, children: [child] });
     }
   }
   const monday = startOfWeek(today);
@@ -162,14 +152,7 @@ export function hoursView(loads: readonly ChildHours[], today: Day): HoursView {
   const places = told.filter(
     (place) => place.thisWeek.length + place.nextWeek.length + place.closed.length > 0,
   );
-  return {
-    places,
-    loading: places.length === 0 && loads.some((load) => load.loading),
-    errors: loads.flatMap((load) =>
-      load.error !== undefined && load.data === undefined ? [load.error] : [],
-    ),
-    several: loads.length > 1,
-  };
+  return { places, several: loads.length > 1 };
 }
 
 /** What an institution tells of one day. */

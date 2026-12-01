@@ -8,8 +8,6 @@ import {
 } from "../../src/core/memory.ts";
 import { parseSwitchTime } from "../../src/config/common.ts";
 import { dashboardForm } from "../../src/config/dashboard.ts";
-import { resolveDayConfig } from "../../src/config/day.ts";
-import { resolveWeekplanConfig } from "../../src/config/weekplan.ts";
 import { resolveWeekConfig } from "../../src/config/week.ts";
 import type { FormSchema } from "../../src/config/form.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -18,7 +16,6 @@ afterEach(() => {
   forget();
 });
 
-const ALL = ["task", "pack", "timetable", "comment", "events", "birthdays"];
 const WEEK = ["timetable", "task", "pack", "comment", "events", "birthdays"];
 
 describe("the week card's configuration", () => {
@@ -108,7 +105,7 @@ describe("checking a configuration", () => {
 
   it("gives a subject a colour, as text or as the colour picker's, and a way to merge", () => {
     expect(
-      resolveDayConfig({
+      resolveWeekConfig({
         subject_names: [
           { aula: "DAN", color: "#E57373" },
           { aula: "MAT", color: [100, 181, 246.2], merge: "never" },
@@ -122,7 +119,7 @@ describe("checking a configuration", () => {
 
   it("reads a colour written empty as none, and one left out as the built-in one", () => {
     expect(
-      resolveDayConfig({
+      resolveWeekConfig({
         subject_names: [
           { aula: "DAN", color: null },
           { aula: "MAT", color: "" },
@@ -134,13 +131,13 @@ describe("checking a configuration", () => {
       { aula: "MAT", name: undefined, color: null, merge: undefined },
       { aula: "ENG", name: "Engelsk", color: undefined, merge: undefined },
     ]);
-    expect(() => resolveDayConfig({ subject_names: [{ aula: "ENG", color: undefined }] })).toThrow(
+    expect(() => resolveWeekConfig({ subject_names: [{ aula: "ENG", color: undefined }] })).toThrow(
       "subject_names[0]: must give a name, a color or how it merges",
     );
   });
 
   it("counts emptied editor fields as absent", () => {
-    const config = resolveDayConfig({
+    const config = resolveWeekConfig({
       switch_time: "",
       size: null,
       packing: [{ subject: " Idræt ", items: ["Idrætstøj", "", null] }],
@@ -153,68 +150,18 @@ describe("checking a configuration", () => {
 
   it("takes one text as one thing to bring", () => {
     expect(
-      resolveDayConfig({ packing: [{ subject: "Svømning", items: "Badetøj" }] }).packing,
+      resolveWeekConfig({ packing: [{ subject: "Svømning", items: "Badetøj" }] }).packing,
     ).toEqual([{ subject: "Svømning", items: ["Badetøj"] }]);
   });
 
-  it("gives every card the shared keys", () => {
+  it("takes the keys every card shares, and keeps the timetable first", () => {
     const shared = { children: [1001], switch_time: "07:30", size: "large" };
-    expect(resolveWeekplanConfig({ ...shared, packing: [] })).toMatchObject({
+    expect(resolveWeekConfig({ ...shared, packing: [] })).toMatchObject({
       children: [1001],
       switchAt: 450,
       size: "large",
     });
-    expect(resolveDayConfig({ ...shared, order: ["timetable"] }).blocks).toEqual(ALL);
-  });
-});
-
-describe("the school day card's grouping", () => {
-  it.each<[unknown, string]>([
-    [undefined, "child"],
-    ["", "child"],
-    ["block", "block"],
-  ])("is %j: %s", (groupBy, shown) => {
-    expect(resolveDayConfig({ group_by: groupBy }).groupBy).toBe(shown);
-  });
-
-  it("refuses anything but block or child", () => {
-    expect(() => resolveDayConfig({ group_by: "type" })).toThrow(
-      "group_by: must be block or child",
-    );
-  });
-});
-
-describe("the week plan card's grouping", () => {
-  it.each<[unknown, string]>([
-    [undefined, "child"],
-    ["", "child"],
-    ["day", "day"],
-  ])("is %j: %s", (groupBy, shown) => {
-    expect(resolveWeekplanConfig({ group_by: groupBy }).groupBy).toBe(shown);
-  });
-
-  it("refuses anything but day or child", () => {
-    expect(() => resolveWeekplanConfig({ group_by: "block" })).toThrow(
-      "group_by: must be day or child",
-    );
-  });
-});
-
-describe("the week plan card's notes", () => {
-  it.each<[unknown, string]>([
-    [undefined, "all"],
-    ["", "all"],
-    ["tasks", "tasks"],
-    ["comments", "comments"],
-    ["all", "all"],
-  ])("are %j: %s", (notes, shown) => {
-    expect(resolveWeekplanConfig({ notes }).notes).toBe(shown);
-  });
-
-  it("refuse anything but tasks, comments or all", () => {
-    expect(() => resolveWeekplanConfig({ notes: "important" })).toThrow(
-      "notes: must be tasks, comments or all",
-    );
+    expect(resolveWeekConfig({ ...shared, order: ["task"] }).blocks).toEqual(WEEK);
   });
 });
 
@@ -275,7 +222,7 @@ describe("rows the editor is still filling in", () => {
   };
 
   it("are left out for the editor, which stays", () => {
-    expect(resolveDayConfig(unfinished, true)).toMatchObject({
+    expect(resolveWeekConfig(unfinished, true)).toMatchObject({
       packing: [{ subject: "Svømning", items: ["Badetøj"] }],
       subjectNames: [{ aula: "IDR", name: "Idræt" }],
     });
@@ -285,16 +232,16 @@ describe("rows the editor is still filling in", () => {
   });
 
   it("are said by the card itself, with what they lack", () => {
-    expect(() => resolveDayConfig({ packing: unfinished.packing })).toThrow(
+    expect(() => resolveWeekConfig({ packing: unfinished.packing })).toThrow(
       "packing[0].items: must name at least one thing",
     );
-    expect(() => resolveDayConfig({ subject_names: unfinished.subject_names })).toThrow(
+    expect(() => resolveWeekConfig({ subject_names: unfinished.subject_names })).toThrow(
       "subject_names[0]: must give a name, a color or how it merges",
     );
   });
 
   it("still refuse what is not a row", () => {
-    expect(() => resolveDayConfig({ packing: ["Idræt"] }, true)).toThrow(
+    expect(() => resolveWeekConfig({ packing: ["Idræt"] }, true)).toThrow(
       "packing[0]: must be a mapping",
     );
   });

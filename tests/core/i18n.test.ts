@@ -32,9 +32,9 @@ describe("translator", () => {
 
   it("picks the singular or plural form by n", () => {
     const da = translator("da");
-    expect(da("daysWithoutSchool", { n: 2 })).toBe("+ 2 dage uden skole");
-    expect(da("daysWithoutSchool", { n: 1 })).toBe("+ 1 dag uden skole");
-    expect(translator("en")("daysWithoutSchool", { n: 3 })).toBe("+ 3 days without school");
-    expect(translator("en")("daysWithoutSchool")).toBe("+ {n} days without school");
+    expect(da("eventCount", { n: 2 })).toBe("2 begivenheder");
+    expect(da("eventCount", { n: 1 })).toBe("1 begivenhed");
+    expect(translator("en")("eventCount", { n: 3 })).toBe("3 events");
+    expect(translator("en")("eventCount")).toBe("{n} events");
   });
 });

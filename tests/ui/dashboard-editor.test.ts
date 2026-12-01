@@ -139,7 +139,7 @@ describe("the dashboard's configuration", () => {
   });
 
   it("gives a card nothing it does not have", () => {
-    expect(sharedWith("aula-connect-day-card", { packing: [] })).toEqual({});
+    expect(sharedWith("aula-connect-news-card", { packing: [] })).toEqual({});
     expect(sharedWith("aula-connect-sick-card", { sender: "Lise", packing: [] })).toEqual({
       sender: "Lise",
     });

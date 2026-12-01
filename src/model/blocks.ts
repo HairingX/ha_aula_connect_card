@@ -33,9 +33,6 @@ export const BLOCKS = ["task", "pack", "timetable", "comment", "events", "birthd
 /** A block of a day. */
 export type BlockId = (typeof BLOCKS)[number];
 
-/** The default order of the blocks: what to do and bring first. */
-export const DEFAULT_ORDER: readonly BlockId[] = BLOCKS;
-
 /** The order of the blocks with the timetable first, as the week's open day has them. */
 export const TIMETABLE_FIRST: readonly BlockId[] = [
   "timetable",
@@ -43,7 +40,7 @@ export const TIMETABLE_FIRST: readonly BlockId[] = [
 ];
 
 /** Returns the blocks drawn as blocks of their own, in order: Husk is drawn in Vigtigt. */
-export function drawnBlocks(blocks: readonly BlockId[]): BlockId[] {
+function drawnBlocks(blocks: readonly BlockId[]): BlockId[] {
   return [...new Set(blocks.map((id) => (id === "pack" ? "task" : id)))];
 }
 
@@ -158,7 +155,7 @@ export interface ContentRules {
 }
 
 /** Returns a day's important notes, in the order of its timetable. */
-export function importantOf(view: DayView, rules: ContentRules): NoteView[] {
+function importantOf(view: DayView, rules: ContentRules): NoteView[] {
   if (!rules.weekPlan) return [];
   return inTimetableOrder(
     view.notes.filter(isImportant).map((note) => noteView(note, rules.namer)),
@@ -168,7 +165,7 @@ export function importantOf(view: DayView, rules: ContentRules): NoteView[] {
 }
 
 /** Returns a day's notes other than what the week plan marks. */
-export function commentsOf(view: DayView, rules: ContentRules): NoteView[] {
+function commentsOf(view: DayView, rules: ContentRules): NoteView[] {
   if (!rules.weekPlan) return [];
   return view.notes.filter((note) => !isImportant(note)).map((note) => noteView(note, rules.namer));
 }
@@ -307,9 +304,4 @@ export function planBlocks(content: DayContent, blocks: readonly BlockId[]): Blo
     timed,
     nothing: planned.length === 0,
   };
-}
-
-/** Returns what a day's header says: its holidays and birthdays. */
-export function headerFacts(content: DayContent): Fact[] {
-  return content.facts.filter((fact) => fact.kind === "birthday" || isHolidayEvent(fact.event));
 }

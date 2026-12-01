@@ -38,29 +38,17 @@ const TEXTS = {
     "Aula Connect kunne ikke læse forespørgslen: {message}",
   ],
   errorGeneric: ["Could not load from Aula: {message}", "Kunne ikke hente fra Aula: {message}"],
-  // The cards
-  regionDay: ["School day – {names}", "Skoledag – {names}"],
-  regionWeekplan: ["Week plan – {names}", "Ugeplan – {names}"],
+  // The week card's region
   regionWeek: ["Week – {names}", "Uge – {names}"],
   // Days
   today: ["Today", "I dag"],
   tomorrow: ["Tomorrow", "I morgen"],
-  nextSchoolDay: ["next school day", "næste skoledag"],
-  // The rest of today, and the days skipped
-  nowLesson: ["Now: {subject}", "Nu: {subject}"],
-  schoolEnds: ["school ends {time}", "fri kl. {time}"],
-  childEnds: ["{name} ends {time}", "{name} fri kl. {time}"],
+  // The days' rows
   more: ["+{n}", "+{n}"],
   weekend: ["Weekend", "Weekend"],
   noTimetableInAula: ["No timetable in Aula", "Intet skema i Aula"],
   allCancelled: ["All lessons cancelled", "Alle timer aflyst"],
-  daysWithoutSchool: [
-    { one: "+ {n} day without school", other: "+ {n} days without school" },
-    { one: "+ {n} dag uden skole", other: "+ {n} dage uden skole" },
-  ],
   noSchoolDays: ["No school days", "Ingen skoledage"],
-  noSchoolDaysUntil: ["in Aula up to {day}", "i Aula til og med {day}"],
-  schoolStarts: ["school starts {day}", "skolen starter {day}"],
   // Blocks
   blockTask: ["Important", "Vigtigt"],
   remember: ["Remember:", "Husk:"],
@@ -68,8 +56,6 @@ const TEXTS = {
   blockComment: ["Notes", "Noter"],
   noImportant: ["Nothing marked important.", "Intet markeret som vigtigt."],
   noWeekPlanImportant: ["No week plan in Aula.", "Ingen ugeplan i Aula."],
-  noPlan: ["No notes.", "Ingen noter."],
-  noPlanAtAll: ["Nothing in the week plan.", "Intet i ugeplanen."],
   noLessons: ["No timetable in Aula.", "Intet skema i Aula."],
   noTimetable: ["No timetable", "Intet skema"],
   nothingThisDay: ["Nothing in Aula for this day.", "Intet i Aula for denne dag."],
@@ -276,7 +262,6 @@ const TEXTS = {
   hoursClosed: ["Closed", "Lukket"],
   hoursOpen: ["Open", "Åbent"],
   hoursUnknown: ["Aula tells no hours", "Aula oplyser ingen tider"],
-  hoursNone: ["Aula tells no opening hours", "Aula oplyser ingen åbningstider"],
   closedDays: ["Closed days", "Lukkedage"],
   noClosedDays: ["No closed days ahead", "Ingen lukkedage forude"],
   closedDaysMore: ["Later ({n})", "Senere ({n})"],
@@ -474,9 +459,7 @@ const TEXTS = {
     "It could not be done in Aula just now. Try again later.",
     "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
   ],
-  // The week plan card
-  weekShort: ["week {n}", "uge {n}"],
-  earlierWeekplan: ["Earlier ({n})", "Tidligere ({n})"],
+  // The week plan
   weekPlanNotYet: [
     "Week {n}'s plan isn't in Aula yet.",
     "Ugeplanen for uge {n} er ikke i Aula endnu.",

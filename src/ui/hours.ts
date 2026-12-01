@@ -13,7 +13,7 @@ import type { Child, ClosedDays, OpeningHours } from "../core/types.ts";
 import { hoursView, type HoursSpan, type HoursView, type Place } from "../model/hours.ts";
 import type { CardState } from "./card.ts";
 import { head, modal } from "./window.ts";
-import { apiError, aula, clockText, icon, label, loading, minis, names } from "./primitives.ts";
+import { aula, clockText, icon, label, minis, names } from "./primitives.ts";
 
 /** The closed periods shown before the rest are folded away. */
 export const CLOSED_SHOWN = 4;
@@ -129,7 +129,7 @@ function place(item: Place, ctx: ViewContext, state: CardState, many: boolean): 
   </section>`;
 }
 
-/** Renders the hours card: each institution the children go to, once. */
+/** Renders the hours: each institution the children go to, once. */
 export function renderHours(view: HoursView, ctx: ViewContext, state: CardState): TemplateResult {
   const { t } = ctx;
   const only = view.places.length === 1 && !view.several ? view.places[0] : undefined;
@@ -138,13 +138,6 @@ export function renderHours(view: HoursView, ctx: ViewContext, state: CardState)
       ${icon("mdi:clock-outline")}<span>${t("hoursTitle")}</span>
       ${only ? html`<span class="hours-only">${aula(only.institution, ctx)}</span>` : nothing}
     </h2>
-    ${view.errors.length > 0 && view.places.length === 0 ? apiError(view.errors[0], t) : nothing}
-    ${view.loading ? loading(t) : nothing}
-    ${
-      !view.loading && view.places.length === 0 && view.errors.length === 0
-        ? html`<p class="empty">${t("hoursNone")}</p>`
-        : nothing
-    }
     ${view.places.map((item) => place(item, ctx, state, !only))}
   </section>`;
 }
@@ -158,7 +151,7 @@ export function openHours(state: CardState, child: Child, data: OpeningHours, ke
     key,
     (ctx, close) => {
       const { t } = ctx;
-      const { places } = hoursView([{ child, data, error: undefined, loading: false }], ctx.today);
+      const { places } = hoursView([{ child, data }], ctx.today);
       return modal(
         html`${head(t("hoursTitle"), [child.institution_name], [], ctx, close)}
         ${places.map((item) => place(item, ctx, state, false))}`,
