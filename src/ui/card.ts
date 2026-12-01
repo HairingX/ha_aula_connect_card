@@ -1,8 +1,8 @@
 /**
- * What the three cards share as elements: their configuration and `hass`, the store and the
- * clock, the states before there is anything to show, the window a lesson or an event opens, and
- * what a shared screen needs: the focus day never changes under a finger, and what someone opened
- * closes again by itself.
+ * What every card of the Aula Connect dashboard shares as an element: its configuration and
+ * `hass`, the store and the clock, the states before there is anything to show, the windows it
+ * opens and names in the page's address, and what a shared screen needs: the focus day never
+ * changes under a finger, and what someone opened closes again by itself.
  *
  * @packageDocumentation
  */

@@ -1,8 +1,10 @@
 /**
- * The Aula Connect cards and the Aula Connect dashboard, from the Aula Connect integration: the
- * school day, the week plan and the week, which only show; the children's bar, the overview and
- * the Important page; and the cards that report a child sick, answer vacation requests and
- * register vacations, which act in Aula only on a tap and once confirmed.
+ * The Aula Connect dashboard: its strategy, `custom:aula-connect`, defined first, and the card
+ * elements its views are built from - the children's bar, the overview, and the pages Vigtigt,
+ * Uge, Fravær, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. No card is offered in
+ * Home Assistant's card picker. A card acts in Aula only on a tap of the one button that names
+ * what is done, with no dialog to confirm it; a picture or an album opened is marked seen as Aula
+ * marks it.
  *
  * @packageDocumentation
  */
