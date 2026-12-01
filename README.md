@@ -212,7 +212,8 @@ be - and goes again once it is done. Under it the overview's pages are subviews,
 children's bar: **Vigtigt**, **Uge**, **Fravær**, with the
 [absence card](#absence-card), **Nyheder**, with the news feed, and **Billeder**, with the
 [pictures card](#pictures-card), **Beskeder**, with the [messages card](#messages-card), and
-**Kontakter**, with the [contacts card](#contacts-card). Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
+**Kontakter**, with the [contacts card](#contacts-card), and **Notifikationer**, with the
+[notifications card](#notifications-card), where Aula Connect lets you see what is unread. Make a new dashboard and choose **Aula Connect**; **Rediger betjeningspanel** in its
 menu opens its settings in Home Assistant's own form, as the cards' editors do. The settings are
 set once for the whole dashboard and given to every card that has them: the children, whether it
 has the sick card and the vacations, the [things to bring](#things-to-bring), the
@@ -252,16 +253,17 @@ its page, `?aula=<kind>-<ids>`, so that a notification can open exactly that, fo
 `/aula/uge?aula=begivenhed-4711`. The address names no login: the window reads it through the
 login it reads that kind through, your own first.
 
-| Window                             | Page         | Address                                                                           |
-| ---------------------------------- | ------------ | --------------------------------------------------------------------------------- |
-| A post                             | Nyheder      | `?aula=opslag-<post>`                                                             |
-| An album, a picture in it          | Billeder     | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
-| A thread                           | Beskeder     | `?aula=traad-<thread>`                                                            |
-| An event or a lesson               | Uge          | `?aula=begivenhed-<id>`, with `?uge=` its week                                    |
-| A vacation request                 | Fravær       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
-| Reporting sick, Ferie/fri          | Fravær       | `?aula=sygemeld`, `?aula=ferie`                                                   |
-| What is important, hours, presence | the overview | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
-| A contact                          | Kontakter    | `?aula=kontakt-<group>-<contact>`                                                 |
+| Window                             | Page           | Address                                                                           |
+| ---------------------------------- | -------------- | --------------------------------------------------------------------------------- |
+| A post                             | Nyheder        | `?aula=opslag-<post>`                                                             |
+| An album, a picture in it          | Billeder       | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
+| A thread                           | Beskeder       | `?aula=traad-<thread>`                                                            |
+| An event or a lesson               | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week                                    |
+| A vacation request                 | Fravær         | `?aula=anmodning-<id>`, the guardian's answer's id                                |
+| Reporting sick, Ferie/fri          | Fravær         | `?aula=sygemeld`, `?aula=ferie`                                                   |
+| What is important, hours, presence | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
+| A contact                          | Kontakter      | `?aula=kontakt-<group>-<contact>`                                                 |
+| An area of what is unread          | Notifikationer | `?omraade=<area>`, such as `?omraade=galleri`, written in place                   |
 
 - A window opened by a tap adds one step to the browser's history, marked as the cards', so that
   the phone's back button closes it and stays on the page. Its **X** closes it and takes that step
@@ -356,7 +358,7 @@ Under the children, a vacation request awaiting an answer is a row, once for eve
 asked of: two at most, and a way to Fravær for the rest. Tiles go to what is important, the
 week, Fravær, its badge counting the requests awaiting an answer, the news, its badge counting
 the posts unread to you, the pictures, counting those unseen, and the messages, counting the
-unread threads; **Det sker** lists
+unread threads, and **Notifikationer**, counting everything unread in Aula; **Det sker** lists
 what is coming the next seven days once, with the faces of the children it is for, a vacation
 registered and a day an institution is closed among it. Where a list of days - Det sker, the important notes' window, the news -
 goes into another week, a thin line with the new week's number marks it.
@@ -371,7 +373,8 @@ children.
 
 **Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer and
 the unread threads, the first three of each and a way to the page for the rest, and how many posts
-are unread and pictures unseen ("2 ulæste opslag", "2 usete billeder"), a tap going to their page.
+are unread and pictures unseen ("2 ulæste opslag", "2 usete billeder"), a tap going to their area
+of the [notifications card](#notifications-card) (`notifikationer?omraade=overblik`, `?omraade=galleri`).
 The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
 is read through: the overview reads neither the posts nor the albums to count them. On a wide
 screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
@@ -425,6 +428,7 @@ paths: # the views the tiles go to; false leaves a tile out
   news: nyheder
   gallery: billeder
   messages: beskeder # shown only where Aula Connect's options allow reading messages
+  notifications: notifikationer # shown only where they allow seeing what is unread
 pack_icons: # over the built-in icons, by the thing
   - thing: Blokfløjte
     icon: mdi:music
@@ -488,9 +492,11 @@ its title and description, when it was added, by whom, and every child tagged, b
 **Hent** saves the picture or
 the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
 from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has unseen pictures its window has
-**Markér som set**, which tells Aula you have seen them, as showing them in Aula does, where Aula
-Connect's options allow marking pictures seen. Nothing is
-marked seen by being shown. The overview's **Billeder** tile counts the unseen pictures. Aula's
+**Markér som set**, which tells Aula you have seen them all, where Aula Connect's options allow
+marking pictures seen. As Aula does, where they allow it, opening an album tells Aula it was
+opened, which takes away its own notifications that it was shared or had pictures added, and
+opening an unseen picture tells Aula it was seen; nothing else is marked seen by being shown. An
+album an address names that is no longer among the newest is read by its id. The overview's **Billeder** tile counts the unseen pictures. Aula's
 links to the pictures expire within the hour, so Aula Connect never sends albums older than 45
 minutes while the card is shown, and reads them again when Aula tells of new pictures; **Opdater**,
 at the top, has them read now.
@@ -513,7 +519,8 @@ sends it, once, to everyone in the thread, where Aula Connect's options allow re
 Once sent, the thread is read, as writing in it in Aula leaves it: Aula Connect marks it read to
 the reply. An unread thread's window has **Markér som læst**, which tells Aula you have read it, as opening it
 in Aula does; nothing is marked read by being shown. A thread marked
-sensitive is never read: its window says to read it in Aula. The overview's **Beskeder** tile
+sensitive is never read: its window says to read it in Aula. A thread an address names that is no
+longer among the newest is found further back by its id. The overview's **Beskeder** tile
 counts the unread threads. A message's text is shown as plain text, never as markup.
 
 ![A thread](docs/messages-thu-1000-380-light-blue-da-2child-thread.png)
@@ -529,10 +536,44 @@ overview no tile. The search finds a guardian by their name or a child's. Each g
 line with whose guardian they are, and a tap opens what they let Aula show of how to reach them:
 mobile, home and work phone, email and address. A tap on a number calls it, on the email writes
 to it, and on the address asks whether to show it on a map, where it is pinned to navigate to. The household's own guardians are left out. Aula Connect keeps the lists in memory for a
-week, never on disk, and the card only while it is shown; **Opdater**, at the top, has them read
-from Aula now.
+week, never on disk, and the card only while it is shown: a group's guardians are asked when its
+list is shown or chosen, and Aula Connect answers from what it keeps; **Opdater**, at the top, has
+them read from Aula now.
 
 ![A contact](docs/contacts-thu-1000-380-light-blue-da-2child-contact.png)
+
+## Notifications card
+
+![What is unread, by Aula's areas](docs/notifications-thu-1000-380-light-blue-da-2child.png)
+
+`custom:aula-connect-notifications-card` shows what Aula's notifications leave unread to the
+guardian of the login what is unread comes through, by Aula's own areas, each with how many:
+**Kalender**, **Skema**, **Komme/gå**, **Beskeder**, **Overblik** (the posts), **Galleri**,
+**Dokumenter**, **Administration** and **Filscanning**. Where Aula Connect does not let you see
+what is unread, the dashboard has no **Notifikationer** page and the overview no tile. A tap on an
+area shows its items one by one, as Aula Connect reads each from its notification, so that a post
+eighteen pages down the news stands first: an event, a vacation request, a thread, a post, or an
+album's unseen pictures as one item ("2 usete billeder"). The area is in the page's address
+(`?omraade=galleri`), written in place; **Alle områder** goes back, as does the page by itself
+after ten minutes without a touch on a wall. A tap on an item opens its window on its own page by
+its address, as a link would: an event on **Uge**, a request on **Fravær**, a thread on
+**Beskeder**, a post on **Nyheder**, an album on **Billeder**; what has no window there, such as a
+document, is a line that only shows.
+
+![An area's items](docs/notifications-thu-1000-380-light-blue-da-2child-area.png)
+
+At the foot of an area, quietly, **Ryd notifikationer for Galleri** clears the notifications of
+the area's part of Aula, as Aula's own "Ryd notifikationer fra" does, and **Ryd alle
+notifikationer** under the areas clears every part with something unread, where Aula Connect's
+options allow clearing. Aula's parts are Kalender, Komme/gå, Beskeder, Overblik (the posts and file
+scanning together), Galleri and Dokumenter; Aula clears nothing of Skema and Administration, which
+have no such button. A tap opens a window with Aula's own warning, "Du er ved at rydde ALLE
+notifikationer for de valgte områder", the parts and how many, and that it cannot be seen
+afterwards what was unread; for the messages, that threads marked unread in Aula stay unread. Its
+one button says what it does, "Ryd 2 notifikationer for Galleri", and sends it once; where it
+fails, the window says Aula may or may not have done it.
+
+![Clearing an area's notifications](docs/notifications-thu-1000-380-light-blue-da-2child-clear.png)
 
 ## Opening hours card
 
@@ -639,32 +680,32 @@ children whose entry does; otherwise they are not offered.
 
 ## Configuration
 
-| Option                 | Cards                    | Default                                                                                   | What it does                                                                                                                                                                                       |
-| ---------------------- | ------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `children`             | all                      | every child                                                                               | The children to show, by Aula's child id, in this order.                                                                                                                                           |
-| `group_by`             | school day, week plan    | `child`                                                                                   | `child`: each child's own in a [column of its own](#several-children). `block` (school day) or `day` (week plan): the children lined up, block by block or day by day.                             |
-| `switch_time`          | all                      | `"12:00"`                                                                                 | When the next school day takes over from today. `"00:00"` keeps today all day.                                                                                                                     |
-| `size`                 | all                      | `normal`                                                                                  | `large` for a wall screen: text 1.5 times as large, and the wall's sizes from a 480 px card.                                                                                                       |
-| `subject_names`        | all                      | none                                                                                      | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                                                                                                            |
-| `expand_abbreviations` | all                      | `true`                                                                                    | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).                                                                                      |
-| `info_lines`           | all                      | `6`                                                                                       | The lines of a note shown before "Vis mere", 0 to 50; `0` shows every note whole.                                                                                                                  |
-| `notes`                | week plan                | `all`                                                                                     | `all`, `tasks` (what is marked important) or `comments` (the notes): what the card shows of the week plan.                                                                                         |
-| `order`                | school day, week         | none; week: `[timetable]`                                                                 | The blocks to put first, in this order: `task`, `timetable`, `comment`. The rest follow the standard order: Vigtigt with Husk in it, Skema, Noter.                                                 |
-| `show`                 | school day, week         | everything shown                                                                          | Hide a block with `false`: `task`, `timetable`, `comment`; `pack: false` leaves Husk out of Vigtigt, `events: false` the events, `birthdays: false` the birthdays.                                 |
-| `timetable`            | school day, week         | `compact`                                                                                 | `compact` shows the timetable as a bar; `full` opens it whole, still to be folded.                                                                                                                 |
-| `packing`              | school day, week         | none                                                                                      | [Things to bring](#things-to-bring) when a subject is on the timetable.                                                                                                                            |
-| `weeks`                | week                     | `2`                                                                                       | `1` shows the week of the day that matters now, `2` this week and next.                                                                                                                            |
-| `people`               | children's bar           | none                                                                                      | A `person` whose name and picture stand in for a child's, on every card of the page.                                                                                                               |
-| `look_switch`          | children's bar           | `true`                                                                                    | `false` leaves out the switch between the overview's looks.                                                                                                                                        |
-| `look`                 | overview                 | the bar's                                                                                 | `rows`, `columns` or `board`, kept whatever the children's bar chooses.                                                                                                                            |
-| `paths`                | overview                 | `vigtigt`, no week plan, `uge`, `fravaer`, `nyheder`, `billeder`, `beskeder`, `kontakter` | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`, `gallery`, `messages`, `contacts`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out. |
-| `pack_icons`           | overview                 | none                                                                                      | An mdi icon for a thing to bring, as a list of `thing` and `icon`, over the built-in ones.                                                                                                         |
-| `rows`, `columns`      | overview                 | `important: list`, `important_max: 3`                                                     | How the look shows what is important: `list`, the next `important_max` notes (1 to 99), or `button`, how much for when.                                                                            |
-| `board`                | overview                 | `important: list`, `important_max: 3`, `clock: digital`                                   | As `rows`, and `clock`: `analog` adds a clock of the school hours beside the name.                                                                                                                 |
-| `sick_message`         | overview, sick           | a sentence                                                                                | The message about the illness; `{name}` is the child's first name.                                                                                                                                 |
-| `sick_threads`         | overview, sick           | the one written in last                                                                   | The thread each child's illness is written about in: `child` and `thread`, Aula's ids.                                                                                                             |
-| `sick_write`           | overview, sick           | `true`                                                                                    | `false` ends a report at the report, the message a tap away.                                                                                                                                       |
-| `sender`               | overview, sick, vacation | the one used last                                                                         | The guardian to act as, by the name Aula Connect gives the entry.                                                                                                                                  |
+| Option                 | Cards                    | Default                                                                                                     | What it does                                                                                                                                                                                                        |
+| ---------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `children`             | all                      | every child                                                                                                 | The children to show, by Aula's child id, in this order.                                                                                                                                                            |
+| `group_by`             | school day, week plan    | `child`                                                                                                     | `child`: each child's own in a [column of its own](#several-children). `block` (school day) or `day` (week plan): the children lined up, block by block or day by day.                                              |
+| `switch_time`          | all                      | `"12:00"`                                                                                                   | When the next school day takes over from today. `"00:00"` keeps today all day.                                                                                                                                      |
+| `size`                 | all                      | `normal`                                                                                                    | `large` for a wall screen: text 1.5 times as large, and the wall's sizes from a 480 px card.                                                                                                                        |
+| `subject_names`        | all                      | none                                                                                                        | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                                                                                                                             |
+| `expand_abbreviations` | all                      | `true`                                                                                                      | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).                                                                                                       |
+| `info_lines`           | all                      | `6`                                                                                                         | The lines of a note shown before "Vis mere", 0 to 50; `0` shows every note whole.                                                                                                                                   |
+| `notes`                | week plan                | `all`                                                                                                       | `all`, `tasks` (what is marked important) or `comments` (the notes): what the card shows of the week plan.                                                                                                          |
+| `order`                | school day, week         | none; week: `[timetable]`                                                                                   | The blocks to put first, in this order: `task`, `timetable`, `comment`. The rest follow the standard order: Vigtigt with Husk in it, Skema, Noter.                                                                  |
+| `show`                 | school day, week         | everything shown                                                                                            | Hide a block with `false`: `task`, `timetable`, `comment`; `pack: false` leaves Husk out of Vigtigt, `events: false` the events, `birthdays: false` the birthdays.                                                  |
+| `timetable`            | school day, week         | `compact`                                                                                                   | `compact` shows the timetable as a bar; `full` opens it whole, still to be folded.                                                                                                                                  |
+| `packing`              | school day, week         | none                                                                                                        | [Things to bring](#things-to-bring) when a subject is on the timetable.                                                                                                                                             |
+| `weeks`                | week                     | `2`                                                                                                         | `1` shows the week of the day that matters now, `2` this week and next.                                                                                                                                             |
+| `people`               | children's bar           | none                                                                                                        | A `person` whose name and picture stand in for a child's, on every card of the page.                                                                                                                                |
+| `look_switch`          | children's bar           | `true`                                                                                                      | `false` leaves out the switch between the overview's looks.                                                                                                                                                         |
+| `look`                 | overview                 | the bar's                                                                                                   | `rows`, `columns` or `board`, kept whatever the children's bar chooses.                                                                                                                                             |
+| `paths`                | overview                 | `vigtigt`, no week plan, `uge`, `fravaer`, `nyheder`, `billeder`, `beskeder`, `kontakter`, `notifikationer` | The views the tiles go to: `important`, `weekplan`, `week`, `absence`, `news`, `gallery`, `messages`, `contacts`, `notifications`; relative to the dashboard unless they begin with `/`; `false` leaves a tile out. |
+| `pack_icons`           | overview                 | none                                                                                                        | An mdi icon for a thing to bring, as a list of `thing` and `icon`, over the built-in ones.                                                                                                                          |
+| `rows`, `columns`      | overview                 | `important: list`, `important_max: 3`                                                                       | How the look shows what is important: `list`, the next `important_max` notes (1 to 99), or `button`, how much for when.                                                                                             |
+| `board`                | overview                 | `important: list`, `important_max: 3`, `clock: digital`                                                     | As `rows`, and `clock`: `analog` adds a clock of the school hours beside the name.                                                                                                                                  |
+| `sick_message`         | overview, sick           | a sentence                                                                                                  | The message about the illness; `{name}` is the child's first name.                                                                                                                                                  |
+| `sick_threads`         | overview, sick           | the one written in last                                                                                     | The thread each child's illness is written about in: `child` and `thread`, Aula's ids.                                                                                                                              |
+| `sick_write`           | overview, sick           | `true`                                                                                                      | `false` ends a report at the report, the message a tap away.                                                                                                                                                        |
+| `sender`               | overview, sick, vacation | the one used last                                                                                           | The guardian to act as, by the name Aula Connect gives the entry.                                                                                                                                                   |
 
 A school day card in YAML, every option at its default but the children:
 
@@ -845,9 +886,10 @@ holds the day, each child's hours and what each child is to bring.
   Monday of this week to the Sunday of the next; browsed to other weeks, the week card subscribes
   for those days too, for as long as it shows them and a minute after. The integration sends the range again whenever
   it can have changed; the cards move to a new day and week by their own clock.
-- `aula_connect/event`, with a child's `entry_id` and `child_id` and an event's `event_id`, when
-  an event's window is opened. An Aula Connect without it gives the window what the week has, and
-  the window says that an update shows more.
+- `aula_connect/event`, with an `entry_id`, an event's `event_id` and, where the card knows it,
+  a `child_id`, when an event's window is opened; without a child, as from an address, its answer
+  says which of the entry's children Aula lists among the invited. An Aula Connect without it
+  gives the window what the week has, and the window says that an update shows more.
 - `aula_connect/today/subscribe`, with a child's `entry_id` and `child_id`, for the presence, the
   sickness and the vacation requests awaiting an answer, by the cards that show them.
 - `aula_connect/sick/check`, with a child's `entry_id` and `child_id`, when the sick window
@@ -871,13 +913,18 @@ holds the day, each child's hours and what each child is to bring.
   what is unread come from `aula_connect/unread/subscribe` alone.
 - `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap;
   `aula_connect/album` with an `entry_id`, an `album_id` and an `index` when an album is opened
-  and for its next pictures; `aula_connect/album/seen` with an `entry_id` and an `album_id`, on a
-  tap.
+  and for its next pictures; `aula_connect/album/opened` with an `entry_id` and an `album_id` when
+  an album is opened, and `aula_connect/media/shown` with an `entry_id` and a `media_id` when an
+  unseen picture is opened, where the options allow marking pictures seen;
+  `aula_connect/album/seen` with an `entry_id` and an `album_id`, on a tap.
 - `aula_connect/thread` with an `entry_id` and a `thread_id` when a thread is opened, and again
   after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the `text`, and
   `aula_connect/thread/read` with an `entry_id` and a `thread_id`, each on a tap.
 - `aula_connect/contacts` with an `entry_id` and a `group_id`, by the contacts card, when a group
-  is shown and again once the groups are sent anew.
+  is shown or chosen, and on a tap of **Opdater**.
+- `aula_connect/notifications/items` with an `entry_id` and a `kind`, by the notifications card,
+  when an area is shown and again when what is unread of it changes;
+  `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the opening hours, overview and week cards once a day.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
@@ -888,8 +935,10 @@ holds the day, each child's hours and what each child is to bring.
 
 The school day, week plan, week, overview, important and opening hours cards only show: they
 change nothing in Aula and mark nothing as read. The news, pictures and messages cards mark a
-post, an album's pictures or a thread read only on a tap of its button, and the messages card
-sends a reply only on a tap of **Send svar til alle**. The sick and Ferie/fri cards, and the overview's presence and
+post, an album's pictures or a thread read only on a tap of its button, but for the pictures,
+which are marked seen as Aula marks them, an album opened and an unseen picture opened; the
+messages card sends a reply only on a tap of **Send svar til alle**, and the notifications card
+clears notifications only on a tap of the button in its window. The sick and Ferie/fri cards, and the overview's presence and
 request windows, act in Aula only on a tap of a button that names what it does, in a window that
 says first what is sent for whom: a report and its message, an answer, a vacation or its deletion. Everything goes through Home Assistant's own
 connection to Aula Connect, and nothing anywhere else. The children's bar keeps the children it

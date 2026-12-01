@@ -32,6 +32,7 @@ import {
   type WeekData,
 } from "../src/core/types.ts";
 import { extraWeeks } from "../src/model/week-view.ts";
+import { UNREAD_KINDS } from "../src/core/types.ts";
 import { scenarioNamed, SCENARIOS, type Scenario } from "../tests/fixtures/scenarios.ts";
 import {
   OPENING_HOURS,
@@ -46,6 +47,8 @@ import {
   STATES,
   THREADS,
   todayOf as familyToday,
+  EVERY_UNREAD,
+  notificationItems,
   UNREAD,
   VACATIONS,
 } from "../tests/fixtures/family.ts";
@@ -117,6 +120,7 @@ const CARDS = {
   gallery: "aula-connect-gallery-card",
   messages: "aula-connect-messages-card",
   contacts: "aula-connect-contacts-card",
+  notifications: "aula-connect-notifications-card",
 } as const;
 
 const PRIMARIES = {
@@ -343,6 +347,27 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread",
     }),
+    shot("notifications", "thu-1000", tall, { ...NOTIFIED, phone: "portrait" }),
+    shot("notifications", "thu-1000", tall, {
+      ...NOTIFIED,
+      phone: "portrait",
+      click: GALLERY_AREA,
+      tag: "area",
+    }),
+    shot("notifications", "thu-1000", tall, {
+      ...NOTIFIED,
+      phone: "portrait",
+      click: ".news-list > li:nth-child(4) .notif-area",
+      dialog: ".notif-clear button",
+      tag: "clear-messages",
+    }),
+    shot("notifications", "thu-1000", tall, {
+      ...NOTIFIED,
+      phone: "portrait",
+      dialog: ".notif-clear button",
+      then: ["dialog .filled-button"],
+      tag: "clear-all-done",
+    }),
     shot("overview", "thu-1000", tall, { ...WAITING, phone: "portrait", tag: "attention" }),
     shot("overview", "thu-1000", tall, {
       ...WAITING,
@@ -352,6 +377,15 @@ function phone(): Shot[] {
     }),
   ];
 }
+
+// Something is unread in every area, and the login allows clearing it.
+const NOTIFIED = {
+  children: 2 as const,
+  allow: ["read_messages", "clear_notifications"] as const,
+};
+
+// The areas stand in Aula's order: Galleri is the sixth of those the made-up data has.
+const GALLERY_AREA = ".news-list > li:nth-child(6) .notif-area";
 
 // A request awaits an answer, a thread is unread, and posts and pictures are unread and unseen.
 const WAITING = {
@@ -596,6 +630,14 @@ const SETS: Record<string, () => Shot[]> = {
       tag: "contact",
     }),
     shot("hours", "thu-1000", 380, { children: 2 }),
+    shot("notifications", "thu-1000", 380, NOTIFIED),
+    shot("notifications", "thu-1000", 380, { ...NOTIFIED, click: GALLERY_AREA, tag: "area" }),
+    shot("notifications", "thu-1000", 380, {
+      ...NOTIFIED,
+      click: GALLERY_AREA,
+      dialog: ".notif-clear button",
+      tag: "clear",
+    }),
     shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
     shot("vacation", "thu-1000", 380, { children: 2 }),
@@ -890,20 +932,24 @@ function mount(arg: Mount): void {
       event_id?: number;
       child_id?: number;
       entry_id?: string;
+      kind?: string;
     }) => {
       const own = `${message.type}#${String(message.child_id)}`;
       const login = `${message.type}@${String(message.entry_id)}`;
-      return message.type === "aula_connect/children"
-        ? Promise.resolve({ children: arg.children })
-        : message.type === "aula_connect/event" && arg.events[Number(message.event_id)]
-          ? Promise.resolve(arg.events[Number(message.event_id)])
-          : login in arg.answers
-            ? Promise.resolve(arg.answers[login])
-            : own in arg.answers
-              ? Promise.resolve(arg.answers[own])
-              : message.type in arg.answers
-                ? Promise.resolve(arg.answers[message.type])
-                : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
+      const kind = `${message.type}:${String(message.kind)}`;
+      return kind in arg.answers
+        ? Promise.resolve(arg.answers[kind])
+        : message.type === "aula_connect/children"
+          ? Promise.resolve({ children: arg.children })
+          : message.type === "aula_connect/event" && arg.events[Number(message.event_id)]
+            ? Promise.resolve(arg.events[Number(message.event_id)])
+            : login in arg.answers
+              ? Promise.resolve(arg.answers[login])
+              : own in arg.answers
+                ? Promise.resolve(arg.answers[own])
+                : message.type in arg.answers
+                  ? Promise.resolve(arg.answers[message.type])
+                  : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
     },
     connection: {
       subscribeMessage: (
@@ -1297,7 +1343,14 @@ for (const item of shots) {
       "aula_connect/vacation_requests": REQUESTS,
       "aula_connect/posts/subscribe": POSTS,
       "aula_connect/albums/subscribe": ALBUMS,
-      "aula_connect/unread/subscribe": UNREAD,
+      "aula_connect/unread/subscribe": item.card === "notifications" ? EVERY_UNREAD : UNREAD,
+      ...Object.fromEntries(
+        UNREAD_KINDS.map((kind) => [
+          `aula_connect/notifications/items:${kind}`,
+          notificationItems({ kind }),
+        ]),
+      ),
+      "aula_connect/notifications/clear": { cleared: { pictures: 2 } },
       "aula_connect/album": ALBUM,
       "aula_connect/album/seen": { marked: 2 },
       "aula_connect/messages/subscribe": MESSAGE_THREADS,
