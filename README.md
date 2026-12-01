@@ -195,7 +195,8 @@ after the weeks come the institutions' hours this week and next and the days the
 ahead, each institution once, as on the opening hours card.
 
 **‹ and ›** step a week back or ahead, as far as you like: to see what last week's plan said, or
-what is on in three weeks. A week back shows every day as a row of its own. **I dag** brings the
+what is on in three weeks. The week browsed is in the page's address (`?uge=2026-W46`), written in
+place, so that the back button does not step through the weeks. A week back shows every day as a row of its own. **I dag** brings the
 card back, and it comes back by itself after ten minutes without a touch, so a shared screen is
 always on this week. With one child the steps sit beside the first week's name; with several,
 above the children.
@@ -244,6 +245,40 @@ The dashboard is made anew each time it is opened, so it follows the cards' late
 change it beyond its settings, take control of it in the dashboard's menu: Home Assistant writes
 out what it made, to be edited as any dashboard.
 
+### Addresses
+
+Every page of the dashboard is its own view, and each window below has an address of its own on
+its page, `?aula=<kind>-<ids>`, so that a notification can open exactly that, for example
+`/aula/uge?aula=begivenhed-1001-4711`. The address names no login: the window reads it through the
+login it reads that kind through, your own first.
+
+| Window                             | Page         | Address                                                                           |
+| ---------------------------------- | ------------ | --------------------------------------------------------------------------------- |
+| A post                             | Nyheder      | `?aula=opslag-<post>`                                                             |
+| An album, a picture in it          | Billeder     | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
+| A thread                           | Beskeder     | `?aula=traad-<thread>`                                                            |
+| An event or a lesson               | Uge          | `?aula=begivenhed-<child>-<id>`, with `?uge=` its week                            |
+| A vacation request                 | Fravær       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
+| Reporting sick, Ferie/fri          | Fravær       | `?aula=sygemeld`, `?aula=ferie`                                                   |
+| What is important, hours, presence | the overview | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
+| A contact                          | Kontakter    | `?aula=kontakt-<group>-<contact>`                                                 |
+
+- A window opened by a tap adds one step to the browser's history, so that the phone's back button
+  closes it and stays on the page. Its **X** closes it and takes exactly that step away again.
+- A window opened from an address, as from a notification, adds no step: **X** closes it and stays
+  on the page, and the back button goes back to where you came from.
+- A window that acts, such as reporting sick, opens at its first step with nothing chosen: an
+  address never sends anything by itself.
+- Where what an address names is gone, is not shared with you, is of a child turned off, or is a
+  thread marked sensitive, the window opens and says so. A week that does not exist is this week.
+- The week browsed on the week card and the Vigtigt page is `?uge=YYYY-Www`, written in place, so
+  that the back button does not go week by week. After ten minutes without a touch the window
+  closes and the week comes back, as with **X**.
+- Each kind of window is opened from its address by one card on the page, the one in the table,
+  and the others leave it alone. Home Assistant keeps the address's parameters when another view of
+  the dashboard is chosen; the card that owns them takes them away as its page goes.
+- The children's bar's choice and the overview's look are the device's own, never in the address.
+
 ### A child's section
 
 A section of its own for one child, with its name, its school day, its week plan and the sick
@@ -272,7 +307,7 @@ shown once. What is shown, and as whom anything is done, is Aula Connect's to sa
 login is: your phone, signed in as you, reads your own login and acts as you; a wall screen,
 signed in as its own user, reads and does only what each login shares with everyone else - the
 children's days always, and the news, the pictures or more where it shares them - with nothing
-new or unread on it unless that is shared too.
+unread on it unless that is shared too.
 Each thing is read through one login: your own first, else the first that shares it. There is
 nothing to choose.
 
@@ -310,8 +345,9 @@ and next and the days it is closed ahead.
 
 Under the children, a vacation request awaiting an answer is a row, once for every child it is
 asked of: two at most, and a way to Fravær for the rest. Tiles go to what is important, the
-week, Fravær, its badge counting the requests awaiting an answer, and the news, its
-badge counting the posts new to you; **Det sker** lists
+week, Fravær, its badge counting the requests awaiting an answer, the news, its badge counting
+the posts unread to you, the pictures, counting those unseen, and the messages, counting the
+unread threads; **Det sker** lists
 what is coming the next seven days once, with the faces of the children it is for, a vacation
 registered and a day an institution is closed among it. Where a list of days - Det sker, the important notes' window, the news -
 goes into another week, a thin line with the new week's number marks it.
@@ -324,19 +360,22 @@ children.
 
 ![What waits for the family, on the wall](docs/overview-thu-1000-1920-light-blue-da-2child-large-attention.png)
 
-**Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer, the
-unread threads, the new posts and the albums with new pictures, the first three of each and a way
-to the page for the rest. On a wide screen it heads the column at the right; on a narrow one it is
-a row of small symbols at the top, each with its count, a tap on one opening its list. A request
+**Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer and
+the unread threads, the first three of each and a way to the page for the rest, and how many posts
+are unread and pictures unseen ("2 ulæste opslag", "2 usete billeder"), a tap going to their page.
+The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
+is read through: the overview reads neither the posts nor the albums to count them. On a wide
+screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
+each with its count, a tap on one opening its list, or the page of what is only counted. A request
 awaiting an answer is marked, as that is what must not be forgotten. A tap opens it, and once it
-is answered, read or seen it is gone. What is new or unread is shown only to a user whom Aula
-Connect lets see it: a wall screen without that right shows the requests alone.
+is answered or read it is gone. What is unread is shown only to a user whom Aula Connect lets see
+it: a wall screen without that right shows the requests alone.
 
 ![What waits, on a wall screen a login shares the children's days, the news and the pictures with](docs/overview-thu-1000-1920-light-blue-da-2child-large-attention-shared.png)
 
-| Mangler jer on a phone                                                                                             | Its list                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| ![The row of what waits, on a phone](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-attention.png) | ![The new posts, on a phone](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-attention-list.png) |
+| Mangler jer on a phone                                                                                             | Its list                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| ![The row of what waits, on a phone](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-attention.png) | ![The unread threads, on a phone](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-attention-list.png) |
 
 Three looks, chosen in the children's bar or kept with `look`:
 
@@ -407,14 +446,15 @@ without a touch.
 
 `custom:aula-connect-news-card` shows the newest posts of Aula's news feed ("Overblik") for the
 login the news comes through: each post's day, title, first words and
-author, **Ny** on a post Aula counts unread, and **Vigtigt** on one marked important - only while
+author, **Ulæst** on a post Aula counts unread, and **Vigtigt** on one marked important - only while
 it is, from its first day important to its last, as Aula shows it. Where the card shows more than one child, each post shows the faces and names
 of the children Aula relates it to; a child hidden in the
 children's bar hides the posts for it alone. A tap opens the post whole: its
 text, its last day important in its **Vigtigt** mark, its files, which open in Aula's own storage, and the groups it
-is shared with. Aula Connect keeps the posts for every screen alike, and tells the card when they
-change; **Opdater**, at the top, has them read from Aula now. A post is
-new while Aula counts it unread; its window then has **Markér som læst**, which tells Aula you have
+is shared with. Aula Connect keeps the posts for every screen alike: it reads them from Aula when
+the first screen shows them, and again only when Aula tells of a new post while one does, never at
+an interval, and sends each change to every card; **Opdater**, at the top, has them read from Aula
+now. A post is unread while Aula counts it so; its window then has **Markér som læst**, which tells Aula you have
 seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen. Nothing is marked read by being shown. A post's text is shown as plain text, never as markup.
 
 ## Pictures card
@@ -423,9 +463,9 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 
 `custom:aula-connect-gallery-card` shows the newest albums of Aula's gallery for the login the
 pictures come through, as tiles: each album's first picture, title and day, and
-**2 nye** on one with pictures Aula counts unseen.
+**2 usete** on one with pictures Aula counts unseen.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
-tiles, the new marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
+tiles, the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
 shows it on the whole screen, as large as it fits - a video plays there - with the children
 tagged in it, its tile standing in while the large picture comes and the pictures beside it read
 ahead. A tap on the picture hides the buttons and the text over it, and the next shows them
@@ -438,13 +478,13 @@ of the picture, in a sheet under it on a phone and a panel beside it on a wide s
 its title and description, when it was added, by whom, and every child tagged, by name.
 **Hent** saves the picture or
 the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
-from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has new pictures its window has
+from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has unseen pictures its window has
 **Markér som set**, which tells Aula you have seen them, as showing them in Aula does, where Aula
 Connect's options allow marking pictures seen. Nothing is
-marked seen by being shown. The overview's **Billeder** tile counts the new pictures. Aula's links
-to the pictures expire, so Aula Connect reads the albums again while the card is shown, once an
-hour and when Aula tells of new pictures, and tells the card; **Opdater**, at the top, has them read
-now.
+marked seen by being shown. The overview's **Billeder** tile counts the unseen pictures. Aula's
+links to the pictures expire within the hour, so Aula Connect never sends albums older than 45
+minutes while the card is shown, and reads them again when Aula tells of new pictures; **Opdater**,
+at the top, has them read now.
 
 ![An album](docs/gallery-thu-1000-380-light-blue-da-2child-album.png)
 
@@ -480,7 +520,7 @@ overview no tile. The search finds a guardian by their name or a child's. Each g
 line with whose guardian they are, and a tap opens what they let Aula show of how to reach them:
 mobile, home and work phone, email and address. A tap on a number calls it, on the email writes
 to it, and on the address asks whether to show it on a map, where it is pinned to navigate to. The household's own guardians are left out. Aula Connect keeps the lists in memory for a
-day, never on disk, and the card only while it is shown; **Opdater**, at the top, has them read
+week, never on disk, and the card only while it is shown; **Opdater**, at the top, has them read
 from Aula now.
 
 ![A contact](docs/contacts-thu-1000-380-light-blue-da-2child-contact.png)
@@ -810,24 +850,25 @@ holds the day, each child's hours and what each child is to bring.
 - `aula_connect/vacations` with a child's `entry_id` and `child_id`;
   `aula_connect/vacation/add` with an `entry_id`, `child_ids`, `start`, `end` and a `comment`, and
   `aula_connect/vacation/delete` with an `entry_id` and a `vacation_id`, on a tap.
-- `aula_connect/changes/subscribe` with an `entry_id` and the `kinds` a card shows - `posts`,
-  `albums`, `threads` or `contacts` - by the news, pictures, messages, contacts and overview cards:
-  Aula Connect tells each change, and the card asks again only then; with an older Aula Connect,
-  which refuses it, each quarter of an hour, and the contact lists once a day.
-  `aula_connect/refresh` with an `entry_id` and a `kind`, on a tap of **Opdater**.
-- `aula_connect/posts` with an `entry_id`, by the news card and the overview, when shown and at
-  each change; `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap.
-- `aula_connect/albums` with an `entry_id`, by the pictures card and the overview, when shown and
-  at each change; `aula_connect/album` with an `entry_id`, an `album_id` and an `index`
-  when an album is opened and for its next pictures; `aula_connect/album/seen` with an `entry_id`
-  and an `album_id`, on a tap.
-- `aula_connect/messages` with an `entry_id`, by the messages card and the overview, when shown and
-  at each change;
-  `aula_connect/thread` with an `entry_id` and a `thread_id` when a thread is opened, and again
+- `config_entries/subscribe`, Home Assistant's own, which every user may use: the cards subscribe
+  again, and list the children again, once an Aula Connect entry is loaded anew, as after a reload
+  or at a start. After a lost connection they subscribe again once it is ready.
+- `aula_connect/posts/subscribe`, `aula_connect/albums/subscribe`,
+  `aula_connect/messages/subscribe`, `aula_connect/contact_groups/subscribe` and
+  `aula_connect/unread/subscribe`, each with an `entry_id`, by the cards that show them: one
+  subscription for each entry and kind, shared by every card on the screen. Aula Connect sends the
+  data at once and again at each change, and `{"ended": true}` when the entry is unloaded.
+  `aula_connect/refresh` with an `entry_id` and a `kind`, on a tap of **Opdater**. The counts of
+  what is unread come from `aula_connect/unread/subscribe` alone.
+- `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap;
+  `aula_connect/album` with an `entry_id`, an `album_id` and an `index` when an album is opened
+  and for its next pictures; `aula_connect/album/seen` with an `entry_id` and an `album_id`, on a
+  tap.
+- `aula_connect/thread` with an `entry_id` and a `thread_id` when a thread is opened, and again
   after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the `text`, and
   `aula_connect/thread/read` with an `entry_id` and a `thread_id`, each on a tap.
-- `aula_connect/contact_groups` with an `entry_id`, and `aula_connect/contacts` with an
-  `entry_id` and a `group_id`, by the contacts card, when shown and at each change.
+- `aula_connect/contacts` with an `entry_id` and a `group_id`, by the contacts card, when a group
+  is shown and again once the groups are sent anew.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the opening hours, overview and week cards once a day.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
