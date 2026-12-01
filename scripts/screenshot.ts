@@ -46,13 +46,23 @@ import {
   STATES,
   THREADS,
   todayOf as familyToday,
+  UNREAD,
   VACATIONS,
 } from "../tests/fixtures/family.ts";
 import { EVENT_DETAILS, weekData } from "../tests/fixtures/week.ts";
 
+/** Where the page stands: a reserved name, never asked of the network, as the page is routed. */
+const DASHBOARD = "http://dashboard.invalid";
+
 interface Page {
   clock: { setFixedTime(time: Date): Promise<void> };
-  setContent(html: string): Promise<void>;
+  route(
+    url: string,
+    handler: (route: {
+      fulfill(response: { contentType: string; body: string }): Promise<void>;
+    }) => Promise<void>,
+  ): Promise<void>;
+  goto(url: string): Promise<unknown>;
   addScriptTag(options: { content: string; type: string }): Promise<void>;
   evaluate<A>(fn: (arg: A) => unknown, arg: A): Promise<unknown>;
   waitForFunction<A>(
@@ -337,13 +347,13 @@ function phone(): Shot[] {
     shot("overview", "thu-1000", tall, {
       ...WAITING,
       phone: "portrait",
-      dialog: '.attn-chip[data-detail="attn|news"]',
+      dialog: '.attn-chip[data-detail="attn|messages"]',
       tag: "attention-list",
     }),
   ];
 }
 
-// A request awaits an answer, a thread is unread, and the new posts and pictures are unseen.
+// A request awaits an answer, a thread is unread, and posts and pictures are unread and unseen.
 const WAITING = {
   children: 2 as const,
   allow: ["read_messages"] as const,
@@ -351,13 +361,17 @@ const WAITING = {
 };
 
 // The wall's user, whom a login that belongs to a guardian shares the children's days, the news
-// and the pictures with: nothing is new to them, as Aula Connect tells it.
+// and the pictures with: nothing is unread to them, as Aula Connect tells it.
 const SHARED = {
   ...WAITING,
   shared: ["day", "news", "gallery"] as const,
   answers: {
-    "aula_connect/posts": { posts: POSTS.posts.map((post) => ({ ...post, new: false })) },
-    "aula_connect/albums": { albums: ALBUMS.albums.map((album) => ({ ...album, new: 0 })) },
+    "aula_connect/posts/subscribe": {
+      posts: POSTS.posts.map((post) => ({ ...post, unread: false })),
+    },
+    "aula_connect/albums/subscribe": {
+      albums: ALBUMS.albums.map((album) => ({ ...album, unread: 0 })),
+    },
   },
 };
 
@@ -556,7 +570,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("overview", "thu-1000", PHONE.width - 32, {
       ...WAITING,
       phone: "portrait",
-      dialog: '.attn-chip[data-detail="attn|news"]',
+      dialog: '.attn-chip[data-detail="attn|messages"]',
       tag: "attention-list",
     }),
     shot("important", "thu-1000", 380, { children: 2 }),
@@ -897,9 +911,24 @@ function mount(arg: Mount): void {
         message: Record<string, unknown>,
       ) => {
         const key = `${String(message.entry_id)}/${String(message.child_id)}`;
-        // What Aula Connect reads when it is looked at is taken as it is, and tells no change.
-        if (message.type === "aula_connect/changes/subscribe")
+        // Home Assistant tells no entry, and so no reload; what an entry keeps is sent once.
+        if (message.type === "config_entries/subscribe") {
+          setTimeout(() => {
+            callback([]);
+          }, 0);
           return Promise.resolve(() => Promise.resolve());
+        }
+        const type = String(message.type);
+        if (message.child_id === undefined && type.endsWith("/subscribe")) {
+          const login = `${type}@${String(message.entry_id)}`;
+          const sent = login in arg.answers ? arg.answers[login] : arg.answers[type];
+          if (sent !== undefined) {
+            setTimeout(() => {
+              callback(sent);
+            }, 0);
+          }
+          return Promise.resolve(() => Promise.resolve());
+        }
         if (message.type === "aula_connect/today/subscribe") {
           setTimeout(() => {
             callback(arg.today[key]);
@@ -1203,7 +1232,11 @@ for (const item of shots) {
   });
   const tab = await context.newPage();
   await tab.clock.setFixedTime(new Date(scenario.clock));
-  await tab.setContent(page(item));
+  // A page of an origin of its own, as a dashboard is, keeps the history the cards' windows write.
+  await tab.route(`${DASHBOARD}/**`, (route) =>
+    route.fulfill({ contentType: "text/html", body: page(item) }),
+  );
+  await tab.goto(`${DASHBOARD}/aula`);
   await tab.addScriptTag({ content: shims, type: "module" });
   await tab.addScriptTag({ content: bundle, type: "module" });
   const tag = CARDS[item.card];
@@ -1223,6 +1256,7 @@ for (const item of shots) {
             ...child,
             reads: [
               ...child.reads,
+              "unread" as const,
               ...(item.allow?.includes("read_messages") ? (["messages"] as const) : []),
               ...(item.allow?.includes("contacts") ? (["contacts"] as const) : []),
             ],
@@ -1261,15 +1295,16 @@ for (const item of shots) {
       "aula_connect/vacation/add": null,
       "aula_connect/vacation/delete": null,
       "aula_connect/vacation_requests": REQUESTS,
-      "aula_connect/posts": POSTS,
-      "aula_connect/albums": ALBUMS,
+      "aula_connect/posts/subscribe": POSTS,
+      "aula_connect/albums/subscribe": ALBUMS,
+      "aula_connect/unread/subscribe": UNREAD,
       "aula_connect/album": ALBUM,
       "aula_connect/album/seen": { marked: 2 },
-      "aula_connect/messages": MESSAGE_THREADS,
+      "aula_connect/messages/subscribe": MESSAGE_THREADS,
       "aula_connect/thread": THREAD_MESSAGES,
       "aula_connect/thread/read": { marked: true },
       "aula_connect/thread/reply": { read: true },
-      "aula_connect/contact_groups": CONTACT_GROUPS,
+      "aula_connect/contact_groups/subscribe": CONTACT_GROUPS,
       "aula_connect/contacts": CONTACTS,
       "aula_connect/opening_hours": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
