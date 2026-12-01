@@ -74,8 +74,8 @@ how it is set up: the README.
     without one), `children`, those of the entry's children Aula lists among the invited, each
     `id` with its `booked` time - empty where Aula lists none, as nothing is guessed - the
     attachments counted, and whether it is private or deleted; it is asked when an event's window
-    opens, and its errors are `not_found` (the entry, the child or the event) and
-    `home_assistant_error`.
+    opens, and its errors are `not_found` (the entry, the child or the event), `invalid_format`
+    (a field of the wrong kind) and `home_assistant_error`.
   - `aula_connect/today/subscribe` with `entry_id` and `child_id` sends the child's presence, its
     sick-report route (`none` until first read) and memory, and the vacation requests pending,
     like the week; while it is subscribed, the vacation requests are read again once a quarter of
@@ -129,7 +129,9 @@ how it is set up: the README.
     is unread), `sensitive`, `children` and `from` (who started it). The threads are read hourly,
     when a notification of a message comes or goes, and while one is subscribed once a quarter of
     an hour old, at its start too.
-    `aula_connect/thread` with `entry_id` and `thread_id` answers with its newest `messages`, each
+    `aula_connect/thread` with `entry_id` and `thread_id` answers with the `thread` (`id`,
+    `subject`, `read` - by its own read mark, and true for a user who may not see what is unread -
+    and `children`) and its newest `messages`, each
     with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is
     `not_supported` and is never asked for, and one not among the threads last read `not_found`.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read,
@@ -172,28 +174,37 @@ how it is set up: the README.
     `unread/subscribe`), where the entry reads `unread`, answers once, for the overview of what is
     unread, with `kind`, `clearable` (whether Aula clears the kind's notifications at once) and
     `items`, the kind's unread items one by one in Aula's order, each with `id`, `event_type`,
-    `time` (when Aula notified it, ISO, or null), the ids of `unread/subscribe` (`child_id`,
+    `time` (when Aula last notified it, ISO, or null), the ids of `unread/subscribe` (`child_id`,
     `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
-    `common_file_id`, `document_id`) and `title` (the post's, the event's, the album's or the
-    vacation request's, as the notification tells it, null where it tells none; a post's only
-    where the entry reads `news`, an album's only where it reads `gallery`); an item naming an
-    event has `event`, as `aula_connect/event` answers without a child, read from Aula once for
-    each event, or null where it cannot be read; a picture has `album`, as `albums/subscribe`
-    sends one, from the album list, or null where the album is not in it or the entry does not
-    read `gallery`; a vacation request has `request` (`id`, `child_id`, `title`, `start`, `end`,
-    `deadline`, `missing_answer`), or null where it is not among those read; of `messages`, the
-    threads unread by their own read mark, each `id` its thread's id and `thread` as
-    `messages/subscribe` sends it, null where the entry does not read `messages`. A post is never
-    read alone: it is told by its notification and opened through the news. It is asked when the
-    overview shows a kind, and again when `unread/subscribe` changes that kind.
+    `common_file_id`, `document_id`) and `title` (the post's, the event's or the vacation
+    request's, as the notification tells it, null where it tells none; a post's only where the
+    entry reads `news`). An item naming an event has `event`, as `aula_connect/event` answers
+    without a child, or null where it cannot be read; Aula Connect reads each event once while an
+    unread notification names it, so asking again reads nothing again. The pictures of one album
+    are one item, with every unseen picture's id in `media_ids` and how many in `unseen`, and
+    `title` the album's only where Aula Connect already holds the album list and the entry reads
+    `gallery` (null otherwise: the list is never read for it; the album's window reads its album
+    when it opens); a picture whose notification names no album is one item alone. A vacation
+    request has `request` (`id`, `child_id`, `title`, `start`, `end`, `deadline`,
+    `missing_answer`), or null where it is not among those read. Of `messages`, the items are the
+    threads unread by their own read mark, each `id` its thread's id, `time` its newest message's
+    and `thread` as `messages/subscribe` sends it, null where the entry does not read `messages`;
+    the answer's `notifications` tells apart how many notifications of messages are unread,
+    which is what clearing the messages clears. A post is never read alone: it is told by its
+    notification and opened through the news. It is asked when the overview shows a kind, and
+    again when `unread/subscribe` changes that kind.
   - `aula_connect/notifications/clear` with `entry_id` and `kind`, or none for every part, where
     the entry allows `clear_notifications`, tells Aula once to clear the guardian's notifications
     of the part of Aula the kind is in, as Aula's "Ryd notifikationer fra" does: `calendar`,
     `presence`, `messages`, `documents`, `posts` and `file_scanning` together (Aula's Overblik),
-    and `pictures` (Aula's Galleri, which leaves the notifications of new pictures, as Aula
-    does); `schedule` and `administration` are `not_supported`. Clearing the messages leaves each
-    thread's own read mark. It answers `cleared`, how many unread items of each kind it cleared
-    (a kind with none left out), with the errors of the other changes.
+    and `pictures` (Aula's Galleri; whether that leaves the notifications of new pictures, as
+    Aula's portal counts them apart, is not yet known and awaits the owner's test); `schedule`
+    and `administration` are `not_supported`. Without `kind`, only the parts with something
+    unread are cleared, and nothing is sent where none has. It answers `cleared`, how many unread
+    items of each kind it cleared (a kind with none left out), and where the messages were
+    cleared `threads_unread`, how many threads stay unread by their own read mark, which clearing
+    leaves - a thread marked unread in Aula stays unread; its errors are those of the other
+    changes.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and
