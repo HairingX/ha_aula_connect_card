@@ -655,7 +655,7 @@ export function openAlbum(
   );
 }
 
-/** Renders the gallery: the albums as tiles, the newest first, those with new pictures marked. */
+/** Renders the gallery: the albums as tiles, the newest first, those with unseen pictures marked. */
 export function renderGallery(
   view: GalleryView,
   children: readonly Child[],

@@ -433,11 +433,6 @@ export async function addVacation(
 }
 
 /**
- * Deletes a registered vacation.
- *
- * @throws The websocket error.
- */
-/**
  * Tells Aula a post of an entry's news feed has been seen, so that it is unread no more; answers how
  * many of Aula's notifications of it were marked.
  *
@@ -454,6 +449,11 @@ export async function markPostSeen(
   );
 }
 
+/**
+ * Deletes a registered vacation.
+ *
+ * @throws The websocket error.
+ */
 export async function deleteVacation(
   callWS: CallWS,
   entryId: string,

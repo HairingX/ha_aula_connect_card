@@ -12,13 +12,14 @@ import type { ViewContext } from "../core/context.ts";
 import { addDays } from "../core/dates.ts";
 import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type {
-  HomeAssistant,
-  OpeningHours,
-  Read,
-  Unread,
-  Vacation,
-  VacationRequest,
+import {
+  childKey,
+  type HomeAssistant,
+  type OpeningHours,
+  type Read,
+  type Unread,
+  type Vacation,
+  type VacationRequest,
 } from "../core/types.ts";
 import {
   familyForm,
@@ -150,13 +151,23 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
     };
-    this.#follow(view, ctx, options);
+    this.#follow(
+      view,
+      ctx,
+      options,
+      new Set(hours.flatMap(({ child, error }) => (error === undefined ? [] : [child.child_id]))),
+    );
     return renderOverview(view, ctx, this, options);
   }
 
   // A child's important notes, its institution's hours or its presence the page's address names
   // open once what they show has come.
-  #follow(view: OverviewView, ctx: ViewContext, options: OverviewOptions): void {
+  #follow(
+    view: OverviewView,
+    ctx: ViewContext,
+    options: OverviewOptions,
+    failed: ReadonlySet<number>,
+  ): void {
     this.follow((address) => {
       const [id] = address.ids;
       const item = view.children.find((found) => String(found.child.child_id) === id);
@@ -172,18 +183,23 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       }
       if (address.kind === "fremmoede") {
         const { presence } = item;
-        return presence
-          ? () => {
-              openPresence(item, presence, this, options, `presence|${String(id)}`);
-            }
-          : "wait";
+        if (presence) {
+          return () => {
+            openPresence(item, presence, this, options, `presence|${String(id)}`);
+          };
+        }
+        if (this.aula.snapshot?.today.get(childKey(item.child))?.error !== undefined) {
+          return "addressUnavailable";
+        }
+        return item.today ? "addressNoPresence" : "wait";
       }
       const data = options.hours.get(item.child.child_id);
-      return data
-        ? () => {
-            openHours(this, item.child, data, `hours|${String(id)}`);
-          }
-        : "wait";
+      if (data) {
+        return () => {
+          openHours(this, item.child, data, `hours|${String(id)}`);
+        };
+      }
+      return failed.has(item.child.child_id) ? "addressUnavailable" : "wait";
     });
   }
 
@@ -214,12 +230,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   // guardian's login tells the same institution's hours.
   #institutions(view: OverviewView, ctx: ViewContext) {
     const { start, end } = hoursPeriod(ctx.today);
-    return view.children.map(({ child }) => ({
-      child,
-      data: this.#hours.get(`${child.entry_id}|${String(child.child_id)}`, ctx.today, () =>
-        fetchOpeningHours(this.callWS, child, start, end),
-      ).data,
-    }));
+    return view.children.map(({ child }) => {
+      const { data, error } = this.#hours.get(
+        `${child.entry_id}|${String(child.child_id)}`,
+        ctx.today,
+        () => fetchOpeningHours(this.callWS, child, start, end),
+      );
+      return { child, data, error };
+    });
   }
 
   // The requests are read each day, and again when the number awaiting an answer changes; the

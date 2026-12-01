@@ -660,6 +660,14 @@ const TEXTS = {
     "It is not shared with you in Aula Connect.",
     "Det er ikke delt med dig i Aula Connect.",
   ],
+  addressUnavailable: [
+    "It could not be read from Aula just now. Try again later.",
+    "Det kunne ikke hentes fra Aula lige nu. Prøv igen senere.",
+  ],
+  addressNoPresence: [
+    "The institution registers no presence for the child today.",
+    "Institutionen registrerer ikke fremmøde for barnet i dag.",
+  ],
   addressChild: [
     "The child is not in Aula Connect, or its device is turned off.",
     "Barnet er ikke i Aula Connect, eller dets enhed er slået fra.",

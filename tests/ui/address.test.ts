@@ -29,6 +29,7 @@ import {
   todayOf,
   VACATIONS,
 } from "../fixtures/family.ts";
+import { wsError } from "../fake-hass.ts";
 import { mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import {
   CHILDREN,
@@ -84,11 +85,12 @@ async function mountOn(
     children?: readonly Child[];
     scenario?: string;
     config?: Record<string, unknown>;
+    commands?: Commands;
   } = {},
 ): Promise<Card> {
   const { card } = await mount(`aula-connect-${tag}-card`, options.scenario ?? "thu-1000", {
     children: options.children ?? READING,
-    commands: COMMANDS,
+    commands: options.commands ?? COMMANDS,
     today: todayOf,
     ...(options.config ? { config: options.config } : {}),
   });
@@ -550,6 +552,38 @@ describe("a window opened from an address", () => {
     at("/aula?aula=vigtigt-7");
     const nobody = await mountOn("overview");
     expect(windowText(nobody)).toContain("Barnet er ikke i Aula Connect");
+  });
+
+  it("says why the overview's hours or presence cannot open where they could not be had", async () => {
+    const refused = (): never => {
+      throw wsError("home_assistant_error", "Aula could not be reached");
+    };
+    at("/aula?aula=aabningstider-1002");
+    const hours = await mountOn("overview", {
+      commands: { ...COMMANDS, "aula_connect/opening_hours": refused },
+    });
+    expect(windowText(hours)).toContain("Det kunne ikke hentes fra Aula lige nu.");
+    unmountAll();
+    at("/aula?aula=fremmoede-1001");
+    const presence = await mountOn("overview", {
+      commands: { ...COMMANDS, "aula_connect/today/subscribe": refused },
+    });
+    expect(windowText(presence)).toContain("Det kunne ikke hentes fra Aula lige nu.");
+    unmountAll();
+    at("/aula?aula=fremmoede-1001");
+    const none = await mountOn("overview", {
+      commands: {
+        ...COMMANDS,
+        "aula_connect/today/subscribe": () => ({ presence: null, vacation_requests_pending: 0 }),
+      },
+    });
+    expect(windowText(none)).toContain("Institutionen registrerer ikke fremmøde for barnet i dag.");
+    unmountAll();
+    at("/aula?aula=fremmoede-1001");
+    const waiting = await mountOn("overview", {
+      commands: { ...COMMANDS, "aula_connect/today/subscribe": () => undefined },
+    });
+    expect(open(waiting)).toBe(false);
   });
 
   it("opens a contact in its group once the group's guardians have come", async () => {
