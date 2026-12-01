@@ -12,19 +12,13 @@ import type { TemplateResult } from "lit/html.js";
 import { fetchNotificationItems } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant, NotificationItems, Read } from "../core/types.ts";
+import type { NotificationItems, Read } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
-import {
-  DEFAULT_PATHS,
-  familyForm,
-  NOTIFICATIONS_CARD,
-  resolveImportantConfig,
-} from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { DEFAULT_PATHS, resolveImportantConfig } from "../config/family.ts";
 import { familyView, sourceOf, sourcesOf, type FamilyView } from "../model/family.ts";
 import { areaNamed, itemPath } from "../model/notifications.ts";
 import { currentArea, writeArea } from "../ui/address.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
 import { openClear, renderNotifications } from "../ui/notifications.ts";
 import { turnedOff } from "../ui/primitives.ts";
@@ -39,16 +33,6 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
   });
   /** The area the card last showed, as the page's address writes it. */
   #area: string | undefined;
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(NOTIFICATIONS_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(NOTIFICATIONS_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

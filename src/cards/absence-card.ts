@@ -11,17 +11,11 @@ import type { TemplateResult } from "lit/html.js";
 import { fetchVacationRequests, fetchVacations } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant, Vacation, VacationRequest } from "../core/types.ts";
-import {
-  familyForm,
-  resolveActionConfig,
-  ABSENCE_CARD,
-  type ActionConfig,
-} from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import type { Vacation, VacationRequest } from "../core/types.ts";
+import { resolveActionConfig, type ActionConfig } from "../config/family.ts";
 import { requestGroups } from "../model/absence.ts";
 import { familyView, senderOf, type FamilyView } from "../model/family.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 import { renderAbsence } from "../ui/absence.ts";
@@ -43,16 +37,6 @@ export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
   readonly #requests = new Loads<VacationRequest[]>(() => {
     this.requestUpdate();
   });
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(ABSENCE_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(ABSENCE_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

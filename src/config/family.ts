@@ -7,7 +7,6 @@
 
 import { LOOKS, type Look } from "../core/selection.ts";
 import { configRecord, isRecord, resolveCommon, type CommonConfig } from "./common.ts";
-import { configForm, type ConfigForm, type FieldName } from "./form.ts";
 import { LOOK_DEFAULTS, MAX_NOTES, type BoardSettings, type LookSettings } from "./looks.ts";
 
 /** The children's bar's element. */
@@ -383,68 +382,4 @@ export function resolveActionConfig(config: unknown, lenient = false): ActionCon
     sickWrite: parseFlag(raw.sick_write, "sick_write"),
     sender: parseText(raw.sender, "sender"),
   };
-}
-
-/** One of the family's cards, by its element. */
-export type FamilyCard =
-  | typeof CHILDREN_CARD
-  | typeof OVERVIEW_CARD
-  | typeof IMPORTANT_CARD
-  | typeof NEWS_CARD
-  | typeof HOURS_CARD
-  | typeof SICK_CARD
-  | typeof VACATION_CARD
-  | typeof ABSENCE_CARD
-  | typeof GALLERY_CARD
-  | typeof MESSAGES_CARD
-  | typeof CONTACTS_CARD
-  | typeof NOTIFICATIONS_CARD;
-
-const FORMS: Readonly<Record<FamilyCard, readonly FieldName[]>> = {
-  [CHILDREN_CARD]: ["children", "people", "look_switch", "size"],
-  [OVERVIEW_CARD]: [
-    "children",
-    "look",
-    "rows",
-    "columns",
-    "board",
-    "switch_time",
-    "size",
-    "sick_write",
-    "sick_message",
-    "sick_threads",
-    "sender",
-    "packing_group",
-    "subject_names_group",
-  ],
-  [IMPORTANT_CARD]: ["children", "size", "subject_names_group"],
-  [NEWS_CARD]: ["children", "size"],
-  [HOURS_CARD]: ["children", "size"],
-  [SICK_CARD]: ["children", "sick_write", "sick_message", "sick_threads", "sender", "size"],
-  [VACATION_CARD]: ["children", "sender", "size"],
-  [ABSENCE_CARD]: ["children", "sick_write", "sick_message", "sick_threads", "sender", "size"],
-  [GALLERY_CARD]: ["children", "size"],
-  [MESSAGES_CARD]: ["children", "size"],
-  [CONTACTS_CARD]: ["children", "size"],
-  [NOTIFICATIONS_CARD]: ["children", "size"],
-};
-
-const RESOLVE: Readonly<Record<FamilyCard, (config: unknown, lenient: boolean) => unknown>> = {
-  [CHILDREN_CARD]: resolveChildrenConfig,
-  [OVERVIEW_CARD]: resolveOverviewConfig,
-  [IMPORTANT_CARD]: resolveImportantConfig,
-  [NEWS_CARD]: resolveImportantConfig,
-  [HOURS_CARD]: resolveImportantConfig,
-  [SICK_CARD]: resolveActionConfig,
-  [VACATION_CARD]: resolveActionConfig,
-  [ABSENCE_CARD]: resolveActionConfig,
-  [GALLERY_CARD]: resolveImportantConfig,
-  [MESSAGES_CARD]: resolveImportantConfig,
-  [CONTACTS_CARD]: resolveImportantConfig,
-  [NOTIFICATIONS_CARD]: resolveImportantConfig,
-};
-
-/** Returns the form of one of the family's cards, by its element. */
-export function familyForm(card: FamilyCard): ConfigForm {
-  return configForm(FORMS[card], RESOLVE[card]);
 }

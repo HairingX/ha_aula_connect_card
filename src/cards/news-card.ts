@@ -10,13 +10,11 @@ import type { TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
-import { familyForm, NEWS_CARD, resolveImportantConfig } from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { resolveImportantConfig } from "../config/family.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { newsView, type PostsLoad } from "../model/news.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { openPost, renderNews } from "../ui/news.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -28,16 +26,6 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = [["opslag", 0]] as const;
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(NEWS_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(NEWS_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

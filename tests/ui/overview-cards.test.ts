@@ -20,7 +20,7 @@ import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { childrenBarView } from "../../src/ui/children-bar.ts";
 import { packIcon, subjectIcon } from "../../src/ui/overview.ts";
-import { fakeHass, present, wsError } from "../fake-hass.ts";
+import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -171,8 +171,7 @@ describe("the children's bar's view", () => {
 });
 
 describe("the cards in a sections view", () => {
-  it("say their size and their editor", async () => {
-    const hass = fakeHass({ children: CHILDREN });
+  it("say their size, and have no editor and no stub of their own", () => {
     for (const [element, grid, tag] of [
       [
         AulaConnectChildrenCard,
@@ -236,8 +235,8 @@ describe("the cards in a sections view", () => {
       ],
     ] as const) {
       expect(new element().getGridOptions()).toEqual(grid);
-      expect(element.getConfigForm().schema[0]?.name).toBe("children");
-      await expect(element.getStubConfig(hass)).resolves.toEqual({ type: `custom:${tag}` });
+      for (const key of ["getConfigForm", "getConfigElement", "getStubConfig"])
+        expect(key in element, `${tag}.${key}`).toBe(false);
     }
   });
 

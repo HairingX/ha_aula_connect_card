@@ -7,7 +7,6 @@
 
 import { configRecord, resolveCommon, type CommonConfig } from "./common.ts";
 import type { NotesShown } from "../model/weekplan-view.ts";
-import { configForm, type ConfigForm } from "./form.ts";
 
 /** The week plan card's element. */
 export const WEEKPLAN_CARD = "aula-connect-weekplan-card";
@@ -49,20 +48,4 @@ export function resolveWeekplanConfig(config: unknown, lenient = false): Weekpla
     notes: parseNotes(raw.notes),
     groupBy: parseDayGroupBy(raw.group_by),
   };
-}
-
-/** Returns the week plan card's form. */
-export function weekplanConfigForm(): ConfigForm {
-  return configForm(
-    [
-      "children",
-      "group_by_day",
-      "notes",
-      "info_lines",
-      "switch_time",
-      "size",
-      "subject_names_group",
-    ],
-    resolveWeekplanConfig,
-  );
 }

@@ -11,7 +11,6 @@ import {
   type BlocksConfig,
   type CommonConfig,
 } from "./common.ts";
-import { configForm, type ConfigForm } from "./form.ts";
 
 /** The school day card's element. */
 export const DAY_CARD = "aula-connect-day-card";
@@ -43,23 +42,4 @@ export function resolveDayConfig(config: unknown, lenient = false): DayCardConfi
     ...resolveBlocks(raw),
     groupBy: parseGroupBy(raw.group_by),
   };
-}
-
-/** Returns the school day card's form. */
-export function dayConfigForm(): ConfigForm {
-  return configForm(
-    [
-      "children",
-      "group_by",
-      "order",
-      "show",
-      "timetable",
-      "info_lines",
-      "switch_time",
-      "size",
-      "packing_group",
-      "subject_names_group",
-    ],
-    resolveDayConfig,
-  );
 }

@@ -685,20 +685,6 @@ describe("listing the children again", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("lists the children for the editor without subscribing, or gives up waiting", async () => {
-    const { connection, store } = setup();
-    await store.whenListed(1_000);
-    expect(store.snapshot.children.list).toEqual(CHILDREN);
-    expect(connection.subscriptions).toHaveLength(0);
-    await store.whenListed(1_000);
-    const silent = setup();
-    silent.hass.callWS.mockReturnValue(new Promise(() => undefined));
-    const waiting = silent.store.whenListed(1_000);
-    await vi.advanceTimersByTimeAsync(1_000);
-    await waiting;
-    expect(silent.store.snapshot.children.list).toBeUndefined();
-  });
-
   it("shows the error and drops missing children when a listing still fails after the window", async () => {
     const { connection, store, answer } = setup();
     store.watch({ children: [], onChange: vi.fn() });
@@ -749,24 +735,6 @@ describe("listing the children again", () => {
       error: undefined,
       refreshing: false,
     });
-  });
-
-  it("stops the editor's wait when a listing fails, but not while Home Assistant starts", async () => {
-    const failing = setup();
-    failing.answer(wsError("home_assistant_error", "Timeout"));
-    const gaveUp = vi.fn();
-    void failing.store.whenListed(60_000).then(gaveUp);
-    await settle();
-    expect(gaveUp).toHaveBeenCalled();
-    const starting = setup();
-    starting.answer(wsError("unknown_command", "Unknown command."));
-    const listed = vi.fn();
-    void starting.store.whenListed(60_000).then(listed);
-    await settle();
-    expect(listed).not.toHaveBeenCalled();
-    starting.answer(CHILDREN);
-    await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
-    expect(listed).toHaveBeenCalled();
   });
 
   it("keeps a subscription made again after a refusal when the refused one's linger is up", async () => {

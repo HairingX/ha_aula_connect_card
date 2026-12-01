@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  CHILDREN_CARD,
   DEFAULT_PATHS,
-  familyForm,
-  IMPORTANT_CARD,
-  OVERVIEW_CARD,
   parseFlag,
   parseLookSettings,
   parseLook,
@@ -18,11 +14,8 @@ import {
   resolveChildrenConfig,
   resolveImportantConfig,
   resolveOverviewConfig,
-  SICK_CARD,
-  VACATION_CARD,
-  type FamilyCard,
 } from "../../src/config/family.ts";
-import type { FormSchema } from "../../src/config/form.ts";
+import { dashboardForm } from "../../src/config/dashboard.ts";
 import type { Thread } from "../../src/core/types.ts";
 import {
   forget,
@@ -228,43 +221,7 @@ describe("the family's cards' configuration", () => {
   });
 });
 
-describe("the family's cards' editor", () => {
-  const names = (schema: readonly FormSchema[]): string[] => schema.map((item) => item.name);
-
-  it.each<[FamilyCard, string[]]>([
-    [CHILDREN_CARD, ["children", "people", "look_switch", "size"]],
-    [
-      OVERVIEW_CARD,
-      [
-        "children",
-        "look",
-        "rows",
-        "columns",
-        "board",
-        "switch_time",
-        "size",
-        "sick_write",
-        "sick_message",
-        "sick_threads",
-        "sender",
-        "packing_group",
-        "subject_names_group",
-      ],
-    ],
-    [IMPORTANT_CARD, ["children", "size", "subject_names_group"]],
-    [SICK_CARD, ["children", "sick_write", "sick_message", "sick_threads", "sender", "size"]],
-    [VACATION_CARD, ["children", "sender", "size"]],
-  ])("shows %s's fields, each labelled", (card, fields) => {
-    rememberChildren(CHILDREN);
-    const form = familyForm(card);
-    expect(names(form.schema)).toEqual(fields);
-    const fieldsOf = (schema: readonly FormSchema[]): FormSchema[] =>
-      schema.flatMap((field) => ("schema" in field ? fieldsOf(field.schema) : [field]));
-    for (const field of fieldsOf(form.schema)) {
-      expect(form.computeLabel(field), field.name).toBeTruthy();
-    }
-  });
-
+describe("the dashboard's editor, for the family's cards", () => {
   it("offers each child's threads that can be replied in, a shared one once", () => {
     rememberChildren(CHILDREN);
     const [open, closed] = THREADS.threads as [Thread, Thread];
@@ -274,7 +231,7 @@ describe("the family's cards' editor", () => {
       closed,
       { ...open, thread_id: 9, subject: "Klassen", employees: [] },
     ]);
-    const field = familyForm(SICK_CARD).schema.find((item) => item.name === "sick_threads");
+    const field = dashboardForm().schema.find((item) => item.name === "sick_threads");
     const options = (
       field as unknown as {
         selector: {
@@ -291,7 +248,7 @@ describe("the family's cards' editor", () => {
   it("offers the children and the guardians the integration lists", () => {
     rememberLanguage("da");
     rememberChildren([...CHILDREN, ...SECOND_ENTRY]);
-    const form = familyForm(CHILDREN_CARD);
+    const form = dashboardForm();
     expect(form.schema.find((item) => item.name === "people")).toMatchObject({
       selector: {
         object: {
@@ -313,19 +270,18 @@ describe("the family's cards' editor", () => {
         },
       },
     });
-    expect(familyForm(SICK_CARD).schema.find((item) => item.name === "sender")).toMatchObject({
+    expect(dashboardForm().schema.find((item) => item.name === "sender")).toMatchObject({
       selector: { select: { options: ["Lise Testesen", "Peter Testesen"], custom_value: true } },
     });
-    expect(familyForm(OVERVIEW_CARD).computeHelper({ name: "look" })).toBeTruthy();
   });
 
-  it("checks a configuration with the card's own rules, letting an unfinished person be", () => {
-    const form = familyForm(CHILDREN_CARD);
+  it("checks a configuration with the cards' own rules, letting an unfinished person be", () => {
+    const form = dashboardForm();
     expect(() => {
       form.assertConfig({ people: [{ child: "1001" }] });
     }).not.toThrow();
     expect(() => {
-      familyForm(OVERVIEW_CARD).assertConfig({ look: "grid" });
-    }).toThrow("look: must be rows, columns or board");
+      form.assertConfig({ board: { clock: "round" } });
+    }).toThrow("board.clock: must be digital or analog");
   });
 });

@@ -134,8 +134,8 @@ export interface WatchOptions {
 }
 
 interface Watcher {
-  /** The child ids wanted; null for none, when only the list is wanted. */
-  readonly children: readonly number[] | null;
+  /** The child ids wanted; every child when empty. */
+  readonly children: readonly number[];
   readonly extra: DayRange | undefined;
   readonly today: boolean;
   readonly onChange: () => void;
@@ -250,30 +250,6 @@ export class AulaStore {
     });
   }
 
-  /**
-   * Resolves once the children are listed, or after `timeout` milliseconds, without wanting any
-   * child's data: for the editor, which lists the children the cards have seen.
-   */
-  whenListed(timeout: number): Promise<void> {
-    if (this.#list !== undefined) return Promise.resolve();
-    return new Promise((resolve) => {
-      const done = (): void => {
-        clearTimeout(timer);
-        release();
-        resolve();
-      };
-      const timer = setTimeout(done, timeout);
-      const release = this.#add({
-        children: null,
-        extra: undefined,
-        today: false,
-        onChange: () => {
-          if (this.#list !== undefined || this.#listError !== undefined) done();
-        },
-      });
-    });
-  }
-
   #add(watcher: Watcher): () => void {
     const idle = this.#idle();
     this.#watchers.add(watcher);
@@ -369,7 +345,6 @@ export class AulaStore {
     const result = new Map<Key, Wanted>();
     if (!this.#list) return result;
     for (const watcher of this.#watchers) {
-      if (!watcher.children) continue;
       for (const child of selectChildren(this.#list, watcher.children).shown) {
         const key = childKey(child);
         result.set(key, { child, range: this.#range });
@@ -538,7 +513,7 @@ export class AulaStore {
   /** Tells whether a card wants a child id the list lacks, as an entry not loaded yet has. */
   #lacking(list: readonly Child[]): boolean {
     return [...this.#watchers].some(
-      (watcher) => selectChildren(list, watcher.children ?? []).missing.length > 0,
+      (watcher) => selectChildren(list, watcher.children).missing.length > 0,
     );
   }
 

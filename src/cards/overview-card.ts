@@ -14,20 +14,13 @@ import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
-  type HomeAssistant,
   type OpeningHours,
   type Read,
   type Unread,
   type Vacation,
   type VacationRequest,
 } from "../core/types.ts";
-import {
-  familyForm,
-  OVERVIEW_CARD,
-  resolveOverviewConfig,
-  type OverviewConfig,
-} from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { resolveOverviewConfig, type OverviewConfig } from "../config/family.ts";
 import {
   answeredAway,
   requestGroups,
@@ -42,7 +35,7 @@ import { messagesView, type MessagesView } from "../model/messages.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
 import { openHours } from "../ui/hours.ts";
 import {
@@ -73,16 +66,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   readonly #hours = new Loads<OpeningHours>(() => {
     this.requestUpdate();
   });
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(OVERVIEW_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(OVERVIEW_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

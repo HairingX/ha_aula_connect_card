@@ -11,13 +11,12 @@ import type { TemplateResult } from "lit/html.js";
 import { fetchContacts } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { Contact, HomeAssistant } from "../core/types.ts";
+import type { Contact } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
-import { CONTACTS_CARD, familyForm, resolveImportantConfig } from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { resolveImportantConfig } from "../config/family.ts";
 import { groupsView, type GroupItem } from "../model/contacts.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { openContact, renderContacts } from "../ui/contacts.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
@@ -39,16 +38,6 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
   /** How many times each group's list was opened by a tap, by its key. */
   readonly #opened = new Map<string, number>();
   #query = "";
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(CONTACTS_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(CONTACTS_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

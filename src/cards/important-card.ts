@@ -9,14 +9,13 @@ import type { TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { DayRange, HomeAssistant } from "../core/types.ts";
+import type { DayRange } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
-import { familyForm, IMPORTANT_CARD, resolveImportantConfig } from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { resolveImportantConfig } from "../config/family.ts";
 import type { Hold } from "../model/child.ts";
 import { importantPageView, type ImportantPageView } from "../model/important-page.ts";
 import { extraWeeks } from "../model/week-view.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { renderWeekplanPage, type ImportantBrowser } from "../ui/important-page.ts";
 import { base, blocks, family, weekStyles } from "../ui/styles.ts";
 
@@ -28,16 +27,6 @@ export class AulaConnectImportantCard
   /** The card's styles. */
   static override styles = base + blocks + weekStyles + family;
   protected override browsesWeeks = true;
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(IMPORTANT_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(IMPORTANT_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

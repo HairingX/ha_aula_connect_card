@@ -9,19 +9,13 @@ import type { TemplateResult } from "lit/html.js";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import { fetchOpeningHours } from "../core/api.ts";
-import type { DayRange, HomeAssistant, OpeningHours } from "../core/types.ts";
-import type { ConfigForm } from "../config/form.ts";
-import {
-  resolveWeekConfig,
-  WEEK_CARD,
-  weekConfigForm,
-  type WeekCardConfig,
-} from "../config/week.ts";
+import type { DayRange, OpeningHours } from "../core/types.ts";
+import { resolveWeekConfig, type WeekCardConfig } from "../config/week.ts";
 import type { Hold } from "../model/child.ts";
 import { hoursPeriod } from "../model/hours.ts";
 import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
 import { extraWeeks, findInWeeks, weekCardView, type WeekCardView } from "../model/week-view.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { openChoices, openEventById, type Choice } from "../ui/event-window.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, familyRows, hoursStyles, weekStyles } from "../ui/styles.ts";
@@ -61,16 +55,6 @@ export class AulaConnectWeekCard
   protected override idle(): void {
     super.idle();
     this.browseTo(0);
-  }
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return weekConfigForm();
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(WEEK_CARD, hass);
   }
 
   /** Returns the card's size in a sections view: the section's whole width. */

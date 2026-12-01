@@ -16,7 +16,7 @@ import type { FeedKind } from "../core/feeds.ts";
 import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
 import { onSelection, selection, shownIds } from "../core/selection.ts";
-import { storeFor, type StoreSnapshot } from "../core/store.ts";
+import type { StoreSnapshot } from "../core/store.ts";
 import type {
   CallWS,
   Child,
@@ -170,21 +170,6 @@ const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefine
 
 // A screen reader, voice control or find-in-page opens a disclosure with a bare click or none.
 const INTERACTIONS = ["pointerdown", "keydown", "wheel", "click", "focusin"] as const;
-
-/** How long a stub waits for the children to be listed for the editor. */
-export const STUB_WAIT_MS = 3_000;
-
-/**
- * Remembers the language and lists the children for the editor through the page's store, and
- * returns a card's stub: only its type, so that the defaults follow later versions.
- */
-export async function stub(type: string, hass?: HomeAssistant): Promise<{ type: string }> {
-  if (hass) {
-    rememberLanguage(hass.language);
-    await storeFor(hass).whenListed(STUB_WAIT_MS);
-  }
-  return { type: `custom:${type}` };
-}
 
 /**
  * The base of the three card elements: a shadow root with the card's styles, into which it

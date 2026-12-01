@@ -7,7 +7,6 @@ import { AulaConnectWeekCard } from "../../src/cards/week-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { RETRY_WINDOW_MS, STARTING_MS } from "../../src/core/store.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
-import { STUB_WAIT_MS } from "../../src/ui/card.ts";
 import { base, blocks, dayStyles, weekplanStyles, weekStyles } from "../../src/ui/styles.ts";
 import { FakeConnection, fakeHass, present, settle, wsError, type FakeHass } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -98,6 +97,9 @@ describe("registration", () => {
     }
     expect(customElements.get("aula-connect-card")).toBeUndefined();
     expect("customCards" in window).toBe(false);
+    for (const card of [AulaConnectDayCard, AulaConnectWeekplanCard, AulaConnectWeekCard])
+      for (const key of ["getConfigForm", "getConfigElement", "getStubConfig"])
+        expect(key in card, `${card.name}.${key}`).toBe(false);
   });
 
   it("defines nothing and logs nothing when the bundle is loaded twice", async () => {
@@ -281,38 +283,6 @@ describe("the cards", () => {
     });
     const { card } = await mount("aula-connect-day-card", "thu-1930", { children: [1001] });
     expect(card.getCardSize()).toBeGreaterThan(9);
-  });
-
-  it("give a stub that follows the defaults, listing the children for the editor once", async () => {
-    const hass = fakeHass({ children: [...scenarioNamed("thu-1930").children] });
-    expect(await AulaConnectDayCard.getStubConfig(hass)).toEqual({
-      type: "custom:aula-connect-day-card",
-    });
-    expect(AulaConnectDayCard.getConfigForm().schema[0]).toMatchObject({
-      selector: { select: { mode: "list" } },
-    });
-    expect(await AulaConnectWeekCard.getStubConfig(hass)).toEqual({
-      type: "custom:aula-connect-week-card",
-    });
-    expect(hass.callWS).toHaveBeenCalledOnce();
-    expect(hass.connection.subscriptions).toHaveLength(0);
-    expect(await AulaConnectWeekplanCard.getStubConfig()).toEqual({
-      type: "custom:aula-connect-weekplan-card",
-    });
-  });
-
-  it("give the visual editor a form for each card, its children first", () => {
-    for (const card of [AulaConnectDayCard, AulaConnectWeekplanCard, AulaConnectWeekCard]) {
-      expect(card.getConfigForm().schema[0]).toMatchObject({ name: "children" });
-    }
-  });
-
-  it("give a stub without waiting long for a listing that does not come", async () => {
-    const hass = fakeHass();
-    hass.callWS.mockReturnValue(new Promise(() => undefined));
-    const stubbed = AulaConnectDayCard.getStubConfig(hass);
-    await vi.advanceTimersByTimeAsync(STUB_WAIT_MS);
-    expect(await stubbed).toEqual({ type: "custom:aula-connect-day-card" });
   });
 });
 

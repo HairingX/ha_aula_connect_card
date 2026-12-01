@@ -1,7 +1,6 @@
 /**
- * The visual editor, as schemas for Home Assistant's own form. Home Assistant builds the form
- * without `hass` or the configuration, so the choices come from what the cards on the page have
- * seen: the children, the language, and the subjects.
+ * The dashboard's visual editor, as schemas for Home Assistant's own form. The choices come from
+ * what has been seen on the page: the children, the language, the threads, and the subjects.
  *
  * @packageDocumentation
  */
@@ -15,12 +14,11 @@ import {
 } from "../core/memory.ts";
 import { translator, type TextKey, type Translate } from "../core/i18n.ts";
 import type { Child, Thread } from "../core/types.ts";
-import { BLOCKS, ORDERED, type BlockId } from "../model/blocks.ts";
 import { subjectNamer } from "../model/subjects.ts";
 import { configRecord } from "./common.ts";
 import { LOOK_DEFAULTS, MAX_NOTES, type LookSettings } from "./looks.ts";
 
-/** A field or group of Home Assistant's form, as far as the cards use them. */
+/** A field or group of Home Assistant's form, as far as the editor uses them. */
 export type FormSchema =
   | {
       /** The configuration key the field edits. */
@@ -49,7 +47,7 @@ export type FormSchema =
       readonly schema: readonly FormSchema[];
     };
 
-/** What a card's static `getConfigForm` returns. */
+/** A form for Home Assistant's `ha-form`: its fields, their labels and help, and its check. */
 export interface ConfigForm {
   /** The form's fields, top to bottom. */
   readonly schema: readonly FormSchema[];
@@ -63,41 +61,22 @@ export interface ConfigForm {
     name: string;
     selector?: Readonly<Record<string, unknown>>;
   }) => string | undefined;
-  /** Throws for a configuration the form cannot edit, with the reason: the card's own check. */
+  /** Throws for a configuration the form cannot edit, with the reason: the cards' own check. */
   readonly assertConfig: (config: unknown) => void;
 }
-
-/** The block names in the editor. */
-export const BLOCK_LABELS: Readonly<Record<BlockId, TextKey>> = {
-  task: "blockTask",
-  pack: "blockPack",
-  timetable: "blockTimetable",
-  comment: "blockComment",
-  events: "blockEvents",
-  birthdays: "blockBirthdays",
-};
 
 // Every field has a label: Home Assistant shows the key's name in place of an empty one.
 const LABELS: Readonly<Record<string, TextKey>> = {
   children: "editorChildren",
-  weeks: "editorWeeks",
-  order: "editorOrder",
-  timetable: "editorTimetable",
-  info_lines: "editorInfoLines",
   switch_time: "editorSwitch",
-  size: "editorSize",
-  notes: "editorNotes",
-  group_by: "editorGroupBy",
   packing: "editorPackingList",
   pack_icons: "editorPackIcons",
   subject_names: "editorSubjectNamesList",
   expand_abbreviations: "editorExpand",
   people: "editorPeople",
-  look: "editorLook",
   important: "editorImportant",
   important_max: "editorImportantMax",
   clock: "editorClock",
-  look_switch: "editorLookSwitch",
   sick_message: "editorSickMessage",
   sick_write: "editorSickWrite",
   sick_threads: "editorSickThreads",
@@ -108,54 +87,29 @@ const LABELS: Readonly<Record<string, TextKey>> = {
 
 const HELPERS: Readonly<Record<string, TextKey>> = {
   children: "editorChildrenHelper",
-  weeks: "editorWeeksHelper",
-  order: "editorOrderHelper",
-  timetable: "editorTimetableHelper",
-  info_lines: "editorInfoLinesHelper",
   switch_time: "editorSwitchHelper",
-  size: "editorSizeHelper",
-  notes: "editorNotesHelper",
-  group_by: "editorGroupByHelper",
   packing_group: "editorPackingHelper",
   pack_icons: "editorPackIconsHelper",
   subject_names_group: "editorSubjectNamesHelper",
   people: "editorPeopleHelper",
-  look: "editorLookHelper",
   important: "editorImportantHelper",
   important_max: "editorImportantMaxHelper",
   clock: "editorClockHelper",
   sick_message: "editorSickMessageHelper",
-  sick_write: "editorSickWriteHelper",
   sick_threads: "editorSickThreadsHelper",
   sender: "editorSenderHelper",
 };
 
-// A block's switch shares its name with a field of its own, such as the timetable's, whose label
-// and help are not the switch's.
-const isSwitch = (schema: { selector?: Readonly<Record<string, unknown>> }): boolean =>
-  schema.selector !== undefined && "boolean" in schema.selector;
-
 /** The editor's fields, by name. */
 export type FieldName =
   | "children"
-  | "weeks"
-  | "order"
-  | "show"
-  | "timetable"
-  | "info_lines"
   | "switch_time"
-  | "size"
-  | "notes"
-  | "group_by"
-  | "group_by_day"
   | "packing_group"
   | "subject_names_group"
   | "people"
-  | "look"
   | "rows"
   | "columns"
   | "board"
-  | "look_switch"
   | "sick_message"
   | "sick_write"
   | "sick_threads"
@@ -243,106 +197,7 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
         },
       },
     },
-    weeks: {
-      name: "weeks",
-      selector: {
-        select: {
-          mode: "list",
-          // Text: Home Assistant's radio list turns the value into text before it ticks the option
-          // equal to it, and gives back text.
-          options: [
-            { value: "1", label: t("editorWeeksOne") },
-            { value: "2", label: t("editorWeeksTwo") },
-          ],
-        },
-      },
-    },
-    order: {
-      name: "order",
-      selector: {
-        select: {
-          multiple: true,
-          reorder: true,
-          // Husk is Vigtigt's, birthdays are said in the day's header and events in the
-          // timetable: none is a block that could move.
-          options: ORDERED.map((id) => ({
-            value: id,
-            label: t(BLOCK_LABELS[id]),
-          })),
-        },
-      },
-    },
-    show: {
-      name: "show",
-      type: "expandable",
-      flatten: false,
-      title: t("editorShow"),
-      icon: "mdi:eye-outline",
-      schema: BLOCKS.map((id) => ({ name: id, default: true, selector: { boolean: {} } })),
-    },
-    timetable: {
-      name: "timetable",
-      selector: {
-        select: {
-          mode: "list",
-          options: [
-            { value: "compact", label: t("editorTimetableCompact") },
-            { value: "full", label: t("editorTimetableFull") },
-          ],
-        },
-      },
-    },
-    info_lines: { name: "info_lines", selector: { number: { min: 0, max: 50, mode: "box" } } },
     switch_time: { name: "switch_time", selector: { time: { no_second: true } } },
-    size: {
-      name: "size",
-      selector: {
-        select: {
-          mode: "list",
-          options: [
-            { value: "normal", label: t("editorSizeNormal") },
-            { value: "large", label: t("editorSizeLarge") },
-          ],
-        },
-      },
-    },
-    notes: {
-      name: "notes",
-      selector: {
-        select: {
-          mode: "list",
-          options: [
-            { value: "tasks", label: t("notesTasks") },
-            { value: "comments", label: t("notesComments") },
-            { value: "all", label: t("notesAll") },
-          ],
-        },
-      },
-    },
-    group_by: {
-      name: "group_by",
-      selector: {
-        select: {
-          mode: "list",
-          options: [
-            { value: "child", label: t("groupByChild") },
-            { value: "block", label: t("groupByBlock") },
-          ],
-        },
-      },
-    },
-    group_by_day: {
-      name: "group_by",
-      selector: {
-        select: {
-          mode: "list",
-          options: [
-            { value: "child", label: t("groupByChild") },
-            { value: "day", label: t("groupByDay") },
-          ],
-        },
-      },
-    },
     packing_group: {
       name: "packing_group",
       type: "expandable",
@@ -424,19 +279,6 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
         },
       },
     },
-    look: {
-      name: "look",
-      selector: {
-        select: {
-          mode: "list",
-          options: [
-            { value: "rows", label: t("lookRows") },
-            { value: "columns", label: t("lookColumns") },
-            { value: "board", label: t("lookBoard") },
-          ],
-        },
-      },
-    },
     rows: lookGroup("rows", t("lookRows"), "mdi:view-agenda-outline", LOOK_DEFAULTS.rows, t),
     columns: lookGroup(
       "columns",
@@ -460,7 +302,6 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
         },
       },
     ]),
-    look_switch: { name: "look_switch", default: true, selector: { boolean: {} } },
     sick: { name: "sick", default: true, selector: { boolean: {} } },
     vacation: { name: "vacation", default: true, selector: { boolean: {} } },
     sick_message: { name: "sick_message", selector: { text: { multiline: true } } },
@@ -572,8 +413,8 @@ function assertShown(raw: Record<string, unknown>): void {
 }
 
 /**
- * Returns a card's form: the named fields, in order, checked by the card's own `resolve`, which
- * leaves out the rows the editor is still filling in.
+ * Returns a form of the named fields, in order, checked by `resolve`, which leaves out the rows the
+ * editor is still filling in.
  */
 export function configForm(
   names: readonly FieldName[],
@@ -584,14 +425,11 @@ export function configForm(
   return {
     schema: names.map((name) => all[name]),
     computeLabel: (schema) => {
-      const key = isSwitch(schema)
-        ? (BLOCK_LABELS as Readonly<Record<string, TextKey | undefined>>)[schema.name]
-        : undefined;
-      const label = key ?? LABELS[schema.name];
+      const label = LABELS[schema.name];
       return label === undefined ? undefined : t(label);
     },
     computeHelper: (schema) => {
-      const key = isSwitch(schema) ? undefined : HELPERS[schema.name];
+      const key = HELPERS[schema.name];
       return key === undefined ? undefined : t(key);
     },
     assertConfig: (config) => {

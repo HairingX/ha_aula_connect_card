@@ -10,13 +10,11 @@ import type { TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
-import { familyForm, GALLERY_CARD, resolveImportantConfig } from "../config/family.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { resolveImportantConfig } from "../config/family.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { galleryView, type AlbumsLoad } from "../model/gallery.ts";
-import { AulaCard, stub } from "../ui/card.ts";
+import { AulaCard } from "../ui/card.ts";
 import { openAlbum, openAlbumById, renderGallery } from "../ui/gallery.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -28,16 +26,6 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
     ["album", 0],
     ["billede", 0],
   ] as const;
-
-  /** Returns the form of the visual editor. */
-  static getConfigForm(): ConfigForm {
-    return familyForm(GALLERY_CARD);
-  }
-
-  /** Returns a configuration that works as it is: the defaults follow later versions. */
-  static getStubConfig(hass?: HomeAssistant): Promise<{ type: string }> {
-    return stub(GALLERY_CARD, hass);
-  }
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
