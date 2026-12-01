@@ -173,6 +173,42 @@ describe("a window opened by a tap", () => {
     back.mockRestore();
   });
 
+  it("stays closed by its X until the browser goes back, and asks Aula for nothing again", async () => {
+    at("/aula/billeder");
+    const opened = vi.fn(() => ({ marked: 1 }));
+    const { card, hass } = await mount("aula-connect-gallery-card", "thu-1000", {
+      children: READING,
+      commands: { ...COMMANDS, "aula_connect/album/opened": opened },
+      today: todayOf,
+    });
+    await settled(card);
+    await tap(card, '[data-detail="album|701"]');
+    const reads = (): number =>
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/album").length;
+    const read = reads();
+    expect(opened).toHaveBeenCalledTimes(1);
+    // A browser fires popstate only after the task that called back(), unlike happy-dom.
+    const goBack = history.back.bind(history);
+    let arrive = (): void => undefined;
+    const back = vi.spyOn(history, "back").mockImplementation(() => {
+      arrive = goBack;
+    });
+    await tap(card, "dialog .detail-close");
+    expect(open(card)).toBe(false);
+    expect(location.search).toBe("?aula=album-701");
+    arrive();
+    await settled(card);
+    expect(open(card)).toBe(false);
+    expect(location.search).toBe("");
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(reads()).toBe(read);
+    history.pushState(null, "", "/aula/billeder?aula=album-701");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await settled(card);
+    expect(open(card)).toBe(true);
+    back.mockRestore();
+  });
+
   it("closes as its X does after ten minutes without a touch on a wall", async () => {
     at("/aula/nyheder");
     const card = await mountOn("news");

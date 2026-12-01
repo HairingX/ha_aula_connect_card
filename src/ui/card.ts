@@ -184,6 +184,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #connected = false;
   /** Whether a window is being opened from the page's address rather than by a tap. */
   #fromAddress = false;
+  /** The address of the window closed over its step, until the browser has gone back from it. */
+  #closing: Address | undefined;
   /** The page's path when the card was put on it. */
   #path = "";
   /** Every child listed, each once, as of the last render with the children. */
@@ -294,9 +296,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    */
   protected follow(resolve: (address: Address) => Opening): void {
     const address = currentAddress();
+    if (!sameAddress(this.#closing, address)) this.#closing = undefined;
     if (
       !address ||
       !this.windows.includes(address.kind) ||
+      this.#closing !== undefined ||
       sameAddress(this.#modal?.address, address)
     ) {
       return;
@@ -487,6 +491,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   // The back and forward buttons close the window the address no longer names, unless it shows
   // what it names now, and open the one it names now.
   readonly #onAddress = (): void => {
+    this.#closing = undefined;
     this.#mendWeek();
     this.aula.configChanged();
     const opened = this.#modal;
@@ -644,9 +649,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (!opened) return;
     this.#modal = undefined;
     // The step a window is on is taken away by its mark, whoever added it: a reload, the forward
-    // button or another card handing it over leave no memory of who did.
-    if (onMarkedStep()) history.back();
-    else if (opened.address) dropAddress();
+    // button or another card handing it over leave no memory of who did. A browser leaves the
+    // step only after this task, so its address still names the window until then.
+    if (onMarkedStep()) {
+      this.#closing = opened.address;
+      history.back();
+    } else if (opened.address) dropAddress();
     this.requestUpdate();
     void this.updateComplete.then(() => {
       [...this.renderRoot.querySelectorAll<HTMLElement>("[data-detail]")]
