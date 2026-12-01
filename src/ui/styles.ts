@@ -3708,7 +3708,7 @@ export const family = css`
     background: var(--aula-accent);
   }
   /* The viewer, as photo viewers have it: the whole screen, black, the picture as large as it
-     fits, and at its own size to be moved about once double tapped; the way back at the top left,
+     fits, zoomed by the fingers on it and moved about; the way back at the top left,
      what can be done with the picture at the top right, and its information in a sheet from the
      bottom, or a panel at the side on a wide screen, the picture moving aside for it. */
   .viewer {
@@ -3740,12 +3740,8 @@ export const family = css`
     display: grid;
     place-items: center;
     overflow: hidden;
-    touch-action: pinch-zoom;
-  }
-  .viewer-stage.is-zoomed {
-    place-items: start;
-    overflow: auto;
-    touch-action: auto;
+    /* The stage zooms its picture itself, as Home Assistant keeps the page from zooming. */
+    touch-action: none;
   }
   /* Set in the stage's box, as a height in a grid would follow the picture's own. */
   .viewer-media {
@@ -3785,12 +3781,7 @@ export const family = css`
     }
   }
   .viewer-stage.is-zoomed .viewer-media {
-    position: static;
-    width: auto;
-    height: auto;
-    max-width: none;
-    max-height: none;
-    cursor: zoom-out;
+    cursor: grab;
   }
   .viewer-none {
     color: rgba(255, 255, 255, 0.7);

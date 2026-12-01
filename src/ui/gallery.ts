@@ -6,7 +6,6 @@
  */
 
 import { keyed } from "lit/directives/keyed.js";
-import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
@@ -45,6 +44,7 @@ import {
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
+import { transformOf, Zoom, type Hooks } from "./zoom.ts";
 
 /** What an album's window holds while it is open. */
 interface AlbumWindow {
@@ -70,26 +70,19 @@ interface AlbumWindow {
   seen: Step;
   /** The picture to show large once it is read, by its id; undefined for none. */
   wanted: number | undefined;
-  /** Whether the one shown large is shown at its own size. */
-  zoomed: boolean;
+  /** How the one shown large is zoomed, and the fingers on it. */
+  zoom: Zoom;
   /** Whether the next one is shown once the page on its way has come. */
   advance: boolean;
   /** Whether what is over the picture is hidden, for the picture alone. */
   bare: boolean;
   /** Whether the picture's information is shown. */
   info: boolean;
-  /** A first tap waiting for a second; undefined when none waits. */
-  tapped: ReturnType<typeof setTimeout> | undefined;
-  /** Where a double tap asked to see the picture at its own size, as parts of its width and height. */
-  focus: { x: number; y: number } | undefined;
   /** The side the one shown came in from, as a class; empty for none. */
   entering: "" | "is-from-next" | "is-from-previous";
   /** The large pictures already asked for ahead of being shown. */
   preloaded: Set<string>;
 }
-
-/** How long a first tap waits for a second, in milliseconds. */
-export const DOUBLE_TAP = 250;
 
 /** How far a finger moves for a swipe, in pixels. */
 const SWIPE = 50;
@@ -289,9 +282,8 @@ export async function saveFile(url: string, name: string): Promise<void> {
 }
 
 // The whole screen for one picture, as photo viewers have it: a tap shows or hides what is over
-// it, a double tap shows it from its file at its own size to be moved about, a swipe to the side
-// steps through the album, following the finger, a swipe up shows its information and a swipe
-// down closes that, or the picture.
+// it, two fingers or a double tap zoom it, a swipe to the side steps through the album, following
+// the finger, a swipe up shows its information and a swipe down closes that, or the picture.
 function viewer(
   media: Media,
   index: number,
@@ -307,7 +299,7 @@ function viewer(
   const hasNext = index < open.media.length - 1 || more;
   // Past the last one read, the next page is read, once, and its first shown once it has come.
   const go = (to: number): void => {
-    open.zoomed = false;
+    open.zoom.reset();
     open.entering = to < index ? "is-from-previous" : "is-from-next";
     if (to < open.media.length) show(open, to, item, state);
     else if (!open.busy) {
@@ -325,65 +317,36 @@ function viewer(
     open.info = shown;
     state.requestUpdate();
   };
-  // A first tap waits for a second, as a double tap is not two taps. A double tap shows the
-  // picture at its own size around the place tapped, as photo viewers do.
-  const tap = (event: MouseEvent): void => {
-    if (open.tapped !== undefined) {
-      clearTimeout(open.tapped);
-      open.tapped = undefined;
-      open.zoomed = !open.zoomed;
-      const box = (event.currentTarget as Element).getBoundingClientRect();
-      open.focus =
-        open.zoomed && box.width > 0 && box.height > 0
-          ? {
-              x: (event.clientX - box.left) / box.width,
-              y: (event.clientY - box.top) / box.height,
-            }
-          : undefined;
-      state.requestUpdate();
-      return;
-    }
-    open.tapped = setTimeout(() => {
-      open.tapped = undefined;
+  const hooks: Hooks = {
+    tap: () => {
       open.bare = !open.bare;
       state.requestUpdate();
-    }, DOUBLE_TAP);
+    },
+    swipe: (across, down) => {
+      if (Math.abs(down) > Math.abs(across)) {
+        if (down > SWIPE * 2) {
+          if (open.info) showInfo(false);
+          else back();
+        } else if (down < -SWIPE) showInfo(true);
+      } else if (across > SWIPE && index > 0) go(index - 1);
+      else if (across < -SWIPE && hasNext) go(index + 1);
+    },
+    settled: () => {
+      state.requestUpdate();
+    },
   };
-  // Once the picture is there at its own size, the place tapped is brought to the middle.
-  const centre = (picture: HTMLImageElement): void => {
-    const focus = open.focus;
-    if (!open.zoomed || !focus || picture.naturalWidth === 0) return;
-    open.focus = undefined;
-    const stage = picture.parentElement as Element;
-    stage.scrollLeft = focus.x * stage.scrollWidth - stage.clientWidth / 2;
-    stage.scrollTop = focus.y * stage.scrollHeight - stage.clientHeight / 2;
-  };
-  let start: { x: number; y: number } | undefined;
-  // The picture follows the finger while it moves, set on the element itself, as rendering on
-  // every move would be too slow.
-  const drag = (stage: Element, x: number, y: number): void => {
-    const moved = stage.querySelector<HTMLElement>(".viewer-media");
-    if (!moved) return;
-    const across = Math.abs(x) > Math.abs(y);
-    moved.style.transition = "none";
-    moved.style.transform = across
-      ? `translateX(${String(x)}px)`
-      : `translateY(${String(y > 0 ? y : y / 3)}px) scale(${String(y > 0 ? Math.max(0.8, 1 - y / 1000) : 1)})`;
-  };
-  const release = (stage: Element): void => {
-    const moved = stage.querySelector<HTMLElement>(".viewer-media");
-    if (!moved) return;
-    moved.style.transition = "";
-    moved.style.transform = "";
-  };
+  const { zoom } = open;
   const file = media.url;
-  const picture = open.zoomed ? (file ?? media.large) : (media.large ?? file);
+  // Zoomed, the picture's file shows more of it than the large picture made for the screen.
+  const picture = zoom.zoomed ? (file ?? media.large) : (media.large ?? file);
   const shown = picture ?? media.thumbnail;
   // The tile's picture stands in while the large one comes.
   const standIn =
     media.thumbnail && shown !== media.thumbnail
       ? `background-image: url(${JSON.stringify(media.thumbnail)})`
-      : nothing;
+      : "";
+  const moved = transformOf(zoom.view);
+  const style = [standIn, moved && `transform: ${moved}`].filter(Boolean).join("; ") || nothing;
   for (const near of [open.media[index + 1], open.media[index - 1]]) {
     const url = near?.large;
     if (url && !open.preloaded.has(url)) {
@@ -429,33 +392,21 @@ function viewer(
     }}
   >
     <div
-      class="viewer-stage ${open.zoomed ? "is-zoomed" : ""}"
-      @click=${(event: MouseEvent) => {
-        if (!(event.target instanceof HTMLVideoElement)) tap(event);
+      class="viewer-stage ${zoom.zoomed ? "is-zoomed" : ""}"
+      @pointerdown=${(event: PointerEvent) => {
+        zoom.down(event, hooks);
       }}
-      @touchstart=${(event: TouchEvent) => {
-        const touch = event.touches.length === 1 ? event.touches[0] : undefined;
-        start = touch && !open.zoomed ? { x: touch.clientX, y: touch.clientY } : undefined;
+      @pointermove=${(event: PointerEvent) => {
+        zoom.move(event);
       }}
-      @touchmove=${(event: TouchEvent) => {
-        const touch = event.touches[0];
-        if (start === undefined || touch === undefined) return;
-        drag(event.currentTarget as Element, touch.clientX - start.x, touch.clientY - start.y);
+      @pointerup=${(event: PointerEvent) => {
+        zoom.up(event, hooks);
       }}
-      @touchend=${(event: TouchEvent) => {
-        release(event.currentTarget as Element);
-        const end = event.changedTouches[0];
-        if (start === undefined || end === undefined) return;
-        const across = end.clientX - start.x;
-        const down = end.clientY - start.y;
-        start = undefined;
-        if (Math.abs(down) > Math.abs(across)) {
-          if (down > SWIPE * 2) {
-            if (open.info) showInfo(false);
-            else back();
-          } else if (down < -SWIPE) showInfo(true);
-        } else if (across > SWIPE && index > 0) go(index - 1);
-        else if (across < -SWIPE && hasNext) go(index + 1);
+      @pointercancel=${(event: PointerEvent) => {
+        zoom.up(event, hooks, true);
+      }}
+      @wheel=${(event: WheelEvent) => {
+        zoom.wheel(event, hooks);
       }}
     >
       ${keyed(
@@ -474,13 +425,8 @@ function viewer(
                 class="viewer-media ${open.entering}"
                 src=${shown}
                 alt=${media.description ?? ""}
-                style=${standIn}
-                @load=${(event: Event) => {
-                  centre(event.target as HTMLImageElement);
-                }}
-                ${ref((element) => {
-                  if (element instanceof HTMLImageElement && element.complete) centre(element);
-                })}
+                draggable="false"
+                style=${style}
               />`
             : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`,
       )}
@@ -602,7 +548,7 @@ function viewer(
 // Goes back from the picture shown large to the album's pictures.
 function leave(open: AlbumWindow): void {
   open.shown = undefined;
-  open.zoomed = false;
+  open.zoom.reset();
   open.info = false;
   open.bare = false;
   open.entering = "";
@@ -641,12 +587,10 @@ export function openAlbum(
     error: undefined,
     shown: undefined,
     seen: { busy: false, error: undefined, done: false },
-    zoomed: false,
+    zoom: new Zoom(),
     advance: false,
     bare: false,
     info: false,
-    tapped: undefined,
-    focus: undefined,
     entering: "",
     preloaded: new Set(),
     wanted: picture,

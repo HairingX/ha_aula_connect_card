@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
 import { fetchAlbum, albumsOf, markAlbumSeen } from "../../src/core/api.ts";
-import { DOUBLE_TAP } from "../../src/ui/gallery.ts";
+import { DOUBLE_TAP } from "../../src/ui/zoom.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
@@ -33,19 +33,79 @@ function commands(overrides: Commands = {}): Commands {
 
 type Card = Parameters<typeof root>[0];
 
+/** A finger, or the mouse with `pointerType`, on the picture's stage or `selector` in it. */
+interface Touch {
+  x?: number;
+  y?: number;
+  id?: number;
+  pointerType?: string;
+  button?: number;
+  selector?: string;
+}
+
+/** Sends a pointer's event to the picture's stage, or to `selector` in it. */
+function pointer(card: Card, type: string, touch: Touch = {}): void {
+  const { x = 200, y = 150, id = 1, pointerType = "touch", button = 0 } = touch;
+  present(
+    root(card).querySelector<HTMLElement>(`dialog .viewer-stage${touch.selector ?? ""}`),
+  ).dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      clientX: x,
+      clientY: y,
+      pointerId: id,
+      pointerType,
+      button,
+    }),
+  );
+}
+
+/** Taps the picture: a finger down and up again where it came down. */
+function touchOnce(card: Card, touch: Touch = {}): void {
+  pointer(card, "pointerdown", touch);
+  pointer(card, "pointerup", touch);
+}
+
 /** Taps the picture twice in a row, as a double tap. */
-async function twice(card: Card): Promise<void> {
-  const stage = present(root(card).querySelector<HTMLElement>("dialog .viewer-stage"));
-  stage.click();
-  stage.click();
+async function twice(card: Card, touch: Touch = {}): Promise<void> {
+  touchOnce(card, touch);
+  touchOnce(card, touch);
   await settled(card);
 }
 
 /** Taps the picture once, and waits as long as a second tap is waited for. */
-async function once(card: Card, selector = "dialog .viewer-stage"): Promise<void> {
-  present(root(card).querySelector<HTMLElement>(selector)).click();
+async function once(card: Card, touch: Touch = {}): Promise<void> {
+  touchOnce(card, touch);
   vi.advanceTimersByTime(DOUBLE_TAP);
   await settled(card);
+}
+
+/** Moves a finger from one place to another on the picture, in steps, and lifts it there. */
+async function swipeOn(card: Card, x: number, y: number, from: Touch = {}): Promise<void> {
+  const start = { x: 200, y: 200, ...from };
+  pointer(card, "pointerdown", start);
+  for (const part of [0.5, 1])
+    pointer(card, "pointermove", { ...start, x: start.x + x * part, y: start.y + y * part });
+  pointer(card, "pointerup", { ...start, x: start.x + x, y: start.y + y });
+  await settled(card);
+}
+
+/** Gives the picture's stage a size, at the top left of the screen. */
+function sized(card: Card, width: number, height: number): void {
+  present(root(card).querySelector("dialog .viewer-stage")).getBoundingClientRect = () =>
+    new DOMRect(0, 0, width, height);
+}
+
+/** Gives the picture shown its size, as its file has it. */
+function natural(card: Card, width: number, height: number): void {
+  const picture = present(root(card).querySelector("dialog img.viewer-media"));
+  Object.defineProperty(picture, "naturalWidth", { value: width, configurable: true });
+  Object.defineProperty(picture, "naturalHeight", { value: height, configurable: true });
+}
+
+/** How the picture shown is moved and scaled, as its style says. */
+function shownAs(card: Card): string {
+  return present(root(card).querySelector<HTMLElement>("dialog .viewer-media")).style.transform;
 }
 
 function asked(calls: readonly (readonly unknown[])[], kind: string): Record<string, unknown>[] {
@@ -203,31 +263,21 @@ describe("an album's window", () => {
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
     const viewer = (): HTMLDialogElement => present(root(card).querySelector("dialog.viewer"));
-    const touch = (type: string, x: number | undefined, count = 1): void => {
-      const event = new Event(type);
-      const points = x === undefined ? [] : Array.from({ length: count }, () => ({ clientX: x }));
-      Object.defineProperty(event, type === "touchend" ? "changedTouches" : "touches", {
-        value: points,
-      });
-      present(viewer().querySelector(".viewer-stage")).dispatchEvent(event);
-    };
     const count = (): string[] => texts(card, "dialog .viewer-count");
-    touch("touchstart", 300);
-    touch("touchend", 100);
-    await settled(card);
+    await swipeOn(card, -200, 0, { x: 300 });
     expect(count()).toEqual(["Billede 2 af 6"]);
-    touch("touchstart", 100);
-    touch("touchend", 300);
-    await settled(card);
+    await swipeOn(card, 200, 0, { x: 100 });
     expect(count()).toEqual(["Billede 1 af 6"]);
-    touch("touchstart", 100, 2);
-    touch("touchend", 300);
-    touch("touchstart", 100);
-    touch("touchend", undefined);
-    touch("touchstart", 100);
-    touch("touchend", 120);
-    await settled(card);
+    // Two fingers are no swipe, nor is a finger the stage never saw come down, nor a short move.
+    pointer(card, "pointerdown", { x: 100 });
+    pointer(card, "pointerdown", { x: 140, id: 2 });
+    pointer(card, "pointerup", { x: 300, id: 2 });
+    pointer(card, "pointerup", { x: 300 });
+    pointer(card, "pointermove", { x: 300, id: 7 });
+    pointer(card, "pointerup", { x: 300, id: 7 });
+    await swipeOn(card, 20, 0, { x: 100 });
     expect(count()).toEqual(["Billede 1 af 6"]);
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
     viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     await settled(card);
     viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
@@ -259,7 +309,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(6);
   });
 
-  it("shows a picture at its own size from its file on a double tap, and as large as it fits again", async () => {
+  it("zooms a picture from its file on a double tap, and shows it as large as it fits on the next", async () => {
     const zoomable = {
       ...ALBUM,
       total: 3,
@@ -280,14 +330,17 @@ describe("an album's window", () => {
     expect(media()).toBe("https://media.example/1l.jpg");
     await twice(card);
     expect(media()).toBe("https://media.example/1.jpg");
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(2.5)");
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
     await twice(card);
     expect(media()).toBe("https://media.example/1l.jpg");
+    expect(shownAs(card)).toBe("");
     await twice(card);
     present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
     await settled(card);
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    expect(shownAs(card)).toBe("");
     expect(media()).toBe("https://media.example/2.jpg");
     expect(texts(card, "dialog .viewer-caption")).toEqual(["Kun tekst"]);
     await twice(card);
@@ -298,48 +351,194 @@ describe("an album's window", () => {
     expect(media()).toBe("https://media.example/3l.jpg");
   });
 
-  it("shows the place double tapped in the middle once the picture is there at its own size", async () => {
+  it("zooms in around the place double tapped, as far as the picture's edges, a narrow one kept in the middle", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
-    const stage = present(root(card).querySelector<HTMLElement>("dialog .viewer-stage"));
-    stage.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
-    for (const [name, value] of [
-      ["scrollWidth", 2000],
-      ["scrollHeight", 1500],
-      ["clientWidth", 400],
-      ["clientHeight", 300],
-    ] as const)
-      Object.defineProperty(stage, name, { value, configurable: true });
-    const doubleTap = async (x: number, y: number): Promise<void> => {
-      for (let n = 0; n < 2; n++)
-        stage.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
-      await settled(card);
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    await twice(card, { x: 100, y: 150 });
+    expect(shownAs(card)).toBe("translate(150px, 0px) scale(2.5)");
+    await twice(card, { x: 100, y: 150 });
+    expect(shownAs(card)).toBe("");
+    await twice(card, { x: 0, y: 0 });
+    expect(shownAs(card)).toBe("translate(300px, 225px) scale(2.5)");
+    await twice(card);
+    natural(card, 600, 1200);
+    await twice(card, { x: 300, y: 150 });
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(2.5)");
+  });
+
+  it("zooms with two fingers around their middle, held back past its bounds and eased back to them", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    const style = (): CSSStyleDeclaration =>
+      present(root(card).querySelector<HTMLElement>("dialog .viewer-media")).style;
+    pointer(card, "pointerdown", { x: 150 });
+    pointer(card, "pointerdown", { x: 250, id: 2 });
+    pointer(card, "pointermove", { x: 50 });
+    pointer(card, "pointermove", { x: 350, id: 2 });
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(3)");
+    expect(style().transition).toBe("none");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    // The finger left on the picture moves it.
+    pointer(card, "pointerup", { x: 350, id: 2 });
+    pointer(card, "pointermove", { x: 90 });
+    expect(shownAs(card)).toBe("translate(40px, 0px) scale(3)");
+    pointer(card, "pointerup", { x: 90 });
+    await settled(card);
+    expect(shownAs(card)).toBe("translate(40px, 0px) scale(3)");
+    expect(style().transition).toBe("");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
+    pointer(card, "pointerdown", { x: 150 });
+    pointer(card, "pointerdown", { x: 250, id: 2 });
+    pointer(card, "pointermove", { x: 650, id: 2 });
+    const held = /scale\(([\d.]+)\)$/.exec(shownAs(card));
+    expect(Number(held?.[1])).toBeGreaterThan(4);
+    expect(Number(held?.[1])).toBeLessThan(15);
+    pointer(card, "pointerup", { x: 650, id: 2 });
+    pointer(card, "pointerup", { x: 150 });
+    await settled(card);
+    const most = /^translate\((-?[\d.]+)px, 0px\) scale\(4\)$/.exec(shownAs(card));
+    expect(Math.abs(Number(most?.[1]))).toBeLessThanOrEqual(600);
+    pointer(card, "pointerdown", { x: 100 });
+    pointer(card, "pointerdown", { x: 300, id: 2 });
+    pointer(card, "pointermove", { x: 110, id: 2 });
+    expect(shownAs(card)).toMatch(/ scale\(0\.5\)$/);
+    pointer(card, "pointerup", { x: 110, id: 2 });
+    pointer(card, "pointerup", { x: 100 });
+    await settled(card);
+    expect(shownAs(card)).toBe("");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+  });
+
+  it("moves a zoomed picture with one finger as far as its edges, and neither steps nor closes then", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    await twice(card);
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(2.5)");
+    await swipeOn(card, -100, 50, { y: 150 });
+    expect(shownAs(card)).toBe("translate(-100px, 50px) scale(2.5)");
+    pointer(card, "pointerdown");
+    pointer(card, "pointermove", { x: -200 });
+    expect(shownAs(card)).toMatch(/^translate\(-366\.66+\d*px, 50px\) scale\(2\.5\)$/);
+    pointer(card, "pointerup", { x: -200 });
+    await settled(card);
+    expect(shownAs(card)).toBe("translate(-300px, 50px) scale(2.5)");
+    await swipeOn(card, 0, 400);
+    await swipeOn(card, -300, 0);
+    expect(shownAs(card)).toBe("translate(-300px, 225px) scale(2.5)");
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+  });
+
+  it("zooms and moves with the mouse: a double click, a drag, and the wheel with the control key", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    const mouse = { pointerType: "mouse" };
+    await swipeOn(card, -200, 0, mouse);
+    pointer(card, "pointerdown", { ...mouse, button: 2 });
+    pointer(card, "pointerup", { ...mouse, button: 2 });
+    await settled(card);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
+    expect(shownAs(card)).toBe("");
+    await twice(card, { ...mouse, x: 100 });
+    expect(shownAs(card)).toBe("translate(150px, 0px) scale(2.5)");
+    await swipeOn(card, -100, 0, { ...mouse, y: 150 });
+    expect(shownAs(card)).toBe("translate(50px, 0px) scale(2.5)");
+    const wheel = (deltaY: number, ctrlKey = true): boolean => {
+      const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+      // The test's browser keeps neither the keys nor the place of a wheel's event.
+      Object.defineProperties(event, {
+        ctrlKey: { value: ctrlKey },
+        clientX: { value: 300 },
+        clientY: { value: 150 },
+      });
+      present(root(card).querySelector("dialog .viewer-stage")).dispatchEvent(event);
+      return event.defaultPrevented;
     };
-    const picture = (): HTMLImageElement =>
-      present(root(card).querySelector<HTMLImageElement>("dialog img.viewer-media"));
-    await doubleTap(100, 150);
-    picture().dispatchEvent(new Event("load"));
-    expect(stage.scrollLeft).toBe(0);
-    Object.defineProperty(picture(), "naturalWidth", { value: 1200, configurable: true });
-    picture().dispatchEvent(new Event("load"));
-    expect([stage.scrollLeft, stage.scrollTop]).toEqual([300, 600]);
-    stage.scrollLeft = 0;
-    picture().dispatchEvent(new Event("load"));
-    expect(stage.scrollLeft).toBe(0);
-    await doubleTap(100, 150);
-    picture().dispatchEvent(new Event("load"));
-    expect(stage.scrollLeft).toBe(0);
-    Object.defineProperty(picture(), "complete", { value: true, configurable: true });
-    await doubleTap(200, 150);
-    expect([stage.scrollLeft, stage.scrollTop]).toEqual([800, 600]);
-    stage.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
-    await doubleTap(200, 150);
-    await doubleTap(200, 150);
-    stage.scrollLeft = 0;
-    picture().dispatchEvent(new Event("load"));
-    expect(stage.scrollLeft).toBe(0);
+    expect(wheel(-100, false)).toBe(false);
+    expect(shownAs(card)).toBe("translate(50px, 0px) scale(2.5)");
+    expect(wheel(-100)).toBe(true);
+    expect(shownAs(card)).toMatch(/^translate\(20(\.0+\d*)?px, 0px\) scale\(4\)$/);
+    expect(wheel(300)).toBe(true);
+    expect(shownAs(card)).toMatch(/ scale\(2\.42\d*\)$/);
+    for (let n = 0; n < 3; n++) wheel(1000);
+    await settled(card);
+    expect(shownAs(card)).toBe("");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+  });
+
+  it("leaves a video to its own controls: a tap on it hides nothing and zooms nothing, but it is swiped", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, 'dialog .gallery-thumb[aria-label^="Video"]');
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Video 3 af 5"]);
+    sized(card, 400, 300);
+    const video = { selector: " video" };
+    await twice(card, video);
+    vi.advanceTimersByTime(DOUBLE_TAP);
+    await settled(card);
+    pointer(card, "pointerdown", { ...video, x: 150 });
+    pointer(card, "pointerdown", { ...video, x: 250, id: 2 });
+    pointer(card, "pointermove", { ...video, x: 350, id: 2 });
+    pointer(card, "pointerup", { ...video, x: 350, id: 2 });
+    pointer(card, "pointerup", { ...video, x: 150 });
+    const wheel = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
+    Object.defineProperty(wheel, "ctrlKey", { value: true });
+    present(root(card).querySelector("dialog .viewer-stage")).dispatchEvent(wheel);
+    await settled(card);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    await swipeOn(card, -200, 0, video);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
+  });
+
+  it("lets go of a swipe the browser takes over, and eases a zoom it takes over back to its bounds", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    pointer(card, "pointerdown", { x: 300 });
+    pointer(card, "pointermove", { x: 100 });
+    expect(shownAs(card)).toBe("translateX(-200px)");
+    pointer(card, "pointercancel", { x: 100 });
+    await settled(card);
+    expect(shownAs(card)).toBe("");
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
+    // A second finger turns a swipe into a pinch.
+    pointer(card, "pointerdown", { x: 300 });
+    pointer(card, "pointermove", { x: 200 });
+    pointer(card, "pointerdown", { x: 300, id: 2 });
+    expect(shownAs(card)).toBe("");
+    pointer(card, "pointermove", { x: 400, id: 2 });
+    pointer(card, "pointercancel", { x: 400, id: 2 });
+    pointer(card, "pointercancel", { x: 200 });
+    await settled(card);
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(2)");
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
+    pointer(card, "pointerdown");
+    pointer(card, "pointercancel");
+    vi.advanceTimersByTime(DOUBLE_TAP);
+    await settled(card);
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(2)");
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
   });
 
   it("hides what is over the picture on a tap, and shows it again on the next, but not for a video's", async () => {
@@ -352,52 +551,58 @@ describe("an album's window", () => {
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
     await once(card);
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+    // Zoomed, a tap does the same, and two taps far apart are two taps.
+    await twice(card);
+    await once(card);
+    expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
+    touchOnce(card, { x: 20, y: 20 });
+    touchOnce(card, { x: 300, y: 200 });
+    await settled(card);
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
+    vi.advanceTimersByTime(DOUBLE_TAP);
+    await settled(card);
+    expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
+    await once(card);
     await tap(card, 'dialog [aria-label="Næste"]');
     await tap(card, 'dialog [aria-label="Næste"]');
     expect(all(card, "dialog video")).toHaveLength(1);
-    await once(card, "dialog video");
+    await once(card, { selector: " video" });
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
-    await once(card);
+    // Beside the video, as where there is no picture, a tap waits for no second.
+    touchOnce(card);
+    await settled(card);
+    expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     await tap(card, "dialog .gallery-thumb");
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
   });
 
-  it("shows the information on a swipe up, closes it and then the picture on a swipe down, but not while at its own size", async () => {
+  it("shows the information on a swipe up, closes it and then the picture on a swipe down, but not while zoomed", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
-    const swipe = async (x: number, y: number): Promise<void> => {
-      const stage = present(root(card).querySelector("dialog .viewer-stage"));
-      const start = new Event("touchstart");
-      Object.defineProperty(start, "touches", { value: [{ clientX: 200, clientY: 200 }] });
-      const end = new Event("touchend");
-      Object.defineProperty(end, "changedTouches", {
-        value: [{ clientX: 200 + x, clientY: 200 + y }],
-      });
-      stage.dispatchEvent(start);
-      stage.dispatchEvent(end);
-      await settled(card);
-    };
-    await swipe(150, 120);
+    await swipeOn(card, 150, 120);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
-    await swipe(-150, 120);
+    await swipeOn(card, -150, 120);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 2 af 5"]);
-    await swipe(10, -30);
-    await swipe(10, 60);
+    await swipeOn(card, 10, -30);
+    await swipeOn(card, 10, 60);
     expect(all(card, "dialog .viewer-info")).toEqual([]);
     expect(all(card, "dialog.viewer")).toHaveLength(1);
-    await swipe(10, -200);
+    await swipeOn(card, 10, -200);
     expect(all(card, "dialog.viewer.is-info .viewer-info")).toHaveLength(1);
-    await swipe(10, 200);
+    await swipeOn(card, 10, 200);
     expect(all(card, "dialog .viewer-info")).toEqual([]);
     expect(all(card, "dialog.viewer")).toHaveLength(1);
     await twice(card);
-    await swipe(0, 200);
+    await swipeOn(card, 0, 200);
+    await swipeOn(card, 0, -200);
     expect(all(card, "dialog.viewer")).toHaveLength(1);
+    expect(all(card, "dialog .viewer-info")).toEqual([]);
     await twice(card);
-    await swipe(40, 200);
+    await swipeOn(card, 40, 200);
     expect(all(card, "dialog.viewer")).toEqual([]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
   });
@@ -415,39 +620,35 @@ describe("an album's window", () => {
     await tap(card, ALBUM_ONE);
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
-    const stage = (): Element => present(root(card).querySelector("dialog .viewer-stage"));
     const media = (): HTMLElement =>
       present(root(card).querySelector<HTMLElement>("dialog .viewer-media"));
-    const touch = (type: string, x: number, y: number): void => {
-      const event = new Event(type);
-      Object.defineProperty(event, type === "touchend" ? "changedTouches" : "touches", {
-        value: [{ clientX: x, clientY: y }],
-      });
-      stage().dispatchEvent(event);
+    const at = (type: string, x: number, y: number, id = 1): void => {
+      pointer(card, type, { x, y, id });
     };
-    touch("touchmove", 120, 100);
+    at("pointermove", 120, 100);
     expect(media().style.transform).toBe("");
-    touch("touchstart", 100, 100);
-    touch("touchmove", 60, 105);
+    at("pointerdown", 100, 100);
+    at("pointermove", 60, 105);
     expect(media().style.transform).toBe("translateX(-40px)");
-    touch("touchmove", 100, 300);
+    at("pointermove", 100, 300);
     expect(media().style.transform).toBe("translateY(200px) scale(0.8)");
-    touch("touchmove", 100, 150);
+    at("pointermove", 100, 150);
     expect(media().style.transform).toBe("translateY(50px) scale(0.95)");
-    touch("touchmove", 100, 40);
+    at("pointermove", 100, 40);
     expect(media().style.transform).toBe("translateY(-20px) scale(1)");
-    const moving = new Event("touchmove");
-    Object.defineProperty(moving, "touches", { value: [] });
-    stage().dispatchEvent(moving);
-    touch("touchend", 100, 110);
+    at("pointerup", 100, 110);
     expect(media().style.transform).toBe("");
     expect(media().style.transition).toBe("");
     await settled(card);
     await tap(card, 'dialog [aria-label="Næste"]');
     expect(all(card, "dialog .viewer-none")).toHaveLength(1);
-    touch("touchstart", 100, 100);
-    touch("touchmove", 60, 100);
-    touch("touchend", 160, 100);
+    at("pointerdown", 100, 100);
+    at("pointerdown", 140, 100, 2);
+    at("pointerup", 140, 100, 2);
+    at("pointerup", 100, 100);
+    at("pointerdown", 100, 100);
+    at("pointermove", 60, 100);
+    at("pointerup", 160, 100);
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 2"]);
   });

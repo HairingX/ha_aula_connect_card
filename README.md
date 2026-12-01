@@ -496,11 +496,13 @@ tiles, the unseen marked with a dot, 60 at a time with **Vis flere** for the res
 shows it on the whole screen, as large as it fits - a video plays there - with the children
 tagged in it, its tile standing in while the large picture comes and the pictures beside it read
 ahead. A tap on the picture hides the buttons and the text over it, and the next shows them
-again; a double tap shows it from its file at its own size, to be moved about with a finger, and
-another as large as it fits. The picture follows the finger: a swipe to the side steps to the one
-before or after, reading the album's next 60 at its end, a swipe up shows its information and a
-swipe down closes that, or the picture. With a mouse, **‹** and **›** and the arrow keys step
-too. **←** at the top left goes back to the album. **ⓘ**, or the **i** key, shows what Aula tells
+again. Two fingers zoom it, as a phone's photos do, up to four times its size, and a double tap
+zooms in around the place tapped, or out again; zoomed, it is shown from its file, a finger moves
+it as far as its edges, and a swipe neither steps nor closes. As large as it fits, the picture
+follows the finger: a swipe to the side steps to the one before or after, reading the album's
+next 60 at its end, a swipe up shows its information and a swipe down closes that, or the
+picture. With a mouse, a double click zooms and a drag moves the picture zoomed, the wheel with
+Ctrl zooms, as a trackpad's pinch does, and **‹** and **›** and the arrow keys step too. **←** at the top left goes back to the album. **ⓘ**, or the **i** key, shows what Aula tells
 of the picture, in a sheet under it on a phone and a panel beside it on a wide screen: the album,
 its title and description, when it was added, by whom, and every child tagged, by name.
 **Hent** saves the picture or
