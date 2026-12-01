@@ -1,17 +1,22 @@
 # Conventions for this repository
 
-Three Home Assistant dashboard cards in one bundle, installed through HACS, from the Aula Connect
-integration (`HairingX/ha_aula_connect`): the school day that matters now (`aula-connect-day-card`),
-the week plan for the days ahead (`aula-connect-weekplan-card`), and the week day by day
-(`aula-connect-week-card`). They show the timetable with the calendar's events in it, the week
-plan's tasks and notes, the things to bring by the owner's own packing rules, and birthdays, and
-are read on a phone and on a shared wall screen, in Danish or English. What each card shows and
-how it is set up: the README.
+A Home Assistant dashboard, installed through HACS, from the Aula Connect integration
+(`HairingX/ha_aula_connect`): the dashboard strategy `custom:aula-connect`, whose views are built
+from the bundle's card elements - the children's bar and the overview on its first page, and the
+pages Vigtigt, Uge, Fravær, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. It shows the
+children's day that matters now, the timetable with the calendar's events in it, the week plan's
+tasks and notes, the things to bring by the owner's own packing rules, and birthdays, and is read
+on a phone and on a shared wall screen, in Danish or English. What each page shows and how the
+dashboard is set up: the README.
 
 ## These cards
 
-- The school day, week plan, week, overview, important and opening hours cards only show. The
-  sick, Ferie/fri and Fravær cards, the overview's presence and request windows, a new post's
+- Only the dashboard is offered: no card is listed in Home Assistant's card picker, and none has a
+  visual editor or a stub; the dashboard's settings, set in its own editor, are given to every
+  card that has them. The cards are placed by the strategy alone, one card for each kind
+  of window on a page.
+- The overview, Vigtigt, Uge and Kontakter only show. Fravær, the overview's presence and request
+  windows, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
@@ -33,8 +38,7 @@ how it is set up: the README.
   it and what they may change is Aula Connect's to say: the cards choose nothing of it. The news,
   the pictures, the messages and the contact lists are each read through one login, the first the
   user may read them through, as Aula Connect lists the user's own first.
-- The dashboard strategy `custom:aula-connect` and the section strategy `custom:aula-connect-child`
-  are defined as soon as the bundle loads.
+- The dashboard strategy `custom:aula-connect` is defined as soon as the bundle loads.
 - The day that matters is today until `switch_time` (noon), then the next school day; the cards
   share one store and one clock per connection, in `src/core/`.
 - The layers stay apart: `src/model/` builds plain views from the store's data and imports no
@@ -53,8 +57,9 @@ how it is set up: the README.
     `clear_notifications`); a login the
     user may do nothing through is not listed, and where none is, the cards say that Aula Connect
     has no children set up or shares none with the user. A change none of a child's entries
-    allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a card
-    placed by hand whose whole purpose no entry allows says it is turned off. Without `unread`,
+    allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a page
+    whose whole purpose no entry allows, as where the children could not be listed when the
+    dashboard was made, says it is turned off. Without `unread`,
     nothing is unread through a login. Without `own` and `reads`, as an older Aula
     Connect answers, a login is the user's own and read for all.
   - Every subscription sends its data at once and then each time it changed, never the same

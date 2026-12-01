@@ -22,6 +22,7 @@ import { join } from "node:path";
 import * as mdi from "@mdi/js";
 
 import { localTime } from "../src/core/dates.ts";
+import { STORAGE_KEY } from "../src/core/selection.ts";
 import { extraKey, rangeFor } from "../src/core/store.ts";
 import {
   childKey,
@@ -140,6 +141,8 @@ interface Shot {
   readonly locale: "da" | "en-US";
   readonly children: 1 | 2 | 3;
   readonly large?: boolean;
+  /** The overview's look, as the children's bar keeps it in the browser; rows unless given. */
+  readonly look?: "rows" | "columns" | "board";
   /** Configuration besides the children and the size. */
   readonly config?: Readonly<Record<string, unknown>>;
   /** A suffix for the name, for a configuration of its own. */
@@ -181,7 +184,7 @@ const PACKING = [
   { subject: "Svømning", items: ["Badetøj", "Håndklæde"] },
 ];
 
-// The README's wall screen: the day card, large, with nothing else to set.
+// The day card on a wall screen: large, with nothing else to set.
 const WALL = { large: true, glance: true } as const;
 
 // The whole timetable, unfolded; the parent–teacher meetings and the lesson with a substitute.
@@ -422,8 +425,8 @@ function family(width: number, large = false): Shot[] {
       : []),
     shot("children", "thu-1000", width, look),
     ...(["rows", "columns", "board"] as const).flatMap((view) => [
-      shot("overview", "thu-1000", width, { ...look, config: { look: view }, tag: view }),
-      shot("overview", "thu-1530", width, { ...look, config: { look: view }, tag: view }),
+      shot("overview", "thu-1000", width, { ...look, look: view, tag: view }),
+      shot("overview", "thu-1530", width, { ...look, look: view, tag: view }),
     ]),
     shot("overview", "thu-1000", width, { ...look, theme: "dark", tag: "rows" }),
     shot("overview", "thu-1000", width, { ...look, dialog: IMPORTANT, tag: "important" }),
@@ -567,24 +570,11 @@ function family(width: number, large = false): Shot[] {
 
 const SETS: Record<string, () => Shot[]> = {
   docs: () => [
-    shot("day", "thu-1930", 380),
-    shot("day", "thu-1930", 380, {
-      click: '[data-block="timetable"] .more',
-      tag: "timetable-open",
-    }),
-    shot("day", "thu-1010", 380, { theme: "dark" }),
-    shot("day", "fri-1240", 380, { primary: "orange", locale: "en-US" }),
-    shot("day", "thu-0715", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1930", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1930", 800, { children: 2, config: { group_by: "block" }, tag: "lined-up" }),
-    shot("weekplan", "thu-1930", 380),
-    shot("weekplan", "thu-1930", 800, { children: 2 }),
-    shot("weekplan", "thu-1930", 380, { config: { notes: "tasks" }, tag: "notes-tasks" }),
     shot("week", "thu-1010", 380),
     shot("week", "thu-1930", 800),
     shot("week", "sun-1800", 380),
     shot("week", "thu-1010", 380, { browse: -1, tag: "browsed-back" }),
-    shot("day", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
+    shot("week", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
     shot("children", "thu-1000", 380, { children: 2 }),
     shot("overview", "thu-1000", 380, { children: 2, tag: "rows" }),
     shot("overview", "thu-1000", 380, {
@@ -592,10 +582,10 @@ const SETS: Record<string, () => Shot[]> = {
       today: (child) => ({ ...familyToday(child), vacation_requests_pending: 1 }),
       tag: "request",
     }),
-    shot("overview", "thu-1000", 1216, { children: 2, large: true, tag: "rows" }),
-    shot("overview", "thu-1000", 800, { children: 2, config: { look: "board" }, tag: "board" }),
-    shot("overview", "thu-1000", 1920, { ...WAITING, large: true, tag: "attention" }),
-    shot("overview", "thu-1000", 1920, { ...SHARED, large: true, tag: "attention-shared" }),
+    shot("overview", "thu-1000", 1216, { children: 2, tag: "rows" }),
+    shot("overview", "thu-1000", 800, { children: 2, look: "board", tag: "board" }),
+    shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
+    shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
     shot("overview", "thu-1000", PHONE.width - 32, {
       ...WAITING,
       phone: "portrait",
@@ -629,7 +619,6 @@ const SETS: Record<string, () => Shot[]> = {
       dialog: '[data-detail="contact|41"]',
       tag: "contact",
     }),
-    shot("hours", "thu-1000", 380, { children: 2 }),
     shot("notifications", "thu-1000", 380, NOTIFIED),
     shot("notifications", "thu-1000", 380, { ...NOTIFIED, click: GALLERY_AREA, tag: "area" }),
     shot("notifications", "thu-1000", 380, {
@@ -640,7 +629,6 @@ const SETS: Record<string, () => Shot[]> = {
     }),
     shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
-    shot("vacation", "thu-1000", 380, { children: 2 }),
     shot("absence", "thu-1000", 380, { children: 2 }),
   ],
   family: () => [...family(380), ...family(800), ...family(1216, true)],
@@ -662,7 +650,6 @@ const SETS: Record<string, () => Shot[]> = {
     ]),
     shot("day", "thu-0715", 800, { ...WALL, children: 2 }),
     shot("day", "thu-0715", 800, { ...WALL, children: 2, theme: "dark" }),
-    shot("day", "thu-1930", 380, { config: { order: ["timetable"] }, tag: "order-timetable" }),
   ],
   // The review rounds' matrix: each card at the moments that matter, as the brief asks.
   round: () => [
@@ -695,6 +682,21 @@ const SETS: Record<string, () => Shot[]> = {
   // and with three children, an unpublished week plan, a camp, cancelled lessons, holidays,
   // long names and reminders at the narrowest width, an opened weekend and an opened day.
   extra: () => [
+    shot("day", "thu-1930", 380),
+    shot("day", "thu-1930", 380, { click: UNFOLD, tag: "timetable-open" }),
+    shot("day", "thu-1010", 380, { theme: "dark" }),
+    shot("day", "fri-1240", 380, { primary: "orange", locale: "en-US" }),
+    shot("day", "thu-0715", 800, { ...WALL, children: 2 }),
+    shot("day", "thu-1930", 800, { ...WALL, children: 2 }),
+    shot("day", "thu-1930", 800, { children: 2, config: { group_by: "block" }, tag: "lined-up" }),
+    shot("day", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
+    shot("weekplan", "thu-1930", 380),
+    shot("weekplan", "thu-1930", 800, { children: 2 }),
+    shot("weekplan", "thu-1930", 380, { config: { notes: "tasks" }, tag: "notes-tasks" }),
+    shot("hours", "thu-1000", 380, { children: 2 }),
+    shot("overview", "thu-1000", 1216, { children: 2, large: true, tag: "rows" }),
+    shot("overview", "thu-1000", 1920, { ...WAITING, large: true, tag: "attention" }),
+    shot("overview", "thu-1000", 1920, { ...SHARED, large: true, tag: "attention-shared" }),
     shot("day", "thu-1930", 380, { children: 2, config: { group_by: "block" }, tag: "lined-up" }),
     shot("day", "thu-0715-3child", 1216, {
       ...WALL,
@@ -1283,6 +1285,14 @@ for (const item of shots) {
     route.fulfill({ contentType: "text/html", body: page(item) }),
   );
   await tab.goto(`${DASHBOARD}/aula`);
+  if (item.look !== undefined) {
+    await tab.evaluate(
+      ([key, look]) => {
+        localStorage.setItem(key, JSON.stringify({ look }));
+      },
+      [STORAGE_KEY, item.look] as const,
+    );
+  }
   await tab.addScriptTag({ content: shims, type: "module" });
   await tab.addScriptTag({ content: bundle, type: "module" });
   const tag = CARDS[item.card];
