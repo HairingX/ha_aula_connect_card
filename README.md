@@ -491,26 +491,27 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 **Billeder** shows the newest albums of Aula's gallery for the login the
 pictures come through, as tiles: each album's first picture, title and day, and
 **2 usete** on one with pictures Aula counts unseen.
-A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
-tiles, the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. Opened again
-within 45 minutes of being read, as when Home Assistant makes the dashboard anew after its
-connection was lost, an album shows the pictures already read at once, without asking Aula. A
-tap on one
-shows it on the whole screen, as large as it fits - a video plays there - with the children
-tagged in it, its tile standing in while the large picture comes and the pictures beside it read
-ahead. It shows Aula's picture made for a screen; **Hent original**, under it, loads the picture
-as it was taken and shows it in its place, saying **Henter original …** while it comes and
-**Original** once it has, so that a picture saved from the screen, as by a long press on an
-iPhone, is the original. A tap on the picture hides the buttons and the text over it, and the
-next shows them again. Two fingers zoom it, as a phone's photos do, up to four times its size, and a double tap
-zooms in around the place tapped, or out again; zoomed, it is shown as the original, a finger moves
-it as far as its edges, and a swipe neither steps nor closes. As large as it fits, the picture
-follows the finger: a swipe to the side steps to the one before or after, reading the album's
-next 60 at its end, a swipe up shows its information and a swipe down closes that, or the
-picture. With a mouse, a double click zooms and a drag moves the picture zoomed, the wheel with
-Ctrl zooms, as a trackpad's pinch does, and **‹** and **›** and the arrow keys step too. **←** at the top left goes back to the album. **ⓘ**, or the **i** key, shows what Aula tells
-of the picture, in a sheet under it on a phone and a panel beside it on a wide screen: the album,
-its title and description, when it was added, by whom, and every child tagged, by name.
+A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
+the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. Opened again within 45
+minutes of being read, and listed as it was, as when Home Assistant makes the dashboard anew after
+its connection was lost, an album shows the pictures already read at once, without asking Aula. A
+tap on one shows it on the whole screen, as large as it fits - a video plays there, a touch on it
+left to its own controls - with the children tagged in it, its tile standing in while the large
+picture comes and the pictures beside it read ahead. It shows Aula's picture made for a screen;
+**Hent original**, under it, loads the picture as it was taken and shows it in its place, saying
+**Henter original …** while it comes and **Original** once it has. Whether a picture saved from the
+screen with a long press is then the original depends on the app's browser, and is not yet tried. A
+tap on the picture hides the buttons and the text over it, and the next shows them again. Two
+fingers zoom it, as a phone's photos do, up to four times its size, and a double tap zooms in around
+the place tapped, or out again; zoomed, it is shown as the original, a finger moves it as far as its
+edges, and a swipe neither steps nor closes. As large as it fits, the picture follows the finger: a
+swipe to the side steps to the one before or after, reading the album's next 60 at its end, a swipe
+up shows its information and a swipe down closes that, or the picture. With a mouse, a double click
+zooms and a drag moves the picture zoomed, the wheel with Ctrl or a trackpad's pinch zooms, and
+**‹** and **›** and the arrow keys step too. **←** at the top left goes back to the album. **ⓘ**, or
+the **i** key, shows what Aula tells of the picture, in a sheet under it on a phone and a panel
+beside it on a wide screen: the album, its title and description, when it was added, by whom, and
+every child tagged, by name.
 **Hent** saves the picture or
 the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
 from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has unseen pictures its window has
