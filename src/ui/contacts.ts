@@ -33,8 +33,8 @@ export interface ContactsChoice {
   readonly contacts: Load<Contact[]> | undefined;
   /** What is searched for. */
   readonly query: string;
-  /** Shows another group, by its id. */
-  readonly choose: (id: number) => void;
+  /** Shows another group, asking for its guardians anew. */
+  readonly choose: (item: GroupItem) => void;
   /** Searches for something else. */
   readonly search: (query: string) => void;
 }
@@ -236,7 +236,7 @@ export function renderContacts(
                   type="button"
                   aria-pressed=${item === group ? "true" : "false"}
                   @click=${() => {
-                    choice.choose(item.group.id);
+                    choice.choose(item);
                   }}
                 >
                   ${aula(item.group.name, ctx)}

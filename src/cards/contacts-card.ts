@@ -15,12 +15,17 @@ import type { Contact, HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { CONTACTS_CARD, familyForm, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
-import { groupsView } from "../model/contacts.ts";
+import { groupsView, type GroupItem } from "../model/contacts.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { openContact, renderContacts } from "../ui/contacts.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
+
+// A group's list, by the login it is read through.
+function keyOf(item: GroupItem): string {
+  return `${item.entry.entry_id}|${String(item.group.id)}`;
+}
 
 /** The contact lists. */
 export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> {
@@ -31,8 +36,8 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     this.requestUpdate();
   });
   #group: number | undefined;
-  /** The groups last sent, and how many times they were sent anew. */
-  #groups: { data: unknown; sent: number } = { data: undefined, sent: 0 };
+  /** How many times each group's list was opened by a tap, by its key. */
+  readonly #opened = new Map<string, number>();
   #query = "";
 
   /** Returns the form of the visual editor. */
@@ -58,9 +63,9 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // A group's guardians are asked again each time the groups are sent anew, as when Aula
-  // Connect read them again, through the login the contact lists come through; the card keeps
-  // them only while it is shown.
+  // A group's guardians are asked when its list is opened, and again on **Opdater**, through the
+  // login the contact lists come through, which answers from what it keeps; the card keeps them
+  // only while it is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
@@ -71,8 +76,6 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       entry,
       ...this.feeds.get(this.connection, entry.entry_id, "contact_groups"),
     }));
-    const sent = loads[0]?.data;
-    if (sent !== this.#groups.data) this.#groups = { data: sent, sent: this.#groups.sent + 1 };
     const groups =
       logins.length === 0
         ? undefined
@@ -84,10 +87,8 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     const group = items.find((item) => item.group.id === this.#group) ?? items[0];
     const contacts =
       group &&
-      this.#contacts.get(
-        `${group.entry.entry_id}|${String(group.group.id)}`,
-        String(this.#groups.sent),
-        () => fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
+      this.#contacts.get(keyOf(group), String(this.#opened.get(keyOf(group)) ?? 0), () =>
+        fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
       );
     // A contact the page's address names opens in its group, once its guardians have come.
     this.follow((address) => {
@@ -113,8 +114,9 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
         group,
         contacts,
         query: this.#query,
-        choose: (id) => {
-          this.#group = id;
+        choose: (chosen) => {
+          this.#group = chosen.group.id;
+          this.#opened.set(keyOf(chosen), (this.#opened.get(keyOf(chosen)) ?? 0) + 1);
           this.requestUpdate();
         },
         search: (query) => {

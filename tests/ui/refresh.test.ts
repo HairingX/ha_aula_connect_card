@@ -129,7 +129,7 @@ describe("what Aula Connect keeps of an entry", () => {
     },
   );
 
-  it("asks a group's guardians again once Opdater has read the contact lists anew", async () => {
+  it("asks a group's guardians again on Opdater, and not when the groups come anew", async () => {
     const { card, hass } = await mount("aula-connect-contacts-card", "thu-1000", {
       children: READING_ALL,
       commands: COMMANDS,
@@ -140,6 +140,6 @@ describe("what Aula Connect keeps of an entry", () => {
     expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(2);
     hass.connection.last("aula_connect/contact_groups/subscribe").callback(CONTACT_GROUPS);
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(3);
+    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(2);
   });
 });

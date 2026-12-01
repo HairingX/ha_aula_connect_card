@@ -72,6 +72,25 @@ describe("the contact lists", () => {
     expect(texts(card, ".news-title")).toEqual(["Kim Hansen"]);
   });
 
+  it("asks a group's guardians when its list is opened and on Opdater, not when the groups are sent anew", async () => {
+    const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", {
+      children: ALLOWING,
+      commands: commands({ "aula_connect/refresh": () => ({}) }),
+    });
+    const groups = hass.connection.last("aula_connect/contact_groups/subscribe");
+    groups.callback({ groups: [...CONTACT_GROUPS.groups] });
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(1);
+    await tap(card, ".choice", "SFO");
+    await tap(card, ".choice", "3.B");
+    expect(asked(hass.callWS.mock.calls, "contacts").map((message) => message.group_id)).toEqual([
+      61, 62, 61,
+    ]);
+    await tap(card, ".refresh-button", "Opdater");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(4);
+  });
+
   it("finds a guardian by their name or a child's, saying when no one matches", async () => {
     const { card } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
