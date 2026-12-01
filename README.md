@@ -499,12 +499,14 @@ tap on one shows it on the whole screen, as large as it fits - a video plays the
 left to its own controls - with the children tagged in it, its tile standing in while the large
 picture comes and the pictures beside it read ahead. It shows Aula's picture made for a screen;
 **Hent original**, under it, loads the picture as it was taken and shows it in its place, saying
-**Henter original …** while it comes and **Original** once it has. Whether a picture saved from the
-screen with a long press is then the original depends on the app's browser, and is not yet tried. A
-tap on the picture hides the buttons and the text over it, and the next shows them again. Two
-fingers zoom it, as a phone's photos do, up to four times its size, and a double tap zooms in around
-the place tapped, or out again; zoomed, it is shown as the original, a finger moves it as far as its
-edges, and a swipe neither steps nor closes. As large as it fits, the picture follows the finger: a
+**Henter original …** while it comes and **Original** once it has; where it cannot be loaded, the
+button says **Kunne ikke hente originalen – prøv igen**, and a tap on it tries again. Whether a
+picture saved from the screen with a long press is then the original depends on the app's browser,
+and is not yet tried. A tap on the picture hides the buttons and the text over it, and the next
+shows them again. Two fingers zoom it, as a phone's photos do, up to four times its size, and a
+double tap zooms in around the place tapped, or out again; zoomed, it is shown as the original - or,
+where that cannot be loaded, as before, with the same button to try again - a finger moves it as
+far as its edges, and a swipe neither steps nor closes. As large as it fits, the picture follows the finger: a
 swipe to the side steps to the one before or after, reading the album's next 60 at its end, a swipe
 up shows its information and a swipe down closes that, or the picture. With a mouse, a double click
 zooms and a drag moves the picture zoomed, the wheel with Ctrl or a trackpad's pinch zooms, and

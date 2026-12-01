@@ -240,6 +240,10 @@ const TEXTS = {
   galleryOriginal: ["Load original", "Hent original"],
   galleryOriginalLoading: ["Loading original …", "Henter original …"],
   galleryOriginalShown: ["Original", "Original"],
+  galleryOriginalFailed: [
+    "Could not load the original – try again",
+    "Kunne ikke hente originalen – prøv igen",
+  ],
   galleryFullscreen: ["Full screen", "Fuld skærm"],
   galleryInfo: ["Information", "Information"],
   galleryInfoAlbum: ["Album", "Album"],

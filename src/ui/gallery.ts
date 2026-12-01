@@ -84,9 +84,20 @@ interface AlbumWindow {
   entering: "" | "is-from-next" | "is-from-previous";
   /** The large pictures already asked for ahead of being shown. */
   preloaded: Set<string>;
-  /** The pictures whose file is on its way or shown in place of their large picture, by their id. */
-  originals: Map<number, "loading" | "shown">;
+  /**
+   * The pictures whose file is on its way, shown in place of their large picture, or could not be
+   * read, by their id.
+   */
+  originals: Map<number, "loading" | "shown" | "failed">;
 }
+
+/** The original's button in each of its states: its icon and its text. */
+const ORIGINAL = {
+  none: ["mdi:image-size-select-actual", "galleryOriginal"],
+  loading: ["mdi:image-size-select-actual", "galleryOriginalLoading"],
+  shown: ["mdi:check", "galleryOriginalShown"],
+  failed: ["mdi:refresh", "galleryOriginalFailed"],
+} as const;
 
 /** How far a finger moves for a swipe, in pixels. */
 const SWIPE = 50;
@@ -419,7 +430,7 @@ function viewer(
   zoom.hooks = hooks;
   const file = media.url;
   // Zoomed, or asked for, the picture's file shows more of it than the large picture made for the
-  // screen; once it has come, it stays.
+  // screen; once it has come, it stays, and where it could not be read, the large one stands in.
   const original =
     !file || media.video
       ? undefined
@@ -427,7 +438,9 @@ function viewer(
         ? "shown"
         : (open.originals.get(media.id) ?? "none");
   const picture =
-    zoom.zoomed || original === "shown" ? (file ?? media.large) : (media.large ?? file);
+    (zoom.zoomed && original !== "failed") || original === "shown"
+      ? (file ?? media.large)
+      : (media.large ?? file);
   const shown = picture ?? media.thumbnail;
   // The tile's picture stands in while the large one comes.
   const standIn =
@@ -453,21 +466,13 @@ function viewer(
       ? html`<button
           class="viewer-original"
           type="button"
-          ?disabled=${original !== "none"}
+          ?disabled=${original === "loading" || original === "shown"}
           @click=${() => {
             loadOriginal(media.id, file, open, state);
           }}
         >
-          ${icon(original === "shown" ? "mdi:check" : "mdi:image-size-select-actual")}
-          <span>
-            ${t(
-              original === "shown"
-                ? "galleryOriginalShown"
-                : original === "loading"
-                  ? "galleryOriginalLoading"
-                  : "galleryOriginal",
-            )}
-          </span>
+          ${icon(ORIGINAL[original][0])}
+          <span>${t(ORIGINAL[original][1])}</span>
         </button>`
       : nothing;
   const at = media.time ? instant(media.time) : undefined;
@@ -556,6 +561,11 @@ function viewer(
                   if ((event.target as HTMLImageElement).getAttribute("src") !== file) return;
                   if (open.originals.get(media.id) === "shown") return;
                   open.originals.set(media.id, "shown");
+                  state.requestUpdate();
+                }}
+                @error=${(event: Event) => {
+                  if ((event.target as HTMLImageElement).getAttribute("src") !== file) return;
+                  open.originals.set(media.id, "failed");
                   state.requestUpdate();
                 }}
               />`
@@ -675,10 +685,13 @@ function viewer(
           : nothing
     }
     ${
-      // Zoomed, the text and its button are hidden, and the original is on its way.
-      zoom.zoomed && original !== undefined && original !== "shown"
-        ? html`<p class="viewer-loading" role="status">${t("galleryOriginalLoading")}</p>`
-        : nothing
+      // Zoomed, the text and its button are hidden, and the original is on its way, or its button
+      // says it could not be read.
+      zoom.zoomed && original === "failed"
+        ? html`<p class="viewer-loading is-failed">${originalButton}</p>`
+        : zoom.zoomed && original !== undefined && original !== "shown"
+          ? html`<p class="viewer-loading" role="status">${t("galleryOriginalLoading")}</p>`
+          : nothing
     }
   </dialog>`;
 }
@@ -694,7 +707,7 @@ function loadOriginal(id: number, file: string, open: AlbumWindow, state: CardSt
     state.requestUpdate();
   };
   image.onerror = () => {
-    open.originals.delete(id);
+    open.originals.set(id, "failed");
     state.requestUpdate();
   };
   image.src = file;

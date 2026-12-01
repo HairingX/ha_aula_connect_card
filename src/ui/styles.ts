@@ -3500,6 +3500,10 @@ export const family = css`
       opacity 0.2s ease,
       visibility 0.2s;
   }
+  .viewer-loading.is-failed {
+    padding: 0;
+    pointer-events: auto;
+  }
   .viewer-loading {
     position: absolute;
     bottom: max(var(--aula-space-4), env(safe-area-inset-bottom));

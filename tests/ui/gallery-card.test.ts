@@ -803,6 +803,54 @@ describe("an album's window", () => {
     expect(all(card, "dialog .viewer-loading")).toEqual([]);
   });
 
+  it("says by its button, zoomed too, that the original could not be loaded, and tries again on a tap", async () => {
+    const images: HTMLImageElement[] = [];
+    vi.spyOn(window, "Image").mockImplementation(function (this: HTMLImageElement) {
+      images.push(this);
+      return this;
+    });
+    const { card } = await mount(GALLERY, "thu-1000", {
+      language: "en",
+      commands: commands({
+        "aula_connect/album": () => ({
+          ...ALBUM,
+          total: 1,
+          media: [{ id: 1, large: "l1.jpg", url: "f1.jpg" }],
+        }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const media = (): Element => present(root(card).querySelector("dialog .viewer-media"));
+    await twice(card);
+    expect(media().getAttribute("src")).toBe("f1.jpg");
+    media().dispatchEvent(new Event("error"));
+    await settled(card);
+    expect(media().getAttribute("src")).toBe("l1.jpg");
+    const retry = (): HTMLButtonElement =>
+      present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-loading button"));
+    expect(retry().textContent.trim()).toBe(
+      "Could not load the original\u00a0–\u2060\u00a0try again",
+    );
+    expect(retry().disabled).toBe(false);
+    // The large picture's failing tells nothing of the original.
+    media().dispatchEvent(new Event("error"));
+    await settled(card);
+    expect(retry().textContent.trim()).toBe(
+      "Could not load the original\u00a0–\u2060\u00a0try again",
+    );
+    retry().click();
+    await settled(card);
+    expect(texts(card, "dialog .viewer-loading")).toEqual(["Loading original …"]);
+    expect(media().getAttribute("src")).toBe("f1.jpg");
+    const asked = present(images.find((image) => image.src === "f1.jpg"));
+    asked.onload?.call(asked, new Event("load"));
+    await settled(card);
+    expect(all(card, "dialog .viewer-loading")).toEqual([]);
+    expect(media().getAttribute("src")).toBe("f1.jpg");
+  });
+
   it("lets go of a swipe the browser takes over, and eases a zoom it takes over back to its bounds", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
@@ -998,7 +1046,7 @@ describe("an album's window", () => {
     expect(src()).toBe("f1.jpg");
     expect(button()?.textContent.trim()).toBe("Original");
     expect(button()?.disabled).toBe(true);
-    // An original that cannot be read may be asked for again.
+    // An original that cannot be read says so by its button, which asks for it again.
     await tap(card, 'dialog [aria-label="Næste"]');
     present(button()).click();
     await settled(card);
@@ -1006,13 +1054,22 @@ describe("an album's window", () => {
     failed.onerror?.call(failed, new Event("error"));
     await settled(card);
     expect(src()).toBe("l2.jpg");
-    expect(button()?.textContent.trim()).toBe("Hent original");
+    expect(button()?.textContent.trim()).toBe(
+      "Kunne ikke hente originalen\u00a0–\u2060\u00a0prøv igen",
+    );
+    expect(button()?.disabled).toBe(false);
     // The large picture's load tells nothing of the original.
     present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
     await settled(card);
-    expect(button()?.textContent.trim()).toBe("Hent original");
-    // Zoomed, the original is shown, and stays once it has come.
+    expect(button()?.textContent.trim()).toBe(
+      "Kunne ikke hente originalen\u00a0–\u2060\u00a0prøv igen",
+    );
+    // Zoomed, the large picture stands in until the original is asked for again; once it has
+    // come, it stays.
     await twice(card);
+    expect(src()).toBe("l2.jpg");
+    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-loading button")).click();
+    await settled(card);
     expect(src()).toBe("f2.jpg");
     present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
     present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
