@@ -886,6 +886,7 @@ describe("an album's window", () => {
     expect(retry().textContent.trim()).toBe(
       "Could not load the original\u00a0–\u2060\u00a0try again",
     );
+    expect(root(card).querySelector("dialog .viewer-loading")?.getAttribute("role")).toBe("status");
     expect(retry().disabled).toBe(false);
     // The large picture's failing tells nothing of the original.
     media().dispatchEvent(new Event("error"));
@@ -1110,6 +1111,9 @@ describe("an album's window", () => {
     expect(button()?.textContent.trim()).toBe(
       "Kunne ikke hente originalen\u00a0–\u2060\u00a0prøv igen",
     );
+    expect(texts(card, 'dialog .sr[role="status"]')).toEqual([
+      "Kunne ikke hente originalen – prøv igen",
+    ]);
     expect(button()?.disabled).toBe(false);
     // The large picture's load tells nothing of the original.
     present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));

@@ -686,12 +686,19 @@ function viewer(
     }
     ${
       // Zoomed, the text and its button are hidden, and the original is on its way, or its button
-      // says it could not be read.
+      // says it could not be read. Unzoomed, a screen reader is told when the button says that.
       zoom.zoomed && original === "failed"
-        ? html`<p class="viewer-loading is-failed">${originalButton}</p>`
+        ? html`<p class="viewer-loading is-failed" role="status">${originalButton}</p>`
         : zoom.zoomed && original !== undefined && original !== "shown"
           ? html`<p class="viewer-loading" role="status">${t("galleryOriginalLoading")}</p>`
           : nothing
+    }
+    ${
+      original === undefined
+        ? nothing
+        : html`<span class="sr" role="status"
+            >${original === "failed" && !zoom.zoomed ? t("galleryOriginalFailed") : ""}</span
+          >`
     }
   </dialog>`;
 }
