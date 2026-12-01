@@ -1,0 +1,489 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../src/index.ts";
+import { AulaConnectNotificationsCard } from "../../src/cards/notifications-card.ts";
+import { clearNotifications, fetchNotificationItems } from "../../src/core/api.ts";
+import { forget } from "../../src/core/memory.ts";
+import { reloadSelection } from "../../src/core/selection.ts";
+import type { Child } from "../../src/core/types.ts";
+import { IDLE_RESET_MS } from "../../src/model/focus.ts";
+import { areaNamed, areaOf, clearedCount, itemPath } from "../../src/model/notifications.ts";
+import { UNREAD_KINDS, type NotificationItem, type Read } from "../../src/core/types.ts";
+import { unreadOf } from "../../src/core/api.ts";
+import { present, wsError } from "../fake-hass.ts";
+import { EVERY_UNREAD, notificationItems, UNREAD } from "../fixtures/family.ts";
+import { all, mount, unmountAll } from "../fixtures/mount.ts";
+import { CHILDREN, EVERY_CHANGE, EVENT_DETAILS } from "../fixtures/week.ts";
+import { settled, tap, texts, windowText } from "./family-helpers.ts";
+
+const NOTIFICATIONS = "aula-connect-notifications-card";
+const OVERVIEW = "aula-connect-overview-card";
+const SEEING: Child[] = CHILDREN.map((child) => ({
+  ...child,
+  reads: ["day", "unread", "news", "gallery", "messages"],
+  allowed: [...EVERY_CHANGE, "clear_notifications"],
+}));
+
+type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
+
+function commands(overrides: Commands = {}): Commands {
+  return {
+    "aula_connect/unread/subscribe": () => EVERY_UNREAD,
+    "aula_connect/notifications/items": notificationItems,
+    "aula_connect/notifications/clear": () => ({ cleared: { pictures: 2 } }),
+    "aula_connect/refresh": () => ({}),
+    ...overrides,
+  };
+}
+
+function notificationItemOf(ids: Partial<NotificationItem>): NotificationItem {
+  return {
+    ...present(unreadOf({ unread: { posts: [{ id: "1" }] } }).posts[0]),
+    time: null,
+    title: null,
+    event: null,
+    unseen: 0,
+    request: null,
+    thread: null,
+    ...ids,
+  };
+}
+
+function asked(calls: readonly (readonly unknown[])[], kind: string): Record<string, unknown>[] {
+  return calls
+    .map(([message]) => message as Record<string, unknown>)
+    .filter((message) => message.type === `aula_connect/${kind}`);
+}
+
+async function mountOn(
+  address: string,
+  options: { children?: readonly Child[]; commands?: Commands } = {},
+) {
+  history.replaceState(null, "", address);
+  const mounted = await mount(NOTIFICATIONS, "thu-1000", {
+    children: options.children ?? SEEING,
+    commands: options.commands ?? commands(),
+  });
+  await settled(mounted.card);
+  return mounted;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  window.localStorage.clear();
+  reloadSelection();
+});
+
+afterEach(() => {
+  unmountAll();
+  forget();
+  window.localStorage.clear();
+  vi.useRealTimers();
+});
+
+describe("the overview of what is unread", () => {
+  it("lists Aula's areas with something unread, each with how many, in Aula's order", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer");
+    expect(card).toBeInstanceOf(AulaConnectNotificationsCard);
+    expect(texts(card, ".notif-area")).toEqual([
+      "Kalender 1",
+      "Skema 1",
+      "Komme/gå 1",
+      "Beskeder 1",
+      "Overblik 2",
+      "Galleri 2",
+      "Dokumenter 1",
+    ]);
+    expect(texts(card, ".notif-clear button")).toEqual(["Ryd alle notifikationer"]);
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toEqual([]);
+  });
+
+  it("says nothing is unread, while it comes, and why it could not be read", async () => {
+    const empty = { unread: Object.fromEntries(Object.keys(UNREAD.unread).map((k) => [k, []])) };
+    const { card: none } = await mountOn("/aula/notifikationer", {
+      commands: commands({ "aula_connect/unread/subscribe": () => empty }),
+    });
+    expect(texts(none, ".empty")).toEqual(["Intet er ulæst"]);
+    expect(all(none, ".notif-clear")).toEqual([]);
+    unmountAll();
+    const { card: waiting } = await mountOn("/aula/notifikationer", {
+      commands: commands({ "aula_connect/unread/subscribe": () => undefined }),
+    });
+    expect(all(waiting, ".status")).toHaveLength(1);
+    unmountAll();
+    const { card: broken } = await mountOn("/aula/notifikationer", {
+      commands: commands({
+        "aula_connect/unread/subscribe": () => {
+          throw wsError("home_assistant_error", "Aula could not be reached");
+        },
+      }),
+    });
+    expect(all(broken, ".alert")).toHaveLength(1);
+  });
+
+  it("says it is turned off where no login lets the user see what is unread", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer", { children: CHILDREN });
+    expect(texts(card, ".off")).toEqual([
+      "Aula Connects indstillinger giver dig ikke lov at se det ulæste.",
+    ]);
+    expect(asked(hass.callWS.mock.calls, "unread/subscribe")).toEqual([]);
+  });
+
+  it("shows an area's items one by one, named in the address in place, and every area again", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer");
+    const before = history.length;
+    await tap(card, ".notif-area", "Kalender");
+    expect(location.search).toBe("?omraade=kalender");
+    expect(history.length).toBe(before);
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toEqual([
+      { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "calendar" },
+    ]);
+    expect(texts(card, ".notif-head")).toEqual(["Kalender"]);
+    expect(texts(card, ".notif-item .news-title")).toEqual(["Skole-hjem-samtaler 3.B"]);
+    expect(texts(card, ".notif-item .news-by")).toEqual(["19. okt. 09.12"]);
+    await tap(card, ".notif-back button");
+    expect(location.search).toBe("");
+    expect(texts(card, ".notif-area")).toHaveLength(7);
+  });
+
+  it("opens an item's window on its page by the window's address", async () => {
+    const cases = [
+      ["kalender", "/lovelace/uge?aula=begivenhed-4711"],
+      ["komme-gaa", "/lovelace/fravaer?aula=anmodning-91"],
+      ["beskeder", "/lovelace/beskeder?aula=traad-601"],
+      ["overblik", "/lovelace/nyheder?aula=opslag-9001"],
+      ["galleri", "/lovelace/billeder?aula=album-701"],
+    ] as const;
+    for (const [area, path] of cases) {
+      unmountAll();
+      const { card } = await mountOn(`/lovelace/notifikationer?omraade=${area}`);
+      await tap(card, "button.notif-item");
+      expect(`${location.pathname}${location.search}`).toBe(path);
+    }
+  });
+
+  it("names each item as Aula tells it, or by its kind, and opens none that has no window", async () => {
+    const titles: Record<string, string[]> = {
+      skema: ["En ændring i skemaet"],
+      "komme-gaa": ["Juleferie"],
+      beskeder: ["Tur til skoven fredag"],
+      galleri: ["Udflugt til skoven"],
+      dokumenter: ["Dokument"],
+    };
+    for (const [area, expected] of Object.entries(titles)) {
+      unmountAll();
+      const { card } = await mountOn(`/aula/notifikationer?omraade=${area}`);
+      expect(texts(card, ".notif-item .news-title")).toEqual(expected);
+      if (area === "skema" || area === "dokumenter") {
+        expect(all(card, "button.notif-item")).toEqual([]);
+      }
+    }
+    unmountAll();
+    const { card: gallery } = await mountOn("/aula/notifikationer?omraade=galleri");
+    expect(texts(gallery, ".notif-item .news-by")).toEqual(["2 usete billeder"]);
+    unmountAll();
+    const { card: nothingRead } = await mountOn("/aula/notifikationer?omraade=overblik", {
+      children: SEEING.map((child) => ({ ...child, reads: ["day", "unread"] })),
+    });
+    expect(all(nothingRead, "button.notif-item")).toEqual([]);
+    expect(all(nothingRead, ".notif-item.is-plain")).toHaveLength(2);
+  });
+
+  it("asks an area's items again only when what is unread of it changes", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri");
+    const unread = hass.connection.last("aula_connect/unread/subscribe");
+    unread.callback({ unread: { ...EVERY_UNREAD.unread, posts: [] } });
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(1);
+    unread.callback({
+      unread: { ...EVERY_UNREAD.unread, pictures: [EVERY_UNREAD.unread.pictures[0]] },
+    });
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
+  });
+
+  it("says when an area has nothing unread any more, while its items come, and why they could not be read", async () => {
+    const { card: none } = await mountOn("/aula/notifikationer?omraade=filscanning");
+    expect(texts(none, ".empty")).toEqual(["Intet er ulæst"]);
+    unmountAll();
+    const { card: slow } = await mountOn("/aula/notifikationer?omraade=kalender", {
+      commands: commands({
+        "aula_connect/notifications/items": () => new Promise(() => undefined),
+      }),
+    });
+    expect(all(slow, ".status")).toHaveLength(1);
+    unmountAll();
+    const { card: broken } = await mountOn("/aula/notifikationer?omraade=kalender", {
+      commands: commands({
+        "aula_connect/notifications/items": () => {
+          throw wsError("home_assistant_error", "Aula could not be reached");
+        },
+      }),
+    });
+    expect(all(broken, ".alert")).toHaveLength(1);
+  });
+
+  it("shows every area again after ten minutes without a touch, and leaves its own area behind", async () => {
+    const { card } = await mountOn("/aula/notifikationer?omraade=galleri");
+    await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
+    await settled(card);
+    expect(location.search).toBe("");
+    await tap(card, ".notif-area", "Galleri");
+    history.pushState(null, "", "/aula/billeder?omraade=galleri");
+    card.remove();
+    expect(location.search).toBe("");
+    const { card: again } = await mountOn("/aula/notifikationer?omraade=galleri");
+    history.pushState(null, "", "/aula/uge?omraade=kalender");
+    again.remove();
+    expect(location.search).toBe("?omraade=kalender");
+  });
+});
+
+describe("clearing notifications", () => {
+  it("clears an area's part of Aula once, in a window that says what it does", async () => {
+    const clear = vi.fn(() => ({ cleared: { pictures: 2 } }));
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands({ "aula_connect/notifications/clear": clear }),
+    });
+    expect(texts(card, ".notif-clear button")).toEqual(["Ryd notifikationer for Galleri"]);
+    await tap(card, ".notif-clear button");
+    const text = windowText(card);
+    expect(text).toContain("Du er ved at rydde ALLE notifikationer for de valgte områder.");
+    expect(text).toContain("Områder: Galleri");
+    expect(text).toContain("2 ulæste notifikationer");
+    expect(text).toContain("Bagefter kan det ikke ses, hvad der var ulæst.");
+    expect(text).not.toContain("Tråde");
+    expect(clear).not.toHaveBeenCalled();
+    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
+      { type: "aula_connect/notifications/clear", entry_id: "entry-a", kind: "pictures" },
+    ]);
+    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(all(card, "dialog .filled-button")).toEqual([]);
+  });
+
+  it("says that threads marked unread in Aula stay unread where the messages are cleared", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=beskeder", {
+      commands: commands({
+        "aula_connect/notifications/clear": () => ({
+          cleared: { messages: 2 },
+          threads_unread: 1,
+        }),
+      }),
+    });
+    await tap(card, ".notif-clear button", "Ryd notifikationer for Beskeder");
+    expect(windowText(card)).toContain(
+      "Tråde, der er markeret som ulæste i Aula, forbliver ulæste.",
+    );
+    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Beskeder");
+    expect(windowText(card)).toContain(
+      "1 tråd er stadig ulæst, da den er markeret som ulæst i Aula.",
+    );
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
+  });
+
+  it("clears every part with something unread, counting the messages' notifications", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer", {
+      commands: commands({
+        "aula_connect/notifications/clear": () => ({ cleared: { posts: 3, pictures: 2 } }),
+      }),
+    });
+    await tap(card, ".notif-clear button", "Ryd alle notifikationer");
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toEqual([
+      { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "messages" },
+    ]);
+    expect(windowText(card)).toContain(
+      "Områder: Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter",
+    );
+    await tap(card, "dialog .filled-button", "Ryd alle 10 notifikationer");
+    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
+      { type: "aula_connect/notifications/clear", entry_id: "entry-a" },
+    ]);
+    expect(windowText(card)).toContain("5 notifikationer ryddet");
+  });
+
+  it("offers no clearing of an area Aula clears nothing of, nor where the login does not allow it", async () => {
+    const { card: schedule } = await mountOn("/aula/notifikationer?omraade=skema");
+    expect(all(schedule, ".notif-clear")).toEqual([]);
+    unmountAll();
+    const reading = SEEING.map((child) => ({ ...child, allowed: EVERY_CHANGE }));
+    const { card: overview } = await mountOn("/aula/notifikationer", { children: reading });
+    expect(all(overview, ".notif-clear")).toEqual([]);
+    unmountAll();
+    const { card: area } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      children: reading,
+    });
+    expect(all(area, ".notif-clear")).toEqual([]);
+  });
+
+  it("says Aula may or may not have cleared them where it failed, and offers it again", async () => {
+    const { card } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands({
+        "aula_connect/notifications/clear": () => {
+          throw wsError("home_assistant_error", "Timeout");
+        },
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    await tap(card, "dialog .filled-button");
+    expect(windowText(card)).toContain(
+      "Aula svarede ikke som ventet: notifikationerne er måske ryddet, måske ikke.",
+    );
+    expect(all(card, "dialog .filled-button")).toHaveLength(1);
+  });
+
+  it("waits for the messages' count, and counts none it could not read", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const { card } = await mountOn("/aula/notifikationer", {
+      commands: commands({
+        "aula_connect/notifications/items": () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    expect(all(card, "dialog .status")).toHaveLength(1);
+    expect(all(card, "dialog .filled-button")).toEqual([]);
+    answer(Promise.reject(wsError("home_assistant_error", "Timeout")));
+    await settled(card);
+    expect(texts(card, "dialog .filled-button")).toEqual(["Ryd alle 8 notifikationer"]);
+  });
+
+  it("cannot be sent where nothing is left to clear", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri");
+    await tap(card, ".notif-clear button");
+    hass.connection
+      .last("aula_connect/unread/subscribe")
+      .callback({ unread: { ...EVERY_UNREAD.unread, pictures: [] } });
+    await settled(card);
+    expect((all(card, "dialog .filled-button")[0] as HTMLButtonElement).disabled).toBe(true);
+    unmountAll();
+    const { card: every, hass: other } = await mountOn("/aula/notifikationer", {
+      commands: commands({
+        "aula_connect/notifications/items": () => ({ items: [] }),
+      }),
+    });
+    await tap(every, ".notif-clear button");
+    other.connection.last("aula_connect/unread/subscribe").callback({ unread: {} });
+    await settled(every);
+    expect(windowText(every)).not.toContain("Områder");
+    expect((all(every, "dialog .filled-button")[0] as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("asks how many notifications of messages there are where their items have not come", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=beskeder", {
+      commands: commands({
+        "aula_connect/notifications/items": () => new Promise(() => undefined),
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
+    expect(all(card, "dialog .status")).toHaveLength(1);
+  });
+
+  it("names an item with no time Aula told by its title alone", async () => {
+    const { card } = await mountOn("/aula/notifikationer?omraade=dokumenter", {
+      commands: commands({
+        "aula_connect/notifications/items": () => ({
+          items: [{ id: "8:31", document_id: 31, time: null, title: "Samtykke" }],
+        }),
+      }),
+    });
+    expect(texts(card, ".notif-item")).toEqual(["Samtykke"]);
+  });
+});
+
+describe("the overview card", () => {
+  it("has a tile of what is unread, going to the overview of it", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", { children: SEEING, commands: commands() });
+    expect(texts(card, ".ov-tile")).toContain("9 Notifikationer");
+    await tap(card, ".ov-tile", "Notifikationer");
+    expect(location.pathname).toBe("/lovelace/notifikationer");
+    unmountAll();
+    const { card: none } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
+    expect(texts(none, ".ov-tile").join()).not.toContain("Notifikationer");
+  });
+});
+
+describe("what is unread as the card reads it", () => {
+  it("takes an item and its parts only with their types", async () => {
+    const answer = await fetchNotificationItems(
+      () =>
+        Promise.resolve({
+          clearable: true,
+          notifications: -3,
+          items: [
+            {
+              id: "1",
+              event_id: 4711,
+              event: EVENT_DETAILS[4711],
+              thread: { id: "x" },
+              request: { id: 1 },
+            },
+            {
+              id: "2",
+              event: EVENT_DETAILS[4711],
+              thread: { id: 3, time: "2026-10-28T08:00:00+01:00" },
+            },
+            { title: "no id" },
+          ],
+        }),
+      "entry-a",
+      "calendar",
+    );
+    expect(answer.notifications).toBe(0);
+    expect(
+      answer.items.map((item) => [
+        item.event?.event.title ?? null,
+        item.thread?.id ?? null,
+        item.request,
+      ]),
+    ).toEqual([
+      ["Skole-hjem-samtaler 3.B", null, null],
+      [null, 3, null],
+    ]);
+    await expect(
+      fetchNotificationItems(() => Promise.resolve(null), "entry-a", "posts"),
+    ).resolves.toEqual({ clearable: false, notifications: 0, items: [] });
+    await expect(clearNotifications(() => Promise.resolve(null), "entry-a")).resolves.toEqual({
+      cleared: 0,
+      threads_unread: null,
+    });
+  });
+
+  it("opens an item only where it names what its window shows, and the user may read it", () => {
+    const paths = {
+      news: "nyheder",
+      gallery: "billeder",
+      messages: "beskeder",
+      week: "uge",
+      absence: "fravaer",
+    };
+    const none = notificationItemOf({});
+    const all = new Set<Read>(["news", "gallery", "messages"]);
+    for (const kind of UNREAD_KINDS) {
+      expect(itemPath(none, kind, all, paths)).toBeUndefined();
+    }
+    const named = notificationItemOf({
+      post_id: 1,
+      album_id: 2,
+      thread_id: 3,
+      response_id: 4,
+      event_id: 5,
+    });
+    expect(itemPath(named, "posts", new Set(), paths)).toBeUndefined();
+    expect(itemPath(named, "pictures", new Set(), paths)).toBeUndefined();
+    expect(itemPath(named, "messages", new Set(), paths)).toBeUndefined();
+    expect(itemPath(named, "schedule", all, paths)).toBe("uge?aula=begivenhed-5");
+  });
+
+  it("knows each area by its name in the address, and counts what clearing one part clears", () => {
+    expect(areaNamed("galleri")?.kind).toBe("pictures");
+    expect(areaNamed("nothing")).toBeUndefined();
+    expect(areaOf("file_scanning").part).toBe("overview");
+    const unread = unreadOf(EVERY_UNREAD);
+    expect(clearedCount(unread, "file_scanning", 2)).toBe(3);
+    expect(clearedCount(unread, "messages", 2)).toBe(2);
+  });
+});

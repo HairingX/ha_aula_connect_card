@@ -20,6 +20,9 @@ export const WINDOW_PARAM = "aula";
 /** The parameter of the week browsed. */
 export const WEEK_PARAM = "uge";
 
+/** The parameter of the area of Aula the overview of what is unread shows. */
+export const AREA_PARAM = "omraade";
+
 /** The key of the mark on a step of the history a window added. */
 export const MARK = "aulaConnectWindow";
 
@@ -118,6 +121,17 @@ export function currentWeek(): Day | undefined {
 /** Returns the week the page's address names as it writes it, even one that does not exist. */
 export function currentWeekText(): string | undefined {
   return new URLSearchParams(location.search).get(WEEK_PARAM) ?? undefined;
+}
+
+/** Returns the area the page's address names, as it writes it; undefined for none. */
+export function currentArea(): string | undefined {
+  return new URLSearchParams(location.search).get(AREA_PARAM) ?? undefined;
+}
+
+/** Writes the area shown in place, adding no step; undefined takes it away. */
+export function writeArea(slug: string | undefined): void {
+  if (slug === currentArea()) return;
+  history.replaceState(history.state, "", withParam(AREA_PARAM, slug));
 }
 
 /** Tells whether the page's address names a week, even one that does not exist. */

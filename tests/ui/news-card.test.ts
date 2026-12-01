@@ -163,7 +163,7 @@ describe("the news feed", () => {
         "aula_connect/unread/subscribe": () => UNREAD,
       },
     });
-    expect(texts(card, ".ov-tile").at(-2)).toBe("2 Nyheder");
+    expect(texts(card, ".ov-tile")).toContain("2 Nyheder");
     expect(posts).not.toHaveBeenCalled();
   });
 

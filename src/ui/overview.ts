@@ -26,6 +26,7 @@ import {
   CONTACTS_ICON,
   MESSAGES_ICON,
   NEWS_ICON,
+  NOTIFICATIONS_ICON,
   type Paths,
 } from "../config/family.ts";
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
@@ -102,6 +103,8 @@ export interface OverviewOptions {
   readonly news: number;
   /** How many pictures are unseen. */
   readonly gallery: number;
+  /** How many items are unread in every area of Aula. */
+  readonly notifications: number;
   /** How many threads are unread; undefined where no login lets the user read the messages. */
   readonly messages: number | undefined;
   /** What waits for the family, and who of the guardians has read it. */
@@ -695,6 +698,12 @@ function nav(
       options.messages ?? 0,
     ],
     [options.contacts ? options.paths.contacts : null, CONTACTS_ICON, ctx.t("navContacts"), 0],
+    [
+      options.paths.notifications,
+      NOTIFICATIONS_ICON,
+      ctx.t("navNotifications"),
+      options.notifications,
+    ],
   ];
   const shown = tiles.flatMap(([path, ...rest]) =>
     path === null ? [] : [[path, ...rest] as const],

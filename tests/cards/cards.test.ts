@@ -134,6 +134,11 @@ describe("registration", () => {
         "https://github.com/HairingX/ha_aula_connect_card#contacts-card",
       ],
       [
+        "aula-connect-notifications-card",
+        false,
+        "https://github.com/HairingX/ha_aula_connect_card#notifications-card",
+      ],
+      [
         "aula-connect-hours-card",
         false,
         "https://github.com/HairingX/ha_aula_connect_card#hours-card",

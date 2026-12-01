@@ -6,7 +6,7 @@
  */
 
 import type { Child, HassEntity } from "../../src/core/types.ts";
-import { CHILDREN } from "./week.ts";
+import { CHILDREN, EVENT_DETAILS } from "./week.ts";
 
 const [IDA_CHILD] = CHILDREN as [Child, Child];
 
@@ -475,3 +475,125 @@ export const UNREAD = {
     file_scanning: [],
   },
 };
+
+/**
+ * What is unread in every area the overview of what is unread shows: the posts, pictures and
+ * thread of `UNREAD`, and a parents' meeting, a change of the timetable, a vacation request and a
+ * document.
+ */
+export const EVERY_UNREAD = {
+  unread: {
+    ...UNREAD.unread,
+    calendar: [
+      unreadItem("5:4711", {
+        event_type: "invited_to_school_home_meeting",
+        event_id: 4711,
+        child_id: 1001,
+      }),
+    ],
+    schedule: [unreadItem("6:1", { event_type: "substitute_added", child_id: 1001 })],
+    presence: [
+      unreadItem("7:91", {
+        event_type: "vacation_response_required",
+        response_id: 91,
+        child_id: 1002,
+      }),
+    ],
+    documents: [unreadItem("8:31", { event_type: "new_secure_document", document_id: 31 })],
+  },
+};
+
+/** How many notifications of messages are unread, as the overview's items of them tell it. */
+export const MESSAGE_NOTIFICATIONS = 2;
+
+/** What `aula_connect/notifications/items` answers of each kind of `EVERY_UNREAD`. */
+export function notificationItems(message: Record<string, unknown>): unknown {
+  const kind = String(message.kind);
+  const at = (time: string): string => `2026-10-${time}+01:00`;
+  const items: Record<string, unknown[]> = {
+    calendar: [
+      {
+        ...unreadItem("5:4711", {
+          event_type: "invited_to_school_home_meeting",
+          event_id: 4711,
+          child_id: 1001,
+        }),
+        time: at("19T08:12:00"),
+        title: "Skole-hjem-samtaler 3.B",
+        event: EVENT_DETAILS[4711],
+      },
+    ],
+    schedule: [
+      {
+        ...unreadItem("6:1", { event_type: "substitute_added", child_id: 1001 }),
+        time: at("29T07:40:00"),
+        title: null,
+      },
+    ],
+    presence: [
+      {
+        ...unreadItem("7:91", {
+          event_type: "vacation_response_required",
+          response_id: 91,
+          child_id: 1002,
+        }),
+        time: at("26T12:00:00"),
+        title: null,
+        request: {
+          id: 91,
+          child_id: 1002,
+          title: "Juleferie",
+          start: "2026-12-21",
+          end: "2026-12-23",
+          deadline: "2026-11-20",
+          missing_answer: true,
+        },
+      },
+    ],
+    messages: [
+      {
+        ...unreadItem("601", { thread_id: 601 }),
+        time: at("28T15:02:00"),
+        title: null,
+        thread: MESSAGE_THREADS.threads[0],
+      },
+    ],
+    posts: [
+      {
+        ...unreadItem("1:9001", { event_type: "new_post", post_id: 9001 }),
+        time: at("28T09:00:00"),
+        title: "Juleklip for hele skolen fredag",
+      },
+      {
+        ...unreadItem("1:9002", { event_type: "new_post", post_id: 9002 }),
+        time: at("27T13:30:00"),
+        title: "Kor for 3.-5. klasse",
+      },
+    ],
+    pictures: [
+      {
+        ...unreadItem("3:801", {
+          event_type: "new_media",
+          album_id: 701,
+          media_ids: [801, 802],
+        }),
+        time: at("28T13:00:00"),
+        title: "Udflugt til skoven",
+        unseen: 2,
+      },
+    ],
+    documents: [
+      {
+        ...unreadItem("8:31", { event_type: "new_secure_document", document_id: 31 }),
+        time: at("22T10:00:00"),
+        title: null,
+      },
+    ],
+  };
+  return {
+    kind,
+    clearable: kind !== "schedule" && kind !== "administration",
+    ...(kind === "messages" ? { notifications: MESSAGE_NOTIFICATIONS } : {}),
+    items: items[kind] ?? [],
+  };
+}

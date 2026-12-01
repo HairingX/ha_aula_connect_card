@@ -5,7 +5,14 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { present, wsError } from "../fake-hass.ts";
-import { ALBUMS, CONTACT_GROUPS, CONTACTS, MESSAGE_THREADS, POSTS } from "../fixtures/family.ts";
+import {
+  ALBUMS,
+  CONTACT_GROUPS,
+  CONTACTS,
+  EVERY_UNREAD,
+  MESSAGE_THREADS,
+  POSTS,
+} from "../fixtures/family.ts";
 import { mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { settled, tap, texts } from "./family-helpers.ts";
@@ -23,6 +30,7 @@ const COMMANDS: Commands = {
   "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
   "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
   "aula_connect/contacts": () => CONTACTS,
+  "aula_connect/unread/subscribe": () => EVERY_UNREAD,
   "aula_connect/refresh": () => ({}),
 };
 
@@ -50,6 +58,7 @@ const CARDS = [
   { tag: "aula-connect-gallery-card", feed: "albums", list: "albums" },
   { tag: "aula-connect-messages-card", feed: "threads", list: "messages" },
   { tag: "aula-connect-contacts-card", feed: "contacts", list: "contact_groups" },
+  { tag: "aula-connect-notifications-card", feed: "notifications", list: "unread" },
 ] as const;
 
 describe("what Aula Connect keeps of an entry", () => {

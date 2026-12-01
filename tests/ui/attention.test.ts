@@ -125,30 +125,34 @@ describe("what waits for the family", () => {
       commands: commands(),
     });
     await tap(card, ".attn .attn-row", "2 ulæste opslag");
-    expect(location.pathname).toBe("/lovelace/nyheder");
+    expect(`${location.pathname}${location.search}`).toBe(
+      "/lovelace/notifikationer?omraade=overblik",
+    );
     await tap(card, '.attn-chip[data-detail="attn|gallery"]');
-    expect(location.pathname).toBe("/lovelace/billeder");
+    expect(`${location.pathname}${location.search}`).toBe(
+      "/lovelace/notifikationer?omraade=galleri",
+    );
     expect(all(card, "dialog")).toEqual([]);
     unmountAll();
     const { card: nowhere } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(CHILDREN),
       commands: commands(),
-      config: { paths: { gallery: false } },
+      config: { paths: { notifications: false } },
     });
-    expect(texts(nowhere, ".attn span.attn-row")).toEqual(["2 usete billeder"]);
+    expect(texts(nowhere, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
     await tap(nowhere, '.attn-chip[data-detail="attn|gallery"]');
     expect(all(nowhere, "dialog")).toEqual([]);
-    expect(location.pathname).toBe("/lovelace/billeder");
+    expect(location.search).toBe("?omraade=galleri");
   });
 
   it("counts a kind it cannot list yet, and says so in the count where it has no page", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(MESSAGING),
       commands: commands({ "aula_connect/messages/subscribe": () => undefined }),
-      config: { paths: { messages: "beskeder", news: false } },
+      config: { paths: { messages: "beskeder", notifications: false } },
     });
     expect(texts(card, ".attn .attn-title")).toContain("1 ulæst tråd");
-    expect(texts(card, ".attn span.attn-row")).toEqual(["2 ulæste opslag"]);
+    expect(texts(card, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
     await tap(card, '.attn-chip[data-detail="attn|news"]');
     expect(all(card, "dialog")).toEqual([]);
   });

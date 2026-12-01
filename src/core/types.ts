@@ -92,12 +92,14 @@ export const CHANGES = [
   "read_messages",
   "news_seen",
   "gallery_seen",
+  "clear_notifications",
 ] as const;
 
 /**
  * A change in Aula: reporting a child sick and taking it back, registering and deleting a
  * vacation, answering a vacation request, writing in a thread about a child, telling Aula a thread
- * has been read, or telling Aula a post or an album's pictures have been seen.
+ * has been read, telling Aula a post or an album's pictures have been seen, or clearing Aula's
+ * notifications.
  */
 export type Change = (typeof CHANGES)[number];
 
@@ -714,3 +716,55 @@ export interface UnreadItem {
 
 /** What is unread to an entry's guardian, by kind. */
 export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>>;
+
+/** A vacation request as the overview of what is unread tells it. */
+export interface NotificationRequest {
+  /** Aula's id of the answer it awaits. */
+  id: string | number;
+  /** The child it is for. */
+  child_id: number | null;
+  /** The holiday's title. */
+  title: string;
+  /** Its first day. */
+  start: Day;
+  /** Its last day. */
+  end: Day;
+  /** The last day to answer; null for none. */
+  deadline: Day | null;
+  /** Whether it is not answered yet. */
+  missing_answer: boolean;
+}
+
+/** An item of the overview of what is unread, as far as the user may see it. */
+export interface NotificationItem extends UnreadItem {
+  /** When Aula last notified of it, ISO 8601; null where it does not say. */
+  time: string | null;
+  /** The post's, the event's, the vacation request's or the album's title; null for none told. */
+  title: string | null;
+  /** The event it names, as Aula tells it of its id alone; null for none, or none read. */
+  event: EventById | null;
+  /** How many of an album's pictures are unseen. */
+  unseen: number;
+  /** The vacation request it is about; null for none, or none read. */
+  request: NotificationRequest | null;
+  /** The thread unread by its own read mark; null for none, or one the user may not read. */
+  thread: MessageThread | null;
+}
+
+/** What of a kind the overview of what is unread lists. */
+export interface NotificationItems {
+  /** Whether Aula clears the kind's notifications at once. */
+  clearable: boolean;
+  /** Of the messages, how many of their notifications are unread, which clearing them clears. */
+  notifications: number;
+  /** The kind's unread items, one by one, in Aula's order. */
+  items: NotificationItem[];
+}
+
+/** What clearing notifications did. */
+export interface Cleared {
+  /** How many unread items went. */
+  cleared: number;
+  /** Where the messages were cleared, how many threads stay unread by their own read mark. */
+  threads_unread: number | null;
+}

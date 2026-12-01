@@ -42,6 +42,13 @@ describe("the dashboard", () => {
       ).views.map((view) => view.path);
     expect(await paths(["day"])).toEqual(["aula", "vigtigt", "uge", "fravaer"]);
     expect(await paths(["day", "messages"])).toContain("beskeder");
+    expect(await paths(["day", "unread"])).toEqual([
+      "aula",
+      "vigtigt",
+      "uge",
+      "fravaer",
+      "notifikationer",
+    ]);
     expect(await paths(["day", "news", "gallery", "contacts"])).toEqual([
       "aula",
       "vigtigt",
@@ -68,6 +75,7 @@ describe("the dashboard", () => {
       ["billeder", "Billeder", true],
       ["beskeder", "Beskeder", true],
       ["kontakter", "Kontakter", true],
+      ["notifikationer", "Notifikationer", true],
     ]);
     const [main, important, , absence, news] = generated.views;
     expect(news?.icon).toBe("mdi:newspaper-variant-outline");
@@ -125,6 +133,7 @@ describe("the dashboard", () => {
       "Pictures",
       "Messages",
       "Contacts",
+      "Notifications",
     ]);
     const absence = (options: { sick?: boolean; vacation?: boolean }) =>
       dashboard(options, "da").views[3]?.sections.flatMap((section) =>

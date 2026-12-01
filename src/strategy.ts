@@ -23,6 +23,8 @@ import {
   MESSAGES_ICON,
   NEWS_CARD,
   NEWS_ICON,
+  NOTIFICATIONS_CARD,
+  NOTIFICATIONS_ICON,
   OVERVIEW_CARD,
   SICK_CARD,
   ABSENCE_CARD,
@@ -112,8 +114,9 @@ function page(title: string, path: string, icon: string, cards: readonly CardCon
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
  * pages, each under the bar: Vigtigt, Uge, Fravær with the Fravær card, unless `sick` and
- * `vacation` leave both out, and Nyheder, Billeder, Beskeder and Kontakter where `reads` has the
- * news, the pictures, the messages and the contact lists, or is undefined. Each card is given the
+ * `vacation` leave both out, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
+ * `reads` has the news, the pictures, the messages, the contact lists and what is unread, or is
+ * undefined. Each card is given the
  * settings of `config` it has.
  */
 export function dashboard(
@@ -179,6 +182,14 @@ export function dashboard(
             page(t("navContacts"), DEFAULT_PATHS.contacts, CONTACTS_ICON, [
               bar(false),
               of(CONTACTS_CARD),
+            ]),
+          ]
+        : []),
+      ...(allows("unread")
+        ? [
+            page(t("navNotifications"), DEFAULT_PATHS.notifications, NOTIFICATIONS_ICON, [
+              bar(false),
+              of(NOTIFICATIONS_CARD),
             ]),
           ]
         : []),

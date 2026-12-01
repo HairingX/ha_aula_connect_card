@@ -3410,8 +3410,53 @@ export const family = css`
   .ov-nav.n-5 {
     --tiles: 5;
   }
-  /* A thread's messages read as a conversation: the guardian's own at the right, each with who
-     wrote it and when above it, and what Aula notes of the thread as a quiet line. */
+  /* The overview of what is unread: an area a line with its count, an area's items a line each,
+     and clearing quietly at the foot, out of the way of a thumb. */
+  .notif {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .notif-area,
+  .notif-item {
+    align-items: center;
+  }
+  .notif-icon {
+    flex: none;
+    color: var(--aula-text-2);
+  }
+  .notif-item.is-plain {
+    cursor: default;
+  }
+  .notif-back {
+    display: flex;
+  }
+  .notif-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+  }
+  .notif-clear {
+    display: flex;
+    justify-content: center;
+    padding-top: var(--aula-space-4);
+  }
+  .notif-clear .text-button {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-normal);
+  }
+  .notif-facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    margin: var(--aula-space-3) 0;
+    padding-inline-start: var(--aula-space-6);
+  }
+  .notif-warning {
+    font-weight: var(--aula-bold);
+  }
   /* The contact lists: the groups as choices, a search with its glass inside, and a guardian's
      ways to be reached, each with what it does a tap away. */
   .contacts {

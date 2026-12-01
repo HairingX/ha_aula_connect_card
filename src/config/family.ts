@@ -32,6 +32,8 @@ export const GALLERY_CARD = "aula-connect-gallery-card";
 export const CONTACTS_CARD = "aula-connect-contacts-card";
 /** Fravær: sickness, vacations and vacation requests in one card. */
 export const ABSENCE_CARD = "aula-connect-absence-card";
+/** The overview of what is unread, by Aula's areas, and clearing Aula's notifications. */
+export const NOTIFICATIONS_CARD = "aula-connect-notifications-card";
 
 /** A person whose name and picture stand in for a child's. */
 export interface PersonFor {
@@ -62,6 +64,8 @@ export interface Paths {
   readonly messages: string | null;
   /** The contact lists. */
   readonly contacts: string | null;
+  /** The overview of what is unread. */
+  readonly notifications: string | null;
 }
 
 /** Fravær's icon, on the overview's tile and the dashboard's view. */
@@ -76,6 +80,9 @@ export const CONTACTS_ICON = "mdi:card-account-phone-outline";
 /** The gallery's icon, on the overview's tile and the dashboard's view. */
 export const GALLERY_ICON = "mdi:image-multiple-outline";
 
+/** The overview of what is unread's icon, on the overview's tile and the dashboard's view. */
+export const NOTIFICATIONS_ICON = "mdi:bell-outline";
+
 /** The news feed's icon, on the overview's tile and the dashboard's view. */
 export const NEWS_ICON = "mdi:newspaper-variant-outline";
 
@@ -89,6 +96,7 @@ export const DEFAULT_PATHS: { readonly [key in keyof Paths]: string } = {
   gallery: "billeder",
   messages: "beskeder",
   contacts: "kontakter",
+  notifications: "notifikationer",
 };
 
 /** The children's bar's configuration. */
@@ -214,13 +222,13 @@ export function parsePaths(value: unknown): Paths {
   if (absent(value)) return DEFAULT_TILES;
   if (!isRecord(value))
     throw new Error(
-      "paths: must be a mapping of important, weekplan, week, absence, news, gallery, messages and contacts",
+      "paths: must be a mapping of important, weekplan, week, absence, news, gallery, messages, contacts and notifications",
     );
   const paths: { -readonly [key in keyof Paths]: string | null } = { ...DEFAULT_TILES };
   for (const [key, path] of Object.entries(value)) {
     if (!(key in DEFAULT_PATHS))
       throw new Error(
-        `paths: unknown key "${key}"; the keys are important, weekplan, week, absence, news, gallery, messages and contacts`,
+        `paths: unknown key "${key}"; the keys are important, weekplan, week, absence, news, gallery, messages, contacts and notifications`,
       );
     if (absent(path)) continue;
     if (path === false) paths[key as keyof Paths] = null;
@@ -389,7 +397,8 @@ export type FamilyCard =
   | typeof ABSENCE_CARD
   | typeof GALLERY_CARD
   | typeof MESSAGES_CARD
-  | typeof CONTACTS_CARD;
+  | typeof CONTACTS_CARD
+  | typeof NOTIFICATIONS_CARD;
 
 const FORMS: Readonly<Record<FamilyCard, readonly FieldName[]>> = {
   [CHILDREN_CARD]: ["children", "people", "look_switch", "size"],
@@ -417,6 +426,7 @@ const FORMS: Readonly<Record<FamilyCard, readonly FieldName[]>> = {
   [GALLERY_CARD]: ["children", "size"],
   [MESSAGES_CARD]: ["children", "size"],
   [CONTACTS_CARD]: ["children", "size"],
+  [NOTIFICATIONS_CARD]: ["children", "size"],
 };
 
 const RESOLVE: Readonly<Record<FamilyCard, (config: unknown, lenient: boolean) => unknown>> = {
@@ -431,6 +441,7 @@ const RESOLVE: Readonly<Record<FamilyCard, (config: unknown, lenient: boolean) =
   [GALLERY_CARD]: resolveImportantConfig,
   [MESSAGES_CARD]: resolveImportantConfig,
   [CONTACTS_CARD]: resolveImportantConfig,
+  [NOTIFICATIONS_CARD]: resolveImportantConfig,
 };
 
 /** Returns the form of one of the family's cards, by its element. */

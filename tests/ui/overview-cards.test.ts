@@ -12,6 +12,7 @@ import { AulaConnectAbsenceCard } from "../../src/cards/absence-card.ts";
 import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
 import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
 import { AulaConnectContactsCard } from "../../src/cards/contacts-card.ts";
+import { AulaConnectNotificationsCard } from "../../src/cards/notifications-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection, setLook } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
@@ -228,6 +229,11 @@ describe("the cards in a sections view", () => {
         { columns: "full", rows: "auto", min_columns: 4, min_rows: 3 },
         "aula-connect-hours-card",
       ],
+      [
+        AulaConnectNotificationsCard,
+        { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 },
+        "aula-connect-notifications-card",
+      ],
     ] as const) {
       expect(new element().getGridOptions()).toEqual(grid);
       expect(element.getConfigForm().schema[0]?.name).toBe("children");
@@ -247,6 +253,7 @@ describe("the cards in a sections view", () => {
     expect(new AulaConnectContactsCard().getCardSize()).toBe(4);
     expect(new AulaConnectNewsCard().getCardSize()).toBe(4);
     expect(new AulaConnectHoursCard().getCardSize()).toBe(3);
+    expect(new AulaConnectNotificationsCard().getCardSize()).toBe(4);
   });
 
   it("send nothing without Home Assistant", async () => {

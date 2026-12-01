@@ -47,6 +47,11 @@ import {
   type Unread,
   type UnreadItem,
   type UnreadKind,
+  type Cleared,
+  type NotificationItem,
+  type NotificationItems,
+  type NotificationRequest,
+  UNREAD_KINDS,
 } from "./types.ts";
 import { isDay } from "./dates.ts";
 
@@ -598,6 +603,11 @@ export async function fetchEventById(
 ): Promise<EventById> {
   const item =
     fields(await callWS({ type: "aula_connect/event", entry_id: entryId, event_id: id })) ?? {};
+  return eventById(item, id);
+}
+
+// An event as `aula_connect/event` answers of its id alone.
+function eventById(item: Fields, id: number): EventById {
   const event: CalendarEvent = {
     id: String(id),
     start: or(item.start, ""),
@@ -1058,5 +1068,83 @@ export function unreadOf(message: unknown): Unread {
     documents: of("documents"),
     administration: of("administration"),
     file_scanning: of("file_scanning"),
+  };
+}
+
+function request(value: unknown): NotificationRequest | null {
+  const item = fields(value);
+  if (!item || !anId(item.id) || !text(item.start) || !text(item.end)) return null;
+  return {
+    id: item.id,
+    child_id: nullableId(item.child_id),
+    title: or(item.title, ""),
+    start: item.start,
+    end: item.end,
+    deadline: or(item.deadline, null),
+    missing_answer: item.missing_answer === true,
+  };
+}
+
+function notificationItem(item: Fields): NotificationItem | undefined {
+  const unread = unreadItem(item);
+  if (!unread) return undefined;
+  const event = fields(item.event);
+  const thread = fields(item.thread);
+  return {
+    ...unread,
+    time: link(item.time),
+    title: link(item.title),
+    event: event && unread.event_id !== null ? eventById(event, unread.event_id) : null,
+    unseen: count(item.unseen),
+    request: request(item.request),
+    thread: (thread && messageThread(thread)) ?? null,
+  };
+}
+
+/**
+ * Lists what of a kind Aula's notifications leave unread to an entry's guardian, one by one, for
+ * the overview of what is unread.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchNotificationItems(
+  callWS: CallWS,
+  entryId: string,
+  kind: UnreadKind,
+): Promise<NotificationItems> {
+  const answer =
+    fields(await callWS({ type: "aula_connect/notifications/items", entry_id: entryId, kind })) ??
+    {};
+  return {
+    clearable: answer.clearable === true,
+    notifications: count(answer.notifications),
+    items: items(answer.items, notificationItem),
+  };
+}
+
+/**
+ * Tells Aula once, through an entry, to clear the guardian's notifications of the part of Aula a
+ * kind is in, or of every part with none; answers how many unread items of each kind went, and
+ * where the messages were cleared, how many threads stay unread by their own read mark.
+ *
+ * @throws The websocket error.
+ */
+export async function clearNotifications(
+  callWS: CallWS,
+  entryId: string,
+  kind?: UnreadKind,
+): Promise<Cleared> {
+  const answer =
+    fields(
+      await callWS({
+        type: "aula_connect/notifications/clear",
+        entry_id: entryId,
+        ...(kind === undefined ? {} : { kind }),
+      }),
+    ) ?? {};
+  const cleared = fields(answer.cleared) ?? {};
+  return {
+    cleared: UNREAD_KINDS.reduce((sum, each) => sum + count(cleared[each]), 0),
+    threads_unread: typeof answer.threads_unread === "number" ? count(answer.threads_unread) : null,
   };
 }

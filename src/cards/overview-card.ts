@@ -39,6 +39,7 @@ import type { Hold } from "../model/child.ts";
 import { senderOf, sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
+import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
 import { AulaCard, stub } from "../ui/card.ts";
@@ -115,7 +116,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       ...config.paths,
       ...(reading("news") ? {} : { news: null }),
       ...(reading("gallery") ? {} : { gallery: null }),
+      ...(reading("unread") ? {} : { notifications: null }),
     };
+    // What is unread is counted, and listed by area, through the login it is read through.
+    const unreadSource = sourceOf(view.children, "unread");
+    const allUnread =
+      unreadSource && this.feeds.get(this.connection, unreadSource.entry_id, "unread").data;
+    const area = (slug: string): string | null =>
+      paths.notifications === null ? null : `${paths.notifications}?omraade=${slug}`;
     const messages = paths.messages === null ? undefined : this.#messages(view, ctx);
     const posts = reading("news") ? unreadPosts(this.#unread(view, "news")) : 0;
     const pictures = reading("gallery") ? unseenPictures(this.#unread(view, "gallery")) : 0;
@@ -130,6 +138,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       news: posts,
       gallery: pictures,
       messages: messages ? threads.size : undefined,
+      notifications: allUnread
+        ? areaCounts(allUnread).reduce((sum, item) => sum + item.count, 0)
+        : 0,
       attention: {
         requests: absence.requests,
         messages,
@@ -139,8 +150,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         paths: {
           requests: config.paths.absence,
           messages: paths.messages,
-          news: paths.news,
-          gallery: paths.gallery,
+          news: area("overblik"),
+          gallery: area("galleri"),
         },
         changed: () => {
           this.#requests.refresh();

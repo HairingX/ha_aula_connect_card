@@ -493,6 +493,15 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (location.pathname === this.#path) return;
     if (sameAddress(this.#modal?.address, currentAddress())) dropAddress();
     if (this.#week !== undefined && currentWeekText() === this.#week) writeWeek(undefined);
+    this.leftPage();
+  }
+
+  /**
+   * Takes what else the card wrote in the page's address out of it, in place, as its page is
+   * left for another; nothing by default.
+   */
+  protected leftPage(): void {
+    return undefined;
   }
 
   /** The week the card last browsed to or followed, as the address writes it. */
