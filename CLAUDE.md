@@ -18,7 +18,8 @@ how it is set up: the README.
   choice made in the window, such as the child or the reply written, nothing chosen for the
   user: a tap in a pocket never sends it. Where part of it fails, the window says what was done and offers the rest
   again. A post, an album's pictures and a thread are marked read only by their own button, never by
-  being shown. What is
+  being shown, with one exception, as Aula does: a picture opened is marked seen, and an album
+  opened has its own notifications deleted. What is
   opened closes again by itself.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. Sickness, vacations and vacation requests are Fravær, a
@@ -47,7 +48,8 @@ how it is set up: the README.
     what the user may read through the entry (`day`, `unread`, `news`, `gallery`, `messages`,
     `contacts`),
     and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
-    `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`); a login the
+    `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`,
+    `clear_notifications`); a login the
     user may do nothing through is not listed, and where none is, the cards say that Aula Connect
     has no children set up or shares none with the user. A change none of a child's entries
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a card
@@ -64,12 +66,16 @@ how it is set up: the README.
     after which subscribing for the child is `not_found` until Home Assistant reloads the entry
     for the device enabled again; while Aula no longer lists the child, it sends nothing; errors
     are `not_found` and `invalid_format`.
-  - `aula_connect/event` with `entry_id`, `child_id` and `event_id` answers with what Aula tells
-    of one event alone, as it concerns the child and its guardian: its description (HTML),
-    place, creator and co-organisers, invited groups, how many were invited and answered (never
-    who), the guardian's answer, the deadline, the time booked for the child, the attachments
-    counted, and whether it is private or deleted; it is asked when an event's window opens, and
-    its errors are `not_found` and `home_assistant_error`.
+  - `aula_connect/event` with `entry_id`, `event_id` and, where the card knows it, `child_id`
+    answers with what Aula tells of one event alone, as it concerns the guardian, the entry's
+    children it invites and the child asked for: its description (HTML), place, creator and
+    co-organisers, invited groups, how many were invited and answered (never who), the
+    guardian's answer, the deadline, `booked`, the time booked for the child asked for (null
+    without one), `children`, those of the entry's children Aula lists among the invited, each
+    `id` with its `booked` time - empty where Aula lists none, as nothing is guessed - the
+    attachments counted, and whether it is private or deleted; it is asked when an event's window
+    opens, and its errors are `not_found` (the entry, the child or the event) and
+    `home_assistant_error`.
   - `aula_connect/today/subscribe` with `entry_id` and `child_id` sends the child's presence, its
     sick-report route (`none` until first read) and memory, and the vacation requests pending,
     like the week; while it is subscribed, the vacation requests are read again once a quarter of
@@ -108,9 +114,15 @@ how it is set up: the README.
     `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
     `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `by` (who put it
     there), `tagged` (the names of every child tagged), `children` (the entry's children tagged)
-    and `unread`; it only reads. `aula_connect/album/seen` with `entry_id` and `album_id` tells
-    Aula the album's unseen pictures were seen, where the entry allows `gallery_seen`, on a tap,
-    and answers `marked`; its errors are those of the other changes.
+    and `unread`; it only reads. Where the entry allows `gallery_seen`, the pictures are marked
+    seen as Aula marks them, each sent once, answering `marked`, how many of Aula's notifications
+    went, with the errors of the other changes: `aula_connect/album/opened` with `entry_id` and
+    `album_id`, sent when an album is opened, deletes its own notifications, that it was shared
+    or had pictures added; `aula_connect/media/shown` with `entry_id` and `media_id`, sent when a
+    picture is opened, deletes the badges that it is new or that the guardian is tagged in it;
+    and `aula_connect/album/seen` with `entry_id` and `album_id`, on a tap of "Markér som set",
+    deletes the badges of every unseen picture of the album. Neither of the first two asks Aula
+    anything where there is nothing to delete.
   - `aula_connect/messages/subscribe` with `entry_id`, where the entry reads `messages`, sends the
     login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
     sensitive), `read` (by the thread's own read mark, and true for a user who may not see what
@@ -156,11 +168,37 @@ how it is set up: the README.
     of **Opdater**, by Home Assistant's debouncer: it reads at once and answers once it is read,
     but within ten seconds of a read it started, it answers at once and reads at the end of those
     ten seconds, once for every tap meanwhile. The subscriptions send what it changed.
+  - `aula_connect/notifications/items` with `entry_id` and `kind` (one of the kinds of
+    `unread/subscribe`), where the entry reads `unread`, answers once, for the overview of what is
+    unread, with `kind`, `clearable` (whether Aula clears the kind's notifications at once) and
+    `items`, the kind's unread items one by one in Aula's order, each with `id`, `event_type`,
+    `time` (when Aula notified it, ISO, or null), the ids of `unread/subscribe` (`child_id`,
+    `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
+    `common_file_id`, `document_id`) and `title` (the post's, the event's, the album's or the
+    vacation request's, as the notification tells it, null where it tells none; a post's only
+    where the entry reads `news`, an album's only where it reads `gallery`); an item naming an
+    event has `event`, as `aula_connect/event` answers without a child, read from Aula once for
+    each event, or null where it cannot be read; a picture has `album`, as `albums/subscribe`
+    sends one, from the album list, or null where the album is not in it or the entry does not
+    read `gallery`; a vacation request has `request` (`id`, `child_id`, `title`, `start`, `end`,
+    `deadline`, `missing_answer`), or null where it is not among those read; of `messages`, the
+    threads unread by their own read mark, each `id` its thread's id and `thread` as
+    `messages/subscribe` sends it, null where the entry does not read `messages`. A post is never
+    read alone: it is told by its notification and opened through the news. It is asked when the
+    overview shows a kind, and again when `unread/subscribe` changes that kind.
+  - `aula_connect/notifications/clear` with `entry_id` and `kind`, or none for every part, where
+    the entry allows `clear_notifications`, tells Aula once to clear the guardian's notifications
+    of the part of Aula the kind is in, as Aula's "Ryd notifikationer fra" does: `calendar`,
+    `presence`, `messages`, `documents`, `posts` and `file_scanning` together (Aula's Overblik),
+    and `pictures` (Aula's Galleri, which leaves the notifications of new pictures, as Aula
+    does); `schedule` and `administration` are `not_supported`. Clearing the messages leaves each
+    thread's own read mark. It answers `cleared`, how many unread items of each kind it cleared
+    (a kind with none left out), with the errors of the other changes.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and
     `close` as "HH:MM", null when closed or not told); its errors are `not_found`,
-    `invalid_request` and `home_assistant_error`.
+    `invalid_format` (a period backward or too long) and `home_assistant_error`.
   - All-day events have days (`YYYY-MM-DD`, the end the day after the last); lessons and other
     events have ISO date-times with offset. `teachers` are full names. A lesson's `status` is
     `normal`, `substitute`, or another value shown as it is.
