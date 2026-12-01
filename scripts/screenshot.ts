@@ -165,8 +165,8 @@ interface Shot {
   readonly allow?: readonly (Change | "contacts")[];
   /** A phone, held upright or on its side: a touch screen without a mouse, at a phone's size. */
   readonly phone?: "portrait" | "landscape";
-  /** Swipes of a finger across the middle of the screen, in order, after `then`. */
-  readonly swipes?: readonly { readonly x: number; readonly y: number }[];
+  /** What the fingers do on the screen, around its middle, in order, after `then`. */
+  readonly touches?: readonly Gesture[];
   /** Milliseconds to wait before the shot, after the taps and swipes. */
   readonly wait?: number;
   /** Whether the phone is turned to its other side after the taps and swipes. */
@@ -174,6 +174,16 @@ interface Shot {
   /** What a login that belongs to another lets the user signed in read; the user's own unless given. */
   readonly shared?: readonly Read[];
 }
+
+/**
+ * What a finger or two do on a touch screen, from its middle: a finger's swipe by so far, a tap
+ * so far from the middle and the milliseconds waited after it, or two fingers 80 pixels apart
+ * pinched to so many times that.
+ */
+type Gesture =
+  | { readonly swipe: { readonly x: number; readonly y: number } }
+  | { readonly tap: { readonly x: number; readonly y: number }; readonly after?: number }
+  | { readonly pinch: number };
 
 /** The phone the phone shots are taken on: its screen in CSS pixels. */
 const PHONE = { width: 390, height: 844 } as const;
@@ -242,7 +252,15 @@ const HOURS_ANSWERS = {
   },
 };
 
-// The pictures and a thread on a phone, upright and on its side, tapped and swiped by a finger.
+// A tap in the middle of the screen, and a double tap above and left of it, as a finger's.
+const TAP: Gesture = { tap: { x: 0, y: 0 } };
+const DOUBLE_TAP: Gesture[] = [
+  { tap: { x: -60, y: -120 }, after: 150 },
+  { tap: { x: -60, y: -120 }, after: 400 },
+];
+
+// The pictures and a thread on a phone, upright and on its side, tapped, swiped and pinched by a
+// finger or two.
 function phone(): Shot[] {
   const album = '[data-detail="album|701"]';
   const picture = ["dialog .gallery-thumb"];
@@ -257,46 +275,87 @@ function phone(): Shot[] {
     shot("gallery", "thu-1000", wide, { ...side, then: picture, tag: "picture" }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
-      then: [...picture, "dialog .viewer-stage"],
+      then: picture,
+      touches: [TAP],
       wait: 400,
       tag: "picture-tap",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
-      then: [...picture, "dialog .viewer-stage", "dialog .viewer-stage"],
+      then: picture,
+      touches: DOUBLE_TAP,
       tag: "picture-double-tap",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
       then: picture,
-      swipes: [{ x: -220, y: 10 }],
+      touches: [...DOUBLE_TAP, ...DOUBLE_TAP],
+      tag: "picture-double-tap-twice",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      touches: [{ pinch: 3 }],
+      tag: "picture-pinch",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      touches: [{ pinch: 3 }, { swipe: { x: 150, y: 400 } }],
+      tag: "picture-pinch-pan",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      touches: [{ pinch: 3 }, { swipe: { x: -220, y: 10 } }, { swipe: { x: 10, y: 300 } }],
+      tag: "picture-pinch-swipes",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      touches: [{ pinch: 8 }],
+      tag: "picture-pinch-most",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      touches: [{ pinch: 3 }, { pinch: 0.2 }],
+      tag: "picture-pinch-back",
+    }),
+    shot("gallery", "thu-1000", wide, {
+      ...side,
+      then: picture,
+      touches: [{ pinch: 3 }],
+      tag: "picture-pinch",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      then: picture,
+      touches: [{ swipe: { x: -220, y: 10 } }],
       tag: "picture-swipe-next",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
       then: picture,
-      swipes: [{ x: 10, y: -260 }],
+      touches: [{ swipe: { x: 10, y: -260 } }],
       tag: "picture-swipe-up",
     }),
     shot("gallery", "thu-1000", wide, {
       ...side,
       then: picture,
-      swipes: [{ x: 10, y: -200 }],
+      touches: [{ swipe: { x: 10, y: -200 } }],
       tag: "picture-swipe-up",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
       then: picture,
-      swipes: [
-        { x: 10, y: -260 },
-        { x: 10, y: 260 },
-      ],
+      touches: [{ swipe: { x: 10, y: -260 } }, { swipe: { x: 10, y: 260 } }],
       tag: "picture-swipe-up-down",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
       then: picture,
-      swipes: [{ x: 10, y: 300 }],
+      touches: [{ swipe: { x: 10, y: 300 } }],
       tag: "picture-swipe-down",
     }),
     shot("gallery", "thu-1000", tall, {
@@ -325,21 +384,23 @@ function phone(): Shot[] {
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
-      then: [...picture, "dialog .viewer-stage"],
+      then: picture,
+      touches: [TAP],
       wait: 400,
       rotate: true,
       tag: "picture-tap-turned",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
-      then: [...picture, "dialog .viewer-stage", "dialog .viewer-stage"],
+      then: picture,
+      touches: DOUBLE_TAP,
       rotate: true,
       tag: "picture-double-tap-turned",
     }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
       then: picture,
-      swipes: [{ x: -220, y: 10 }],
+      touches: [{ swipe: { x: -220, y: 10 } }],
       rotate: true,
       tag: "picture-swipe-next-turned",
     }),
@@ -884,9 +945,10 @@ customElements.define("ha-card", class extends HTMLElement {
 
 function page(item: Shot): string {
   const primary = PRIMARIES[item.primary];
+  // The viewport is Home Assistant's own, which keeps the page from zooming.
   return `<!doctype html>
 <html lang="${item.locale.slice(0, 2)}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>
+<meta name="viewport" content="width=device-width,user-scalable=no,viewport-fit=cover,initial-scale=1"><style>
 ${tokens}
 body { margin: 0; padding: 16px; background: var(--primary-background-color);
   font-family: var(--ha-font-family-body); -webkit-font-smoothing: antialiased; }
@@ -1139,6 +1201,26 @@ function viewerFits(tag: string): string[] {
       problems.push("the picture does not fill the stage it is fitted in");
     if (width < room.width - 1 && height < room.height - 1)
       problems.push("the picture is smaller than the stage on both sides");
+  }
+  if (stage && picture && stage.classList.contains("is-zoomed")) {
+    // Zoomed, the picture as drawn covers the stage along each side it is larger than, and is in
+    // the middle along a side it is not.
+    const box = picture.getBoundingClientRect();
+    const room = stage.getBoundingClientRect();
+    const ratio = picture.naturalWidth / picture.naturalHeight || 1;
+    const width = Math.min(box.width, box.height * ratio);
+    const height = width / ratio;
+    const left = box.left + (box.width - width) / 2;
+    const top = box.top + (box.height - height) / 2;
+    for (const [side, start, size, roomStart, roomSize] of [
+      ["width", left, width, room.left, room.width],
+      ["height", top, height, room.top, room.height],
+    ] as const) {
+      const covers = start <= roomStart + 1 && start + size >= roomStart + roomSize - 1;
+      const centred = Math.abs(start + size / 2 - (roomStart + roomSize / 2)) <= 1;
+      if (size >= roomSize ? !covers : !centred)
+        problems.push(`the zoomed picture leaves the stage's ${side} uncovered or off its middle`);
+    }
   }
   return problems;
 }
@@ -1450,24 +1532,43 @@ for (const item of shots) {
       );
     }
   }
-  if (item.swipes) {
-    // A finger, as the phone's touch screen sends it: down, moving in steps, and up.
+  if (item.touches) {
+    // The fingers, as the phone's touch screen sends them: down, moving in steps, and up.
     const cdp = await context.newCDPSession(tab);
     const size = tab.viewportSize() ?? PHONE;
-    for (const swipe of item.swipes) {
-      const from = { x: size.width / 2, y: size.height / 2 };
-      const touch = (type: string, step: number): Promise<unknown> =>
-        cdp.send("Input.dispatchTouchEvent", {
-          type,
-          touchPoints:
-            type === "touchEnd"
-              ? []
-              : [{ x: from.x + (swipe.x * step) / 8, y: from.y + (swipe.y * step) / 8 }],
-        });
-      await touch("touchStart", 0);
-      for (let step = 1; step <= 8; step++) await touch("touchMove", step);
-      await touch("touchEnd", 8);
-      await tab.waitForTimeout(150);
+    const middle = { x: size.width / 2, y: size.height / 2 };
+    const touch = (type: string, points: readonly { x: number; y: number }[]): Promise<unknown> =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: points.map((point, id) => ({ ...point, id })),
+      });
+    for (const gesture of item.touches) {
+      if ("tap" in gesture) {
+        const at = { x: middle.x + gesture.tap.x, y: middle.y + gesture.tap.y };
+        await touch("touchStart", [at]);
+        await tab.waitForTimeout(60);
+        await touch("touchEnd", []);
+        await tab.waitForTimeout(gesture.after ?? 150);
+        continue;
+      }
+      const steps = Array.from({ length: 9 }, (_, step) =>
+        "swipe" in gesture
+          ? [
+              {
+                x: middle.x + (gesture.swipe.x * step) / 8,
+                y: middle.y + (gesture.swipe.y * step) / 8,
+              },
+            ]
+          : [-1, 1].map((side) => ({
+              x: middle.x + side * 40 * (1 + ((gesture.pinch - 1) * step) / 8),
+              y: middle.y,
+            })),
+      );
+      const [first = [], ...rest] = steps;
+      await touch("touchStart", first);
+      for (const points of rest) await touch("touchMove", points);
+      await touch("touchEnd", []);
+      await tab.waitForTimeout(400);
     }
   }
   if (item.rotate) {
