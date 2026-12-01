@@ -94,9 +94,16 @@ export interface CardState {
    * Opens a window; `key` is the `data-detail` of the button that opened it, which has the focus
    * again when the window closes. `render` is called at every render while it is open, with the
    * function that closes it. Where the card owns the kind of the window's `address`, the page's
-   * address names it while it is open.
+   * address names it while it is open. `closed` is called when the window goes, but not when the
+   * card leaves the page, as when Home Assistant makes it anew.
    */
-  openModal(key: string, render: ModalRender, address?: Address, follows?: Follows): void;
+  openModal(
+    key: string,
+    render: ModalRender,
+    address?: Address,
+    follows?: Follows,
+    closed?: () => void,
+  ): void;
   /**
    * Names another window in the page's address in place of the open one's, where it has one; with
    * `step`, on a step of the history of its own, marked, as for a window opened from it by a tap.
@@ -148,6 +155,8 @@ interface Modal {
   address: Address | undefined;
   /** Takes in another address, where the window shows more than one. */
   readonly follows: Follows | undefined;
+  /** Told when the window goes, but not when its card leaves the page. */
+  readonly closed: (() => void) | undefined;
 }
 
 const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefined };
@@ -498,7 +507,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const address = currentAddress();
     if (opened?.address && !sameAddress(opened.address, address)) {
       if (address && opened.follows?.(address) === true) opened.address = address;
-      else this.#modal = undefined;
+      else {
+        this.#modal = undefined;
+        opened.closed?.();
+      }
     }
     this.requestUpdate();
   };
@@ -606,14 +618,21 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    * again when the window closes. A window opened by a tap stands on a step of the history of its
    * own, but in place of another window's marked step.
    */
-  openModal(key: string, render: ModalRender, address?: Address, follows?: Follows): void {
+  openModal(
+    key: string,
+    render: ModalRender,
+    address?: Address,
+    follows?: Follows,
+    closed?: () => void,
+  ): void {
     this.#lastInteraction = Date.now();
     const named =
       address !== undefined && this.windows.includes(address.kind) ? address : undefined;
     if (named && !this.#fromAddress)
       writeAddress(named, !(this.#modal !== undefined && onMarkedStep()));
     else if (!named) dropAddress();
-    this.#modal = { key, render, address: named, follows };
+    this.#modal?.closed?.();
+    this.#modal = { key, render, address: named, follows, closed };
     this.requestUpdate();
   }
 
@@ -652,6 +671,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const opened = this.#modal;
     if (!opened) return;
     this.#modal = undefined;
+    opened.closed?.();
     // The step a window is on is taken away by its mark, whoever added it: a reload, the forward
     // button or another card handing it over leave no memory of who did. A browser leaves the
     // step only after this task, so its address still names the window until then.

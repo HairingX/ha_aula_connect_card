@@ -86,8 +86,6 @@ interface AlbumWindow {
   preloaded: Set<string>;
   /** The pictures whose file is on its way or shown in place of their large picture, by their id. */
   originals: Map<number, "loading" | "shown">;
-  /** Whether Aula was told the album was opened, for its pictures read. */
-  opened: boolean;
 }
 
 /** How far a finger moves for a swipe, in pixels. */
@@ -119,6 +117,10 @@ interface Read {
 // Memory only, as the pictures show other families' children too.
 const read = new Map<string, Read>();
 
+// The albums whose window is open on the page, by login and album, Aula told they were opened:
+// a card made anew with the window open does not tell it again.
+const showing = new Map<string, AlbumWindow>();
+
 // The pictures told seen, by login and album, kept apart from the pictures read so that each is
 // told once, as long as the page lasts.
 const toldOf = new Map<string, Set<number>>();
@@ -145,6 +147,7 @@ onEntryForgotten((entryId) => {
 export function forgetAlbums(): void {
   read.clear();
   toldOf.clear();
+  showing.clear();
 }
 
 function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void {
@@ -746,7 +749,6 @@ export function openAlbum(
     entering: "",
     preloaded: new Set(),
     originals: new Map(),
-    opened: false,
     wanted: picture,
   };
   const albumKey = readKey(item);
@@ -769,7 +771,6 @@ export function openAlbum(
     open.media = was.media;
     open.total = was.total;
     open.originals = was.originals;
-    open.opened = was.opened;
     if (!found) open.item = was.item;
     open.found = true;
     kept.open = open;
@@ -777,13 +778,13 @@ export function openAlbum(
     read.delete(albumKey);
     readPage(item, open, state);
   }
-  // Opening an album deletes its own notifications, as Aula does: once for its pictures read.
-  if (!open.opened) {
-    open.opened = true;
+  // Opening an album deletes its own notifications, as Aula does: when the user opens it.
+  if (!showing.has(albumKey)) {
     for (const entry of seeing(item)) {
       markAlbumOpened(state.callWS, entry.entry_id, item.album.id).catch(() => undefined);
     }
   }
+  showing.set(albumKey, open);
   const album = String(item.album.id);
   state.openModal(
     key,
@@ -869,6 +870,9 @@ export function openAlbum(
       open.shown = at;
       told(open, at, state);
       return true;
+    },
+    () => {
+      if (showing.get(albumKey) === open) showing.delete(albumKey);
     },
   );
   if (kept && picture !== undefined) {

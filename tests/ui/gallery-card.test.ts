@@ -243,29 +243,58 @@ describe("an album's window", () => {
     listed = {
       albums: [{ ...ALBUMS.albums[0], unread: 1 }, ...ALBUMS.albums.slice(1)],
     };
+    // The new card opens the picture its address names.
     const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
-    await tap(card, ALBUM_ONE);
     expect(asked(hass.callWS.mock.calls, "album")).toEqual([]);
     expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
-    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
-    expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(1);
-    await tap(card, "dialog .gallery-thumb");
     expect(root(card).querySelector("dialog .viewer-media")?.getAttribute("src")).toBe(shown);
     // A picture told seen is not told again.
     expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([]);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+    expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(1);
     vi.advanceTimersByTime(30 * 60 * 1000);
     await tap(card, "dialog .window-actions .text-button", "Vis flere (2)");
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5]);
     // The album is read again 45 minutes after its first page was, the later page with it.
     vi.advanceTimersByTime(15 * 60 * 1000);
-    await tap(card, "dialog .detail-close");
+    // Left untouched as long, the window may have closed by itself, as on a shared screen.
+    root(card).querySelector<HTMLElement>("dialog .detail-close")?.click();
+    await settled(card);
     await tap(card, ALBUM_ONE);
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5, 0]);
     expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
+  it("tells Aula an album was opened when the user opens it, not when its card is made anew", async () => {
+    let listed: unknown = ALBUMS;
+    const answers = commands({
+      "aula_connect/albums/subscribe": () => listed,
+      "aula_connect/album/opened": () => ({ marked: 1 }),
+    });
+    const first = await mount(GALLERY, "thu-1000", { commands: answers });
+    await tap(first.card, ALBUM_ONE);
+    await settled(first.card);
+    expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    // Made anew with the window open, the album listed otherwise: it is read again, untold.
+    first.card.remove();
+    listed = {
+      albums: [
+        { ...ALBUMS.albums[0], title: "Udflugt til skoven og søen" },
+        ...ALBUMS.albums.slice(1),
+      ],
+    };
+    const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
+    await tap(card, "dialog .detail-close");
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
   });
 
   it("reads an album again where it is listed otherwise, was marked seen, or its login ended", async () => {
@@ -317,7 +346,8 @@ describe("an album's window", () => {
     await settled(card);
     await reopen();
     expect(reads()).toBe(4);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(4);
+    // Each time the user opened it.
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(6);
     await tap(card, "dialog .window-actions .filled-button");
     await settled(card);
     // A picture told seen once its album's pictures read were let go.
