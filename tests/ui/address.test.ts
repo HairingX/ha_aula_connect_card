@@ -644,6 +644,52 @@ describe("a window opened from an address", () => {
     const off = await mountOn("contacts", { children: DAYS_ONLY });
     expect(windowText(off)).toContain("ikke delt med dig");
   });
+
+  it("says a contact's list could not be read, and shows the contact once Opdater reads it", async () => {
+    at("/aula/kontakter?aula=kontakt-61-41");
+    let up = false;
+    const contacts = (): unknown => {
+      if (!up) throw wsError("home_assistant_error", "Aula could not be reached");
+      return CONTACTS;
+    };
+    const card = await mountOn("contacts", {
+      commands: {
+        ...COMMANDS,
+        "aula_connect/contacts": contacts,
+        "aula_connect/refresh": () => ({}),
+      },
+    });
+    await settled(card);
+    expect(windowText(card)).not.toContain("ikke længere");
+    expect(texts(card, "dialog .alert")).toHaveLength(1);
+    expect(location.search).toBe("?aula=kontakt-61-41");
+    up = true;
+    await tap(card, "dialog .refresh-button", "Opdater");
+    await settled(card);
+    expect(windowText(card)).toContain("Sam Sample");
+    expect(location.search).toBe("?aula=kontakt-61-41");
+    unmountAll();
+    up = false;
+    at("/aula/kontakter?aula=kontakt-61-999");
+    const gone = await mountOn("contacts", {
+      commands: {
+        ...COMMANDS,
+        "aula_connect/contacts": contacts,
+        "aula_connect/refresh": () => ({}),
+      },
+    });
+    expect(texts(gone, "dialog .alert")).toHaveLength(1);
+    up = true;
+    await tap(gone, "dialog .refresh-button", "Opdater");
+    expect(windowText(gone)).toContain("ikke længere");
+    unmountAll();
+    up = false;
+    at("/aula/kontakter?aula=kontakt-61-x");
+    const named = await mountOn("contacts", {
+      commands: { ...COMMANDS, "aula_connect/contacts": contacts },
+    });
+    expect(windowText(named)).toContain("ikke længere");
+  });
 });
 
 describe("a window opened from an address, once what it shows has come", () => {

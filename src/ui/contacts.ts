@@ -11,7 +11,7 @@ import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Contact } from "../core/types.ts";
 import { findContacts, type GroupItem, type GroupsView } from "../model/contacts.ts";
-import type { CardState } from "./card.ts";
+import type { CardState, ModalRender } from "./card.ts";
 import type { Load } from "./loads.ts";
 import {
   apiError,
@@ -89,111 +89,146 @@ function linked(href: string, value: string): TemplateResult {
   >`;
 }
 
-/**
- * Opens a guardian's window: their children, and each way to reach them they let Aula show, a tap
- * on a number calling it, on an email writing, and on the address asking whether to show it on a
- * map.
- */
-export function openContact(contact: Contact, group: number, state: CardState, key: string): void {
+// A guardian's window: their children, and each way to reach them they let Aula show, a tap on a
+// number calling it, on an email writing, and on the address asking whether to show it on a map.
+function contactWindow(contact: Contact, state: CardState): ModalRender {
   const open = { map: false };
+  return (ctx, close) => {
+    const { t } = ctx;
+    const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
+      number
+        ? [
+            way(t(label), linked(`tel:${dialled(number)}`, number), [
+              action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
+              ...(text
+                ? [action(`sms:${dialled(number)}`, "mdi:message-text-outline", t("contactsText"))]
+                : []),
+            ]),
+          ]
+        : [];
+    const address = contact.address;
+    const map = address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+      : "";
+    const ask = (): void => {
+      open.map = true;
+      state.requestUpdate();
+    };
+    const ways = [
+      ...phone("contactsMobile", contact.mobile_phone, true),
+      ...phone("contactsHome", contact.home_phone, false),
+      ...phone("contactsWork", contact.work_phone, false),
+      ...(contact.email
+        ? [
+            way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
+              action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
+            ]),
+          ]
+        : []),
+      ...(address
+        ? [
+            way(
+              t("contactsAddress"),
+              html`<button class="contact-way-value" type="button" @click=${ask}>
+                ${address}
+              </button>`,
+              [
+                html`<button
+                  class="icon-button"
+                  type="button"
+                  aria-label=${t("contactsMap")}
+                  aria-expanded=${open.map ? "true" : "false"}
+                  @click=${ask}
+                >
+                  ${icon("mdi:map-marker-outline")}
+                </button>`,
+              ],
+              open.map
+                ? html`<span class="contact-way-ask">
+                    <span>${t("contactsMapAsk")}</span>
+                    <span class="window-actions">
+                      <button
+                        class="text-button"
+                        type="button"
+                        @click=${() => {
+                          open.map = false;
+                          state.requestUpdate();
+                        }}
+                      >
+                        ${t("cancel")}
+                      </button>
+                      <a class="filled-button" href=${map} target="_blank" rel="noopener"
+                        >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
+                      >
+                    </span>
+                  </span>`
+                : nothing,
+            ),
+          ]
+        : []),
+    ];
+    const relation = relations(contact, ctx);
+    return modal(
+      html`${head(aula(contact.name, ctx), relation ? [aula(relation, ctx)] : [], [], ctx, close)}
+      ${
+        ways.length > 0
+          ? html`<ul class="contact-ways">
+              ${ways}
+            </ul>`
+          : html`<p class="window-note">
+              ${icon("mdi:account-lock-outline")}<span>${t("contactsHidden")}</span>
+            </p>`
+      }`,
+      close,
+    );
+  };
+}
+
+/** Opens a guardian's window, as the page's address names it. */
+export function openContact(contact: Contact, group: number, state: CardState, key: string): void {
+  state.openModal(key, contactWindow(contact, state), {
+    kind: "kontakt",
+    ids: [String(group), String(contact.id)],
+  });
+}
+
+/**
+ * Opens the window of a guardian whose group's list could not be read: that it could not, with
+ * **Opdater**, and the guardian once the list is read; `current` gives the list as it stands, and
+ * `refresh` what reads it again.
+ */
+export function openUnreadContact(
+  group: number,
+  id: number,
+  current: () => Load<Contact[]> | undefined,
+  refresh: () => Refresh,
+  state: CardState,
+  key: string,
+): void {
+  let shown: ModalRender | undefined;
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
-      const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
-        number
-          ? [
-              way(t(label), linked(`tel:${dialled(number)}`, number), [
-                action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
-                ...(text
-                  ? [
-                      action(
-                        `sms:${dialled(number)}`,
-                        "mdi:message-text-outline",
-                        t("contactsText"),
-                      ),
-                    ]
-                  : []),
-              ]),
-            ]
-          : [];
-      const address = contact.address;
-      const map = address
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-        : "";
-      const ask = (): void => {
-        open.map = true;
-        state.requestUpdate();
-      };
-      const ways = [
-        ...phone("contactsMobile", contact.mobile_phone, true),
-        ...phone("contactsHome", contact.home_phone, false),
-        ...phone("contactsWork", contact.work_phone, false),
-        ...(contact.email
-          ? [
-              way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
-                action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
-              ]),
-            ]
-          : []),
-        ...(address
-          ? [
-              way(
-                t("contactsAddress"),
-                html`<button class="contact-way-value" type="button" @click=${ask}>
-                  ${address}
-                </button>`,
-                [
-                  html`<button
-                    class="icon-button"
-                    type="button"
-                    aria-label=${t("contactsMap")}
-                    aria-expanded=${open.map ? "true" : "false"}
-                    @click=${ask}
-                  >
-                    ${icon("mdi:map-marker-outline")}
-                  </button>`,
-                ],
-                open.map
-                  ? html`<span class="contact-way-ask">
-                      <span>${t("contactsMapAsk")}</span>
-                      <span class="window-actions">
-                        <button
-                          class="text-button"
-                          type="button"
-                          @click=${() => {
-                            open.map = false;
-                            state.requestUpdate();
-                          }}
-                        >
-                          ${t("cancel")}
-                        </button>
-                        <a class="filled-button" href=${map} target="_blank" rel="noopener"
-                          >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
-                        >
-                      </span>
-                    </span>`
-                  : nothing,
-              ),
-            ]
-          : []),
-      ];
-      const relation = relations(contact, ctx);
+      const load = current();
+      const again = refresh();
+      const contact = load?.data?.find((found) => found.id === id);
+      if (contact && !again.busy) {
+        shown ??= contactWindow(contact, state);
+        return shown(ctx, close);
+      }
+      const status =
+        load?.loading !== false || again.busy
+          ? loading(t)
+          : load.error === undefined
+            ? html`<p class="window-note">${t("addressGone")}</p>`
+            : apiError(load.error, t);
       return modal(
-        html`${head(aula(contact.name, ctx), relation ? [aula(relation, ctx)] : [], [], ctx, close)}
-        ${
-          ways.length > 0
-            ? html`<ul class="contact-ways">
-                ${ways}
-              </ul>`
-            : html`<p class="window-note">
-                ${icon("mdi:account-lock-outline")}<span>${t("contactsHidden")}</span>
-              </p>`
-        }`,
+        html`${head(t("navContacts"), [], [], ctx, close)}${status}${refreshButton(again, t)}`,
         close,
       );
     },
-    { kind: "kontakt", ids: [String(group), String(contact.id)] },
+    { kind: "kontakt", ids: [String(group), String(id)] },
   );
 }
 
