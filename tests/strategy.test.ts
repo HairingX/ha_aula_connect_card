@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "../src/index.ts";
-import {
-  AulaConnectChildStrategy,
-  AulaConnectStrategy,
-  childSection,
-  dashboard,
-  registerStrategies,
-} from "../src/strategy.ts";
+import { AulaConnectStrategy, dashboard, registerStrategy } from "../src/strategy.ts";
 import type { Read } from "../src/core/types.ts";
 import { AulaConnectDashboardEditor } from "../src/ui/dashboard-editor.ts";
 import { CHILDREN } from "./fixtures/week.ts";
@@ -18,16 +12,19 @@ afterEach(() => {
 });
 
 describe("the dashboard", () => {
-  it("is defined and listed as a dashboard and a section strategy", () => {
+  it("is defined and listed as a dashboard strategy, and as no section strategy", () => {
     expect(customElements.get("ll-strategy-dashboard-aula-connect")).toBe(AulaConnectStrategy);
-    expect(customElements.get("ll-strategy-section-aula-connect-child")).toBe(
-      AulaConnectChildStrategy,
-    );
-    expect(window.customStrategies?.map((entry) => [entry.type, entry.strategyType])).toEqual([
-      ["aula-connect", "dashboard"],
-      ["aula-connect-child", "section"],
+    expect(customElements.get("ll-strategy-section-aula-connect-child")).toBeUndefined();
+    expect(
+      window.customStrategies?.map((entry) => [
+        entry.type,
+        entry.strategyType,
+        entry.documentationURL,
+      ]),
+    ).toEqual([
+      ["aula-connect", "dashboard", "https://github.com/HairingX/ha_aula_connect_card#dashboard"],
     ]);
-    expect(registerStrategies()).toBe(false);
+    expect(registerStrategy()).toBe(false);
   });
 
   it("leaves out the pages of what the user may read nothing of", async () => {
@@ -209,32 +206,5 @@ describe("the dashboard's settings", () => {
       title: "Aula",
       icon: "mdi:school-outline",
     });
-  });
-});
-
-describe("a child's section", () => {
-  it("has the child's name, school day and week plan, and reporting it sick", async () => {
-    const hass = fakeHass({ children: CHILDREN });
-    await expect(AulaConnectChildStrategy.generate({ child_id: 1002 }, hass)).resolves.toEqual({
-      type: "grid",
-      cards: [
-        { type: "heading", heading: "Oskar", heading_style: "title" },
-        { type: "custom:aula-connect-day-card", children: [1002] },
-        { type: "custom:aula-connect-weekplan-card", children: [1002] },
-        { type: "custom:aula-connect-sick-card", children: [1002] },
-      ],
-    });
-  });
-
-  it("has no name without the child listed", async () => {
-    const hass = fakeHass({ childrenError: new Error("down") });
-    const section = await childSection({ child_id: "1001" }, hass);
-    expect(section.cards[0]).toEqual({ type: "custom:aula-connect-day-card", children: [1001] });
-  });
-
-  it("names a child id that is none", async () => {
-    await expect(childSection({}, fakeHass())).rejects.toThrow(
-      "child_id: must be a child id, such as 1001",
-    );
   });
 });

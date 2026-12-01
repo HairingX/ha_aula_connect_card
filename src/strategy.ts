@@ -1,7 +1,6 @@
 /**
  * The Aula Connect dashboard, `strategy: {type: custom:aula-connect}`: a sections view with the
- * children's bar, the overview and the cards that act, and the overview's pages as subviews; and
- * a section for one child, `strategy: {type: custom:aula-connect-child, child_id: ...}`.
+ * children's bar, the overview and the cards that act, and the overview's pages as subviews.
  *
  * @packageDocumentation
  */
@@ -9,7 +8,6 @@
 import { fetchChildren } from "./core/api.ts";
 import { translator } from "./core/i18n.ts";
 import type { HomeAssistant, Read } from "./core/types.ts";
-import { DAY_CARD } from "./config/day.ts";
 import {
   ABSENCE_ICON,
   CHILDREN_CARD,
@@ -31,7 +29,6 @@ import {
   VACATION_CARD,
 } from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
-import { WEEKPLAN_CARD } from "./config/weekplan.ts";
 import { sharedWith } from "./config/dashboard.ts";
 import { AulaConnectDashboardEditor, DASHBOARD_EDITOR } from "./ui/dashboard-editor.ts";
 
@@ -43,9 +40,6 @@ const ICON = "mdi:school-outline";
 
 /** The repository's README, where the dashboard is described. */
 export const DOCUMENTATION = "https://github.com/HairingX/ha_aula_connect_card";
-
-/** The child's section strategy's name, after `custom:`. */
-export const CHILD_STRATEGY = "aula-connect-child";
 
 /** A card of a generated view. */
 type CardConfig = Readonly<Record<string, unknown>>;
@@ -199,30 +193,6 @@ export function dashboard(
   };
 }
 
-/**
- * Builds a child's section: its name, its school day and its week plan, and reporting it sick.
- * The name is the child's as Aula Connect lists it; without the list, the section has none.
- */
-export async function childSection(
-  config: { readonly child_id?: unknown },
-  hass: Pick<HomeAssistant, "callWS">,
-): Promise<SectionConfig> {
-  const id = Number(config.child_id);
-  if (!Number.isSafeInteger(id)) throw new Error("child_id: must be a child id, such as 1001");
-  const list = await fetchChildren(hass.callWS).catch(() => []);
-  const name = list.find((child) => child.child_id === id)?.first_name;
-  const children = [id];
-  return {
-    type: "grid",
-    cards: [
-      ...(name === undefined ? [] : [{ type: "heading", heading: name, heading_style: "title" }]),
-      card(DAY_CARD, children),
-      card(WEEKPLAN_CARD, children),
-      card(SICK_CARD, children),
-    ],
-  };
-}
-
 /** The dashboard strategy's element: Home Assistant asks its class for the dashboard. */
 export class AulaConnectStrategy extends HTMLElement {
   /** Returns the visual editor of the dashboard's configuration. */
@@ -252,23 +222,12 @@ export class AulaConnectStrategy extends HTMLElement {
   }
 }
 
-/** The child's section strategy's element: Home Assistant asks its class for the section. */
-export class AulaConnectChildStrategy extends HTMLElement {
-  /** Builds the child's section. */
-  static generate(
-    config: { readonly child_id?: unknown },
-    hass: Pick<HomeAssistant, "callWS">,
-  ): Promise<SectionConfig> {
-    return childSection(config, hass);
-  }
-}
-
-/** What Home Assistant lists a strategy by, in the dashboard's and the section's pickers. */
+/** What Home Assistant lists a strategy by, in the dashboard's picker. */
 export interface CustomStrategyEntry {
   /** The strategy's name, after `custom:`. */
   readonly type: string;
   /** What it builds. */
-  readonly strategyType: "dashboard" | "section";
+  readonly strategyType: "dashboard";
   /** Its name. */
   readonly name: string;
   /** What it builds, in words. */
@@ -284,30 +243,20 @@ declare global {
 }
 
 /**
- * Defines the strategies' elements and lists them, unless they are defined already, as when a
- * dashboard loads the bundle twice. Tells whether it defined them.
+ * Defines the dashboard strategy's element and its editor's, and lists the strategy, unless it is
+ * defined already, as when a dashboard loads the bundle twice. Tells whether it defined them.
  */
-export function registerStrategies(): boolean {
+export function registerStrategy(): boolean {
   const tag = `ll-strategy-dashboard-${DASHBOARD_STRATEGY}`;
   if (customElements.get(tag)) return false;
   customElements.define(tag, AulaConnectStrategy);
-  customElements.define(`ll-strategy-section-${CHILD_STRATEGY}`, AulaConnectChildStrategy);
   customElements.define(DASHBOARD_EDITOR, AulaConnectDashboardEditor);
-  (window.customStrategies ??= []).push(
-    {
-      type: DASHBOARD_STRATEGY,
-      strategyType: "dashboard",
-      name: "Aula Connect",
-      description: "The children's day, important, week plan and week, and what to act on in Aula.",
-      documentationURL: `${DOCUMENTATION}#dashboard`,
-    },
-    {
-      type: CHILD_STRATEGY,
-      strategyType: "section",
-      name: "Aula Connect · Child",
-      description: "One child's school day and week plan, and reporting it sick.",
-      documentationURL: `${DOCUMENTATION}#a-childs-section`,
-    },
-  );
+  (window.customStrategies ??= []).push({
+    type: DASHBOARD_STRATEGY,
+    strategyType: "dashboard",
+    name: "Aula Connect",
+    description: "The children's day, important, week plan and week, and what to act on in Aula.",
+    documentationURL: `${DOCUMENTATION}#dashboard`,
+  });
   return true;
 }

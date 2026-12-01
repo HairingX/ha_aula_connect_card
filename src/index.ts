@@ -40,13 +40,13 @@ import {
 } from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
 import { WEEKPLAN_CARD } from "./config/weekplan.ts";
-import { registerStrategies } from "./strategy.ts";
+import { registerStrategy } from "./strategy.ts";
 
 /** The cards' version, set when they are built. */
 export const CARD_VERSION = __CARD_VERSION__;
 
-// The strategies first: Home Assistant waits a few seconds for their elements before it gives up.
-const strategies = registerStrategies();
+// The strategy first: Home Assistant waits a few seconds for its element before it gives up.
+const strategy = registerStrategy();
 
 const defined = [
   defineCard(DAY_CARD, AulaConnectDayCard),
@@ -66,4 +66,4 @@ const defined = [
   defineCard(ABSENCE_CARD, AulaConnectAbsenceCard),
 ];
 
-if (strategies || defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);
+if (strategy || defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);
