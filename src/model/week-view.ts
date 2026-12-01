@@ -35,7 +35,6 @@ import {
 import type { DayViewOptions } from "./day-view.ts";
 import { heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
 import type { Focus } from "./focus.ts";
-import type { LessonRow } from "./blocks.ts";
 import type { DetailTarget } from "./details.ts";
 import { todayRest } from "./today.ts";
 
@@ -392,27 +391,14 @@ function daysOf(row: WeekRow): readonly DayRowView[] {
   }
 }
 
-/** Returns the child whose shown weeks hold a lesson's row; undefined where none does. */
-export function childOfRow(view: WeekCardView, row: LessonRow): Child | undefined {
-  return view.children.find((item) =>
-    item.weeks
-      .flatMap((week) => week.rows)
-      .flatMap(daysOf)
-      .some((day) => day.content.timetable.includes(row)),
-  )?.child;
-}
-
 /**
- * Finds a child's lesson or event by its id in the weeks the card shows: `loading` while a week
- * shown has not come, and undefined where none of them has it.
+ * Finds a child's lesson or event by its id in the weeks the card shows of it: `loading` while a
+ * week shown has not come, and undefined where none of them has it.
  */
 export function findInWeeks(
-  view: WeekCardView,
-  childId: number,
+  shown: WeekChildView,
   id: string,
 ): DetailTarget | "loading" | undefined {
-  const shown = view.children.find((item) => item.child.child_id === childId);
-  if (!shown) return undefined;
   if (shown.weeks.some((week) => week.loading)) return "loading";
   const { child } = shown;
   for (const row of shown.weeks.flatMap((week) => week.rows)) {

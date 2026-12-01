@@ -664,6 +664,12 @@ const TEXTS = {
     "The child is not in Aula Connect, or its device is turned off.",
     "Barnet er ikke i Aula Connect, eller dets enhed er slået fra.",
   ],
+  eventWhose: ["Whose is it?", "Hvem gælder det?"],
+  eventFor: ["For {name}", "For {name}"],
+  eventNoneInvited: [
+    "Aula lists none of your children among those invited.",
+    "Aula viser ingen af jeres børn blandt de inviterede.",
+  ],
   attnTitle: ["Waiting for you", "Mangler jer"],
   attnNone: ["Nothing is waiting", "Intet mangler"],
   attnMessages: ["Unread messages", "Ulæste beskeder"],

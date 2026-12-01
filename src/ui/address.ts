@@ -29,7 +29,7 @@ const ARITY = {
   album: 1,
   billede: 2,
   traad: 1,
-  begivenhed: 2,
+  begivenhed: 1,
   anmodning: 1,
   sygemeld: 0,
   ferie: 0,
@@ -63,14 +63,14 @@ export function formatAddress(address: Address): string {
 
 /**
  * Returns the address the URL's parameter names; undefined for none, or one no window has. An
- * event's or a lesson's id is the rest after the child's, whatever it holds.
+ * event's or a lesson's id is the whole rest, whatever it holds.
  */
 export function parseAddress(value: string | null): Address | undefined {
   if (value === null) return undefined;
   const [kind = "", ...parts] = value.split("-");
   if (!isKind(kind)) return undefined;
   const arity = ARITY[kind];
-  const ids = kind === "begivenhed" ? [parts[0] ?? "", parts.slice(1).join("-")] : parts;
+  const ids = kind === "begivenhed" ? [parts.join("-")] : parts;
   if (ids.length !== arity || ids.some((id) => id === "")) return undefined;
   return { kind, ids };
 }

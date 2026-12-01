@@ -292,6 +292,24 @@ export interface EventDetails {
   deleted: boolean;
 }
 
+/** A child of an entry Aula lists among an event's invited, and the time booked for it. */
+export interface InvitedChild {
+  /** Aula's id of the child. */
+  id: number;
+  /** The time booked for the child in a parents' meeting; null without one. */
+  booked: BookedTime | null;
+}
+
+/** An event as `aula_connect/event` tells it of its id alone. */
+export interface EventById {
+  /** The event, as the week would give it. */
+  event: CalendarEvent;
+  /** What Aula tells of it, as it concerns the guardian. */
+  details: EventDetails;
+  /** The entry's children Aula lists among the invited; none where it lists none. */
+  invited: readonly InvitedChild[];
+}
+
 /** A child's presence today, as the institution's check-in registers it. */
 export interface Presence {
   /** Aula's presence status: 0 not arrived, 1 sick, 2 reported absent, 3 present, 4 on a field

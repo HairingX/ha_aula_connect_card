@@ -6,6 +6,7 @@ import {
   eventId,
   fetchChildren,
   fetchEvent,
+  fetchEventById,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
@@ -198,7 +199,9 @@ describe("fetchEvent", () => {
       child_id: 1001,
       event_id: 4711,
     });
-    expect({ id: "4711", ...details }).toEqual(EVENT_DETAILS[4711]);
+    const { children, ...told } = EVENT_DETAILS[4711] ?? {};
+    expect(children).toHaveLength(1);
+    expect({ id: "4711", ...details }).toEqual(told);
   });
 
   it("takes what the answer lacks from the week, or leaves it empty", async () => {
@@ -272,6 +275,42 @@ describe("fetchEvent", () => {
   it("is refused with the websocket's error", async () => {
     const error = wsError("not_found", "Event not found");
     await expect(fetchEvent(() => Promise.reject(error), IDA, MEETING, 4711)).rejects.toBe(error);
+  });
+});
+
+describe("fetchEventById", () => {
+  it("asks aula_connect/event by the event's id alone, and gives the event and those invited", async () => {
+    const callWS = vi.fn(() => Promise.resolve(EVENT_DETAILS[4711]));
+    const found = await fetchEventById(callWS, "entry-a", 4711);
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/event",
+      entry_id: "entry-a",
+      event_id: 4711,
+    });
+    expect(found.event).toEqual({ ...MEETING });
+    expect(found.details.title).toBe(MEETING.title);
+    expect(found.invited).toEqual([{ id: 1001, booked: EVENT_DETAILS[4711]?.booked }]);
+  });
+
+  it("leaves empty what the answer lacks, and every invited child without an id", async () => {
+    const found = await fetchEventById(
+      () => Promise.resolve({ children: [{ booked: null }, { id: 1002 }] }),
+      "entry-a",
+      5,
+    );
+    expect(found.event).toEqual({
+      id: "5",
+      start: "",
+      end: "",
+      all_day: false,
+      title: "",
+      type: "",
+      location: null,
+    });
+    expect(found.invited).toEqual([{ id: 1002, booked: null }]);
+    await expect(fetchEventById(() => Promise.resolve(null), "entry-a", 5)).resolves.toMatchObject({
+      invited: [],
+    });
   });
 });
 

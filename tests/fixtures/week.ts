@@ -386,6 +386,16 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
       location: "B12",
     },
     attachments: 2,
+    children: [
+      {
+        id: 1001,
+        booked: {
+          start: local("2026-10-30", "14:15"),
+          end: local("2026-10-30", "14:30"),
+          location: "B12",
+        },
+      },
+    ],
     private: false,
     deleted: false,
   },
@@ -412,6 +422,7 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     answered_at: null,
     booked: null,
     attachments: 0,
+    children: [],
     private: false,
     deleted: false,
   },

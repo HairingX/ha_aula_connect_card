@@ -30,7 +30,13 @@ import {
   VACATIONS,
 } from "../fixtures/family.ts";
 import { mount, unmountAll, type Card } from "../fixtures/mount.ts";
-import { CHILDREN, EVERY_CHANGE, holidayFortnight, weekData } from "../fixtures/week.ts";
+import {
+  CHILDREN,
+  EVENT_DETAILS,
+  EVERY_CHANGE,
+  holidayFortnight,
+  weekData,
+} from "../fixtures/week.ts";
 import { settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const READING: Child[] = CHILDREN.map((child) => ({
@@ -104,24 +110,16 @@ afterEach(() => {
 });
 
 describe("an address", () => {
-  it("names a window by its kind and ids, an event's id being the rest after its child", () => {
+  it("names a window by its kind and ids, an event's id being the whole rest", () => {
     expect(parseAddress("opslag-9001")).toEqual({ kind: "opslag", ids: ["9001"] });
-    expect(parseAddress("begivenhed-1001-2026-10-29-0")).toEqual({
+    expect(parseAddress("begivenhed-2026-10-29-0")).toEqual({
       kind: "begivenhed",
-      ids: ["1001", "2026-10-29-0"],
+      ids: ["2026-10-29-0"],
     });
+    expect(parseAddress("begivenhed-4711")).toEqual({ kind: "begivenhed", ids: ["4711"] });
     expect(parseAddress("sygemeld")).toEqual({ kind: "sygemeld", ids: [] });
     expect(parseAddress("billede-701-801")).toEqual({ kind: "billede", ids: ["701", "801"] });
-    for (const wrong of [
-      null,
-      "",
-      "opslag",
-      "opslag-1-2",
-      "sygemeld-1",
-      "nyt-1",
-      "begivenhed",
-      "begivenhed-1",
-    ]) {
+    for (const wrong of [null, "", "opslag", "opslag-1-2", "sygemeld-1", "nyt-1", "begivenhed"]) {
       expect(parseAddress(wrong)).toBeUndefined();
     }
     expect(formatAddress({ kind: "kontakt", ids: ["61", "41"] })).toBe("kontakt-61-41");
@@ -265,12 +263,18 @@ describe("a window opened from an address", () => {
     const shared = await mountOn("messages", { children: DAYS_ONLY });
     expect(windowText(shared)).toContain("ikke delt med dig");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-9999-4711");
-    const child = await mountOn("week");
-    expect(windowText(child)).toContain("Barnet er ikke i Aula Connect");
-    unmountAll();
-    at("/aula/uge?aula=begivenhed-1001-e3");
-    const other = await mountOn("week", { config: { children: [1002] } });
+    at("/aula/uge?aula=begivenhed-ida");
+    const { card: other } = await mount("aula-connect-week-card", "thu-1000", {
+      config: { children: [1002] },
+      week: (child, start) => {
+        const week = weekData(start);
+        const [first] = week.events;
+        return child.child_id === 1001 && first
+          ? { ...week, events: [...week.events, { ...first, id: "ida" }] }
+          : week;
+      },
+    });
+    await settled(other);
     expect(windowText(other)).toContain("ikke længere blandt");
     for (const [tag, address] of [
       ["news", "/aula/nyheder?aula=opslag-9001"],
@@ -307,16 +311,17 @@ describe("a window opened from an address", () => {
   });
 
   it("opens an event or a lesson of the week the address names", async () => {
-    at("/aula/uge?aula=begivenhed-1001-e3");
-    const event = await mountOn("week");
+    at("/aula/uge?aula=begivenhed-e3");
+    const event = await mountOn("week", { config: { children: [1001] } });
     expect(windowText(event)).toContain("Loppemarked i skolegården");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-1001-2026-10-29-0");
-    const lesson = await mountOn("week");
+    at("/aula/uge?aula=begivenhed-2026-10-29-0");
+    const lesson = await mountOn("week", { config: { children: [1001] } });
     expect(texts(lesson, "dialog .detail-title")).toHaveLength(1);
+    expect(windowText(lesson)).not.toContain("Hvem gælder det?");
     await tap(lesson, "dialog .detail-close");
     unmountAll();
-    at("/aula/uge?uge=2026-W46&aula=begivenhed-1001-e3");
+    at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
     const { card: later } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
@@ -326,17 +331,97 @@ describe("a window opened from an address", () => {
     expect(windowText(later)).toContain("Lørdag 14. november");
     expect(texts(later, ".week-head").join()).toContain("Uge 46");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-1001-nothing");
+    at("/aula/uge?aula=begivenhed-nothing");
     const gone = await mountOn("week");
     expect(windowText(gone)).toContain("Ikke fundet");
   });
 
-  it("names a lesson or an event opened by a tap on the week by its child", async () => {
+  it("lets the user choose whose lesson it is, where the address names several children's", async () => {
+    at("/aula/uge?aula=begivenhed-2026-10-29-0");
+    const card = await mountOn("week");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Hvem gælder det?"]);
+    await tap(card, "dialog .news-item", "Oskar");
+    expect(windowText(card)).toContain("For Oskar");
+    expect(location.search).toBe("?aula=begivenhed-2026-10-29-0");
+  });
+
+  it("reads an event by its id alone, for the child Aula lists among the invited", async () => {
+    at("/aula/uge?aula=begivenhed-4711");
+    const { card, hass } = await mount("aula-connect-week-card", "thu-1000", {
+      children: READING,
+      commands: COMMANDS,
+    });
+    await settled(card);
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "aula_connect/event",
+      entry_id: "entry-a",
+      event_id: 4711,
+    });
+    expect(windowText(card)).toContain("Skole-hjem-samtaler 3.B");
+    expect(windowText(card)).toContain("Jeres tid");
+    expect(windowText(card)).not.toContain("For Ida");
+  });
+
+  it("reads an event beyond the weeks shown, and lets the user choose among those invited", async () => {
+    at("/aula/uge?aula=begivenhed-5521");
+    const meeting = {
+      ...EVENT_DETAILS[4711],
+      id: "5521",
+      start: "2026-12-10T14:00:00+01:00",
+      end: "2026-12-10T17:00:00+01:00",
+      children: [
+        { id: 1001, booked: null },
+        {
+          id: 1002,
+          booked: {
+            start: "2026-12-10T15:00:00+01:00",
+            end: "2026-12-10T15:15:00+01:00",
+            location: "C3",
+          },
+        },
+      ],
+    };
+    const { card } = await mount("aula-connect-week-card", "thu-1000", {
+      children: READING,
+      commands: COMMANDS,
+      events: { 5521: meeting },
+    });
+    await settled(card);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Hvem gælder det?"]);
+    await tap(card, "dialog .news-item", "Oskar");
+    expect(windowText(card)).toContain("For Oskar");
+    expect(windowText(card)).toContain("C3");
+  });
+
+  it("says where Aula lists none of the children among an event's invited, or has no such event", async () => {
+    at("/aula/uge?aula=begivenhed-4712");
+    const none = await mountOn("week");
+    expect(windowText(none)).toContain("Halloween-fest i SFO");
+    expect(windowText(none)).toContain("Aula viser ingen af jeres børn blandt de inviterede.");
+    unmountAll();
+    at("/aula/uge?aula=begivenhed-4799");
+    const gone = await mountOn("week");
+    expect(windowText(gone)).toContain("Om begivenheden");
+    expect(windowText(gone)).toContain("findes ikke");
+  });
+
+  it("names an event opened by a tap on the week by its id", async () => {
+    at("/aula/uge");
+    const card = await mountOn("week", {
+      scenario: "thu-1930-meeting",
+      config: { children: [1001] },
+    });
+    await tap(card, '.focus-day [data-block="timetable"] .more');
+    await tap(card, '.opens[data-detail$="|4711"]');
+    expect(location.search).toBe("?aula=begivenhed-4711");
+  });
+
+  it("names a lesson or an event opened by a tap on the week by its id", async () => {
     at("/aula/uge");
     const card = await mountOn("week", { config: { children: [1001] } });
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, '.opens[data-detail$="|2026-10-29T12:10:00+01:00"]');
-    expect(location.search).toMatch(/^\?aula=begivenhed-1001-2026-10-29-/);
+    expect(location.search).toMatch(/^\?aula=begivenhed-2026-10-29-\d$/);
     await tap(card, "dialog .detail-close");
     await tap(card, '.nav-step[data-step="1"]');
     expect(location.search).toBe("?uge=2026-W45");
@@ -516,7 +601,7 @@ describe("a window opened from an address, once what it shows has come", () => {
   });
 
   it("finds a holiday of a week the address names", async () => {
-    at("/aula/uge?uge=2026-W42&aula=begivenhed-1001-h42");
+    at("/aula/uge?uge=2026-W42&aula=begivenhed-h42");
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => holidayFortnight(start),
@@ -524,7 +609,7 @@ describe("a window opened from an address, once what it shows has come", () => {
     await settled(card);
     expect(windowText(card)).toContain("Efterårsferie");
     unmountAll();
-    at("/aula/uge?uge=2026-W42&aula=begivenhed-1001-none");
+    at("/aula/uge?uge=2026-W42&aula=begivenhed-none");
     const { card: gone } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => holidayFortnight(start),
@@ -576,9 +661,9 @@ describe("the week browsed", () => {
 
 describe("leaving a page", () => {
   it("takes its card's window and week out of the address Home Assistant carries along", async () => {
-    at("/aula/uge?uge=2026-W46&aula=begivenhed-1001-e3");
+    at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
     const card = await mountOn("week");
-    history.pushState(null, "", "/aula/vigtigt?uge=2026-W46&aula=begivenhed-1001-e3");
+    history.pushState(null, "", "/aula/vigtigt?uge=2026-W46&aula=begivenhed-e3");
     card.remove();
     expect(location.search).toBe("");
   });

@@ -48,6 +48,8 @@ export interface MountOptions {
   readonly commands?: FakeHassOptions["commands"];
   /** Home Assistant's entities' states. */
   readonly states?: FakeHassOptions["states"];
+  /** What `aula_connect/event` answers besides the fixtures' events, by the event's id. */
+  readonly events?: FakeHassOptions["events"];
 }
 
 /** Mounts a card in a scenario, its data answered at once; timers must be fake. */
@@ -74,7 +76,7 @@ export async function mount(
     ...(options.commands === undefined ? {} : { commands: options.commands }),
     ...(options.states === undefined ? {} : { states: options.states }),
     timeZone: item.zone,
-    events: EVENT_DETAILS,
+    events: { ...EVENT_DETAILS, ...options.events },
     ...(options.language === undefined ? {} : { language: options.language }),
   });
   options.setup?.(hass);

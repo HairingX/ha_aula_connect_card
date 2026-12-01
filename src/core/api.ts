@@ -16,6 +16,7 @@ import {
   type ContactGroup,
   type Child,
   type DayRange,
+  type EventById,
   type EventCreator,
   type EventDetails,
   type HassConnection,
@@ -534,27 +535,8 @@ export function eventId(event: CalendarEvent): number | undefined {
   return /^\d+$/.test(String(event.id)) && Number.isSafeInteger(id) ? id : undefined;
 }
 
-/**
- * Fetches what Aula has of a child's event. What the answer lacks is taken from `event`, as the
- * week gives it, or left empty.
- *
- * @throws The websocket error when the integration cannot answer.
- */
-export async function fetchEvent(
-  callWS: CallWS,
-  child: Child,
-  event: CalendarEvent,
-  id: number,
-): Promise<EventDetails> {
-  const item =
-    fields(
-      await callWS({
-        type: "aula_connect/event",
-        entry_id: child.entry_id,
-        child_id: child.child_id,
-        event_id: id,
-      }),
-    ) ?? {};
+// What `aula_connect/event` answers; what it lacks is taken from `event`, or left empty.
+function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
   return {
     title: or(item.title, event.title),
     type: or(item.type, event.type),
@@ -578,6 +560,60 @@ export async function fetchEvent(
     attachments: count(item.attachments),
     private: item.private === true,
     deleted: item.deleted === true,
+  };
+}
+
+/**
+ * Fetches what Aula has of a child's event. What the answer lacks is taken from `event`, as the
+ * week gives it, or left empty.
+ *
+ * @throws The websocket error when the integration cannot answer.
+ */
+export async function fetchEvent(
+  callWS: CallWS,
+  child: Child,
+  event: CalendarEvent,
+  id: number,
+): Promise<EventDetails> {
+  const answer = await callWS({
+    type: "aula_connect/event",
+    entry_id: child.entry_id,
+    child_id: child.child_id,
+    event_id: id,
+  });
+  return eventDetails(fields(answer) ?? {}, event);
+}
+
+/**
+ * Fetches what Aula has of an event by its id alone, through an entry: the event as the week would
+ * give it, its details, and the entry's children Aula lists among the invited.
+ *
+ * @throws The websocket error when the integration cannot answer.
+ */
+export async function fetchEventById(
+  callWS: CallWS,
+  entryId: string,
+  id: number,
+): Promise<EventById> {
+  const item =
+    fields(await callWS({ type: "aula_connect/event", entry_id: entryId, event_id: id })) ?? {};
+  const event: CalendarEvent = {
+    id: String(id),
+    start: or(item.start, ""),
+    end: or(item.end, ""),
+    all_day: item.all_day === true,
+    title: or(item.title, ""),
+    type: or(item.type, ""),
+    location: or(item.location, null),
+  };
+  return {
+    event,
+    details: eventDetails(item, event),
+    invited: items(item.children, (invited) =>
+      typeof invited.id === "number"
+        ? { id: invited.id, booked: booked(invited.booked) }
+        : undefined,
+    ),
   };
 }
 

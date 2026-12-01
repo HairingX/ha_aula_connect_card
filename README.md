@@ -249,7 +249,7 @@ out what it made, to be edited as any dashboard.
 
 Every page of the dashboard is its own view, and each window below has an address of its own on
 its page, `?aula=<kind>-<ids>`, so that a notification can open exactly that, for example
-`/aula/uge?aula=begivenhed-1001-4711`. The address names no login: the window reads it through the
+`/aula/uge?aula=begivenhed-4711`. The address names no login: the window reads it through the
 login it reads that kind through, your own first.
 
 | Window                             | Page         | Address                                                                           |
@@ -257,7 +257,7 @@ login it reads that kind through, your own first.
 | A post                             | Nyheder      | `?aula=opslag-<post>`                                                             |
 | An album, a picture in it          | Billeder     | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
 | A thread                           | Beskeder     | `?aula=traad-<thread>`                                                            |
-| An event or a lesson               | Uge          | `?aula=begivenhed-<child>-<id>`, with `?uge=` its week                            |
+| An event or a lesson               | Uge          | `?aula=begivenhed-<id>`, with `?uge=` its week                                    |
 | A vacation request                 | Fravær       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
 | Reporting sick, Ferie/fri          | Fravær       | `?aula=sygemeld`, `?aula=ferie`                                                   |
 | What is important, hours, presence | the overview | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
@@ -267,6 +267,10 @@ login it reads that kind through, your own first.
   closes it and stays on the page. Its **X** closes it and takes exactly that step away again.
 - A window opened from an address, as from a notification, adds no step: **X** closes it and stays
   on the page, and the back button goes back to where you came from.
+- An event's window reads the event by its id, also one outside the weeks shown, and finds the
+  child itself among those Aula lists as invited; where several of your children are, you choose,
+  and where none is, it says so. A lesson is found in the weeks shown, and where it is several
+  children's, you choose.
 - A window that acts, such as reporting sick, opens at its first step with nothing chosen: an
   address never sends anything by itself.
 - Where what an address names is gone, is not shared with you, is of a child turned off, or is a

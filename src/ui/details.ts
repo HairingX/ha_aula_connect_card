@@ -74,7 +74,12 @@ function moment(item: Moment, ctx: ViewContext, long = false): TemplateResult {
   return html`<span class="tabular detail-moment">${date} ${time(item.at, ctx)}</span>`;
 }
 
-function lesson(view: LessonDetail, ctx: ViewContext, close: () => void): TemplateResult {
+function lesson(
+  view: LessonDetail,
+  ctx: ViewContext,
+  close: () => void,
+  note: unknown,
+): TemplateResult {
   const { status } = view;
   const { t } = ctx;
   const rows = [
@@ -102,7 +107,7 @@ function lesson(view: LessonDetail, ctx: ViewContext, close: () => void): Templa
     [],
     ctx,
     close,
-  )}
+  )}${note}
   ${ticket(view.day, undefined, timeSpan(view.start, view.end, ctx), [dayText(view.day, ctx)], ctx)}
   ${section(t("aboutLesson"), rows)}`;
 }
@@ -217,7 +222,12 @@ function reply(view: EventDetail, ctx: ViewContext): TemplateResult[] {
   ];
 }
 
-function event(view: EventDetail, ctx: ViewContext, close: () => void): TemplateResult {
+function event(
+  view: EventDetail,
+  ctx: ViewContext,
+  close: () => void,
+  note: unknown,
+): TemplateResult {
   const { booked } = view;
   const { t } = ctx;
   const type = TYPES[view.type];
@@ -240,7 +250,7 @@ function event(view: EventDetail, ctx: ViewContext, close: () => void): Template
       marks,
       ctx,
       close,
-    )}
+    )}${note}
     <div class="detail-cols">
       <div class="detail-col">
         ${
@@ -272,16 +282,17 @@ function event(view: EventDetail, ctx: ViewContext, close: () => void): Template
 }
 
 /**
- * Shows a lesson's or an event's window. `close` is called when it is asked to close: by its
- * button, by Escape, or by a tap outside it, on its backdrop.
+ * Shows a lesson's or an event's window, with `note` under its head. `close` is called
+ * when it is asked to close: by its button, by Escape, or by a tap outside it, on its backdrop.
  */
 export function detailDialog(
   view: DetailView,
   ctx: ViewContext,
   close: () => void,
+  note: unknown = nothing,
 ): TemplateResult {
   return modal(
-    view.kind === "lesson" ? lesson(view, ctx, close) : event(view, ctx, close),
+    view.kind === "lesson" ? lesson(view, ctx, close, note) : event(view, ctx, close, note),
     close,
     view.kind === "lesson" && view.color ? `--subject: ${view.color}` : "",
   );

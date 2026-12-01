@@ -19,18 +19,15 @@ import {
 } from "../config/week.ts";
 import type { Hold } from "../model/child.ts";
 import { hoursPeriod } from "../model/hours.ts";
-import type { DetailTarget } from "../model/details.ts";
-import {
-  childOfRow,
-  extraWeeks,
-  findInWeeks,
-  weekCardView,
-  type WeekCardView,
-} from "../model/week-view.ts";
+import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
+import { extraWeeks, findInWeeks, weekCardView, type WeekCardView } from "../model/week-view.ts";
 import { AulaCard, stub } from "../ui/card.ts";
+import { openChoices, openEventById, type Choice } from "../ui/event-window.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, familyRows, hoursStyles, weekStyles } from "../ui/styles.ts";
 import { renderWeek, type WeekBrowser } from "../ui/week.ts";
+
+const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefined };
 
 /** The week card. */
 export class AulaConnectWeekCard
@@ -41,18 +38,11 @@ export class AulaConnectWeekCard
   static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles;
   protected override windows = [["begivenhed", 0]] as const;
   protected override browsesWeeks = true;
-  #view: WeekCardView | undefined;
 
-  /** Opens a lesson's or an event's window, the page's address naming it by its child and id. */
+  /** Opens a lesson's or an event's window, the page's address naming it by its id. */
   override showDetail(target: DetailTarget, key: string): void {
-    const child =
-      target.kind === "event" ? target.child : this.#view && childOfRow(this.#view, target.row);
     const id = target.kind === "event" ? target.event.id : target.row.block.lesson.id;
-    super.showDetail(
-      target,
-      key,
-      child && { kind: "begivenhed", ids: [String(child.child_id), String(id)] },
-    );
+    super.showDetail(target, key, { kind: "begivenhed", ids: [String(id)] });
   }
   readonly #hours = new Loads<OpeningHours>(() => {
     this.requestUpdate();
@@ -98,8 +88,7 @@ export class AulaConnectWeekCard
     ctx: ViewContext,
     hold: Hold,
   ): WeekCardView {
-    this.#view = weekCardView(snapshot, config, ctx, hold, this.weekOffset());
-    return this.#view;
+    return weekCardView(snapshot, config, ctx, hold, this.weekOffset());
   }
 
   protected override content(
@@ -123,18 +112,37 @@ export class AulaConnectWeekCard
     return renderWeek(view, ctx, this, hours);
   }
 
-  // A lesson or an event the page's address names opens once the weeks shown have come.
+  // A lesson the page's address names is found in the weeks shown, once they have come; an event is
+  // read by its id, also beyond them, and what else they give with an id Aula has no event by is
+  // found in them.
   #follow(view: WeekCardView): void {
     this.follow((address) => {
-      const [child = "", id = ""] = address.ids;
-      if (!this.listedChildren().some((item) => String(item.child_id) === child)) {
-        return "addressChild";
+      const [id = ""] = address.ids;
+      const found = view.children.map((item) => ({
+        child: item.child,
+        target: findInWeeks(item, id),
+      }));
+      if (found.some((item) => item.target === "loading")) return "wait";
+      const choices = (lessons: boolean): Choice[] =>
+        found.flatMap(({ child, target }) =>
+          target === undefined || target === "loading" || (target.kind === "lesson") !== lessons
+            ? []
+            : [{ child, detail: (zone: string) => detailView(target, NO_LOAD, zone) }],
+        );
+      const key = `address|${id}`;
+      const listed = this.listedChildren();
+      const [first] = listed;
+      const asked = Number(id);
+      const shown = choices(true);
+      if (shown.length === 0 && first && /^\d+$/.test(id) && Number.isSafeInteger(asked)) {
+        return () => {
+          openEventById(this, first.entry_id, asked, listed, key, address);
+        };
       }
-      const found = findInWeeks(view, Number(child), id);
-      if (found === "loading") return "wait";
-      if (found === undefined) return "addressGone";
+      if (shown.length === 0) shown.push(...choices(false));
+      if (shown.length === 0) return "addressGone";
       return () => {
-        this.showDetail(found, `address|${id}`);
+        openChoices(this, key, address, shown);
       };
     });
   }
