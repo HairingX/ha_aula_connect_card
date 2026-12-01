@@ -43,7 +43,7 @@ interface Setup {
 
 function setup(children: Child[] = CHILDREN): Setup {
   const connection = new FakeConnection();
-  const hass = fakeHass({ connection });
+  const hass = fakeHass({ connection, children });
   let reply: Child[] | Error = children;
   hass.callWS.mockImplementation(() =>
     reply instanceof Error ? Promise.reject(reply) : Promise.resolve({ children: reply }),
@@ -336,56 +336,79 @@ describe("the connection", () => {
     );
   });
 
-  it("lists once the entry its children ended with is loaded anew", async () => {
+  it("lists the children again at once when subscriptions end, once for all that end together", async () => {
     const { connection, hass, store } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback(data());
     connection.subscriptions[0]?.callback({ ended: true });
-    connection.entryChanged("entry-a", "not_loaded");
     connection.subscriptions[1]?.callback({ ended: true });
     connection.subscriptions[1]?.callback({ ended: true });
     expect(store.snapshot.children.refreshing).toBe(true);
     expect(store.snapshot.data.get(IDA_KEY)?.stale).toBe(true);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
-    expect(connection.subscriptions).toHaveLength(2);
-    connection.entryChanged("entry-a", "loaded");
     await settle();
     expect(hass.callWS).toHaveBeenCalledTimes(2);
     expect(subscribedIds(connection)).toEqual([1001, 1002]);
-    expect(connection.subscriptions).toHaveLength(4);
     expect(store.snapshot.children.refreshing).toBe(false);
   });
 
-  it("lists at once where the entry was loaded anew before its children ended", async () => {
-    const { connection, hass, store } = setup();
+  it("drops at once a child its loaded entry no longer lists, as when its device is disabled", async () => {
+    const { connection, store, answer } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
-    connection.reloaded("entry-b");
-    await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
-    connection.entries = [{ entry_id: "entry-a" }];
-    connection.reloaded("entry-a");
+    connection.subscriptions[0]?.callback(data());
+    answer([OSKAR]);
     connection.subscriptions[0]?.callback({ ended: true });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(3);
+    expect(store.snapshot.children).toEqual({ list: [OSKAR], error: undefined, refreshing: false });
+    expect(store.snapshot.data.has(IDA_KEY)).toBe(false);
+    expect(subscribedIds(connection)).toEqual([1002]);
+    answer(CHILDREN);
+    connection.reloaded("entry-a");
+    await settle();
+    expect(subscribedIds(connection)).toEqual([1002, 1001]);
   });
 
-  it("waits for the entries where Home Assistant has not told them when a child ends", async () => {
+  it("keeps the children of an entry being reloaded until it is loaded anew", async () => {
+    const { connection, hass, store, answer } = setup();
+    store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    answer([]);
+    connection.entryChanged("entry-a", "not_loaded");
+    connection.subscriptions[0]?.callback({ ended: true });
+    connection.subscriptions[1]?.callback({ ended: true });
+    await settle();
+    expect(store.snapshot.children).toMatchObject({ list: CHILDREN, refreshing: true });
+    answer(CHILDREN);
+    connection.entryChanged("entry-a", "loaded");
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(3);
+    expect(subscribedIds(connection)).toEqual([1001, 1002]);
+    expect(store.snapshot.children.refreshing).toBe(false);
+  });
+
+  it("lists again when a subscription ends where Home Assistant has not told the entries", async () => {
     const { connection, hass, store } = setup();
     connection.entries = undefined;
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback({ ended: true });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
-    connection.entryFollowers[0]?.callback([
-      { type: null, entry: { entry_id: "entry-a", domain: "aula_connect", state: "loaded" } },
-    ]);
-    connection.reloaded("entry-a");
-    await settle();
     expect(hass.callWS).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists nothing when a lingering subscription ends after its card has gone", async () => {
+    const { connection, hass, store } = setup();
+    const release = store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    release();
+    connection.subscriptions[0]?.callback({ ended: true });
+    await settle();
+    expect(listeners(connection)).toBe(2);
+    connection.subscriptions[1]?.callback({ ended: true });
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(1);
+    expect(listeners(connection)).toBe(0);
   });
 
   it("takes the entries first told as what was listed, where it listed before them", async () => {
@@ -537,6 +560,10 @@ describe("listing the children again", () => {
     connection.subscriptions[0]?.callback(week);
     connection.emit("disconnected");
     answer(wsError("unknown_command", "Unknown command."));
+    connection.entries = ["entry-a", "entry-b"].map((id) => ({
+      entry_id: id,
+      state: "setup_in_progress",
+    }));
     connection.emit("ready");
     await settle();
     expect(store.snapshot.children).toEqual({ list: CHILDREN, error: undefined, refreshing: true });
@@ -563,11 +590,11 @@ describe("listing the children again", () => {
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     const week = data();
+    answer([]);
+    connection.entryChanged("entry-a", "not_loaded");
     connection.subscriptions[0]?.callback(week);
     connection.subscriptions[0]?.callback({ ended: true });
     connection.subscriptions[1]?.callback({ ended: true });
-    answer([]);
-    connection.reloaded("entry-a");
     await settle();
     expect(store.snapshot.children.list).toEqual(CHILDREN);
     expect(store.snapshot.data.get(IDA_KEY)).toMatchObject({ data: week, stale: true });
@@ -586,9 +613,9 @@ describe("listing the children again", () => {
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback(data());
-    connection.subscriptions[0]?.callback({ ended: true });
     answer([OSKAR]);
-    connection.reloaded("entry-a");
+    connection.entryChanged("entry-a", "not_loaded");
+    connection.subscriptions[0]?.callback({ ended: true });
     await settle();
     expect(store.snapshot.children.list).toEqual(CHILDREN);
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_MAX_MS);
@@ -676,9 +703,9 @@ describe("listing the children again", () => {
     const { connection, store, answer } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
-    connection.subscriptions[0]?.callback({ ended: true });
     answer([OSKAR]);
-    connection.reloaded("entry-a");
+    connection.entryChanged("entry-a", "not_loaded");
+    connection.subscriptions[0]?.callback({ ended: true });
     await settle();
     const error = wsError("home_assistant_error", "Timeout");
     answer(error);

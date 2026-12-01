@@ -198,6 +198,7 @@ export class AulaStore {
   #loadsUnknown = false;
   #snapshotCache: StoreSnapshot | undefined;
   #notifying = false;
+  #listQueued = false;
 
   /** Makes the store of `connection`, sending commands with `callWS` and keeping days in `zone`. */
   constructor(connection: HassConnection, callWS: CallWS, zone: string) {
@@ -495,17 +496,26 @@ export class AulaStore {
     this.#markStale(key);
   }
 
-  // The integration ends a subscription when its entry is unloaded, as for a reload, or when the
-  // child's device is disabled, which Home Assistant reloads the entry for. The children are
-  // listed again once Home Assistant tells the entry is loaded anew, at once where it already is.
+  // The integration ends a subscription when its entry is unloaded, and when the child's device is
+  // disabled, which Home Assistant reloads no entry for: the children are listed again at once.
   #ended(key: Key, subscription: Subscription): void {
     if (!subscription.alive) return;
     this.#end(key, subscription);
     this.#refreshing = true;
     this.#listed = false;
     this.#changed();
-    const entries = entriesCollection(this.#connection).state;
-    if (entries) this.#onEntries(entries);
+    this.#listSoon();
+  }
+
+  // The subscriptions of an entry end together: they are listed for once, where a card still watches.
+  #listSoon(): void {
+    if (this.#listQueued) return;
+    this.#listQueued = true;
+    queueMicrotask(() => {
+      this.#listQueued = false;
+      if (this.#watchers.size > 0) this.#listChildren();
+      else if (this.#idle()) this.#detach();
+    });
   }
 
   #listChildren(): void {
@@ -600,8 +610,12 @@ export class AulaStore {
       this.#subscriptions.delete(key);
     }
     this.#missing.clear();
+    // A loaded entry that lists a child no more has left it out, as for its disabled device; one
+    // not loaded is waited for, as while it is reloaded.
+    const entries = entriesCollection(this.#connection).state;
     for (const child of before) {
-      if (!keys.has(childKey(child))) this.#missing.set(childKey(child), child);
+      if (!keys.has(childKey(child)) && entries?.get(child.entry_id)?.loaded !== true)
+        this.#missing.set(childKey(child), child);
     }
     if (
       (this.#missing.size > 0 || children.length === 0 || this.#lacking(children)) &&
