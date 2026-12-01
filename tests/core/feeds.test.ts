@@ -43,7 +43,9 @@ function posts(): {
 }
 
 const subscriptionsOf = (type: string) =>
-  connection.subscriptions.filter((item) => item.message.type === type);
+  [...connection.entryFollowers, ...connection.subscriptions].filter(
+    (item) => item.message.type === type,
+  );
 
 describe("Aula Connect's entries", () => {
   it("keeps only Aula Connect's, counting each time one becomes loaded", () => {

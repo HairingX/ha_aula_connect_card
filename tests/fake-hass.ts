@@ -22,8 +22,10 @@ export interface FakeSubscription {
 
 /** A websocket connection that records subscriptions and can send events and connection states. */
 export class FakeConnection {
-  /** Every subscription made, in order. */
+  /** Every subscription made, in order, but those to `config_entries/subscribe`. */
   readonly subscriptions: FakeSubscription[] = [];
+  /** Every subscription to `config_entries/subscribe`, in order. */
+  readonly entryFollowers: FakeSubscription[] = [];
   /** The listeners of each connection event; one added twice is called twice, as Home Assistant's. */
   readonly listeners = new Map<ConnectionEvent, (() => void)[]>();
   /** The error the next subscriptions are refused with, if any. */
@@ -35,8 +37,11 @@ export class FakeConnection {
    * give; one that throws refuses the subscription with what it threw.
    */
   feeds: Readonly<Record<string, (message: Record<string, unknown>) => unknown>> = {};
-  /** The entries `config_entries/subscribe` lists, each loaded unless told otherwise. */
-  entries: readonly { entry_id: string; domain?: string; state?: string }[] = [];
+  /**
+   * The entries `config_entries/subscribe` lists, each loaded unless told otherwise; undefined
+   * lists none, as before Home Assistant has answered.
+   */
+  entries: readonly { entry_id: string; domain?: string; state?: string }[] | undefined = [];
 
   /** Records a subscription, or refuses it with `refuse`. */
   subscribeMessage(
@@ -53,17 +58,18 @@ export class FakeConnection {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
     const unsubscribe = vi.fn<Unsubscribe>(() => Promise.resolve());
-    this.subscriptions.push({ message, options, callback, unsubscribe });
     if (message.type === "config_entries/subscribe") {
-      const listed = this.entries.map((entry) => ({
+      this.entryFollowers.push({ message, options, callback, unsubscribe });
+      const listed = this.entries?.map((entry) => ({
         type: null,
         entry: { domain: "aula_connect", state: "loaded", ...entry },
       }));
       queueMicrotask(() => {
-        callback(listed);
+        if (listed) callback(listed);
       });
       return Promise.resolve(unsubscribe);
     }
+    this.subscriptions.push({ message, options, callback, unsubscribe });
     if (feed) {
       queueMicrotask(() => {
         if (answer !== undefined) callback(answer);
@@ -99,7 +105,24 @@ export class FakeConnection {
 
   /** Returns the last subscription of a type. */
   last(type: string): FakeSubscription {
-    return present(this.subscriptions.findLast((item) => item.message.type === type));
+    return present(
+      [...this.entryFollowers, ...this.subscriptions].findLast(
+        (item) => item.message.type === type,
+      ),
+    );
+  }
+
+  /** Tells every follower of `config_entries/subscribe` that an entry of Aula Connect changed. */
+  entryChanged(entryId: string, state: string, type: string | null = "updated"): void {
+    for (const follower of this.entryFollowers) {
+      follower.callback([{ type, entry: { entry_id: entryId, domain: "aula_connect", state } }]);
+    }
+  }
+
+  /** Tells every follower that an entry of Aula Connect was reloaded. */
+  reloaded(entryId: string): void {
+    this.entryChanged(entryId, "not_loaded");
+    this.entryChanged(entryId, "loaded");
   }
 
   /** The subscriptions not yet ended. */

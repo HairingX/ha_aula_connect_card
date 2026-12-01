@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { knownChildren, forget } from "../../src/core/memory.ts";
 import {
   LINGER_MS,
-  RELOAD_DELAY_MS,
   RETRY_DELAYS_MS,
   RETRY_SLOW_MS,
   RETRY_WINDOW_MS,
@@ -67,8 +66,19 @@ function subscribedIds(connection: FakeConnection): unknown[] {
   return connection.active.map((item) => item.message.child_id);
 }
 
+// The store's own listeners: the collection of the entries it follows listens for the connection
+// being ready and lost too, while it is followed.
 function listeners(connection: FakeConnection): number {
-  return [...connection.listeners.values()].reduce((sum, list) => sum + list.length, 0);
+  const all = [...connection.listeners.values()].reduce((sum, list) => sum + list.length, 0);
+  const followed = connection.entryFollowers.some(
+    (item) => item.unsubscribe.mock.calls.length === 0,
+  );
+  return all - (followed ? 2 : 0);
+}
+
+// The collection of the entries is let go of a few seconds after the store lets go of it.
+async function letGo(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(5_000);
 }
 
 beforeEach(() => {
@@ -175,6 +185,7 @@ describe("watching", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(connection.active).toHaveLength(0);
     expect(listeners(connection)).toBe(0);
+    await letGo();
     expect(vi.getTimerCount()).toBe(0);
     // Woken again, it lists the children anew: the integration may have been reloaded meanwhile.
     store.watch({ children: [], onChange: vi.fn() });
@@ -224,6 +235,7 @@ describe("watching", () => {
     store.touch(new Date());
     await settle();
     expect(connection.active).toHaveLength(0);
+    await letGo();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -295,7 +307,8 @@ describe("days beyond the range", () => {
     expect(store.snapshot.data.get(LAST_KEY)).toBeDefined();
     connection.subscriptions[0]?.callback({ ended: true });
     answer([OSKAR]);
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS + RETRY_WINDOW_MS + RETRY_MAX_MS);
+    connection.reloaded("entry-a");
+    await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_MAX_MS);
     expect(store.snapshot.data.has(LAST_KEY)).toBe(false);
   });
 });
@@ -323,25 +336,69 @@ describe("the connection", () => {
     );
   });
 
-  it("lists once RELOAD_DELAY_MS after the last child of a reloaded entry ended", async () => {
+  it("lists once the entry its children ended with is loaded anew", async () => {
     const { connection, hass, store } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback(data());
     connection.subscriptions[0]?.callback({ ended: true });
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS / 2);
+    connection.entryChanged("entry-a", "not_loaded");
     connection.subscriptions[1]?.callback({ ended: true });
     connection.subscriptions[1]?.callback({ ended: true });
     expect(store.snapshot.children.refreshing).toBe(true);
     expect(store.snapshot.data.get(IDA_KEY)?.stale).toBe(true);
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS - 1);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(hass.callWS).toHaveBeenCalledTimes(1);
     expect(connection.subscriptions).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(1);
+    connection.entryChanged("entry-a", "loaded");
+    await settle();
     expect(hass.callWS).toHaveBeenCalledTimes(2);
     expect(subscribedIds(connection)).toEqual([1001, 1002]);
     expect(connection.subscriptions).toHaveLength(4);
     expect(store.snapshot.children.refreshing).toBe(false);
+  });
+
+  it("lists at once where the entry was loaded anew before its children ended", async () => {
+    const { connection, hass, store } = setup();
+    store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    connection.reloaded("entry-b");
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(2);
+    connection.entries = [{ entry_id: "entry-a" }];
+    connection.reloaded("entry-a");
+    connection.subscriptions[0]?.callback({ ended: true });
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(3);
+  });
+
+  it("waits for the entries where Home Assistant has not told them when a child ends", async () => {
+    const { connection, hass, store } = setup();
+    connection.entries = undefined;
+    store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    connection.subscriptions[0]?.callback({ ended: true });
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(1);
+    connection.entryFollowers[0]?.callback([
+      { type: null, entry: { entry_id: "entry-a", domain: "aula_connect", state: "loaded" } },
+    ]);
+    connection.reloaded("entry-a");
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes the entries first told as what was listed, where it listed before them", async () => {
+    const connection = new FakeConnection();
+    connection.entries = [{ entry_id: "entry-a" }];
+    const hass = fakeHass({ connection, children: CHILDREN });
+    const store = storeFor(hass);
+    store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(1);
+    connection.reloaded("entry-a");
+    await settle();
+    expect(hass.callWS).toHaveBeenCalledTimes(2);
   });
 
   it("listens once when a card comes back after its child's lingering subscription ended", async () => {
@@ -361,7 +418,9 @@ describe("the connection", () => {
     await settle();
     release();
     connection.emit("disconnected");
+    await settle();
     expect(listeners(connection)).toBe(0);
+    await letGo();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -499,7 +558,7 @@ describe("listing the children again", () => {
     ]);
   });
 
-  it("keeps a child through an entry reload that takes more than RELOAD_DELAY_MS", async () => {
+  it("keeps a child through an entry reload whose listing lacks it", async () => {
     const { connection, store, answer } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
@@ -508,7 +567,8 @@ describe("listing the children again", () => {
     connection.subscriptions[0]?.callback({ ended: true });
     connection.subscriptions[1]?.callback({ ended: true });
     answer([]);
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS);
+    connection.reloaded("entry-a");
+    await settle();
     expect(store.snapshot.children.list).toEqual(CHILDREN);
     expect(store.snapshot.data.get(IDA_KEY)).toMatchObject({ data: week, stale: true });
     answer([OSKAR]);
@@ -528,7 +588,8 @@ describe("listing the children again", () => {
     connection.subscriptions[0]?.callback(data());
     connection.subscriptions[0]?.callback({ ended: true });
     answer([OSKAR]);
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS);
+    connection.reloaded("entry-a");
+    await settle();
     expect(store.snapshot.children.list).toEqual(CHILDREN);
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_MAX_MS);
     expect(store.snapshot.children).toEqual({ list: [OSKAR], error: undefined, refreshing: false });
@@ -617,7 +678,8 @@ describe("listing the children again", () => {
     await settle();
     connection.subscriptions[0]?.callback({ ended: true });
     answer([OSKAR]);
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS);
+    connection.reloaded("entry-a");
+    await settle();
     const error = wsError("home_assistant_error", "Timeout");
     answer(error);
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_MAX_MS);
@@ -703,8 +765,9 @@ describe("listing the children again", () => {
     const release = store.watch({ children: [], onChange: vi.fn() });
     await settle();
     release();
-    expect(vi.getTimerCount()).toBe(0);
     expect(listeners(connection)).toBe(0);
+    await letGo();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -740,7 +803,8 @@ describe("the children's day as it is now", () => {
     todays(connection)[0]?.callback(TODAY);
     todays(connection)[0]?.callback({ ended: true });
     connection.refuse = wsError("unknown_command", "Unknown command.");
-    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS);
+    connection.reloaded("entry-a");
+    await settle();
     expect(store.snapshot.today.get(IDA_KEY)).toEqual({ data: TODAY, error: connection.refuse });
     connection.refuse = undefined;
     await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);

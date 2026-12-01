@@ -10,6 +10,7 @@
 import { errorCode, fetchChildren, subscribeToday, subscribeWeek } from "./api.ts";
 import { selectChildren } from "./children.ts";
 import { addDays, localTime, startOfWeek, timeZone } from "./dates.ts";
+import { entriesCollection, type Entries } from "./feeds.ts";
 import { rememberChildren, rememberSubjects } from "./memory.ts";
 import {
   childKey,
@@ -30,9 +31,6 @@ export const RANGE_DAYS = 14;
 
 /** How long a subscription no card wants is kept, for the editor's preview and view switches. */
 export const LINGER_MS = 60_000;
-
-/** How long after the integration ends a subscription the children are listed again. */
-export const RELOAD_DELAY_MS = 3_000;
 
 /** The waits before each new listing while one fails or lacks a child; the last repeats. */
 export const RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000, 30_000, 60_000];
@@ -191,8 +189,13 @@ export class AulaStore {
   #retryStart: number | undefined;
   #retries = 0;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
-  #reloadTimer: ReturnType<typeof setTimeout> | undefined;
   #attached = false;
+  /** Stops following Aula Connect's entries. */
+  #unwatchEntries: (() => void) | undefined;
+  /** How many times each entry had become loaded at the last listing. */
+  #loads = new Map<string, number>();
+  /** Whether the last listing was made before the entries were known. */
+  #loadsUnknown = false;
   #snapshotCache: StoreSnapshot | undefined;
   #notifying = false;
 
@@ -308,16 +311,17 @@ export class AulaStore {
     this.#attached = true;
     this.#connection.addEventListener("ready", this.#onReady);
     this.#connection.addEventListener("disconnected", this.#onDisconnected);
+    this.#unwatchEntries = entriesCollection(this.#connection).subscribe(this.#onEntries);
   }
 
   #detach(): void {
     this.#attached = false;
     this.#connection.removeEventListener("ready", this.#onReady);
     this.#connection.removeEventListener("disconnected", this.#onDisconnected);
+    this.#unwatchEntries?.();
+    this.#unwatchEntries = undefined;
     clearTimeout(this.#retryTimer);
-    clearTimeout(this.#reloadTimer);
     this.#retryTimer = undefined;
-    this.#reloadTimer = undefined;
     this.#stopRetrying();
     this.#listing++;
   }
@@ -326,6 +330,19 @@ export class AulaStore {
   // children are listed again, as the integration may have been reloaded meanwhile.
   readonly #onReady = (): void => {
     this.#listChildren();
+  };
+
+  // An entry loaded anew, as after a reload or at a start, may have other children: they are listed
+  // again, and their subscriptions made anew.
+  readonly #onEntries = (entries: Entries): void => {
+    const loads = new Map([...entries].map(([id, entry]) => [id, entry.loads]));
+    // Listed before the entries were known, the listing stands for them as they were first told.
+    if (this.#loadsUnknown) {
+      this.#loadsUnknown = false;
+      this.#loads = loads;
+      return;
+    }
+    if ([...loads].some(([id, count]) => count > (this.#loads.get(id) ?? 0))) this.#listChildren();
   };
 
   readonly #onDisconnected = (): void => {
@@ -478,24 +495,24 @@ export class AulaStore {
     this.#markStale(key);
   }
 
-  // The integration ends a subscription when its entry is unloaded, as for a reload, or when Aula
-  // no longer lists the child. The children are listed once the last of an entry's children has
-  // ended and the entry has had a moment to come back.
+  // The integration ends a subscription when its entry is unloaded, as for a reload, or when the
+  // child's device is disabled, which Home Assistant reloads the entry for. The children are
+  // listed again once Home Assistant tells the entry is loaded anew, at once where it already is.
   #ended(key: Key, subscription: Subscription): void {
     if (!subscription.alive) return;
     this.#end(key, subscription);
     this.#refreshing = true;
     this.#listed = false;
     this.#changed();
-    clearTimeout(this.#reloadTimer);
-    this.#reloadTimer = setTimeout(() => {
-      this.#reloadTimer = undefined;
-      this.#listChildren();
-    }, RELOAD_DELAY_MS);
+    const entries = entriesCollection(this.#connection).state;
+    if (entries) this.#onEntries(entries);
   }
 
   #listChildren(): void {
     const listing = ++this.#listing;
+    const entries = entriesCollection(this.#connection).state;
+    this.#loadsUnknown = entries === undefined;
+    this.#loads = new Map([...(entries ?? [])].map(([id, entry]) => [id, entry.loads]));
     clearTimeout(this.#retryTimer);
     this.#retryTimer = undefined;
     fetchChildren(this.#callWS).then(
