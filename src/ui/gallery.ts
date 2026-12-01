@@ -107,7 +107,9 @@ interface Read {
   open: AlbumWindow;
   /** The album as it was listed or read, but for its pictures unseen. */
   readonly album: string;
-  /** How many of its pictures are unseen, as last known. */
+  /** How many of its pictures were unseen when they were read. */
+  readonly listed: number;
+  /** How many of its pictures are unseen, counted down as they are told seen here. */
   unread: number;
 }
 
@@ -116,6 +118,10 @@ interface Read {
 // same addresses, as when Home Assistant makes the dashboard's cards anew after a lost connection.
 // Memory only, as the pictures show other families' children too.
 const read = new Map<string, Read>();
+
+// The pictures told seen, by login and album, kept apart from the pictures read so that each is
+// told once, as long as the page lasts.
+const toldOf = new Map<string, Set<number>>();
 
 function readKey(item: GalleryItem): string {
   return `${item.entry.entry_id}|${String(item.album.id)}`;
@@ -135,9 +141,10 @@ onEntryForgotten((entryId) => {
   for (const key of [...read.keys()]) if (key.startsWith(`${entryId}|`)) read.delete(key);
 });
 
-/** Forgets the albums' pictures read, as a page loaded anew does. */
+/** Forgets the albums' pictures read and told seen, as a page loaded anew does. */
 export function forgetAlbums(): void {
   read.clear();
+  toldOf.clear();
 }
 
 function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void {
@@ -169,6 +176,7 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
           at: now,
           open,
           album: listedAs(open.item.album),
+          listed: open.item.unread,
           unread: open.item.unread,
         });
       if (open.advance && open.media.length > before) show(open, before, item, state);
@@ -741,25 +749,32 @@ export function openAlbum(
     opened: false,
     wanted: picture,
   };
-  const known = readNow(Date.now()).get(readKey(item));
+  const albumKey = readKey(item);
+  open.told = toldOf.get(albumKey) ?? open.told;
+  toldOf.set(albumKey, open.told);
+  const known = readNow(Date.now()).get(albumKey);
   // Listed otherwise than when its pictures were read, as with pictures added or seen elsewhere,
-  // the album is read again.
+  // the album is read again; a list that does not yet count the pictures told seen here is not
+  // otherwise.
   const kept =
-    known && (!found || (known.album === listedAs(item.album) && known.unread === item.unread))
+    known &&
+    (!found ||
+      (known.album === listedAs(item.album) &&
+        item.unread >= known.unread &&
+        item.unread <= known.listed))
       ? known
       : undefined;
   if (kept) {
     const was = kept.open;
     open.media = was.media;
     open.total = was.total;
-    open.told = was.told;
     open.originals = was.originals;
     open.opened = was.opened;
     if (!found) open.item = was.item;
     open.found = true;
     kept.open = open;
   } else {
-    read.delete(readKey(item));
+    read.delete(albumKey);
     readPage(item, open, state);
   }
   // Opening an album deletes its own notifications, as Aula does: once for its pictures read.

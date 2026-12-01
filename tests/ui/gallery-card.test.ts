@@ -281,40 +281,63 @@ describe("an album's window", () => {
       await tap(card, ALBUM_ONE);
       await settled(card);
     };
+    const list = (album: Record<string, unknown>): void => {
+      hass.connection.last("aula_connect/albums/subscribe").callback({
+        albums: [{ ...ALBUMS.albums[0], ...album }, ...ALBUMS.albums.slice(1)],
+      });
+    };
+    const told = (): number => asked(hass.callWS.mock.calls, "media/shown").length;
     await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    await settled(card);
+    expect(told()).toBe(1);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    // Listed as before, or already counting the picture told seen, it is not read again.
+    await reopen();
+    list({ unread: 1 });
     await settled(card);
     await reopen();
     expect(reads()).toBe(1);
-    hass.connection.last("aula_connect/albums/subscribe").callback({
-      albums: [
-        { ...ALBUMS.albums[0], title: "Udflugt til skoven og søen" },
-        ...ALBUMS.albums.slice(1),
-      ],
-    });
+    // Pictures added: it is read again, and a picture told seen is not told again.
+    list({ unread: 3 });
     await settled(card);
     await reopen();
     expect(reads()).toBe(2);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(2);
+    await tap(card, "dialog .gallery-thumb");
+    await settled(card);
+    expect(told()).toBe(1);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    // Pictures seen elsewhere.
+    list({ unread: 0 });
+    await settled(card);
+    await reopen();
+    expect(reads()).toBe(3);
+    list({ title: "Udflugt til skoven og søen" });
+    await settled(card);
+    await reopen();
+    expect(reads()).toBe(4);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(4);
     await tap(card, "dialog .window-actions .filled-button");
     await settled(card);
     // A picture told seen once its album's pictures read were let go.
-    await tap(card, "dialog .gallery-thumb");
+    await tap(card, '.gallery-thumb[aria-label="Billede 2 af 5"]');
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "media/shown")).toHaveLength(1);
+    expect(told()).toBe(2);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     await reopen();
-    expect(reads()).toBe(3);
+    expect(reads()).toBe(5);
     // Another login's end leaves this one's.
     hass.connection.entryChanged("entry-b", "loaded");
     hass.connection.entryChanged("entry-b", "not_loaded");
     await settled(card);
     await reopen();
-    expect(reads()).toBe(3);
+    expect(reads()).toBe(5);
     hass.connection.entryChanged("entry-a", "not_loaded");
     hass.connection.entryChanged("entry-a", "loaded");
     await settled(card);
     await reopen();
-    expect(reads()).toBe(4);
+    expect(reads()).toBe(6);
   });
 
   it("shows its window modal again when the card comes back to the page", async () => {
