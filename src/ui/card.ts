@@ -503,9 +503,13 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     this.requestUpdate();
   };
 
+  /** Whether the card left the page since it last rendered. */
+  #offPage = false;
+
   /** Stops watching, and tracking touches and sizes. */
   disconnectedCallback(): void {
     this.#connected = false;
+    this.#offPage = true;
     this.#leavePage();
     this.#unwatchAddress?.();
     this.feeds.close();
@@ -680,6 +684,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       // Only a modal dialog keeps the page behind it from a finger and the keyboard; iOS still
       // drags the page behind a dialog, unless the page itself is held still.
       const dialog = this.renderRoot.querySelector("dialog");
+      // A dialog taken off the page with its card, as Home Assistant takes a hidden dashboard off
+      // it, stays open but is no longer modal: it is shown modal again when the card comes back.
+      if (dialog?.open === true && this.#offPage) dialog.removeAttribute("open");
+      this.#offPage = false;
       if (dialog && !dialog.open) {
         dialog.showModal();
         this.#openAt(dialog);

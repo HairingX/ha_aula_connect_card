@@ -264,6 +264,19 @@ describe("an album's window", () => {
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
   });
 
+  it("shows its window modal again when the card comes back to the page", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    const shown = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    // Home Assistant takes a dashboard hidden five minutes off the page, and puts it back.
+    card.remove();
+    document.body.append(card);
+    await settled(card);
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(all(card, "dialog[open] .gallery-thumb")).toHaveLength(5);
+  });
+
   it("shows a picture on the whole screen, with the children tagged, and steps through them", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
