@@ -239,7 +239,7 @@ describe("an album's window", () => {
     step("next").click();
     await settled(card);
     expect(step("next").disabled).toBe(true);
-    expect(all(card, "dialog .viewer-caption")).toEqual([]);
+    expect(texts(card, "dialog .viewer-caption")).toEqual(["Hent original"]);
     step("previous").click();
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
@@ -342,7 +342,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
     expect(shownAs(card)).toBe("");
     expect(media()).toBe("https://media.example/2.jpg");
-    expect(texts(card, "dialog .viewer-caption")).toEqual(["Kun tekst"]);
+    expect(texts(card, "dialog .viewer-caption > span")).toEqual(["Kun tekst"]);
     await twice(card);
     expect(media()).toBe("https://media.example/2.jpg");
     present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
@@ -651,6 +651,85 @@ describe("an album's window", () => {
     at("pointerup", 160, 100);
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 2"]);
+  });
+
+  it("loads a picture's original on its own button, says while it comes, and shows it once it has", async () => {
+    const images: HTMLImageElement[] = [];
+    vi.spyOn(window, "Image").mockImplementation(function (this: HTMLImageElement) {
+      images.push(this);
+      return this;
+    });
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": () => ({
+          ...ALBUM,
+          total: 5,
+          media: [
+            { id: 1, large: "l1.jpg", url: "f1.jpg" },
+            { id: 2, large: "l2.jpg", url: "f2.jpg" },
+            { id: 3, url: "f3.jpg" },
+            { id: 4, video: true, large: "l4.jpg", url: "v4.mp4" },
+            { id: 5, large: "l5.jpg" },
+          ],
+        }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const button = (): HTMLButtonElement | null =>
+      root(card).querySelector<HTMLButtonElement>("dialog .viewer-original");
+    const src = (): string | null | undefined =>
+      root(card).querySelector("dialog .viewer-media")?.getAttribute("src");
+    expect(src()).toBe("l1.jpg");
+    expect(button()?.textContent.trim()).toBe("Hent original");
+    expect(button()?.disabled).toBe(false);
+    expect(all(card, 'dialog .viewer-bar [aria-label="Hent"]')).toHaveLength(1);
+    present(button()).click();
+    await settled(card);
+    const asked = present(images.find((image) => image.src === "f1.jpg"));
+    expect(button()?.textContent.trim()).toBe("Henter original …");
+    expect(button()?.disabled).toBe(true);
+    expect(src()).toBe("l1.jpg");
+    asked.onload?.call(asked, new Event("load"));
+    await settled(card);
+    expect(src()).toBe("f1.jpg");
+    expect(button()?.textContent.trim()).toBe("Original");
+    expect(button()?.disabled).toBe(true);
+    // An original that cannot be read may be asked for again.
+    await tap(card, 'dialog [aria-label="Næste"]');
+    present(button()).click();
+    await settled(card);
+    const failed = present(images.find((image) => image.src === "f2.jpg"));
+    failed.onerror?.call(failed, new Event("error"));
+    await settled(card);
+    expect(src()).toBe("l2.jpg");
+    expect(button()?.textContent.trim()).toBe("Hent original");
+    // The large picture's load tells nothing of the original.
+    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
+    await settled(card);
+    expect(button()?.textContent.trim()).toBe("Hent original");
+    // Zoomed, the original is shown, and stays once it has come.
+    await twice(card);
+    expect(src()).toBe("f2.jpg");
+    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
+    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
+    await twice(card);
+    expect(src()).toBe("f2.jpg");
+    expect(button()?.textContent.trim()).toBe("Original");
+    await tap(card, 'dialog [aria-label="Forrige"]');
+    expect(src()).toBe("f1.jpg");
+    await tap(card, 'dialog [aria-label="Næste"]');
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(src()).toBe("f3.jpg");
+    expect(button()?.textContent.trim()).toBe("Original");
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(all(card, "dialog video")).toHaveLength(1);
+    expect(button()).toBeNull();
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(src()).toBe("l5.jpg");
+    expect(button()).toBeNull();
+    expect(all(card, 'dialog .viewer-bar [aria-label="Hent"]')).toEqual([]);
   });
 
   it("brings the next picture in from its side, the large one asked for ahead, the tile's standing in", async () => {

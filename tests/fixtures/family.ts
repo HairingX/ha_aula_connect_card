@@ -239,13 +239,17 @@ export const OPENING_HOURS = {
   }),
 };
 
-/** A made-up picture: a coloured square with a shape, as a data address. */
-export function picture(hue: number, shape = "circle"): string {
+/**
+ * A made-up picture: a coloured square with a shape, as a data address; at `size`, its width and
+ * height, as a file is, else at no size of its own.
+ */
+export function picture(hue: number, shape = "circle", size?: [number, number]): string {
   const drawn =
     shape === "circle"
       ? `<circle cx="60" cy="50" r="22" fill="hsl(${String(hue)},60%,85%)"/>`
       : `<path d="M10 80 L45 35 L70 65 L85 48 L110 80 Z" fill="hsl(${String(hue)},45%,35%)"/>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="hsl(${String(hue)},55%,60%)"/>${drawn}</svg>`;
+  const sized = size ? ` width="${String(size[0])}" height="${String(size[1])}"` : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg"${sized} viewBox="0 0 120 90"><rect width="120" height="90" fill="hsl(${String(hue)},55%,60%)"/>${drawn}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -301,7 +305,8 @@ export const ALBUM = {
     time: "2026-10-28T12:00:00+01:00",
     thumbnail: picture(hue, shape),
     large: picture(hue, shape),
-    url: video ? "https://media.example/video.mp4" : picture(hue, shape),
+    // The file is the picture at the size it was taken.
+    url: video ? "https://media.example/video.mp4" : picture(hue, shape, [2400, 1800]),
     by: index === 0 ? "Karen Lund" : null,
     tagged: index === 3 ? ["Ida Testesen", "Oskar Testesen", "Bo Sample"] : [],
     children: tags,

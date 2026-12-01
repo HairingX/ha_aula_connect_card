@@ -495,9 +495,12 @@ A tap opens the album: its day, who made it, what it is about, and its pictures 
 tiles, the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
 shows it on the whole screen, as large as it fits - a video plays there - with the children
 tagged in it, its tile standing in while the large picture comes and the pictures beside it read
-ahead. A tap on the picture hides the buttons and the text over it, and the next shows them
-again. Two fingers zoom it, as a phone's photos do, up to four times its size, and a double tap
-zooms in around the place tapped, or out again; zoomed, it is shown from its file, a finger moves
+ahead. It shows Aula's picture made for a screen; **Hent original**, under it, loads the picture
+as it was taken and shows it in its place, saying **Henter original …** while it comes and
+**Original** once it has, so that a picture saved from the screen, as by a long press on an
+iPhone, is the original. A tap on the picture hides the buttons and the text over it, and the
+next shows them again. Two fingers zoom it, as a phone's photos do, up to four times its size, and a double tap
+zooms in around the place tapped, or out again; zoomed, it is shown as the original, a finger moves
 it as far as its edges, and a swipe neither steps nor closes. As large as it fits, the picture
 follows the finger: a swipe to the side steps to the one before or after, reading the album's
 next 60 at its end, a swipe up shows its information and a swipe down closes that, or the

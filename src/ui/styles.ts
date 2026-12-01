@@ -3806,6 +3806,9 @@ export const family = css`
   .viewer-count {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     padding-left: var(--aula-space-1);
     font-size: var(--aula-font-s);
     color: rgba(255, 255, 255, 0.85);
@@ -3826,6 +3829,34 @@ export const family = css`
   }
   .viewer-button ha-icon {
     color: inherit;
+  }
+  /* The original is asked for by its name, as what it does is not told by an icon, under the
+     picture's text. */
+  .viewer-original {
+    display: inline-flex;
+    flex: none;
+    align-self: flex-end;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-height: var(--aula-target);
+    padding: 0 var(--aula-space-3);
+    border: 0;
+    border-radius: calc(var(--aula-target) / 2);
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font: inherit;
+    font-size: var(--aula-font-s);
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .viewer-original ha-icon {
+    --mdc-icon-size: calc(18px * var(--aula-scale));
+    color: inherit;
+  }
+  .viewer-original:disabled {
+    background: transparent;
+    cursor: default;
   }
   .viewer-button:hover,
   .viewer-button.is-on {

@@ -82,6 +82,8 @@ interface AlbumWindow {
   entering: "" | "is-from-next" | "is-from-previous";
   /** The large pictures already asked for ahead of being shown. */
   preloaded: Set<string>;
+  /** The pictures whose file is on its way or shown in place of their large picture, by their id. */
+  originals: Map<number, "loading" | "shown">;
 }
 
 /** How far a finger moves for a swipe, in pixels. */
@@ -337,8 +339,16 @@ function viewer(
   };
   const { zoom } = open;
   const file = media.url;
-  // Zoomed, the picture's file shows more of it than the large picture made for the screen.
-  const picture = zoom.zoomed ? (file ?? media.large) : (media.large ?? file);
+  // Zoomed, or asked for, the picture's file shows more of it than the large picture made for the
+  // screen; once it has come, it stays.
+  const original =
+    !file || media.video
+      ? undefined
+      : media.large === null || media.large === file
+        ? "shown"
+        : (open.originals.get(media.id) ?? "none");
+  const picture =
+    zoom.zoomed || original === "shown" ? (file ?? media.large) : (media.large ?? file);
   const shown = picture ?? media.thumbnail;
   // The tile's picture stands in while the large one comes.
   const standIn =
@@ -358,6 +368,29 @@ function viewer(
     n: index + 1,
     total: open.total,
   });
+  // Below the picture, as the bar at the top has no room for its name on a phone.
+  const originalButton =
+    original && file
+      ? html`<button
+          class="viewer-original"
+          type="button"
+          ?disabled=${original !== "none"}
+          @click=${() => {
+            loadOriginal(media.id, file, open, state);
+          }}
+        >
+          ${icon(original === "shown" ? "mdi:check" : "mdi:image-size-select-actual")}
+          <span>
+            ${t(
+              original === "shown"
+                ? "galleryOriginalShown"
+                : original === "loading"
+                  ? "galleryOriginalLoading"
+                  : "galleryOriginal",
+            )}
+          </span>
+        </button>`
+      : nothing;
   const at = media.time ? instant(media.time) : undefined;
   // What Aula wrote is marked as Danish; the time and the children's names are the card's own.
   const facts: [string, unknown][] = [
@@ -427,6 +460,12 @@ function viewer(
                 alt=${media.description ?? ""}
                 draggable="false"
                 style=${style}
+                @load=${(event: Event) => {
+                  if ((event.target as HTMLImageElement).getAttribute("src") !== file) return;
+                  if (open.originals.get(media.id) === "shown") return;
+                  open.originals.set(media.id, "shown");
+                  state.requestUpdate();
+                }}
               />`
             : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`,
       )}
@@ -526,7 +565,7 @@ function viewer(
                 )}
             </dl>
           </section>`
-        : tagged.length > 0 || media.description
+        : tagged.length > 0 || media.description || original
           ? html`<p class="viewer-caption">
               ${
                 tagged.length > 0
@@ -539,10 +578,28 @@ function viewer(
                   : nothing
               }
               ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
+              ${originalButton}
             </p>`
           : nothing
     }
   </dialog>`;
+}
+
+// Reads the picture's file, and shows it in place of its large picture once it has come, from the
+// browser's cache; where it cannot be read, it may be asked for again.
+function loadOriginal(id: number, file: string, open: AlbumWindow, state: CardState): void {
+  open.originals.set(id, "loading");
+  state.requestUpdate();
+  const image = new Image();
+  image.onload = () => {
+    open.originals.set(id, "shown");
+    state.requestUpdate();
+  };
+  image.onerror = () => {
+    open.originals.delete(id);
+    state.requestUpdate();
+  };
+  image.src = file;
 }
 
 // Goes back from the picture shown large to the album's pictures.
@@ -593,6 +650,7 @@ export function openAlbum(
     info: false,
     entering: "",
     preloaded: new Set(),
+    originals: new Map(),
     wanted: picture,
   };
   readPage(item, open, state);

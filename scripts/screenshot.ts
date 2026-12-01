@@ -275,6 +275,12 @@ function phone(): Shot[] {
     shot("gallery", "thu-1000", wide, { ...side, then: picture, tag: "picture" }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
+      then: [...picture, "dialog .viewer-original"],
+      wait: 400,
+      tag: "picture-original",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
       then: picture,
       touches: [TAP],
       wait: 400,
