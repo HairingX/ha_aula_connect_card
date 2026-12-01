@@ -52,12 +52,16 @@ how it is set up: the README.
     has no children set up or shares none with the user. A change none of a child's entries
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a card
     placed by hand whose whole purpose no entry allows says it is turned off. Without `unread`,
-    nothing is new or unread through a login. Without `own` and `reads`, as an older Aula
+    nothing is unread through a login. Without `own` and `reads`, as an older Aula
     Connect answers, a login is the user's own and read for all.
+  - Every subscription sends its data at once and then each time it changed, never the same
+    twice, and `{"ended": true}` once when the entry is unloaded - reloaded, as when its options
+    change, or removed - and nothing after; it never outlives a reload, and the user's rights are
+    checked anew at each subscription. Until it has answered, it sends nothing.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
-    `tasks`, `birthdays` - whenever it can have changed, and `{"ended": true}` once when the
-    entry is reloaded or the child is gone; errors are `not_found` and `invalid_format`.
+    `tasks`, `birthdays`; while the child is gone from the entry, as when its device is disabled,
+    it sends nothing, and ends only with the entry; errors are `not_found` and `invalid_format`.
   - `aula_connect/event` with `entry_id`, `child_id` and `event_id` answers with what Aula tells
     of one event alone, as it concerns the child and its guardian: its description (HTML),
     place, creator and co-organisers, invited groups, how many were invited and answered (never
@@ -66,59 +70,84 @@ how it is set up: the README.
     its errors are `not_found` and `home_assistant_error`.
   - `aula_connect/today/subscribe` with `entry_id` and `child_id` sends the child's presence, its
     sick-report route (`none` until first read) and memory, and the vacation requests pending,
-    whenever they can have changed, and `{"ended": true}` like the week. `sick/report` and
+    like the week; while it is subscribed, the vacation requests are read again once a quarter of
+    an hour old. `sick/report` and
     `sick/undo`, `threads` (with `thread_ids`, those to find further back than the newest page),
     `message/reply` (`thread_id`, `text`), `vacations`, `vacation/add`
     (`entry_id`, `child_ids`, `start`, `end`, `comment`), `vacation/delete` (`entry_id`,
-    `vacation_id`), `vacation_requests` and `vacation_request/answer` (`request_id`, the days from
-    today, `comment`) act on a tap; their errors are `not_found`, `invalid_format`,
+    `vacation_id`), `vacation_requests` (the child's requests as last read, each with its days read
+    now) and `vacation_request/answer` (`request_id`, the days from today, `comment`) act on a
+    tap; a change answers once Aula has taken it, and what it touched is read again after, without
+    waiting; their errors are `not_found`, `invalid_format`,
     `not_supported`, `not_allowed` and `home_assistant_error`. `sick/check` (`entry_id`,
     `child_id`) sends nothing: it is asked when the sick window opens at its report step, for a
     route other than `none`, and again for another sender, and answers `route`, `child_found`,
     `same_institution`, `sick_today` and `would_send`, with the same errors; the report waits for
     it. `aula_connect/children` also gives each child's `picture_entity` and its entry's
     `guardian`.
-  - `aula_connect/posts` with `entry_id` answers with the login's newest posts, `posts`, each with
-    `id`, `title`, `html`, `time`, `new` (while Aula has a notification of it, as Aula counts it
-    unread), `important` with `important_from` and `important_to`, `author`,
-    `institution`, `groups`, `comments`, `attachments` (`name`, `url`, `thumbnail`, `media`) and
-    `children`, the ids of the children Aula relates it to; a post that names none is for every
-    child. It only reads. `aula_connect/post/seen` with `entry_id` and `post_id` tells Aula the
-    post was seen, where the entry allows `news_seen`, on a tap, and answers `marked`, how many
-    of Aula's notifications of it went; its errors are those of the other changes.
-  - `aula_connect/albums` with `entry_id` answers with the login's newest albums, `albums`, each
-    with `id`, `title`, `description`, `time`, `creator`, `thumbnails` and `new`, how many of its
-    pictures Aula has a notification of. `aula_connect/album` with `entry_id`, `album_id` and
+  - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
+    login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula
+    has a badge of it, and only for a user who may see what is unread), `important` with
+    `important_from` and `important_to`, `author`, `institution`, `groups`, `comments`,
+    `attachments` (`name`, `url`, `thumbnail`, `media`) and `children`, the ids of the children
+    Aula relates it to; a post that names none is for every child. The posts are read when the
+    first subscription of any screen starts, and again only when a notification of a post comes
+    while one is subscribed, or on **Opdater**: never at an interval. `aula_connect/post/seen`
+    with `entry_id` and `post_id` tells Aula the post was seen, where the entry allows
+    `news_seen`, on a tap, and answers `marked`, how many of Aula's notifications of it went; its
+    errors are those of the other changes.
+  - `aula_connect/albums/subscribe` with `entry_id`, where the entry reads `gallery`, sends the
+    login's newest albums, `albums`, each with `id`, `title`, `description`, `time`, `creator`,
+    `thumbnails` and `unread`, how many of its pictures Aula has a badge of. The albums are read
+    when a subscription starts and they are 45 minutes old, every 45 minutes while one is
+    subscribed, as Aula's links to the pictures expire within the hour, and when a notification of
+    a picture comes while one is subscribed. `aula_connect/album` with `entry_id`, `album_id` and
     `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
     `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `by` (who put it
     there), `tagged` (the names of every child tagged), `children` (the entry's children tagged)
-    and `new`. Both only read. `aula_connect/album/seen` with `entry_id`
-    and `album_id` tells Aula the album's new pictures were seen, where the entry allows
-    `gallery_seen`, on a tap, and answers `marked`; its errors are those of the other changes.
-  - `aula_connect/messages` with `entry_id`, where the entry reads `messages`, answers with
-    the login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
-    sensitive), `read`, `sensitive`, `children` and `from` (who started it).
+    and `unread`; it only reads. `aula_connect/album/seen` with `entry_id` and `album_id` tells
+    Aula the album's unseen pictures were seen, where the entry allows `gallery_seen`, on a tap,
+    and answers `marked`; its errors are those of the other changes.
+  - `aula_connect/messages/subscribe` with `entry_id`, where the entry reads `messages`, sends the
+    login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
+    sensitive), `read` (by the thread's own read mark, and true for a user who may not see what
+    is unread), `sensitive`, `children` and `from` (who started it). The threads are read hourly,
+    when a notification of a message comes or goes, and while one is subscribed once a quarter of
+    an hour old, at its start too.
     `aula_connect/thread` with `entry_id` and `thread_id` answers with its newest `messages`, each
-    with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is `not_supported` and is never asked for.
+    with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is
+    `not_supported` and is never asked for, and one not among the threads last read `not_found`.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read,
     where the entry allows `read_messages`, on a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
     `read`, whether the thread was marked read to the reply after; their errors are those of the
     other changes.
-  - `aula_connect/contact_groups` with `entry_id`, where the entry reads `contacts`, answers with
-    `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
-    `children`, the ids of the children in it. `aula_connect/contacts` with `entry_id` and
-    `group_id` answers with `contacts`, the guardians of its contact list by name, each with
-    `id`, `name`, `first_name`, `address`, `home_phone`, `mobile_phone`, `work_phone` and `email`
-    (null where not shown) and `children` (`name`, `first_name`, `relation`); the household's own
-    are left out. Both only read; a group none of the children is in is `not_found`. Other
-    families' data: kept in the card only while it is shown, never in browser storage.
-  - `aula_connect/changes/subscribe` with `entry_id` and `kinds` (`posts`, `albums`, `threads`,
-    `contacts`, each needing its read) sends `{"changed": kind}` each time what Aula Connect keeps of
-    a kind, or what is new of it, changes, and `{"ended": true}` once when the entry is unloaded;
-    while subscribed, Aula Connect reads it again once old. A card asks for a kind again only at a
-    change; refused, as by an older Aula Connect, each quarter of an hour, the contact lists once a
-    day. `aula_connect/refresh` with `entry_id` and `kind` reads it now, on a tap of **Opdater**.
+  - `aula_connect/contact_groups/subscribe` with `entry_id`, where the entry reads `contacts`,
+    sends `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
+    `children`, the ids of the children in it; they are read when a subscription starts and they
+    are a week old. `aula_connect/contacts` with `entry_id` and `group_id` answers with
+    `contacts`, the guardians of its contact list by name, each with `id`, `name`, `first_name`,
+    `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where not shown) and
+    `children` (`name`, `first_name`, `relation`); the household's own are left out. Aula
+    Connect keeps each list in memory a week, read again on **Opdater**, forgotten at a reload.
+    Both only read; a group none of the children is in is `not_found`. Other families' data: kept
+    in the card only while it is shown, never in browser storage.
+  - `aula_connect/unread/subscribe` with `entry_id`, where the entry reads `unread`, sends
+    `unread`, what Aula's notifications leave unread to the login's guardian - an item while Aula
+    has a badge of it, its badge and alert one item - by kind (`calendar`, `schedule`,
+    `presence`, `messages`, `posts`, `pictures`, Aula's Gallery and Album as one, `documents`,
+    `administration`, `file_scanning`), each a list of items with `id` (what the item's badge and
+    alert share of their ids), `event_type` (Aula's, in snake case) and Aula's ids of what it is
+    about: `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`,
+    `media_ids`, `common_file_id` and `document_id`, null or empty where none is told. The
+    counts come from it alone, for each login apart, with no list read.
+  - The subscriptions of the posts, albums, messages, contact groups and what is unread answer
+    `not_found` for an entry not loaded, `not_allowed` without their read, and
+    `home_assistant_error` where what they send could not be read at their start.
+    `aula_connect/refresh` with `entry_id` and `kind` (`posts`, `albums`, `threads`, `contacts`,
+    `notifications`, each needing its read, `notifications` that of `unread`) reads it now, on a
+    tap of **Opdater**, and answers once it is read; taps within ten seconds of each other read
+    it twice at the most. The subscriptions send what it changed.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and
