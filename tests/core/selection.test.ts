@@ -5,7 +5,6 @@ import {
   onSelection,
   rememberSender,
   reloadSelection,
-  resetSelection,
   selection,
   setLook,
   setPeople,
@@ -61,18 +60,6 @@ describe("the choice", () => {
     stop();
     setLook("columns");
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it("resets to every child and the default look, unless it is there already", () => {
-    const listener = vi.fn();
-    onSelection(listener);
-    resetSelection();
-    expect(listener).not.toHaveBeenCalled();
-    toggleChild(1001, [1001, 1002]);
-    setLook("columns");
-    resetSelection();
-    expect(selection()).toMatchObject({ hidden: [], look: "rows" });
-    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   it("keeps the people standing in for children for the page only", () => {

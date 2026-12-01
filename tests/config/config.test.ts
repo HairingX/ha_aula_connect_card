@@ -23,7 +23,6 @@ describe("the week card's configuration", () => {
     expect(resolveWeekConfig({ type: "custom:aula-connect-week-card" })).toEqual({
       children: [],
       switchAt: 720,
-      size: "normal",
       subjectNames: [],
       expandAbbreviations: true,
       packing: [],
@@ -39,6 +38,10 @@ describe("the week card's configuration", () => {
     expect(() => resolveWeekConfig({ children: ["1001"] })).toThrow(
       new Error('children: "1001" is not a child id, which is a number such as 1001'),
     );
+  });
+
+  it("has no size: a wall screen is scaled in the browser, as the rest of Home Assistant", () => {
+    expect(resolveWeekConfig({ size: "large" })).not.toHaveProperty("size");
   });
 
   it("accepts and ignores any key Home Assistant adds", () => {
@@ -58,7 +61,6 @@ describe("checking a configuration", () => {
     [null, "The configuration must be a mapping"],
     [{ children: "1001" }, "children: must be a list of child ids"],
     [{ children: ["Ida"] }, 'children: "Ida" is not a child id, which is a number such as 1001'],
-    [{ size: "huge" }, "size: must be normal or large"],
     [{ switch_time: "25:00" }, 'switch_time: "25:00" is not a time; write it as "12:00"'],
     [{ switch_time: true }, "switch_time: true is not a time"],
     [{ packing: [{ subject: "Idræt" }] }, "packing[0].items: must name at least one thing"],
@@ -139,12 +141,10 @@ describe("checking a configuration", () => {
   it("counts emptied editor fields as absent", () => {
     const config = resolveWeekConfig({
       switch_time: "",
-      size: null,
       packing: [{ subject: " Idræt ", items: ["Idrætstøj", "", null] }],
       subject_names: null,
     });
     expect(config.switchAt).toBe(720);
-    expect(config.size).toBe("normal");
     expect(config.packing).toEqual([{ subject: "Idræt", items: ["Idrætstøj"] }]);
   });
 
@@ -155,11 +155,10 @@ describe("checking a configuration", () => {
   });
 
   it("takes the keys every card shares, and keeps the timetable first", () => {
-    const shared = { children: [1001], switch_time: "07:30", size: "large" };
+    const shared = { children: [1001], switch_time: "07:30" };
     expect(resolveWeekConfig({ ...shared, packing: [] })).toMatchObject({
       children: [1001],
       switchAt: 450,
-      size: "large",
     });
     expect(resolveWeekConfig({ ...shared, order: ["task"] }).blocks).toEqual(WEEK);
   });

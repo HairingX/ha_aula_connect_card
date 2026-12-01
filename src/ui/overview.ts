@@ -435,7 +435,6 @@ function openChip(
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-  cls = "",
 ): unknown {
   const data = options.hours.get(item.child.child_id);
   const day = item.focus.day;
@@ -446,10 +445,9 @@ function openChip(
   if (told.closed) text = [t("hoursClosed"), told.name].filter(Boolean).join(" · ");
   else if (told.close !== null) text = t("openUntil", { time: clockText(told.close, ctx) });
   else return nothing;
-  // Each of a child's two places has its own key, as focus comes back to the button opened from.
-  const key = `hours|${String(item.child.child_id)}${cls ? "|big" : ""}`;
+  const key = `hours|${String(item.child.child_id)}`;
   return html`<button
-    class="ov-open ${cls} ${told.closed ? "is-closed" : told.early ? "is-early" : ""}"
+    class="ov-open ${told.closed ? "is-closed" : told.early ? "is-early" : ""}"
     type="button"
     aria-haspopup="dialog"
     data-detail=${key}
@@ -577,10 +575,7 @@ function rows(
       (item, index) =>
         html`<section class="ov-row">
           <div class="ov-top">
-            <div class="ov-ident">
-              ${who(item, state)} ${hoursBig(item, ctx)}
-              ${openChip(item, ctx, state, options, "ov-open-big")}
-            </div>
+            <div class="ov-ident">${who(item, state)}</div>
             <span class="ov-status"
               ><span class="ov-hours"
                 >${dayLine(item, ctx, view.sameDay !== undefined)}${hoursOf(item, ctx)}${openChip(item, ctx, state, options)}</span

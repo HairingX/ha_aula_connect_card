@@ -136,10 +136,9 @@ interface Shot {
   readonly primary: keyof typeof PRIMARIES;
   readonly locale: "da" | "en-US";
   readonly children: 1 | 2 | 3;
-  readonly large?: boolean;
   /** The overview's look, as the children's bar keeps it in the browser; rows unless given. */
   readonly look?: "rows" | "columns" | "board";
-  /** Configuration besides the children and the size. */
+  /** Configuration besides the children. */
   readonly config?: Readonly<Record<string, unknown>>;
   /** A suffix for the name, for a configuration of its own. */
   readonly tag?: string;
@@ -466,17 +465,10 @@ const SHARED = {
   },
 };
 
-function family(width: number, large = false): Shot[] {
-  const look = { children: 2 as const, large };
+function family(width: number): Shot[] {
+  const look = { children: 2 as const };
   return [
-    shot("overview", "thu-1000", width, { ...WAITING, large, tag: "attention" }),
-    // A wall screen is wider than the card's large text needs for the list beside the children.
-    ...(large
-      ? [
-          shot("overview", "thu-1000", 1920, { ...WAITING, large, tag: "attention" }),
-          shot("overview", "thu-1000", 1920, { ...SHARED, large, tag: "attention-shared" }),
-        ]
-      : []),
+    shot("overview", "thu-1000", width, { ...WAITING, tag: "attention" }),
     shot("children", "thu-1000", width, look),
     ...(["rows", "columns", "board"] as const).flatMap((view) => [
       shot("overview", "thu-1000", width, { ...look, look: view, tag: view }),
@@ -685,7 +677,13 @@ const SETS: Record<string, () => Shot[]> = {
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
     shot("absence", "thu-1000", 380, { children: 2 }),
   ],
-  family: () => [...family(380), ...family(800), ...family(1216, true)],
+  family: () => [
+    ...family(380),
+    ...family(800),
+    ...family(1216),
+    shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
+    shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
+  ],
   phone,
   review: () => [
     ...SCENARIOS.map((item) => shot("week", item.id, 380)),
@@ -711,14 +709,14 @@ const SETS: Record<string, () => Shot[]> = {
   // unpublished week plan, holidays, a long one at the narrowest width, an opened weekend and an
   // opened day.
   extra: () => [
-    shot("overview", "thu-1000", 1216, { children: 2, large: true, tag: "rows" }),
-    shot("overview", "thu-1000", 1920, { ...WAITING, large: true, tag: "attention" }),
-    shot("overview", "thu-1000", 1920, { ...SHARED, large: true, tag: "attention-shared" }),
+    shot("overview", "thu-1000", 1216, { children: 2, tag: "rows" }),
+    shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
+    shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
     shot("week", "thu-1010", 380, { browse: 2, tag: "browsed-ahead" }),
     shot("week", "thu-0715-3child", 900, { children: 3 }),
     shot("week", "thu-0715-3child", 1216, { children: 3 }),
-    shot("week", "thu-0715-3child", 1560, { large: true, children: 3 }),
-    shot("week", "thu-0715", 1020, { large: true, children: 2 }),
+    shot("week", "thu-0715-3child", 1560, { children: 3 }),
+    shot("week", "thu-0715", 1020, { children: 2 }),
     shot("week", "thu-1930", 1600, { children: 2 }),
     shot("week", "fri-1400-noplan", 380),
     shot("week", "fri-1400-longholiday", 304),
@@ -735,7 +733,6 @@ const SETS: Record<string, () => Shot[]> = {
     shot("week", "before-holiday", 380),
     shot("week", "sun-1800", 800),
     shot("week", "thu-0715", 1216, {
-      large: true,
       click: UNFOLD,
       dialog: SUBSTITUTE,
       tag: "lesson",
@@ -752,7 +749,6 @@ function name(item: Shot): string {
     item.primary,
     item.locale,
     `${String(item.children)}child`,
-    ...(item.large ? ["large"] : []),
     ...(item.phone ? [`phone-${item.phone}`] : []),
     ...(item.tag === undefined ? [] : [item.tag]),
   ].join("-");
@@ -1146,8 +1142,7 @@ for (const item of shots) {
           viewport:
             item.phone === "portrait" ? PHONE : { width: PHONE.height, height: PHONE.width },
         }
-      : // A window on the wall is shot on a kitchen tablet's screen.
-        { viewport: { width: item.width + 32, height: item.dialog && item.large ? 800 : 900 } }),
+      : { viewport: { width: item.width + 32, height: 900 } }),
   });
   const tab = await context.newPage();
   await tab.clock.setFixedTime(new Date(scenario.clock));
@@ -1173,7 +1168,6 @@ for (const item of shots) {
       type: `custom:${tag}`,
       children: item.children === 1 ? children.map((child) => child.child_id) : [],
       packing: PACKING,
-      ...(item.large ? { size: "large" } : {}),
       ...item.config,
     },
     children: scenario.children.map((child) =>
@@ -1405,7 +1399,7 @@ ${done
   .map(
     ({ file, item, scenario }) => `<figure style="--w: ${String(Math.min(item.width, 420))}px">
 <a href="${file}"><img src="${file}" alt="${item.card} card, ${scenario.title}"></a>
-<figcaption><b>${item.card} card · ${scenario.title}</b>${String(item.width)} px · ${item.theme} · ${item.primary} · ${item.locale} · ${String(item.children)} ${item.children === 1 ? "child" : "children"}${item.large ? " · large" : ""}${item.tag === undefined ? "" : ` · ${item.tag}`}<br><code>${file}</code></figcaption>
+<figcaption><b>${item.card} card · ${scenario.title}</b>${String(item.width)} px · ${item.theme} · ${item.primary} · ${item.locale} · ${String(item.children)} ${item.children === 1 ? "child" : "children"}${item.tag === undefined ? "" : ` · ${item.tag}`}<br><code>${file}</code></figcaption>
 </figure>`,
   )
   .join("\n")}

@@ -18,8 +18,6 @@ export interface CommonConfig {
   readonly children: readonly number[];
   /** The switch time in minutes since midnight; null to keep today in focus all day. */
   readonly switchAt: number | null;
-  /** `large` makes everything 1.5 times as big, for a wall screen. */
-  readonly size: "normal" | "large";
   /** Names for subjects, over the built-in ones. */
   readonly subjectNames: readonly SubjectName[];
   /** Whether the built-in names write the common abbreviations out. */
@@ -91,13 +89,6 @@ export function parseSwitchTime(value: unknown): number | null {
     throw new Error(`switch_time: ${JSON.stringify(value)} is not a time; write it as "12:00"`);
   }
   return minutes === 0 ? null : minutes;
-}
-
-/** Reads `size`. */
-export function parseSize(value: unknown): "normal" | "large" {
-  if (absent(value)) return "normal";
-  if (value !== "normal" && value !== "large") throw new Error("size: must be normal or large");
-  return value;
 }
 
 /** Reads `expand_abbreviations`: true unless set to false. */
@@ -201,7 +192,6 @@ export function resolveCommon(config: Record<string, unknown>, lenient = false):
   return {
     children: parseChildren(config.children),
     switchAt: parseSwitchTime(config.switch_time),
-    size: parseSize(config.size),
     subjectNames: parseSubjectNames(config.subject_names, lenient),
     expandAbbreviations: parseExpand(config.expand_abbreviations),
     packing: parsePacking(config.packing, lenient),

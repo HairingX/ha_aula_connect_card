@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { base, family, blocks, details, hoursStyles, weekStyles } from "../../src/ui/styles.ts";
+import {
+  base,
+  family,
+  familyRows,
+  blocks,
+  details,
+  hoursStyles,
+  weekStyles,
+} from "../../src/ui/styles.ts";
 
 interface Rule {
   /** The at-rule the rule is in, such as "@container aula (min-width: 600px)"; "" for none. */
@@ -60,23 +68,11 @@ describe("the things to bring", () => {
 });
 
 describe("the wall screen", () => {
-  it("sets what to bring on the wall as large as the rest of its text", () => {
-    expect(declared(blocks, ".large .label.pack-item")).toContain("font-size: var(--aula-font-m)");
-  });
-
-  it("sets what to bring and the day's subjects as large as the rest", () => {
-    expect(declared(blocks, ".large .pack-what")).toEqual([]);
-    expect(declared(blocks, ".large .pack-subjects")).toEqual([]);
-  });
-
-  it("lets a 12-hour span break before its dash where a column is too narrow", () => {
-    const wall = "@container aula (min-width: 480px)";
-    expect(declared(blocks, ".large .hours .span", wall)).toContain("white-space: normal");
-  });
-
-  it("stands three children side by side on a 1216 px kiosk", () => {
-    // Three columns of 332 px and two gaps of 48 px fit in the 1168 px within the kiosk's padding.
-    expect(declared(base, ".large .several")).toContain("--aula-column: 332px");
+  it("is scaled in the browser, as the rest of Home Assistant: the styles have no size of their own", () => {
+    for (const sheet of [base, family, blocks, details, hoursStyles, weekStyles, familyRows]) {
+      expect(sheet).not.toMatch(/\.large\b/);
+      expect(sheet).not.toContain("--aula-scale");
+    }
   });
 });
 
@@ -95,7 +91,7 @@ describe("the week card's rows", () => {
 
 describe("the timetable's button", () => {
   it("marks the timetable's toggle small at its end, the timetable a target itself", () => {
-    expect(declared(blocks, ".cols + .more")).toContain("width: calc(24px * var(--aula-scale))");
+    expect(declared(blocks, ".cols + .more")).toContain("width: 24px");
     expect(declared(blocks, '[data-block="timetable"]:has(> .cols + .more)')).toContain(
       "grid-template-columns: minmax(0, 1fr) auto",
     );
@@ -237,7 +233,7 @@ describe("the overview", () => {
   it("puts what is important under what to bring in a wide row, beside nothing", () => {
     const wide = "@container aula (min-width: 840px)";
     expect(declared(family, ".look-rows .ov-rows", wide)).toContain(
-      "grid-template-columns: fit-content(calc(220px * var(--aula-scale))) minmax(0, 1fr)",
+      "grid-template-columns: fit-content(220px) minmax(0, 1fr)",
     );
     expect(declared(family, ".look-rows .ov-row > :not(.ov-top)", wide)).toContain(
       "grid-column: 2",
@@ -272,10 +268,8 @@ describe("the board", () => {
   it("writes a tile's word at the card's own large size, its icon large beside it", () => {
     const tile = declared(family, ".board-subject");
     expect(tile).toContain("font-size: var(--aula-font-l)");
-    expect(tile).toContain("height: calc(88px * var(--aula-scale))");
-    expect(declared(family, ".board-subject > ha-icon")).toContain(
-      "--mdc-icon-size: calc(44px * var(--aula-scale))",
-    );
+    expect(tile).toContain("height: 88px");
+    expect(declared(family, ".board-subject > ha-icon")).toContain("--mdc-icon-size: 44px");
   });
 });
 

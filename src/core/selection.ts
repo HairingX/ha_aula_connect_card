@@ -128,12 +128,6 @@ export function setLook(look: Look): void {
   if (look !== current.look) change({ ...current, look });
 }
 
-/** Shows every child again with the default look, as a shared screen does after a while. */
-export function resetSelection(): void {
-  if (current.hidden.length === 0 && current.look === DEFAULT_LOOK) return;
-  change({ ...current, hidden: [], look: DEFAULT_LOOK });
-}
-
 /** Sets the people that stand in for children; they come from a card's configuration. */
 export function setPeople(people: ReadonlyMap<number, string>): void {
   const same =

@@ -118,7 +118,7 @@ describe("the element", () => {
     card.setConfig({ type: "custom:aula-connect-week-card", size: "large" });
     await card.updateComplete;
     expect(card.shadowRoot?.querySelectorAll("ha-card")).toHaveLength(1);
-    expect(card.shadowRoot?.querySelector(".aula.large")).not.toBeNull();
+    expect(card.shadowRoot?.querySelector(".aula")?.classList).toHaveLength(1);
     expect(card.shadowRoot?.querySelector("style")?.textContent).toContain(":host");
   });
 });
@@ -221,7 +221,7 @@ describe("the cards", () => {
     week.setConfig({ weeks: 1 });
     expect(week.getCardSize()).toBe(17);
     week.setConfig({ size: "large" });
-    expect(week.getCardSize()).toBe(26);
+    expect(week.getCardSize()).toBe(17);
     expect(week.getGridOptions()).toEqual({
       columns: "full",
       rows: "auto",

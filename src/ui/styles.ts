@@ -23,7 +23,6 @@ export const base = css`
   }
 
   .aula {
-    --aula-scale: 1;
     --aula-text: var(--primary-text-color, #212121);
     --aula-text-2: var(--secondary-text-color, #727272);
     --aula-fill-faint: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.04);
@@ -34,33 +33,30 @@ export const base = css`
     --aula-accent: var(--primary-color, #009ac7);
     --aula-warning: var(--warning-color, #ffa600);
     --aula-warning-fill: rgba(var(--rgb-warning-color, 255, 166, 0), 0.15);
-    --aula-font-xs: calc(var(--ha-font-size-xs, 10px) * var(--aula-scale));
-    --aula-font-s: calc(var(--ha-font-size-s, 12px) * var(--aula-scale));
-    --aula-font-m: calc(var(--ha-font-size-m, 14px) * var(--aula-scale));
-    --aula-font-l: calc(var(--ha-font-size-l, 16px) * var(--aula-scale));
-    --aula-font-xl: calc(var(--ha-font-size-xl, 20px) * var(--aula-scale));
-    --aula-font-2xl: calc(var(--ha-font-size-2xl, 24px) * var(--aula-scale));
-    --aula-space-1: calc(var(--ha-space-1, 4px) * var(--aula-scale));
-    --aula-space-2: calc(var(--ha-space-2, 8px) * var(--aula-scale));
-    --aula-space-3: calc(var(--ha-space-3, 12px) * var(--aula-scale));
-    --aula-space-4: calc(var(--ha-space-4, 16px) * var(--aula-scale));
-    --aula-space-6: calc(var(--ha-space-6, 24px) * var(--aula-scale));
-    --aula-space-8: calc(var(--ha-space-8, 32px) * var(--aula-scale));
-    --aula-target: calc(48px * var(--aula-scale));
+    --aula-font-xs: var(--ha-font-size-xs, 10px);
+    --aula-font-s: var(--ha-font-size-s, 12px);
+    --aula-font-m: var(--ha-font-size-m, 14px);
+    --aula-font-l: var(--ha-font-size-l, 16px);
+    --aula-font-xl: var(--ha-font-size-xl, 20px);
+    --aula-font-2xl: var(--ha-font-size-2xl, 24px);
+    --aula-space-1: var(--ha-space-1, 4px);
+    --aula-space-2: var(--ha-space-2, 8px);
+    --aula-space-3: var(--ha-space-3, 12px);
+    --aula-space-4: var(--ha-space-4, 16px);
+    --aula-space-6: var(--ha-space-6, 24px);
+    --aula-space-8: var(--ha-space-8, 32px);
+    --aula-target: 48px;
     --aula-normal: var(--ha-font-weight-normal, 400);
     --aula-medium: var(--ha-font-weight-medium, 500);
     --aula-bold: var(--ha-font-weight-bold, 700);
     --aula-condensed: var(--ha-line-height-condensed, 1.2);
     --aula-paragraph: var(--ha-line-height-normal, 1.6);
     --aula-radius: var(--ha-border-radius-md, 8px);
-    --aula-icon: calc(18px * var(--aula-scale));
+    --aula-icon: 18px;
     container: aula / inline-size;
     color: var(--aula-text);
     font-size: var(--aula-font-m);
     line-height: var(--aula-condensed);
-  }
-  .large {
-    --aula-scale: 1.5;
   }
 
   .body {
@@ -164,7 +160,7 @@ export const base = css`
     line-height: var(--aula-paragraph);
   }
   .alert ha-icon {
-    --mdc-icon-size: calc(24px * var(--aula-scale));
+    --mdc-icon-size: 24px;
     color: var(--info-color, #039be5);
   }
   .alert.error {
@@ -207,9 +203,6 @@ export const base = css`
   .several {
     --aula-column: 280px;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--aula-column)), 1fr));
-  }
-  .large .several {
-    --aula-column: 332px;
   }
   .children.several > .child {
     padding-top: var(--aula-space-4);
@@ -258,8 +251,8 @@ export const base = css`
     flex: none;
     display: grid;
     place-items: center;
-    width: calc(24px * var(--aula-scale));
-    height: calc(24px * var(--aula-scale));
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     background: var(--aula-fill-strong);
     font-size: var(--aula-font-xs);
@@ -277,7 +270,7 @@ export const base = css`
     display: inline-flex;
     align-items: center;
     gap: var(--aula-space-1);
-    min-height: calc(20px * var(--aula-scale));
+    min-height: 20px;
     padding: 0 var(--aula-space-2);
     border-radius: var(--aula-radius);
     background: var(--aula-fill-strong);
@@ -289,7 +282,7 @@ export const base = css`
     vertical-align: middle;
   }
   .label ha-icon {
-    --mdc-icon-size: calc(14px * var(--aula-scale));
+    --mdc-icon-size: 14px;
   }
   .label.warning,
   .label.subject {
@@ -310,8 +303,8 @@ export const base = css`
   }
   .dot {
     flex: none;
-    width: calc(8px * var(--aula-scale));
-    height: calc(8px * var(--aula-scale));
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--aula-accent);
   }
@@ -342,7 +335,7 @@ export const base = css`
   }
   .fact ha-icon,
   .hours ha-icon {
-    --mdc-icon-size: calc(16px * var(--aula-scale));
+    --mdc-icon-size: 16px;
   }
   .hours {
     align-items: center;
@@ -359,7 +352,7 @@ export const base = css`
     display: none;
   }
   .chevron {
-    --mdc-icon-size: calc(20px * var(--aula-scale));
+    --mdc-icon-size: 20px;
     transition: transform var(--ha-animation-duration-fast, 150ms) cubic-bezier(0.4, 0, 0.2, 1);
   }
   details[open] > summary .chevron,
@@ -408,12 +401,12 @@ export const blocks = css`
     align-items: center;
     justify-content: center;
     gap: 2px;
-    width: calc(52px * var(--aula-scale));
-    height: calc(56px * var(--aula-scale));
+    width: 52px;
+    height: 56px;
     border-radius: var(--ha-border-radius-lg, 12px);
     background: var(--aula-fill-muted);
     overflow: hidden;
-    --mdc-icon-size: calc(28px * var(--aula-scale));
+    --mdc-icon-size: 28px;
   }
   .weekday {
     color: var(--aula-text-2);
@@ -451,33 +444,11 @@ export const blocks = css`
   }
   @container aula (min-width: 900px) {
     .tile {
-      width: calc(64px * var(--aula-scale));
-      height: calc(68px * var(--aula-scale));
+      width: 64px;
+      height: 68px;
     }
     .tile .number {
       font-size: var(--aula-font-2xl);
-    }
-  }
-  /* The wall: what the morning asks is read from across a kitchen; the rest is read up close.
-     A narrow card keeps the rest's sizes, as the wall's would not fit beside the date. */
-  .large .hours {
-    flex-basis: 100%;
-  }
-  @container aula (min-width: 480px) {
-    .large .tile {
-      width: 96px;
-      height: 104px;
-    }
-    .large .tile .number {
-      font-size: calc(var(--ha-font-size-2xl, 24px) * 1.5);
-    }
-    .large .hours,
-    .large .hours .span {
-      font-size: calc(var(--ha-font-size-2xl, 24px) * 1.5);
-      white-space: normal;
-    }
-    .large .hours ha-icon {
-      --mdc-icon-size: 0.8em;
     }
   }
 
@@ -496,10 +467,10 @@ export const blocks = css`
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
-    min-height: calc(24px * var(--aula-scale));
+    min-height: 24px;
     font-size: var(--aula-font-l);
     font-weight: var(--aula-medium);
-    --mdc-icon-size: calc(20px * var(--aula-scale));
+    --mdc-icon-size: 20px;
   }
   .cols {
     display: flex;
@@ -566,10 +537,6 @@ export const blocks = css`
     background: var(--subject, var(--aula-fill-strong));
     color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
   }
-  /* On the wall what to bring is read from across the kitchen. */
-  .large .label.pack-item {
-    font-size: var(--aula-font-m);
-  }
   /* Vigtigt's box is named by a flag in its corner, not a heading over it. */
   .vital {
     position: relative;
@@ -579,10 +546,10 @@ export const blocks = css`
     top: var(--aula-space-3);
     inset-inline-end: var(--aula-space-3);
     color: var(--aula-text-2);
-    --mdc-icon-size: calc(16px * var(--aula-scale));
+    --mdc-icon-size: 16px;
   }
   .vital .hw:first-child {
-    padding-inline-end: calc(var(--aula-space-3) * 2 + 16px * var(--aula-scale));
+    padding-inline-end: calc(var(--aula-space-3) * 2 + 16px);
   }
   /*
    * After the timetable, Vigtigt has no box: Husk follows the bar it comes from, with a line
@@ -614,7 +581,7 @@ export const blocks = css`
     min-height: 0;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
-    --mdc-icon-size: calc(16px * var(--aula-scale));
+    --mdc-icon-size: 16px;
   }
   .pack-source {
     color: var(--aula-text-2);
@@ -649,10 +616,10 @@ export const blocks = css`
   }
   .lane {
     position: relative;
-    height: calc(28px * var(--aula-scale));
+    height: 28px;
   }
   .lane.thin {
-    height: calc(18px * var(--aula-scale));
+    height: 18px;
   }
   button.bar-item {
     margin: 0;
@@ -678,7 +645,7 @@ export const blocks = css`
     padding: 0 var(--aula-space-1);
     overflow: hidden;
     white-space: nowrap;
-    border-radius: calc(6px * var(--aula-scale));
+    border-radius: 6px;
     background: var(--subject, var(--aula-fill-strong));
     /* Black or white, whichever reads better on the subject (alike at lightness 49.4). */
     color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
@@ -708,8 +675,8 @@ export const blocks = css`
     position: absolute;
     top: 0;
     right: 0;
-    width: calc(11px * var(--aula-scale));
-    height: calc(11px * var(--aula-scale));
+    width: 11px;
+    height: 11px;
     background: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
     clip-path: polygon(0 0, 100% 0, 100% 100%);
   }
@@ -894,8 +861,8 @@ export const blocks = css`
   }
   .cols + .more {
     justify-content: center;
-    width: calc(24px * var(--aula-scale));
-    min-height: calc(24px * var(--aula-scale));
+    width: 24px;
+    min-height: 24px;
     margin: 0;
     padding: 0;
   }
@@ -906,7 +873,7 @@ export const blocks = css`
     flex-wrap: nowrap;
     align-items: baseline;
     gap: var(--aula-space-2);
-    --mdc-icon-size: calc(18px * var(--aula-scale));
+    --mdc-icon-size: 18px;
   }
   .event-row ha-icon {
     flex: none;
@@ -962,13 +929,12 @@ export const blocks = css`
 
 /**
  * The window of a lesson or an event, in Home Assistant's dialogs' look: above the page, its
- * width a phone's or, on the wall, a third more, scrolled within where it is longer than the
- * screen.
+ * width a phone's, scrolled within where it is longer than the screen.
  */
 export const details = css`
   .detail {
     box-sizing: border-box;
-    width: min(calc(100vw - 2 * var(--aula-space-4)), calc(480px * var(--aula-scale)));
+    width: min(calc(100vw - 2 * var(--aula-space-4)), 480px);
     max-width: none;
     max-height: calc(100dvh - 2 * var(--aula-space-4));
     margin: auto;
@@ -1015,23 +981,6 @@ export const details = css`
     flex-direction: column;
     gap: var(--aula-space-4);
   }
-  /* On the wall an event's window is wider, its people and answer in a column of their own, so
-     that it is read without scrolling. */
-  @media (min-width: 1000px) {
-    .large .detail:has(.detail-col + .detail-col) {
-      width: min(calc(100vw - 2 * var(--aula-space-4)), 1120px);
-    }
-    .large .detail-cols:has(.detail-col + .detail-col) {
-      display: grid;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      align-items: start;
-      gap: var(--aula-space-8);
-    }
-    .large .detail-col + .detail-col > .detail-section:first-child {
-      padding-top: 0;
-      border-top: 0;
-    }
-  }
   /* The head stays in sight while the window scrolls, so that it is always clear whose it is. */
   .detail-head {
     position: sticky;
@@ -1066,8 +1015,8 @@ export const details = css`
   /* A lesson's subject has its colour, as in the timetable; nothing else in the window has one. */
   .detail-dot {
     flex: none;
-    width: calc(12px * var(--aula-scale));
-    height: calc(12px * var(--aula-scale));
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
     background: var(--subject);
   }
@@ -1097,7 +1046,7 @@ export const details = css`
     color: inherit;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    --mdc-icon-size: calc(24px * var(--aula-scale));
+    --mdc-icon-size: 24px;
   }
   .detail-close ha-icon {
     color: var(--aula-text);
@@ -1331,7 +1280,7 @@ export const weekStyles = css`
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: calc(40px * var(--aula-scale));
+    width: 40px;
   }
   .daycol .number {
     font-size: var(--aula-font-l);
@@ -1339,7 +1288,7 @@ export const weekStyles = css`
     font-variant-numeric: tabular-nums;
   }
   .daycol ha-icon {
-    --mdc-icon-size: calc(24px * var(--aula-scale));
+    --mdc-icon-size: 24px;
   }
   .row-text {
     flex: 1;
@@ -1378,7 +1327,7 @@ export const weekStyles = css`
     font-weight: var(--aula-normal);
   }
   .line-2 ha-icon {
-    --mdc-icon-size: calc(14px * var(--aula-scale));
+    --mdc-icon-size: 14px;
   }
   .day-row > summary .chevron {
     flex: none;
@@ -1403,7 +1352,7 @@ export const weekStyles = css`
     content: "";
     position: absolute;
     inset-block: 0;
-    width: calc(4px * var(--aula-scale));
+    width: 4px;
     border-radius: var(--aula-radius) 0 0 var(--aula-radius);
     background: var(--aula-accent);
   }
@@ -1492,9 +1441,6 @@ export const weekStyles = css`
   .week .several {
     --aula-column: 340px;
   }
-  .large .week .several {
-    --aula-column: 460px;
-  }
   @container day (min-width: 600px) {
     .week .one .day-body .blocks {
       display: block;
@@ -1536,7 +1482,7 @@ export const familyRows = css`
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: calc(44px * var(--aula-scale));
+    min-height: 44px;
     color: var(--aula-text-2);
     list-style: none;
     cursor: pointer;
@@ -1554,7 +1500,7 @@ export const familyRows = css`
     gap: var(--aula-space-3);
     box-sizing: border-box;
     width: 100%;
-    min-height: calc(56px * var(--aula-scale));
+    min-height: 56px;
     padding: var(--aula-space-2);
     border: 0;
     border-radius: var(--aula-radius);
@@ -1651,7 +1597,7 @@ export const hoursStyles = css`
     border-radius: var(--aula-radius);
     background: var(--aula-fill-faint);
     font-size: var(--aula-font-l);
-    --mdc-icon-size: calc(20px * var(--aula-scale));
+    --mdc-icon-size: 20px;
   }
   .hours-today.is-closed {
     background: var(--aula-warning-fill);
@@ -1661,7 +1607,7 @@ export const hoursStyles = css`
   }
   .hours-weeks {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(calc(260px * var(--aula-scale)), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: var(--aula-space-3) var(--aula-space-4);
   }
   .hours-week-head {
@@ -1725,7 +1671,7 @@ export const family = css`
     margin-block-end: var(--aula-space-2);
   }
   .text-button.refresh-button {
-    min-height: calc(32px * var(--aula-scale));
+    min-height: 32px;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
@@ -1747,14 +1693,14 @@ export const family = css`
     display: grid;
     place-items: center;
     box-sizing: border-box;
-    width: var(--aula-face, calc(40px * var(--aula-scale)));
-    height: var(--aula-face, calc(40px * var(--aula-scale)));
+    width: var(--aula-face, 40px);
+    height: var(--aula-face, 40px);
     border-radius: 50%;
     object-fit: cover;
     /* As Aula shows a child's picture: an upright school photo has the face near its top. */
     object-position: 50% 4%;
     background: var(--aula-fill-strong);
-    font-size: calc(var(--aula-face, calc(40px * var(--aula-scale))) * 0.4);
+    font-size: calc(var(--aula-face, 40px) * 0.4);
     font-weight: var(--aula-bold);
     line-height: 1;
   }
@@ -1774,7 +1720,7 @@ export const family = css`
     min-width: 0;
   }
   .kid-face {
-    --aula-face: calc(40px * var(--aula-scale));
+    --aula-face: 40px;
     display: inline-flex;
     align-items: center;
     gap: var(--aula-space-2);
@@ -1809,12 +1755,12 @@ export const family = css`
     bottom: -2px;
     display: grid;
     place-items: center;
-    width: calc(16px * var(--aula-scale));
-    height: calc(16px * var(--aula-scale));
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     background: var(--aula-text);
     box-shadow: 0 0 0 2px var(--aula-surface);
-    --mdc-icon-size: calc(12px * var(--aula-scale));
+    --mdc-icon-size: 12px;
   }
   .kid-tick ha-icon {
     color: var(--aula-surface);
@@ -1866,11 +1812,11 @@ export const family = css`
   }
 
   .face.mini {
-    --aula-face: calc(24px * var(--aula-scale));
+    --aula-face: 24px;
     box-shadow: 0 0 0 2px var(--aula-surface);
   }
   .face.window-face {
-    --aula-face: calc(48px * var(--aula-scale));
+    --aula-face: 48px;
   }
 
   /* Buttons of the windows and the cards that act: one filled for what is sent, the rest quiet. */
@@ -1927,7 +1873,7 @@ export const family = css`
     padding: 0 var(--aula-space-6);
   }
   .choice {
-    min-height: calc(40px * var(--aula-scale));
+    min-height: 40px;
     padding: 0 var(--aula-space-4);
     box-shadow: inset 0 0 0 1px var(--aula-line);
     font-weight: var(--aula-normal);
@@ -1979,11 +1925,11 @@ export const family = css`
     display: grid;
     place-items: center;
     flex: none;
-    width: calc(48px * var(--aula-scale));
-    height: calc(48px * var(--aula-scale));
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
     background: var(--aula-fill-muted);
-    --mdc-icon-size: calc(24px * var(--aula-scale));
+    --mdc-icon-size: 24px;
   }
   .window-icon ha-icon {
     color: var(--aula-text);
@@ -2097,7 +2043,7 @@ export const family = css`
     padding: var(--aula-space-3) var(--aula-space-4);
     border-radius: var(--aula-radius);
     background: var(--aula-warning-fill);
-    --mdc-icon-size: calc(22px * var(--aula-scale));
+    --mdc-icon-size: 22px;
   }
   .sick-summary-text {
     display: flex;
@@ -2130,17 +2076,17 @@ export const family = css`
   .switch {
     position: relative;
     flex: none;
-    width: calc(44px * var(--aula-scale));
-    height: calc(24px * var(--aula-scale));
+    width: 44px;
+    height: 24px;
     border-radius: 999px;
     background: var(--aula-fill-strong);
   }
   .switch::after {
     position: absolute;
-    top: calc(3px * var(--aula-scale));
-    left: calc(3px * var(--aula-scale));
-    width: calc(18px * var(--aula-scale));
-    height: calc(18px * var(--aula-scale));
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: var(--aula-surface);
     content: "";
@@ -2150,7 +2096,7 @@ export const family = css`
   }
   .switch-row[aria-checked="true"] .switch::after {
     left: auto;
-    right: calc(3px * var(--aula-scale));
+    right: 3px;
   }
   .thread-chosen {
     display: flex;
@@ -2182,8 +2128,8 @@ export const family = css`
   }
   .thread input {
     flex: none;
-    width: calc(20px * var(--aula-scale));
-    height: calc(20px * var(--aula-scale));
+    width: 20px;
+    height: 20px;
     margin: 0;
     accent-color: var(--aula-text);
   }
@@ -2255,7 +2201,7 @@ export const family = css`
     font-size: var(--aula-font-s);
   }
   .text-button.answer-split-toggle {
-    min-height: calc(32px * var(--aula-scale));
+    min-height: 32px;
     margin-inline-start: auto;
     padding: 0 var(--aula-space-2);
     color: var(--aula-text-2);
@@ -2285,11 +2231,11 @@ export const family = css`
     gap: var(--aula-space-4);
   }
   /* A wide card: the children's day the whole height, the pages and what is coming beside it. Its
-     width is in the card's own text size, so that the wall's larger text needs a wider card. */
+     width is in the card's own text size, so that larger text needs a wider card. */
   @container aula (min-width: 78em) {
     .overview {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) calc(320px * var(--aula-scale));
+      grid-template-columns: minmax(0, 1fr) 320px;
       align-items: start;
       column-gap: var(--aula-space-6);
     }
@@ -2307,7 +2253,7 @@ export const family = css`
       flex-direction: row;
       justify-content: flex-start;
       gap: var(--aula-space-3);
-      min-height: calc(52px * var(--aula-scale));
+      min-height: 52px;
       padding: 0 var(--aula-space-3);
       background: var(--aula-fill-muted);
       font-size: var(--aula-font-m);
@@ -2377,7 +2323,7 @@ export const family = css`
     display: inline-flex;
     align-items: center;
     gap: var(--aula-space-1);
-    min-height: calc(28px * var(--aula-scale));
+    min-height: 28px;
     padding: 0 var(--aula-space-2);
     border: 0;
     border-radius: 999px;
@@ -2387,7 +2333,7 @@ export const family = css`
     font-size: var(--aula-font-s);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    --mdc-icon-size: calc(16px * var(--aula-scale));
+    --mdc-icon-size: 16px;
   }
   /* As usual it reads on with the school hours, after a dot. */
   .ov-open:not(.is-early, .is-closed) {
@@ -2403,15 +2349,6 @@ export const family = css`
   .ov-hours > * + .ov-open:not(.is-early, .is-closed)::before {
     content: "·";
     margin-inline-end: var(--aula-space-1);
-  }
-  /* Where the school hours are large, the institution's stand under them instead. */
-  .ov-open-big,
-  .large .ov-row .ov-hours > .ov-open {
-    display: none;
-  }
-  .large .ov-open-big {
-    display: inline-flex;
-    align-self: flex-start;
   }
   .ov-open.is-early,
   .ov-open.is-closed {
@@ -2463,7 +2400,7 @@ export const family = css`
     min-width: 0;
   }
   .ov-who .face {
-    --aula-face: calc(36px * var(--aula-scale));
+    --aula-face: 36px;
   }
   /* A long name ends in an ellipsis rather than taking a second line. */
   .ov-name {
@@ -2488,17 +2425,13 @@ export const family = css`
     font-weight: var(--aula-bold);
     font-variant-numeric: tabular-nums;
   }
-  .large .ov-free,
   .ov-panel .ov-free {
     display: block;
   }
-  .large .ov-row .ov-hours > .span {
-    display: none;
-  }
   .ov-clock {
     flex: none;
-    width: calc(112px * var(--aula-scale));
-    height: calc(112px * var(--aula-scale));
+    width: 112px;
+    height: 112px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -2532,7 +2465,7 @@ export const family = css`
     cursor: pointer;
   }
   .clock-zoom .ov-clock-face {
-    width: min(100%, 70vh, calc(440px * var(--aula-scale)));
+    width: min(100%, 70vh, 440px);
     height: auto;
   }
   .clock-zoom-hours {
@@ -2598,7 +2531,7 @@ export const family = css`
     display: inline-flex;
     align-items: center;
     gap: var(--aula-space-1);
-    min-height: calc(32px * var(--aula-scale));
+    min-height: 32px;
     padding: 0 var(--aula-space-3) 0 var(--aula-space-2);
     border: 0;
     border-radius: 999px;
@@ -2611,7 +2544,7 @@ export const family = css`
     white-space: nowrap;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    --mdc-icon-size: calc(16px * var(--aula-scale));
+    --mdc-icon-size: 16px;
   }
   .presence ha-icon {
     color: var(--aula-text);
@@ -2632,14 +2565,11 @@ export const family = css`
   .ov-cols,
   .ov-board {
     display: grid;
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(min(100%, calc(260px * var(--aula-scale))), 1fr)
-    );
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: var(--aula-space-4) var(--aula-space-6);
   }
   .ov-col-head .face {
-    --aula-face: calc(48px * var(--aula-scale));
+    --aula-face: 48px;
   }
   .board-head {
     color: var(--aula-text-2);
@@ -2674,10 +2604,10 @@ export const family = css`
   }
   /* A presence beside the face stands level with the name. */
   .ov-panel-side > .presence {
-    margin-top: calc(16px * var(--aula-scale));
+    margin-top: 16px;
   }
   .ov-panel .ov-who .face {
-    --aula-face: calc(64px * var(--aula-scale));
+    --aula-face: 64px;
   }
   .ov-panel .ov-name {
     font-size: var(--aula-font-2xl);
@@ -2697,12 +2627,12 @@ export const family = css`
     justify-content: center;
     gap: var(--aula-space-1);
     box-sizing: border-box;
-    min-width: calc(88px * var(--aula-scale));
+    min-width: 88px;
     max-width: 100%;
-    height: calc(88px * var(--aula-scale));
+    height: 88px;
     padding: var(--aula-space-1) var(--aula-space-2);
     border: 0;
-    border-radius: calc(12px * var(--aula-scale));
+    border-radius: 12px;
     font: inherit;
     font-size: var(--aula-font-l);
     font-weight: var(--aula-bold);
@@ -2711,7 +2641,7 @@ export const family = css`
   }
   .board-subject > ha-icon,
   .board-thing > ha-icon {
-    --mdc-icon-size: calc(44px * var(--aula-scale));
+    --mdc-icon-size: 44px;
   }
   .board-subject > span,
   .board-thing > span:not(.sr) {
@@ -2731,22 +2661,22 @@ export const family = css`
   }
   .board-thing {
     position: relative;
-    box-shadow: inset 0 0 0 calc(3px * var(--aula-scale)) var(--subject, var(--aula-text));
+    box-shadow: inset 0 0 0 3px var(--subject, var(--aula-text));
   }
   .board-thing-for {
     position: absolute;
-    top: calc(6px * var(--aula-scale));
-    left: calc(6px * var(--aula-scale));
+    top: 6px;
+    left: 6px;
     display: grid;
     place-items: center;
-    width: calc(22px * var(--aula-scale));
-    height: calc(22px * var(--aula-scale));
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     background: var(--subject, var(--aula-fill-strong));
     color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
   }
   .board-thing .board-thing-for ha-icon {
-    --mdc-icon-size: calc(14px * var(--aula-scale));
+    --mdc-icon-size: 14px;
     color: inherit;
   }
   .board-thing > ha-icon {
@@ -2811,12 +2741,12 @@ export const family = css`
     display: grid;
     flex: none;
     place-items: center;
-    width: calc(32px * var(--aula-scale));
-    height: calc(32px * var(--aula-scale));
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background: var(--aula-warning);
     color: lch(from var(--aula-warning) calc((49.4 - l) * 1e9) 0 0);
-    --mdc-icon-size: calc(18px * var(--aula-scale));
+    --mdc-icon-size: 18px;
   }
   .ov-important-mark ha-icon {
     color: inherit;
@@ -2856,14 +2786,14 @@ export const family = css`
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-1);
-    padding-inline-start: calc(44px * var(--aula-scale));
+    padding-inline-start: 44px;
   }
   .ov-due-day::before,
   .due-day::before {
     position: absolute;
     inset-block: 0;
-    inset-inline-start: calc(14px * var(--aula-scale));
-    width: calc(4px * var(--aula-scale));
+    inset-inline-start: 14px;
+    width: 4px;
     border-radius: 999px;
     background: var(--aula-line);
     content: "";
@@ -2878,13 +2808,13 @@ export const family = css`
   .ov-due-day:not(.is-first)::after,
   .due-dot {
     position: absolute;
-    top: calc(4px * var(--aula-scale));
-    inset-inline-start: calc(9px * var(--aula-scale));
-    width: calc(14px * var(--aula-scale));
-    height: calc(14px * var(--aula-scale));
+    top: 4px;
+    inset-inline-start: 9px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--aula-text-2);
-    box-shadow: 0 0 0 calc(3px * var(--aula-scale)) var(--aula-surface);
+    box-shadow: 0 0 0 3px var(--aula-surface);
     content: "";
   }
   .ov-due-head,
@@ -2901,7 +2831,7 @@ export const family = css`
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
-    min-height: calc(32px * var(--aula-scale));
+    min-height: 32px;
     padding: 0 var(--aula-space-2);
     border-radius: var(--aula-radius);
     background: color-mix(in srgb, var(--subject, var(--aula-text-2)) 14%, var(--aula-surface));
@@ -2936,7 +2866,7 @@ export const family = css`
     padding-block-end: var(--aula-space-3);
   }
   .due-day.is-first::before {
-    top: calc(16px * var(--aula-scale));
+    top: 16px;
   }
   .due-node {
     position: absolute;
@@ -2945,13 +2875,13 @@ export const family = css`
     z-index: 1;
   }
   .due-day .due-dot {
-    top: calc(9px * var(--aula-scale));
+    top: 9px;
     z-index: 1;
   }
   .due-head {
     display: flex;
     align-items: center;
-    min-height: calc(32px * var(--aula-scale));
+    min-height: 32px;
     font-size: var(--aula-font-m);
   }
   .note-due > li.due {
@@ -2972,7 +2902,7 @@ export const family = css`
     align-items: center;
     justify-content: center;
     gap: var(--aula-space-1);
-    min-height: calc(64px * var(--aula-scale));
+    min-height: 64px;
     border: 0;
     border-radius: var(--aula-radius);
     background: none;
@@ -2982,7 +2912,7 @@ export const family = css`
     font-weight: var(--aula-medium);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    --mdc-icon-size: calc(24px * var(--aula-scale));
+    --mdc-icon-size: 24px;
   }
   .ov-tile ha-icon {
     color: var(--aula-text);
@@ -2993,13 +2923,13 @@ export const family = css`
   }
   .ov-badge {
     position: absolute;
-    top: calc(-6px * var(--aula-scale));
-    inset-inline-start: calc(100% - 6px * var(--aula-scale));
+    top: -6px;
+    inset-inline-start: calc(100% - 6px);
     display: grid;
     place-items: center;
     box-sizing: border-box;
-    min-width: calc(18px * var(--aula-scale));
-    height: calc(18px * var(--aula-scale));
+    min-width: 18px;
+    height: 18px;
     padding: 0 4px;
     border-radius: 999px;
     background: var(--aula-text);
@@ -3027,7 +2957,7 @@ export const family = css`
     align-items: center;
     gap: var(--aula-space-3);
     width: 100%;
-    min-height: calc(44px * var(--aula-scale));
+    min-height: 44px;
   }
   .ov-coming-row + .ov-coming-row {
     border-top: 1px solid var(--aula-line);
@@ -3036,7 +2966,7 @@ export const family = css`
     display: flex;
     flex: none;
     flex-direction: column;
-    width: calc(64px * var(--aula-scale));
+    width: 64px;
     font-size: var(--aula-font-s);
     font-weight: var(--aula-medium);
   }
@@ -3286,10 +3216,10 @@ export const family = css`
     list-style: none;
   }
   .gallery-albums {
-    grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--aula-scale)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
   .gallery-grid {
-    grid-template-columns: repeat(auto-fill, minmax(calc(96px * var(--aula-scale)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
     gap: var(--aula-space-1);
   }
   .gallery-album {
@@ -3326,7 +3256,7 @@ export const family = css`
   }
   .gallery-none {
     color: var(--aula-text-2);
-    --mdc-icon-size: calc(32px * var(--aula-scale));
+    --mdc-icon-size: 32px;
   }
   /* Over a picture the label needs a ground of its own to be read. */
   .label.gallery-badge {
@@ -3356,7 +3286,7 @@ export const family = css`
     position: absolute;
     color: #fff;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
-    --mdc-icon-size: calc(36px * var(--aula-scale));
+    --mdc-icon-size: 36px;
   }
   .gallery-dot {
     position: absolute;
@@ -3512,7 +3442,7 @@ export const family = css`
     -webkit-tap-highlight-color: transparent;
   }
   .viewer-original ha-icon {
-    --mdc-icon-size: calc(18px * var(--aula-scale));
+    --mdc-icon-size: 18px;
     color: inherit;
   }
   .viewer-original:disabled {
@@ -3675,7 +3605,7 @@ export const family = css`
   }
   @media (min-width: 601px) {
     .detail:has(.gallery-grid) {
-      width: min(calc(100vw - 2 * var(--aula-space-4)), calc(960px * var(--aula-scale)));
+      width: min(calc(100vw - 2 * var(--aula-space-4)), 960px);
     }
   }
 
@@ -3720,7 +3650,7 @@ export const family = css`
   }
   .news-when {
     flex: none;
-    width: calc(64px * var(--aula-scale));
+    width: 64px;
     padding-top: 2px;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
@@ -3811,9 +3741,9 @@ export const family = css`
     display: inline-grid;
     place-items: center;
     box-sizing: border-box;
-    min-width: calc(20px * var(--aula-scale));
-    height: calc(20px * var(--aula-scale));
-    padding: 0 calc(6px * var(--aula-scale));
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--error-color, #db4437);
     color: #fff;
@@ -3841,7 +3771,7 @@ export const family = css`
     margin: 0;
     font-size: var(--aula-font-s);
     font-weight: var(--aula-bold);
-    --mdc-icon-size: calc(18px * var(--aula-scale));
+    --mdc-icon-size: 18px;
   }
   .attn-list {
     display: flex;
@@ -3871,7 +3801,7 @@ export const family = css`
   /* None of the guardians has read it: that is what must not be forgotten. */
   .attn-row.is-none {
     background: var(--aula-warning-fill);
-    box-shadow: inset calc(3px * var(--aula-scale)) 0 0 var(--aula-warning);
+    box-shadow: inset 3px 0 0 var(--aula-warning);
   }
   .attn-text {
     display: flex;
@@ -3907,7 +3837,7 @@ export const family = css`
   .attn-strip {
     display: flex;
     gap: var(--aula-space-2);
-    padding-top: calc(8px * var(--aula-scale));
+    padding-top: 8px;
     overflow-x: auto;
   }
   .attn-chip {
@@ -3916,21 +3846,21 @@ export const family = css`
     flex: none;
     align-items: center;
     justify-content: center;
-    width: calc(52px * var(--aula-scale));
-    height: calc(44px * var(--aula-scale));
-    margin-inline-end: calc(6px * var(--aula-scale));
+    width: 52px;
+    height: 44px;
+    margin-inline-end: 6px;
     border: 0;
     border-radius: 999px;
     background: var(--aula-fill-muted);
     color: var(--aula-text);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    --mdc-icon-size: calc(22px * var(--aula-scale));
+    --mdc-icon-size: 22px;
   }
   .attn-chip-count {
     position: absolute;
-    top: calc(-6px * var(--aula-scale));
-    inset-inline-end: calc(-6px * var(--aula-scale));
+    top: -6px;
+    inset-inline-end: -6px;
   }
   .ov-aside .attn {
     display: none;
@@ -3949,14 +3879,14 @@ export const family = css`
   }
   .family-faces .face.mini,
   .window-faces .face.mini {
-    --aula-face: calc(40px * var(--aula-scale));
+    --aula-face: 40px;
   }
   .window-faces .face.mini {
-    --aula-face: calc(48px * var(--aula-scale));
+    --aula-face: 48px;
   }
   .family-faces .face + .face,
   .window-faces .face + .face {
-    margin-inline-start: calc(-14px * var(--aula-scale));
+    margin-inline-start: -14px;
   }
   .note-due {
     display: flex;
@@ -3974,7 +3904,7 @@ export const family = css`
        as wide as the widest; the hours, the bar and what to bring; and what is important. */
     .look-rows .ov-rows {
       display: grid;
-      grid-template-columns: fit-content(calc(220px * var(--aula-scale))) minmax(0, 1fr);
+      grid-template-columns: fit-content(220px) minmax(0, 1fr);
       column-gap: var(--aula-space-6);
     }
     .look-rows .ov-row {
@@ -4004,13 +3934,13 @@ export const family = css`
       margin-inline-start: 0;
     }
     .look-rows .ov-top .face {
-      --aula-face: calc(48px * var(--aula-scale));
+      --aula-face: 48px;
     }
     .look-rows .ov-row > :not(.ov-top) {
       grid-column: 2;
     }
     .ov-nav {
-      grid-template-columns: repeat(var(--tiles, 3), minmax(0, calc(200px * var(--aula-scale))));
+      grid-template-columns: repeat(var(--tiles, 3), minmax(0, 200px));
       justify-content: space-around;
     }
   }
@@ -4077,7 +4007,7 @@ export const family = css`
     background: var(--aula-fill-faint);
   }
   .note-entry .face {
-    --aula-face: calc(32px * var(--aula-scale));
+    --aula-face: 32px;
     box-shadow: none;
   }
   .note-entry-text {
@@ -4101,7 +4031,7 @@ export const family = css`
   @container aula (min-width: 720px) {
     .note-page .note-list {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(calc(320px * var(--aula-scale)), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     }
   }
   ${hoursStyles}

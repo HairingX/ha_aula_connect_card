@@ -8,7 +8,7 @@
 import type { TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import { resetSelection, setPeople } from "../core/selection.ts";
+import { setPeople } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import { resolveChildrenConfig, type ChildrenBarConfig } from "../config/family.ts";
 import { AulaCard } from "../ui/card.ts";
@@ -31,12 +31,6 @@ export class AulaConnectChildrenCard extends AulaCard<ChildrenBarConfig, Childre
     const config = resolveChildrenConfig(raw);
     setPeople(new Map(config.people.map((item) => [item.child, item.person])));
     return config;
-  }
-
-  // On a wall the bar shows every child again, with the overview's first look, after a while.
-  protected override idle(): void {
-    super.idle();
-    if (this.config?.size === "large") resetSelection();
   }
 
   protected override view(snapshot: StoreSnapshot, config: ChildrenBarConfig): ChildrenBarView {

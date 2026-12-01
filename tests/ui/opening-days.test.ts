@@ -134,7 +134,7 @@ describe("the hours on the overview", () => {
       "Åbent til 14.00",
       "Lukket · Planlægningsdag",
     ]);
-    expect(texts(card, ".ov-ident .ov-open-big")).toEqual(texts(card, ".ov-hours .ov-open"));
+    expect(all(card, ".ov-open")).toHaveLength(2);
     expect(all(card, ".ov-hours .ov-open.is-early")).toHaveLength(1);
     expect(all(card, ".ov-hours .ov-open.is-closed")).toHaveLength(1);
     await tap(card, ".ov-hours .ov-open", "Åbent til 14.00");

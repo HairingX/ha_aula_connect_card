@@ -140,17 +140,12 @@ describe("the children's bar", () => {
     expect(all(card, "img.face")).toHaveLength(2);
   });
 
-  it("shows every child again with the default look after a while on a wall", async () => {
+  it("keeps the children chosen and the look after a while, whatever the configuration says", async () => {
     const { card } = await mount(BAR, "thu-1000", { config: { size: "large" } });
     await tap(card, ".kid-face", "Ida");
     await tap(card, ".look", "Tavle");
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
-    expect(selection()).toMatchObject({ hidden: [], look: "rows" });
-    unmountAll();
-    const { card: phone } = await mount(BAR, "thu-1000");
-    await tap(phone, ".look", "Tavle");
-    await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
-    expect(selection().look).toBe("board");
+    expect(selection()).toMatchObject({ hidden: [1001], look: "board" });
   });
 });
 

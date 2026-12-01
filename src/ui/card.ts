@@ -63,8 +63,6 @@ const FITS = [
 export interface CardConfigBase {
   /** The child ids shown; every child when empty. */
   readonly children: readonly number[];
-  /** `large` for a wall screen. */
-  readonly size: "normal" | "large";
 }
 
 /** What the base element reads from every card's view. */
@@ -450,8 +448,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   /** Returns the card's height in units of 50 pixels, roughly, for the masonry view. */
   getCardSize(): number {
-    const size = this.#lastSize ?? this.emptySize(this.config);
-    return Math.round(size * (this.config?.size === "large" ? 1.5 : 1));
+    return this.#lastSize ?? this.emptySize(this.config);
   }
 
   /** Watches the store and the clock, and tracks touches, so that the card holds still under a finger. */
@@ -786,7 +783,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (!config || !hass) return nothing;
     const ctx = viewContext(hass, new Date());
     return html`<ha-card>
-      <div class="aula ${config.size}" lang=${ctx.lang}>
+      <div class="aula" lang=${ctx.lang}>
         <div class="body">${this.#body(this.aula.snapshot, config, ctx)}</div>
         ${this.#modal ? this.#modal.render(ctx, this.#closeModal) : nothing}
       </div>

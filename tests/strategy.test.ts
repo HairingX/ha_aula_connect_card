@@ -160,7 +160,6 @@ describe("the dashboard's settings", () => {
         sick_message: "{name} er syg.",
         sender: "Lise",
         pack_icons: { idrætstaske: "mdi:bag-personal" },
-        size: "large",
       },
       "da",
     );

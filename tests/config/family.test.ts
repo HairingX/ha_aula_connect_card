@@ -38,7 +38,7 @@ describe("the family's cards' configuration", () => {
       sickMessage: undefined,
       sender: undefined,
     });
-    expect(resolveImportantConfig({})).toMatchObject({ children: [], size: "normal" });
+    expect(resolveImportantConfig({})).toMatchObject({ children: [] });
     expect(resolveActionConfig({ sick_message: " ", sender: "" })).toMatchObject({
       sickMessage: undefined,
       sender: undefined,
