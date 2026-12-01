@@ -43,6 +43,7 @@ describe("the week card's opening hours", () => {
       commands: { "aula_connect/opening_hours": () => OPENING_HOURS },
     });
     expect(all(card, ".hours-section .hours-only")).toEqual([]);
+    expect(all(card, ".hours-card")).toEqual([]);
     expect(texts(card, ".hours-section .hours-place-head .family-title")).toEqual([
       "Bakkedal Skole",
     ]);
