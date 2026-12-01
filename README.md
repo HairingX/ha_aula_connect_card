@@ -492,7 +492,10 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 pictures come through, as tiles: each album's first picture, title and day, and
 **2 usete** on one with pictures Aula counts unseen.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as
-tiles, the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. A tap on one
+tiles, the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. Opened again
+within 45 minutes of being read, as when Home Assistant makes the dashboard anew after its
+connection was lost, an album shows the pictures already read at once, without asking Aula. A
+tap on one
 shows it on the whole screen, as large as it fits - a video plays there - with the children
 tagged in it, its tile standing in while the large picture comes and the pictures beside it read
 ahead. It shows Aula's picture made for a screen; **Hent original**, under it, loads the picture
