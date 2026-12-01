@@ -60,8 +60,10 @@ how it is set up: the README.
     checked anew at each subscription. Until it has answered, it sends nothing.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
-    `tasks`, `birthdays`; while the child is gone from the entry, as when its device is disabled,
-    it sends nothing, and ends only with the entry; errors are `not_found` and `invalid_format`.
+    `tasks`, `birthdays`; it ends with `{"ended": true}` too when the child's device is disabled,
+    after which subscribing for the child is `not_found` until Home Assistant reloads the entry
+    for the device enabled again; while Aula no longer lists the child, it sends nothing; errors
+    are `not_found` and `invalid_format`.
   - `aula_connect/event` with `entry_id`, `child_id` and `event_id` answers with what Aula tells
     of one event alone, as it concerns the child and its guardian: its description (HTML),
     place, creator and co-organisers, invited groups, how many were invited and answered (never
@@ -98,10 +100,11 @@ how it is set up: the README.
     errors are those of the other changes.
   - `aula_connect/albums/subscribe` with `entry_id`, where the entry reads `gallery`, sends the
     login's newest albums, `albums`, each with `id`, `title`, `description`, `time`, `creator`,
-    `thumbnails` and `unread`, how many of its pictures Aula has a badge of. The albums are read
-    when a subscription starts and they are 45 minutes old, every 45 minutes while one is
-    subscribed, as Aula's links to the pictures expire within the hour, and when a notification of
-    a picture comes while one is subscribed. `aula_connect/album` with `entry_id`, `album_id` and
+    `thumbnails` and `unread`, how many of its pictures Aula has a badge of. The albums are never
+    sent older than 45 minutes, as Aula's links to the pictures expire within the hour: they are
+    read when a subscription starts and they are 45 minutes old, whoever else is subscribed, 45
+    minutes after they were read while one is subscribed, and when a notification of a picture
+    comes while one is subscribed. `aula_connect/album` with `entry_id`, `album_id` and
     `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
     `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `by` (who put it
     there), `tagged` (the names of every child tagged), `children` (the entry's children tagged)
@@ -129,7 +132,8 @@ how it is set up: the README.
     `contacts`, the guardians of its contact list by name, each with `id`, `name`, `first_name`,
     `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where not shown) and
     `children` (`name`, `first_name`, `relation`); the household's own are left out. Aula
-    Connect keeps each list in memory a week, read again on **Opdater**, forgotten at a reload.
+    Connect keeps each list in memory a week after it was read, then forgets it; **Opdater**
+    forgets them all and reads the groups again, and a reload or an unload forgets them.
     Both only read; a group none of the children is in is `not_found`. Other families' data: kept
     in the card only while it is shown, never in browser storage.
   - `aula_connect/unread/subscribe` with `entry_id`, where the entry reads `unread`, sends
@@ -139,15 +143,19 @@ how it is set up: the README.
     `administration`, `file_scanning`), each a list of items with `id` (what the item's badge and
     alert share of their ids), `event_type` (Aula's, in snake case) and Aula's ids of what it is
     about: `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`,
-    `media_ids`, `common_file_id` and `document_id`, null or empty where none is told. The
-    counts come from it alone, for each login apart, with no list read.
+    `media_ids`, `common_file_id` and `document_id`, null or empty where none is told. Of
+    `messages` it sends the threads unread by their own read mark, as the entity counts them,
+    each with `id` and `thread_id` its thread's id and `event_type` null. The counts come from it
+    alone, for each login apart, with no list read.
   - The subscriptions of the posts, albums, messages, contact groups and what is unread answer
     `not_found` for an entry not loaded, `not_allowed` without their read, and
-    `home_assistant_error` where what they send could not be read at their start.
+    `home_assistant_error` where nothing has been read of what they send and it could not be read
+    at their start; where something was read before, a read that fails sends that.
     `aula_connect/refresh` with `entry_id` and `kind` (`posts`, `albums`, `threads`, `contacts`,
-    `notifications`, each needing its read, `notifications` that of `unread`) reads it now, on a
-    tap of **Opdater**, and answers once it is read; taps within ten seconds of each other read
-    it twice at the most. The subscriptions send what it changed.
+    `notifications`, each needing its read, `notifications` that of `unread`) reads it on a tap
+    of **Opdater**, by Home Assistant's debouncer: it reads at once and answers once it is read,
+    but within ten seconds of a read it started, it answers at once and reads at the end of those
+    ten seconds, once for every tap meanwhile. The subscriptions send what it changed.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and
