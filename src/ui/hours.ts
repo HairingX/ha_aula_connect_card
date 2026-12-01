@@ -154,13 +154,17 @@ export function renderHours(view: HoursView, ctx: ViewContext, state: CardState)
  * is closed ahead; `key` is the opening button's `data-detail`.
  */
 export function openHours(state: CardState, child: Child, data: OpeningHours, key: string): void {
-  state.openModal(key, (ctx, close) => {
-    const { t } = ctx;
-    const { places } = hoursView([{ child, data, error: undefined, loading: false }], ctx.today);
-    return modal(
-      html`${head(t("hoursTitle"), [child.institution_name], [], ctx, close)}
-      ${places.map((item) => place(item, ctx, state, false))}`,
-      close,
-    );
-  });
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { t } = ctx;
+      const { places } = hoursView([{ child, data, error: undefined, loading: false }], ctx.today);
+      return modal(
+        html`${head(t("hoursTitle"), [child.institution_name], [], ctx, close)}
+        ${places.map((item) => place(item, ctx, state, false))}`,
+        close,
+      );
+    },
+    { kind: "aabningstider", ids: [String(child.child_id)] },
+  );
 }

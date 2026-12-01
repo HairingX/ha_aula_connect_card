@@ -25,12 +25,18 @@ import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 import { renderAbsence } from "../ui/absence.ts";
-import { sickOptions } from "../ui/sick.ts";
+import { sickOpening, sickOptions } from "../ui/sick.ts";
+import { vacationOpening } from "../ui/vacation.ts";
 
 /** The Fravær card. */
 export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [
+    ["anmodning", 0],
+    ["sygemeld", 0],
+    ["ferie", 0],
+  ] as const;
   readonly #vacations = new Loads<Vacation[]>(() => {
     this.requestUpdate();
   });
@@ -84,31 +90,42 @@ export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
       );
       return { family: item, entry, load, answers: requests.data ?? [], asked, requests };
     });
-    return renderAbsence(
-      children,
-      ctx,
-      this,
-      {
-        requests: requestGroups(
-          children.map(({ family, asked, requests }) => ({
-            child: family.child,
-            entry: asked,
-            data: requests.data,
-          })),
-          ctx.today,
-        ),
-        requestErrors: children.flatMap(({ requests }) =>
-          requests.error !== undefined && requests.data === undefined ? [requests.error] : [],
-        ),
-        changed: () => {
-          this.#vacations.refresh();
-        },
-        answered: () => {
-          this.#requests.refresh();
-        },
+    const parts = {
+      requests: requestGroups(
+        children.map(({ family, asked, requests }) => ({
+          child: family.child,
+          entry: asked,
+          data: requests.data,
+        })),
+        ctx.today,
+      ),
+      requestErrors: children.flatMap(({ requests }) =>
+        requests.error !== undefined && requests.data === undefined ? [requests.error] : [],
+      ),
+      changed: () => {
+        this.#vacations.refresh();
       },
-      sickOptions(config),
+      answered: () => {
+        this.#requests.refresh();
+      },
+    };
+    const sick = sickOptions(config);
+    this.follow((address) =>
+      address.kind === "sygemeld"
+        ? sickOpening(
+            children.map(({ family }) => family),
+            sick,
+            this,
+          )
+        : vacationOpening(
+            address,
+            children,
+            parts,
+            children.some(({ requests }) => requests.loading),
+            this,
+          ),
     );
+    return renderAbsence(children, ctx, this, parts, sick);
   }
 
   protected override emptySize(): number {

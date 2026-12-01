@@ -1721,11 +1721,12 @@ describe("browsing the weeks", () => {
     await vi.advanceTimersByTimeAsync(6 * 60_000);
     await card.updateComplete;
     expect(
-      hass.connection.subscriptions
-        .map((item) => `${String(item.message.start)}/${String(item.message.end)}`)
-        .slice(-2),
-    ).toEqual(["2026-11-02/2026-11-16", "2026-10-26/2026-11-02"]);
-    expect(heads(card)[0]).toBe("Uge 44 · Sidste uge 26. okt.–1. nov.");
+      hass.connection.active.map(
+        (item) => `${String(item.message.start)}/${String(item.message.end)}`,
+      ),
+    ).toContain("2026-10-19/2026-11-02");
+    expect(heads(card)[0]).toMatch(/^Uge 43 · /);
+    expect(location.search).toBe("?uge=2026-W43");
   });
 });
 

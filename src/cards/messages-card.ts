@@ -15,15 +15,16 @@ import type { CommonConfig } from "../config/common.ts";
 import { familyForm, MESSAGES_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
-import { messagesView } from "../model/messages.ts";
+import { messagesView, type ThreadsLoad } from "../model/messages.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { renderMessages } from "../ui/messages.ts";
+import { openThread, renderMessages } from "../ui/messages.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The messages. */
 export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [["traad", 0]] as const;
 
   /** Returns the form of the visual editor. */
   static getConfigForm(): ConfigForm {
@@ -59,6 +60,7 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       entry,
       ...this.feeds.get(this.connection, entry.entry_id, "messages"),
     }));
+    this.#follow(loads, ctx);
     return renderMessages(
       logins.length === 0
         ? undefined
@@ -78,6 +80,23 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
         "messages",
       ),
     );
+  }
+
+  // A thread the page's address names opens once the threads have come; one marked sensitive
+  // opens to say that it is read in Aula.
+  #follow(loads: readonly ThreadsLoad[], ctx: ViewContext): void {
+    this.follow((address) => {
+      if (loads.length === 0) return "addressNotShared";
+      if (loads.some((load) => load.loading)) return "wait";
+      const all = messagesView(loads, ctx.zone, this.listedChildren());
+      const item = all.items.find((found) => String(found.thread.id) === address.ids[0]);
+      if (!item) return "addressGone";
+      return () => {
+        openThread(item, all, this, `thread|${String(item.thread.id)}`, () => {
+          this.requestUpdate();
+        });
+      };
+    });
   }
 
   protected override emptySize(): number {

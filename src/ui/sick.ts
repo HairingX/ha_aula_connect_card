@@ -24,7 +24,7 @@ import { rememberSender } from "../core/selection.ts";
 import type { Change, Child, SickCheck, Thread, ThreadList, TodayData } from "../core/types.ts";
 import type { ActionConfig, SickThread } from "../config/family.ts";
 import { allowing, senderOf, type FamilyChild, type FamilyView } from "../model/family.ts";
-import type { CardState } from "./card.ts";
+import type { CardState, Opening } from "./card.ts";
 import { alert, faceImage, icon, label, loading, turnedOff, guardianName } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -540,92 +540,96 @@ export function openSick(state: CardState, offered: readonly SickTarget[], key: 
     win.done = false;
     state.requestUpdate();
   };
-  state.openModal(key, (ctx, close) => {
-    const { t } = ctx;
-    const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
-    const target = targets.find((found) => found.family.child.child_id === win.chosen);
-    let current: Item | undefined;
-    if (target) {
-      const id = target.family.child.child_id;
-      current = items.get(id);
-      if (!current) {
-        current = item(state, target, ctx);
-        items.set(id, current);
-        if (current.flow.withMessage) current.loadThreads();
-      }
-      current.check();
-    }
-    const name = current ? state.face(current.target.family.child).name : "";
-    if (current && win.done)
-      return modal(doneWindow(current, name, ctx, close, win.busy, { undo, run, write }), close);
-    const own = current && part(current, ctx, state, win.busy, undo);
-    let label = t("reportSickTitle");
-    if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend");
-    else if (own) label = t("sendMessage");
-    const submit = (found: Item, ready: Part): void => {
-      const { flow } = found;
-      run(async () => {
-        // The report first, then the message: a failed report sends nothing more.
-        if (ready.report) {
-          try {
-            await reportSick(state.callWS, flow.entry);
-            rememberSender(found.target.family.child.child_id, flow.entry.entry_id);
-            flow.reported = true;
-            flow.undone = false;
-            flow.error = undefined;
-          } catch (error: unknown) {
-            flow.error = error;
-            return;
-          }
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { t } = ctx;
+      const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
+      const target = targets.find((found) => found.family.child.child_id === win.chosen);
+      let current: Item | undefined;
+      if (target) {
+        const id = target.family.child.child_id;
+        current = items.get(id);
+        if (!current) {
+          current = item(state, target, ctx);
+          items.set(id, current);
+          if (current.flow.withMessage) current.loadThreads();
         }
-        if (ready.thread) await found.send(ready.thread);
-        win.done = true;
-      });
-    };
-    return modal(
-      html`${head(t("reportSickTitle"), [day], [], ctx, close)}
-        <div class="field">
-          <span class="field-label" id="sick-who">${t("whoIsSick")}</span>
-          <div class="choices" role="group" aria-labelledby="sick-who">
-            ${targets.map((option) => {
-              const id = option.family.child.child_id;
-              const face = state.face(option.family.child);
-              return html`<button
-                class="choice face-choice"
-                type="button"
-                aria-pressed=${id === win.chosen ? "true" : "false"}
-                ?disabled=${win.busy}
-                @click=${() => {
-                  win.chosen = id;
-                  state.requestUpdate();
-                }}
-              >
-                ${faceImage(face, "mini")}<span>${face.name}</span>
-              </button>`;
-            })}
-          </div>
-        </div>
-        ${own?.view ?? nothing}
-        <div class="window-actions">
-          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
-          <button
-            class="filled-button"
-            type="button"
-            ?disabled=${win.busy || !own?.ready}
-            @click=${
-              current && own
-                ? () => {
-                    submit(current, own);
-                  }
-                : undefined
+        current.check();
+      }
+      const name = current ? state.face(current.target.family.child).name : "";
+      if (current && win.done)
+        return modal(doneWindow(current, name, ctx, close, win.busy, { undo, run, write }), close);
+      const own = current && part(current, ctx, state, win.busy, undo);
+      let label = t("reportSickTitle");
+      if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend");
+      else if (own) label = t("sendMessage");
+      const submit = (found: Item, ready: Part): void => {
+        const { flow } = found;
+        run(async () => {
+          // The report first, then the message: a failed report sends nothing more.
+          if (ready.report) {
+            try {
+              await reportSick(state.callWS, flow.entry);
+              rememberSender(found.target.family.child.child_id, flow.entry.entry_id);
+              flow.reported = true;
+              flow.undone = false;
+              flow.error = undefined;
+            } catch (error: unknown) {
+              flow.error = error;
+              return;
             }
-          >
-            ${win.busy ? t("sending") : label}
-          </button>
-        </div>`,
-      close,
-    );
-  });
+          }
+          if (ready.thread) await found.send(ready.thread);
+          win.done = true;
+        });
+      };
+      return modal(
+        html`${head(t("reportSickTitle"), [day], [], ctx, close)}
+          <div class="field">
+            <span class="field-label" id="sick-who">${t("whoIsSick")}</span>
+            <div class="choices" role="group" aria-labelledby="sick-who">
+              ${targets.map((option) => {
+                const id = option.family.child.child_id;
+                const face = state.face(option.family.child);
+                return html`<button
+                  class="choice face-choice"
+                  type="button"
+                  aria-pressed=${id === win.chosen ? "true" : "false"}
+                  ?disabled=${win.busy}
+                  @click=${() => {
+                    win.chosen = id;
+                    state.requestUpdate();
+                  }}
+                >
+                  ${faceImage(face, "mini")}<span>${face.name}</span>
+                </button>`;
+              })}
+            </div>
+          </div>
+          ${own?.view ?? nothing}
+          <div class="window-actions">
+            <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+            <button
+              class="filled-button"
+              type="button"
+              ?disabled=${win.busy || !own?.ready}
+              @click=${
+                current && own
+                  ? () => {
+                      submit(current, own);
+                    }
+                  : undefined
+              }
+            >
+              ${win.busy ? t("sending") : label}
+            </button>
+          </div>`,
+        close,
+      );
+    },
+    { kind: "sygemeld", ids: [] },
+  );
 }
 
 /** What the done window can do again: take a report back, send again, and write after a report. */
@@ -782,4 +786,25 @@ export function renderSickCard(
         : html`${turnedOff("sickReportsOff", t)}${turnedOff("messagesOff", t)}`
     }
   </section>`;
+}
+
+/**
+ * Returns how the sick window the page's address names is opened: at its first step, no child
+ * chosen, for the children whose entries allow reporting or writing.
+ */
+export function sickOpening(
+  families: readonly FamilyChild[],
+  options: SickOptions,
+  state: CardState,
+): Opening {
+  if (!families.some((family) => may(family, "sick_reports") || may(family, "messages"))) {
+    return "addressNotShared";
+  }
+  return () => {
+    openSick(
+      state,
+      families.map((family) => ({ family, ...options })),
+      "sick",
+    );
+  };
 }

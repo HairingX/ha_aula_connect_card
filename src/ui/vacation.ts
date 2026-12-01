@@ -16,10 +16,11 @@ import type { RequestGroup, VacationFor, VacationGroup } from "../model/absence.
 import { answeredAway, vacationGroups } from "../model/absence.ts";
 import type { FamilyChild } from "../model/family.ts";
 import { COMMENT_MAX, VACATION_AHEAD_DAYS, vacationValid } from "../model/vacation.ts";
-import type { CardState } from "./card.ts";
+import type { Address } from "./address.ts";
+import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
 import { alert, apiError, faceImage, icon, label, listOf, loading, minis } from "./primitives.ts";
-import { requestRow } from "./vacation-requests.ts";
+import { openRequestGroup, requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
 /** A child's vacations, and the entry they are asked and registered from. */
@@ -143,8 +144,10 @@ export function openAddVacation(
       },
     );
   };
-  state.openModal(key, (ctx, close) =>
-    modal(addWindow(draft, children, ctx, close, state, add), close),
+  state.openModal(
+    key,
+    (ctx, close) => modal(addWindow(draft, children, ctx, close, state, add), close),
+    { kind: "ferie", ids: [] },
   );
 }
 
@@ -520,4 +523,32 @@ export function renderVacations(
         : nothing
     }
   </section>`;
+}
+
+/**
+ * Returns how the window of the Fravær the page's address names is opened: a vacation request's,
+ * found among the children's once they have come, or the one that registers a vacation, for the
+ * children whose entry allows it.
+ */
+export function vacationOpening(
+  address: Address,
+  children: readonly ChildVacations[],
+  parts: VacationCardParts,
+  requestsWaiting: boolean,
+  state: CardState,
+): Opening {
+  if (address.kind === "ferie") {
+    const allowed = children.filter(({ entry }) => entry.allowed.includes("vacations"));
+    if (allowed.length === 0) return "addressNotShared";
+    return () => {
+      openAddVacation(state, allowed, "vacation-add", parts.changed);
+    };
+  }
+  const group = parts.requests.find((found) =>
+    found.items.some((item) => String(item.request.id) === address.ids[0]),
+  );
+  if (!group) return requestsWaiting ? "wait" : "addressGone";
+  return () => {
+    openRequestGroup(state, group, `request|${group.key}`, parts.answered);
+  };
 }

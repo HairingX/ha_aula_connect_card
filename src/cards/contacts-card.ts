@@ -18,7 +18,7 @@ import type { ConfigForm } from "../config/form.ts";
 import { groupsView } from "../model/contacts.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { renderContacts } from "../ui/contacts.ts";
+import { openContact, renderContacts } from "../ui/contacts.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -26,6 +26,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [["kontakt", 0]] as const;
   readonly #contacts = new Loads<Contact[]>(() => {
     this.requestUpdate();
   });
@@ -88,6 +89,24 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
         String(this.#groups.sent),
         () => fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
       );
+    // A contact the page's address names opens in its group, once its guardians have come.
+    this.follow((address) => {
+      if (!groups) return "addressNotShared";
+      if (groups.loading) return "wait";
+      const named = items.find((found) => String(found.group.id) === address.ids[0]);
+      if (!named) return "addressGone";
+      if (named !== group) {
+        this.#group = named.group.id;
+        this.requestUpdate();
+        return "wait";
+      }
+      if (contacts?.loading !== false) return "wait";
+      const contact = contacts.data?.find((found) => String(found.id) === address.ids[1]);
+      if (!contact) return "addressGone";
+      return () => {
+        openContact(contact, named.group.id, this, `contact|${String(contact.id)}`);
+      };
+    });
     return renderContacts(
       groups,
       {

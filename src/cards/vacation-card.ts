@@ -24,12 +24,16 @@ import { familyView, senderOf, type FamilyView } from "../model/family.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
-import { renderVacations } from "../ui/vacation.ts";
+import { renderVacations, vacationOpening } from "../ui/vacation.ts";
 
 /** The vacation card. */
 export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [
+    ["anmodning", 1],
+    ["ferie", 1],
+  ] as const;
   readonly #vacations = new Loads<Vacation[]>(() => {
     this.requestUpdate();
   });
@@ -83,7 +87,7 @@ export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> 
       );
       return { family: item, entry, load, answers: requests.data ?? [], asked, requests };
     });
-    return renderVacations(children, ctx, this, {
+    const parts = {
       requests: requestGroups(
         children.map(({ family, asked, requests }) => ({
           child: family.child,
@@ -101,7 +105,17 @@ export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> 
       answered: () => {
         this.#requests.refresh();
       },
-    });
+    };
+    this.follow((address) =>
+      vacationOpening(
+        address,
+        children,
+        parts,
+        children.some(({ requests }) => requests.loading),
+        this,
+      ),
+    );
+    return renderVacations(children, ctx, this, parts);
   }
 
   protected override emptySize(): number {

@@ -94,97 +94,107 @@ function linked(href: string, value: string): TemplateResult {
  * on a number calling it, on an email writing, and on the address asking whether to show it on a
  * map.
  */
-export function openContact(contact: Contact, state: CardState, key: string): void {
+export function openContact(contact: Contact, group: number, state: CardState, key: string): void {
   const open = { map: false };
-  state.openModal(key, (ctx, close) => {
-    const { t } = ctx;
-    const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
-      number
-        ? [
-            way(t(label), linked(`tel:${dialled(number)}`, number), [
-              action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
-              ...(text
-                ? [action(`sms:${dialled(number)}`, "mdi:message-text-outline", t("contactsText"))]
-                : []),
-            ]),
-          ]
-        : [];
-    const address = contact.address;
-    const map = address
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-      : "";
-    const ask = (): void => {
-      open.map = true;
-      state.requestUpdate();
-    };
-    const ways = [
-      ...phone("contactsMobile", contact.mobile_phone, true),
-      ...phone("contactsHome", contact.home_phone, false),
-      ...phone("contactsWork", contact.work_phone, false),
-      ...(contact.email
-        ? [
-            way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
-              action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
-            ]),
-          ]
-        : []),
-      ...(address
-        ? [
-            way(
-              t("contactsAddress"),
-              html`<button class="contact-way-value" type="button" @click=${ask}>
-                ${address}
-              </button>`,
-              [
-                html`<button
-                  class="icon-button"
-                  type="button"
-                  aria-label=${t("contactsMap")}
-                  aria-expanded=${open.map ? "true" : "false"}
-                  @click=${ask}
-                >
-                  ${icon("mdi:map-marker-outline")}
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { t } = ctx;
+      const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
+        number
+          ? [
+              way(t(label), linked(`tel:${dialled(number)}`, number), [
+                action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
+                ...(text
+                  ? [
+                      action(
+                        `sms:${dialled(number)}`,
+                        "mdi:message-text-outline",
+                        t("contactsText"),
+                      ),
+                    ]
+                  : []),
+              ]),
+            ]
+          : [];
+      const address = contact.address;
+      const map = address
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+        : "";
+      const ask = (): void => {
+        open.map = true;
+        state.requestUpdate();
+      };
+      const ways = [
+        ...phone("contactsMobile", contact.mobile_phone, true),
+        ...phone("contactsHome", contact.home_phone, false),
+        ...phone("contactsWork", contact.work_phone, false),
+        ...(contact.email
+          ? [
+              way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
+                action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
+              ]),
+            ]
+          : []),
+        ...(address
+          ? [
+              way(
+                t("contactsAddress"),
+                html`<button class="contact-way-value" type="button" @click=${ask}>
+                  ${address}
                 </button>`,
-              ],
-              open.map
-                ? html`<span class="contact-way-ask">
-                    <span>${t("contactsMapAsk")}</span>
-                    <span class="window-actions">
-                      <button
-                        class="text-button"
-                        type="button"
-                        @click=${() => {
-                          open.map = false;
-                          state.requestUpdate();
-                        }}
-                      >
-                        ${t("cancel")}
-                      </button>
-                      <a class="filled-button" href=${map} target="_blank" rel="noopener"
-                        >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
-                      >
-                    </span>
-                  </span>`
-                : nothing,
-            ),
-          ]
-        : []),
-    ];
-    const relation = relations(contact, ctx);
-    return modal(
-      html`${head(aula(contact.name, ctx), relation ? [aula(relation, ctx)] : [], [], ctx, close)}
-      ${
-        ways.length > 0
-          ? html`<ul class="contact-ways">
-              ${ways}
-            </ul>`
-          : html`<p class="window-note">
-              ${icon("mdi:account-lock-outline")}<span>${t("contactsHidden")}</span>
-            </p>`
-      }`,
-      close,
-    );
-  });
+                [
+                  html`<button
+                    class="icon-button"
+                    type="button"
+                    aria-label=${t("contactsMap")}
+                    aria-expanded=${open.map ? "true" : "false"}
+                    @click=${ask}
+                  >
+                    ${icon("mdi:map-marker-outline")}
+                  </button>`,
+                ],
+                open.map
+                  ? html`<span class="contact-way-ask">
+                      <span>${t("contactsMapAsk")}</span>
+                      <span class="window-actions">
+                        <button
+                          class="text-button"
+                          type="button"
+                          @click=${() => {
+                            open.map = false;
+                            state.requestUpdate();
+                          }}
+                        >
+                          ${t("cancel")}
+                        </button>
+                        <a class="filled-button" href=${map} target="_blank" rel="noopener"
+                          >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
+                        >
+                      </span>
+                    </span>`
+                  : nothing,
+              ),
+            ]
+          : []),
+      ];
+      const relation = relations(contact, ctx);
+      return modal(
+        html`${head(aula(contact.name, ctx), relation ? [aula(relation, ctx)] : [], [], ctx, close)}
+        ${
+          ways.length > 0
+            ? html`<ul class="contact-ways">
+                ${ways}
+              </ul>`
+            : html`<p class="window-note">
+                ${icon("mdi:account-lock-outline")}<span>${t("contactsHidden")}</span>
+              </p>`
+        }`,
+        close,
+      );
+    },
+    { kind: "kontakt", ids: [String(group), String(contact.id)] },
+  );
 }
 
 /**
@@ -269,7 +279,7 @@ export function renderContacts(
                     aria-haspopup="dialog"
                     data-detail=${key}
                     @click=${() => {
-                      openContact(contact, state, key);
+                      openContact(contact, group.group.id, state, key);
                     }}
                   >
                     <span class="news-main">

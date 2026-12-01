@@ -17,6 +17,7 @@ import type { TextKey } from "../core/i18n.ts";
 import type { ThreadMessage } from "../core/types.ts";
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
 import { oneLine } from "../model/notes.ts";
+import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
@@ -254,40 +255,45 @@ export function openThread(
     unread: item.unread,
   };
   if (!item.thread.sensitive) load(item, open, state);
-  state.openModal(key, (ctx, close) => {
-    const { t } = ctx;
-    const meta = [
-      ...(view.several ? [names(item.children, ctx)] : []),
-      ...(item.thread.from ? [aula(item.thread.from, ctx)] : []),
-    ];
-    const marks = item.thread.sensitive ? [label(t("messageSensitive"), "warning")] : [];
-    let body: unknown;
-    if (item.thread.sensitive) {
-      body = html`<p class="window-note">
-        ${icon("mdi:lock-outline")}<span>${t("messageSensitiveNote")}</span>
-      </p>`;
-    } else if (open.error !== undefined) {
-      body = apiError(open.error, t);
-    } else if (open.messages === undefined) {
-      body = loading(t);
-    } else {
-      // The window opens at the newest message, as a conversation does.
-      const newest = (element?: Element): void => {
-        if (!element || open.scrolled) return;
-        open.scrolled = true;
-        element.scrollIntoView({ block: "end" });
-      };
-      body = html`<ol class="msg-list">
-        ${[...open.messages].reverse().map((message) => messageRow(message, ctx))}
-        <li class="msg-end" aria-hidden="true" ${ref(newest)}></li>
-      </ol>`;
-    }
-    return modal(
-      html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close)} ${body}
-      ${item.thread.sensitive ? nothing : actions(item, open, state, ctx, changed)}`,
-      close,
-    );
-  });
+  const address: Address = { kind: "traad", ids: [String(item.thread.id)] };
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { t } = ctx;
+      const meta = [
+        ...(view.several ? [names(item.children, ctx)] : []),
+        ...(item.thread.from ? [aula(item.thread.from, ctx)] : []),
+      ];
+      const marks = item.thread.sensitive ? [label(t("messageSensitive"), "warning")] : [];
+      let body: unknown;
+      if (item.thread.sensitive) {
+        body = html`<p class="window-note">
+          ${icon("mdi:lock-outline")}<span>${t("messageSensitiveNote")}</span>
+        </p>`;
+      } else if (open.error !== undefined) {
+        body = apiError(open.error, t);
+      } else if (open.messages === undefined) {
+        body = loading(t);
+      } else {
+        // The window opens at the newest message, as a conversation does.
+        const newest = (element?: Element): void => {
+          if (!element || open.scrolled) return;
+          open.scrolled = true;
+          element.scrollIntoView({ block: "end" });
+        };
+        body = html`<ol class="msg-list">
+          ${[...open.messages].reverse().map((message) => messageRow(message, ctx))}
+          <li class="msg-end" aria-hidden="true" ${ref(newest)}></li>
+        </ol>`;
+      }
+      return modal(
+        html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close)} ${body}
+        ${item.thread.sensitive ? nothing : actions(item, open, state, ctx, changed)}`,
+        close,
+      );
+    },
+    address,
+  );
 }
 
 /**

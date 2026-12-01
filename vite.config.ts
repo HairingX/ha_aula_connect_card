@@ -140,7 +140,7 @@ export interface Budget {
 }
 
 /** The card's budget, in bytes; growth beyond it fails the build. */
-export const BUDGET: Budget = { raw: 340_000, gzip: 100_000 };
+export const BUDGET: Budget = { raw: 360_000, gzip: 106_000 };
 
 /** Returns a line for each limit of the budget the code is over; none when it fits. */
 export function overBudget(code: string, budget: Budget): string[] {
@@ -190,6 +190,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["tests/**/*.test.ts"],
+    setupFiles: ["tests/setup.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

@@ -135,8 +135,10 @@ export function openRequestGroup(
       state.requestUpdate();
     })();
   };
-  state.openModal(key, (ctx, close) =>
-    modal(requestWindow(answer, group, items, ctx, close, state, send), close),
+  state.openModal(
+    key,
+    (ctx, close) => modal(requestWindow(answer, group, items, ctx, close, state, send), close),
+    { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
   );
 }
 

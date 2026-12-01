@@ -115,44 +115,48 @@ export function openPost(
   changed: () => void,
 ): void {
   const step: Step = { busy: false, error: undefined, done: false };
-  state.openModal(key, (ctx, close) => {
-    const { post } = item;
-    const at = formatTime(item.at, ctx.language, ctx.zone, ctx.amPm);
-    const meta = [
-      ...(view.several ? [names(item.children, ctx)] : []),
-      `${agoText(item.day, ctx)} ${at}`,
-      ...(post.author ? [aula(post.author, ctx)] : []),
-      ...(post.institution ? [aula(post.institution, ctx)] : []),
-    ];
-    return modal(
-      html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
-        <p class="news-text">${aula(item.text, ctx)}</p>
-        ${section(
-          ctx.t("newsAttachments"),
-          [],
-          post.attachments.length === 0
-            ? nothing
-            : html`<ul class="news-files">
-                ${post.attachments.map(
-                  (file) =>
-                    html`<li>
-                      ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
-                      ${
-                        file.url
-                          ? html`<a href=${file.url} target="_blank" rel="noopener noreferrer"
-                              >${aula(file.name, ctx)}</a
-                            >`
-                          : aula(file.name, ctx)
-                      }
-                    </li>`,
-                )}
-              </ul>`,
-        )}
-        ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
-        ${seenPart(item, step, state, ctx, changed)}`,
-      close,
-    );
-  });
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { post } = item;
+      const at = formatTime(item.at, ctx.language, ctx.zone, ctx.amPm);
+      const meta = [
+        ...(view.several ? [names(item.children, ctx)] : []),
+        `${agoText(item.day, ctx)} ${at}`,
+        ...(post.author ? [aula(post.author, ctx)] : []),
+        ...(post.institution ? [aula(post.institution, ctx)] : []),
+      ];
+      return modal(
+        html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
+          <p class="news-text">${aula(item.text, ctx)}</p>
+          ${section(
+            ctx.t("newsAttachments"),
+            [],
+            post.attachments.length === 0
+              ? nothing
+              : html`<ul class="news-files">
+                  ${post.attachments.map(
+                    (file) =>
+                      html`<li>
+                        ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
+                        ${
+                          file.url
+                            ? html`<a href=${file.url} target="_blank" rel="noopener noreferrer"
+                                >${aula(file.name, ctx)}</a
+                              >`
+                            : aula(file.name, ctx)
+                        }
+                      </li>`,
+                  )}
+                </ul>`,
+          )}
+          ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
+          ${seenPart(item, step, state, ctx, changed)}`,
+        close,
+      );
+    },
+    { kind: "opslag", ids: [String(item.post.id)] },
+  );
 }
 
 /**

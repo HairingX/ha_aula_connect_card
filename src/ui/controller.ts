@@ -83,14 +83,19 @@ export class AulaController {
   }
 
   #sync(): void {
-    const wanted = this.#hooks.wanted();
-    if (!this.#connected || !this.#hass || wanted === undefined) {
+    if (!this.#connected || !this.#hass) {
       this.#unwatch();
       return;
     }
     const store = storeFor(this.#hass);
     if (store !== this.#store) this.#unwatch();
+    // The store first, as what the card wants may follow its days.
     this.#store = store;
+    const wanted = this.#hooks.wanted();
+    if (wanted === undefined) {
+      this.#unwatch();
+      return;
+    }
     const previous = this.#release;
     const { children, extra, today } = wanted;
     this.#extra = extra && `${extra.start}/${extra.end}`;

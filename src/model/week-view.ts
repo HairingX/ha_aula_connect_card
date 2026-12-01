@@ -35,6 +35,8 @@ import {
 import type { DayViewOptions } from "./day-view.ts";
 import { heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
 import type { Focus } from "./focus.ts";
+import type { LessonRow } from "./blocks.ts";
+import type { DetailTarget } from "./details.ts";
 import { todayRest } from "./today.ts";
 
 /** What the week card's view takes from its configuration. */
@@ -375,4 +377,56 @@ export function weekCardView(
     numbers,
     size: bases.some((basis) => basis.state.kind === "ready") ? 3 + rows : 3 + 7 * options.weeks,
   };
+}
+
+/** Returns the days a row of a week holds, each with what its blocks show. */
+function daysOf(row: WeekRow): readonly DayRowView[] {
+  switch (row.kind) {
+    case "earlier":
+    case "weekend":
+      return row.days;
+    case "holiday":
+      return [];
+    default:
+      return [row.row];
+  }
+}
+
+/** Returns the child whose shown weeks hold a lesson's row; undefined where none does. */
+export function childOfRow(view: WeekCardView, row: LessonRow): Child | undefined {
+  return view.children.find((item) =>
+    item.weeks
+      .flatMap((week) => week.rows)
+      .flatMap(daysOf)
+      .some((day) => day.content.timetable.includes(row)),
+  )?.child;
+}
+
+/**
+ * Finds a child's lesson or event by its id in the weeks the card shows: `loading` while a week
+ * shown has not come, and undefined where none of them has it.
+ */
+export function findInWeeks(
+  view: WeekCardView,
+  childId: number,
+  id: string,
+): DetailTarget | "loading" | undefined {
+  const shown = view.children.find((item) => item.child.child_id === childId);
+  if (!shown) return undefined;
+  if (shown.weeks.some((week) => week.loading)) return "loading";
+  const { child } = shown;
+  for (const row of shown.weeks.flatMap((week) => week.rows)) {
+    if (row.kind === "holiday" && String(row.event.id) === id) {
+      return { kind: "event", event: row.event, child };
+    }
+    for (const day of daysOf(row)) {
+      const lesson = day.content.timetable.find(
+        (entry) => entry.kind === "lesson" && String(entry.block.lesson.id) === id,
+      );
+      if (lesson?.kind === "lesson") return { kind: "lesson", row: lesson };
+      const event = day.content.view.events.find((found) => String(found.id) === id);
+      if (event) return { kind: "event", event, child };
+    }
+  }
+  return undefined;
 }

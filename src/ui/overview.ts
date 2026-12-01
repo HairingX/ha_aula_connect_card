@@ -921,50 +921,54 @@ export function openImportant(
   key: string,
 ): void {
   const important = options.paths.important;
-  state.openModal(key, (ctx, close) => {
-    const face = state.face(item.child);
-    const days = byDay(item.upcoming);
-    // The first day the overview counts is the flag's, and the window opens at it.
-    const flagged = item.important[0]?.day;
-    return modal(
-      html`${head(ctx.t("importantTitle", { name: face.name }), [ctx.t("importantFrom", { day: whenText(ctx.today, ctx) })], [], ctx, close, faceImage(face, "window-face"))}
-      ${days.map(
-        (group, index) =>
-          html`${weekBreak(group.day, days[index - 1]?.day, ctx)}
-            <section
-              class="due-day ${group.day === flagged ? "is-first" : ""}"
-              ?data-opens-at=${group.day === flagged}
-            >
-              ${
-                group.day === flagged
-                  ? html`<span class="ov-important-mark due-node">${icon("mdi:flag")}</span>`
-                  : html`<span class="due-dot"></span>`
-              }
-              <h3 class="due-head">${dueDay(group.day, ctx)}</h3>
-              <ul class="note-due">
-                ${group.notes.map((due) => dueItem(due, ctx))}
-              </ul>
-            </section>`,
-      )}
-      ${
-        important === null
-          ? nothing
-          : html`<div class="window-actions">
-              <button
-                class="filled-button"
-                type="button"
-                @click=${() => {
-                  close();
-                  state.navigate(important);
-                }}
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const face = state.face(item.child);
+      const days = byDay(item.upcoming);
+      // The first day the overview counts is the flag's, and the window opens at it.
+      const flagged = item.important[0]?.day;
+      return modal(
+        html`${head(ctx.t("importantTitle", { name: face.name }), [ctx.t("importantFrom", { day: whenText(ctx.today, ctx) })], [], ctx, close, faceImage(face, "window-face"))}
+        ${days.map(
+          (group, index) =>
+            html`${weekBreak(group.day, days[index - 1]?.day, ctx)}
+              <section
+                class="due-day ${group.day === flagged ? "is-first" : ""}"
+                ?data-opens-at=${group.day === flagged}
               >
-                ${ctx.t("importantAll")}
-              </button>
-            </div>`
-      }`,
-      close,
-    );
-  });
+                ${
+                  group.day === flagged
+                    ? html`<span class="ov-important-mark due-node">${icon("mdi:flag")}</span>`
+                    : html`<span class="due-dot"></span>`
+                }
+                <h3 class="due-head">${dueDay(group.day, ctx)}</h3>
+                <ul class="note-due">
+                  ${group.notes.map((due) => dueItem(due, ctx))}
+                </ul>
+              </section>`,
+        )}
+        ${
+          important === null
+            ? nothing
+            : html`<div class="window-actions">
+                <button
+                  class="filled-button"
+                  type="button"
+                  @click=${() => {
+                    close();
+                    state.navigate(important);
+                  }}
+                >
+                  ${ctx.t("importantAll")}
+                </button>
+              </div>`
+        }`,
+        close,
+      );
+    },
+    { kind: "vigtigt", ids: [String(item.child.child_id)] },
+  );
 }
 
 /** Opens the window of a child's presence today, with reporting it sick. */
@@ -975,87 +979,96 @@ export function openPresence(
   options: OverviewOptions,
   key: string,
 ): void {
-  state.openModal(key, (ctx, close) => {
-    const { t } = ctx;
-    const face = state.face(item.child);
-    const today = shown.data;
-    const presence = today.presence;
-    const now = presenceText(shown, item, ctx, true);
-    const clock = (value: string | null): string => (value ? clockText(value, ctx) : "");
-    const family = {
-      child: item.child,
-      entries: item.entries,
-      today,
-      error: undefined,
-      showsInstitution: item.showsInstitution,
-    };
-    const route = today.sick.route;
-    const rows = [
-      ...(presence?.planned_in || presence?.planned_out
-        ? [
-            row(
-              t("presencePlanned"),
-              [clock(presence.planned_in), clock(presence.planned_out)].filter(Boolean).join("–"),
-            ),
-          ]
-        : []),
-      ...(presence?.check_in || presence?.check_out
-        ? [
-            row(
-              t("presenceActual"),
-              segments([
-                ...(presence.check_in
-                  ? [t("presenceCame", { time: clock(presence.check_in) })]
-                  : []),
-                ...(presence.check_out
-                  ? [t("presenceLeft", { time: clock(presence.check_out) })]
-                  : []),
-              ]),
-            ),
-          ]
-        : []),
-      ...(presence?.exit_with ? [row(t("presenceCollects"), presence.exit_with)] : []),
-      ...(item.hoursToday
-        ? [row(t("presenceSchoolHours"), timeSpan(item.hoursToday.start, item.hoursToday.end, ctx))]
-        : []),
-    ];
-    const sick = () => {
-      openSick(state, [{ family, ...options.sick }], key);
-    };
-    return modal(
-      html`${head(t("presenceTitle", { name: face.name }), [t("presenceMeta", { day: formatDay(ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
-        ${ticket(ctx.today, t("presenceNow"), now, [], ctx)} ${section(t("presenceTimes"), rows)}
-        <p class="window-note">
-          ${icon("mdi:information-outline")}<span>${t("presenceNote")}</span>
-        </p>
-        <div class="window-actions">
-          ${
-            today.sick.today
-              ? allowing(family, "messages").length === 0
-                ? nothing
-                : html`<button
-                    class="filled-button"
-                    type="button"
-                    @click=${() => {
-                      openSick(state, [{ family, ...options.sick }], key);
-                    }}
-                  >
-                    ${t("writeMessage")}
-                  </button>`
-              : allowing(family, "sick_reports").length === 0
-                ? nothing
-                : route === "none"
-                  ? html`<p class="window-note">
-                      ${icon("mdi:thermometer")}<span
-                        >${t("sickRouteNone", { name: face.name })}</span
-                      >
-                    </p>`
-                  : html`<button class="filled-button" type="button" @click=${sick}>
-                      ${t("reportSickTitle")}
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { t } = ctx;
+      const face = state.face(item.child);
+      const today = shown.data;
+      const presence = today.presence;
+      const now = presenceText(shown, item, ctx, true);
+      const clock = (value: string | null): string => (value ? clockText(value, ctx) : "");
+      const family = {
+        child: item.child,
+        entries: item.entries,
+        today,
+        error: undefined,
+        showsInstitution: item.showsInstitution,
+      };
+      const route = today.sick.route;
+      const rows = [
+        ...(presence?.planned_in || presence?.planned_out
+          ? [
+              row(
+                t("presencePlanned"),
+                [clock(presence.planned_in), clock(presence.planned_out)].filter(Boolean).join("–"),
+              ),
+            ]
+          : []),
+        ...(presence?.check_in || presence?.check_out
+          ? [
+              row(
+                t("presenceActual"),
+                segments([
+                  ...(presence.check_in
+                    ? [t("presenceCame", { time: clock(presence.check_in) })]
+                    : []),
+                  ...(presence.check_out
+                    ? [t("presenceLeft", { time: clock(presence.check_out) })]
+                    : []),
+                ]),
+              ),
+            ]
+          : []),
+        ...(presence?.exit_with ? [row(t("presenceCollects"), presence.exit_with)] : []),
+        ...(item.hoursToday
+          ? [
+              row(
+                t("presenceSchoolHours"),
+                timeSpan(item.hoursToday.start, item.hoursToday.end, ctx),
+              ),
+            ]
+          : []),
+      ];
+      const sick = () => {
+        openSick(state, [{ family, ...options.sick }], key);
+      };
+      return modal(
+        html`${head(t("presenceTitle", { name: face.name }), [t("presenceMeta", { day: formatDay(ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
+          ${ticket(ctx.today, t("presenceNow"), now, [], ctx)} ${section(t("presenceTimes"), rows)}
+          <p class="window-note">
+            ${icon("mdi:information-outline")}<span>${t("presenceNote")}</span>
+          </p>
+          <div class="window-actions">
+            ${
+              today.sick.today
+                ? allowing(family, "messages").length === 0
+                  ? nothing
+                  : html`<button
+                      class="filled-button"
+                      type="button"
+                      @click=${() => {
+                        openSick(state, [{ family, ...options.sick }], key);
+                      }}
+                    >
+                      ${t("writeMessage")}
                     </button>`
-          }
-        </div>`,
-      close,
-    );
-  });
+                : allowing(family, "sick_reports").length === 0
+                  ? nothing
+                  : route === "none"
+                    ? html`<p class="window-note">
+                        ${icon("mdi:thermometer")}<span
+                          >${t("sickRouteNone", { name: face.name })}</span
+                        >
+                      </p>`
+                    : html`<button class="filled-button" type="button" @click=${sick}>
+                        ${t("reportSickTitle")}
+                      </button>`
+            }
+          </div>`,
+        close,
+      );
+    },
+    { kind: "fremmoede", ids: [String(item.child.child_id)] },
+  );
 }

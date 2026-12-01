@@ -27,7 +27,7 @@ export class AulaConnectImportantCard
 {
   /** The card's styles. */
   static override styles = base + blocks + weekStyles + family;
-  #offset = 0;
+  protected override browsesWeeks = true;
 
   /** Returns the form of the visual editor. */
   static getConfigForm(): ConfigForm {
@@ -46,16 +46,12 @@ export class AulaConnectImportantCard
 
   /** Shows the week before (-1) or after (1), or with 0 this week. */
   browse(step: -1 | 0 | 1): void {
-    const offset = step === 0 ? 0 : this.#offset + step;
-    if (offset === this.#offset) return;
-    this.#offset = offset;
-    this.aula.configChanged();
-    this.requestUpdate();
+    this.browseTo(step === 0 ? 0 : this.weekOffset() + step);
   }
 
   protected override extraDays = (): DayRange | undefined => {
     const range = this.aula.snapshot?.range;
-    return range && extraWeeks(range, 1, this.#offset);
+    return range && extraWeeks(range, 1, this.weekOffset());
   };
 
   protected override idle(): void {
@@ -73,7 +69,7 @@ export class AulaConnectImportantCard
     ctx: ViewContext,
     hold: Hold,
   ): ImportantPageView {
-    return importantPageView(snapshot, config, ctx, hold, this.#offset);
+    return importantPageView(snapshot, config, ctx, hold, this.weekOffset());
   }
 
   protected override content(

@@ -19,7 +19,14 @@ import {
 } from "../config/week.ts";
 import type { Hold } from "../model/child.ts";
 import { hoursPeriod } from "../model/hours.ts";
-import { extraWeeks, weekCardView, type WeekCardView } from "../model/week-view.ts";
+import type { DetailTarget } from "../model/details.ts";
+import {
+  childOfRow,
+  extraWeeks,
+  findInWeeks,
+  weekCardView,
+  type WeekCardView,
+} from "../model/week-view.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, familyRows, hoursStyles, weekStyles } from "../ui/styles.ts";
@@ -32,31 +39,38 @@ export class AulaConnectWeekCard
 {
   /** The card's styles. */
   static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles;
-  #offset = 0;
+  protected override windows = [["begivenhed", 0]] as const;
+  protected override browsesWeeks = true;
+  #view: WeekCardView | undefined;
+
+  /** Opens a lesson's or an event's window, the page's address naming it by its child and id. */
+  override showDetail(target: DetailTarget, key: string): void {
+    const child =
+      target.kind === "event" ? target.child : this.#view && childOfRow(this.#view, target.row);
+    const id = target.kind === "event" ? target.event.id : target.row.block.lesson.id;
+    super.showDetail(
+      target,
+      key,
+      child && { kind: "begivenhed", ids: [String(child.child_id), String(id)] },
+    );
+  }
   readonly #hours = new Loads<OpeningHours>(() => {
     this.requestUpdate();
   });
 
   /** Shows the week before (-1) or after (1), or with 0 the weeks the card shows by itself. */
   browse(step: -1 | 0 | 1): void {
-    this.#browseTo(step === 0 ? 0 : this.#offset + step);
-  }
-
-  #browseTo(offset: number): void {
-    if (offset === this.#offset) return;
-    this.#offset = offset;
-    this.aula.configChanged();
-    this.requestUpdate();
+    this.browseTo(step === 0 ? 0 : this.weekOffset() + step);
   }
 
   protected override extraDays = (config: WeekCardConfig): DayRange | undefined => {
     const range = this.aula.snapshot?.range;
-    return range && extraWeeks(range, config.weeks, this.#offset);
+    return range && extraWeeks(range, config.weeks, this.weekOffset());
   };
 
   protected override idle(): void {
     super.idle();
-    this.#browseTo(0);
+    this.browseTo(0);
   }
 
   /** Returns the form of the visual editor. */
@@ -84,7 +98,8 @@ export class AulaConnectWeekCard
     ctx: ViewContext,
     hold: Hold,
   ): WeekCardView {
-    return weekCardView(snapshot, config, ctx, hold, this.#offset);
+    this.#view = weekCardView(snapshot, config, ctx, hold, this.weekOffset());
+    return this.#view;
   }
 
   protected override content(
@@ -104,7 +119,24 @@ export class AulaConnectWeekCard
       );
       if (data) hours.set(child.child_id, data);
     }
+    this.#follow(view);
     return renderWeek(view, ctx, this, hours);
+  }
+
+  // A lesson or an event the page's address names opens once the weeks shown have come.
+  #follow(view: WeekCardView): void {
+    this.follow((address) => {
+      const [child = "", id = ""] = address.ids;
+      if (!this.listedChildren().some((item) => String(item.child_id) === child)) {
+        return "addressChild";
+      }
+      const found = findInWeeks(view, Number(child), id);
+      if (found === "loading") return "wait";
+      if (found === undefined) return "addressGone";
+      return () => {
+        this.showDetail(found, `address|${id}`);
+      };
+    });
   }
 
   protected override emptySize(config: WeekCardConfig | undefined): number {

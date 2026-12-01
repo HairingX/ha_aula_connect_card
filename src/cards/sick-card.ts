@@ -14,13 +14,14 @@ import { familyForm, resolveActionConfig, SICK_CARD, type ActionConfig } from ".
 import type { ConfigForm } from "../config/form.ts";
 import { familyView, type FamilyView } from "../model/family.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { renderSickCard, sickOptions } from "../ui/sick.ts";
+import { renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The sick card. */
 export class AulaConnectSickCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [["sygemeld", 1]] as const;
 
   /** Returns the form of the visual editor. */
   static getConfigForm(): ConfigForm {
@@ -52,7 +53,9 @@ export class AulaConnectSickCard extends AulaCard<ActionConfig, FamilyView> {
     config: ActionConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    return renderSickCard(view, ctx, this, sickOptions(config));
+    const options = sickOptions(config);
+    this.follow(() => sickOpening(view.children, options, this));
+    return renderSickCard(view, ctx, this, options);
   }
 
   protected override emptySize(): number {

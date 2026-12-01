@@ -15,15 +15,19 @@ import type { CommonConfig } from "../config/common.ts";
 import { familyForm, GALLERY_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
-import { galleryView } from "../model/gallery.ts";
+import { galleryView, type AlbumsLoad } from "../model/gallery.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { renderGallery } from "../ui/gallery.ts";
+import { openAlbum, renderGallery } from "../ui/gallery.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The gallery. */
 export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [
+    ["album", 0],
+    ["billede", 0],
+  ] as const;
 
   /** Returns the form of the visual editor. */
   static getConfigForm(): ConfigForm {
@@ -57,6 +61,7 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
       entry,
       ...this.feeds.get(this.connection, entry.entry_id, "albums"),
     }));
+    this.#follow(loads, ctx);
     return renderGallery(
       galleryView(loads, ctx.zone),
       view.children.map((item) => item.child),
@@ -71,6 +76,31 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
         "albums",
       ),
     );
+  }
+
+  // An album or a picture the page's address names opens once the albums have come.
+  #follow(loads: readonly AlbumsLoad[], ctx: ViewContext): void {
+    this.follow((address) => {
+      if (loads.length === 0) return "addressNotShared";
+      if (loads.some((load) => load.loading)) return "wait";
+      const [album, picture] = address.ids;
+      const item = galleryView(loads, ctx.zone).items.find(
+        (found) => String(found.album.id) === album,
+      );
+      if (!item) return "addressGone";
+      return () => {
+        openAlbum(
+          item,
+          this.listedChildren(),
+          this,
+          `album|${String(item.album.id)}`,
+          () => {
+            this.requestUpdate();
+          },
+          picture === undefined ? undefined : Number(picture),
+        );
+      };
+    });
   }
 
   protected override emptySize(): number {

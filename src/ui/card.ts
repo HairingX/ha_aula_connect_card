@@ -11,6 +11,7 @@ import { html, nothing, render as renderTemplate, type TemplateResult } from "li
 
 import { eventId, fetchEvent, refreshKind, type RefreshKind } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
+import { addDays } from "../core/dates.ts";
 import type { FeedKind } from "../core/feeds.ts";
 import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
@@ -24,15 +25,32 @@ import type {
   HassConnection,
   HomeAssistant,
 } from "../core/types.ts";
+import type { TextKey } from "../core/i18n.ts";
 import type { Hold } from "../model/child.ts";
 import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
 import { heldFocus, IDLE_RESET_MS, type Focus } from "../model/focus.ts";
+import {
+  claim,
+  clearAddress,
+  currentAddress,
+  dropAddress,
+  currentWeek,
+  namesWeek,
+  onAddress,
+  owns,
+  sameAddress,
+  writeAddress,
+  writeWeek,
+  type Address,
+  type WindowKind,
+} from "./address.ts";
 import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
 import { Feeds } from "./feeds.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
+import { head, modal } from "./window.ts";
 
 const FITS = [
   ["", ""],
@@ -90,9 +108,12 @@ export interface CardState {
   /**
    * Opens a window; `key` is the `data-detail` of the button that opened it, which has the focus
    * again when the window closes. `render` is called at every render while it is open, with the
-   * function that closes it.
+   * function that closes it. Where the card owns the kind of the window's `address`, the page's
+   * address names it while it is open.
    */
-  openModal(key: string, render: ModalRender): void;
+  openModal(key: string, render: ModalRender, address?: Address): void;
+  /** Names another window in the page's address in place of the open one's, where it has one. */
+  readdress(address: Address): void;
   /** Renders the card again, as when something it shows has changed. */
   requestUpdate(): void;
   /** Returns how a child is shown: a person's name and picture where one stands in for it. */
@@ -102,6 +123,12 @@ export interface CardState {
   /** Sends a command to Aula Connect. */
   readonly callWS: CallWS;
 }
+
+/**
+ * How a window the page's address names is opened: by a function that opens it, `wait` while
+ * what it shows is still to come, or the text saying why it cannot be shown.
+ */
+export type Opening = (() => void) | "wait" | TextKey;
 
 /** Renders an open window, given the function that closes it. */
 export type ModalRender = (ctx: ViewContext, close: () => void) => TemplateResult;
@@ -118,6 +145,10 @@ export interface Face {
 interface Modal {
   readonly key: string;
   readonly render: ModalRender;
+  /** The address the page names it by, where the card owns its kind. */
+  address: Address | undefined;
+  /** Whether it stands on a step of the history a window added, which closing it takes away. */
+  readonly stepped: boolean;
 }
 
 const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefined };
@@ -167,6 +198,14 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #lastSize: number | undefined;
   #resized: ResizeObserver | undefined;
   #connected = false;
+  /** Whether a window is being opened from the page's address rather than by a tap. */
+  #fromAddress = false;
+  /** The page's path when the card was put on it. */
+  #path = "";
+  /** Every child listed, each once, as of the last render with the children. */
+  #listed: readonly Child[] = [];
+  #releaseClaim: (() => void) | undefined;
+  #unwatchAddress: (() => void) | undefined;
   /** What the card follows of Aula Connect's subscriptions. */
   protected readonly feeds = new Feeds(() => {
     this.requestUpdate();
@@ -224,10 +263,79 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Whether the card shows only the children the children's bar shows. */
   protected followsSelection = true;
 
-  /** Goes back to what the card shows by itself, after a while without a touch. */
+  /** The kinds of window the card opens from the page's address, each with its rank. */
+  protected windows: readonly (readonly [WindowKind, number])[] = [];
+
+  /** Whether the card writes the week it browses in the page's address. */
+  protected browsesWeeks = false;
+
+  /** Goes back to what the card shows by itself, after a while without a touch: as its X does. */
   protected idle(): void {
     this.#opened.clear();
-    this.#modal = undefined;
+    this.#closeModal();
+  }
+
+  /**
+   * How many weeks from this week the card is browsed to, as the page's address names the week; a
+   * week the address does not name, or names wrongly, is this week.
+   */
+  protected weekOffset(): number {
+    const monday = currentWeek();
+    const range = this.aula.snapshot?.range;
+    if (monday === undefined || range === undefined) return 0;
+    return Math.round((Date.parse(monday) - Date.parse(range.start)) / (7 * 86_400_000));
+  }
+
+  /**
+   * Browses to the week `offset` weeks from this week, naming it in the page's address in place of
+   * the week named before, as browsing adds no step to the history; this week is named by none.
+   */
+  protected browseTo(offset: number): void {
+    const range = this.aula.snapshot?.range;
+    if (range === undefined || offset === this.weekOffset()) return;
+    writeWeek(offset === 0 ? undefined : addDays(range.start, 7 * offset));
+    this.aula.configChanged();
+    this.requestUpdate();
+  }
+
+  /** Returns every child listed, each once, whether the children's bar shows it or not. */
+  protected listedChildren(): readonly Child[] {
+    return this.#listed;
+  }
+
+  /**
+   * Opens the window the page's address names, where the card owns its kind and it is not open:
+   * `resolve` tells how to open it, `wait` while what it shows is still to come, or the text that
+   * says why it cannot be shown, in a window of its own. The window adds no step to the history.
+   */
+  protected follow(resolve: (address: Address) => Opening): void {
+    const address = currentAddress();
+    if (!address || !owns(this, address.kind) || sameAddress(this.#modal?.address, address)) {
+      return;
+    }
+    const opening = resolve(address);
+    if (opening === "wait") return;
+    this.#fromAddress = true;
+    try {
+      if (typeof opening === "function") opening();
+      else this.#openUnavailable(address, opening);
+    } finally {
+      this.#fromAddress = false;
+    }
+  }
+
+  // A window that says why what the page's address names cannot be shown.
+  #openUnavailable(address: Address, reason: TextKey): void {
+    this.openModal(
+      `address|${address.kind}`,
+      (ctx, close) =>
+        modal(
+          html`${head(ctx.t("addressTitle"), [], [], ctx, close)}
+            <p class="window-note">${ctx.t(reason)}</p>`,
+          close,
+        ),
+      address,
+    );
   }
 
   /**
@@ -354,12 +462,55 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     this.#unwatchSelection = onSelection(() => {
       this.requestUpdate();
     });
+    this.#path = location.pathname;
+    this.#releaseClaim = claim(this, this.windows, this.#onClaims);
+    this.#mendWeek();
+    // A week named by the address is as a touch: it stays its while on a shared screen.
+    if (this.browsesWeeks && namesWeek()) this.#lastInteraction = Date.now();
+    this.#unwatchAddress = onAddress(this.#onAddress);
     this.requestUpdate();
   }
+
+  // Home Assistant keeps the page's address's parameters when another of the dashboard's views is
+  // chosen: what is the card's own goes with it.
+  #leavePage(): void {
+    if (location.pathname === this.#path) return;
+    const address = currentAddress();
+    if (address && owns(this, address.kind)) clearAddress();
+    if (this.browsesWeeks && namesWeek()) writeWeek(undefined);
+  }
+
+  // The back and forward buttons close the window the address no longer names, and open the one
+  // it names now.
+  // A week the address names that does not exist is this week.
+  #mendWeek(): void {
+    if (this.browsesWeeks && namesWeek() && currentWeek() === undefined) writeWeek(undefined);
+  }
+
+  // A window the address names is the owner's alone: one opened before a card of a lower rank came
+  // gives way to it, as that card opens it.
+  readonly #onClaims = (): void => {
+    if (this.#modal?.address && !owns(this, this.#modal.address.kind)) {
+      this.#modal = undefined;
+      this.requestUpdate();
+    }
+  };
+
+  readonly #onAddress = (): void => {
+    this.#mendWeek();
+    this.aula.configChanged();
+    if (this.#modal?.address && !sameAddress(this.#modal.address, currentAddress())) {
+      this.#modal = undefined;
+    }
+    this.requestUpdate();
+  };
 
   /** Stops watching, and tracking touches and sizes. */
   disconnectedCallback(): void {
     this.#connected = false;
+    this.#leavePage();
+    this.#releaseClaim?.();
+    this.#unwatchAddress?.();
     this.feeds.close();
     this.#holdPage(false);
     this.aula.hostDisconnected();
@@ -431,7 +582,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    * Opens the window of a lesson or an event; `key` is the `data-detail` of the button that opened
    * it, which has the focus again when the window closes. An event's details are asked of Aula.
    */
-  showDetail(target: DetailTarget, key: string): void {
+  showDetail(target: DetailTarget, key: string, address?: Address): void {
     const detail = { load: NO_LOAD };
     const id = target.kind === "event" ? eventId(target.event) : undefined;
     if (target.kind === "event" && id !== undefined) {
@@ -447,8 +598,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
         },
       );
     }
-    this.openModal(key, (ctx, close) =>
-      detailDialog(detailView(target, detail.load, ctx.zone), ctx, close),
+    this.openModal(
+      key,
+      (ctx, close) => detailDialog(detailView(target, detail.load, ctx.zone), ctx, close),
+      address,
     );
   }
 
@@ -456,10 +609,28 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    * Opens a window; `key` is the `data-detail` of the button that opened it, which has the focus
    * again when the window closes.
    */
-  openModal(key: string, render: ModalRender): void {
+  openModal(key: string, render: ModalRender, address?: Address): void {
     this.#lastInteraction = Date.now();
-    this.#modal = { key, render };
+    const named = address !== undefined && owns(this, address.kind) ? address : undefined;
+    // A window opened from another takes the place of its step, and of its address.
+    const stepped = this.#modal?.stepped === true;
+    if (named && !this.#fromAddress) writeAddress(named, !stepped);
+    else if (!named) dropAddress();
+    this.#modal = {
+      key,
+      render,
+      address: named,
+      stepped: stepped || (named !== undefined && !this.#fromAddress),
+    };
     this.requestUpdate();
+  }
+
+  /** Names another window in the page's address in place of the open one's, where it has one. */
+  readdress(address: Address): void {
+    const opened = this.#modal;
+    if (!opened?.address) return;
+    opened.address = address;
+    writeAddress(address, false);
   }
 
   #holding = false;
@@ -477,6 +648,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const opened = this.#modal;
     if (!opened) return;
     this.#modal = undefined;
+    if (opened.stepped) clearAddress();
+    else if (opened.address) dropAddress();
     this.requestUpdate();
     void this.updateComplete.then(() => {
       [...this.renderRoot.querySelectorAll<HTMLElement>("[data-detail]")]
@@ -600,6 +773,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (children.list.length === 0) {
       return children.refreshing ? loading(t) : html`${top}${alert("info", t("noChildren"))}`;
     }
+    this.#listed = selectChildren(children.list, []).shown;
     const { hidden } = selection();
     let shownConfig = config;
     if (this.followsSelection && hidden.length > 0) {

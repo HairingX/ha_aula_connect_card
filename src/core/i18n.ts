@@ -651,6 +651,19 @@ const TEXTS = {
     "A person's name and picture stand in for the child's on every Aula card.",
     "En persons navn og billede bruges i stedet for barnets på alle Aula-kort.",
   ],
+  addressTitle: ["Not found", "Ikke fundet"],
+  addressGone: [
+    "It is no longer among what Aula Connect has of Aula.",
+    "Det er ikke længere blandt det, Aula Connect har fra Aula.",
+  ],
+  addressNotShared: [
+    "It is not shared with you in Aula Connect.",
+    "Det er ikke delt med dig i Aula Connect.",
+  ],
+  addressChild: [
+    "The child is not in Aula Connect, or its device is turned off.",
+    "Barnet er ikke i Aula Connect, eller dets enhed er slået fra.",
+  ],
   attnTitle: ["Waiting for you", "Mangler jer"],
   attnNone: ["Nothing is waiting", "Intet mangler"],
   attnMessages: ["Unread messages", "Ulæste beskeder"],

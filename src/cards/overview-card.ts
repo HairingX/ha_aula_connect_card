@@ -42,7 +42,14 @@ import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.t
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
 import { AulaCard, stub } from "../ui/card.ts";
 import { Loads } from "../ui/loads.ts";
-import { renderOverview, type AbsenceView } from "../ui/overview.ts";
+import { openHours } from "../ui/hours.ts";
+import {
+  openImportant,
+  openPresence,
+  renderOverview,
+  type AbsenceView,
+  type OverviewOptions,
+} from "../ui/overview.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -50,6 +57,11 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override windows = [
+    ["vigtigt", 0],
+    ["aabningstider", 0],
+    ["fremmoede", 0],
+  ] as const;
   readonly #requests = new Loads<VacationRequest[]>(() => {
     this.requestUpdate();
   });
@@ -108,7 +120,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const pictures = reading("gallery") ? unseenPictures(this.#unread(view, "gallery")) : 0;
     const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
     const absence = this.#absence(view, config, ctx);
-    return renderOverview(view, ctx, this, {
+    const options: OverviewOptions = {
       look: config.look ?? selection().look,
       paths,
       packIcons: config.packIcons,
@@ -137,6 +149,41 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
+    };
+    this.#follow(view, ctx, options);
+    return renderOverview(view, ctx, this, options);
+  }
+
+  // A child's important notes, its institution's hours or its presence the page's address names
+  // open once what they show has come.
+  #follow(view: OverviewView, ctx: ViewContext, options: OverviewOptions): void {
+    this.follow((address) => {
+      const [id] = address.ids;
+      const item = view.children.find((found) => String(found.child.child_id) === id);
+      if (!item) {
+        const listed = this.listedChildren().some((child) => String(child.child_id) === id);
+        return listed ? "addressGone" : "addressChild";
+      }
+      // Each opens as by a tap on its button, which has the focus once it closes.
+      if (address.kind === "vigtigt") {
+        return () => {
+          openImportant(item, ctx, this, options, `important|${String(id)}`);
+        };
+      }
+      if (address.kind === "fremmoede") {
+        const { presence } = item;
+        return presence
+          ? () => {
+              openPresence(item, presence, this, options, `presence|${String(id)}`);
+            }
+          : "wait";
+      }
+      const data = options.hours.get(item.child.child_id);
+      return data
+        ? () => {
+            openHours(this, item.child, data, `hours|${String(id)}`);
+          }
+        : "wait";
     });
   }
 

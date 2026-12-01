@@ -1,0 +1,226 @@
+/**
+ * The dashboard's addresses: the window open, as `?aula=<kind>-<ids>`, and the week browsed, as
+ * `?uge=YYYY-Www`, beside Home Assistant's own path of the page. A window opened by a tap adds one
+ * step to the browser's history, marked as the cards', so that the back button closes it; one
+ * opened from an address adds none. Closing it takes away exactly the step it added, and only a
+ * step that carries the mark.
+ *
+ * Each kind of window is owned by one card of those on the screen, which alone opens it from an
+ * address and writes it; the others leave it alone.
+ *
+ * @packageDocumentation
+ */
+
+import { addDays, startOfWeek } from "../core/dates.ts";
+import type { Day } from "../core/types.ts";
+
+/** The parameter of the window open. */
+export const WINDOW_PARAM = "aula";
+
+/** The parameter of the week browsed. */
+export const WEEK_PARAM = "uge";
+
+/** The key of the mark on a step of the history a window added. */
+export const MARK = "aulaConnectWindow";
+
+/** How many ids each kind of window's address carries. */
+const ARITY = {
+  opslag: 1,
+  album: 1,
+  billede: 2,
+  traad: 1,
+  begivenhed: 2,
+  anmodning: 1,
+  sygemeld: 0,
+  ferie: 0,
+  vigtigt: 1,
+  aabningstider: 1,
+  fremmoede: 1,
+  kontakt: 2,
+} as const;
+
+/**
+ * A kind of window with an address: a post, an album, a picture, a thread, an event or a lesson,
+ * a vacation request, reporting sick, registering a vacation, a child's important notes, its
+ * institution's hours, its presence, and a contact.
+ */
+export type WindowKind = keyof typeof ARITY;
+
+/** A window's address: its kind and the ids that name what it shows. */
+export interface Address {
+  /** The kind of window. */
+  readonly kind: WindowKind;
+  /** The ids, as many as the kind has: Aula's, the child's first where it names one. */
+  readonly ids: readonly string[];
+}
+
+const isKind = (value: string): value is WindowKind => value in ARITY;
+
+/** Returns the address as the URL writes it. */
+export function formatAddress(address: Address): string {
+  return [address.kind, ...address.ids].join("-");
+}
+
+/**
+ * Returns the address the URL's parameter names; undefined for none, or one no window has. An
+ * event's or a lesson's id is the rest after the child's, whatever it holds.
+ */
+export function parseAddress(value: string | null): Address | undefined {
+  if (value === null) return undefined;
+  const [kind = "", ...parts] = value.split("-");
+  if (!isKind(kind)) return undefined;
+  const arity = ARITY[kind];
+  const ids = kind === "begivenhed" ? [parts[0] ?? "", parts.slice(1).join("-")] : parts;
+  if (ids.length !== arity || ids.some((id) => id === "")) return undefined;
+  return { kind, ids };
+}
+
+/** Tells whether two addresses name the same window. */
+export function sameAddress(a: Address | undefined, b: Address | undefined): boolean {
+  return a !== undefined && b !== undefined && formatAddress(a) === formatAddress(b);
+}
+
+/** Returns the window the page's address names; undefined for none. */
+export function currentAddress(): Address | undefined {
+  return parseAddress(new URLSearchParams(location.search).get(WINDOW_PARAM));
+}
+
+function formatWeek(year: string, week: number): string {
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/** Returns a day's ISO week as the address writes it, `YYYY-Www`: the week of its Thursday. */
+export function weekOf(day: Day): string {
+  const thursday = addDays(startOfWeek(day), 3);
+  const year = thursday.slice(0, 4);
+  const days = (Date.parse(thursday) - Date.parse(`${year}-01-01`)) / 86_400_000;
+  return formatWeek(year, Math.floor(days / 7) + 1);
+}
+
+/**
+ * Returns the Monday of the week the address writes, `YYYY-Www`; undefined for none, or a week
+ * that does not exist.
+ */
+export function parseWeek(value: string | null): Day | undefined {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value ?? "");
+  if (!match) return undefined;
+  const [, year = "", week = ""] = match;
+  // Week 1 holds the fourth of January; a week the year does not have names another.
+  const monday = addDays(startOfWeek(`${year}-01-04`), (Number(week) - 1) * 7);
+  return weekOf(monday) === formatWeek(year, Number(week)) ? monday : undefined;
+}
+
+/** Returns the Monday of the week the page's address names; undefined for none. */
+export function currentWeek(): Day | undefined {
+  return parseWeek(new URLSearchParams(location.search).get(WEEK_PARAM));
+}
+
+/** Tells whether the page's address names a week, even one that does not exist. */
+export function namesWeek(): boolean {
+  return new URLSearchParams(location.search).has(WEEK_PARAM);
+}
+
+// The page's address with a parameter set, or taken away where `value` is undefined.
+function withParam(name: string, value: string | undefined): string {
+  const params = new URLSearchParams(location.search);
+  if (value === undefined) params.delete(name);
+  else params.set(name, value);
+  const search = params.toString();
+  return `${location.pathname}${search === "" ? "" : `?${search}`}${location.hash}`;
+}
+
+function marked(): boolean {
+  return (history.state as Record<string, unknown> | null)?.[MARK] === true;
+}
+
+/**
+ * Writes a window's address: a step of its own, marked, for a window opened by a tap; in place of
+ * the step for a window already open, which keeps its mark.
+ */
+export function writeAddress(address: Address, step: boolean): void {
+  const url = withParam(WINDOW_PARAM, formatAddress(address));
+  if (step) history.pushState({ [MARK]: true }, "", url);
+  else history.replaceState(history.state, "", url);
+}
+
+/**
+ * Takes the window's address away: back over the step it added, where the step carries the
+ * mark, else in place, adding no step.
+ */
+export function clearAddress(): void {
+  if (marked()) history.back();
+  else dropAddress();
+}
+
+/** Takes the window's address away in place, adding no step and taking none away. */
+export function dropAddress(): void {
+  if (new URLSearchParams(location.search).has(WINDOW_PARAM)) {
+    history.replaceState(history.state, "", withParam(WINDOW_PARAM, undefined));
+  }
+}
+
+/** Writes the week browsed in place, adding no step; undefined takes it away. */
+export function writeWeek(monday: Day | undefined): void {
+  const url = withParam(WEEK_PARAM, monday === undefined ? undefined : weekOf(monday));
+  if (url !== `${location.pathname}${location.search}${location.hash}`) {
+    history.replaceState(history.state, "", url);
+  }
+}
+
+/**
+ * Calls `changed` each time the page's address may have changed outside the cards: the back and
+ * forward buttons, and Home Assistant's own navigation; the returned function stops it.
+ */
+export function onAddress(changed: () => void): () => void {
+  window.addEventListener("popstate", changed);
+  window.addEventListener("location-changed", changed);
+  return () => {
+    window.removeEventListener("popstate", changed);
+    window.removeEventListener("location-changed", changed);
+  };
+}
+
+interface Claim {
+  readonly owner: object;
+  readonly kind: WindowKind;
+  readonly rank: number;
+}
+
+let claims: readonly Claim[] = [];
+const followers = new Set<() => void>();
+
+function told(): void {
+  for (const follower of [...followers]) follower();
+}
+
+/**
+ * Claims kinds of window for `owner`, each with its rank: of the owners on the screen, the one
+ * with the lowest rank owns a kind, the first to claim it among equals. `changed` is called each
+ * time any owner claims or gives up, as who owns a kind may have changed. The returned function
+ * gives them up.
+ */
+export function claim(
+  owner: object,
+  kinds: readonly (readonly [WindowKind, number])[],
+  changed: () => void,
+): () => void {
+  claims = [...claims, ...kinds.map(([kind, rank]) => ({ owner, kind, rank }))];
+  followers.add(changed);
+  told();
+  return () => {
+    claims = claims.filter((item) => item.owner !== owner);
+    followers.delete(changed);
+    told();
+  };
+}
+
+/** Tells whether `owner` owns a kind of window among the owners on the screen. */
+export function owns(owner: object, kind: WindowKind): boolean {
+  const first = claims
+    .filter((item) => item.kind === kind)
+    .reduce<Claim | undefined>(
+      (best, item) => (best === undefined || item.rank < best.rank ? item : best),
+      undefined,
+    );
+  return first?.owner === owner;
+}

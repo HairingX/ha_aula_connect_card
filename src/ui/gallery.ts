@@ -52,6 +52,8 @@ interface AlbumWindow {
   shown: number | undefined;
   /** Marking the album's unseen pictures seen. */
   seen: Step;
+  /** The picture to show large once it is read, by its id; undefined for none. */
+  wanted: number | undefined;
   /** Whether the one shown large is shown at its own size. */
   zoomed: boolean;
   /** Whether the next one is shown once the page on its way has come. */
@@ -86,8 +88,13 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       open.media = [...open.media, ...page.media];
       open.total = page.total;
       open.busy = false;
-      if (open.advance && open.media.length > before) open.shown = before;
+      if (open.advance && open.media.length > before) show(open, before, item, state);
       open.advance = false;
+      if (open.wanted !== undefined) {
+        const at = open.media.findIndex((media) => media.id === open.wanted);
+        open.wanted = undefined;
+        show(open, at < 0 ? undefined : at, item, state);
+      }
       state.requestUpdate();
     },
     (error: unknown) => {
@@ -95,6 +102,21 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       open.busy = false;
       state.requestUpdate();
     },
+  );
+}
+
+// Shows one picture large, or with undefined all of them, and names it in the page's address.
+function show(
+  open: AlbumWindow,
+  index: number | undefined,
+  item: GalleryItem,
+  state: CardState,
+): void {
+  open.shown = index;
+  const media = index === undefined ? undefined : open.media[index];
+  const album = String(item.album.id);
+  state.readdress(
+    media ? { kind: "billede", ids: [album, String(media.id)] } : { kind: "album", ids: [album] },
   );
 }
 
@@ -145,6 +167,7 @@ function thumb(
   media: Media,
   index: number,
   open: AlbumWindow,
+  item: GalleryItem,
   state: CardState,
   ctx: ViewContext,
 ): TemplateResult {
@@ -158,7 +181,7 @@ function thumb(
       type="button"
       aria-label=${what}
       @click=${() => {
-        open.shown = index;
+        show(open, index, item, state);
         state.requestUpdate();
       }}
     >
@@ -221,7 +244,7 @@ function viewer(
   const go = (to: number): void => {
     open.zoomed = false;
     open.entering = to < index ? "is-from-previous" : "is-from-next";
-    if (to < open.media.length) open.shown = to;
+    if (to < open.media.length) show(open, to, item, state);
     else if (!open.busy) {
       open.advance = true;
       readPage(item, open, state);
@@ -229,7 +252,7 @@ function viewer(
     state.requestUpdate();
   };
   const back = (): void => {
-    open.shown = undefined;
+    show(open, undefined, item, state);
     open.zoomed = false;
     open.info = false;
     open.bare = false;
@@ -526,6 +549,7 @@ export function openAlbum(
   state: CardState,
   key: string,
   changed: () => void,
+  picture?: number,
 ): void {
   const open: AlbumWindow = {
     media: [],
@@ -542,59 +566,67 @@ export function openAlbum(
     focus: undefined,
     entering: "",
     preloaded: new Set(),
+    wanted: picture,
   };
   readPage(item, open, state);
-  state.openModal(key, (ctx, close) => {
-    const { t } = ctx;
-    const { album } = item;
-    const shown = open.shown === undefined ? undefined : open.media[open.shown];
-    const meta = [
-      ...(item.day ? [formatDay(item.day, ctx.language)] : []),
-      ...(album.creator ? [aula(album.creator, ctx)] : []),
-    ];
-    const count =
-      open.total > 0
-        ? [label(t(open.total === 1 ? "galleryOne" : "galleryCount", { n: open.total }))]
-        : [];
-    if (shown && open.shown !== undefined) {
-      return viewer(shown, open.shown, open, item, children, state, ctx);
-    }
-    return modal(
-      html`${head(aula(album.title, ctx), meta, count, ctx, close)}
-      ${album.description ? html`<p class="news-text">${aula(album.description, ctx)}</p>` : nothing}
-      ${
-        open.media.length > 0
-          ? html`<ul class="gallery-grid">
-              ${open.media.map((media, index) => thumb(media, index, open, state, ctx))}
-            </ul>`
-          : nothing
+  const album = String(item.album.id);
+  state.openModal(
+    key,
+    (ctx, close) => {
+      const { t } = ctx;
+      const { album } = item;
+      const shown = open.shown === undefined ? undefined : open.media[open.shown];
+      const meta = [
+        ...(item.day ? [formatDay(item.day, ctx.language)] : []),
+        ...(album.creator ? [aula(album.creator, ctx)] : []),
+      ];
+      const count =
+        open.total > 0
+          ? [label(t(open.total === 1 ? "galleryOne" : "galleryCount", { n: open.total }))]
+          : [];
+      if (shown && open.shown !== undefined) {
+        return viewer(shown, open.shown, open, item, children, state, ctx);
       }
-      ${open.error === undefined ? nothing : apiError(open.error, t)}
-      ${open.busy ? loading(t) : nothing}
-      ${
-        !open.busy && open.error === undefined && open.media.length === 0
-          ? html`<p class="empty">${t("galleryEmpty")}</p>`
-          : nothing
-      }
-      ${
-        !open.busy && open.media.length > 0 && open.media.length < open.total
-          ? html`<div class="window-actions">
-              <button
-                class="text-button"
-                type="button"
-                @click=${() => {
-                  readPage(item, open, state);
-                }}
-              >
-                ${t("galleryMore", { n: open.total - open.media.length })}
-              </button>
-            </div>`
-          : nothing
-      }
-      ${seenPart(item, open, state, ctx, changed)}`,
-      close,
-    );
-  });
+      return modal(
+        html`${head(aula(album.title, ctx), meta, count, ctx, close)}
+        ${album.description ? html`<p class="news-text">${aula(album.description, ctx)}</p>` : nothing}
+        ${
+          open.media.length > 0
+            ? html`<ul class="gallery-grid">
+                ${open.media.map((media, index) => thumb(media, index, open, item, state, ctx))}
+              </ul>`
+            : nothing
+        }
+        ${open.error === undefined ? nothing : apiError(open.error, t)}
+        ${open.busy ? loading(t) : nothing}
+        ${
+          !open.busy && open.error === undefined && open.media.length === 0
+            ? html`<p class="empty">${t("galleryEmpty")}</p>`
+            : nothing
+        }
+        ${
+          !open.busy && open.media.length > 0 && open.media.length < open.total
+            ? html`<div class="window-actions">
+                <button
+                  class="text-button"
+                  type="button"
+                  @click=${() => {
+                    readPage(item, open, state);
+                  }}
+                >
+                  ${t("galleryMore", { n: open.total - open.media.length })}
+                </button>
+              </div>`
+            : nothing
+        }
+        ${seenPart(item, open, state, ctx, changed)}`,
+        close,
+      );
+    },
+    picture === undefined
+      ? { kind: "album", ids: [album] }
+      : { kind: "billede", ids: [album, String(picture)] },
+  );
 }
 
 /** Renders the gallery: the albums as tiles, the newest first, those with new pictures marked. */
