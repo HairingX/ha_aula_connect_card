@@ -223,27 +223,30 @@ describe("an album's window", () => {
             index: 5,
             media: ALBUM.media.slice(0, 2).map((item) => ({ ...item, id: item.id + 10 })),
           };
-    const first = await mount(GALLERY, "thu-1000", {
-      commands: commands({
-        "aula_connect/album": page,
-        "aula_connect/media/shown": () => ({ marked: 1 }),
-      }),
+    let listed: unknown = ALBUMS;
+    const answers = commands({
+      "aula_connect/albums/subscribe": () => listed,
+      "aula_connect/album": page,
+      "aula_connect/album/opened": () => ({ marked: 1 }),
+      "aula_connect/media/shown": () => ({ marked: 1 }),
     });
+    const first = await mount(GALLERY, "thu-1000", { commands: answers });
     await tap(first.card, ALBUM_ONE);
     await settled(first.card);
     await tap(first.card, "dialog .gallery-thumb");
     await settled(first.card);
+    expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
     expect(asked(first.hass.callWS.mock.calls, "media/shown")).toHaveLength(1);
     const shown = root(first.card).querySelector("dialog .viewer-media")?.getAttribute("src");
+    // Home Assistant makes the card anew; the album now lists one picture fewer unseen.
     first.card.remove();
-    const { card, hass } = await mount(GALLERY, "thu-1000", {
-      commands: commands({
-        "aula_connect/album": page,
-        "aula_connect/media/shown": () => ({ marked: 1 }),
-      }),
-    });
+    listed = {
+      albums: [{ ...ALBUMS.albums[0], unread: 1 }, ...ALBUMS.albums.slice(1)],
+    };
+    const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
     await tap(card, ALBUM_ONE);
     expect(asked(hass.callWS.mock.calls, "album")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
     expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(1);
     await tap(card, "dialog .gallery-thumb");
@@ -261,7 +264,57 @@ describe("an album's window", () => {
     await tap(card, ALBUM_ONE);
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5, 0]);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
+  it("reads an album again where it is listed otherwise, was marked seen, or its login ended", async () => {
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album/opened": () => ({ marked: 1 }),
+        "aula_connect/media/shown": () => ({ marked: 1 }),
+      }),
+    });
+    const reads = (): number => asked(hass.callWS.mock.calls, "album").length;
+    const reopen = async (): Promise<void> => {
+      await tap(card, "dialog .detail-close");
+      await tap(card, ALBUM_ONE);
+      await settled(card);
+    };
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await reopen();
+    expect(reads()).toBe(1);
+    hass.connection.last("aula_connect/albums/subscribe").callback({
+      albums: [
+        { ...ALBUMS.albums[0], title: "Udflugt til skoven og søen" },
+        ...ALBUMS.albums.slice(1),
+      ],
+    });
+    await settled(card);
+    await reopen();
+    expect(reads()).toBe(2);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(2);
+    await tap(card, "dialog .window-actions .filled-button");
+    await settled(card);
+    // A picture told seen once its album's pictures read were let go.
+    await tap(card, "dialog .gallery-thumb");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "media/shown")).toHaveLength(1);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    await reopen();
+    expect(reads()).toBe(3);
+    // Another login's end leaves this one's.
+    hass.connection.entryChanged("entry-b", "loaded");
+    hass.connection.entryChanged("entry-b", "not_loaded");
+    await settled(card);
+    await reopen();
+    expect(reads()).toBe(3);
+    hass.connection.entryChanged("entry-a", "not_loaded");
+    hass.connection.entryChanged("entry-a", "loaded");
+    await settled(card);
+    await reopen();
+    expect(reads()).toBe(4);
   });
 
   it("shows its window modal again when the card comes back to the page", async () => {

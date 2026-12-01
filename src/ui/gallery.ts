@@ -17,7 +17,7 @@ import {
   markMediaShown,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { KEPT_MS } from "../core/feeds.ts";
+import { onEntryForgotten } from "../core/feeds.ts";
 import {
   dayOf,
   formatDate,
@@ -26,7 +26,7 @@ import {
   formatTime,
   instant,
 } from "../core/dates.ts";
-import type { Child, Media } from "../core/types.ts";
+import type { Album, Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
@@ -85,28 +85,56 @@ interface AlbumWindow {
   preloaded: Set<string>;
   /** The pictures whose file is on its way or shown in place of their large picture, by their id. */
   originals: Map<number, "loading" | "shown">;
+  /** Whether Aula was told the album was opened, for its pictures read. */
+  opened: boolean;
 }
 
 /** How far a finger moves for a swipe, in pixels. */
 const SWIPE = 50;
 
-// The albums' windows whose pictures were read, by login and album, with when their first page
-// was: opened again while Aula's links still hold, a window shows them at once, by the same
-// addresses, as when Home Assistant makes the dashboard's cards anew after a lost connection.
+/**
+ * How long an album's pictures read are kept in memory, in milliseconds, from when its first page
+ * was read: Aula's links, read then, expire within the hour.
+ */
+export const ALBUM_KEPT_MS = 45 * 60 * 1000;
+
+/** An album's window whose pictures were read, kept to be opened again. */
+interface Read {
+  /** When its first page was read. */
+  readonly at: number;
+  /** The window last opened with them. */
+  open: AlbumWindow;
+  /** The album as it was listed or read, but for its pictures unseen. */
+  readonly album: string;
+  /** How many of its pictures are unseen, as last known. */
+  unread: number;
+}
+
+// The albums' windows whose pictures were read, by login and album: opened again while Aula's
+// links still hold, and while the album is listed as it was, a window shows them at once, by the
+// same addresses, as when Home Assistant makes the dashboard's cards anew after a lost connection.
 // Memory only, as the pictures show other families' children too.
-const read = new Map<string, { readonly at: number; open: AlbumWindow }>();
+const read = new Map<string, Read>();
 
 function readKey(item: GalleryItem): string {
   return `${item.entry.entry_id}|${String(item.album.id)}`;
 }
 
+function listedAs(album: Album): string {
+  return JSON.stringify({ ...album, unread: 0 });
+}
+
 // Forgets what Aula's links no longer hold.
 function readNow(now: number): typeof read {
-  for (const [key, kept] of read) if (now - kept.at >= KEPT_MS) read.delete(key);
+  for (const [key, kept] of read) if (now - kept.at >= ALBUM_KEPT_MS) read.delete(key);
   return read;
 }
 
-/** Forgets the albums' pictures read, as a page loaded anew would; for tests. */
+onEntryForgotten((entryId) => {
+  for (const key of [...read.keys()]) if (key.startsWith(`${entryId}|`)) read.delete(key);
+});
+
+/** Forgets the albums' pictures read, as a page loaded anew does. */
 export function forgetAlbums(): void {
   read.clear();
 }
@@ -134,7 +162,14 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       open.busy = false;
       const now = Date.now();
       const kept = readNow(now).get(readKey(item));
-      read.set(readKey(item), { at: before === 0 || !kept ? now : kept.at, open });
+      if (kept && before > 0) kept.open = open;
+      else
+        read.set(readKey(item), {
+          at: now,
+          open,
+          album: listedAs(open.item.album),
+          unread: open.item.unread,
+        });
       if (open.advance && open.media.length > before) show(open, before, item, state);
       open.advance = false;
       if (open.wanted !== undefined) {
@@ -177,6 +212,8 @@ function told(open: AlbumWindow, index: number, state: CardState): void {
       open.media = open.media.map((each) =>
         each.id === media.id ? { ...each, unread: false } : each,
       );
+      const kept = read.get(readKey(open.item));
+      if (kept) kept.unread = Math.max(0, kept.unread - 1);
       state.requestUpdate();
     }
   });
@@ -239,7 +276,11 @@ function seenPart(
               for (const entry of logins)
                 await markAlbumSeen(state.callWS, entry.entry_id, item.album.id);
             },
-            changed,
+            () => {
+              // Its pictures read say they are unseen: they are read again when it is opened.
+              read.delete(readKey(item));
+              changed();
+            },
           );
         }}
       >
@@ -676,22 +717,36 @@ export function openAlbum(
     entering: "",
     preloaded: new Set(),
     originals: new Map(),
+    opened: false,
     wanted: picture,
   };
-  const kept = readNow(Date.now()).get(readKey(item));
+  const known = readNow(Date.now()).get(readKey(item));
+  // Listed otherwise than when its pictures were read, as with pictures added or seen elsewhere,
+  // the album is read again.
+  const kept =
+    known && (!found || (known.album === listedAs(item.album) && known.unread === item.unread))
+      ? known
+      : undefined;
   if (kept) {
     const was = kept.open;
     open.media = was.media;
     open.total = was.total;
     open.told = was.told;
     open.originals = was.originals;
+    open.opened = was.opened;
     if (!found) open.item = was.item;
     open.found = true;
     kept.open = open;
-  } else readPage(item, open, state);
-  // Opening an album deletes its own notifications, as Aula does.
-  for (const entry of seeing(item)) {
-    markAlbumOpened(state.callWS, entry.entry_id, item.album.id).catch(() => undefined);
+  } else {
+    read.delete(readKey(item));
+    readPage(item, open, state);
+  }
+  // Opening an album deletes its own notifications, as Aula does: once for its pictures read.
+  if (!open.opened) {
+    open.opened = true;
+    for (const entry of seeing(item)) {
+      markAlbumOpened(state.callWS, entry.entry_id, item.album.id).catch(() => undefined);
+    }
   }
   const album = String(item.album.id);
   state.openModal(
