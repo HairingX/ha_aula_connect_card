@@ -76,6 +76,32 @@ describe("the wall screen", () => {
   });
 });
 
+describe("an album's window", () => {
+  it("is as tall as a window may be from the start, so that it does not grow as its pictures come", () => {
+    const phone = "@media (max-width: 600px)";
+    expect(declared(family, ".detail:has(.gallery-grid)")).toContain(
+      "height: calc(100dvh - 2 * var(--aula-space-4))",
+    );
+    expect(declared(details, ".detail")).toContain(
+      "max-height: calc(100dvh - 2 * var(--aula-space-4))",
+    );
+    expect(declared(family, ".detail:has(.gallery-grid)", phone)).toContain(
+      "height: calc(100dvh - var(--aula-space-8))",
+    );
+    expect(declared(details, ".detail", phone)).toContain(
+      "max-height: calc(100dvh - var(--aula-space-8))",
+    );
+  });
+
+  it("draws a tile still to come as a grey square, as a picture's tile, and the count to come as a grey label", () => {
+    expect(declared(family, ".gallery-slot")).toContain("aspect-ratio: 1");
+    expect(declared(family, ".gallery-slot")).toContain("background: var(--aula-fill-muted)");
+    expect(declared(family, ".label.gallery-count-slot")).toContain(
+      "background: var(--aula-fill-muted)",
+    );
+  });
+});
+
 describe("the week card's rows", () => {
   it("keep a day's date in one column, closed or open, as the frame reaches out as far as a row's fill", () => {
     const bleed = "calc(-1 * var(--aula-bleed))";

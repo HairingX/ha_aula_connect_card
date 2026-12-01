@@ -413,6 +413,15 @@ describe("a window opened from an address", () => {
       });
       expect(windowText(missing)).toContain(text);
     }
+    // While its first page comes, the window is the gallery's, with grey tiles and no text.
+    unmountAll();
+    at("/aula/billeder?aula=album-709");
+    const coming = await mountOn("gallery", {
+      commands: { ...COMMANDS, "aula_connect/album": () => new Promise(() => undefined) },
+    });
+    expect(texts(coming, "dialog .detail-title")).toEqual(["Billeder"]);
+    expect(coming.shadowRoot?.querySelectorAll("dialog .gallery-slot").length).toBeGreaterThan(0);
+    expect(windowText(coming)).not.toContain("Henter fra Aula");
   });
 
   it("opens a thread not among the newest by its id, and says so where Aula has none", async () => {

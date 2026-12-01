@@ -154,6 +154,8 @@ interface Shot {
   readonly today?: (child: Child) => Record<string, unknown>;
   /** What commands answer, over the made-up answers, as `answers` in the page has them. */
   readonly answers?: Readonly<Record<string, unknown>>;
+  /** How many milliseconds a command's answer is held back, by its type. */
+  readonly delays?: Readonly<Record<string, number>>;
   /** Changes the children's entries allow besides the made-up ones, and "contacts" for the contact lists to be read. */
   readonly allow?: readonly (Change | "contacts")[];
   /** A phone, held upright or on its side: a touch screen without a mouse, at a phone's size. */
@@ -245,6 +247,14 @@ const DOUBLE_TAP: Gesture[] = [
   { tap: { x: -60, y: -120 }, after: 400 },
 ];
 
+// The album whose first picture's original cannot be loaded, its address being of no host.
+const NO_ORIGINAL = {
+  ...ALBUM,
+  media: ALBUM.media.map((media, index) =>
+    index === 0 ? { ...media, url: "https://original.invalid/1.jpg" } : media,
+  ),
+};
+
 // The pictures and a thread on a phone, upright and on its side, tapped, swiped and pinched by a
 // finger or two.
 function phone(): Shot[] {
@@ -257,6 +267,32 @@ function phone(): Shot[] {
   return [
     shot("gallery", "thu-1000", tall, { children: 2, phone: "portrait" }),
     shot("gallery", "thu-1000", tall, { ...upright, tag: "album" }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      delays: { "aula_connect/album": 60_000 },
+      tag: "album-coming",
+    }),
+    shot("gallery", "thu-1000", wide, {
+      ...side,
+      delays: { "aula_connect/album": 60_000 },
+      tag: "album-coming",
+    }),
+    shot("gallery", "thu-1000", wide, { ...side, tag: "album" }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      answers: { "aula_connect/album": NO_ORIGINAL },
+      then: [...picture, "dialog .viewer-original"],
+      wait: 400,
+      tag: "picture-original-failed",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...upright,
+      answers: { "aula_connect/album": NO_ORIGINAL },
+      then: picture,
+      touches: DOUBLE_TAP,
+      wait: 400,
+      tag: "picture-original-failed-zoomed",
+    }),
     shot("gallery", "thu-1000", tall, { ...upright, then: picture, tag: "picture" }),
     shot("gallery", "thu-1000", wide, { ...side, then: picture, tag: "picture" }),
     shot("gallery", "thu-1000", tall, {
@@ -820,6 +856,8 @@ interface Mount {
   events: Readonly<Record<number, unknown>>;
   /** What the other commands answer, by their type, or by their type and `#` a child's id. */
   answers: Readonly<Record<string, unknown>>;
+  /** How many milliseconds a command's answer is held back, by its type. */
+  delays: Readonly<Record<string, number>>;
   /** Each child's day as it is now, by its key. */
   today: Readonly<Record<string, unknown>>;
   /** Home Assistant's entities' states. */
@@ -854,19 +892,31 @@ function mount(arg: Mount): void {
       const own = `${message.type}#${String(message.child_id)}`;
       const login = `${message.type}@${String(message.entry_id)}`;
       const kind = `${message.type}:${String(message.kind)}`;
-      return kind in arg.answers
-        ? Promise.resolve(arg.answers[kind])
-        : message.type === "aula_connect/children"
-          ? Promise.resolve({ children: arg.children })
-          : message.type === "aula_connect/event" && arg.events[Number(message.event_id)]
-            ? Promise.resolve(arg.events[Number(message.event_id)])
-            : login in arg.answers
-              ? Promise.resolve(arg.answers[login])
-              : own in arg.answers
-                ? Promise.resolve(arg.answers[own])
-                : message.type in arg.answers
-                  ? Promise.resolve(arg.answers[message.type])
-                  : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
+      const delay = arg.delays[message.type];
+      const answer: Promise<unknown> =
+        kind in arg.answers
+          ? Promise.resolve(arg.answers[kind])
+          : message.type === "aula_connect/children"
+            ? Promise.resolve({ children: arg.children })
+            : message.type === "aula_connect/event" && arg.events[Number(message.event_id)]
+              ? Promise.resolve(arg.events[Number(message.event_id)])
+              : login in arg.answers
+                ? Promise.resolve(arg.answers[login])
+                : own in arg.answers
+                  ? Promise.resolve(arg.answers[own])
+                  : message.type in arg.answers
+                    ? Promise.resolve(arg.answers[message.type])
+                    : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
+      return delay === undefined
+        ? answer
+        : answer.then(
+            (value) =>
+              new Promise((resolve) => {
+                setTimeout(() => {
+                  resolve(value);
+                }, delay);
+              }),
+          );
     },
     connection: {
       subscribeMessage: (
@@ -1239,6 +1289,7 @@ for (const item of shots) {
       "aula_connect/vacation_request/answer": null,
       ...item.answers,
     },
+    delays: item.delays ?? {},
     today: Object.fromEntries(
       scenario.children.map((child) => [childKey(child), (item.today ?? familyToday)(child)]),
     ),

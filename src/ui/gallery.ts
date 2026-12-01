@@ -723,9 +723,55 @@ function leave(open: AlbumWindow): void {
   if (document.fullscreenElement) void document.exitFullscreen();
 }
 
-// What an album opened by its id shows until its first page tells it.
-function apiErrorOr(open: AlbumWindow, t: ViewContext["t"]): unknown {
-  return open.error === undefined ? loading(t) : apiError(open.error, t);
+/** The most pictures a page of an album holds, as Aula Connect answers. */
+const PAGE = 60;
+
+// As many tiles as the screen holds, at the grid's smallest, and no more than a page.
+function screenful(): number {
+  return Math.min(
+    PAGE,
+    Math.max(1, Math.floor(window.innerWidth / 100)) * Math.ceil(window.innerHeight / 100),
+  );
+}
+
+// The album's pictures as tiles. While a page comes, grey tiles stand where it will be, those the
+// list has thumbnails of showing them, so that the window has its size before the pictures do;
+// where the pictures could not be read, the window says why and offers to read them again.
+function pictures(
+  item: GalleryItem,
+  open: AlbumWindow,
+  state: CardState,
+  ctx: ViewContext,
+): TemplateResult {
+  const { t } = ctx;
+  const read = open.media.length;
+  const coming = !open.busy
+    ? 0
+    : read === 0
+      ? Math.max(item.album.thumbnails.length, screenful())
+      : Math.min(open.total - read, screenful());
+  return html`<ul class="gallery-grid" aria-busy=${open.busy ? "true" : "false"}>
+      ${open.media.map((media, index) => thumb(media, index, open, item, state, ctx))}
+      ${Array.from({ length: coming }, (_, index) => {
+        const cover = item.album.thumbnails[read + index];
+        return html`<li class="gallery-slot" aria-hidden="true">
+          ${cover ? html`<img src=${cover} alt="" />` : nothing}
+        </li>`;
+      })}
+    </ul>
+    ${
+      open.error === undefined
+        ? nothing
+        : html`${apiError(open.error, t)}${refreshButton(
+            {
+              busy: false,
+              run: () => {
+                readPage(item, open, state);
+              },
+            },
+            t,
+          )}`
+    }`;
 }
 
 /**
@@ -812,7 +858,7 @@ export function openAlbum(
       }
       if (!open.found) {
         return modal(
-          html`${head(t("navGallery"), [], [], ctx, close)}${apiErrorOr(open, t)}`,
+          html`${head(t("navGallery"), [], [], ctx, close)}${pictures(open.item, open, state, ctx)}`,
           close,
         );
       }
@@ -825,25 +871,20 @@ export function openAlbum(
         ...(day ? [formatDay(day, ctx.language)] : []),
         ...(album.creator ? [aula(album.creator, ctx)] : []),
       ];
+      // Until the first page tells how many pictures it has, a grey label holds the count's place.
       const count =
         open.total > 0
           ? [label(t(open.total === 1 ? "galleryOne" : "galleryCount", { n: open.total }))]
-          : [];
+          : open.busy
+            ? [label(nothing, "gallery-count-slot")]
+            : [];
       if (shown && open.shown !== undefined) {
         return viewer(shown, open.shown, open, item, children, state, ctx);
       }
       return modal(
         html`${head(aula(album.title, ctx), meta, count, ctx, close)}
         ${album.description ? html`<p class="news-text">${aula(album.description, ctx)}</p>` : nothing}
-        ${
-          open.media.length > 0
-            ? html`<ul class="gallery-grid">
-                ${open.media.map((media, index) => thumb(media, index, open, item, state, ctx))}
-              </ul>`
-            : nothing
-        }
-        ${open.error === undefined ? nothing : apiError(open.error, t)}
-        ${open.busy ? loading(t) : nothing}
+        ${pictures(item, open, state, ctx)}
         ${
           !open.busy && open.error === undefined && open.media.length === 0
             ? html`<p class="empty">${t("galleryEmpty")}</p>`

@@ -126,6 +126,7 @@ afterEach(() => {
   window.localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("the gallery", () => {
@@ -211,6 +212,58 @@ describe("an album's window", () => {
     expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([0, 5]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(7);
     expect(texts(card, "dialog .window-actions .text-button")).toEqual([]);
+  });
+
+  it("opens at once with what the list tells, grey tiles for a screenful of pictures, the list's thumbnails in their places", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    let answer: (page: unknown) => void = () => undefined;
+    const album = (): Promise<unknown> =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({ "aula_connect/album": album }),
+    });
+    await tap(card, ALBUM_ONE);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Udflugt til skoven"]);
+    expect(texts(card, "dialog .detail-meta")).toEqual(["onsdag 28. oktober, Karen Lund"]);
+    expect(windowText(card)).toContain("3.B var i skoven og så på svampe.");
+    expect(windowText(card)).not.toContain("Henter fra Aula");
+    expect(all(card, "dialog .status")).toEqual([]);
+    // A grey label holds the place of how many pictures it has, so that nothing below it moves.
+    expect(all(card, "dialog .detail-labels .gallery-count-slot")).toHaveLength(1);
+    const grid = present(root(card).querySelector("dialog .gallery-grid"));
+    expect(grid.getAttribute("aria-busy")).toBe("true");
+    // Three tiles of at least 96 pixels across a phone, nine rows down it.
+    const slots = all(card, "dialog .gallery-slot");
+    expect(slots).toHaveLength(27);
+    expect(slots[0]?.querySelector("img")?.getAttribute("src")).toBe(
+      ALBUMS.albums[0]?.thumbnails[0],
+    );
+    expect(slots.slice(1).flatMap((slot) => [...slot.querySelectorAll("img")])).toEqual([]);
+    // The rest fill in as Aula answers, in the same window.
+    answer({ ...ALBUM, total: 70 });
+    await settled(card);
+    expect(root(card).querySelector("dialog .gallery-grid")).toBe(grid);
+    expect(grid.getAttribute("aria-busy")).toBe("false");
+    expect(all(card, "dialog .gallery-slot")).toEqual([]);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+    expect(texts(card, "dialog .detail-labels .label")).toEqual(["70 billeder"]);
+    // A later page is a screenful again, or as many as are left.
+    await tap(card, "dialog .window-actions .text-button");
+    expect(all(card, "dialog .gallery-slot")).toHaveLength(27);
+    expect(all(card, "dialog .status")).toEqual([]);
+    answer({ ...ALBUM, total: 7, index: 5, media: [] });
+    await settled(card);
+    await tap(card, "dialog .window-actions .text-button");
+    expect(all(card, "dialog .gallery-slot")).toHaveLength(2);
+    vi.stubGlobal("innerWidth", 3000);
+    vi.stubGlobal("innerHeight", 3000);
+    await tap(card, "dialog .detail-close");
+    await tap(card, '[data-detail="album|703"]');
+    // Never more than the page Aula answers with.
+    expect(all(card, "dialog .gallery-slot")).toHaveLength(60);
   });
 
   it("shows an album opened again from its pictures read, asking Aula nothing, for 45 minutes after", async () => {
@@ -1347,8 +1400,8 @@ describe("an album's window", () => {
     expect(all(card, "dialog .viewer-caption")).toEqual([]);
   });
 
-  it("says why the pictures could not be read, and when the album has none", async () => {
-    const { card } = await mount(GALLERY, "thu-1000", {
+  it("says why the pictures could not be read, offering to read them again, and when the album has none", async () => {
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({
         "aula_connect/album": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
@@ -1359,6 +1412,12 @@ describe("an album's window", () => {
     await settled(card);
     expect(all(card, "dialog .alert")).toHaveLength(1);
     expect(texts(card, "dialog .empty")).toEqual([]);
+    expect(all(card, "dialog .gallery-slot")).toEqual([]);
+    expect(texts(card, "dialog .refresh-button")).toEqual(["Opdater"]);
+    await tap(card, "dialog .refresh-button");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
+    expect(all(card, "dialog .alert")).toHaveLength(1);
     unmountAll();
     const { card: empty } = await mount(GALLERY, "thu-1000", {
       commands: commands({ "aula_connect/album": () => ({ album: null, total: 0, media: [] }) }),

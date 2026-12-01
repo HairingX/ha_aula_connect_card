@@ -3237,7 +3237,8 @@ export const family = css`
     -webkit-tap-highlight-color: transparent;
   }
   .gallery-cover,
-  .gallery-thumb {
+  .gallery-thumb,
+  .gallery-slot {
     position: relative;
     display: grid;
     place-items: center;
@@ -3249,7 +3250,8 @@ export const family = css`
     aspect-ratio: 4 / 3;
   }
   .gallery-cover img,
-  .gallery-thumb img {
+  .gallery-thumb img,
+  .gallery-slot img {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -3281,6 +3283,13 @@ export const family = css`
     border: 0;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+  }
+  .gallery-slot {
+    aspect-ratio: 1;
+  }
+  .label.gallery-count-slot {
+    width: 5em;
+    background: var(--aula-fill-muted);
   }
   .gallery-play {
     position: absolute;
@@ -3605,6 +3614,16 @@ export const family = css`
     .viewer-info {
       transition: none;
       animation: none;
+    }
+  }
+  /* An album's window is as tall as a window may be from the start, so that it does not grow as
+     its pictures come. */
+  .detail:has(.gallery-grid) {
+    height: calc(100dvh - 2 * var(--aula-space-4));
+  }
+  @media (max-width: 600px) {
+    .detail:has(.gallery-grid) {
+      height: calc(100dvh - var(--aula-space-8));
     }
   }
   @media (min-width: 601px) {
