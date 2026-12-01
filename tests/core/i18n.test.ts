@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { cardLanguage, translator } from "../../src/core/i18n.ts";
@@ -36,5 +38,20 @@ describe("translator", () => {
     expect(da("eventCount", { n: 1 })).toBe("1 begivenhed");
     expect(translator("en")("eventCount", { n: 3 })).toBe("3 events");
     expect(translator("en")("eventCount")).toBe("{n} events");
+  });
+});
+
+describe("the texts", () => {
+  it("are each used by the code", () => {
+    const source = readFileSync("src/core/i18n.ts", "utf8");
+    const table = source.slice(source.indexOf("const TEXTS = {"), source.indexOf("\n} satisfies"));
+    const keys = [...table.matchAll(/^ {2}(\w+):/gm)].map(([, key]) => String(key));
+    const code = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((path) => path.endsWith(".ts"))
+      .map((path) => readFileSync(`src/${path}`, "utf8"))
+      .join("\n")
+      .replace(table, "");
+    expect(keys.length).toBeGreaterThan(100);
+    expect(keys.filter((key) => !new RegExp(`["'\`]${key}["'\`]`).test(code))).toEqual([]);
   });
 });

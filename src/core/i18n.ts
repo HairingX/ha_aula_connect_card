@@ -294,12 +294,10 @@ const TEXTS = {
     "{name} kan ikke meldes syg herfra. Meld syg i Aula.",
   ],
   sendAs: ["Send as", "Send som"],
-  sickConfirm: ["Report sick", "Meld syg"],
   sickDone: ["{name} is reported sick today", "{name} er meldt syg i dag"],
   undone: ["The report is taken back", "Sygemeldingen er taget tilbage"],
   sickSummary: ["{name} is reported sick today", "{name} meldes syg i dag"],
   sickUndoable: ["Can be taken back today", "Kan fortrydes i dag"],
-  sickDoneTitle: ["{name} is reported sick", "{name} er meldt syg"],
   reportAndSend: ["Report sick today and send message", "Meld syg i dag og send besked"],
   sendMessage: ["Send message", "Send besked"],
   sendAlso: ["Send a message too", "Send også en besked"],
@@ -314,7 +312,6 @@ const TEXTS = {
   awayAhead: ["Today and ahead", "I dag og frem"],
   noAbsence: ["No absence ahead", "Intet fravær forude"],
   writeMessage: ["Write a message", "Skriv en besked"],
-  writeTitle: ["Write about {name}", "Skriv om {name}"],
   messageLabel: ["Message", "Besked"],
   replyAllLabel: ["Reply to everyone in the thread", "Svar til alle i tråden"],
   replyAllPlaceholder: ["Write to everyone in the thread…", "Skriv til alle i tråden…"],
@@ -369,7 +366,6 @@ const TEXTS = {
   sending: ["Sending to Aula…", "Sender til Aula…"],
   // Vacation requests and vacations
   vacationRequests: ["Vacation requests", "Ferieanmodninger"],
-  noVacationRequests: ["No vacation requests", "Ingen ferieanmodninger"],
   missingAnswer: ["Awaits an answer", "Mangler svar"],
   answered: ["Answered", "Besvaret"],
   answerAction: ["Answer", "Svar"],
@@ -422,14 +418,6 @@ const TEXTS = {
     "Første dag er fra i dag, sidste dag efter den og inden for et år.",
   ],
   commentCount: ["{n} of 250 characters", "{n} af 250 tegn"],
-  vacationsOff: [
-    "Aula Connect's options do not let you register and delete vacations.",
-    "Aula Connects indstillinger giver dig ikke lov at registrere og slette ferie.",
-  ],
-  vacationRequestsOff: [
-    "Aula Connect's options do not let you answer vacation requests.",
-    "Aula Connects indstillinger giver dig ikke lov at besvare ferieanmodninger.",
-  ],
   // What the cards ask Aula to do
   allHidden: [
     "Every child of this card is hidden in the children's bar.",
