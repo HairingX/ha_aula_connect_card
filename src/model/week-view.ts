@@ -16,14 +16,7 @@ import {
 } from "../core/dates.ts";
 import { extraKey, type StoreSnapshot } from "../core/store.ts";
 import type { CalendarEvent, Child, Day, DayRange } from "../core/types.ts";
-import {
-  dayContent,
-  planBlocks,
-  visibleFacts,
-  type BlockPlan,
-  type DayContent,
-  type Fact,
-} from "./blocks.ts";
+import { dayContent, planBlocks, type BlockPlan, type DayContent, type Fact } from "./blocks.ts";
 import {
   basisFor,
   childBases,
@@ -39,10 +32,7 @@ import type { DetailTarget } from "./details.ts";
 import { todayRest } from "./today.ts";
 
 /** What the week card's view takes from its configuration. */
-export interface WeekViewOptions extends DayViewOptions {
-  /** 1: the week of the focus day, after this week when it is next week; 2: this week and next. */
-  readonly weeks: 1 | 2;
-}
+export type WeekViewOptions = DayViewOptions;
 
 /** A day of a week, closed or open. */
 export interface DayRowView {
@@ -158,8 +148,8 @@ export interface WeekCardView {
   readonly differentSchools: boolean;
   /** The weeks the card is browsed away from the weeks it shows by itself. */
   readonly offset: number;
-  /** The ISO 8601 numbers of the weeks shown. */
-  readonly numbers: readonly number[];
+  /** The ISO 8601 numbers of the two weeks shown. */
+  readonly numbers: readonly [number, number];
   /** The card's height in units of 50 pixels, roughly, for the masonry view. */
   readonly size: number;
 }
@@ -199,7 +189,7 @@ function week(
       day: view.day,
       content,
       plan: planBlocks(content, options.blocks),
-      facts: visibleFacts(content, options.blocks),
+      facts: content.facts,
       relation:
         view.day === today ? "today" : view.day === addDays(today, 1) ? "tomorrow" : undefined,
       past: view.day < today,
@@ -214,14 +204,13 @@ function week(
   const over = (event: CalendarEvent): boolean =>
     current &&
     [...holidays].filter(([, item]) => item.id === event.id).every(([day]) => day < today);
-  const events = options.blocks.includes("events");
   const todayView = dayIn(basis, today);
   const left =
     focus.day !== today &&
     todayView?.known &&
     (!isWeekend(today) || heldLessons(todayView)) &&
     !holidays.has(today)
-      ? todayRest(todayView, ctx.now, ctx.zone, [], events)
+      ? todayRest(todayView, ctx.now, ctx.zone)
       : undefined;
   const earlier: DayRowView[] = [];
   const rows: WeekRow[] = [];
@@ -251,7 +240,7 @@ function week(
       const item = row(view);
       if (item.facts.length === 0 && item.plan.timed.length === 0) continue;
       const now =
-        view.day === today && todayRest(view, ctx.now, ctx.zone, item.facts, events) !== undefined;
+        view.day === today && todayRest(view, ctx.now, ctx.zone, item.facts) !== undefined;
       if (current && (view.day < today || (view.day === today && !now))) earlier.push(item);
       else {
         weekend.push(item);
@@ -317,8 +306,8 @@ export function extraWeeks(range: DayRange, weeks: 1 | 2, offset: number): DayRa
 }
 
 /**
- * Builds the week card's view: this week, and next week as configured or once the focus day is
- * in it; browsed `offset` weeks away, the weeks from that many after this week.
+ * Builds the week card's view: this week and next; browsed `offset` weeks away, the two weeks from
+ * that many after this week.
  */
 export function weekCardView(
   snapshot: StoreSnapshot,
@@ -329,20 +318,13 @@ export function weekCardView(
 ): WeekCardView {
   const { bases, missing } = childBases(snapshot, options, ctx, hold);
   const thisWeek = startOfWeek(ctx.today);
-  const nextWeek = addDays(thisWeek, 7);
-  const extra = extraWeeks(snapshot.range, options.weeks, offset);
+  const extra = extraWeeks(snapshot.range, 2, offset);
   let rows = 0;
-  let numbers: number[] = [];
+  const first = addDays(thisWeek, 7 * offset);
+  const second = addDays(first, 7);
+  const starts = [first, second];
+  const numbers = [weekNumber(first), weekNumber(second)] as const;
   const children = bases.map((basis): WeekChildView => {
-    const focusWeek = basis.focus.day === undefined ? thisWeek : startOfWeek(basis.focus.day);
-    const first = addDays(thisWeek, 7 * offset);
-    const starts =
-      offset !== 0
-        ? [first, ...(options.weeks === 2 ? [addDays(first, 7)] : [])]
-        : options.weeks === 2 || focusWeek === nextWeek
-          ? [thisWeek, nextWeek]
-          : [thisWeek];
-    numbers = starts.map(weekNumber);
     const entry = extra && snapshot.data.get(extraKey(basis.key, extra));
     const other = extra && basisFor(basis, entry, extra, ctx.zone);
     const weeks =
@@ -374,7 +356,7 @@ export function weekCardView(
     differentSchools: new Set(bases.map((basis) => basis.child.institution_name)).size > 1,
     offset,
     numbers,
-    size: bases.some((basis) => basis.state.kind === "ready") ? 3 + rows : 3 + 7 * options.weeks,
+    size: bases.some((basis) => basis.state.kind === "ready") ? 3 + rows : 3 + 14,
   };
 }
 

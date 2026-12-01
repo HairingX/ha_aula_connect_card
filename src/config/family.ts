@@ -5,7 +5,6 @@
  * @packageDocumentation
  */
 
-import { LOOKS, type Look } from "../core/selection.ts";
 import { configRecord, isRecord, resolveCommon, type CommonConfig } from "./common.ts";
 import { LOOK_DEFAULTS, MAX_NOTES, type BoardSettings, type LookSettings } from "./looks.ts";
 
@@ -42,15 +41,10 @@ export interface PersonFor {
   readonly person: string;
 }
 
-/**
- * The views the overview's tiles go to, relative to the dashboard unless they begin with "/";
- * null for a tile left out.
- */
+/** The views of the dashboard the overview's tiles go to; null for a tile left out. */
 export interface Paths {
   /** The Important page. */
   readonly important: string | null;
-  /** The week plan. */
-  readonly weekplan: string | null;
   /** The week. */
   readonly week: string | null;
   /** Fravær: sickness, vacations and vacation requests. */
@@ -88,7 +82,6 @@ export const NEWS_ICON = "mdi:newspaper-variant-outline";
 /** The views the dashboard strategy makes, and the overview goes to by default. */
 export const DEFAULT_PATHS: { readonly [key in keyof Paths]: string } = {
   important: "vigtigt",
-  weekplan: "ugeplan",
   week: "uge",
   absence: "fravaer",
   news: "nyheder",
@@ -108,8 +101,6 @@ export interface ChildrenBarConfig extends CommonConfig {
 
 /** The overview's configuration. */
 export interface OverviewConfig extends ActionConfig {
-  /** The look, where the card keeps one of its own; undefined to follow the children's bar. */
-  readonly look: Look | undefined;
   /** The views its tiles go to. */
   readonly paths: Paths;
   /** Icons for things to bring, by the thing, over the built-in ones. */
@@ -198,14 +189,6 @@ export function parseSickThreads(value: unknown, lenient = false): SickThread[] 
   });
 }
 
-/** Reads `look`: rows, columns or board; undefined to follow the children's bar. */
-export function parseLook(value: unknown): Look | undefined {
-  if (absent(value)) return undefined;
-  const look = LOOKS.find((item) => item === value);
-  if (look === undefined) throw new Error("look: must be rows, columns or board");
-  return look;
-}
-
 /** Reads a true or false that is true unless set to false. */
 export function parseFlag(value: unknown, name: string): boolean {
   if (absent(value)) return true;
@@ -213,27 +196,19 @@ export function parseFlag(value: unknown, name: string): boolean {
   return value;
 }
 
-// The week plan has no tile unless it is given a path, as the week shows its notes.
-const DEFAULT_TILES: Paths = { ...DEFAULT_PATHS, weekplan: null };
+const PATH_KEYS = "important, week, absence, news, gallery, messages, contacts and notifications";
 
-/** Reads `paths`: the views the overview's tiles go to. */
+/** Reads `paths`: the overview's tiles left out, each `false`; the rest go to the dashboard's views. */
 export function parsePaths(value: unknown): Paths {
-  if (absent(value)) return DEFAULT_TILES;
-  if (!isRecord(value))
-    throw new Error(
-      "paths: must be a mapping of important, weekplan, week, absence, news, gallery, messages, contacts and notifications",
-    );
-  const paths: { -readonly [key in keyof Paths]: string | null } = { ...DEFAULT_TILES };
+  if (absent(value)) return DEFAULT_PATHS;
+  if (!isRecord(value)) throw new Error(`paths: must be a mapping of ${PATH_KEYS}`);
+  const paths: { -readonly [key in keyof Paths]: string | null } = { ...DEFAULT_PATHS };
   for (const [key, path] of Object.entries(value)) {
     if (!(key in DEFAULT_PATHS))
-      throw new Error(
-        `paths: unknown key "${key}"; the keys are important, weekplan, week, absence, news, gallery, messages, contacts and notifications`,
-      );
+      throw new Error(`paths: unknown key "${key}"; the keys are ${PATH_KEYS}`);
     if (absent(path)) continue;
-    if (path === false) paths[key as keyof Paths] = null;
-    else if (typeof path !== "string")
-      throw new Error(`paths.${key}: must be a view's path, or false to leave the tile out`);
-    else paths[key as keyof Paths] = path.trim();
+    if (path !== false) throw new Error(`paths.${key}: must be false to leave the tile out`);
+    paths[key as keyof Paths] = null;
   }
   return paths;
 }
@@ -350,7 +325,6 @@ export function resolveOverviewConfig(config: unknown, lenient = false): Overvie
   const raw = configRecord(config);
   return {
     ...resolveActionConfig(raw, lenient),
-    look: parseLook(raw.look),
     paths: parsePaths(raw.paths),
     packIcons: parsePackIcons(raw.pack_icons, lenient),
     rows: parseLookSettings(raw.rows, "rows"),

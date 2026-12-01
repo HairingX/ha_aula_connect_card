@@ -67,18 +67,6 @@ export interface CardConfigBase {
   readonly children: readonly number[];
   /** `large` for a wall screen. */
   readonly size: "normal" | "large";
-  /** Whether the timetable opens as a bar, or in full. */
-  readonly timetable: "compact" | "full";
-  /** The lines of a note of the plan shown before "Vis mere"; 0 shows every note whole. */
-  readonly infoLines: number;
-}
-
-/** How a day's timetable and plan are folded. */
-export interface Folding {
-  /** Whether the timetable opens in full rather than as a bar. */
-  readonly full: boolean;
-  /** The lines of a note of the plan shown before "Vis mere"; 0 shows every note whole. */
-  readonly lines: number;
 }
 
 /** What the base element reads from every card's view. */
@@ -91,8 +79,6 @@ export interface CardViewBase {
 
 /** What a card's template asks the element: what is open, and what is cut short. */
 export interface CardState {
-  /** How the configuration folds a day's timetable and plan. */
-  readonly folding: Folding;
   /** Tells whether a disclosure is open: as the user left it, else `fallback`. */
   isOpen(key: string, fallback: boolean): boolean;
   /** Returns the `toggle` handler of a disclosure, which keeps the state the user chose. */
@@ -559,11 +545,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   // On a shared screen, what someone opened closes again after ten minutes without a touch.
   #tick(now: Date): void {
     if (now.getTime() - this.#lastInteraction >= IDLE_RESET_MS) this.idle();
-  }
-
-  /** How the configuration folds a day's timetable and plan. */
-  get folding(): Folding {
-    return { full: this.config?.timetable === "full", lines: Number(this.config?.infoLines) };
   }
 
   /** Tells whether a disclosure is open: as the user left it, else `fallback`. */

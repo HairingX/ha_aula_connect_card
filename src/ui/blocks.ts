@@ -154,7 +154,7 @@ export function emptyText(
  * bring, each thing in its subject's colour after "Husk:".
  */
 function importantBlock(part: Part, ctx: ViewContext): TemplateResult {
-  const { important, noImportant, pack, subjects } = part.plan;
+  const { important, noImportant, pack } = part.plan;
   return html`<div class="vital">
     ${
       important.length > 0 || noImportant
@@ -171,7 +171,7 @@ function importantBlock(part: Part, ctx: ViewContext): TemplateResult {
           : nothing
       }
       ${
-        pack.length > 0 || subjects.length > 0
+        pack.length > 0
           ? html`<li class="hw note-pack">
               <span class="pack-label">${ctx.t("remember")}</span>
               ${pack.map(
@@ -189,14 +189,6 @@ function importantBlock(part: Part, ctx: ViewContext): TemplateResult {
                     ></span
                   >`,
               )}
-              ${
-                subjects.length > 0
-                  ? html`<span class="pack-subjects"
-                      ><span class="pack-label">${ctx.t("subjects")}</span>
-                      ${aula(subjects.map((item) => item.name).join(", "), ctx)}</span
-                    >`
-                  : nothing
-              }
             </li>`
           : nothing
       }
@@ -555,8 +547,11 @@ function eventRow(item: TimedEvent, ctx: ViewContext, open: Opener): TemplateRes
   </li>`;
 }
 
+/** The lines of a note of the plan shown before "Vis mere". */
+export const NOTE_LINES = 6;
+
 /**
- * Shows the week plan's other notes in a quiet column, each folded after the configured lines and
+ * Shows the week plan's other notes in a quiet column, each folded after `NOTE_LINES` lines and
  * opened by itself; `key` keeps their state.
  */
 export function planNotes(
@@ -565,7 +560,6 @@ export function planNotes(
   ctx: ViewContext,
   state: CardState,
 ): TemplateResult {
-  const { lines } = state.folding;
   // A teacher may write fifty lines.
   return html`<ul class="plan">
     ${notes.map((note) => {
@@ -580,8 +574,8 @@ export function planNotes(
             : nothing
         }
         <p
-          class="plan-text ${lines > 0 && !open ? "clamp" : ""}"
-          style="--lines: ${lines}"
+          class="plan-text ${open ? "" : "clamp"}"
+          style="--lines: ${NOTE_LINES}"
           data-cut=${noteKey}
         >
           ${aula(note.text, ctx)}
@@ -658,8 +652,7 @@ export function renderBlock(
   // One button unfolds every child's timetable of the block: kept by the first child's key, so
   // that it folds again when that child's day moves on.
   const key = `${String(parts[0]?.key)}|timetable|${options.day}`;
-  const { full } = options.state.folding;
-  const unfolded = options.state.isOpen(key, full);
+  const unfolded = options.state.isOpen(key, false);
   return html`<section class="block" data-block=${id}>
     ${headingOf(
       options.level,
@@ -674,7 +667,7 @@ export function renderBlock(
               @click=${
                 id === "timetable"
                   ? () => {
-                      options.state.toggle(key, full);
+                      options.state.toggle(key, false);
                     }
                   : nothing
               }
@@ -704,7 +697,7 @@ export function renderBlock(
             </div>
             ${
               id === "timetable"
-                ? more(key, unfolded, full, ctx.t("showTimetable"), options.state, ctx, true)
+                ? more(key, unfolded, false, ctx.t("showTimetable"), options.state, ctx, true)
                 : nothing
             }`
         : emptyNote(once, parts[0]?.empty)

@@ -267,7 +267,6 @@ function blocks(
         }))
         .filter((block) => block.parts.some((part) => part.empty !== "none"))
     : group.blocks;
-  if (shown.length === 0) return html`<p class="empty">${ctx.t("nothingThisDay")}</p>`;
   const several = !only && group.children.length > 1;
   return html`<div class="day-blocks">
     ${shown.map((block) =>

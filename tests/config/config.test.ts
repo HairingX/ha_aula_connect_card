@@ -30,12 +30,7 @@ describe("the week card's configuration", () => {
       subjectNames: [],
       expandAbbreviations: true,
       packing: [],
-      timetable: "compact",
-      infoLines: 6,
-      order: ["timetable"],
-      show: {},
       blocks: WEEK,
-      weeks: 2,
     });
   });
 
@@ -49,37 +44,15 @@ describe("the week card's configuration", () => {
     );
   });
 
-  it("takes weeks: 1 and 2, as numbers or text", () => {
-    expect(resolveWeekConfig({ weeks: 1 }).weeks).toBe(1);
-    expect(resolveWeekConfig({ weeks: "2" }).weeks).toBe(2);
-  });
-
-  it("hides the blocks show turns off", () => {
-    expect(resolveWeekConfig({ show: { timetable: false, birthdays: false } }).blocks).toEqual([
-      "task",
-      "pack",
-      "comment",
-      "events",
-    ]);
-  });
-
-  it("refuses show.tasks, naming the blocks", () => {
-    expect(() => resolveWeekConfig({ show: { tasks: false } })).toThrow(
-      new Error(
-        'show: unknown block "tasks"; the blocks are task, pack, timetable, comment, events, birthdays',
-      ),
-    );
-  });
-
   it("accepts and ignores any key Home Assistant adds", () => {
     const config = resolveWeekConfig({ grid_options: { columns: 12 }, visibility: [] });
     expect(config).not.toHaveProperty("grid_options");
     expect(config.blocks).toEqual(WEEK);
   });
 
-  it("shows a day's timetable first, unless order says otherwise", () => {
-    expect(resolveWeekConfig({ order: ["task"] }).blocks).toEqual(ALL);
-    expect(resolveWeekConfig({ order: [] }).blocks).toEqual(ALL);
+  it("shows a day's timetable first, whatever else is set", () => {
+    expect(resolveWeekConfig({ order: ["task"], show: { timetable: false } }).blocks).toEqual(WEEK);
+    expect(resolveWeekConfig({ weeks: 1 })).not.toHaveProperty("weeks");
   });
 });
 
@@ -88,21 +61,9 @@ describe("checking a configuration", () => {
     [null, "The configuration must be a mapping"],
     [{ children: "1001" }, "children: must be a list of child ids"],
     [{ children: ["Ida"] }, 'children: "Ida" is not a child id, which is a number such as 1001'],
-    [{ weeks: 3 }, "weeks: must be 1 or 2, not 3"],
     [{ size: "huge" }, "size: must be normal or large"],
     [{ switch_time: "25:00" }, 'switch_time: "25:00" is not a time; write it as "12:00"'],
     [{ switch_time: true }, "switch_time: true is not a time"],
-    [{ order: "timetable" }, "order: must be a list of blocks"],
-    [
-      { order: ["timetable", "pack", "lunch"] },
-      'order[2]: unknown block "lunch"; the blocks are task, pack, timetable, comment, events, birthdays',
-    ],
-    [{ show: [] }, "show: must be a mapping of blocks to true or false"],
-    [
-      { show: { notes: false } },
-      'show: unknown block "notes"; the blocks are task, pack, timetable, comment, events, birthdays',
-    ],
-    [{ show: { timetable: "no" } }, "show.timetable: must be true or false"],
     [{ packing: [{ subject: "Idræt" }] }, "packing[0].items: must name at least one thing"],
     [{ packing: [{ items: ["Tøj"] }] }, "packing[0].subject: must be a subject"],
     [{ packing: [{ subject: "Idræt", items: [3] }] }, "packing[0].items: must be things to bring"],
@@ -178,17 +139,13 @@ describe("checking a configuration", () => {
     );
   });
 
-  it("drops repeated blocks and counts emptied editor fields as absent", () => {
+  it("counts emptied editor fields as absent", () => {
     const config = resolveDayConfig({
-      order: ["comment", "comment", "", null, "task"],
-      show: { events: null },
       switch_time: "",
       size: null,
       packing: [{ subject: " Idræt ", items: ["Idrætstøj", "", null] }],
       subject_names: null,
     });
-    expect(config.order).toEqual(["comment", "task"]);
-    expect(config.show).toEqual({});
     expect(config.switchAt).toBe(720);
     expect(config.size).toBe("normal");
     expect(config.packing).toEqual([{ subject: "Idræt", items: ["Idrætstøj"] }]);
@@ -207,23 +164,7 @@ describe("checking a configuration", () => {
       switchAt: 450,
       size: "large",
     });
-    expect(resolveDayConfig(shared).blocks).toEqual([
-      "task",
-      "pack",
-      "timetable",
-      "comment",
-      "events",
-      "birthdays",
-    ]);
-  });
-
-  it("puts Vigtigt, with Husk in it, first on a wall screen as anywhere, unless order says otherwise", () => {
-    expect(resolveDayConfig({ size: "large" }).blocks.slice(0, 2)).toEqual(["task", "pack"]);
-    expect(resolveWeekConfig({ size: "large", order: [] }).blocks.slice(0, 2)).toEqual([
-      "task",
-      "pack",
-    ]);
-    expect(resolveDayConfig({ size: "large", order: ["timetable"] }).blocks[0]).toBe("timetable");
+    expect(resolveDayConfig({ ...shared, order: ["timetable"] }).blocks).toEqual(ALL);
   });
 });
 
@@ -274,31 +215,6 @@ describe("the week plan card's notes", () => {
     expect(() => resolveWeekplanConfig({ notes: "important" })).toThrow(
       "notes: must be tasks, comments or all",
     );
-  });
-});
-
-describe("the folded timetable and plan", () => {
-  it("fold the timetable and the plan's notes after six lines, unless told otherwise", () => {
-    expect(resolveDayConfig({})).toMatchObject({ timetable: "compact", infoLines: 6 });
-    expect(resolveDayConfig({ timetable: "full", info_lines: 0 })).toMatchObject({
-      timetable: "full",
-      infoLines: 0,
-    });
-    expect(resolveWeekConfig({ timetable: "compact", info_lines: "10" })).toMatchObject({
-      timetable: "compact",
-      infoLines: 10,
-    });
-  });
-
-  it.each([
-    [{ timetable: "short" }, "timetable: must be compact or full"],
-    [{ info_lines: 51 }, "info_lines: must be a whole number from 0 to 50, not 51"],
-    [{ info_lines: -1 }, "info_lines: must be a whole number from 0 to 50, not -1"],
-    [{ info_lines: 2.5 }, "info_lines: must be a whole number from 0 to 50, not 2.5"],
-    [{ info_lines: "six" }, 'info_lines: must be a whole number from 0 to 50, not "six"'],
-    [{ info_lines: true }, "info_lines: must be a whole number from 0 to 50, not true"],
-  ])("refuses %j", (config, message) => {
-    expect(() => resolveDayConfig(config)).toThrow(new Error(message));
   });
 });
 

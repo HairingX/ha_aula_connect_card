@@ -1,7 +1,7 @@
 import { render } from "lit";
 import { describe, expect, it } from "vitest";
 
-import { ORDERED, DEFAULT_ORDER } from "../../src/model/blocks.ts";
+import { DEFAULT_ORDER, type BlockId } from "../../src/model/blocks.ts";
 import { dayCardView } from "../../src/model/day-view.ts";
 import { emptyText, importantList } from "../../src/ui/blocks.ts";
 import { present } from "../fake-hass.ts";
@@ -34,7 +34,8 @@ function shown(notes: Parameters<typeof importantList>[0]): HTMLElement {
 
 describe("a block a child has nothing for", () => {
   it("says so in the block's own words", () => {
-    expect(ORDERED.map((id) => emptyText(id, "none", content, ctx))).toEqual([
+    const blocks: BlockId[] = ["task", "timetable", "comment"];
+    expect(blocks.map((id) => emptyText(id, "none", content, ctx))).toEqual([
       "Intet markeret som vigtigt.",
       "Intet skema i Aula.",
       "Ingen noter.",

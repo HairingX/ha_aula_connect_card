@@ -113,7 +113,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
     const absence = this.#absence(view, config, ctx);
     const options: OverviewOptions = {
-      look: config.look ?? selection().look,
+      look: selection().look,
       paths,
       packIcons: config.packIcons,
       sick: sickOptions(config),

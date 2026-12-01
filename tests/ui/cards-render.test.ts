@@ -237,19 +237,6 @@ describe("the school day card", () => {
     );
   });
 
-  it("names the day's subjects where the bag is packed only while the timetable is hidden", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { children: [1001], show: { timetable: false } },
-    });
-    expect(text(card, ".pack-subjects")).toBe("Fag: Matematik, Dansk, Engelsk, Historie");
-    const shown = await mount(DAY, "thu-1930", { config: { children: [1001] } });
-    expect(all(shown.card, ".pack-subjects")).toEqual([]);
-    const hidden = await mount(DAY, "thu-1930", {
-      config: { children: [1001], show: { pack: false, timetable: false } },
-    });
-    expect(all(hidden.card, ".pack-subjects")).toEqual([]);
-  });
-
   it("names an event over several days by when it began, and the days between as facts", async () => {
     const { card } = await mount(DAY, "tue-1930-camp", {
       config: { children: [1001] },
@@ -316,12 +303,6 @@ describe("abbreviations", () => {
     const items = all(card, '[data-block="task"] .important > li');
     expect(items.map((item) => item.className.trim())).toEqual(["hw", "hw note-pack"]);
     expect(items[0]?.textContent.trim()).toBe("Ugeplanen for uge 44 er ikke i Aula endnu.");
-    const { card: alone } = await mount(DAY, "thu-1010", {
-      config: { children: [1001], packing, show: { task: false } },
-    });
-    expect(
-      all(alone, '[data-block="task"] .important > li').map((item) => item.className.trim()),
-    ).toEqual(["hw note-pack"]);
   });
 
   it("name the subject of things to bring that has no colour", async () => {
@@ -501,16 +482,6 @@ describe("the school day card's blocks", () => {
     });
     const parts = all(card, '[data-block="task"] .part');
     expect(parts.map((part) => part.classList.contains("is-empty"))).toEqual([false, true]);
-  });
-
-  it("labels the day's subjects apart from them, in the cards' own language", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: { children: [1001], show: { timetable: false } },
-      language: "en",
-    });
-    expect(text(card, ".note-pack > .pack-label")).toBe("Remember:");
-    expect(text(card, ".pack-subjects .pack-label")).toBe("Subjects:");
-    expect(text(card, '.pack-subjects [lang="da"]')).toBe("Matematik, Dansk, Engelsk, Historie");
   });
 
   it("puts an event's place on a line under its title, with no dot", async () => {
@@ -707,6 +678,27 @@ describe("the week card", () => {
     expect(texts(card, ".weekend-row .weekend-item")[0]).toBe(
       "Loppemarked i skolegården 10.00–13.00",
     );
+  });
+
+  it("shows only the birthday of a weekend day passed with nothing else on it", async () => {
+    const weekend = (event: { start: string }): boolean =>
+      event.start.startsWith("2026-10-31") || event.start.startsWith("2026-11-01");
+    const { card } = await mount(WEEK, "sat-1000-birthday", {
+      config: { children: [1001] },
+      clock: "2026-11-01T18:00:00+01:00",
+      ...changed("sat-1000-birthday", (data) => ({
+        ...data,
+        events: data.events.filter((event) => !weekend(event)),
+      })),
+    });
+    await open(card, ".fold");
+    const saturday = all(card, ".fold .day-row").findIndex((row) =>
+      row.querySelector(".daycol")?.textContent.includes("31"),
+    );
+    await open(card, `.fold li:nth-child(${String(saturday + 1)}) .day-row`);
+    const body = `.fold li:nth-child(${String(saturday + 1)}) .day-body`;
+    expect(texts(card, `${body} .facts > li`)).toEqual(["Karl har fødselsdag"]);
+    expect(all(card, `${body} .blocks, ${body} .empty`)).toEqual([]);
   });
 
   it("shows a Saturday with a lesson as a day with its hours", async () => {
@@ -1020,16 +1012,6 @@ describe("the folded day", () => {
     expect(all(card, ".daybar")).toHaveLength(1);
   });
 
-  it("opens the timetable in full with timetable: full, still to be folded", async () => {
-    const { card } = await mount(DAY, "thu-0715", {
-      config: { children: [1001], timetable: "full" },
-    });
-    expect(all(card, ".daybar")).toEqual([]);
-    button(card).click();
-    await card.updateComplete;
-    expect(all(card, ".daybar")).toHaveLength(1);
-  });
-
   it("unfolds one timetable for every child of the block", async () => {
     const { card } = await mount(DAY, "thu-1930", {
       config: { group_by: "block" },
@@ -1050,18 +1032,14 @@ describe("the folded day", () => {
     expect(all(card, ".daybar")).toHaveLength(1);
   });
 
-  it("folds each note of the plan after the configured lines, or never with 0", async () => {
-    const { card } = await mount(DAY, "thu-1930-longplan", { config: { children: [1001] } });
+  it("folds each note of the plan after six lines, whatever else is set", async () => {
+    const { card } = await mount(DAY, "thu-1930-longplan", {
+      config: { children: [1001], info_lines: 0, timetable: "full" },
+    });
     const notes = all(card, ".plan-text");
     expect(notes.map((note) => note.classList.contains("clamp"))).toEqual([true, true, true]);
     expect(notes[0]?.getAttribute("style")).toBe("--lines: 6");
-    unmountAll();
-    const { card: whole } = await mount(DAY, "thu-1930-longplan", {
-      config: { children: [1001], info_lines: 0 },
-    });
-    expect(all(whole, ".plan-text.clamp")).toEqual([]);
-    expect(all(whole, ".plan .more")).toEqual([]);
-    expect(texts(whole, ".plan-text")[2]?.split("\n")).toHaveLength(1);
+    expect(all(card, ".daybar")).toHaveLength(1);
   });
 
   it("folds the week card's open day as the day card's", async () => {
@@ -1333,16 +1311,6 @@ describe("rarer days", () => {
     expect(text(important, ".note-day.focus")).not.toContain("skolen starter");
   });
 
-  it("says a day has nothing when every block is hidden", async () => {
-    const { card } = await mount(DAY, "thu-1930", {
-      config: {
-        children: [1001],
-        show: { task: false, pack: false, timetable: false, comment: false, events: false },
-      },
-    });
-    expect(text(card, ".child > .empty")).toBe("Intet i Aula for denne dag.");
-  });
-
   it("names each child's school beside the name when two schools share a day", async () => {
     const { card } = await mount(DAY, "thu-1930", {
       config: { group_by: "block" },
@@ -1559,22 +1527,6 @@ describe("several events and birthdays", () => {
     expect(text(card, ".day-row:not(.focus-day) .line-2 .fact")).toContain("Skolegården");
   });
 
-  it("show only the birthdays of a day without blocks to show", async () => {
-    const { card } = await mount(WEEK, "thu-1930", {
-      config: { children: [1001], show: { timetable: false } },
-      ...changed("thu-1930", (data) => ({
-        ...data,
-        lessons: data.lessons.filter((lesson) => !lesson.start.startsWith("2026-10-30")),
-        events: data.events.filter((event) => !event.start.startsWith("2026-10-30")),
-        tasks: data.tasks.filter((task) => task.date !== "2026-10-30"),
-      })),
-    });
-    const friday = ".day-row:not(.focus-day)";
-    await open(card, friday);
-    expect(texts(card, `${friday} .day-body .facts > li`)).toEqual(["Alma har fødselsdag"]);
-    expect(all(card, `${friday} .day-body .blocks`)).toHaveLength(0);
-  });
-
   it("let an event that began the day before reach the bar's start", async () => {
     const { card } = await mount(DAY, "thu-1930", {
       config: { children: [1001] },
@@ -1674,15 +1626,6 @@ describe("browsing the weeks", () => {
     await step(card, ".nav-today");
     expect(heads(card)[0]).toBe("Uge 44 · Denne uge 26. okt.–1. nov.");
     expect(all(card, ".nav-today")).toHaveLength(0);
-  });
-
-  it("names the one week shown when the card shows one", async () => {
-    const { card } = await mount(WEEK, "thu-1010", {
-      config: { children: [1001], weeks: 1 },
-      setup: browsable,
-    });
-    await step(card, BACK);
-    expect(text(card, ".week-nav .sr")).toBe("Uge 43");
   });
 
   it("waits for a week it has no data for, and says why Aula would not give it", async () => {

@@ -36,28 +36,15 @@ export type BlockId = (typeof BLOCKS)[number];
 /** The default order of the blocks: what to do and bring first. */
 export const DEFAULT_ORDER: readonly BlockId[] = BLOCKS;
 
-/** The blocks a card shows as one of their own: Husk is part of Vigtigt. */
-export const ORDERED: readonly BlockId[] = ["task", "timetable", "comment"];
-
-/** Which blocks are shown. */
-export type ShowConfig = Readonly<Partial<Record<BlockId, boolean>>>;
+/** The order of the blocks with the timetable first, as the week's open day has them. */
+export const TIMETABLE_FIRST: readonly BlockId[] = [
+  "timetable",
+  ...BLOCKS.filter((id) => id !== "timetable"),
+];
 
 /** Returns the blocks drawn as blocks of their own, in order: Husk is drawn in Vigtigt. */
 export function drawnBlocks(blocks: readonly BlockId[]): BlockId[] {
   return [...new Set(blocks.map((id) => (id === "pack" ? "task" : id)))];
-}
-
-/** Tells whether a block is shown: its own switch, else yes. */
-export function isShown(id: BlockId, show: ShowConfig): boolean {
-  return show[id] ?? true;
-}
-
-/**
- * Returns the blocks to show, in order: those `order` names first, in its order, then the rest in
- * the default order, without the hidden ones. An empty `order` is the default order.
- */
-export function orderBlocks(order: readonly BlockId[], show: ShowConfig): BlockId[] {
-  return [...new Set([...order, ...DEFAULT_ORDER])].filter((id) => isShown(id, show));
 }
 
 /** A lesson's status as shown: a substitute, or another change in Aula's own words. */
@@ -142,8 +129,6 @@ export interface DayContent {
   readonly timetable: readonly TimetableRow[];
   /** The school hours of the lessons held. */
   readonly hours: { readonly start: string; readonly end: string } | undefined;
-  /** The subjects of the lessons held, each once, in the order of the timetable. */
-  readonly subjects: readonly SubjectLabel[];
   /** The important notes, in the order of the timetable. */
   readonly important: readonly NoteView[];
   /** The plan for the day: every other note, as Meebook sends them. */
@@ -217,11 +202,6 @@ export function dayContent(
           cancelled: isCancelled(entry.block.lesson),
         },
   );
-  const subjects = new Map<string, SubjectLabel>();
-  for (const lesson of view.lessons) {
-    const subject = namer(lesson.title);
-    if (!isCancelled(lesson) && !subjects.has(subject.key)) subjects.set(subject.key, subject);
-  }
   const whole = view.events.filter((event) => isWholeDay(event, view.day, zone));
   return {
     view,
@@ -231,7 +211,6 @@ export function dayContent(
       weekPlan && rules.planMissing.has(startOfWeek(view.day)) ? weekNumber(view.day) : undefined,
     timetable,
     hours: schoolHours(view.lessons),
-    subjects: [...subjects.values()],
     important: importantOf(view, rules),
     plan: commentsOf(view, rules),
     pack: packRows(view.lessons, rules.packing, namer),
@@ -266,18 +245,15 @@ export interface BlockPlan {
   /** The blocks, in the configured order, without those that have nothing to show; Husk is
    * Vigtigt's, where either is shown. */
   readonly blocks: readonly PlannedBlock[];
-  /** What the week plan marks, in Vigtigt; none while it is hidden. */
+  /** What the week plan marks, in Vigtigt. */
   readonly important: readonly NoteView[];
   /** Why Vigtigt has no task to show beside Husk; undefined when it has, or shows none. */
   readonly noImportant: EmptyKind | undefined;
-  /** The things to bring, in Vigtigt; none while Husk is hidden. */
+  /** The things to bring, in Vigtigt. */
   readonly pack: readonly PackRow[];
-  /** The subjects Husk names: none while Husk is hidden, or while the timetable, which lists
-   * them, is shown. */
-  readonly subjects: readonly SubjectLabel[];
-  /** The events lasting the whole day the timetable shows first; none while events are hidden. */
+  /** The events lasting the whole day the timetable shows first. */
   readonly allDay: readonly CalendarEvent[];
-  /** The events with a time the timetable shows among the lessons; none while hidden. */
+  /** The events with a time the timetable shows among the lessons. */
   readonly timed: readonly TimedEvent[];
   /** Whether no block has anything: the day says "Intet i Aula for denne dag." */
   readonly nothing: boolean;
@@ -297,20 +273,12 @@ function importantEmpty(content: DayContent): EmptyKind | undefined {
  * nor birthdays are a block of their own.
  */
 export function planBlocks(content: DayContent, blocks: readonly BlockId[]): BlockPlan {
-  const packed = blocks.includes("pack");
-  const tasks = blocks.includes("task");
-  const subjects = packed && !blocks.includes("timetable") ? content.subjects : [];
-  const pack = packed ? content.pack : [];
-  const important = tasks ? content.important : [];
-  const events = blocks.includes("events");
-  const allDay = events
-    ? content.facts.flatMap((fact) =>
-        fact.kind === "event" && !isHolidayEvent(fact.event) ? [fact.event] : [],
-      )
-    : [];
-  const timed = events ? content.timed : [];
+  const { important, pack, timed } = content;
+  const allDay = content.facts.flatMap((fact) =>
+    fact.kind === "event" && !isHolidayEvent(fact.event) ? [fact.event] : [],
+  );
   const has: Record<BlockId, boolean> = {
-    task: important.length > 0 || subjects.length > 0 || pack.length > 0,
+    task: important.length > 0 || pack.length > 0,
     pack: false,
     timetable: content.timetable.length > 0 || allDay.length > 0 || timed.length > 0,
     comment: content.plan.length > 0,
@@ -318,12 +286,11 @@ export function planBlocks(content: DayContent, blocks: readonly BlockId[]): Blo
     birthdays: false,
   };
   // A day with something else on it says it has no timetable, so the header's facts count.
-  const other =
-    visibleFacts(content, blocks).length > 0 || blocks.some((id) => id !== "timetable" && has[id]);
+  const other = content.facts.length > 0 || blocks.some((id) => id !== "timetable" && has[id]);
   const planned: PlannedBlock[] = [];
   for (const id of drawnBlocks(blocks)) {
     const empty =
-      id === "task" && tasks
+      id === "task"
         ? importantEmpty(content)
         : id === "timetable" && other && !isWeekend(content.view.day)
           ? "noTimetable"
@@ -334,25 +301,15 @@ export function planBlocks(content: DayContent, blocks: readonly BlockId[]): Blo
   return {
     blocks: planned,
     important,
-    noImportant: tasks && important.length === 0 ? importantEmpty(content) : undefined,
+    noImportant: important.length === 0 ? importantEmpty(content) : undefined,
     pack,
-    subjects,
     allDay,
     timed,
     nothing: planned.length === 0,
   };
 }
 
-/** Returns what a day's header says: its holidays and birthdays, without a hidden one. */
-export function headerFacts(content: DayContent, blocks: readonly BlockId[]): Fact[] {
-  return visibleFacts(content, blocks).filter(
-    (fact) => fact.kind === "birthday" || isHolidayEvent(fact.event),
-  );
-}
-
-/** Returns a day's facts, without those of a hidden block. */
-export function visibleFacts(content: DayContent, blocks: readonly BlockId[]): Fact[] {
-  return content.facts.filter((fact) =>
-    blocks.includes(fact.kind === "event" ? "events" : "birthdays"),
-  );
+/** Returns what a day's header says: its holidays and birthdays. */
+export function headerFacts(content: DayContent): Fact[] {
+  return content.facts.filter((fact) => fact.kind === "birthday" || isHolidayEvent(fact.event));
 }

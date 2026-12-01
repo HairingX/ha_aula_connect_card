@@ -274,7 +274,7 @@ describe("the cards", () => {
     const week = new AulaConnectWeekCard();
     expect(week.getCardSize()).toBe(17);
     week.setConfig({ weeks: 1 });
-    expect(week.getCardSize()).toBe(10);
+    expect(week.getCardSize()).toBe(17);
     expect(week.getGridOptions()).toEqual({
       columns: "full",
       rows: "auto",

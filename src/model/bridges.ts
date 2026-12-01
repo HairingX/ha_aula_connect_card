@@ -60,14 +60,6 @@ export type BridgeRow =
       readonly cancelled: boolean;
     };
 
-/** Which of a weekend's things are shown: its events, its birthdays. */
-export interface BridgeShow {
-  /** Whether events are shown. */
-  readonly events: boolean;
-  /** Whether birthdays are shown. */
-  readonly birthdays: boolean;
-}
-
 /**
  * Returns the bridge rows for the days the focus passed over, in date order. Today counts only
  * when a holiday covers it: the rest of today has its own row, and an event `named` there gets
@@ -77,7 +69,6 @@ export function bridgeRows(
   days: readonly DayView[],
   focus: Focus,
   named: ReadonlySet<CalendarEvent["id"]> = new Set(),
-  show: BridgeShow = { events: true, birthdays: true },
 ): BridgeRow[] {
   const byDay = new Map(days.map((view) => [view.day, view]));
   const rows: BridgeRow[] = [];
@@ -98,12 +89,12 @@ export function bridgeRows(
       const joined = last?.kind === "weekend" && follows ? last : undefined;
       // An event over both days of a weekend is one item.
       const seen = new Set(joined?.items.map((item) => item.kind === "event" && item.event.id));
-      const events = show.events ? view.events : [];
+      const events = view.events;
       const items: BridgeItem[] = [
         ...events
           .filter((event) => !named.has(event.id) && !seen.has(event.id))
           .map((event) => ({ kind: "event" as const, event, day })),
-        ...(show.birthdays ? view.birthdays : []).map((birthday) => ({
+        ...view.birthdays.map((birthday) => ({
           kind: "birthday" as const,
           birthday,
           day,

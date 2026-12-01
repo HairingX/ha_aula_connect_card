@@ -149,7 +149,7 @@ describe("what waits for the family", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(MESSAGING),
       commands: commands({ "aula_connect/messages/subscribe": () => undefined }),
-      config: { paths: { messages: "beskeder", notifications: false } },
+      config: { paths: { notifications: false } },
     });
     expect(texts(card, ".attn .attn-title")).toContain("1 ulæst tråd");
     expect(texts(card, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);

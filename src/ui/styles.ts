@@ -800,11 +800,6 @@ export const blocks = css`
     font-size: var(--aula-font-s);
     font-weight: var(--aula-normal);
   }
-  .pack-subjects {
-    flex-basis: 100%;
-    font-weight: var(--aula-normal);
-    line-height: var(--aula-paragraph);
-  }
 
   .lessons {
     display: grid;

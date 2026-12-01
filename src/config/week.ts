@@ -4,22 +4,16 @@
  * @packageDocumentation
  */
 
-import {
-  configRecord,
-  parseWeeks,
-  resolveBlocks,
-  resolveCommon,
-  type BlocksConfig,
-  type CommonConfig,
-} from "./common.ts";
+import { TIMETABLE_FIRST, type BlockId } from "../model/blocks.ts";
+import { configRecord, resolveCommon, type CommonConfig } from "./common.ts";
 
 /** The week card's element. */
 export const WEEK_CARD = "aula-connect-week-card";
 
 /** The week card's configuration, with its defaults filled in. */
-export interface WeekCardConfig extends CommonConfig, BlocksConfig {
-  /** 1: the week of the focus day, after this week when it is next week; 2: this week and next. */
-  readonly weeks: 1 | 2;
+export interface WeekCardConfig extends CommonConfig {
+  /** The blocks an open day shows, in order: its timetable first. */
+  readonly blocks: readonly BlockId[];
 }
 
 /**
@@ -29,12 +23,5 @@ export interface WeekCardConfig extends CommonConfig, BlocksConfig {
  * @throws Error naming the first invalid key.
  */
 export function resolveWeekConfig(config: unknown, lenient = false): WeekCardConfig {
-  const raw = configRecord(config);
-  const common = resolveCommon(raw, lenient);
-  return {
-    ...common,
-    // An open day shows its timetable first, unless the card names an order of its own.
-    ...resolveBlocks(raw.order === undefined ? { ...raw, order: ["timetable"] } : raw),
-    weeks: parseWeeks(raw.weeks),
-  };
+  return { ...resolveCommon(configRecord(config), lenient), blocks: TIMETABLE_FIRST };
 }

@@ -15,7 +15,6 @@ import {
   planBlocks,
   drawnBlocks,
   headerFacts,
-  visibleFacts,
   type BlockId,
   type BlockPlan,
   type DayContent,
@@ -216,17 +215,17 @@ function rowKey(row: BridgeRow): string {
 // On a day without school, the rest of today also names its whole-day events and birthdays;
 // after the switch on a school day they are over as far as the card is concerned. A holiday
 // is left to its own row, which gives its dates.
-function rest(basis: ChildBasis, ctx: ViewContext, blocks: readonly BlockId[]) {
+function rest(basis: ChildBasis, ctx: ViewContext) {
   const { focus } = basis;
   const view = dayIn(basis, focus.today);
   if (focus.day === focus.today || !view?.known) return undefined;
   const holiday = holidayOf(view);
   const facts = isSchoolDay(view, basis.rules.timetabled)
     ? []
-    : visibleFacts(dayContent(view, basis.rules, ctx.now, true), blocks).filter(
+    : dayContent(view, basis.rules, ctx.now, true).facts.filter(
         (fact) => fact.kind !== "event" || fact.event.id !== holiday?.id,
       );
-  return todayRest(view, ctx.now, ctx.zone, facts, blocks.includes("events"));
+  return todayRest(view, ctx.now, ctx.zone, facts);
 }
 
 function add<T>(
@@ -240,17 +239,12 @@ function add<T>(
   map.set(key, entry);
 }
 
-function above(
-  bases: readonly ChildBasis[],
-  ctx: ViewContext,
-  blocks: readonly BlockId[],
-  hero: Hero,
-): AboveRows {
+function above(bases: readonly ChildBasis[], ctx: ViewContext, hero: Hero): AboveRows {
   const today: TodayEntry[] = [];
   const events = new Map<string, { item: TimedEvent; children: Child[] }>();
   const facts = new Map<string, { item: Fact; children: Child[] }>();
   for (const basis of bases) {
-    const left = rest(basis, ctx, blocks);
+    const left = rest(basis, ctx);
     if (!left) continue;
     const running = left.running && basis.rules.namer(left.running.lesson.title);
     today.push({ child: basis.child, rest: left, running });
@@ -265,10 +259,9 @@ function above(
   const named = new Set(
     [...facts.values()].flatMap(({ item }) => (item.kind === "event" ? [item.event.id] : [])),
   );
-  const show = { events: blocks.includes("events"), birthdays: blocks.includes("birthdays") };
   const lines = new Map<string, { row: BridgeRow; children: Child[] }>();
   for (const basis of bases) {
-    for (const row of bridgeRows(basis.days, basis.focus, named, show)) {
+    for (const row of bridgeRows(basis.days, basis.focus, named)) {
       // The header names the holiday that lasts to the end of the data.
       if (hero.kind === "holiday" && row.kind === "holiday" && row.event.id === hero.event.id)
         continue;
@@ -350,7 +343,7 @@ function childView(basis: ChildBasis, options: DayViewOptions, ctx: ViewContext)
     focus: basis.focus,
     content,
     plan: content && planBlocks(content, options.blocks),
-    facts: content ? headerFacts(content, options.blocks) : [],
+    facts: content ? headerFacts(content) : [],
   };
 }
 
@@ -395,7 +388,7 @@ function group(bases: readonly ChildBasis[], options: DayViewOptions, ctx: ViewC
   return {
     children: own,
     hero,
-    above: above(bases, ctx, options.blocks, hero),
+    above: above(bases, ctx, hero),
     facts: common,
     blocks,
   };

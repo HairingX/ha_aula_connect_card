@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
-import { reloadSelection } from "../../src/core/selection.ts";
+import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, OpeningHours } from "../../src/core/types.ts";
 import { closedBetween, dayHours } from "../../src/model/hours.ts";
 import { OPENING_HOURS, todayOf } from "../fixtures/family.ts";
@@ -155,10 +155,10 @@ describe("the hours on the overview", () => {
   });
 
   it("shows the hours in every look", async () => {
-    for (const look of ["columns", "board"]) {
+    for (const look of ["columns", "board"] as const) {
+      setLook(look);
       const { card } = await mount(OVERVIEW, "thu-1000", {
         today: todayOf,
-        config: { look },
         commands: hours({ [IDA.child_id]: EARLY }),
       });
       expect(texts(card, ".ov-open")).toEqual(["Åbent til 14.00"]);

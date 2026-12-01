@@ -686,7 +686,6 @@ function nav(
 ): unknown {
   const tiles: readonly [string | null, string, string, number][] = [
     [options.paths.important, "mdi:flag-outline", ctx.t("navImportant"), view.importantSoon],
-    [options.paths.weekplan, "mdi:calendar-text-outline", ctx.t("navWeekPlan"), 0],
     [options.paths.week, "mdi:calendar-week", ctx.t("navWeek"), 0],
     [options.paths.absence, ABSENCE_ICON, ctx.t("navAbsence"), options.absence.requests.length],
     [options.paths.news, NEWS_ICON, ctx.t("navNews"), options.news],

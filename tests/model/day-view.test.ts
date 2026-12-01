@@ -102,13 +102,6 @@ describe("the rows above the school day's header", () => {
     expect(line?.row).toMatchObject({ kind: "holiday", first: "2026-10-10", last: "2026-10-18" });
   });
 
-  it("leaves out hidden events and birthdays, today and on the days passed over", () => {
-    const show = { blocks: DEFAULT_ORDER.filter((id) => id !== "events" && id !== "birthdays") };
-    const saturday = group("sat-1000-birthday", show).above;
-    expect(saturday).toMatchObject({ today: [], events: [], facts: [], bridges: [] });
-    expect(group("fri-1400", show).above?.bridges).toEqual([]);
-  });
-
   it("says a weekday passed over has every lesson cancelled", () => {
     const item = scenarioNamed("thu-1930");
     const snapshot = snapshotOf(item);
@@ -309,30 +302,15 @@ describe("the school day's blocks", () => {
     expect(named(item.facts)).toEqual([]);
   });
 
-  it("put what is marked first, and name the day's subjects", () => {
-    const [child] = group("thu-1930").children;
-    expect(child?.content?.subjects.map((subject) => subject.name)).toEqual([
-      "Matematik",
-      "Dansk",
-      "Engelsk",
-      "Historie",
-    ]);
-  });
-
   it("say the week plan is not in Aula yet instead of nothing important", () => {
     const item = group("sun-1800-noplan");
     expect(blocks(item)[0]).toBe("task: planMissing");
     expect(item.children[0]?.content?.planMissing).toBe(45);
   });
 
-  it("count no cancelled lesson in the hours, the subjects or what to bring", () => {
+  it("count no cancelled lesson in the hours or what to bring", () => {
     const [, oskar] = group("thu-1930", { children: [] }).children;
     expect(oskar?.content?.hours?.end).toBe("2026-10-30T13:30:00+01:00");
-    expect(oskar?.content?.subjects.map((subject) => subject.name)).toEqual([
-      "Matematik",
-      "Svømning",
-      "Historie",
-    ]);
     const cancelled = oskar?.content?.timetable.find(
       (row) => row.kind === "lesson" && row.cancelled,
     );

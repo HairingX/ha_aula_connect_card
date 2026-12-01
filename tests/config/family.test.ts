@@ -4,7 +4,6 @@ import {
   DEFAULT_PATHS,
   parseFlag,
   parseLookSettings,
-  parseLook,
   parsePackIcons,
   parsePaths,
   parsePeople,
@@ -34,8 +33,7 @@ describe("the family's cards' configuration", () => {
   it("fills in the defaults", () => {
     expect(resolveChildrenConfig({})).toMatchObject({ children: [], people: [], lookSwitch: true });
     expect(resolveOverviewConfig({})).toMatchObject({
-      look: undefined,
-      paths: { ...DEFAULT_PATHS, weekplan: null },
+      paths: DEFAULT_PATHS,
       packIcons: {},
       sickMessage: undefined,
       sender: undefined,
@@ -66,18 +64,18 @@ describe("the family's cards' configuration", () => {
     expect(
       resolveOverviewConfig({
         look: "board",
-        paths: { important: " /aula/vigtigt ", weekplan: "ugeplan", week: null, absence: false },
+        paths: { week: null, absence: false },
         pack_icons: { " Fløjte ": " mdi:music-note " },
         sick_message: " {name} er syg. ",
         sender: "Peter Testesen",
       }),
     ).toMatchObject({
-      look: "board",
-      paths: { important: "/aula/vigtigt", weekplan: "ugeplan", week: "uge", absence: null },
+      paths: { important: "vigtigt", week: "uge", absence: null },
       packIcons: { fløjte: "mdi:music-note" },
       sickMessage: "{name} er syg.",
       sender: "Peter Testesen",
     });
+    expect(resolveOverviewConfig({ look: "board" })).not.toHaveProperty("look");
   });
 
   it.each([
@@ -95,7 +93,6 @@ describe("the family's cards' configuration", () => {
       () => parsePeople([{ child: 1001 }]),
       "people[0].person: must be a person, such as person.ida",
     ],
-    [() => parseLook("grid"), "look: must be rows, columns or board"],
     [() => parseLookSettings("full", "rows"), "rows: must be a mapping of its settings"],
     [
       () => parseLookSettings({ important: "all" }, "board"),
@@ -135,16 +132,15 @@ describe("the family's cards' configuration", () => {
     [() => parseFlag("yes", "look_switch"), "look_switch: must be true or false"],
     [
       () => parsePaths("vigtigt"),
-      "paths: must be a mapping of important, weekplan, week, absence, news, gallery, messages, contacts and notifications",
+      "paths: must be a mapping of important, week, absence, news, gallery, messages, contacts and notifications",
     ],
     [
       () => parsePaths({ events: "x" }),
-      'paths: unknown key "events"; the keys are important, weekplan, week, absence, news, gallery, messages, contacts and notifications',
+      'paths: unknown key "events"; the keys are important, week, absence, news, gallery, messages, contacts and notifications',
     ],
-    [
-      () => parsePaths({ week: 3 }),
-      "paths.week: must be a view's path, or false to leave the tile out",
-    ],
+    [() => parsePaths({ week: 3 }), "paths.week: must be false to leave the tile out"],
+    [() => parsePaths({ week: "/aula/uge" }), "paths.week: must be false to leave the tile out"],
+    [() => parsePaths({ weekplan: false }), 'paths: unknown key "weekplan"'],
     [() => parsePackIcons("x"), "pack_icons: must be a list of things and icons"],
     [() => parsePackIcons(["x"]), "pack_icons[0]: must be a mapping of thing and icon"],
     [

@@ -47,9 +47,9 @@ export class AulaConnectWeekCard
     this.browseTo(step === 0 ? 0 : this.weekOffset() + step);
   }
 
-  protected override extraDays = (config: WeekCardConfig): DayRange | undefined => {
+  protected override extraDays = (): DayRange | undefined => {
     const range = this.aula.snapshot?.range;
-    return range && extraWeeks(range, config.weeks, this.weekOffset());
+    return range && extraWeeks(range, 2, this.weekOffset());
   };
 
   protected override idle(): void {
@@ -131,7 +131,7 @@ export class AulaConnectWeekCard
     });
   }
 
-  protected override emptySize(config: WeekCardConfig | undefined): number {
-    return 3 + 7 * (config?.weeks ?? 2);
+  protected override emptySize(): number {
+    return 3 + 7 * 2;
   }
 }

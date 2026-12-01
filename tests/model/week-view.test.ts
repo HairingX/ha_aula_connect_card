@@ -19,7 +19,6 @@ const OPTIONS: WeekViewOptions = {
   subjectNames: [],
   expandAbbreviations: true,
   blocks: DEFAULT_ORDER,
-  weeks: 2,
 };
 
 function weeks(id: string, options: Partial<WeekViewOptions> = {}, snapshot?: StoreSnapshot) {
@@ -123,11 +122,6 @@ describe("the week card", () => {
   it("opens a Saturday with a lesson as the focus day", () => {
     const [thisWeek] = weeks("sat-1000-lesson");
     expect(thisWeek?.rows.map(shape)).toEqual(["earlier 5 weekdays", "focus 31 today"]);
-  });
-
-  it("shows the week of the focus day with weeks: 1, after this week when that is next week", () => {
-    expect(weeks("thu-1000", { weeks: 1 }).map((week) => week.number)).toEqual([44]);
-    expect(weeks("fri-1400", { weeks: 1 }).map((week) => week.number)).toEqual([44, 45]);
   });
 
   it("makes the days a holiday covers one row, marked when today is one of them", () => {
@@ -340,12 +334,5 @@ describe("browsing", () => {
     expect(browsed({}).children[0]?.weeks[0]).toMatchObject({ loading: true, error: undefined });
     const error = new Error("gone");
     expect(browsed({ error }).children[0]?.weeks[0]).toMatchObject({ loading: true, error });
-  });
-
-  it("shows one week at a time when the card shows one, from the store's own days when it has them", () => {
-    const view = browsed({}, { weeks: 1 }, 1);
-    expect(view.children[0]?.weeks.map((section) => [section.number, section.loading])).toEqual([
-      [45, false],
-    ]);
   });
 });

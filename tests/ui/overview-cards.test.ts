@@ -82,16 +82,13 @@ describe("the children's bar", () => {
     expect(text(idaOnly)).toBe("Alle kortets børn er slået fra i børnebjælken.");
   });
 
-  it("switches the overview's look, unless the overview keeps one of its own", async () => {
+  it("switches the overview's look, whatever the overview's configuration says", async () => {
     const { card } = await mount(BAR, "thu-1000");
-    const { card: overview } = await mount(OVERVIEW, "thu-1000");
-    const { card: own } = await mount(OVERVIEW, "thu-1000", { config: { look: "columns" } });
+    const { card: overview } = await mount(OVERVIEW, "thu-1000", { config: { look: "columns" } });
     await tap(card, ".look", "Tavle");
     await settled(overview);
-    await settled(own);
     expect(find(card, ".look", "Tavle").getAttribute("aria-pressed")).toBe("true");
     expect(all(overview, ".overview.look-board")).toHaveLength(1);
-    expect(all(own, ".overview.look-columns")).toHaveLength(1);
   });
 
   it("names and pictures a child by the person standing in for it", async () => {
@@ -403,11 +400,6 @@ describe("the overview", () => {
     await tap(card, ".detail-close");
     await tap(card, ".ov-tile:nth-child(2)");
     expect(location.pathname).toBe("/aula/uge");
-    const { card: away } = await mount(OVERVIEW, "thu-1000", {
-      config: { paths: { week: "/kiosk/uge" } },
-    });
-    await tap(away, ".ov-tile:nth-child(2)");
-    expect(location.pathname).toBe("/kiosk/uge");
   });
 
   it("shows a column per child, with the next important notes", async () => {
@@ -935,14 +927,13 @@ describe("Fravær on the overview", () => {
       config: {
         paths: {
           important: false,
-          weekplan: "ugeplan",
           absence: false,
           news: false,
           gallery: false,
         },
       },
     });
-    expect(texts(card, ".ov-tile")).toEqual(["Ugeplan", "Uge"]);
+    expect(texts(card, ".ov-tile")).toEqual(["Uge"]);
     await tap(card, ".ov-important");
     expect(all(card, "dialog .window-actions")).toEqual([]);
     unmountAll();
@@ -950,7 +941,6 @@ describe("Fravær on the overview", () => {
       config: {
         paths: {
           important: false,
-          weekplan: false,
           week: false,
           absence: false,
           news: false,

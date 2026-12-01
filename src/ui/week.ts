@@ -534,13 +534,7 @@ function nav(view: WeekCardView, ctx: ViewContext, browser: WeekBrowser): Templa
       ${icon("mdi:chevron-right")}
     </button>
     <span class="sr" aria-live="polite"
-      >${
-        view.offset === 0 || from === undefined
-          ? ""
-          : to === undefined
-            ? t("weekNumber", { n: from })
-            : t("weeksShown", { from, to })
-      }</span
+      >${view.offset === 0 ? "" : t("weeksShown", { from, to })}</span
     >
   </nav>`;
 }
