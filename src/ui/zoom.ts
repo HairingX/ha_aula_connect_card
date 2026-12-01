@@ -161,22 +161,22 @@ export class Zoom {
     this.second = false;
   }
 
-  /** Takes a pointer coming down on the stage. */
+  /** Takes a pointer coming down on the stage; one on a video is the video's own, for its controls. */
   down(event: PointerEvent, hooks: Hooks): void {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || event.target instanceof HTMLVideoElement) return;
     const stage = event.currentTarget as Element;
     const picture = stage.querySelector(".viewer-media");
     const point = { x: event.clientX, y: event.clientY };
-    // A video's own controls take its pointer.
-    if (!(event.target instanceof HTMLVideoElement)) stage.setPointerCapture(event.pointerId);
+    stage.setPointerCapture(event.pointerId);
     this.points.set(event.pointerId, point);
     if (this.points.size === 1) {
       this.start = point;
       this.moved = false;
       this.many = false;
-      this.live = this.view;
+      // A finger on a picture easing to rest takes it where it is seen.
+      this.live = picture instanceof HTMLImageElement ? visible(picture, this.view) : this.view;
       this.frame = picture instanceof HTMLImageElement ? frameOf(stage, picture) : undefined;
-      this.swiping = !this.zoomed && event.pointerType !== "mouse";
+      this.swiping = this.live.scale <= 1 && !this.zoomed && event.pointerType !== "mouse";
       this.second = false;
       if (this.waiting !== undefined) {
         clearTimeout(this.waiting);
@@ -286,6 +286,57 @@ export class Zoom {
     this.settle(stage, bounded(zoomAt(this.view, scale, at), frame, at), hooks);
   }
 
+  /**
+   * Takes Safari's gesture of two fingers on a trackpad, which it sends in place of the wheel: it
+   * zooms around the pointer. Fingers on a touch screen are taken as pointers, not as a gesture.
+   */
+  gesture(event: Event, hooks: Hooks): void {
+    const stage = event.currentTarget as Element;
+    const picture = stage.querySelector(".viewer-media");
+    if (this.points.size > 0 || !(picture instanceof HTMLImageElement)) return;
+    event.preventDefault();
+    if (event.type === "gesturestart") {
+      this.from = this.view;
+      return;
+    }
+    const frame = frameOf(stage, picture);
+    const at = {
+      x: numberOf(event, "clientX", frame.middle.x) - frame.middle.x,
+      y: numberOf(event, "clientY", frame.middle.y) - frame.middle.y,
+    };
+    const scale = this.from.scale * numberOf(event, "scale", 1);
+    const view = bounded(zoomAt(this.from, scale, at), frame, at);
+    if (event.type === "gestureend") this.settle(stage, view, hooks);
+    else this.show(stage, view, false);
+  }
+
+  /**
+   * Keeps a zoomed picture within its edges when its stage changes size, as when the screen is
+   * turned; to be given the stage, and nothing once it is gone.
+   */
+  readonly watch = (stage?: Element): void => {
+    this.resized?.disconnect();
+    this.resized = undefined;
+    if (!stage) return;
+    this.resized = new ResizeObserver(() => {
+      this.refit(stage);
+    });
+    this.resized.observe(stage);
+  };
+
+  /** What the stage tells as it changes size: the viewer's, as it last rendered. */
+  hooks: Hooks | undefined;
+
+  private resized: ResizeObserver | undefined;
+
+  private refit(stage: Element): void {
+    const picture = stage.querySelector(".viewer-media");
+    const hooks = this.hooks;
+    if (!this.zoomed || this.points.size > 0 || !(picture instanceof HTMLImageElement) || !hooks)
+      return;
+    this.settle(stage, bounded(this.view, frameOf(stage, picture), { x: 0, y: 0 }), hooks);
+  }
+
   // The fingers changed: what they do from now on is measured from here.
   private begin(): void {
     const points = [...this.points.values()].slice(0, 2);
@@ -295,7 +346,6 @@ export class Zoom {
   }
 
   private tapped(event: PointerEvent, stage: Element, hooks: Hooks): void {
-    if (event.target instanceof HTMLVideoElement) return;
     const frame = this.frame;
     if (!frame) {
       hooks.tap();
@@ -328,6 +378,20 @@ export class Zoom {
     picture.style.transition = eased ? "" : "none";
     picture.style.transform = transformOf(view);
   }
+}
+
+// Where a picture is seen, as its transform is while it eases to rest; `view` where it has none.
+function visible(picture: Element, view: View): View {
+  const matrix = /^matrix\(([^)]*)\)$/.exec(getComputedStyle(picture).transform);
+  if (!matrix) return view;
+  const [scale, , , , x, y] = String(matrix[1]).split(",").map(Number);
+  return { scale: Number(scale), x: Number(x), y: Number(y) };
+}
+
+// A number an event of Safari's carries, which the DOM's types do not declare.
+function numberOf(event: Event, name: string, fallback: number): number {
+  const value: unknown = (event as unknown as Record<string, unknown>)[name];
+  return typeof value === "number" ? value : fallback;
 }
 
 // At its own scale, the picture follows the finger: aside to step, down to close, up a little.

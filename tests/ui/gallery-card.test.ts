@@ -598,7 +598,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
   });
 
-  it("leaves a video to its own controls: a tap on it hides nothing and zooms nothing, but it is swiped", async () => {
+  it("leaves a touch on a video to its controls, and steps by a swipe beside it, never zooming it", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -621,8 +621,133 @@ describe("an album's window", () => {
     expect(wheel.defaultPrevented).toBe(false);
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    // Dragged along its seek bar, it does not step.
     await swipeOn(card, -200, 0, video);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Video 3 af 5"]);
+    pointer(card, "pointerdown", { x: 150 });
+    pointer(card, "pointerdown", { x: 250, id: 2 });
+    pointer(card, "pointermove", { x: 350, id: 2 });
+    pointer(card, "pointerup", { x: 350, id: 2 });
+    pointer(card, "pointerup", { x: 150 });
+    await settled(card);
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    await swipeOn(card, -200, 0);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
+  });
+
+  it("keeps a zoomed picture within its edges when the screen is turned, and lets go when it closes", async () => {
+    const watched: (() => void)[] = [];
+    let let_go = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          watched.push(changed);
+        }
+        observe(): void {
+          return undefined;
+        }
+        disconnect(): void {
+          let_go += 1;
+        }
+      },
+    );
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    const turned = (): void => {
+      for (const changed of watched) changed();
+    };
+    turned();
+    expect(shownAs(card)).toBe("");
+    await twice(card, { x: 0, y: 0 });
+    expect(shownAs(card)).toBe("translate(300px, 225px) scale(2.5)");
+    sized(card, 300, 300);
+    pointer(card, "pointerdown");
+    turned();
+    expect(shownAs(card)).toBe("translate(300px, 225px) scale(2.5)");
+    pointer(card, "pointerup");
+    turned();
+    await settled(card);
+    expect(shownAs(card)).toBe("translate(225px, 131.25px) scale(2.5)");
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    expect(let_go).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("takes a picture easing to rest where it is seen when a finger touches it", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    await twice(card);
+    const seen = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ transform: "matrix(2, 0, 0, 2, 40, 10)" } as CSSStyleDeclaration);
+    pointer(card, "pointerdown");
+    pointer(card, "pointermove", { x: 210 });
+    expect(shownAs(card)).toBe("translate(50px, 10px) scale(2)");
+    pointer(card, "pointerup", { x: 210 });
+    seen.mockRestore();
+  });
+
+  it("zooms by Safari's trackpad gesture around the pointer, but not while fingers touch the screen", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    sized(card, 400, 300);
+    natural(card, 1200, 900);
+    const gesture = (type: string, values: Record<string, number> = {}): boolean => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      for (const [name, value] of Object.entries(values))
+        Object.defineProperty(event, name, { value });
+      present(root(card).querySelector("dialog .viewer-stage")).dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(gesture("gesturestart")).toBe(true);
+    gesture("gesturechange", { scale: 2, clientX: 300, clientY: 150 });
+    expect(shownAs(card)).toBe("translate(-100px, 0px) scale(2)");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
+    gesture("gestureend", { scale: 2 });
+    await settled(card);
+    expect(shownAs(card)).toBe("translate(0px, 0px) scale(2)");
+    expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
+    pointer(card, "pointerdown");
+    pointer(card, "pointerdown", { id: 2 });
+    expect(gesture("gesturestart")).toBe(false);
+    pointer(card, "pointerup", { id: 2 });
+    pointer(card, "pointerup");
+    await tap(card, 'dialog [aria-label="Næste"]');
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(all(card, "dialog video")).toHaveLength(1);
+    expect(gesture("gesturestart")).toBe(false);
+  });
+
+  it("says the original is on its way while a picture is zoomed", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": () => ({
+          ...ALBUM,
+          total: 1,
+          media: [{ id: 1, large: "l1.jpg", url: "f1.jpg" }],
+        }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    expect(all(card, "dialog .viewer-loading")).toEqual([]);
+    await twice(card);
+    expect(texts(card, "dialog .viewer-loading")).toEqual(["Henter original …"]);
+    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
+    await settled(card);
+    expect(all(card, "dialog .viewer-loading")).toEqual([]);
   });
 
   it("lets go of a swipe the browser takes over, and eases a zoom it takes over back to its bounds", async () => {
@@ -636,6 +761,13 @@ describe("an album's window", () => {
     pointer(card, "pointermove", { x: 100 });
     expect(shownAs(card)).toBe("translateX(-200px)");
     pointer(card, "pointercancel", { x: 100 });
+    await settled(card);
+    expect(shownAs(card)).toBe("");
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
+    // A pointer the stage loses is let go as one the browser takes over.
+    pointer(card, "pointerdown", { x: 300 });
+    pointer(card, "pointermove", { x: 100 });
+    pointer(card, "lostpointercapture", { x: 100 });
     await settled(card);
     expect(shownAs(card)).toBe("");
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);

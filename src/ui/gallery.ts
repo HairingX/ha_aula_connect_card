@@ -6,6 +6,7 @@
  */
 
 import { keyed } from "lit/directives/keyed.js";
+import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
@@ -404,6 +405,7 @@ function viewer(
     },
   };
   const { zoom } = open;
+  zoom.hooks = hooks;
   const file = media.url;
   // Zoomed, or asked for, the picture's file shows more of it than the large picture made for the
   // screen; once it has come, it stays.
@@ -504,6 +506,19 @@ function viewer(
       @pointercancel=${(event: PointerEvent) => {
         zoom.up(event, hooks, true);
       }}
+      @lostpointercapture=${(event: PointerEvent) => {
+        zoom.up(event, hooks, true);
+      }}
+      @gesturestart=${(event: Event) => {
+        zoom.gesture(event, hooks);
+      }}
+      @gesturechange=${(event: Event) => {
+        zoom.gesture(event, hooks);
+      }}
+      @gestureend=${(event: Event) => {
+        zoom.gesture(event, hooks);
+      }}
+      ${ref(zoom.watch)}
       @wheel=${(event: WheelEvent) => {
         zoom.wheel(event, hooks);
       }}
@@ -647,6 +662,12 @@ function viewer(
               ${originalButton}
             </p>`
           : nothing
+    }
+    ${
+      // Zoomed, the text and its button are hidden, and the original is on its way.
+      zoom.zoomed && original !== undefined && original !== "shown"
+        ? html`<p class="viewer-loading" role="status">${t("galleryOriginalLoading")}</p>`
+        : nothing
     }
   </dialog>`;
 }

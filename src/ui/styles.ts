@@ -3909,6 +3909,20 @@ export const family = css`
       opacity 0.2s ease,
       visibility 0.2s;
   }
+  .viewer-loading {
+    position: absolute;
+    bottom: max(var(--aula-space-4), env(safe-area-inset-bottom));
+    left: 50%;
+    margin: 0;
+    padding: var(--aula-space-1) var(--aula-space-3);
+    border-radius: calc(var(--aula-target) / 2);
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: var(--aula-font-s);
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
   /* A tap hides what is over the picture, fading. */
   .viewer.is-bare .viewer-bar,
   .viewer.is-bare .viewer-step,
