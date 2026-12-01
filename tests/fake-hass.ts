@@ -30,6 +30,13 @@ export class FakeConnection {
   refuse: Error | undefined = undefined;
   /** Answers each subscription, after a microtask, with what this gives for its message, if anything. */
   respond: ((message: Record<string, unknown>) => unknown) | undefined = undefined;
+  /**
+   * Answers the subscriptions of their type, before `respond`, after a microtask with what they
+   * give; one that throws refuses the subscription with what it threw.
+   */
+  feeds: Readonly<Record<string, (message: Record<string, unknown>) => unknown>> = {};
+  /** The entries `config_entries/subscribe` lists, each loaded unless told otherwise. */
+  entries: readonly { entry_id: string; domain?: string; state?: string }[] = [];
 
   /** Records a subscription, or refuses it with `refuse`. */
   subscribeMessage(
@@ -38,8 +45,31 @@ export class FakeConnection {
     options?: { resubscribe?: boolean },
   ): Promise<Unsubscribe> {
     if (this.refuse !== undefined) return Promise.reject(this.refuse);
+    const feed = this.feeds[String(message.type)];
+    let answer: unknown;
+    try {
+      answer = feed?.(message);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
     const unsubscribe = vi.fn<Unsubscribe>(() => Promise.resolve());
     this.subscriptions.push({ message, options, callback, unsubscribe });
+    if (message.type === "config_entries/subscribe") {
+      const listed = this.entries.map((entry) => ({
+        type: null,
+        entry: { domain: "aula_connect", state: "loaded", ...entry },
+      }));
+      queueMicrotask(() => {
+        callback(listed);
+      });
+      return Promise.resolve(unsubscribe);
+    }
+    if (feed) {
+      queueMicrotask(() => {
+        if (answer !== undefined) callback(answer);
+      });
+      return Promise.resolve(unsubscribe);
+    }
     const respond = this.respond;
     if (respond) {
       queueMicrotask(() => {
@@ -65,6 +95,11 @@ export class FakeConnection {
   /** Calls the listeners of a connection event. */
   emit(event: ConnectionEvent): void {
     for (const callback of [...(this.listeners.get(event) ?? [])]) callback();
+  }
+
+  /** Returns the last subscription of a type. */
+  last(type: string): FakeSubscription {
+    return present(this.subscriptions.findLast((item) => item.message.type === type));
   }
 
   /** The subscriptions not yet ended. */
@@ -111,6 +146,12 @@ export type FakeHass = HomeAssistant & {
 export function fakeHass(options: FakeHassOptions = {}): FakeHass {
   const language = options.language ?? "da";
   const connection = options.connection ?? new FakeConnection();
+  connection.feeds = Object.fromEntries(
+    Object.entries(options.commands ?? {}).filter(([type]) => type.endsWith("/subscribe")),
+  );
+  connection.entries = [...new Set((options.children ?? []).map((child) => child.entry_id))].map(
+    (id) => ({ entry_id: id }),
+  );
   const callWS = vi.fn((message: Record<string, unknown>): Promise<unknown> => {
     if (message.type === "aula_connect/event") {
       const event = options.events?.[Number(message.event_id)];

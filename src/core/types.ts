@@ -102,14 +102,14 @@ export const CHANGES = [
 export type Change = (typeof CHANGES)[number];
 
 /**
- * What an entry can be read for: the children's days, what is new or unread, the news, the
+ * What an entry can be read for: the children's days, what is unread, the news, the
  * pictures, the messages and the contact lists.
  */
 export const READS = ["day", "unread", "news", "gallery", "messages", "contacts"] as const;
 
 /**
  * What an entry is read for: the children's days - their timetables, week plans, opening hours,
- * presence, sickness and vacations; what is new or unread to its guardian; the news; the
+ * presence, sickness and vacations; what is unread to its guardian; the news; the
  * pictures; the messages; or the contact lists.
  */
 export type Read = (typeof READS)[number];
@@ -443,8 +443,8 @@ export interface Post {
   html: string;
   /** When it was written, an ISO date-time with offset. */
   time: string;
-  /** Whether it was written after the guardian last saw the posts in Aula. */
-  new: boolean;
+  /** Whether Aula counts it unread to the guardian. */
+  unread: boolean;
   /** Whether it is marked important. */
   important: boolean;
   /** The first day it is important, where it says. */
@@ -523,8 +523,8 @@ export interface Album {
   creator: string | null;
   /** Small pictures of it, for a while: Aula's links expire. */
   thumbnails: string[];
-  /** How many of its pictures are new to the guardian. */
-  new: number;
+  /** How many of its pictures Aula counts unseen by the guardian. */
+  unread: number;
 }
 
 /** A picture or a video in an album. */
@@ -551,8 +551,8 @@ export interface Media {
   tagged: string[];
   /** The children tagged in it, by Aula's id. */
   children: number[];
-  /** Whether it is new to the guardian. */
-  new: boolean;
+  /** Whether Aula counts it unseen by the guardian. */
+  unread: boolean;
 }
 
 /** An album, and a page of its pictures and videos, the newest first. */
@@ -640,3 +640,51 @@ export interface Contact {
   /** Their children in the group's institution. */
   children: ContactChild[];
 }
+
+/** The kinds of what Aula's notifications leave unread, by Aula's areas. */
+export const UNREAD_KINDS = [
+  "calendar",
+  "schedule",
+  "presence",
+  "messages",
+  "posts",
+  "pictures",
+  "documents",
+  "administration",
+  "file_scanning",
+] as const;
+
+/** A kind of what is unread: an area of Aula, its Gallery and Album as one, `pictures`. */
+export type UnreadKind = (typeof UNREAD_KINDS)[number];
+
+/**
+ * A thing Aula's notifications leave unread, with Aula's ids of what it is about; null, or empty,
+ * where they tell none.
+ */
+export interface UnreadItem {
+  /** What its notifications share of their ids. */
+  id: string;
+  /** Aula's type of it, in snake case; null for a thread unread by its own read mark. */
+  event_type: string | null;
+  /** The child it is about. */
+  child_id: number | null;
+  /** The event it is about. */
+  event_id: number | null;
+  /** The guardian's answer to a vacation request it is about. */
+  response_id: number | null;
+  /** The post it is about. */
+  post_id: number | null;
+  /** The thread it is about. */
+  thread_id: number | null;
+  /** The album it is about. */
+  album_id: number | null;
+  /** The pictures and videos it is about. */
+  media_ids: number[];
+  /** The common file it is about. */
+  common_file_id: number | null;
+  /** The document it is about. */
+  document_id: number | null;
+}
+
+/** What is unread to an entry's guardian, by kind. */
+export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>>;

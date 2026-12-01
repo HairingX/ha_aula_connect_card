@@ -8,17 +8,15 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import { fetchMessages } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant, MessageThread } from "../core/types.ts";
+import type { HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { familyForm, MESSAGES_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { messagesView } from "../model/messages.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { Loads } from "../ui/loads.ts";
 import { renderMessages } from "../ui/messages.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -26,9 +24,6 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  readonly #threads = new Loads<MessageThread[]>(() => {
-    this.requestUpdate();
-  });
 
   /** Returns the form of the visual editor. */
   static getConfigForm(): ConfigForm {
@@ -53,22 +48,16 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // The threads are asked again each time Aula Connect tells they changed, and with an older Aula
-  // Connect each quarter of an hour while they are shown; none where no login lets the user read them.
+  // None where no login lets the user read them.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
     const logins = sourcesOf(view.children, "messages");
     const loads = logins.map((entry) => ({
       entry,
-      ...this.#threads.get(
-        entry.entry_id,
-        this.feeds.version(this.connection, entry.entry_id, "threads", quarter),
-        () => fetchMessages(this.callWS, entry.entry_id),
-      ),
+      ...this.feeds.get(this.connection, entry.entry_id, "messages"),
     }));
     return renderMessages(
       logins.length === 0
@@ -81,14 +70,12 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       ctx,
       this,
       () => {
-        this.#threads.refresh();
+        this.requestUpdate();
       },
       this.refresher(
         "threads",
         logins.map((entry) => entry.entry_id),
-        () => {
-          this.#threads.refresh();
-        },
+        "messages",
       ),
     );
   }

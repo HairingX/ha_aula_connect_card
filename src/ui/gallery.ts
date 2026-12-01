@@ -1,6 +1,6 @@
 /**
  * The gallery's template: the albums as tiles, an album's pictures and videos in its window, one
- * of them large, and marking the album's new pictures seen on its own button.
+ * of them large, and marking the album's unseen pictures seen on its own button.
  *
  * @packageDocumentation
  */
@@ -50,7 +50,7 @@ interface AlbumWindow {
   error: unknown;
   /** The one shown large, by its place among `media`; undefined for all of them. */
   shown: number | undefined;
-  /** Marking the album's new pictures seen. */
+  /** Marking the album's unseen pictures seen. */
   seen: Step;
   /** Whether the one shown large is shown at its own size. */
   zoomed: boolean;
@@ -106,7 +106,7 @@ function seenPart(
   changed: () => void,
 ): unknown {
   const step = open.seen;
-  if (item.fresh === 0 && !step.done) return nothing;
+  if (item.unread === 0 && !step.done) return nothing;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
   if (step.done) {
@@ -154,7 +154,7 @@ function thumb(
   });
   return html`<li>
     <button
-      class="gallery-thumb ${media.new ? "is-new" : ""}"
+      class="gallery-thumb ${media.unread ? "is-unread" : ""}"
       type="button"
       aria-label=${what}
       @click=${() => {
@@ -168,7 +168,7 @@ function thumb(
           : icon(media.video ? "mdi:video-outline" : "mdi:image-outline", "gallery-none")
       }
       ${media.video ? icon("mdi:play-circle", "gallery-play") : nothing}
-      ${media.new ? html`<span class="gallery-dot" aria-hidden="true"></span>` : nothing}
+      ${media.unread ? html`<span class="gallery-dot" aria-hidden="true"></span>` : nothing}
     </button>
   </li>`;
 }
@@ -517,7 +517,7 @@ function viewer(
 
 /**
  * Opens an album's window: its pictures and videos as tiles, read a page at a time, one of them
- * large on a tap, and the button that marks its new pictures seen. `key` is the opening button's
+ * large on a tap, and the button that marks its unseen pictures seen. `key` is the opening button's
  * `data-detail`; `changed` is called once they are marked.
  */
 export function openAlbum(
@@ -622,7 +622,7 @@ export function renderGallery(
         const [cover] = item.album.thumbnails;
         return html`<li>
           <button
-            class="gallery-album ${item.fresh > 0 ? "is-new" : ""}"
+            class="gallery-album ${item.unread > 0 ? "is-unread" : ""}"
             type="button"
             aria-haspopup="dialog"
             data-detail=${key}
@@ -636,8 +636,8 @@ export function renderGallery(
                   ? html`<img src=${cover} alt="" loading="lazy" />`
                   : icon("mdi:image-multiple-outline", "gallery-none")
               }${
-                item.fresh > 0
-                  ? label(t("galleryNew", { n: item.fresh }), "warning gallery-badge")
+                item.unread > 0
+                  ? label(t("galleryUnread", { n: item.unread }), "warning gallery-badge")
                   : nothing
               }</span
             >

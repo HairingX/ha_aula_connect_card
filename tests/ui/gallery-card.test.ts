@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
-import { fetchAlbum, fetchAlbums, markAlbumSeen } from "../../src/core/api.ts";
+import { fetchAlbum, albumsOf, markAlbumSeen } from "../../src/core/api.ts";
 import { DOUBLE_TAP } from "../../src/ui/gallery.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { galleryView } from "../../src/model/gallery.ts";
 import { present, wsError } from "../fake-hass.ts";
-import { ALBUM, ALBUMS, SECOND_ENTRY } from "../fixtures/family.ts";
+import { ALBUM, ALBUMS, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
-import { CHILDREN } from "../fixtures/week.ts";
+import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const GALLERY = "aula-connect-gallery-card";
@@ -24,7 +24,7 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/albums": () => ALBUMS,
+    "aula_connect/albums/subscribe": () => ALBUMS,
     "aula_connect/album": () => ALBUM,
     "aula_connect/album/seen": () => ({ marked: 2 }),
     ...overrides,
@@ -78,21 +78,21 @@ describe("the gallery", () => {
       "Skolefoto",
     ]);
     expect(texts(card, ".gallery-meta")).toEqual(["28. okt.", "16. okt."]);
-    expect(texts(card, ".gallery-badge")).toEqual(["2 nye"]);
-    expect(all(card, ".gallery-album.is-new")).toHaveLength(1);
+    expect(texts(card, ".gallery-badge")).toEqual(["2 usete"]);
+    expect(all(card, ".gallery-album.is-unread")).toHaveLength(1);
     expect(all(card, ".gallery-cover img")).toHaveLength(2);
     expect(all(card, ".gallery-cover .gallery-none")).toHaveLength(1);
   });
 
   it("says while the albums come, why they could not be read, and when there are none", async () => {
     const { card: waiting } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/albums": () => new Promise(() => undefined) }),
+      commands: commands({ "aula_connect/albums/subscribe": () => undefined }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
     unmountAll();
     const { card: broken } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/albums": () => {
+        "aula_connect/albums/subscribe": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -101,14 +101,22 @@ describe("the gallery", () => {
     expect(all(broken, ".alert")).toHaveLength(1);
     unmountAll();
     const { card: none } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/albums": () => ({ albums: [] }) }),
+      commands: commands({ "aula_connect/albums/subscribe": () => ({ albums: [] }) }),
     });
     expect(texts(none, ".empty")).toEqual(["Ingen albummer"]);
   });
 
-  it("counts the new pictures on the overview's tile", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
+  it("counts the unseen pictures on the overview's tile from what is unread, reading no albums", async () => {
+    const albums = vi.fn(() => ALBUMS);
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(CHILDREN),
+      commands: commands({
+        "aula_connect/albums/subscribe": albums,
+        "aula_connect/unread/subscribe": () => UNREAD,
+      }),
+    });
     expect(texts(card, ".ov-tile")).toContain("2 Billeder");
+    expect(albums).not.toHaveBeenCalled();
   });
 });
 
@@ -136,7 +144,7 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["7 billeder"]);
     expect(windowText(card)).toContain("3.B var i skoven og så på svampe.");
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
-    expect(all(card, "dialog .gallery-thumb.is-new")).toHaveLength(2);
+    expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(2);
     expect(all(card, "dialog .gallery-play")).toHaveLength(1);
     await tap(card, "dialog .window-actions .text-button", "Vis flere (2)");
     await settled(card);
@@ -726,12 +734,15 @@ describe("an album's window", () => {
 });
 
 describe("marking an album seen", () => {
-  it("tells Aula once, on a tap, through the login the pictures come through, and reads the albums again", async () => {
+  it("tells Aula once, on a tap, through the login the pictures come through", async () => {
     const albums = vi.fn(() => ALBUMS);
     const seen = vi.fn(() => ({ marked: 2 }));
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
-      commands: commands({ "aula_connect/albums": albums, "aula_connect/album/seen": seen }),
+      commands: commands({
+        "aula_connect/albums/subscribe": albums,
+        "aula_connect/album/seen": seen,
+      }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -743,7 +754,6 @@ describe("marking an album seen", () => {
     ]);
     expect(windowText(card)).toContain("Markeret som set");
     expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
-    expect(albums.mock.calls.length).toBeGreaterThan(1);
   });
 
   it("says where the options turn it off, and why it failed", async () => {
@@ -798,35 +808,31 @@ describe("the gallery as the card reads it", () => {
     const view = galleryView(
       [
         load(IDA, [
-          { ...first, new: 0 },
-          { ...first, id: 9, time: null, new: 0 },
+          { ...first, unread: 0 },
+          { ...first, id: 9, time: null, unread: 0 },
         ]),
-        load(present(SECOND_ENTRY[0]), [{ ...first, new: 3 }]),
-        load(OSKAR, [{ ...first, title: "Fewer", new: 1 }]),
+        load(present(SECOND_ENTRY[0]), [{ ...first, unread: 3 }]),
+        load(OSKAR, [{ ...first, title: "Fewer", unread: 1 }]),
         { entry: OSKAR, data: undefined, error: new Error("down"), loading: false },
       ],
       "Europe/Copenhagen",
     );
-    expect(view.items.map((item) => [item.album.id, item.fresh, item.from.length])).toEqual([
+    expect(view.items.map((item) => [item.album.id, item.unread, item.from.length])).toEqual([
       [701, 3, 2],
       [9, 0, 0],
     ]);
     expect(view.items[0]?.entry).toBe(IDA);
     expect(view.items[0]?.album.title).toBe(first.title);
-    expect(view.fresh).toBe(3);
+    expect(view.unread).toBe(3);
     expect(view.errors).toHaveLength(1);
   });
 
   it("takes an album and a picture only with an id, and their fields only with their types", async () => {
-    await expect(
-      fetchAlbums(
-        () =>
-          Promise.resolve({
-            albums: [{ id: 1, title: 7, thumbnails: ["a.jpg", "", 3], new: -1 }, { title: "x" }],
-          }),
-        "entry-a",
-      ),
-    ).resolves.toEqual([
+    expect(
+      albumsOf({
+        albums: [{ id: 1, title: 7, thumbnails: ["a.jpg", "", 3], unread: -1 }, { title: "x" }],
+      }),
+    ).toEqual([
       {
         id: 1,
         title: "",
@@ -834,10 +840,10 @@ describe("the gallery as the card reads it", () => {
         time: null,
         creator: null,
         thumbnails: ["a.jpg"],
-        new: 0,
+        unread: 0,
       },
     ]);
-    await expect(fetchAlbums(() => Promise.resolve(null), "entry-a")).resolves.toEqual([]);
+    expect(albumsOf(null)).toEqual([]);
     const page = await fetchAlbum(
       () =>
         Promise.resolve({
@@ -845,7 +851,13 @@ describe("the gallery as the card reads it", () => {
           total: 2,
           index: 0,
           media: [
-            { id: 5, video: "yes", children: [1001, "1002", 1.5], new: 1, tagged: ["Bo", "", 3] },
+            {
+              id: 5,
+              video: "yes",
+              children: [1001, "1002", 1.5],
+              unread: 1,
+              tagged: ["Bo", "", 3],
+            },
             { video: true },
           ],
         }),
@@ -869,7 +881,7 @@ describe("the gallery as the card reads it", () => {
           by: null,
           tagged: ["Bo"],
           children: [1001],
-          new: false,
+          unread: false,
         },
       ],
     });

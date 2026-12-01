@@ -152,7 +152,7 @@ export const POSTS = {
       title: "Juleklip for hele skolen fredag",
       html: "<p>Kære forældre</p><p>Fredag klipper hele skolen julepynt i 3. og 4. lektion. Husk en saks og gerne lidt glanspapir.</p><p>Hilsen kontoret</p>",
       time: "2026-10-28T09:15:00+01:00",
-      new: true,
+      unread: true,
       important: true,
       important_from: "2026-10-28",
       important_to: "2026-10-30",
@@ -168,7 +168,7 @@ export const POSTS = {
       title: "Kor for 3.-5. klasse",
       html: "<p>Vil dit barn synge i kor? Vi øver tirsdage efter skole i musiklokalet.</p>",
       time: "2026-10-27T14:02:00+01:00",
-      new: true,
+      unread: true,
       important: false,
       important_from: null,
       important_to: null,
@@ -191,7 +191,7 @@ export const POSTS = {
       title: "Skolefoto torsdag",
       html: "<p>Fotografen kommer torsdag. Børnene skal ikke medbringe noget.</p>",
       time: "2026-10-20T08:00:00+02:00",
-      new: false,
+      unread: false,
       important: false,
       important_from: null,
       important_to: null,
@@ -259,7 +259,7 @@ export const ALBUMS = {
       time: "2026-10-28T13:00:00+01:00",
       creator: "Karen Lund",
       thumbnails: [picture(120, "hills")],
-      new: 2,
+      unread: 2,
     },
     {
       id: 702,
@@ -268,7 +268,7 @@ export const ALBUMS = {
       time: "2026-10-16T12:00:00+02:00",
       creator: "Bo Holm",
       thumbnails: [picture(30)],
-      new: 0,
+      unread: 0,
     },
     {
       id: 703,
@@ -277,23 +277,23 @@ export const ALBUMS = {
       time: null,
       creator: null,
       thumbnails: [],
-      new: 0,
+      unread: 0,
     },
   ],
 };
 
-/** The first album's pictures and a video, two of them new, Ida tagged in the first. */
+/** The first album's pictures and a video, two of them unseen, Ida tagged in the first. */
 export const ALBUM = {
   album: ALBUMS.albums[0],
   total: 5,
   index: 0,
   media: [
-    { hue: 120, shape: "hills", video: false, isNew: true, tags: [1001] },
-    { hue: 200, shape: "circle", video: false, isNew: true, tags: [] },
-    { hue: 90, shape: "hills", video: true, isNew: false, tags: [] },
-    { hue: 45, shape: "circle", video: false, isNew: false, tags: [1001, 1002] },
-    { hue: 160, shape: "hills", video: false, isNew: false, tags: [] },
-  ].map(({ hue, shape, video, isNew, tags }, index) => ({
+    { hue: 120, shape: "hills", video: false, isUnread: true, tags: [1001] },
+    { hue: 200, shape: "circle", video: false, isUnread: true, tags: [] },
+    { hue: 90, shape: "hills", video: true, isUnread: false, tags: [] },
+    { hue: 45, shape: "circle", video: false, isUnread: false, tags: [1001, 1002] },
+    { hue: 160, shape: "hills", video: false, isUnread: false, tags: [] },
+  ].map(({ hue, shape, video, isUnread, tags }, index) => ({
     id: 801 + index,
     video,
     title: index === 0 ? "Skovtur" : null,
@@ -305,7 +305,7 @@ export const ALBUM = {
     by: index === 0 ? "Karen Lund" : null,
     tagged: index === 3 ? ["Ida Testesen", "Oskar Testesen", "Bo Sample"] : [],
     children: tags,
-    new: isNew,
+    unread: isUnread,
   })),
 };
 
@@ -428,4 +428,50 @@ export const CONTACTS = {
       children: [],
     },
   ],
+};
+
+/** An item of what is unread, about nothing unless told. */
+export function unreadItem(
+  id: string,
+  about: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id,
+    event_type: null,
+    child_id: null,
+    event_id: null,
+    response_id: null,
+    post_id: null,
+    thread_id: null,
+    album_id: null,
+    media_ids: [],
+    common_file_id: null,
+    document_id: null,
+    ...about,
+  };
+}
+
+/**
+ * What is unread as the posts, albums and threads above have it: two posts, the first album's
+ * two pictures, and the first thread.
+ */
+export const UNREAD = {
+  unread: {
+    calendar: [],
+    schedule: [],
+    presence: [],
+    messages: [unreadItem("601", { thread_id: 601 })],
+    posts: [
+      unreadItem("1:9001", { event_type: "new_post", post_id: 9001 }),
+      unreadItem("1:9002", { event_type: "new_post", post_id: 9002 }),
+      unreadItem("2:9002", { event_type: "new_post", post_id: 9002 }),
+    ],
+    pictures: [
+      unreadItem("3:801", { event_type: "new_media", album_id: 701, media_ids: [801] }),
+      unreadItem("3:802", { event_type: "new_media", album_id: 701, media_ids: [802, 801] }),
+    ],
+    documents: [],
+    administration: [],
+    file_scanning: [],
+  },
 };

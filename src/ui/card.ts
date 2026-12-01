@@ -9,8 +9,9 @@
 
 import { html, nothing, render as renderTemplate, type TemplateResult } from "lit/html.js";
 
-import { eventId, fetchEvent, refreshFeed, type Feed } from "../core/api.ts";
+import { eventId, fetchEvent, refreshKind, type RefreshKind } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
+import type { FeedKind } from "../core/feeds.ts";
 import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
 import { onSelection, selection, shownIds } from "../core/selection.ts";
@@ -26,9 +27,9 @@ import type {
 import type { Hold } from "../model/child.ts";
 import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
 import { heldFocus, IDLE_RESET_MS, type Focus } from "../model/focus.ts";
-import { Changes } from "./changes.ts";
 import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
+import { Feeds } from "./feeds.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
@@ -166,10 +167,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #lastSize: number | undefined;
   #resized: ResizeObserver | undefined;
   #connected = false;
-  /** What the card follows of what Aula Connect reads when it is looked at. */
-  protected readonly feeds = new Changes(() => {
+  /** What the card follows of Aula Connect's subscriptions. */
+  protected readonly feeds = new Feeds(() => {
     this.requestUpdate();
   });
+  /** Whether the last render showed the card's content, and so asked for what it follows. */
+  #showedContent = false;
   #pending: Promise<void> | undefined;
 
   constructor() {
@@ -251,22 +254,30 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (this.aula.setHass(hass) || changed) this.requestUpdate();
   }
 
-  readonly #refreshing = new Set<Feed>();
+  readonly #refreshing = new Set<RefreshKind>();
 
   /**
-   * Returns what reads `feed` of each of `entryIds` again on a tap: Aula Connect reads it now,
-   * then `then` is called, so that the card asks for it again.
+   * Returns what reads `kind` of each of `entryIds` again on a tap: Aula Connect reads it now, and
+   * its subscriptions send what changed; a subscription of `feed` it refused with an error is
+   * made again. `then` is called once it is read.
    */
-  protected refresher(feed: Feed, entryIds: readonly string[], then: () => void): Refresh {
+  protected refresher(
+    kind: RefreshKind,
+    entryIds: readonly string[],
+    feed: FeedKind,
+    then: () => void = () => undefined,
+  ): Refresh {
     return {
-      busy: this.#refreshing.has(feed),
+      busy: this.#refreshing.has(kind),
       run: () => {
-        this.#refreshing.add(feed);
+        this.#refreshing.add(kind);
         this.requestUpdate();
-        void Promise.allSettled(entryIds.map((id) => refreshFeed(this.callWS, id, feed))).then(
+        for (const id of entryIds) this.feeds.retry(id, feed);
+        void Promise.allSettled(entryIds.map((id) => refreshKind(this.callWS, id, kind))).then(
           () => {
-            this.#refreshing.delete(feed);
+            this.#refreshing.delete(kind);
             then();
+            this.requestUpdate();
           },
         );
       },
@@ -474,12 +485,20 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     });
   };
 
+  // What the content no longer asks for is let go; a render without it, as while the children are
+  // listed again, keeps what it follows.
+  #letGo(): void {
+    if (this.#showedContent) this.feeds.sweep();
+  }
+
   /** Renders the card again at the end of the task, once however often it is asked. */
   requestUpdate(): void {
     this.#pending ??= Promise.resolve().then(() => {
       this.#pending = undefined;
       if (!this.#connected) return;
+      this.#showedContent = false;
       renderTemplate(this.render(), this.renderRoot);
+      this.#letGo();
       // Only a modal dialog keeps the page behind it from a finger and the keyboard; iOS still
       // drags the page behind a dialog, unless the page itself is held still.
       const dialog = this.renderRoot.querySelector("dialog");
@@ -598,6 +617,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       // A card none of whose children is listed shows no empty card under the warning.
       const shown =
         shownConfig.children.length === 0 || view.missing.length < shownConfig.children.length;
+      this.#showedContent = shown;
       return html`${top}${missing.map((id) => alert("warning", t("childNotFound", { id })))}${
         shown ? this.content(view, shownConfig, ctx) : nothing
       }`;

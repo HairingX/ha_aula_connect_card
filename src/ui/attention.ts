@@ -1,6 +1,6 @@
 /**
  * What waits for the family, "Mangler jer": the vacation requests awaiting an answer, the unread
- * threads, the new posts and the albums with new pictures. Beside the overview on a wide card, and
+ * threads, and how many posts are unread and pictures unseen. Beside the overview on a wide card, and
  * as a row of counts on a narrow one.
  *
  * @packageDocumentation
@@ -10,16 +10,11 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { Child } from "../core/types.ts";
 import { ABSENCE_ICON, GALLERY_ICON, MESSAGES_ICON, NEWS_ICON } from "../config/family.ts";
 import type { RequestGroup } from "../model/absence.ts";
-import type { GalleryView } from "../model/gallery.ts";
 import type { MessagesView } from "../model/messages.ts";
-import type { NewsView } from "../model/news.ts";
 import type { CardState } from "./card.ts";
-import { openAlbum } from "./gallery.ts";
 import { openThread } from "./messages.ts";
-import { openPost } from "./news.ts";
 import { agoText, aula, icon } from "./primitives.ts";
 import { openRequestGroup, requestLine, requestTitle } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
@@ -30,16 +25,16 @@ export interface AttentionView {
   readonly requests: readonly RequestGroup[];
   /** The threads; undefined where no login allows reading them. */
   readonly messages: MessagesView | undefined;
-  /** The news feed; undefined where it is not shown. */
-  readonly news: NewsView | undefined;
-  /** The gallery; undefined where it is not shown. */
-  readonly gallery: GalleryView | undefined;
-  /** The children shown, whom an album's pictures may tag. */
-  readonly children: readonly Child[];
+  /** The ids of the threads unread, as Aula Connect counts them. */
+  readonly unreadThreads: ReadonlySet<number>;
+  /** How many posts are unread. */
+  readonly unreadPosts: number;
+  /** How many pictures are unseen. */
+  readonly unseenPictures: number;
   /** The pages each kind goes on to, null for none. */
   readonly paths: Readonly<Record<AttentionKind, string | null>>;
-  /** Called once something is answered, read or seen, so that it is read again. */
-  readonly changed: (kind: AttentionKind) => void;
+  /** Called once a request is answered, so that the requests are read again. */
+  readonly changed: (kind: "requests") => void;
 }
 
 /** A kind of what waits. */
@@ -59,16 +54,26 @@ interface Group {
   readonly kind: AttentionKind;
   readonly icon: string;
   readonly title: TextKey;
+  /** How many wait. */
+  readonly count: number;
+  /** What says how many wait, where none of them is listed. */
+  readonly counted: TextKey;
+  /** The rows of those that are listed; none for a kind only counted, which its page shows. */
   readonly rows: readonly Row[];
 }
 
 function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[] {
-  const { messages, news, gallery } = view;
+  const { messages } = view;
+  const threads = messages
+    ? messages.items.filter((item) => view.unreadThreads.has(item.thread.id))
+    : [];
   const all: Group[] = [
     {
       kind: "requests",
       icon: ABSENCE_ICON,
       title: "vacationRequests",
+      count: view.requests.length,
+      counted: "attnRequests",
       rows: view.requests.map((group) => ({
         key: `request|${group.key}`,
         title: requestTitle(group, ctx),
@@ -84,61 +89,61 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       kind: "messages",
       icon: MESSAGES_ICON,
       title: "attnMessages",
+      counted: "attnThreads",
+      count: messages ? view.unreadThreads.size : 0,
       rows: messages
-        ? messages.items
-            .filter((item) => item.unread)
-            .map((item) => ({
-              key: `thread|${String(item.thread.id)}`,
-              title: item.thread.subject,
-              sub: [item.thread.from, agoText(item.day, ctx)].filter(Boolean).join(" · "),
-              open: (key) => {
-                openThread(item, messages, state, key, () => {
-                  view.changed("messages");
-                });
-              },
-            }))
+        ? threads.map((item) => ({
+            key: `thread|${String(item.thread.id)}`,
+            title: item.thread.subject,
+            sub: [item.thread.from, agoText(item.day, ctx)].filter(Boolean).join(" · "),
+            open: (key) => {
+              openThread(item, messages, state, key, () => undefined);
+            },
+          }))
         : [],
     },
     {
       kind: "news",
       icon: NEWS_ICON,
       title: "attnNews",
-      rows: news
-        ? news.items
-            .filter((item) => item.fresh)
-            .map((item) => ({
-              key: `post|${String(item.post.id)}`,
-              title: item.post.title,
-              sub: [item.post.author, agoText(item.day, ctx)].filter(Boolean).join(" · "),
-              open: (key) => {
-                openPost(item, news, state, key, () => {
-                  view.changed("news");
-                });
-              },
-            }))
-        : [],
+      count: view.unreadPosts,
+      counted: "attnPosts",
+      rows: [],
     },
     {
       kind: "gallery",
       icon: GALLERY_ICON,
       title: "attnGallery",
-      rows: gallery
-        ? gallery.items
-            .filter((item) => item.fresh > 0)
-            .map((item) => ({
-              key: `album|${String(item.album.id)}`,
-              title: item.album.title,
-              sub: ctx.t("attnPictures", { n: item.fresh }),
-              open: (key) => {
-                openAlbum(item, view.children, state, key, () => {
-                  view.changed("gallery");
-                });
-              },
-            }))
-        : [],
+      count: view.unseenPictures,
+      counted: "attnPictures",
+      rows: [],
     },
   ];
-  return all.filter((group) => group.rows.length > 0);
+  return all.filter((group) => group.count > 0);
+}
+
+// A kind only counted says how many, and goes to its page on a tap.
+function counted(group: Group, view: AttentionView, ctx: ViewContext, state: CardState): unknown {
+  const text = ctx.t(group.counted, { n: group.count });
+  const path = view.paths[group.kind];
+  return html`<li>
+    ${
+      path === null
+        ? html`<span class="attn-row"
+            ><span class="attn-text"><span class="attn-title">${text}</span></span></span
+          >`
+        : html`<button
+            class="attn-row"
+            type="button"
+            @click=${() => {
+              state.navigate(path);
+            }}
+          >
+            <span class="attn-text"><span class="attn-title">${text}</span></span>
+            ${icon("mdi:chevron-right", "chevron-end")}
+          </button>`
+    }
+  </li>`;
 }
 
 // A request awaits an answer, which is what must not be forgotten.
@@ -162,8 +167,13 @@ function rowOf(row: Row, ctx: ViewContext, opener?: string): TemplateResult {
   </li>`;
 }
 
-function more(group: Group, view: AttentionView, ctx: ViewContext, state: CardState): unknown {
-  const rest = group.rows.length - ATTENTION_ROWS;
+function more(
+  group: Group,
+  rest: number,
+  view: AttentionView,
+  ctx: ViewContext,
+  state: CardState,
+): unknown {
   const path = view.paths[group.kind];
   if (rest <= 0 || path === null) return nothing;
   return html`<button
@@ -184,7 +194,7 @@ export function renderAttention(
   state: CardState,
 ): TemplateResult {
   const shown = groups(view, ctx, state);
-  const total = shown.reduce((sum, group) => sum + group.rows.length, 0);
+  const total = shown.reduce((sum, group) => sum + group.count, 0);
   return html`<section class="attn" aria-label=${ctx.t("attnTitle")}>
     <h3 class="block-head attn-head">
       ${icon(total > 0 ? "mdi:bell-alert-outline" : "mdi:bell-check-outline")}<span>${ctx.t("attnTitle")}</span>${total > 0 ? html`<span class="attn-count">${total}</span>` : nothing}
@@ -197,12 +207,26 @@ export function renderAttention(
               html`<section class="attn-group" aria-label=${ctx.t(group.title)}>
                 <h4 class="attn-group-head">
                   ${icon(group.icon)}<span>${ctx.t(group.title)}</span
-                  ><span class="attn-count">${group.rows.length}</span>
+                  ><span class="attn-count">${group.count}</span>
                 </h4>
                 <ul class="attn-list">
-                  ${group.rows.slice(0, ATTENTION_ROWS).map((row) => rowOf(row, ctx))}
+                  ${
+                    group.rows.length === 0
+                      ? counted(group, view, ctx, state)
+                      : group.rows.slice(0, ATTENTION_ROWS).map((row) => rowOf(row, ctx))
+                  }
                 </ul>
-                ${more(group, view, ctx, state)}
+                ${
+                  group.rows.length === 0
+                    ? nothing
+                    : more(
+                        group,
+                        group.count - Math.min(group.rows.length, ATTENTION_ROWS),
+                        view,
+                        ctx,
+                        state,
+                      )
+                }
               </section>`,
           )
     }
@@ -228,22 +252,28 @@ export function renderAttentionStrip(
         class="attn-chip"
         type="button"
         aria-haspopup="dialog"
-        aria-label=${`${title}: ${String(group.rows.length)}`}
+        aria-label=${`${title}: ${String(group.count)}`}
         title=${title}
         data-detail=${key}
         @click=${() => {
+          const path = view.paths[group.kind];
+          if (group.rows.length === 0) {
+            if (path !== null) state.navigate(path);
+            return;
+          }
           state.openModal(key, (inner, close) =>
             modal(
               html`${head(title, [], [], inner, close)}
                 <ul class="attn-list">
                   ${group.rows.map((row) => rowOf(row, inner, key))}
-                </ul>`,
+                </ul>
+                ${more(group, group.count - group.rows.length, view, inner, state)}`,
               close,
             ),
           );
         }}
       >
-        ${icon(group.icon)}<span class="attn-chip-count">${group.rows.length}</span>
+        ${icon(group.icon)}<span class="attn-chip-count">${group.count}</span>
       </button>`;
     })}
   </nav>`;

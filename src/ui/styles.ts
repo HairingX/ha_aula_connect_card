@@ -3946,7 +3946,7 @@ export const family = css`
     gap: var(--aula-space-2);
   }
 
-  /* The news feed: a post a line, its day at the left, the new marked in the accent and the
+  /* The news feed: a post a line, its day at the left, the unread marked in the accent and the
      important in the flag's colour. */
   .news-list {
     display: flex;
@@ -3986,7 +3986,7 @@ export const family = css`
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
-  .is-new .news-when {
+  .is-unread .news-when {
     color: var(--aula-accent, var(--primary-color));
     font-weight: var(--aula-bold);
   }
@@ -4017,7 +4017,7 @@ export const family = css`
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
-  .label.news-new {
+  .label.news-unread {
     background: var(--aula-accent, var(--primary-color));
     color: var(--text-primary-color, #fff);
   }

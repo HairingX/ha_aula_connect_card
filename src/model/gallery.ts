@@ -1,6 +1,6 @@
 /**
  * The gallery: the albums of every login the children are read through, each once, the newest
- * first, with how many of their pictures are new.
+ * first, with how many of their pictures are unseen.
  *
  * @packageDocumentation
  */
@@ -14,11 +14,11 @@ export interface GalleryItem {
   readonly album: Album;
   /** The day it was made, in the time zone shown; null where Aula does not say. */
   readonly day: Day | null;
-  /** How many of its pictures are new to a guardian. */
-  readonly fresh: number;
+  /** How many of its pictures a guardian has not seen. */
+  readonly unread: number;
   /** A login it was read through, as one of its children. */
   readonly entry: Child;
-  /** The logins its pictures are new to, each as one of its children. */
+  /** The logins whose guardian has not seen its pictures, each as one of its children. */
   readonly from: readonly Child[];
 }
 
@@ -26,8 +26,8 @@ export interface GalleryItem {
 export interface GalleryView {
   /** The albums, the newest first. */
   readonly items: readonly GalleryItem[];
-  /** How many pictures are new, in all. */
-  readonly fresh: number;
+  /** How many pictures are unseen, in all. */
+  readonly unread: number;
   /** Whether a login's albums are still on their way, and none has come. */
   readonly loading: boolean;
   /** Why a login's albums could not be read. */
@@ -47,7 +47,7 @@ export interface AlbumsLoad {
 }
 
 /**
- * Returns the gallery of the logins' albums: an album two logins share once, with the most new
+ * Returns the gallery of the logins' albums: an album two logins share once, with the most unseen
  * pictures either says. An album without a day comes last.
  */
 export function galleryView(loads: readonly AlbumsLoad[], zone: string): GalleryView {
@@ -58,11 +58,11 @@ export function galleryView(loads: readonly AlbumsLoad[], zone: string): Gallery
       const at = album.time ? instant(album.time) : undefined;
       byId.set(album.id, {
         item: {
-          album: known && known.fresh >= album.new ? known.album : album,
+          album: known && known.unread >= album.unread ? known.album : album,
           day: at ? dayOf(at, zone) : null,
-          fresh: Math.max(known?.fresh ?? 0, album.new),
+          unread: Math.max(known?.unread ?? 0, album.unread),
           entry: known?.entry ?? load.entry,
-          from: [...(known?.from ?? []), ...(album.new > 0 ? [load.entry] : [])],
+          from: [...(known?.from ?? []), ...(album.unread > 0 ? [load.entry] : [])],
         },
         at: at ? at.getTime() : -Infinity,
       });
@@ -71,7 +71,7 @@ export function galleryView(loads: readonly AlbumsLoad[], zone: string): Gallery
   const items = [...byId.values()].sort((a, b) => b.at - a.at).map(({ item }) => item);
   return {
     items,
-    fresh: items.reduce((sum, item) => sum + item.fresh, 0),
+    unread: items.reduce((sum, item) => sum + item.unread, 0),
     loading: items.length === 0 && loads.some((load) => load.loading),
     errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
   };

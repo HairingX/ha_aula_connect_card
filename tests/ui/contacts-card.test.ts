@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { AulaConnectContactsCard } from "../../src/cards/contacts-card.ts";
-import { fetchContactGroups, fetchContacts } from "../../src/core/api.ts";
+import { groupsOf, fetchContacts } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
@@ -28,7 +28,7 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/contact_groups": () => CONTACT_GROUPS,
+    "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
     "aula_connect/contacts": (message) =>
       message.group_id === 61 ? CONTACTS : { contacts: [CONTACTS.contacts[1]] },
     ...overrides,
@@ -161,7 +161,9 @@ describe("the contact lists", () => {
   it("says while the groups and the guardians come, why they could not be read, and when there are none", async () => {
     const { card: waiting } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contact_groups": () => new Promise(() => undefined) }),
+      commands: commands({
+        "aula_connect/contact_groups/subscribe": () => undefined,
+      }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
     unmountAll();
@@ -170,14 +172,14 @@ describe("the contact lists", () => {
     };
     const { card: broken } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contact_groups": down }),
+      commands: commands({ "aula_connect/contact_groups/subscribe": down }),
     });
     await settled(broken);
     expect(all(broken, ".alert")).toHaveLength(1);
     unmountAll();
     const { card: none } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contact_groups": () => ({ groups: [] }) }),
+      commands: commands({ "aula_connect/contact_groups/subscribe": () => ({ groups: [] }) }),
     });
     expect(texts(none, ".empty")).toEqual(["Børnene er ikke i nogen gruppe"]);
     unmountAll();
@@ -197,7 +199,7 @@ describe("the contact lists", () => {
     const { card: empty } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands({
-        "aula_connect/contact_groups": () => ({ groups: [CONTACT_GROUPS.groups[0]] }),
+        "aula_connect/contact_groups/subscribe": () => ({ groups: [CONTACT_GROUPS.groups[0]] }),
         "aula_connect/contacts": () => ({ contacts: [] }),
       }),
     });
@@ -257,16 +259,12 @@ describe("the contact lists as the card reads them", () => {
   });
 
   it("takes a group and a contact only with an id, and their fields only with their types", async () => {
-    await expect(
-      fetchContactGroups(
-        () =>
-          Promise.resolve({
-            groups: [{ id: 1, name: 7, default: "yes", children: [1001, "x"] }, { name: "x" }],
-          }),
-        "entry-a",
-      ),
-    ).resolves.toEqual([{ id: 1, name: "", default: false, children: [1001] }]);
-    await expect(fetchContactGroups(() => Promise.resolve(null), "entry-a")).resolves.toEqual([]);
+    expect(
+      groupsOf({
+        groups: [{ id: 1, name: 7, default: "yes", children: [1001, "x"] }, { name: "x" }],
+      }),
+    ).toEqual([{ id: 1, name: "", default: false, children: [1001] }]);
+    expect(groupsOf(null)).toEqual([]);
     await expect(
       fetchContacts(
         () =>

@@ -321,7 +321,7 @@ export function renderMessages(
         const key = `thread|${String(item.thread.id)}`;
         return html`<li>
           <button
-            class="news-item ${item.unread ? "is-new" : ""}"
+            class="news-item ${item.unread ? "is-unread" : ""}"
             type="button"
             aria-haspopup="dialog"
             data-detail=${key}
@@ -333,7 +333,7 @@ export function renderMessages(
             <span class="news-main">
               <span class="news-title"
                 >${aula(item.thread.subject, ctx)}${
-                  item.unread ? html` ${label(t("messageUnread"), "news-new")}` : nothing
+                  item.unread ? html` ${label(t("messageUnread"), "news-unread")}` : nothing
                 }${
                   item.thread.sensitive
                     ? html` ${label(t("messageSensitive"), "warning")}`

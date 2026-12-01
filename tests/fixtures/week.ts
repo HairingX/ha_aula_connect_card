@@ -416,3 +416,8 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     deleted: false,
   },
 };
+
+/** Returns the children with what is unread read through their entries too. */
+export function seeingUnread(children: readonly Child[]): Child[] {
+  return children.map((child) => ({ ...child, reads: [...child.reads, "unread"] }));
+}

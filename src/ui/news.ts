@@ -1,5 +1,5 @@
 /**
- * The news feed's template: a line for each post, the new and the important marked, and a window
+ * The news feed's template: a line for each post, the unread and the important marked, and a window
  * with the whole post on a tap.
  *
  * @packageDocumentation
@@ -36,7 +36,7 @@ function marks(item: NewsItem, ctx: ViewContext, until = false, seen = false): T
     ? ctx.t("newsImportantUntil", { day: formatShortDate(last, ctx.language) })
     : ctx.t("newsImportant");
   return [
-    ...(item.fresh && !seen ? [label(ctx.t("newsNew"), "news-new")] : []),
+    ...(item.unread && !seen ? [label(ctx.t("newsUnread"), "news-unread")] : []),
     ...(item.important ? [label(html`${icon("mdi:flag")}${important}`, "warning")] : []),
   ];
 }
@@ -72,7 +72,7 @@ function seenPart(
   ctx: ViewContext,
   changed: () => void,
 ): unknown {
-  if (!item.fresh && !step.done) return nothing;
+  if (!item.unread && !step.done) return nothing;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
   if (step.done) {
@@ -183,7 +183,7 @@ export function renderNews(
         return html`${weekBreak(item.day, shown[index - 1]?.day, ctx, true)}
           <li>
             <button
-              class="news-item ${item.fresh ? "is-new" : ""}"
+              class="news-item ${item.unread ? "is-unread" : ""}"
               type="button"
               aria-haspopup="dialog"
               data-detail=${key}

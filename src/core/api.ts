@@ -42,6 +42,9 @@ import {
   type PostAttachment,
   type VacationRequest,
   type WeekData,
+  type Unread,
+  type UnreadItem,
+  type UnreadKind,
 } from "./types.ts";
 import { isDay } from "./dates.ts";
 
@@ -277,43 +280,21 @@ export function subscribeToday(
   );
 }
 
-/** What an entry of Aula Connect reads when it is looked at, and tells the cards when it changes. */
-export type Feed = "posts" | "albums" | "threads" | "contacts";
+/** What an entry of Aula Connect reads again on a tap of **Opdater**. */
+export type RefreshKind = "posts" | "albums" | "threads" | "contacts" | "notifications";
 
 /**
- * Subscribes to the changes of what an entry reads when it is looked at: `onChanged` is called
- * with the kind each time it, or what is new of it, changes; `onEnded` instead when the
- * integration ends the subscription, and nothing follows. While subscribed, the integration
- * reads it again once it is old.
- *
- * @throws The websocket error when the subscription is refused, as by an older Aula Connect.
- */
-export function subscribeChanges(
-  connection: HassConnection,
-  entryId: string,
-  feeds: readonly Feed[],
-  onChanged: (feed: Feed) => void,
-  onEnded: () => void,
-): Promise<Unsubscribe> {
-  return connection.subscribeMessage(
-    (message) => {
-      const event = fields(message);
-      const changed = feeds.find((feed) => feed === event?.changed);
-      if (event?.ended === true) onEnded();
-      else if (changed !== undefined) onChanged(changed);
-    },
-    { type: "aula_connect/changes/subscribe", entry_id: entryId, kinds: [...feeds] },
-    { resubscribe: false },
-  );
-}
-
-/**
- * Asks the integration to read a kind of what an entry reads when it is looked at again now.
+ * Asks the integration to read a kind of what an entry keeps again now; the subscriptions send
+ * what it changed.
  *
  * @throws The websocket error.
  */
-export async function refreshFeed(callWS: CallWS, entryId: string, feed: Feed): Promise<void> {
-  await callWS({ type: "aula_connect/refresh", entry_id: entryId, kind: feed });
+export async function refreshKind(
+  callWS: CallWS,
+  entryId: string,
+  kind: RefreshKind,
+): Promise<void> {
+  await callWS({ type: "aula_connect/refresh", entry_id: entryId, kind });
 }
 
 const anId = (value: unknown): value is string | number =>
@@ -456,7 +437,7 @@ export async function addVacation(
  * @throws The websocket error.
  */
 /**
- * Tells Aula a post of an entry's news feed has been seen, so that it is new no more; answers how
+ * Tells Aula a post of an entry's news feed has been seen, so that it is unread no more; answers how
  * many of Aula's notifications of it were marked.
  *
  * @throws The websocket error.
@@ -674,7 +655,7 @@ function post(item: Fields): Post | undefined {
     title: or(item.title, ""),
     html: or(item.html, ""),
     time: item.time,
-    new: item.new === true,
+    unread: item.unread === true,
     important: item.important === true,
     important_from: day(item.important_from),
     important_to: day(item.important_to),
@@ -689,16 +670,9 @@ function post(item: Fields): Post | undefined {
   };
 }
 
-/**
- * Lists the newest posts of an entry's news feed, the newest first.
- *
- * @throws The websocket error.
- */
-export async function fetchPosts(callWS: CallWS, entryId: string): Promise<Post[]> {
-  return items(
-    fields(await callWS({ type: "aula_connect/posts", entry_id: entryId }))?.posts,
-    post,
-  );
+/** Returns the posts of what `aula_connect/posts/subscribe` sends, the newest first. */
+export function postsOf(message: unknown): Post[] {
+  return items(fields(message)?.posts, post);
 }
 
 const ids = (value: unknown): number[] =>
@@ -714,7 +688,7 @@ function album(item: Fields): Album | undefined {
     time: link(item.time),
     creator: link(item.creator),
     thumbnails: list(item.thumbnails).filter((url): url is string => text(url) && url !== ""),
-    new: count(item.new),
+    unread: count(item.unread),
   };
 }
 
@@ -732,20 +706,13 @@ function media(item: Fields): Media | undefined {
     by: link(item.by),
     tagged: list(item.tagged).filter((name): name is string => text(name) && name !== ""),
     children: ids(item.children),
-    new: item.new === true,
+    unread: item.unread === true,
   };
 }
 
-/**
- * Lists the newest albums of an entry's gallery, the newest first.
- *
- * @throws The websocket error.
- */
-export async function fetchAlbums(callWS: CallWS, entryId: string): Promise<Album[]> {
-  return items(
-    fields(await callWS({ type: "aula_connect/albums", entry_id: entryId }))?.albums,
-    album,
-  );
+/** Returns the albums of what `aula_connect/albums/subscribe` sends, the newest first. */
+export function albumsOf(message: unknown): Album[] {
+  return items(fields(message)?.albums, album);
 }
 
 /**
@@ -772,7 +739,7 @@ export async function fetchAlbum(
 }
 
 /**
- * Tells Aula an album's new pictures were seen, through an entry; answers how many of Aula's
+ * Tells Aula an album's unseen pictures were seen, through an entry; answers how many of Aula's
  * notifications of them went.
  *
  * @throws The websocket error.
@@ -819,15 +786,11 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
 }
 
 /**
- * Lists the newest threads of an entry's messages, the one with the newest message first.
- *
- * @throws The websocket error.
+ * Returns the threads of what `aula_connect/messages/subscribe` sends, the one with the newest
+ * message first.
  */
-export async function fetchMessages(callWS: CallWS, entryId: string): Promise<MessageThread[]> {
-  return items(
-    fields(await callWS({ type: "aula_connect/messages", entry_id: entryId }))?.threads,
-    messageThread,
-  );
+export function threadsOf(message: unknown): MessageThread[] {
+  return items(fields(message)?.threads, messageThread);
 }
 
 /**
@@ -953,16 +916,9 @@ function contact(item: Fields): Contact | undefined {
   };
 }
 
-/**
- * Lists the groups an entry's children are in, for their contact lists.
- *
- * @throws The websocket error.
- */
-export async function fetchContactGroups(callWS: CallWS, entryId: string): Promise<ContactGroup[]> {
-  return items(
-    fields(await callWS({ type: "aula_connect/contact_groups", entry_id: entryId }))?.groups,
-    contactGroup,
-  );
+/** Returns the groups of what `aula_connect/contact_groups/subscribe` sends. */
+export function groupsOf(message: unknown): ContactGroup[] {
+  return items(fields(message)?.groups, contactGroup);
 }
 
 /**
@@ -980,4 +936,44 @@ export async function fetchContacts(
       ?.contacts,
     contact,
   );
+}
+
+const nullableId = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) ? value : null;
+
+function unreadItem(item: Fields): UnreadItem | undefined {
+  if (!anId(item.id)) return undefined;
+  return {
+    id: String(item.id),
+    event_type: link(item.event_type),
+    child_id: nullableId(item.child_id),
+    event_id: nullableId(item.event_id),
+    response_id: nullableId(item.response_id),
+    post_id: nullableId(item.post_id),
+    thread_id: nullableId(item.thread_id),
+    album_id: nullableId(item.album_id),
+    media_ids: ids(item.media_ids),
+    common_file_id: nullableId(item.common_file_id),
+    document_id: nullableId(item.document_id),
+  };
+}
+
+/**
+ * Returns what is unread of what `aula_connect/unread/subscribe` sends, by kind; a kind it does
+ * not send has nothing unread.
+ */
+export function unreadOf(message: unknown): Unread {
+  const kinds = fields(fields(message)?.unread);
+  const of = (kind: UnreadKind): UnreadItem[] => items(kinds?.[kind], unreadItem);
+  return {
+    calendar: of("calendar"),
+    schedule: of("schedule"),
+    presence: of("presence"),
+    messages: of("messages"),
+    posts: of("posts"),
+    pictures: of("pictures"),
+    documents: of("documents"),
+    administration: of("administration"),
+    file_scanning: of("file_scanning"),
+  };
 }

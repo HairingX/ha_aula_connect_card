@@ -2,15 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
-import { fetchMessages, fetchThread, markThreadRead, replyAll } from "../../src/core/api.ts";
+import { threadsOf, fetchThread, markThreadRead, replyAll } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { messagesView } from "../../src/model/messages.ts";
 import { present, wsError } from "../fake-hass.ts";
-import { MESSAGE_THREADS, SECOND_ENTRY, THREAD_MESSAGES } from "../fixtures/family.ts";
+import {
+  MESSAGE_THREADS,
+  SECOND_ENTRY,
+  THREAD_MESSAGES,
+  UNREAD as UNREAD_ITEMS,
+} from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
-import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
+import { CHILDREN, EVERY_CHANGE, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 
 const MESSAGES = "aula-connect-messages-card";
@@ -29,7 +34,7 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/messages": () => MESSAGE_THREADS,
+    "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
     "aula_connect/thread": () => THREAD_MESSAGES,
     "aula_connect/thread/read": () => ({ marked: true }),
     "aula_connect/thread/reply": () => ({ read: true }),
@@ -75,7 +80,7 @@ describe("the messages", () => {
       "Ida og Oskar",
       "Oskar · Bo Holm",
     ]);
-    expect(all(card, ".news-item.is-new")).toHaveLength(1);
+    expect(all(card, ".news-item.is-unread")).toHaveLength(1);
   });
 
   it("reads no thread where the user may read no login's messages, saying they are turned off", async () => {
@@ -93,7 +98,7 @@ describe("the messages", () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: [IDA],
       commands: commands({
-        "aula_connect/messages": () => ({
+        "aula_connect/messages/subscribe": () => ({
           threads: [{ ...MESSAGE_THREADS.threads[1], children: [] }, MESSAGE_THREADS.threads[0]],
         }),
       }),
@@ -105,7 +110,7 @@ describe("the messages", () => {
     unmountAll();
     const { card: none } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/messages": () => ({ threads: [] }) }),
+      commands: commands({ "aula_connect/messages/subscribe": () => ({ threads: [] }) }),
     });
     expect(texts(none, ".empty")).toEqual(["Ingen beskeder"]);
   });
@@ -113,14 +118,14 @@ describe("the messages", () => {
   it("says while the threads come, and why they could not be read", async () => {
     const { card: waiting } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/messages": () => new Promise(() => undefined) }),
+      commands: commands({ "aula_connect/messages/subscribe": () => undefined }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
     unmountAll();
     const { card: broken } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/messages": () => {
+        "aula_connect/messages/subscribe": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -130,7 +135,10 @@ describe("the messages", () => {
   });
 
   it("counts the unread threads on the overview's tile, only where reading them is allowed", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { children: READING, commands: commands() });
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(READING),
+      commands: commands({ "aula_connect/unread/subscribe": () => UNREAD_ITEMS }),
+    });
     expect(texts(card, ".ov-tile")).toContain("1 Beskeder");
     unmountAll();
     const { card: off } = await mount(OVERVIEW, "thu-1000", {
@@ -145,7 +153,11 @@ describe("the messages", () => {
       commands: commands(),
     });
     expect(texts(left, ".ov-tile").join()).not.toContain("Beskeder");
-    expect(asked(hass.callWS.mock.calls, "messages")).toEqual([]);
+    expect(
+      hass.connection.subscriptions.filter(
+        ({ message }) => message.type === "aula_connect/messages/subscribe",
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -154,7 +166,7 @@ describe("a thread's window", () => {
     const threads = vi.fn(() => MESSAGE_THREADS);
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: [...READING, ...SECOND_ENTRY.map((child) => ({ ...child, allowed: [] }))],
-      commands: commands({ "aula_connect/messages": threads }),
+      commands: commands({ "aula_connect/messages/subscribe": threads }),
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
@@ -176,7 +188,6 @@ describe("a thread's window", () => {
       { type: "aula_connect/thread/read", entry_id: IDA.entry_id, thread_id: 601 },
     ]);
     expect(windowText(card)).toContain("Markeret som læst");
-    expect(threads.mock.calls.length).toBeGreaterThan(1);
   });
 
   it("opens at the newest message, and again once a reply has come back", async () => {
@@ -371,18 +382,14 @@ describe("the messages as the card reads them", () => {
   });
 
   it("takes a thread and a message only with an id and a time, and their fields only with their types", async () => {
-    await expect(
-      fetchMessages(
-        () =>
-          Promise.resolve({
-            threads: [
-              { id: 1, time: "2026-10-29T08:00:00+01:00", subject: 7, children: [1001, "x"] },
-              { id: 2 },
-            ],
-          }),
-        "entry-a",
-      ),
-    ).resolves.toEqual([
+    expect(
+      threadsOf({
+        threads: [
+          { id: 1, time: "2026-10-29T08:00:00+01:00", subject: 7, children: [1001, "x"] },
+          { id: 2 },
+        ],
+      }),
+    ).toEqual([
       {
         id: 1,
         subject: "",
@@ -394,7 +401,7 @@ describe("the messages as the card reads them", () => {
         from: null,
       },
     ]);
-    await expect(fetchMessages(() => Promise.resolve(null), "entry-a")).resolves.toEqual([]);
+    expect(threadsOf(null)).toEqual([]);
     await expect(
       fetchThread(
         () =>

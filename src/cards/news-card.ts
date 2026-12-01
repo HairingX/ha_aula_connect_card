@@ -1,6 +1,6 @@
 /**
  * The news feed, `custom:aula-connect-news-card`: the newest posts of Aula's news feed for the
- * logins the children the children's bar shows are read through, the new and the important
+ * logins the children the children's bar shows are read through, the unread and the important
  * marked, each read whole on a tap.
  *
  * @packageDocumentation
@@ -8,17 +8,15 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import { fetchPosts } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { HomeAssistant, Post } from "../core/types.ts";
+import type { HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { familyForm, NEWS_CARD, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { newsView } from "../model/news.ts";
 import { AulaCard, stub } from "../ui/card.ts";
-import { Loads } from "../ui/loads.ts";
 import { renderNews } from "../ui/news.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -29,9 +27,6 @@ export const MAX_POSTS = 20;
 export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  readonly #posts = new Loads<Post[]>(() => {
-    this.requestUpdate();
-  });
 
   /** Returns the form of the visual editor. */
   static getConfigForm(): ConfigForm {
@@ -56,21 +51,14 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
     return familyView(snapshot, config.children);
   }
 
-  // The news is asked again each time Aula Connect tells it changed; with an older Aula Connect,
-  // each quarter of an hour while the feed is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    const quarter = `${ctx.today}|${String(Math.floor(ctx.minute / 15))}`;
     const loads = sourcesOf(view.children, "news").map((entry) => ({
       entry,
-      ...this.#posts.get(
-        entry.entry_id,
-        this.feeds.version(this.connection, entry.entry_id, "posts", quarter),
-        () => fetchPosts(this.callWS, entry.entry_id),
-      ),
+      ...this.feeds.get(this.connection, entry.entry_id, "posts"),
     }));
     return renderNews(
       newsView(
@@ -83,14 +71,12 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
       this,
       MAX_POSTS,
       () => {
-        this.#posts.refresh();
+        this.requestUpdate();
       },
       this.refresher(
         "posts",
         loads.map(({ entry }) => entry.entry_id),
-        () => {
-          this.#posts.refresh();
-        },
+        "posts",
       ),
     );
   }

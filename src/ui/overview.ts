@@ -98,9 +98,9 @@ export interface OverviewOptions {
   readonly sick: SickOptions;
   /** What it knows of Fravær. */
   readonly absence: AbsenceView;
-  /** How many of the news feed's posts are new. */
+  /** How many posts are unread. */
   readonly news: number;
-  /** How many of the gallery's pictures are new. */
+  /** How many pictures are unseen. */
   readonly gallery: number;
   /** How many threads are unread; undefined where no login lets the user read the messages. */
   readonly messages: number | undefined;

@@ -8,10 +8,10 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import { fetchContactGroups, fetchContacts } from "../core/api.ts";
+import { fetchContacts } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { Contact, ContactGroup, HomeAssistant } from "../core/types.ts";
+import type { Contact, HomeAssistant } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { CONTACTS_CARD, familyForm, resolveImportantConfig } from "../config/family.ts";
 import type { ConfigForm } from "../config/form.ts";
@@ -26,13 +26,12 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  readonly #groups = new Loads<ContactGroup[]>(() => {
-    this.requestUpdate();
-  });
   readonly #contacts = new Loads<Contact[]>(() => {
     this.requestUpdate();
   });
   #group: number | undefined;
+  /** The groups last sent, and how many times they were sent anew. */
+  #groups: { data: unknown; sent: number } = { data: undefined, sent: 0 };
   #query = "";
 
   /** Returns the form of the visual editor. */
@@ -58,27 +57,26 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // The login's groups and a group's guardians are asked again each time Aula Connect tells they
-  // changed, and with an older Aula Connect once a day, through the login the contact lists come
-  // through; the card keeps them only while it is shown.
+  // A group's guardians are asked again each time the groups are sent anew, as when Aula
+  // Connect read them again, through the login the contact lists come through; the card keeps
+  // them only while it is shown.
   protected override content(
     view: FamilyView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
     const logins = sourcesOf(view.children, "contacts");
+    const loads = logins.map((entry) => ({
+      entry,
+      ...this.feeds.get(this.connection, entry.entry_id, "contact_groups"),
+    }));
+    const sent = loads[0]?.data;
+    if (sent !== this.#groups.data) this.#groups = { data: sent, sent: this.#groups.sent + 1 };
     const groups =
       logins.length === 0
         ? undefined
         : groupsView(
-            logins.map((entry) => ({
-              entry,
-              ...this.#groups.get(
-                entry.entry_id,
-                this.feeds.version(this.connection, entry.entry_id, "contacts", ctx.today),
-                () => fetchContactGroups(this.callWS, entry.entry_id),
-              ),
-            })),
+            loads,
             view.children.map((item) => item.child),
           );
     const items = groups?.items ?? [];
@@ -87,7 +85,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       group &&
       this.#contacts.get(
         `${group.entry.entry_id}|${String(group.group.id)}`,
-        this.feeds.version(this.connection, group.entry.entry_id, "contacts", ctx.today),
+        String(this.#groups.sent),
         () => fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
       );
     return renderContacts(
@@ -110,8 +108,8 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       this.refresher(
         "contacts",
         logins.map((entry) => entry.entry_id),
+        "contact_groups",
         () => {
-          this.#groups.refresh();
           this.#contacts.refresh();
         },
       ),

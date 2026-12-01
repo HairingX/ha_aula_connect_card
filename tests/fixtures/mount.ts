@@ -61,8 +61,8 @@ export async function mount(
   const connection = new FakeConnection();
   const children = options.children ?? item.children;
   connection.respond = (message) => {
-    // What Aula Connect reads when it is looked at tells only of changes, which a test sends.
-    if (message.type === "aula_connect/changes/subscribe") return undefined;
+    // What a test does not answer is not sent.
+    if (message.child_id === undefined) return undefined;
     const child = present(children.find((known) => known.child_id === message.child_id));
     if (message.type !== "aula_connect/today/subscribe")
       return options.week ? options.week(child, String(message.start)) : item.data(child);
