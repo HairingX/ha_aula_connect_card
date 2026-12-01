@@ -5,8 +5,8 @@
  * opened from an address adds none. Closing it takes away exactly the step it added, and only a
  * step that carries the mark.
  *
- * Each kind of window is owned by one card of those on the screen, which alone opens it from an
- * address and writes it; the others leave it alone.
+ * Each kind of window is opened from an address and written by the one card of the dashboard's
+ * page that has it.
  *
  * @packageDocumentation
  */
@@ -189,49 +189,4 @@ export function onAddress(changed: () => void): () => void {
     window.removeEventListener("popstate", changed);
     window.removeEventListener("location-changed", changed);
   };
-}
-
-interface Claim {
-  readonly owner: object;
-  readonly kind: WindowKind;
-  readonly rank: number;
-}
-
-let claims: readonly Claim[] = [];
-const followers = new Set<() => void>();
-
-function told(): void {
-  for (const follower of [...followers]) follower();
-}
-
-/**
- * Claims kinds of window for `owner`, each with its rank: of the owners on the screen, the one
- * with the lowest rank owns a kind, the first to claim it among equals. `changed` is called each
- * time any owner claims or gives up, as who owns a kind may have changed. The returned function
- * gives them up.
- */
-export function claim(
-  owner: object,
-  kinds: readonly (readonly [WindowKind, number])[],
-  changed: () => void,
-): () => void {
-  claims = [...claims, ...kinds.map(([kind, rank]) => ({ owner, kind, rank }))];
-  followers.add(changed);
-  told();
-  return () => {
-    claims = claims.filter((item) => item.owner !== owner);
-    followers.delete(changed);
-    told();
-  };
-}
-
-/** Tells whether `owner` owns a kind of window among the owners on the screen. */
-export function owns(owner: object, kind: WindowKind): boolean {
-  const first = claims
-    .filter((item) => item.kind === kind)
-    .reduce<Claim | undefined>(
-      (best, item) => (best === undefined || item.rank < best.rank ? item : best),
-      undefined,
-    );
-  return first?.owner === owner;
 }

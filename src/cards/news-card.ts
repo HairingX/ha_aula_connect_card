@@ -25,7 +25,7 @@ export const MAX_POSTS = 20;
 export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [["opslag", 0]] as const;
+  protected override windows = ["opslag"] as const;
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

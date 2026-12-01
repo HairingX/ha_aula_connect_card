@@ -22,10 +22,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [
-    ["album", 0],
-    ["billede", 0],
-  ] as const;
+  protected override windows = ["album", "billede"] as const;
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

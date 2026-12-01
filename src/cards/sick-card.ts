@@ -19,7 +19,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectSickCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [["sygemeld", 1]] as const;
+  protected override windows = ["sygemeld"] as const;
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

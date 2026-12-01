@@ -52,11 +52,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [
-    ["vigtigt", 0],
-    ["aabningstider", 0],
-    ["fremmoede", 0],
-  ] as const;
+  protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
   readonly #requests = new Loads<VacationRequest[]>(() => {
     this.requestUpdate();
   });

@@ -6,10 +6,8 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import {
-  claim,
   formatAddress,
   MARK,
-  owns,
   parseAddress,
   parseWeek,
   sameAddress,
@@ -144,23 +142,6 @@ describe("an address", () => {
     expect(history.length).toBeGreaterThan(0);
     expect(location.search).toBe("?uge=2026-W43");
   });
-
-  it("belongs to the owner of the lowest rank on the screen, the first among equals", () => {
-    const [one, two, three] = [{}, {}, {}];
-    const changed = vi.fn();
-    expect(owns(one, "kontakt")).toBe(false);
-    const releaseOne = claim(one, [["ferie", 1]], changed);
-    const releaseTwo = claim(two, [["ferie", 0]], changed);
-    const releaseThree = claim(three, [["ferie", 0]], changed);
-    expect(owns(two, "ferie")).toBe(true);
-    releaseTwo();
-    expect(owns(three, "ferie")).toBe(true);
-    releaseThree();
-    expect(owns(one, "ferie")).toBe(true);
-    releaseOne();
-    expect(owns(one, "ferie")).toBe(false);
-    expect(changed).toHaveBeenCalledTimes(3);
-  });
 });
 
 describe("a window opened by a tap", () => {
@@ -242,31 +223,6 @@ describe("a window opened by a tap", () => {
     await tap(card, "dialog .detail-close");
     expect(back).toHaveBeenCalledTimes(1);
     back.mockRestore();
-  });
-
-  it("goes back over its marked step when its X closes it after another card took it over", async () => {
-    at("/aula/fravaer");
-    const { card: sick, hass } = await mount("aula-connect-sick-card", "thu-1000", {
-      children: READING,
-      commands: COMMANDS,
-      today: todayOf,
-    });
-    await settled(sick);
-    await tap(sick, '[data-detail="sick"]');
-    expect(location.search).toBe("?aula=sygemeld");
-    expect(marked()).toBe(true);
-    const absence = document.createElement("aula-connect-absence-card") as Card;
-    absence.setConfig({ type: "custom:aula-connect-absence-card" });
-    absence.hass = hass;
-    document.body.append(absence);
-    await settled(absence);
-    await settled(sick);
-    expect([open(sick), open(absence)]).toEqual([false, true]);
-    const back = vi.spyOn(history, "back");
-    await tap(absence, "dialog .detail-close");
-    expect(back).toHaveBeenCalledTimes(1);
-    back.mockRestore();
-    absence.remove();
   });
 
   it("is left out of the address by a card that does not own its kind", async () => {
@@ -580,23 +536,6 @@ describe("a window opened from an address", () => {
     expect(windowText(none)).toContain("ikke delt med dig");
   });
 
-  it("is opened by one card where two could, the first in rank", async () => {
-    at("/aula/fravaer?aula=sygemeld");
-    const { card: sick, hass } = await mount("aula-connect-sick-card", "thu-1000", {
-      children: READING,
-      commands: COMMANDS,
-      today: todayOf,
-    });
-    const absence = document.createElement("aula-connect-absence-card") as Card;
-    absence.setConfig({ type: "custom:aula-connect-absence-card" });
-    absence.hass = hass;
-    document.body.append(absence);
-    await settled(absence);
-    await settled(sick);
-    expect([open(sick), open(absence)].filter(Boolean)).toHaveLength(1);
-    absence.remove();
-  });
-
   it("opens the overview's important notes, hours and presence of a child", async () => {
     at("/aula?aula=vigtigt-1001");
     const important = await mountOn("overview");
@@ -780,28 +719,6 @@ describe("a window opened from an address, once what it shows has come", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     await settled(card);
     expect(windowText(card)).toContain("Motionsdag");
-  });
-
-  it("is named only by the gallery that owns it, where two are on the page", async () => {
-    at("/aula/billeder");
-    const { card: first, hass } = await mount("aula-connect-gallery-card", "thu-1000", {
-      children: READING,
-      commands: COMMANDS,
-    });
-    const second = document.createElement("aula-connect-gallery-card") as Card;
-    second.setConfig({ type: "custom:aula-connect-gallery-card" });
-    second.hass = hass;
-    document.body.append(second);
-    await settled(second);
-    await tap(second, '[data-detail="album|701"]');
-    await settled(second);
-    await tap(second, ".gallery-thumb");
-    expect(location.search).toBe("");
-    expect(open(first)).toBe(false);
-    await tap(second, '.viewer-button[aria-label="Alle billeder"]');
-    expect(second.shadowRoot?.querySelector(".viewer")).toBeNull();
-    expect(location.search).toBe("");
-    second.remove();
   });
 
   it("finds a holiday of a week the address names", async () => {

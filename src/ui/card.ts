@@ -30,7 +30,6 @@ import type { Hold } from "../model/child.ts";
 import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
 import { heldFocus, IDLE_RESET_MS, type Focus } from "../model/focus.ts";
 import {
-  claim,
   currentAddress,
   currentWeekText,
   dropAddress,
@@ -38,7 +37,6 @@ import {
   namesWeek,
   onAddress,
   onMarkedStep,
-  owns,
   sameAddress,
   writeAddress,
   writeWeek,
@@ -190,7 +188,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #path = "";
   /** Every child listed, each once, as of the last render with the children. */
   #listed: readonly Child[] = [];
-  #releaseClaim: (() => void) | undefined;
   #unwatchAddress: (() => void) | undefined;
   /** What the card follows of Aula Connect's subscriptions. */
   protected readonly feeds = new Feeds(() => {
@@ -249,8 +246,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Whether the card shows only the children the children's bar shows. */
   protected followsSelection = true;
 
-  /** The kinds of window the card opens from the page's address, each with its rank. */
-  protected windows: readonly (readonly [WindowKind, number])[] = [];
+  /** The kinds of window the card opens from the page's address and names in it. */
+  protected windows: readonly WindowKind[] = [];
 
   /** Whether the card writes the week it browses in the page's address. */
   protected browsesWeeks = false;
@@ -297,7 +294,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    */
   protected follow(resolve: (address: Address) => Opening): void {
     const address = currentAddress();
-    if (!address || !owns(this, address.kind) || sameAddress(this.#modal?.address, address)) {
+    if (
+      !address ||
+      !this.windows.includes(address.kind) ||
+      sameAddress(this.#modal?.address, address)
+    ) {
       return;
     }
     const opening = resolve(address);
@@ -450,7 +451,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       this.requestUpdate();
     });
     this.#path = location.pathname;
-    this.#releaseClaim = claim(this, this.windows, this.#onClaims);
     this.#mendWeek();
     // A week named by the address is as a touch: it stays its while on a shared screen.
     if (this.browsesWeeks && namesWeek()) this.#lastInteraction = Date.now();
@@ -484,15 +484,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     this.#week = this.browsesWeeks ? currentWeekText() : undefined;
   }
 
-  // A window the address names is the owner's alone: one opened before a card of a lower rank came
-  // gives way to it, as that card opens it.
-  readonly #onClaims = (): void => {
-    if (this.#modal?.address && !owns(this, this.#modal.address.kind)) {
-      this.#modal = undefined;
-      this.requestUpdate();
-    }
-  };
-
   // The back and forward buttons close the window the address no longer names, unless it shows
   // what it names now, and open the one it names now.
   readonly #onAddress = (): void => {
@@ -511,7 +502,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   disconnectedCallback(): void {
     this.#connected = false;
     this.#leavePage();
-    this.#releaseClaim?.();
     this.#unwatchAddress?.();
     this.feeds.close();
     this.#holdPage(false);
@@ -609,7 +599,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    */
   openModal(key: string, render: ModalRender, address?: Address, follows?: Follows): void {
     this.#lastInteraction = Date.now();
-    const named = address !== undefined && owns(this, address.kind) ? address : undefined;
+    const named =
+      address !== undefined && this.windows.includes(address.kind) ? address : undefined;
     if (named && !this.#fromAddress)
       writeAddress(named, !(this.#modal !== undefined && onMarkedStep()));
     else if (!named) dropAddress();
@@ -633,8 +624,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    * the step carries the cards' mark, else in place.
    */
   stepBack(address: Address): void {
-    const opened = this.#modal;
-    if (!opened?.address) return;
     if (onMarkedStep()) history.back();
     else this.readdress(address);
   }

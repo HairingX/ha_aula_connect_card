@@ -30,7 +30,7 @@ export class AulaConnectWeekCard
 {
   /** The card's styles. */
   static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles;
-  protected override windows = [["begivenhed", 0]] as const;
+  protected override windows = ["begivenhed"] as const;
   protected override browsesWeeks = true;
 
   /** Opens a lesson's or an event's window, the page's address naming it by its id. */

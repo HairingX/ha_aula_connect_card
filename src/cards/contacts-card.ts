@@ -30,7 +30,7 @@ function keyOf(item: GroupItem): string {
 export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [["kontakt", 0]] as const;
+  protected override windows = ["kontakt"] as const;
   readonly #contacts = new Loads<Contact[]>(() => {
     this.requestUpdate();
   });

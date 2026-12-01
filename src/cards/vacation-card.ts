@@ -24,10 +24,7 @@ import { renderVacations, vacationOpening } from "../ui/vacation.ts";
 export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [
-    ["anmodning", 1],
-    ["ferie", 1],
-  ] as const;
+  protected override windows = ["anmodning", "ferie"] as const;
   readonly #vacations = new Loads<Vacation[]>(() => {
     this.requestUpdate();
   });

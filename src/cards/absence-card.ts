@@ -26,11 +26,7 @@ import { vacationOpening } from "../ui/vacation.ts";
 export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = [
-    ["anmodning", 0],
-    ["sygemeld", 0],
-    ["ferie", 0],
-  ] as const;
+  protected override windows = ["anmodning", "sygemeld", "ferie"] as const;
   readonly #vacations = new Loads<Vacation[]>(() => {
     this.requestUpdate();
   });
