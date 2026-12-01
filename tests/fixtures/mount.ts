@@ -7,6 +7,7 @@
 import { vi } from "vitest";
 
 import type { Child } from "../../src/core/types.ts";
+import { forgetAlbums } from "../../src/ui/gallery.ts";
 import {
   FakeConnection,
   fakeHass,
@@ -90,9 +91,10 @@ export async function mount(
   return { card, hass };
 }
 
-/** Removes every mounted card. */
+/** Removes every mounted card, and forgets the albums they read, as a page loaded anew. */
 export function unmountAll(): void {
   for (const card of mounted.splice(0)) card.remove();
+  forgetAlbums();
 }
 
 /** Returns the text of an element of a card, its white space collapsed. */

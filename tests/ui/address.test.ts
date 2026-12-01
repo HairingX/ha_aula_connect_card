@@ -356,6 +356,33 @@ describe("a window opened from an address", () => {
     expect(windowText(gone)).toContain("Ikke fundet");
   });
 
+  it("opens an album and a picture again from what was read, as when the cards are made anew", async () => {
+    const album = vi.fn(() => ({
+      ...ALBUM,
+      album: { ...ALBUMS.albums[0], id: 705, title: "Høstfest" },
+    }));
+    const commands = { ...COMMANDS, "aula_connect/album": album };
+    at("/aula/billeder?aula=billede-705-802");
+    const first = await mountOn("gallery", { commands });
+    expect(album).toHaveBeenCalledTimes(1);
+    const shown = first.shadowRoot?.querySelector("dialog .viewer-media")?.getAttribute("src");
+    // Home Assistant makes the dashboard's cards anew, the address naming the picture.
+    first.remove();
+    const again = await mountOn("gallery", { commands });
+    expect(album).toHaveBeenCalledTimes(1);
+    expect(again.shadowRoot?.querySelector("dialog .viewer-media")?.getAttribute("src")).toBe(
+      shown,
+    );
+    await tap(again, '.viewer-button[aria-label="Alle billeder"]');
+    expect(texts(again, "dialog .detail-title")).toEqual(["Høstfest"]);
+    again.remove();
+    at("/aula/billeder?aula=billede-705-999");
+    const missing = await mountOn("gallery", { commands });
+    expect(album).toHaveBeenCalledTimes(1);
+    expect(missing.shadowRoot?.querySelector(".viewer")).toBeNull();
+    expect(location.search).toBe("?aula=album-705");
+  });
+
   it("opens an album not among the newest by its id, and says so where Aula has none", async () => {
     const older = { ...ALBUM, album: { ...ALBUMS.albums[0], id: 705, title: "Høstfest" } };
     const albums = (message: Record<string, unknown>): unknown => {

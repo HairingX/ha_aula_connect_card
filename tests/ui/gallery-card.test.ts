@@ -213,6 +213,57 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .window-actions .text-button")).toEqual([]);
   });
 
+  it("shows an album opened again from its pictures read, asking Aula nothing, for 45 minutes after", async () => {
+    const page = (message: Record<string, unknown>): unknown =>
+      message.index === 0
+        ? { ...ALBUM, total: 7 }
+        : {
+            ...ALBUM,
+            total: 7,
+            index: 5,
+            media: ALBUM.media.slice(0, 2).map((item) => ({ ...item, id: item.id + 10 })),
+          };
+    const first = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": page,
+        "aula_connect/media/shown": () => ({ marked: 1 }),
+      }),
+    });
+    await tap(first.card, ALBUM_ONE);
+    await settled(first.card);
+    await tap(first.card, "dialog .gallery-thumb");
+    await settled(first.card);
+    expect(asked(first.hass.callWS.mock.calls, "media/shown")).toHaveLength(1);
+    const shown = root(first.card).querySelector("dialog .viewer-media")?.getAttribute("src");
+    first.card.remove();
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": page,
+        "aula_connect/media/shown": () => ({ marked: 1 }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    expect(asked(hass.callWS.mock.calls, "album")).toEqual([]);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+    expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(1);
+    await tap(card, "dialog .gallery-thumb");
+    expect(root(card).querySelector("dialog .viewer-media")?.getAttribute("src")).toBe(shown);
+    // A picture told seen is not told again.
+    expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([]);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    vi.advanceTimersByTime(30 * 60 * 1000);
+    await tap(card, "dialog .window-actions .text-button", "Vis flere (2)");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5]);
+    // The album is read again 45 minutes after its first page was, the later page with it.
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    await tap(card, "dialog .detail-close");
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5, 0]);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
   it("shows a picture on the whole screen, with the children tagged, and steps through them", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
