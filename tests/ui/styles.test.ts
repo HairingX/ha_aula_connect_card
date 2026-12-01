@@ -6,6 +6,7 @@ import {
   blocks,
   dayStyles,
   details,
+  hoursStyles,
   weekplanStyles,
   weekStyles,
 } from "../../src/ui/styles.ts";
@@ -166,6 +167,10 @@ describe("what is never cut", () => {
   it("keeps a time span on one line, and wraps a long subject's label", () => {
     expect(declared(base, ".span")).toContain("white-space: nowrap");
     expect(declared(base, ".label.subject")).toContain("white-space: normal");
+  });
+
+  it("keeps an institution's days, such as Man–Tors, on one line beside its hours", () => {
+    expect(declared(hoursStyles, ".hours-when")).toContain("white-space: nowrap");
   });
 
   it("gives a holiday's dates a line of their own beside a long name, at word boundaries", () => {

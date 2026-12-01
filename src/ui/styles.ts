@@ -2027,8 +2027,10 @@ export const hoursStyles = css`
     gap: var(--aula-space-3);
   }
   .hours-when {
-    flex: 0 0 4.5em;
+    flex: 0 0 auto;
+    min-width: 4.5em;
     color: var(--aula-text-2);
+    white-space: nowrap;
   }
   .hours-days > li.is-today .hours-when {
     color: var(--aula-accent);
