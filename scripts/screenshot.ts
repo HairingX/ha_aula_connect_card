@@ -8,9 +8,8 @@
  * Each shot is a scenario of `tests/fixtures/scenarios.ts`, so that it shows a tested case. The
  * page's connection answers only the range the store is expected to ask for: a change of the
  * range policy fails the script. So does a shot whose layout is broken: text past the card's or
- * its column's edge, children side by side whose names do not share a line, a time broken
- * across lines, a line that ends with a dot or a dash, a word broken where it need not be, or a
- * thing to bring cut short. A shot of a lesson's or an event's window is of the screen, the
+ * its column's edge, a time broken across lines, a line that ends with a dot or a dash, a word
+ * broken where it need not be, or a thing to bring cut short. A shot of a lesson's or an event's window is of the screen, the
  * window's text checked as the card's.
  *
  * @packageDocumentation
@@ -107,14 +106,11 @@ const { chromium } = createRequire(import.meta.url)("playwright") as {
 };
 
 const CARDS = {
-  day: "aula-connect-day-card",
-  weekplan: "aula-connect-weekplan-card",
   week: "aula-connect-week-card",
   children: "aula-connect-children-card",
   overview: "aula-connect-overview-card",
   important: "aula-connect-important-card",
   news: "aula-connect-news-card",
-  hours: "aula-connect-hours-card",
   sick: "aula-connect-sick-card",
   vacation: "aula-connect-vacation-card",
   absence: "aula-connect-absence-card",
@@ -147,8 +143,6 @@ interface Shot {
   readonly config?: Readonly<Record<string, unknown>>;
   /** A suffix for the name, for a configuration of its own. */
   readonly tag?: string;
-  /** Whether to check the wall screen's first glance: the header and the children's columns. */
-  readonly glance?: boolean;
   /** A selector in the card to click before the shot, such as a row to open. */
   readonly click?: string;
   /** The weeks the week card is browsed to before the shot, with its steps. */
@@ -194,13 +188,9 @@ const PACKING = [
   { subject: "Svømning", items: ["Badetøj", "Håndklæde"] },
 ];
 
-// The day card on a wall screen: large, with nothing else to set.
-const WALL = { large: true, glance: true } as const;
-
-// The whole timetable, unfolded; the parent–teacher meetings and the lesson with a substitute.
+// The whole timetable, unfolded; the parent–teacher meeting and the lesson with a substitute.
 const UNFOLD = '[data-block="timetable"] .more';
 const MEETING = '.opens[data-detail$="|4711"]';
-const PARTY = '.opens[data-detail$="|4712"]';
 const SUBSTITUTE = '.opens[data-detail$="|2026-10-29T12:10:00+01:00"]';
 
 function shot(
@@ -220,9 +210,6 @@ function shot(
     ...look,
   };
 }
-
-// The cards of the school days; the family's cards have shots of their own.
-const ALL_CARDS: Shot["card"][] = ["day", "weekplan", "week"];
 
 // What the family's cards act on: the overview's looks, the steps of reporting a child sick,
 // and the vacations.
@@ -701,193 +688,57 @@ const SETS: Record<string, () => Shot[]> = {
   family: () => [...family(380), ...family(800), ...family(1216, true)],
   phone,
   review: () => [
-    ...ALL_CARDS.flatMap((card) => SCENARIOS.map((item) => shot(card, item.id, 380))),
-    ...ALL_CARDS.flatMap((card) =>
-      ["thu-1930", "sun-1800"].flatMap((scenario) =>
-        (["light", "dark"] as const).map((theme) =>
-          shot(card, scenario, 800, { theme, children: 2 }),
-        ),
+    ...SCENARIOS.map((item) => shot("week", item.id, 380)),
+    ...["thu-1930", "sun-1800"].flatMap((scenario) =>
+      (["light", "dark"] as const).map((theme) =>
+        shot("week", scenario, 800, { theme, children: 2 }),
       ),
     ),
-    ...ALL_CARDS.flatMap((card) => [
-      shot(card, "thu-1010", 380, { theme: "dark", primary: "yellow" }),
-      shot(card, "thu-1010", 380, { primary: "orange" }),
-      shot(card, "thu-1010", 304, { primary: "indigo" }),
-      shot(card, "thu-1010", 380, { locale: "en-US" }),
-    ]),
-    shot("day", "thu-0715", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-0715", 800, { ...WALL, children: 2, theme: "dark" }),
+    shot("week", "thu-1010", 380, { theme: "dark", primary: "yellow" }),
+    shot("week", "thu-1010", 380, { primary: "orange" }),
+    shot("week", "thu-1010", 304, { primary: "indigo" }),
+    shot("week", "thu-1010", 380, { locale: "en-US" }),
   ],
   // The review rounds' matrix: each card at the moments that matter, as the brief asks.
   round: () => [
-    shot("day", "thu-0715", 380),
-    shot("day", "thu-1530", 380),
-    shot("day", "thu-1530", 380, { theme: "dark" }),
-    shot("day", "fri-1240", 380),
-    shot("day", "fri-1400", 380),
-    shot("day", "sun-1800", 380),
-    shot("day", "holiday", 380),
-    shot("day", "before-holiday", 380),
-    shot("day", "thu-1010", 380, { locale: "en-US", primary: "orange" }),
-    shot("day", "no-week-plan", 380),
-    shot("day", "thu-0715", 800),
-    shot("day", "thu-0715", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1930", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1530", 800, { theme: "dark", children: 2 }),
-    shot("day", "two-schools", 800, { children: 2 }),
-    shot("weekplan", "thu-1530", 380),
-    shot("weekplan", "thu-1530", 380, { theme: "dark", children: 2 }),
-    shot("weekplan", "thu-1530", 800),
-    shot("weekplan", "thu-1530", 800, { children: 2 }),
     shot("week", "thu-1010", 380),
     shot("week", "thu-1010", 800),
     shot("week", "sat-1000", 380),
     shot("week", "sat-1000", 800),
     shot("week", "thu-1010", 800, { theme: "dark", children: 2 }),
   ],
-  // The cases the reviewers added: children on a phone, the wall and the kiosk, as installed
-  // and with three children, an unpublished week plan, a camp, cancelled lessons, holidays,
-  // long names and reminders at the narrowest width, an opened weekend and an opened day.
+  // The cases the reviewers added: the kiosk, as installed and with three children, an
+  // unpublished week plan, holidays, a long one at the narrowest width, an opened weekend and an
+  // opened day.
   extra: () => [
-    shot("day", "thu-1930", 380),
-    shot("day", "thu-1930", 380, { click: UNFOLD, tag: "timetable-open" }),
-    shot("day", "thu-1010", 380, { theme: "dark" }),
-    shot("day", "fri-1240", 380, { primary: "orange", locale: "en-US" }),
-    shot("day", "thu-0715", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1930", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1930", 800, { children: 2, config: { group_by: "block" }, tag: "lined-up" }),
-    shot("day", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
-    shot("weekplan", "thu-1930", 380),
-    shot("weekplan", "thu-1930", 800, { children: 2 }),
-    shot("weekplan", "thu-1930", 380, { config: { notes: "tasks" }, tag: "notes-tasks" }),
-    shot("hours", "thu-1000", 380, { children: 2 }),
     shot("overview", "thu-1000", 1216, { children: 2, large: true, tag: "rows" }),
     shot("overview", "thu-1000", 1920, { ...WAITING, large: true, tag: "attention" }),
     shot("overview", "thu-1000", 1920, { ...SHARED, large: true, tag: "attention-shared" }),
-    shot("day", "thu-1930", 380, { children: 2, config: { group_by: "block" }, tag: "lined-up" }),
-    shot("day", "thu-0715-3child", 1216, {
-      ...WALL,
-      children: 3,
-      config: { group_by: "block" },
-      tag: "lined-up",
-    }),
-    shot("day", "thu-0715-3child", 900, {
-      children: 3,
-      config: { group_by: "block" },
-      tag: "lined-up",
-    }),
-    shot("weekplan", "thu-1930", 800, {
-      children: 2,
-      config: { group_by: "day" },
-      tag: "lined-up",
-    }),
     shot("week", "thu-1010", 380, { browse: 2, tag: "browsed-ahead" }),
-    shot("day", "thu-1010", 380, { config: { expand_abbreviations: false }, tag: "abbreviations" }),
-    shot("day", "thu-1930", 380, { children: 2 }),
-    shot("day", "sun-1800", 380, { children: 2 }),
-    shot("day", "fri-1240", 380, { children: 2 }),
-    shot("day", "thu-1300", 380, { children: 2 }),
-    shot("weekplan", "thu-1930", 380, { children: 2 }),
-    shot("weekplan", "sun-1800", 380, { children: 2 }),
-    shot("day", "thu-0715", 800, { ...WALL }),
-    shot("day", "thu-0715", 1216, { ...WALL, children: 2 }),
-    shot("day", "thu-0715", 1216, { ...WALL, locale: "en-US", children: 2 }),
-    shot("day", "thu-0715-3child", 1216, { ...WALL, children: 3 }),
     shot("week", "thu-0715-3child", 900, { children: 3 }),
     shot("week", "thu-0715-3child", 1216, { children: 3 }),
     shot("week", "thu-0715-3child", 1560, { large: true, children: 3 }),
     shot("week", "thu-0715", 1020, { large: true, children: 2 }),
     shot("week", "thu-1930", 1600, { children: 2 }),
-    shot("day", "thu-0715", 800, { ...WALL, locale: "en-US", children: 2 }),
-    shot("day", "thu-1930", 800, {
-      ...WALL,
-      children: 2,
-      config: { packing: [] },
-      tag: "nopacking",
-    }),
-    shot("day", "thu-1930-reminders", 800, { ...WALL, children: 2 }),
-    shot("day", "thu-1930", 800, { ...WALL, locale: "en-US", children: 2 }),
-    shot("day", "thu-1930", 640, { children: 2 }),
-    shot("day", "thu-1930-reminders", 304),
-    shot("day", "fri-1240", 800, { children: 2 }),
-    shot("day", "sun-1800-noplan", 380, { children: 2 }),
     shot("week", "fri-1400-noplan", 380),
-    shot("day", "tue-1930-camp", 380, { locale: "en-US" }),
-    shot("day", "thu-1930-allcancelled", 800, { children: 2 }),
-    shot("day", "before-weekday-holiday", 380),
-    shot("day", "two-holidays", 800, { children: 2 }),
-    shot("day", "juleferie", 304),
-    shot("day", "fri-1400-longholiday", 304),
     shot("week", "fri-1400-longholiday", 304),
-    shot("day", "fri-1400-longholiday", 800, { children: 2 }),
-    shot("day", "thu-1930-stress", 304),
-    shot("day", "thu-1930-stress", 380, { large: true }),
-    shot("weekplan", "thu-1930-stress", 304, { locale: "en-US" }),
-    shot("weekplan", "thu-1530", 1216),
     shot("week", "sat-1000-birthday", 380, { click: ".weekend-row > summary", tag: "open" }),
     shot("week", "sat-1000-birthday", 380, { locale: "en-US" }),
     shot("week", "thu-1930", 380, { click: ".day-row:not(.focus-day) > summary", tag: "open" }),
     shot("week", "thu-1930", 340, { click: ".day-row:not(.focus-day) > summary", tag: "open" }),
-    shot("day", "thu-1930", 380, {
-      click: '[data-block="timetable"] .more',
-      tag: "timetable-open",
-    }),
     shot("week", "thu-1010", 380, {
       click: '[data-block="timetable"] .more',
       tag: "timetable-open",
     }),
-    ...[1, 3, 5].flatMap((count) => [
-      shot("day", `thu-1930-events${String(count)}`, 380),
-      shot("day", `thu-1930-events${String(count)}`, 800, { ...WALL, children: 2 }),
-    ]),
-    shot("day", "thu-1930-events5", 380, { click: ".hero .facts .more", tag: "facts-open" }),
     shot("week", "thu-1930-events5", 380),
-    shot("day", "thu-1930-timed4", 380),
-    shot("day", "thu-1930-two-teachers", 380),
-    shot("day", "thu-1930-longplan", 380),
-    shot("day", "thu-1930-longplan", 380, { click: ".plan .more", tag: "plan-open" }),
     shot("week", "thu-1930-satlesson", 380),
     shot("week", "before-holiday", 380),
     shot("week", "sun-1800", 800),
-    shot("weekplan", "before-holiday", 800, { children: 2 }),
-    shot("day", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
-    shot("day", "thu-1930-meeting", 1216, {
-      large: true,
-      click: UNFOLD,
-      dialog: MEETING,
-      tag: "event",
-    }),
-    shot("day", "thu-1930-meeting", 380, {
-      theme: "dark",
-      click: UNFOLD,
-      dialog: MEETING,
-      tag: "event",
-    }),
-    shot("day", "thu-1930-meeting", 380, {
-      locale: "en-US",
-      primary: "orange",
-      click: UNFOLD,
-      dialog: MEETING,
-      tag: "event",
-    }),
-    shot("day", "thu-1930-meeting", 380, { click: UNFOLD, dialog: PARTY, tag: "party" }),
-    shot("day", "thu-0715", 380, { click: UNFOLD, dialog: SUBSTITUTE, tag: "lesson" }),
-    shot("day", "thu-0715", 380, {
-      theme: "dark",
-      click: UNFOLD,
-      dialog: SUBSTITUTE,
-      tag: "lesson",
-    }),
     shot("week", "thu-0715", 1216, {
       large: true,
       click: UNFOLD,
       dialog: SUBSTITUTE,
       tag: "lesson",
-    }),
-    shot("day", "thu-1930", 380, {
-      click: UNFOLD,
-      dialog: '.opens[data-detail$="|e1"]',
-      tag: "event",
     }),
   ],
 };
@@ -1081,74 +932,6 @@ function mount(arg: Mount): void {
   document.body.append(card);
 }
 
-// A kitchen tablet of 1280 × 800, less Home Assistant's header.
-const FIRST_SCREEN = 800 - 56;
-
-/**
- * Runs in the page: tells what is wrong with the first glance at a wall screen, if anything. The
- * header's title must be the largest text, at least 56 px; each child's hours must be on the
- * first screen, at least 30 px, and so must the things to bring, set up or quoted, and the day's
- * subjects, at least 21 px, none of them cut short; and the children must stand side by side.
- */
-function glance(arg: { tag: string; screen: number; packing: boolean }): string[] {
-  const root = document.querySelector(arg.tag)?.shadowRoot;
-  if (!root) return ["no card"];
-  const problems: string[] = [];
-  const top = root.host.getBoundingClientRect().top;
-  const size = (element: Element): number => parseFloat(getComputedStyle(element).fontSize);
-  const below = (element: Element): number => element.getBoundingClientRect().bottom - top;
-  const title = root.querySelector(".hero .title");
-  // Each child apart has a header of its own, its title the first's size.
-  const titles = [...root.querySelectorAll(".hero .title")];
-  const largest = Math.max(
-    ...[...root.querySelectorAll("*")]
-      .filter(
-        (element) => !titles.some((each) => each.contains(element)) && !element.closest(".sr"),
-      )
-      .filter((element) =>
-        [...element.childNodes].some(
-          (node) => node.nodeType === 3 && (node.textContent ?? "").trim() !== "",
-        ),
-      )
-      .map(size),
-  );
-  if (!title || size(title) < 56 || size(title) <= largest)
-    problems.push(
-      `the title is ${String(title && size(title))} px, other text ${String(largest)} px`,
-    );
-  const hero = root.querySelector(".hero");
-  if (!hero || below(hero) > arg.screen) problems.push("the header is not on the first screen");
-  const hours = [...root.querySelectorAll(".hero .hours, .strip .hours, .kid-col > .kid .hours")];
-  if (hours.length === 0) problems.push("no school hours are shown");
-  for (const item of hours) {
-    if (size(item) < 30 || below(item) > arg.screen)
-      problems.push(`hours of ${String(size(item))} px end ${String(below(item))} px down`);
-  }
-  const husk = [...root.querySelectorAll('[data-block="task"] .note-pack')];
-  // Husk shows only the things to bring set up, so a card with none has no Husk to show.
-  if (husk.length === 0 && arg.packing) problems.push("Husk is not shown");
-  for (const line of husk) {
-    if (below(line) > arg.screen)
-      problems.push(`a child's Husk ends ${String(below(line))} px down`);
-    for (const item of line.querySelectorAll(".pack-item, .pack-subjects")) {
-      if (size(item) < 21) problems.push(`a thing to bring is ${String(size(item))} px`);
-    }
-    if (line.scrollHeight > line.clientHeight + 1) problems.push("a thing to bring is cut");
-  }
-  const kids = [...root.querySelectorAll(".strip .kid, .kid-col > .kid")];
-  const tops = new Set(kids.map((kid) => Math.round(kid.getBoundingClientRect().top)));
-  if (tops.size > 1) problems.push("the children are not side by side");
-  return problems;
-}
-
-/**
- * Runs in the page: tells what is wrong with a card's layout, if anything. No text may reach past
- * the card's content box or its column, the overview's side column among them, unless an element
- * within clips it; children set side by
- * side have their names on one line; no time of day is broken across lines; no line ends with a
- * dot or a dash; no word is broken where the line had room for it whole; and no thing to bring
- * is cut short.
- */
 /**
  * Checks a picture shown on the whole screen: the viewer fills the screen, and its stage, its bar,
  * its information and the picture as large as it fits are all within it, whichever way the screen
@@ -1231,6 +1014,12 @@ function viewerFits(tag: string): string[] {
   return problems;
 }
 
+/**
+ * Runs in the page: tells what is wrong with a card's layout, if anything. No text may reach past
+ * the card's content box or its column, the overview's side column among them, unless an element
+ * within clips it; no time of day is broken across lines; no line ends with a dot or a dash; no
+ * word is broken where the line had room for it whole; and no thing to bring is cut short.
+ */
 function layout({ tag, box }: { tag: string; box: string }): string[] {
   const root = document.querySelector(tag)?.shadowRoot;
   const body = root?.querySelector(box);
@@ -1296,12 +1085,6 @@ function layout({ tag, box }: { tag: string; box: string }): string[] {
     )
       problems.push(`a word is broken in "${item.node.textContent.trim().slice(0, 40)}"`);
   });
-  for (const strip of root.querySelectorAll(".strip")) {
-    if (getComputedStyle(strip).display !== "grid") continue;
-    const names = [...strip.querySelectorAll(".kid-name, .who-name")];
-    const tops = new Set(names.map((name) => Math.round(name.getBoundingClientRect().top)));
-    if (tops.size > 1) problems.push(`the children's names stand at ${[...tops].join(", ")} px`);
-  }
   // A week's dates stand in one column, whether their days are closed, open or the focus.
   for (const weeks of root.querySelectorAll(".weeks")) {
     const lefts = new Set(
@@ -1594,13 +1377,6 @@ for (const item of shots) {
     ...(item.dialog === undefined
       ? []
       : ((await tab.evaluate(layout, { tag, box: ".detail-body, .viewer" })) as string[])),
-    ...(item.glance === true
-      ? ((await tab.evaluate(glance, {
-          tag,
-          screen: FIRST_SCREEN,
-          packing: ((item.config?.packing as unknown[] | undefined) ?? PACKING).length > 0,
-        })) as string[])
-      : []),
   ];
   if (problems.length > 0) failed.push(`${name(item)}: ${problems.join("; ")}`);
   const file = `${name(item)}.png`;

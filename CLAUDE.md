@@ -233,10 +233,9 @@ dashboard is set up: the README.
   child, school, teacher or text from a real Aula account is ever committed.
 - The screenshots in `docs/` are made from the same made-up data: `npm run build`, then
   `node scripts/screenshot.ts --set docs` (Playwright with Chromium, installed outside the
-  repository). Every shot is also a test of its layout, and the wall's of its first glance; the
-  other sets (`review`, `round`, `extra`, and `phone`, the pictures and a thread on a phone,
-  upright and on its side, tapped and swiped by a finger) are written outside the repository with
-  `--out`.
+  repository). Every shot is also a test of its layout; the other sets (`review`, `round`,
+  `extra`, and `phone`, the pictures and a thread on a phone, upright and on its side, tapped and
+  swiped by a finger) are written outside the repository with `--out`.
 
 <!-- BEGIN HairingX/workflows: shared; edit it there -->
 ## Shared by every card
