@@ -8,6 +8,10 @@
  * is made again once Home Assistant's `config_entries/subscribe` tells the entry is loaded anew,
  * and after a lost connection once the connection is ready.
  *
+ * What a subscription sent last is kept in memory, for `KEPT_MS`: a collection made again, as
+ * when the page was hidden and its cards left it, shows it at once until the subscription sends,
+ * and a subscription that sends the same again changes nothing.
+ *
  * @packageDocumentation
  */
 
@@ -191,6 +195,29 @@ export function entriesCollection(connection: HassConnection): Collection<Entrie
 
 const retries = new WeakMap<HassConnection, Map<string, () => void>>();
 
+/**
+ * How long what a subscription sent is kept in memory, in milliseconds: no longer than the
+ * pictures it may link to stay valid, as Aula's links expire within the hour and Aula Connect
+ * sends no album list older than 45 minutes.
+ */
+export const KEPT_MS = 45 * 60 * 1000;
+
+interface Kept {
+  readonly state: FeedState<unknown>;
+  readonly sent: string;
+  readonly at: number;
+}
+
+const kept = new WeakMap<HassConnection, Map<string, Kept>>();
+
+// What the subscription of `key` sent last on `connection`, while it is kept.
+function keptOf(connection: HassConnection, key: string): Kept | undefined {
+  const found = kept.get(connection)?.get(key);
+  if (found && Date.now() - found.at < KEPT_MS) return found;
+  kept.get(connection)?.delete(key);
+  return undefined;
+}
+
 function feedKey(entryId: string, kind: FeedKind): string {
   return `_aula_connect:${entryId}:${kind}`;
 }
@@ -214,6 +241,10 @@ export function feedCollection<K extends FeedKind>(
   const key = feedKey(entryId, kind);
   return collection<FeedState<FeedData[K]>>(connection, key, (store) => {
     const entries = entriesCollection(connection);
+    const before = keptOf(connection, key);
+    if (store.state === undefined && before)
+      store.setState(before.state as FeedState<FeedData[K]>, true);
+    let sent = before?.sent;
     let since = 0;
     const set = (status: FeedStatus, data: FeedData[K] | undefined, error: unknown): void => {
       store.setState({ status, data, error }, true);
@@ -232,7 +263,19 @@ export function feedCollection<K extends FeedKind>(
             if ((message as { ended?: unknown } | null)?.ended === true) {
               set("ended", store.state?.data, undefined);
               again();
-            } else set("ready", PARSE[kind](message), undefined);
+              return;
+            }
+            const text = JSON.stringify(message);
+            if (text === sent && store.state?.status === "ready") return;
+            sent = text;
+            set("ready", PARSE[kind](message), undefined);
+            const byKey = kept.get(connection) ?? new Map<string, Kept>();
+            kept.set(connection, byKey);
+            byKey.set(key, {
+              state: store.state as FeedState<unknown>,
+              sent: text,
+              at: Date.now(),
+            });
           },
           { type: `aula_connect/${kind}/subscribe`, entry_id: entryId },
           { resubscribe: false },

@@ -5,6 +5,7 @@ import {
   applyEntries,
   entriesCollection,
   feedCollection,
+  KEPT_MS,
   retryFeed,
   type FeedState,
 } from "../../src/core/feeds.ts";
@@ -193,6 +194,45 @@ describe("a collection of what an entry keeps", () => {
     connection.emit("ready");
     await settle();
     expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
+  });
+
+  it("shows what it sent last at once when it is made again after it was let go, for 45 minutes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    const first = posts();
+    await settle();
+    // The page hidden: its cards leave it, and the connection is suspended.
+    first.stop();
+    connection.emit("disconnected");
+    expect(feedCollection(connection, "entry-a", "posts").state).toBeUndefined();
+    const again = posts();
+    expect(feedCollection(connection, "entry-a", "posts").state).toMatchObject({
+      status: "ready",
+      data: first.states.at(-1)?.data,
+    });
+    vi.advanceTimersByTime(0);
+    expect(again.states.map((state) => state.status)).toEqual(["ready"]);
+    again.stop();
+    connection.emit("disconnected");
+    vi.setSystemTime(Date.now() + KEPT_MS);
+    posts();
+    expect(feedCollection(connection, "entry-a", "posts").state).toBeUndefined();
+  });
+
+  it("changes nothing when it sends again what it sent, as after a lost connection", async () => {
+    let sent: unknown = POSTS;
+    connection.feeds = { "aula_connect/posts/subscribe": () => sent };
+    const { states } = posts();
+    await settle();
+    connection.emit("ready");
+    await settle();
+    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
+    expect(states).toHaveLength(1);
+    sent = { posts: POSTS.posts.slice(1) };
+    connection.emit("ready");
+    await settle();
+    expect(states).toHaveLength(2);
+    expect(states.at(-1)?.data?.map((post) => post.id)).toEqual([9002, 9003]);
   });
 
   it("is made again where it was refused with an error, and only then", async () => {
