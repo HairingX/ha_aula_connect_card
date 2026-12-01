@@ -741,9 +741,9 @@ function screenful(): number {
   );
 }
 
-// The album's pictures as tiles. While a page comes, grey tiles stand where it will be, those the
-// list has thumbnails of showing them, so that the window has its size before the pictures do;
-// where the pictures could not be read, the window says why and offers to read them again.
+// The album's pictures as tiles. While a page comes, grey tiles stand where it will be, so that the
+// window has its size before the pictures do, and a screen reader is told; where the pictures
+// could not be read, the window says why and offers to read them again.
 function pictures(
   item: GalleryItem,
   open: AlbumWindow,
@@ -759,13 +759,12 @@ function pictures(
       : Math.min(open.total - read, screenful());
   return html`<ul class="gallery-grid" aria-busy=${open.busy ? "true" : "false"}>
       ${open.media.map((media, index) => thumb(media, index, open, item, state, ctx))}
-      ${Array.from({ length: coming }, (_, index) => {
-        const cover = item.album.thumbnails[read + index];
-        return html`<li class="gallery-slot" aria-hidden="true">
-          ${cover ? html`<img src=${cover} alt="" />` : nothing}
-        </li>`;
-      })}
+      ${Array.from(
+        { length: coming },
+        () => html`<li class="gallery-slot" aria-hidden="true"></li>`,
+      )}
     </ul>
+    <p class="sr" role="status">${open.busy ? t("loading") : ""}</p>
     ${
       open.error === undefined
         ? nothing
@@ -878,11 +877,12 @@ export function openAlbum(
         ...(day ? [formatDay(day, ctx.language)] : []),
         ...(album.creator ? [aula(album.creator, ctx)] : []),
       ];
-      // Until the first page tells how many pictures it has, a grey label holds the count's place.
+      // Until the first page tells how many pictures it has, or where it could not be read, a grey
+      // label holds the count's place.
       const count =
         open.total > 0
           ? [label(t(open.total === 1 ? "galleryOne" : "galleryCount", { n: open.total }))]
-          : open.busy
+          : open.busy || open.error !== undefined
             ? [label(nothing, "gallery-count-slot")]
             : [];
       if (shown && open.shown !== undefined) {

@@ -3250,8 +3250,7 @@ export const family = css`
     aspect-ratio: 4 / 3;
   }
   .gallery-cover img,
-  .gallery-thumb img,
-  .gallery-slot img {
+  .gallery-thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;

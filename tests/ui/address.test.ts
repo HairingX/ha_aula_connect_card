@@ -421,7 +421,7 @@ describe("a window opened from an address", () => {
     });
     expect(texts(coming, "dialog .detail-title")).toEqual(["Billeder"]);
     expect(coming.shadowRoot?.querySelectorAll("dialog .gallery-slot").length).toBeGreaterThan(0);
-    expect(windowText(coming)).not.toContain("Henter fra Aula");
+    expect(coming.shadowRoot?.querySelectorAll("dialog .status")).toHaveLength(0);
   });
 
   it("opens a thread not among the newest by its id, and says so where Aula has none", async () => {
