@@ -215,6 +215,58 @@ describe("a window opened by a tap", () => {
     expect(open(card)).toBe(false);
   });
 
+  it("goes back over its marked step when its X closes it after a reload", async () => {
+    history.replaceState({ [MARK]: true }, "", "/aula/nyheder?aula=opslag-9001");
+    const card = await mountOn("news");
+    expect(open(card)).toBe(true);
+    const back = vi.spyOn(history, "back");
+    await tap(card, "dialog .detail-close");
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+  });
+
+  it("goes back over its marked step when its X closes it after back and forward", async () => {
+    at("/aula/nyheder");
+    const card = await mountOn("news");
+    await tap(card, '[data-detail="post|9001"]');
+    history.back();
+    await settled(card);
+    expect(open(card)).toBe(false);
+    history.forward();
+    await settled(card);
+    expect(open(card)).toBe(true);
+    expect(marked()).toBe(true);
+    const back = vi.spyOn(history, "back");
+    await tap(card, "dialog .detail-close");
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+  });
+
+  it("goes back over its marked step when its X closes it after another card took it over", async () => {
+    at("/aula/fravaer");
+    const { card: sick, hass } = await mount("aula-connect-sick-card", "thu-1000", {
+      children: READING,
+      commands: COMMANDS,
+      today: todayOf,
+    });
+    await settled(sick);
+    await tap(sick, '[data-detail="sick"]');
+    expect(location.search).toBe("?aula=sygemeld");
+    expect(marked()).toBe(true);
+    const absence = document.createElement("aula-connect-absence-card") as Card;
+    absence.setConfig({ type: "custom:aula-connect-absence-card" });
+    absence.hass = hass;
+    document.body.append(absence);
+    await settled(absence);
+    await settled(sick);
+    expect([open(sick), open(absence)]).toEqual([false, true]);
+    const back = vi.spyOn(history, "back");
+    await tap(absence, "dialog .detail-close");
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+    absence.remove();
+  });
+
   it("is left out of the address by a card that does not own its kind", async () => {
     at("/aula");
     const card = await mountOn("overview", { children: READING });
@@ -334,6 +386,13 @@ describe("a window opened from an address", () => {
     at("/aula/uge?aula=begivenhed-nothing");
     const gone = await mountOn("week");
     expect(windowText(gone)).toContain("Ikke fundet");
+    unmountAll();
+    at("/aula/uge?aula=begivenhed-e3");
+    const { card: waiting } = await mount("aula-connect-week-card", "thu-1000", {
+      week: () => undefined,
+    });
+    await settled(waiting);
+    expect(open(waiting)).toBe(false);
   });
 
   it("lets the user choose whose lesson it is, where the address names several children's", async () => {
@@ -581,6 +640,49 @@ describe("a window opened from an address, once what it shows has come", () => {
     expect(location.search).toBe("");
   });
 
+  it("opens a picture on a step of its own, which the back button closes before the album", async () => {
+    at("/aula/billeder");
+    const card = await mountOn("gallery");
+    await tap(card, '[data-detail="album|701"]');
+    await tap(card, ".gallery-thumb");
+    expect(location.search).toBe("?aula=billede-701-801");
+    expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
+    history.back();
+    await settled(card);
+    expect(card.shadowRoot?.querySelector(".viewer")).toBeNull();
+    expect(open(card)).toBe(true);
+    expect(location.search).toBe("?aula=album-701");
+    history.forward();
+    await settled(card);
+    expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
+    const back = vi.spyOn(history, "back");
+    await tap(card, '.viewer-button[aria-label="Alle billeder"]');
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+    history.back();
+    await settled(card);
+    expect(card.shadowRoot?.querySelector(".viewer")).toBeNull();
+    history.back();
+    await settled(card);
+    expect(open(card)).toBe(false);
+    expect(location.search).toBe("");
+  });
+
+  it("closes an album the back button leaves for another of its own address", async () => {
+    at("/aula/billeder");
+    const card = await mountOn("gallery");
+    await tap(card, '[data-detail="album|701"]');
+    history.pushState({ [MARK]: true }, "", "/aula/billeder?aula=billede-701-999");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await settled(card);
+    expect(card.shadowRoot?.querySelector(".viewer")).toBeNull();
+    expect(windowText(card)).toContain("Udflugt til skoven");
+    history.replaceState({ [MARK]: true }, "", "/aula/billeder?aula=album-702");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await settled(card);
+    expect(windowText(card)).toContain("Motionsdag");
+  });
+
   it("is named only by the gallery that owns it, where two are on the page", async () => {
     at("/aula/billeder");
     const { card: first, hass } = await mount("aula-connect-gallery-card", "thu-1000", {
@@ -597,6 +699,9 @@ describe("a window opened from an address, once what it shows has come", () => {
     await tap(second, ".gallery-thumb");
     expect(location.search).toBe("");
     expect(open(first)).toBe(false);
+    await tap(second, '.viewer-button[aria-label="Alle billeder"]');
+    expect(second.shadowRoot?.querySelector(".viewer")).toBeNull();
+    expect(location.search).toBe("");
     second.remove();
   });
 
@@ -662,10 +767,40 @@ describe("the week browsed", () => {
 describe("leaving a page", () => {
   it("takes its card's window and week out of the address Home Assistant carries along", async () => {
     at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
-    const card = await mountOn("week");
-    history.pushState(null, "", "/aula/vigtigt?uge=2026-W46&aula=begivenhed-e3");
+    const { card } = await mount("aula-connect-week-card", "thu-1000", {
+      config: { children: [1001] },
+      week: (_child, start) => weekData(start),
+    });
+    await settled(card);
+    expect(open(card)).toBe(true);
+    const back = vi.spyOn(history, "back");
+    history.pushState({ [MARK]: true }, "", "/aula/vigtigt?uge=2026-W46&aula=begivenhed-e3");
     card.remove();
     expect(location.search).toBe("");
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
+  });
+
+  it("leaves a new page's own window and week, which it did not write", async () => {
+    at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
+    const { card } = await mount("aula-connect-week-card", "thu-1000", {
+      config: { children: [1001] },
+      week: (_child, start) => weekData(start),
+    });
+    await settled(card);
+    history.pushState(null, "", "/aula/beskeder?uge=2026-W47&aula=traad-601");
+    card.remove();
+    expect(location.search).toBe("?uge=2026-W47&aula=traad-601");
+    history.pushState(null, "", "/aula/uge?aula=begivenhed-e3");
+    const { card: again } = await mount("aula-connect-week-card", "thu-1000", {
+      config: { children: [1001] },
+      week: (_child, start) => weekData(start),
+    });
+    await settled(again);
+    await tap(again, '.nav-step[data-step="1"]');
+    history.pushState(null, "", "/aula/vigtigt?uge=2026-W48&aula=begivenhed-4711");
+    again.remove();
+    expect(location.search).toBe("?uge=2026-W48&aula=begivenhed-4711");
   });
 
   it("leaves what is another card's, and its own while still on its page", async () => {

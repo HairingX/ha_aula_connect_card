@@ -21,6 +21,7 @@ import {
 } from "../core/dates.ts";
 import type { Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
+import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
 import {
   alert,
@@ -105,19 +106,26 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
   );
 }
 
-// Shows one picture large, or with undefined all of them, and names it in the page's address.
+// The address of the album's window, or of a picture in it.
+function addressOf(item: GalleryItem, media: Media | undefined): Address {
+  const album = String(item.album.id);
+  return media
+    ? { kind: "billede", ids: [album, String(media.id)] }
+    : { kind: "album", ids: [album] };
+}
+
+// Shows one picture large, or with undefined all of them, and names it in the page's address: a
+// picture opened by a tap on a step of its own, so that the back button closes it first.
 function show(
   open: AlbumWindow,
   index: number | undefined,
   item: GalleryItem,
   state: CardState,
+  step = false,
 ): void {
   open.shown = index;
   const media = index === undefined ? undefined : open.media[index];
-  const album = String(item.album.id);
-  state.readdress(
-    media ? { kind: "billede", ids: [album, String(media.id)] } : { kind: "album", ids: [album] },
-  );
+  state.readdress(addressOf(item, media), step);
 }
 
 function seenPart(
@@ -181,7 +189,7 @@ function thumb(
       type="button"
       aria-label=${what}
       @click=${() => {
-        show(open, index, item, state);
+        show(open, index, item, state, true);
         state.requestUpdate();
       }}
     >
@@ -252,12 +260,8 @@ function viewer(
     state.requestUpdate();
   };
   const back = (): void => {
-    show(open, undefined, item, state);
-    open.zoomed = false;
-    open.info = false;
-    open.bare = false;
-    open.entering = "";
-    if (document.fullscreenElement) void document.exitFullscreen();
+    leave(open);
+    state.stepBack(addressOf(item, undefined));
     state.requestUpdate();
   };
   const showInfo = (shown: boolean): void => {
@@ -538,6 +542,16 @@ function viewer(
   </dialog>`;
 }
 
+// Goes back from the picture shown large to the album's pictures.
+function leave(open: AlbumWindow): void {
+  open.shown = undefined;
+  open.zoomed = false;
+  open.info = false;
+  open.bare = false;
+  open.entering = "";
+  if (document.fullscreenElement) void document.exitFullscreen();
+}
+
 /**
  * Opens an album's window: its pictures and videos as tiles, read a page at a time, one of them
  * large on a tap, and the button that marks its unseen pictures seen. `key` is the opening button's
@@ -626,6 +640,18 @@ export function openAlbum(
     picture === undefined
       ? { kind: "album", ids: [album] }
       : { kind: "billede", ids: [album, String(picture)] },
+    // The back and forward buttons go between the album's pictures and one of them.
+    (address) => {
+      if (address?.ids[0] !== album) return false;
+      if (address.kind === "album") {
+        leave(open);
+        return true;
+      }
+      const at = open.media.findIndex((media) => String(media.id) === address.ids[1]);
+      if (address.kind !== "billede" || at < 0) return false;
+      open.shown = at;
+      return true;
+    },
   );
 }
 

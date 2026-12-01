@@ -263,8 +263,12 @@ login it reads that kind through, your own first.
 | What is important, hours, presence | the overview | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
 | A contact                          | Kontakter    | `?aula=kontakt-<group>-<contact>`                                                 |
 
-- A window opened by a tap adds one step to the browser's history, so that the phone's back button
-  closes it and stays on the page. Its **X** closes it and takes exactly that step away again.
+- A window opened by a tap adds one step to the browser's history, marked as the cards', so that
+  the phone's back button closes it and stays on the page. Its **X** closes it and takes that step
+  away again: whenever the step it stands on carries the mark, also after a reload of the page,
+  the back and forward buttons, or another card taking the window over.
+- A picture opened by a tap in an album's window adds a step of its own: the back button closes the
+  picture first, then the album.
 - A window opened from an address, as from a notification, adds no step: **X** closes it and stays
   on the page, and the back button goes back to where you came from.
 - An event's window reads the event by its id, also one outside the weeks shown, and finds the
@@ -280,7 +284,8 @@ login it reads that kind through, your own first.
   closes and the week comes back, as with **X**.
 - Each kind of window is opened from its address by one card on the page, the one in the table,
   and the others leave it alone. Home Assistant keeps the address's parameters when another view of
-  the dashboard is chosen; the card that owns them takes them away as its page goes.
+  the dashboard is chosen; as its page goes, a card takes away only its own window and week, where
+  the new address still names them, and leaves what a new page names.
 - The children's bar's choice and the overview's look are the device's own, never in the address.
 
 ### A child's section

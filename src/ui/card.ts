@@ -31,12 +31,13 @@ import { detailView, type DetailTarget, type EventLoad } from "../model/details.
 import { heldFocus, IDLE_RESET_MS, type Focus } from "../model/focus.ts";
 import {
   claim,
-  clearAddress,
   currentAddress,
+  currentWeekText,
   dropAddress,
   currentWeek,
   namesWeek,
   onAddress,
+  onMarkedStep,
   owns,
   sameAddress,
   writeAddress,
@@ -111,9 +112,17 @@ export interface CardState {
    * function that closes it. Where the card owns the kind of the window's `address`, the page's
    * address names it while it is open.
    */
-  openModal(key: string, render: ModalRender, address?: Address): void;
-  /** Names another window in the page's address in place of the open one's, where it has one. */
-  readdress(address: Address): void;
+  openModal(key: string, render: ModalRender, address?: Address, follows?: Follows): void;
+  /**
+   * Names another window in the page's address in place of the open one's, where it has one; with
+   * `step`, on a step of the history of its own, marked, as for a window opened from it by a tap.
+   */
+  readdress(address: Address, step?: boolean): void;
+  /**
+   * Goes back to `address` from the open window's: over the step of the history it is on, where
+   * the step carries the cards' mark, else in place.
+   */
+  stepBack(address: Address): void;
   /** Renders the card again, as when something it shows has changed. */
   requestUpdate(): void;
   /** Returns how a child is shown: a person's name and picture where one stands in for it. */
@@ -133,6 +142,12 @@ export type Opening = (() => void) | "wait" | TextKey;
 /** Renders an open window, given the function that closes it. */
 export type ModalRender = (ctx: ViewContext, close: () => void) => TemplateResult;
 
+/**
+ * Takes in another address the page's address comes to name while a window is open, as by the
+ * back and forward buttons: whether the window shows it, rather than closing.
+ */
+export type Follows = (address: Address | undefined) => boolean;
+
 /** How a child is shown: its name and its picture's address, where it has one. */
 export interface Face {
   /** The name. */
@@ -147,8 +162,8 @@ interface Modal {
   readonly render: ModalRender;
   /** The address the page names it by, where the card owns its kind. */
   address: Address | undefined;
-  /** Whether it stands on a step of the history a window added, which closing it takes away. */
-  readonly stepped: boolean;
+  /** Takes in another address, where the window shows more than one. */
+  readonly follows: Follows | undefined;
 }
 
 const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefined };
@@ -294,6 +309,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const range = this.aula.snapshot?.range;
     if (range === undefined || offset === this.weekOffset()) return;
     writeWeek(offset === 0 ? undefined : addDays(range.start, 7 * offset));
+    this.#week = currentWeekText();
     this.aula.configChanged();
     this.requestUpdate();
   }
@@ -472,19 +488,20 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   }
 
   // Home Assistant keeps the page's address's parameters when another of the dashboard's views is
-  // chosen: what is the card's own goes with it.
+  // chosen: the card's own window and week go, in place, and a new page's own stay.
   #leavePage(): void {
     if (location.pathname === this.#path) return;
-    const address = currentAddress();
-    if (address && owns(this, address.kind)) clearAddress();
-    if (this.browsesWeeks && namesWeek()) writeWeek(undefined);
+    if (sameAddress(this.#modal?.address, currentAddress())) dropAddress();
+    if (this.#week !== undefined && currentWeekText() === this.#week) writeWeek(undefined);
   }
 
-  // The back and forward buttons close the window the address no longer names, and open the one
-  // it names now.
+  /** The week the card last browsed to or followed, as the address writes it. */
+  #week: string | undefined;
+
   // A week the address names that does not exist is this week.
   #mendWeek(): void {
     if (this.browsesWeeks && namesWeek() && currentWeek() === undefined) writeWeek(undefined);
+    this.#week = this.browsesWeeks ? currentWeekText() : undefined;
   }
 
   // A window the address names is the owner's alone: one opened before a card of a lower rank came
@@ -496,11 +513,16 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     }
   };
 
+  // The back and forward buttons close the window the address no longer names, unless it shows
+  // what it names now, and open the one it names now.
   readonly #onAddress = (): void => {
     this.#mendWeek();
     this.aula.configChanged();
-    if (this.#modal?.address && !sameAddress(this.#modal.address, currentAddress())) {
-      this.#modal = undefined;
+    const opened = this.#modal;
+    const address = currentAddress();
+    if (opened?.address && !sameAddress(opened.address, address)) {
+      if (address && opened.follows?.(address) === true) opened.address = address;
+      else this.#modal = undefined;
     }
     this.requestUpdate();
   };
@@ -607,30 +629,39 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   /**
    * Opens a window; `key` is the `data-detail` of the button that opened it, which has the focus
-   * again when the window closes.
+   * again when the window closes. A window opened by a tap stands on a step of the history of its
+   * own, but in place of another window's marked step.
    */
-  openModal(key: string, render: ModalRender, address?: Address): void {
+  openModal(key: string, render: ModalRender, address?: Address, follows?: Follows): void {
     this.#lastInteraction = Date.now();
     const named = address !== undefined && owns(this, address.kind) ? address : undefined;
-    // A window opened from another takes the place of its step, and of its address.
-    const stepped = this.#modal?.stepped === true;
-    if (named && !this.#fromAddress) writeAddress(named, !stepped);
+    if (named && !this.#fromAddress)
+      writeAddress(named, !(this.#modal !== undefined && onMarkedStep()));
     else if (!named) dropAddress();
-    this.#modal = {
-      key,
-      render,
-      address: named,
-      stepped: stepped || (named !== undefined && !this.#fromAddress),
-    };
+    this.#modal = { key, render, address: named, follows };
     this.requestUpdate();
   }
 
-  /** Names another window in the page's address in place of the open one's, where it has one. */
-  readdress(address: Address): void {
+  /**
+   * Names another window in the page's address in place of the open one's, where it has one; with
+   * `step`, on a step of the history of its own, marked.
+   */
+  readdress(address: Address, step = false): void {
     const opened = this.#modal;
     if (!opened?.address) return;
     opened.address = address;
-    writeAddress(address, false);
+    writeAddress(address, step);
+  }
+
+  /**
+   * Goes back to `address` from the open window's: over the step of the history it is on, where
+   * the step carries the cards' mark, else in place.
+   */
+  stepBack(address: Address): void {
+    const opened = this.#modal;
+    if (!opened?.address) return;
+    if (onMarkedStep()) history.back();
+    else this.readdress(address);
   }
 
   #holding = false;
@@ -648,7 +679,9 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const opened = this.#modal;
     if (!opened) return;
     this.#modal = undefined;
-    if (opened.stepped) clearAddress();
+    // The step a window is on is taken away by its mark, whoever added it: a reload, the forward
+    // button or another card handing it over leave no memory of who did.
+    if (onMarkedStep()) history.back();
     else if (opened.address) dropAddress();
     this.requestUpdate();
     void this.updateComplete.then(() => {

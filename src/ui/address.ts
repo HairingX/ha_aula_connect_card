@@ -115,6 +115,11 @@ export function currentWeek(): Day | undefined {
   return parseWeek(new URLSearchParams(location.search).get(WEEK_PARAM));
 }
 
+/** Returns the week the page's address names as it writes it, even one that does not exist. */
+export function currentWeekText(): string | undefined {
+  return new URLSearchParams(location.search).get(WEEK_PARAM) ?? undefined;
+}
+
 /** Tells whether the page's address names a week, even one that does not exist. */
 export function namesWeek(): boolean {
   return new URLSearchParams(location.search).has(WEEK_PARAM);
@@ -129,27 +134,19 @@ function withParam(name: string, value: string | undefined): string {
   return `${location.pathname}${search === "" ? "" : `?${search}`}${location.hash}`;
 }
 
-function marked(): boolean {
+/** Tells whether the history's current step carries the cards' mark: a window added it. */
+export function onMarkedStep(): boolean {
   return (history.state as Record<string, unknown> | null)?.[MARK] === true;
 }
 
 /**
  * Writes a window's address: a step of its own, marked, for a window opened by a tap; in place of
- * the step for a window already open, which keeps its mark.
+ * the step otherwise, which keeps its mark.
  */
 export function writeAddress(address: Address, step: boolean): void {
   const url = withParam(WINDOW_PARAM, formatAddress(address));
   if (step) history.pushState({ [MARK]: true }, "", url);
   else history.replaceState(history.state, "", url);
-}
-
-/**
- * Takes the window's address away: back over the step it added, where the step carries the
- * mark, else in place, adding no step.
- */
-export function clearAddress(): void {
-  if (marked()) history.back();
-  else dropAddress();
 }
 
 /** Takes the window's address away in place, adding no step and taking none away. */

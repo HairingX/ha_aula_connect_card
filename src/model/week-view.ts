@@ -392,14 +392,14 @@ function daysOf(row: WeekRow): readonly DayRowView[] {
 }
 
 /**
- * Finds a child's lesson or event by its id in the weeks the card shows of it: `loading` while a
- * week shown has not come, and undefined where none of them has it.
+ * Finds a child's lesson or event by its id in the weeks the card shows of it: `loading` while the
+ * child's data or a week shown has not come, and undefined where none of them has it.
  */
 export function findInWeeks(
   shown: WeekChildView,
   id: string,
 ): DetailTarget | "loading" | undefined {
-  if (shown.weeks.some((week) => week.loading)) return "loading";
+  if (shown.state.kind === "loading" || shown.weeks.some((week) => week.loading)) return "loading";
   const { child } = shown;
   for (const row of shown.weeks.flatMap((week) => week.rows)) {
     if (row.kind === "holiday" && String(row.event.id) === id) {
