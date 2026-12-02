@@ -549,7 +549,8 @@ conversation scrolls, **Skriv til alle i tråden…** takes a reply, and **Send 
 sends it, once, to everyone in the thread, where Aula Connect's options allow replying; where it fails, what was written stays to be sent again.
 Once sent, the thread is read, as writing in it in Aula leaves it: Aula Connect marks it read to
 the reply. An unread thread's window has **Markér som læst**, which tells Aula you have read it, as opening it
-in Aula does; nothing is marked read by being shown. A thread marked
+in Aula does; nothing is marked read by being shown. A read thread's window has **Markér som
+ulæst** in its place, which tells Aula you have not, as the same button in Aula does. A thread marked
 sensitive is never read: its window says to read it in Aula. A thread an address names that is no
 longer among the newest is found further back by its id. The overview's **Beskeder** tile
 counts the unread threads. A message's text keeps its paragraphs, bold, italic, underline, lists and links, as a post's does.

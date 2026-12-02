@@ -934,6 +934,21 @@ export async function markThreadRead(
 }
 
 /**
+ * Tells Aula, through an entry, that a thread has not been read, once; answers whether it was
+ * sent, which it is not where Aula told no subscription to the thread.
+ */
+export async function markThreadUnread(
+  callWS: CallWS,
+  entryId: string,
+  threadId: number,
+): Promise<boolean> {
+  const answer = fields(
+    await callWS({ type: "aula_connect/thread/unread", entry_id: entryId, thread_id: threadId }),
+  );
+  return answer?.marked === true;
+}
+
+/**
  * Replies to everyone in a thread, through an entry, once; answers whether Aula Connect marked
  * the thread read to the reply after.
  *

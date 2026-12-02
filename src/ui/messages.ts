@@ -8,7 +8,14 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, errorCode, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
+import {
+  actionErrorText,
+  errorCode,
+  fetchThread,
+  markThreadRead,
+  markThreadUnread,
+  replyAll,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
@@ -69,12 +76,16 @@ interface ThreadWindow {
   error: unknown;
   /** Marking the thread read. */
   read: Step;
+  /** Marking the thread unread. */
+  unmark: Step;
   /** Replying to everyone in it. */
   reply: Step;
   /** The reply being written. */
   text: string;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
+  /** Whether the window knows whether the thread is read: it is listed, or Aula Connect told it. */
+  told: boolean;
   /** The oldest of the messages not yet read, by the thread's read mark as it opened. */
   firstUnread: string | undefined;
 }
@@ -128,6 +139,7 @@ function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | 
     ...(at ? { at } : {}),
   };
   open.unread = !known.read;
+  open.told = thread !== null;
   open.found = true;
 }
 
@@ -259,6 +271,7 @@ function replyPart(
   };
 }
 
+// An unread thread is marked read, and a read one unread, as Aula's one button toggles them.
 function readPart(
   item: MessagesItem,
   open: ThreadWindow,
@@ -266,11 +279,13 @@ function readPart(
   ctx: ViewContext,
   changed: () => void,
 ): Part {
-  const step = open.read;
-  if ((!open.unread || !item.entry.allowed.includes("read_messages")) && !step.done) return DONE;
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
-  if (step.done) return { above: nothing, action: done(t("markedSeen")) };
+  if (open.read.done) return { above: nothing, action: done(t("markedSeen")) };
+  if (open.unmark.done) return { above: nothing, action: done(t("markedUnread")) };
+  const unread = open.unread;
+  if (!item.entry.allowed.includes("read_messages") || (!unread && !open.told)) return DONE;
+  const step = unread ? open.read : open.unmark;
   return {
     above: step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t)),
     action: html`<button
@@ -282,14 +297,17 @@ function readPart(
           state,
           step,
           async () => {
-            await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
-            open.unread = false;
+            if (unread) await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
+            else await markThreadUnread(state.callWS, item.entry.entry_id, item.thread.id);
+            open.unread = !unread;
           },
           changed,
         );
       }}
     >
-      ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("markSeen")}</span>
+      ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
+        >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
+      >
     </button>`,
   };
 }
@@ -374,9 +392,11 @@ function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): 
     messages: undefined,
     error: undefined,
     read: { busy: false, error: undefined, done: false },
+    unmark: { busy: false, error: undefined, done: false },
     reply: { busy: false, error: undefined, done: false },
     text: "",
     unread: item.unread,
+    told: known,
     firstUnread: undefined,
   };
 }

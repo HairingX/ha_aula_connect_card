@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
-import { threadsOf, fetchThread, markThreadRead, replyAll } from "../../src/core/api.ts";
+import {
+  threadsOf,
+  fetchThread,
+  markThreadRead,
+  markThreadUnread,
+  replyAll,
+} from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
@@ -38,6 +44,7 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
     "aula_connect/thread": () => THREAD_MESSAGES,
     "aula_connect/thread/read": () => ({ marked: true }),
+    "aula_connect/thread/unread": () => ({ marked: true }),
     "aula_connect/thread/reply": () => ({ read: true }),
     ...overrides,
   };
@@ -378,6 +385,24 @@ describe("a thread's window", () => {
     ).toBe("4");
   });
 
+  it("marks a read thread unread on a tap, as Aula's one button does", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="thread|602"]');
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/unread")).toEqual([]);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/unread")).toEqual([
+      { type: "aula_connect/thread/unread", entry_id: IDA.entry_id, thread_id: 602 },
+    ]);
+    expect(windowText(card)).toContain("Markeret som ulæst");
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Send svar til alle"]);
+    await expect(markThreadUnread(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(false);
+  });
+
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {
     const roles = ["child", "employee", "", "other"].map((role, index) => ({
       id: `r${String(index)}`,
@@ -395,7 +420,10 @@ describe("a thread's window", () => {
     expect(texts(card, "dialog .msg-from")).toEqual(["Nogen", "En medarbejder", "En elev"]);
     expect(texts(card, "dialog .msg-note")).toEqual(["En besked blev slettet · I går 11.00"]);
     expect(texts(card, "dialog .msg-time")).toContain("");
-    expect(texts(card, "dialog .window-actions button")).toEqual(["Send svar til alle"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual([
+      "Markér som ulæst",
+      "Send svar til alle",
+    ]);
   });
 
   it("reads nothing of a thread marked sensitive, saying to read it in Aula", async () => {
@@ -474,7 +502,10 @@ describe("a thread's window", () => {
       },
     ]);
     expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
-    expect(texts(card, "dialog .window-actions button")).toEqual(["Skriv et svar mere"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual([
+      "Markér som ulæst",
+      "Skriv et svar mere",
+    ]);
     expect(all(card, "dialog textarea")).toEqual([]);
     expect(asked(hass.callWS.mock.calls, "thread").length).toBeGreaterThan(reads);
     await tap(card, "dialog .text-button", "Skriv et svar mere");
@@ -518,7 +549,7 @@ describe("a thread's window", () => {
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
   });
 
-  it("offers no reply where the login does not allow replying", async () => {
+  it("offers no reply where the login does not allow replying, only marking it unread", async () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING.map((child) => ({ ...child, allowed: ["read_messages"] })),
       commands: commands(),
@@ -527,7 +558,15 @@ describe("a thread's window", () => {
     await settled(card);
     expect(all(card, "dialog .off")).toEqual([]);
     expect(all(card, "dialog textarea")).toEqual([]);
-    expect(all(card, "dialog .window-actions")).toEqual([]);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Markér som ulæst"]);
+    unmountAll();
+    const { card: none } = await mount(MESSAGES, "thu-1000", {
+      children: READING.map((child) => ({ ...child, allowed: [] })),
+      commands: commands(),
+    });
+    await tap(none, '[data-detail="thread|602"]');
+    await settled(none);
+    expect(all(none, "dialog .window-actions")).toEqual([]);
   });
 });
 

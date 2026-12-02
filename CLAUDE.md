@@ -145,7 +145,10 @@ dashboard is set up: the README.
     `not_supported` and is never asked for; one not among the threads last read is looked for
     further back in Aula's list of threads, ten pages at most, and one not there is `not_found`.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read,
-    where the entry allows `read_messages`, on a tap, and answers `marked`; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
+    where the entry allows `read_messages`, on a tap, and answers `marked`;
+    `aula_connect/thread/unread` with the same tells Aula the thread was not read, as Aula's
+    "Markér som ulæst" does, with the same right, on a tap of a thread the card knows is read,
+    and answers `marked`, whether it was sent; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
     `read`, whether the thread was marked read to the reply after; their errors are those of the
     other changes.

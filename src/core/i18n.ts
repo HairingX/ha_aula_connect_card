@@ -366,6 +366,8 @@ const TEXTS = {
   ],
   markSeen: ["Mark as read", "Markér som læst"],
   markedSeen: ["Marked as read", "Markeret som læst"],
+  markUnread: ["Mark as unread", "Markér som ulæst"],
+  markedUnread: ["Marked as unread", "Markeret som ulæst"],
   cancel: ["Cancel", "Annullér"],
   close2: ["Done", "Færdig"],
   sending: ["Sending to Aula…", "Sender til Aula…"],

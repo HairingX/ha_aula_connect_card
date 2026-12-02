@@ -533,6 +533,13 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread-attachments",
     }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages", "messages"],
+      dialog: '[data-detail="thread|602"]',
+      tag: "thread-read",
+    }),
     shot("news", "thu-1000", tall, {
       children: 2,
       phone: "portrait",
