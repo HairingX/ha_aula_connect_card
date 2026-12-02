@@ -1911,8 +1911,14 @@ export const family = css`
     color: var(--aula-surface);
     font-weight: var(--aula-medium);
   }
+  /* A face in a chip shares the centre of the chip's round end, as in the children's bar: an
+     inset as wide on its left as above and below it. */
   .face-choice {
     padding-inline-start: var(--aula-space-1);
+  }
+  .face-choice .face {
+    --aula-face: calc(40px - 2 * var(--aula-space-1));
+    box-shadow: none;
   }
   .choice[aria-pressed="false"] .face {
     filter: grayscale(1);

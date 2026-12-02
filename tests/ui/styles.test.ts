@@ -341,3 +341,19 @@ describe("a window's two dates", () => {
     );
   });
 });
+
+describe("a child's face in a chip", () => {
+  it("shares the centre of the chip's round end, inset alike on its left and above and below", () => {
+    expect(declared(family, ".choice")).toContain("min-height: 40px");
+    expect(declared(family, ".face-choice")).toContain("padding-inline-start: var(--aula-space-1)");
+    expect(declared(family, ".face-choice .face")).toEqual(
+      expect.arrayContaining([
+        "--aula-face: calc(40px - 2 * var(--aula-space-1))",
+        "box-shadow: none",
+      ]),
+    );
+    expect(declared(family, ".kid-face")).toEqual(
+      expect.arrayContaining(["--aula-face: 40px", "min-height: var(--aula-target)"]),
+    );
+  });
+});
