@@ -531,19 +531,20 @@ export const NOTE_LINES = 6;
 
 /**
  * Shows the week plan's other notes in a quiet column, each folded after `NOTE_LINES` lines and
- * opened by itself; `key` keeps their state.
+ * opened by itself, or `whole` where they are already unfolded; `key` keeps their state.
  */
 export function planNotes(
   notes: readonly NoteView[],
   key: string,
   ctx: ViewContext,
   state: CardState,
+  whole = false,
 ): TemplateResult {
   // A teacher may write fifty lines.
   return html`<ul class="plan">
     ${notes.map((note) => {
       const noteKey = `${key}|${String(note.note.id)}`;
-      const open = state.isOpen(noteKey, false);
+      const open = whole || state.isOpen(noteKey, false);
       return html`<li class="plan-note">
         ${
           note.subject || note.title
@@ -560,7 +561,7 @@ export function planNotes(
         >
           ${richBlocks(note.note.content)}
         </div>
-        ${open || state.cut(noteKey) ? more(noteKey, open, false, ctx.t("showMore"), state, ctx) : nothing}
+        ${!whole && (open || state.cut(noteKey)) ? more(noteKey, open, false, ctx.t("showMore"), state, ctx) : nothing}
       </li>`;
     })}
   </ul>`;

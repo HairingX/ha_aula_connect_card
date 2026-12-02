@@ -218,7 +218,7 @@ function later(day: Day, item: OverviewChild): boolean {
 
 /**
  * Shows the week plan's other notes of the day shown as a line saying how many there are, which
- * a tap unfolds where it is, each note folded after its first lines; nothing without any.
+ * a tap unfolds where it is, each note whole; nothing without any.
  */
 function notesBlock(item: OverviewChild, ctx: ViewContext, state: CardState): unknown {
   const notes = item.content?.plan ?? [];
@@ -239,7 +239,7 @@ function notesBlock(item: OverviewChild, ctx: ViewContext, state: CardState): un
         >${ctx.t("notesFor", { n: notes.length, when: whenText(day, ctx) })}</span
       >${icon(open ? "mdi:chevron-up" : "mdi:chevron-down", "ov-notes-go")}
     </button>
-    ${open ? planNotes(notes, key, ctx, state) : nothing}
+    ${open ? planNotes(notes, key, ctx, state, true) : nothing}
   </div>`;
 }
 

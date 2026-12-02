@@ -317,9 +317,8 @@ is first due on a later day, as Monday beside tomorrow, the flag, its line and t
 grey.
 
 Under it, the plan's other notes of the day shown are a line saying how many - **2 noter til i
-morgen** - left out where there are none; a tap unfolds them where they are, each with its
-subject and its text, folded after six lines, and they fold again after ten minutes without a
-touch.
+morgen** - left out where there are none; a tap unfolds them where they are, each whole with its
+subject and its text, and they fold again after ten minutes without a touch.
 
 A thing to bring without an icon of its own (`pack_icons`) gets one by a word in it - a bag for a taske, a bike
 for a cykel, a cup for a drikkedunk, a toilet for tisse - and a bag where none is known.

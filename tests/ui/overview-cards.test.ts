@@ -318,6 +318,9 @@ describe("the overview", () => {
     expect(all(card, ".ov-notes .plan-note")).toEqual([]);
     await tap(card, ".ov-notes-head", "2 noter til i morgen");
     expect(texts(card, ".ov-notes .plan-subject")).toEqual(["Dansk", "Historie"]);
+    // Unfolded is whole: no note is cut short behind a second "Vis mere".
+    expect(all(card, ".ov-notes .plan-text.clamp")).toEqual([]);
+    expect(all(card, ".ov-notes .more")).toEqual([]);
     expect(find(card, ".ov-notes-head").getAttribute("aria-expanded")).toBe("true");
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
     await card.updateComplete;
