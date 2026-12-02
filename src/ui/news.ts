@@ -28,6 +28,7 @@ import {
   type Refresh,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
+import { rich } from "./rich.ts";
 import { head, modal, section } from "./window.ts";
 
 function marks(item: NewsItem, ctx: ViewContext, until = false, seen = false): TemplateResult[] {
@@ -128,30 +129,30 @@ export function openPost(
       ];
       return modal(
         html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
-          <p class="news-text">${aula(item.text, ctx)}</p>
-          ${section(
-            ctx.t("newsAttachments"),
-            [],
-            post.attachments.length === 0
-              ? nothing
-              : html`<ul class="news-files">
-                  ${post.attachments.map(
-                    (file) =>
-                      html`<li>
-                        ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
-                        ${
-                          file.url
-                            ? html`<a href=${file.url} target="_blank" rel="noopener noreferrer"
-                                >${aula(file.name, ctx)}</a
-                              >`
-                            : aula(file.name, ctx)
-                        }
-                      </li>`,
-                  )}
-                </ul>`,
-          )}
-          ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
-          ${seenPart(item, step, state, ctx, changed)}`,
+        ${rich(post.html, ctx, "news-text")}
+        ${section(
+          ctx.t("newsAttachments"),
+          [],
+          post.attachments.length === 0
+            ? nothing
+            : html`<ul class="news-files">
+                ${post.attachments.map(
+                  (file) =>
+                    html`<li>
+                      ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
+                      ${
+                        file.url
+                          ? html`<a href=${file.url} target="_blank" rel="noopener noreferrer"
+                              >${aula(file.name, ctx)}</a
+                            >`
+                          : aula(file.name, ctx)
+                      }
+                    </li>`,
+                )}
+              </ul>`,
+        )}
+        ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
+        ${seenPart(item, step, state, ctx, changed)}`,
         close,
       );
     },

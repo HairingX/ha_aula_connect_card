@@ -303,6 +303,23 @@ const ATTACHED_THREAD = {
   ),
 };
 
+// A post as Aula's editor writes one: wrapped in a block, with bold, a link and a list.
+const FORMATTED_POSTS = {
+  posts: POSTS.posts.map((post, index) =>
+    index === 0
+      ? {
+          ...post,
+          html:
+            "<div><div><p><strong>Kære forældre</strong></p><p></p>" +
+            "<p>Fredag klipper vi julepynt i hele skolen. Børnene må gerne have en <em>saks</em> med.</p><p></p>" +
+            "<p>Husk:</p><ul><li>Saks</li><li>Lim<ul><li>gerne en limstift</li></ul></li><li>Glanspapir, hvis I har det</li></ul><ol><li>Vi klipper</li><li>Vi pynter</li></ol><p></p>" +
+            '<p>Se programmet <a href="https://example.com/program">her</a>.<br>Med venlig hilsen<br>Indskolingen</p>' +
+            "</div></div>",
+        }
+      : post,
+  ),
+};
+
 // The pictures and a thread on a phone, upright and on its side, tapped, swiped and pinched by a
 // finger or two.
 function phone(): Shot[] {
@@ -515,6 +532,13 @@ function phone(): Shot[] {
       answers: { "aula_connect/thread": ATTACHED_THREAD },
       dialog: '[data-detail="thread|601"]',
       tag: "thread-attachments",
+    }),
+    shot("news", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      answers: { "aula_connect/posts/subscribe": FORMATTED_POSTS },
+      dialog: '[data-detail="post|9001"]',
+      tag: "post-formatted",
     }),
     shot("notifications", "thu-1000", tall, { ...NOTIFIED, phone: "portrait" }),
     shot("notifications", "thu-1000", tall, {

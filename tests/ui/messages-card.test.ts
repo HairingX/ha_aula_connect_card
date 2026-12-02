@@ -270,7 +270,7 @@ describe("a thread's window", () => {
     const list = all(card, "dialog .msg-list > li").map((item) =>
       item.matches(".msg-unread-from")
         ? "Ulæst"
-        : (item.querySelector(".msg-text")?.textContent ?? ""),
+        : (item.querySelector(".msg-text")?.textContent.trim() ?? ""),
     );
     expect(list.filter(Boolean)).toEqual([
       "Vi glæder os.",
@@ -355,6 +355,27 @@ describe("a thread's window", () => {
     ]);
     expect(all(card, "dialog .msg")[2]?.querySelector(".msg-files")).not.toBeNull();
     expect(all(card, "dialog .msg-files")).toHaveLength(1);
+  });
+
+  it("shows a message with its bold, lists and links", async () => {
+    const [newest, ...older] = THREAD_MESSAGES.messages;
+    const html =
+      '<p><strong>Husk</strong> <a href="https://example.com/liste">listen</a></p><ul><li>Støvler</li></ul><ol start="4"><li>Fjerde</li></ol>';
+    const answer = { ...THREAD_MESSAGES, messages: [{ ...newest, html }, ...older] };
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread": () => answer }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(texts(card, "dialog .msg-text strong")).toEqual(["Husk"]);
+    expect(all(card, "dialog .msg-text a").map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/liste",
+    ]);
+    expect(texts(card, "dialog .msg-text li")).toEqual(["Støvler", "Fjerde"]);
+    expect(
+      find(card, "dialog .msg-text ol", undefined, HTMLOListElement).getAttribute("start"),
+    ).toBe("4");
   });
 
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {

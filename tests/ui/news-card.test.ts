@@ -93,6 +93,50 @@ describe("the news feed", () => {
     expect(windowText(card)).not.toContain("Vigtigt");
   });
 
+  it("shows a post with its paragraphs, bold, italic, underline, lists and links, and no other markup", async () => {
+    const formatted: Post = {
+      ...present(POSTS.posts[0]),
+      id: 2,
+      html:
+        '<div><p><strong>Kære forældre</strong></p><p>Vi <em>tager</em> <u>ud</u>.<br>Se <a href="https://example.com/plan">planen</a>' +
+        '<img src="https://example.com/x.png"> <a href="javascript:alert(1)">her</a>.</p>' +
+        "<ul><li>Madpakke</li><li>Regntøj<ol><li>Jakke</li></ol></li></ul></div>",
+    };
+    for (const language of ["da", "en"]) {
+      const { card } = await mount(NEWS, "thu-1000", {
+        children: [IDA],
+        language,
+        commands: { "aula_connect/posts/subscribe": () => ({ posts: [formatted] }) },
+      });
+      await tap(card, '[data-detail="post|2"]');
+      const text = find(card, "dialog .news-text", undefined, HTMLDivElement);
+      expect(text.getAttribute("lang")).toBe(language === "da" ? null : "da");
+      expect(all(card, "dialog .news-text > p").map((p) => p.textContent.trim())).toEqual([
+        "Kære forældre",
+        "Vi tager ud.Se planen her.",
+      ]);
+      expect(texts(card, "dialog .news-text strong")).toEqual(["Kære forældre"]);
+      expect(texts(card, "dialog .news-text em")).toEqual(["tager"]);
+      expect(texts(card, "dialog .news-text u")).toEqual(["ud"]);
+      expect(all(card, "dialog .news-text br")).toHaveLength(1);
+      expect(
+        all(card, "dialog .news-text a").map((a) => [
+          a.textContent,
+          a.getAttribute("href"),
+          a.getAttribute("target"),
+          a.getAttribute("rel"),
+        ]),
+      ).toEqual([["planen", "https://example.com/plan", "_blank", "noopener noreferrer"]]);
+      expect(all(card, "dialog .news-text img")).toEqual([]);
+      expect(texts(card, "dialog .news-text ul > li")).toEqual(["Madpakke", "Regntøj Jakke"]);
+      expect(texts(card, "dialog .news-text ol > li")).toEqual(["Jakke"]);
+      expect(
+        find(card, "dialog .news-text ol", undefined, HTMLOListElement).hasAttribute("start"),
+      ).toBe(false);
+      unmountAll();
+    }
+  });
+
   it("shows a file without a link, and a post without an author or groups", async () => {
     const bare: Post = {
       ...present(POSTS.posts[0]),

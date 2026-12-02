@@ -3215,7 +3215,6 @@ export const family = css`
     font-weight: var(--aula-medium);
   }
   .msg-text {
-    white-space: pre-line;
     overflow-wrap: anywhere;
   }
   .msg-note {
@@ -3734,9 +3733,33 @@ export const family = css`
     flex: none;
     color: var(--aula-text-2);
   }
-  .news-text {
+  /* A post's or a message's text, with the formatting Aula gave it. */
+  .rich {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+    overflow-wrap: anywhere;
+  }
+  .rich p,
+  .rich ul,
+  .rich ol {
     margin: 0;
-    white-space: pre-line;
+  }
+  .rich ul,
+  .rich ol {
+    padding-inline-start: 1.4em;
+  }
+  .rich ul {
+    list-style: disc;
+  }
+  .rich ol {
+    list-style: decimal;
+  }
+  .rich ul ul {
+    list-style: circle;
+  }
+  .rich a {
+    color: var(--aula-accent);
   }
   .news-files {
     display: flex;

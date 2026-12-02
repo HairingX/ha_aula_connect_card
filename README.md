@@ -482,7 +482,7 @@ is shared with. Aula Connect keeps the posts for every screen alike: it reads th
 the first screen shows them, and again only when Aula tells of a new post while one does, never at
 an interval, and sends each change to every screen; **Opdater**, at the top, has them read from Aula
 now. A post is unread while Aula counts it so; its window then has **Markér som læst**, which tells Aula you have
-seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen. Nothing is marked read by being shown. A post's text is shown as plain text, never as markup.
+seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen. Nothing is marked read by being shown. A post's text keeps its paragraphs, bold, italic, underline, lists and links to the web, an email address or a phone number, as Aula shows them; nothing else of its markup is shown, and a link opens in the browser.
 
 ### Billeder
 
@@ -552,7 +552,7 @@ the reply. An unread thread's window has **Markér som læst**, which tells Aula
 in Aula does; nothing is marked read by being shown. A thread marked
 sensitive is never read: its window says to read it in Aula. A thread an address names that is no
 longer among the newest is found further back by its id. The overview's **Beskeder** tile
-counts the unread threads. A message's text is shown as plain text, never as markup.
+counts the unread threads. A message's text keeps its paragraphs, bold, italic, underline, lists and links, as a post's does.
 
 ![A thread](docs/messages-thu-1000-380-light-blue-da-2child-thread.png)
 

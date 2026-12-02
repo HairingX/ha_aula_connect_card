@@ -11,7 +11,6 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import { actionErrorText, errorCode, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
-import { htmlToParagraphs } from "../core/text.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type {
   Child,
@@ -39,6 +38,7 @@ import {
   type Refresh,
 } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
+import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
 const ROLES: Readonly<Record<string, TextKey>> = {
@@ -145,7 +145,7 @@ function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
       ><span class="msg-from">${aula(sender(message, ctx), ctx)}</span
       ><span class="msg-time">${time}</span></span
     >
-    <span class="msg-text">${aula(htmlToParagraphs(message.html), ctx)}</span>
+    ${rich(message.html, ctx, "msg-text")}
     ${
       message.attachments.length === 0
         ? nothing
