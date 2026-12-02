@@ -15,7 +15,12 @@ import type { Child, Vacation, VacationRequest } from "../core/types.ts";
 import type { RequestGroup, VacationFor, VacationGroup } from "../model/absence.ts";
 import { answeredAway, vacationGroups } from "../model/absence.ts";
 import type { FamilyChild } from "../model/family.ts";
-import { COMMENT_MAX, VACATION_AHEAD_DAYS, vacationValid } from "../model/vacation.ts";
+import {
+  COMMENT_MAX,
+  VACATION_AHEAD_DAYS,
+  vacationProblem,
+  vacationValid,
+} from "../model/vacation.ts";
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
@@ -151,6 +156,18 @@ export function openAddVacation(
   );
 }
 
+const PROBLEMS = { past: "vacationPast", order: "vacationOrder", ahead: "vacationAhead" } as const;
+
+// Nothing is said of the days while they can be sent; where they cannot, why.
+function daysProblem(draft: Draft, ctx: ViewContext): unknown {
+  const problem = vacationProblem(draft.start, draft.end, ctx.today);
+  return problem === undefined
+    ? nothing
+    : html`<p class="window-note" role="alert">
+        ${icon("mdi:information-outline")}<span>${ctx.t(PROBLEMS[problem])}</span>
+      </p>`;
+}
+
 function addWindow(
   draft: Draft,
   children: readonly ChildVacations[],
@@ -220,7 +237,7 @@ function addWindow(
       ${date("start", t("vacationFrom"), ctx.today)}
       ${date("end", t("vacationTo"), draft.start === "" ? ctx.today : draft.start)}
     </div>
-    <p class="window-note">${icon("mdi:information-outline")}<span>${t("vacationDays")}</span></p>
+    ${daysProblem(draft, ctx)}
     <div class="field">
       <label class="field-label" for="vacation-comment">${t("commentLabel")}</label>
       <textarea

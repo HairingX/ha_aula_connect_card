@@ -630,6 +630,23 @@ describe("the vacation card", () => {
     expect(windowText(card)).toContain("Aula Connect kunne ikke læse det: The comment is too long");
   });
 
+  it("says nothing of the days while they can be sent, and where they cannot, why", async () => {
+    const { card } = await mount(VACATION, "thu-1000", { commands: commands() });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    const said = (): string[] => texts(card, 'dialog .window-note[role="alert"]');
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    expect(said()).toEqual([]);
+    await type(card, 'dialog input[type="date"]', "2026-10-28");
+    expect(said()).toEqual(["Første dag kan tidligst være i dag."]);
+    await type(card, 'dialog input[type="date"]', "2026-11-05");
+    await type(card, "dialog .date-field:nth-child(2) input", "2026-11-03");
+    expect(said()).toEqual(["Sidste dag kan ikke være før første dag."]);
+    await type(card, "dialog .date-field:nth-child(2) input", "2027-12-01");
+    expect(said()).toEqual(["Ferie kan højst meldes et år frem."]);
+    await type(card, "dialog .date-field:nth-child(2) input", "2026-11-06");
+    expect(said()).toEqual([]);
+  });
+
   it("registers a day off today in one window, the days set to today", async () => {
     const { card, hass } = await mount(VACATION, "thu-1000", { commands: commands() });
     await tap(card, ".window-actions .text-button", "Holder fri i dag");

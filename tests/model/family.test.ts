@@ -19,6 +19,7 @@ import {
   answerReady,
   deadlinePassed,
   openRequests,
+  vacationProblem,
   vacationValid,
 } from "../../src/model/vacation.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf } from "../fixtures/family.ts";
@@ -472,6 +473,11 @@ describe("vacations and vacation requests", () => {
     expect(vacationValid("2026-11-02", "2026-11-01", "2026-10-29")).toBe(false);
     expect(vacationValid("2026-11-02", "2027-10-30", "2026-10-29")).toBe(false);
     expect(vacationValid("", "2026-11-01", "2026-10-29")).toBe(false);
+    expect(vacationProblem("2026-10-28", "2026-10-29", "2026-10-29")).toBe("past");
+    expect(vacationProblem("2026-11-02", "2026-11-01", "2026-10-29")).toBe("order");
+    expect(vacationProblem("2026-11-02", "2027-10-30", "2026-10-29")).toBe("ahead");
+    expect(vacationProblem("2026-11-02", "2026-11-03", "2026-10-29")).toBeUndefined();
+    expect(vacationProblem("", "2026-11-01", "2026-10-29")).toBeUndefined();
     expect(vacationValid("2026-11-02", "2026-11-31", "2026-10-29")).toBe(false);
   });
 });

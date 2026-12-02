@@ -424,9 +424,17 @@ const TEXTS = {
   vacationSummary: ["Vacation for {names}: {days}", "Ferie/fri for {names}: {days}"],
   vacationAdded: ["The vacation is registered", "Ferien er meldt"],
   vacationDeleted: ["The vacation is deleted", "Ferien er slettet"],
-  vacationDays: [
-    "The first day is from today on, the last day after it and within a year.",
-    "Første dag er fra i dag, sidste dag efter den og inden for et år.",
+  vacationPast: [
+    "The first day can be today at the earliest.",
+    "Første dag kan tidligst være i dag.",
+  ],
+  vacationOrder: [
+    "The last day cannot be before the first day.",
+    "Sidste dag kan ikke være før første dag.",
+  ],
+  vacationAhead: [
+    "A vacation can be reported a year ahead at most.",
+    "Ferie kan højst meldes et år frem.",
   ],
   commentCount: ["{n} of 250 characters", "{n} af 250 tegn"],
   // What the cards ask Aula to do

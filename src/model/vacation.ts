@@ -68,13 +68,25 @@ export function answerReady(
   );
 }
 
+/** Why a vacation's days cannot be registered: a first day before today, a last day before it, or one too far ahead. */
+export type VacationDaysProblem = "past" | "order" | "ahead";
+
+/**
+ * Returns why a vacation from `start` to `end` cannot be registered, where both are days; none
+ * where it can, or a day is not chosen yet.
+ */
+export function vacationProblem(
+  start: string,
+  end: string,
+  today: Day,
+): VacationDaysProblem | undefined {
+  if (!isDay(start) || !isDay(end)) return undefined;
+  if (start < today) return "past";
+  if (end < start) return "order";
+  return end > addDays(today, VACATION_AHEAD_DAYS) ? "ahead" : undefined;
+}
+
 /** Tells whether a vacation from `start` to `end` can be registered: from today, within a year. */
 export function vacationValid(start: string, end: string, today: Day): boolean {
-  return (
-    isDay(start) &&
-    isDay(end) &&
-    start >= today &&
-    end >= start &&
-    end <= addDays(today, VACATION_AHEAD_DAYS)
-  );
+  return isDay(start) && isDay(end) && vacationProblem(start, end, today) === undefined;
 }
