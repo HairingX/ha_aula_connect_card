@@ -190,18 +190,55 @@ describe("a thread's window", () => {
     expect(windowText(card)).toContain("Markeret som læst");
   });
 
-  it("opens at the newest message, and again once a reply has come back", async () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
-    const { card } = await mount(MESSAGES, "thu-1000", { children: READING, commands: commands() });
+  it("opens at the newest message once it is on the page, and again once a reply has come back", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      // Only what is on the page has a place on it.
+      const top = this.isConnected && this.matches(".msg-end") ? 500 : 0;
+      const bottom = this.matches(".detail-head") ? 80 : 0;
+      return {
+        top,
+        bottom,
+        left: 0,
+        right: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      };
+    });
+    const reply = {
+      id: "m5",
+      kind: "Message",
+      time: "2026-10-29T10:00:00+01:00",
+      html: "<p>Ja.</p>",
+      from: { name: "Ida Hansen", role: "guardian", own: true },
+    };
+    let replied = false;
+    const answers = {
+      ...commands(),
+      "aula_connect/thread": () =>
+        replied
+          ? { ...THREAD_MESSAGES, messages: [reply, ...THREAD_MESSAGES.messages] }
+          : THREAD_MESSAGES,
+      "aula_connect/thread/reply": () => {
+        replied = true;
+        return { read: true };
+      },
+    };
+    const { card } = await mount(MESSAGES, "thu-1000", { children: READING, commands: answers });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
-    expect(scrolled.mock.calls).toEqual([[{ block: "end" }]]);
+    const dialog = find(card, "dialog", undefined, HTMLDialogElement);
+    expect(dialog.scrollTop).toBe(420);
     await type(card, "dialog textarea", "Ja.");
-    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(dialog.scrollTop).toBe(420);
     await tap(card, "dialog .window-actions button", "Send svar til alle");
     await settled(card);
-    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(dialog.scrollTop).toBe(840);
+    vi.restoreAllMocks();
   });
 
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {

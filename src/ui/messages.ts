@@ -6,7 +6,6 @@
  * @packageDocumentation
  */
 
-import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, errorCode, fetchThread, markThreadRead, replyAll } from "../core/api.ts";
@@ -68,8 +67,6 @@ interface ThreadWindow {
   reply: Step;
   /** The reply being written. */
   text: string;
-  /** Whether the newest message has been brought into view since the messages last came. */
-  scrolled: boolean;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
 }
@@ -80,7 +77,6 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
       if (!open.found) found(open, thread, messages[0]?.time);
       open.messages = messages;
       open.error = undefined;
-      open.scrolled = false;
       state.requestUpdate();
     },
     (error: unknown) => {
@@ -329,7 +325,6 @@ function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): 
     read: { busy: false, error: undefined, done: false },
     reply: { busy: false, error: undefined, done: false },
     text: "",
-    scrolled: false,
     unread: item.unread,
   };
 }
@@ -378,15 +373,10 @@ function openWindow(
       } else if (open.messages === undefined) {
         body = loading(t);
       } else {
-        // The window opens at the newest message, as a conversation does.
-        const newest = (element?: Element): void => {
-          if (!element || open.scrolled) return;
-          open.scrolled = true;
-          element.scrollIntoView({ block: "end" });
-        };
+        // The window opens at the newest message, as a conversation does, and again at a reply.
         body = html`<ol class="msg-list">
           ${[...open.messages].reverse().map((message) => messageRow(message, ctx))}
-          <li class="msg-end" aria-hidden="true" ${ref(newest)}></li>
+          <li class="msg-end" aria-hidden="true" data-opens-at=${open.messages[0]?.id ?? ""}></li>
         </ol>`;
       }
       return modal(

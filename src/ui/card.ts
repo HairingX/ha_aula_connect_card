@@ -707,17 +707,26 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       this.#offPage = false;
       if (dialog && !dialog.open) {
         dialog.showModal();
-        this.#openAt(dialog);
+        this.#openedAt = undefined;
       }
+      if (dialog) this.#openAt(dialog);
       this.#holdPage(dialog !== null);
       this.#measure();
     });
   }
 
+  /** The place the open window was last brought to, as its `data-opens-at` names it. */
+  #openedAt: string | undefined;
+
   // A window may name where it opens: there, under its head, which stays in sight as it scrolls.
+  // What it shows may come after it opened, so it is brought there once the place is on the page,
+  // and again only where the window names another place.
   #openAt(dialog: HTMLDialogElement): void {
-    const at = dialog.querySelector("[data-opens-at]");
+    const at = dialog.querySelector<HTMLElement>("[data-opens-at]");
     const head = dialog.querySelector(".detail-head");
+    const place = at?.dataset.opensAt;
+    if (place === this.#openedAt) return;
+    this.#openedAt = place;
     if (!at || !head || at.previousElementSibling === head) return;
     dialog.scrollTop += at.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
   }

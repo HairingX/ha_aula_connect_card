@@ -255,6 +255,21 @@ const NO_ORIGINAL = {
   ),
 };
 
+// A thread longer than the screen: its window opens at the newest message.
+const LONG_THREAD = {
+  ...THREAD_MESSAGES,
+  messages: [
+    ...THREAD_MESSAGES.messages,
+    ...Array.from({ length: 8 }, (_, index) => ({
+      id: `long${String(8 - index)}`,
+      kind: "Message",
+      time: `2026-10-1${String(8 - index)}T12:00:00+02:00`,
+      html: `<p>Besked ${String(8 - index)}. Husk at se i ugeplanen, der kan stå vigtig information.</p>`,
+      from: { name: "Karen Lund", role: "employee", own: false },
+    })),
+  ],
+};
+
 // The pictures and a thread on a phone, upright and on its side, tapped, swiped and pinched by a
 // finger or two.
 function phone(): Shot[] {
@@ -438,6 +453,14 @@ function phone(): Shot[] {
       allow: ["read_messages"],
       dialog: '[data-detail="thread|601"]',
       tag: "thread",
+    }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      answers: { "aula_connect/thread": LONG_THREAD },
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread-long",
     }),
     shot("notifications", "thu-1000", tall, { ...NOTIFIED, phone: "portrait" }),
     shot("notifications", "thu-1000", tall, {
