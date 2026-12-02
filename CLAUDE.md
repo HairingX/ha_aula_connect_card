@@ -139,7 +139,9 @@ dashboard is set up: the README.
     `subject`, `read` - by its own read mark, and true for a user who may not see what is unread -
     `last_read`, the newest message an unread thread was read to, null where it is read or none
     was, and `children`) and its newest `messages`, each
-    with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is
+    with `id`, `kind`, `time`, `html`, `from` (`name`, `role` and `own`) and `attachments` (`name`,
+    `kind` - `file`, `media`, `link` or `document` - `url`, null for a document, which opens in Aula
+    alone, and for one Aula does not have available, and `thumbnail`); a sensitive thread is
     `not_supported` and is never asked for; one not among the threads last read is looked for
     further back in Aula's list of threads, ten pages at most, and one not there is `not_found`.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read,

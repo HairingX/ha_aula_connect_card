@@ -212,6 +212,7 @@ const TEXTS = {
   ],
   messagesNone: ["No messages", "Ingen beskeder"],
   messageUnread: ["Unread", "Ulæst"],
+  messageAttachmentInAula: ["Opens in Aula", "Åbnes i Aula"],
   messageSensitive: ["Sensitive", "Følsom"],
   messageSensitiveNote: [
     "The message is marked sensitive. Read it in Aula.",

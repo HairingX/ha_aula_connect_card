@@ -290,6 +290,7 @@ describe("a thread's window", () => {
       time: "",
       html: "",
       from: { name: null, role: "", own: false },
+      attachments: [],
     }));
     expect(firstUnread({ ...page, messages, lastRead: "m2" })).toBe("m3");
     expect(firstUnread({ ...page, messages, lastRead: "m3" })).toBeUndefined();
@@ -300,6 +301,60 @@ describe("a thread's window", () => {
       firstUnread({ ...page, thread: { ...page.thread, read: true }, messages, lastRead: "m2" }),
     ).toBeUndefined();
     expect(firstUnread({ ...page, thread: null, messages, lastRead: "m2" })).toBeUndefined();
+  });
+
+  it("lists what is attached to a message, opening what Aula has available, a document in Aula", async () => {
+    const attached = [
+      {
+        name: "Forældrebrev.pdf",
+        kind: "file",
+        url: "https://files.example/brev",
+        thumbnail: null,
+      },
+      {
+        name: "Tur.jpg",
+        kind: "media",
+        url: "https://files.example/tur",
+        thumbnail: "https://files.example/small",
+      },
+      { name: "Plan", kind: "link", url: "https://drive.example/plan", thumbnail: null },
+      { name: "Video.mp4", kind: "file", url: null, thumbnail: null },
+      { name: "Referat", kind: "document", url: null, thumbnail: null },
+    ];
+    const [newest, ...older] = THREAD_MESSAGES.messages;
+    const answer = {
+      ...THREAD_MESSAGES,
+      messages: [{ ...newest, attachments: attached }, ...older],
+    };
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread": () => answer }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(texts(card, "dialog .msg-files li")).toEqual([
+      "Forældrebrev.pdf",
+      "Tur.jpg",
+      "Plan",
+      "Video.mp4",
+      "Referat Åbnes i Aula",
+    ]);
+    expect(all(card, "dialog .msg-files a").map((anchor) => anchor.getAttribute("href"))).toEqual([
+      "https://files.example/brev",
+      "https://files.example/tur",
+      "https://drive.example/plan",
+    ]);
+    expect(
+      all(card, "dialog .msg-files ha-icon").map((shown) => shown.getAttribute("icon")),
+    ).toEqual([
+      "mdi:file-outline",
+      "mdi:image-outline",
+      "mdi:link-variant",
+      "mdi:file-outline",
+      "mdi:file-document-outline",
+    ]);
+    expect(all(card, "dialog .msg")[2]?.querySelector(".msg-files")).not.toBeNull();
+    expect(all(card, "dialog .msg-files")).toHaveLength(1);
   });
 
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {
@@ -505,7 +560,15 @@ describe("the messages as the card reads them", () => {
         () =>
           Promise.resolve({
             messages: [
-              { id: "a", time: "2026-10-29T08:00:00+01:00" },
+              {
+                id: "a",
+                time: "2026-10-29T08:00:00+01:00",
+                attachments: [
+                  { name: "Brev.pdf", url: "" },
+                  { kind: "file" },
+                  { name: "Plan", kind: "link", url: "https://drive.example/plan" },
+                ],
+              },
               { id: 3, time: "x" },
             ],
           }),
@@ -522,6 +585,10 @@ describe("the messages as the card reads them", () => {
           time: "2026-10-29T08:00:00+01:00",
           html: "",
           from: { name: null, role: "", own: false },
+          attachments: [
+            { name: "Brev.pdf", kind: "file", url: null },
+            { name: "Plan", kind: "link", url: "https://drive.example/plan" },
+          ],
         },
       ],
     });

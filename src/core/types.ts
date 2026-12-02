@@ -515,6 +515,19 @@ export interface MessageSender {
   own: boolean;
 }
 
+/** What is attached to a message. */
+export interface MessageAttachment {
+  /** Its name. */
+  name: string;
+  /** What it is: "file", "media" (a picture or a video), "link" or "document"; another is a file. */
+  kind: string;
+  /**
+   * Where it opens, for a while, as Aula's links to files expire; null where it does not open
+   * here: a document, which opens in Aula alone, or one Aula does not have available.
+   */
+  url: string | null;
+}
+
 /** A message of a thread. */
 export interface ThreadMessage {
   /** Aula's id of it. */
@@ -527,6 +540,8 @@ export interface ThreadMessage {
   html: string;
   /** Who wrote it. */
   from: MessageSender;
+  /** What is attached to it. */
+  attachments: MessageAttachment[];
 }
 
 /** A thread as `aula_connect/thread` tells it, and its newest messages, the newest first. */

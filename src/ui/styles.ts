@@ -3161,6 +3161,10 @@ export const family = css`
     field-sizing: content;
     resize: none;
   }
+  .msg-files-note {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
   .msg-unread-from {
     display: flex;
     align-items: center;

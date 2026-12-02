@@ -35,6 +35,7 @@ import {
   type AlbumPage,
   type ClosedDays,
   type Media,
+  type MessageAttachment,
   type MessageThread,
   type ThreadMessage,
   type ThreadPage,
@@ -851,6 +852,11 @@ function messageThread(item: Fields): MessageThread | undefined {
   };
 }
 
+function messageAttachment(item: Fields): MessageAttachment | undefined {
+  if (!text(item.name)) return undefined;
+  return { name: item.name, kind: or(item.kind, "file"), url: link(item.url) };
+}
+
 function threadMessage(item: Fields): ThreadMessage | undefined {
   if (!text(item.id) || !text(item.time)) return undefined;
   const from = fields(item.from);
@@ -864,6 +870,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
       role: or(from?.role, ""),
       own: from?.own === true,
     },
+    attachments: items(item.attachments, messageAttachment),
   };
 }
 

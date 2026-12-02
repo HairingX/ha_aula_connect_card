@@ -13,7 +13,13 @@ import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import { htmlToParagraphs } from "../core/text.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { Child, MessageThread, ThreadMessage, ThreadPage } from "../core/types.ts";
+import type {
+  Child,
+  MessageAttachment,
+  MessageThread,
+  ThreadMessage,
+  ThreadPage,
+} from "../core/types.ts";
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
 import { oneLine } from "../model/notes.ts";
 import type { Address } from "./address.ts";
@@ -140,6 +146,37 @@ function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
       ><span class="msg-time">${time}</span></span
     >
     <span class="msg-text">${aula(htmlToParagraphs(message.html), ctx)}</span>
+    ${
+      message.attachments.length === 0
+        ? nothing
+        : html`<ul class="news-files msg-files">
+            ${message.attachments.map((attached) => attachmentRow(attached, ctx))}
+          </ul>`
+    }
+  </li>`;
+}
+
+const ATTACHMENT_ICONS: Readonly<Record<string, string>> = {
+  media: "mdi:image-outline",
+  link: "mdi:link-variant",
+  document: "mdi:file-document-outline",
+};
+
+// What is attached opens where Aula has it available; a document opens in Aula alone.
+function attachmentRow(attached: MessageAttachment, ctx: ViewContext): TemplateResult {
+  const name = aula(attached.name, ctx);
+  return html`<li>
+    ${icon(ATTACHMENT_ICONS[attached.kind] ?? "mdi:file-outline")}
+    ${
+      attached.url
+        ? html`<a href=${attached.url} target="_blank" rel="noopener noreferrer">${name}</a>`
+        : name
+    }
+    ${
+      attached.kind === "document"
+        ? html`<span class="msg-files-note">${ctx.t("messageAttachmentInAula")}</span>`
+        : nothing
+    }
   </li>`;
 }
 

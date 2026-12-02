@@ -270,6 +270,39 @@ const LONG_THREAD = {
   ],
 };
 
+// A thread whose newest message has a letter, a picture, a link and a document attached.
+const ATTACHED_THREAD = {
+  ...THREAD_MESSAGES,
+  messages: THREAD_MESSAGES.messages.map((message, index) =>
+    index === 0
+      ? {
+          ...message,
+          attachments: [
+            {
+              name: "Forældrebrev uge 44.pdf",
+              kind: "file",
+              url: "https://files.example/brev",
+              thumbnail: null,
+            },
+            {
+              name: "Skovtur.jpg",
+              kind: "media",
+              url: "https://files.example/skov",
+              thumbnail: null,
+            },
+            {
+              name: "Pakkeliste",
+              kind: "link",
+              url: "https://drive.example/liste",
+              thumbnail: null,
+            },
+            { name: "Referat af forældremøde", kind: "document", url: null, thumbnail: null },
+          ],
+        }
+      : message,
+  ),
+};
+
 // The pictures and a thread on a phone, upright and on its side, tapped, swiped and pinched by a
 // finger or two.
 function phone(): Shot[] {
@@ -474,6 +507,14 @@ function phone(): Shot[] {
       },
       dialog: '[data-detail="thread|601"]',
       tag: "thread-unread-from",
+    }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      answers: { "aula_connect/thread": ATTACHED_THREAD },
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread-attachments",
     }),
     shot("notifications", "thu-1000", tall, { ...NOTIFIED, phone: "portrait" }),
     shot("notifications", "thu-1000", tall, {
