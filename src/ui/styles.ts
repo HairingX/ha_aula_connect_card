@@ -2744,6 +2744,34 @@ export const family = css`
   .ov-important:active {
     background: var(--aula-fill-faint);
   }
+  /* The day's other notes, under what is important: how many, unfolded by a tap. */
+  .ov-notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .ov-notes-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-height: var(--aula-target);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--aula-text);
+    font: inherit;
+    font-weight: var(--aula-medium);
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ov-notes-sum {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ov-notes-go {
+    margin-inline-start: auto;
+  }
   /* The subjects and what to bring belong together; what is important is the family's own, and
      stands apart from them. */
   :is(.ov-panel, .ov-col) > .ov-important {
@@ -2777,6 +2805,19 @@ export const family = css`
   }
   .ov-important-mark ha-icon {
     color: inherit;
+  }
+  /* What is important first on a day after the one shown is not that day's yet: its flag, its
+     line and its heading are quiet. */
+  .is-later .ov-important-mark {
+    background: var(--aula-fill-muted);
+    color: var(--aula-text-2);
+  }
+  .is-later > .ov-important-head {
+    color: var(--aula-text-2);
+  }
+  .is-later .ov-due-day.is-first::before,
+  .due-day.is-later::before {
+    background: var(--aula-line);
   }
   /* One line high: what does not fit beside the first day wraps out of sight. */
   .ov-important-sum {

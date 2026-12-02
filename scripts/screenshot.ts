@@ -540,6 +540,14 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|602"]',
       tag: "thread-read",
     }),
+    shot("overview", "thu-1530", tall, { children: 2, phone: "portrait", tag: "notes" }),
+    shot("overview", "thu-1530", tall, {
+      children: 2,
+      phone: "portrait",
+      click: ".ov-notes-head",
+      tag: "notes-open",
+    }),
+    shot("overview", "thu-1000", tall, { children: 2, phone: "portrait", tag: "later-flag" }),
     shot("news", "thu-1000", tall, {
       children: 2,
       phone: "portrait",

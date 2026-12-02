@@ -312,6 +312,14 @@ through the first day's notes; a later day has a grey dot on a grey line, so tha
 apart. On the board a note's line is whole; elsewhere it ends in "…" where it does not fit. A tap
 opens all from today on, day by day on the same line, the flag starting it at the first day the
 heading counts, where the window opens; its head, whose they are, stays in sight as it scrolls.
+The flag and its line are orange only where what is important is due on the day shown; where it
+is first due on a later day, as Monday beside tomorrow, the flag, its line and the heading are
+grey.
+
+Under it, the plan's other notes of the day shown are a line saying how many - **2 noter til i
+morgen** - left out where there are none; a tap unfolds them where they are, each with its
+subject and its text, folded after six lines, and they fold again after ten minutes without a
+touch.
 
 A thing to bring without an icon of its own (`pack_icons`) gets one by a word in it - a bag for a taske, a bike
 for a cykel, a cup for a drikkedunk, a toilet for tisse - and a bag where none is known.

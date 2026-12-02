@@ -533,7 +533,7 @@ export const NOTE_LINES = 6;
  * Shows the week plan's other notes in a quiet column, each folded after `NOTE_LINES` lines and
  * opened by itself; `key` keeps their state.
  */
-function planNotes(
+export function planNotes(
   notes: readonly NoteView[],
   key: string,
   ctx: ViewContext,

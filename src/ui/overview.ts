@@ -45,7 +45,7 @@ import type {
   PresenceView,
 } from "../model/overview.ts";
 import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
-import { renderDayBar, subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
+import { planNotes, renderDayBar, subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
 import { renderAttention, renderAttentionStrip, type AttentionView } from "./attention.ts";
 import type { CardState } from "./card.ts";
 import { schoolClock } from "./clock.ts";
@@ -211,6 +211,38 @@ function dueDay(day: Day, ctx: ViewContext): string {
   return `${capitalize(word, ctx.language)} · ${formatShortDate(day, ctx.language)}`;
 }
 
+// The flag is the day's only for what is important on the day shown: a later day's is grey.
+function later(day: Day, item: OverviewChild): boolean {
+  return item.focus.day !== undefined && day > item.focus.day;
+}
+
+/**
+ * Shows the week plan's other notes of the day shown as a line saying how many there are, which
+ * a tap unfolds where it is, each note folded after its first lines; nothing without any.
+ */
+function notesBlock(item: OverviewChild, ctx: ViewContext, state: CardState): unknown {
+  const notes = item.content?.plan ?? [];
+  const day = item.focus.day;
+  if (notes.length === 0 || day === undefined) return nothing;
+  const key = `notes|${String(item.child.child_id)}|${day}`;
+  const open = state.isOpen(key, false);
+  return html`<div class="ov-notes">
+    <button
+      class="ov-notes-head"
+      type="button"
+      aria-expanded=${open ? "true" : "false"}
+      @click=${() => {
+        state.toggle(key, false);
+      }}
+    >
+      ${icon("mdi:note-text-outline", "ov-notes-mark")}<span class="ov-notes-sum"
+        >${ctx.t("notesFor", { n: notes.length, when: whenText(day, ctx) })}</span
+      >${icon(open ? "mdi:chevron-up" : "mdi:chevron-down", "ov-notes-go")}
+    </button>
+    ${open ? planNotes(notes, key, ctx, state) : nothing}
+  </div>`;
+}
+
 /** Returns the notes grouped by their day, in order. */
 function byDay(important: readonly ImportantDue[]): { day: Day; notes: ImportantDue[] }[] {
   const days: { day: Day; notes: ImportantDue[] }[] = [];
@@ -353,7 +385,7 @@ function importantBlock(
   const hidden = item.important.length - look.max;
   const count = item.important.filter((due) => due.day === first.day).length;
   return html`<button
-    class="ov-important ${list ? "is-list" : "is-button"}"
+    class="ov-important ${list ? "is-list" : "is-button"} ${later(first.day, item) ? "is-later" : ""}"
     type="button"
     aria-haspopup="dialog"
     data-detail=${key}
@@ -591,6 +623,7 @@ function rows(
           ${packChips(item, ctx, true, options)}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.rows) : nothing}
+          ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
         </section>`,
     )}
   </div>`;
@@ -619,6 +652,7 @@ function columns(
           ${packChips(item, ctx, false, options)}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.columns) : nothing}
+          ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
         </section>`,
     )}
   </div>`;
@@ -671,6 +705,7 @@ function panel(
         : nothing
     }
     ${importantBlock(item, ctx, state, options, options.looks.board)}
+    ${notesBlock(item, ctx, state)}
   </section>`;
 }
 
@@ -938,7 +973,7 @@ export function openImportant(
           (group, index) =>
             html`${weekBreak(group.day, days[index - 1]?.day, ctx)}
               <section
-                class="due-day ${group.day === flagged ? "is-first" : ""}"
+                class="due-day ${group.day === flagged ? "is-first" : ""} ${group.day === flagged && later(group.day, item) ? "is-later" : ""}"
                 ?data-opens-at=${group.day === flagged}
               >
                 ${

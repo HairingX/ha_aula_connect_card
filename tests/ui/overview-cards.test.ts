@@ -312,6 +312,54 @@ describe("the overview", () => {
     ).toContain("Mandag · 2. nov.");
   });
 
+  it("says how many of the plan's other notes the day shown has, and unfolds them where they are", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1530", { today: todayOf });
+    expect(texts(card, ".ov-notes-sum")).toEqual(["2 noter til i morgen", "1 note til i morgen"]);
+    expect(all(card, ".ov-notes .plan-note")).toEqual([]);
+    await tap(card, ".ov-notes-head", "2 noter til i morgen");
+    expect(texts(card, ".ov-notes .plan-subject")).toEqual(["Dansk", "Historie"]);
+    expect(find(card, ".ov-notes-head").getAttribute("aria-expanded")).toBe("true");
+    await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
+    await card.updateComplete;
+    expect(all(card, ".ov-notes .plan-note")).toEqual([]);
+    await tap(card, ".ov-notes-head", "1 note til i morgen");
+    await tap(card, ".ov-notes-head", "1 note til i morgen");
+    expect(all(card, ".ov-notes .plan-note")).toEqual([]);
+    for (const look of ["columns", "board"] as const) {
+      unmountAll();
+      setLook(look);
+      const { card: other } = await mount(OVERVIEW, "thu-1530", { today: todayOf, language: "en" });
+      expect(texts(other, ".ov-notes-sum")).toEqual([
+        "2 notes for tomorrow",
+        "1 note for tomorrow",
+      ]);
+    }
+  });
+
+  it("marks with its flag only what is important on the day shown, and a later day's in grey", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
+    expect(
+      all(card, ".ov-important").map((block) => [
+        block.querySelector(".ov-important-sum")?.textContent.trim(),
+        block.classList.contains("is-later"),
+      ]),
+    ).toEqual(texts(card, ".ov-important-sum").map((sum) => [sum, !sum.endsWith("i dag")]));
+    expect(texts(card, ".ov-important-sum")).toContain("1 vigtig ting til i dag");
+    unmountAll();
+    const { card: later } = await mount(OVERVIEW, "thu-1000", {
+      today: todayOf,
+      week: (_child, start) => {
+        const data = weekData(start);
+        return { ...data, tasks: data.tasks.filter((task) => task.date !== "2026-10-29") };
+      },
+    });
+    const flagged = all(later, ".ov-important");
+    expect(flagged.length).toBeGreaterThan(0);
+    expect(flagged.every((block) => block.classList.contains("is-later"))).toBe(true);
+    await tap(later, ".ov-important");
+    expect(all(later, "dialog .due-day.is-first.is-later")).toHaveLength(1);
+  });
+
   it("opens the window at the first day marked, under its head, unless it comes first", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,

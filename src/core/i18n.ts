@@ -161,6 +161,10 @@ const TEXTS = {
   presenceCame: ["came {time}", "kom {time}"],
   presenceLeft: ["left {time}", "gik {time}"],
   presenceNote: ["From the check-in in Aula.", "Fra komme/gå i Aula."],
+  notesFor: [
+    { one: "{n} note for {when}", other: "{n} notes for {when}" },
+    { one: "{n} note til {when}", other: "{n} noter til {when}" },
+  ],
   importantFor: [
     { one: "{n} important thing for {when}", other: "{n} important things for {when}" },
     { one: "{n} vigtig ting til {when}", other: "{n} vigtige ting til {when}" },
