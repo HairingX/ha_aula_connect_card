@@ -150,6 +150,7 @@ describe("the dashboard", () => {
 describe("the dashboard's settings", () => {
   it("gives each card the settings it has, and only those", () => {
     const packing = [{ subject: "Idræt", items: ["Idrætstaske"] }];
+    const things = [{ name: "Idrætstaske", contents: [{ thing: "Håndklæde" }] }];
     const people = [{ child: "1001", person: "person.ida" }];
     const generated = dashboard(
       {
@@ -160,6 +161,7 @@ describe("the dashboard's settings", () => {
         sick_message: "{name} er syg.",
         sender: "Lise",
         pack_icons: { idrætstaske: "mdi:bag-personal" },
+        things,
       },
       "da",
     );
@@ -174,13 +176,21 @@ describe("the dashboard's settings", () => {
         children: [1001],
         switch_time: "15:00",
         packing,
+        things,
         pack_icons: { idrætstaske: "mdi:bag-personal" },
         sick_message: "{name} er syg.",
         sender: "Lise",
       },
     ]);
     expect(types("aula-connect-week-card")).toEqual([
-      { type: "custom:aula-connect-week-card", children: [1001], switch_time: "15:00", packing },
+      {
+        type: "custom:aula-connect-week-card",
+        children: [1001],
+        switch_time: "15:00",
+        packing,
+        things,
+        pack_icons: { idrætstaske: "mdi:bag-personal" },
+      },
     ]);
     expect(types("aula-connect-absence-card")).toEqual([
       {

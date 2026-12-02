@@ -13,7 +13,6 @@ import {
   OVERVIEW_CARD,
   parseFlag,
   parseLookSettings,
-  parsePackIcons,
   parsePeople,
   parseSickThreads,
   parseText,
@@ -27,6 +26,7 @@ import { WEEK_CARD } from "./week.ts";
 export type SharedKey =
   | "switch_time"
   | "packing"
+  | "things"
   | "pack_icons"
   | "subject_names"
   | "expand_abbreviations"
@@ -45,6 +45,7 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
   [OVERVIEW_CARD]: [
     "switch_time",
     "packing",
+    "things",
     "pack_icons",
     "subject_names",
     "expand_abbreviations",
@@ -57,7 +58,14 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
     "board",
   ],
   [IMPORTANT_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
-  [WEEK_CARD]: ["switch_time", "packing", "subject_names", "expand_abbreviations"],
+  [WEEK_CARD]: [
+    "switch_time",
+    "packing",
+    "things",
+    "pack_icons",
+    "subject_names",
+    "expand_abbreviations",
+  ],
   [SICK_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
   [VACATION_CARD]: ["sender"],
   [ABSENCE_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
@@ -82,7 +90,6 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseFlag(raw.sick, "sick");
   parseFlag(raw.vacation, "vacation");
   parsePeople(raw.people, lenient);
-  parsePackIcons(raw.pack_icons, lenient);
   parseText(raw.sick_message, "sick_message");
   parseSickThreads(raw.sick_threads, lenient);
   parseFlag(raw.sick_write, "sick_write");

@@ -26,6 +26,8 @@ describe("the week card's configuration", () => {
       subjectNames: [],
       expandAbbreviations: true,
       packing: [],
+      things: [],
+      packIcons: {},
       blocks: WEEK,
     });
   });
@@ -69,7 +71,7 @@ describe("checking a configuration", () => {
     [{ packing: ["Idræt"] }, "packing[0]: must be a mapping"],
     [
       { packing: [{ subject: "Idræt", item: "Tøj" }] },
-      'packing[0]: unknown key "item"; the keys are subject and items',
+      'packing[0]: unknown key "item"; the keys are subject, items, for and children',
     ],
     [
       { subject_names: [{ aula: "UUV" }] },

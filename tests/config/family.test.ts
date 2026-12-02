@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { parsePackIcons } from "../../src/config/common.ts";
 import {
   DEFAULT_PATHS,
   parseFlag,
   parseLookSettings,
-  parsePackIcons,
   parsePaths,
   parsePeople,
   parseSickThreads,

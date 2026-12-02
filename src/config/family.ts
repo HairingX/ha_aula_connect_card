@@ -101,8 +101,6 @@ export interface ChildrenBarConfig extends CommonConfig {
 export interface OverviewConfig extends ActionConfig {
   /** The views its tiles go to. */
   readonly paths: Paths;
-  /** Icons for things to bring, by the thing, over the built-in ones. */
-  readonly packIcons: Readonly<Record<string, string>>;
   /** How the rows show what is important. */
   readonly rows: LookSettings;
   /** How the columns show what is important. */
@@ -261,38 +259,6 @@ export function parseLookSettings(
       };
 }
 
-/**
- * Reads `pack_icons`: things to bring and their mdi icons, as a list of `thing` and `icon`, or a
- * mapping of things to icons. With `lenient`, an entry still being filled in is left out.
- */
-export function parsePackIcons(value: unknown, lenient = false): Record<string, string> {
-  if (absent(value)) return {};
-  let entries: [string, unknown, string][];
-  if (Array.isArray(value))
-    entries = (value as unknown[]).map((item, index) => {
-      const name = `pack_icons[${String(index)}]`;
-      if (!isRecord(item)) throw new Error(`${name}: must be a mapping of thing and icon`);
-      return [typeof item.thing === "string" ? item.thing : "", item.icon, name];
-    });
-  else if (isRecord(value))
-    entries = Object.entries(value).map(([thing, icon]) => [thing, icon, `pack_icons.${thing}`]);
-  else throw new Error("pack_icons: must be a list of things and icons");
-  const icons: Record<string, string> = {};
-  for (const [thing, icon, name] of entries) {
-    const valid = typeof icon === "string" && /^mdi:[a-z0-9-]+$/.test(icon.trim());
-    if (thing.trim() === "" || !valid) {
-      if (lenient) continue;
-      throw new Error(
-        thing.trim() === ""
-          ? `${name}.thing: must be a thing to bring, such as Idrætstaske`
-          : `${name}: must be an icon, such as mdi:tshirt-crew-outline`,
-      );
-    }
-    icons[thing.trim().toLowerCase()] = icon.trim();
-  }
-  return icons;
-}
-
 /** Reads an optional text: undefined when it is absent or blank. */
 export function parseText(value: unknown, name: string): string | undefined {
   if (absent(value)) return undefined;
@@ -324,7 +290,6 @@ export function resolveOverviewConfig(config: unknown, lenient = false): Overvie
   return {
     ...resolveActionConfig(raw, lenient),
     paths: parsePaths(raw.paths),
-    packIcons: parsePackIcons(raw.pack_icons, lenient),
     rows: parseLookSettings(raw.rows, "rows"),
     columns: parseLookSettings(raw.columns, "columns"),
     board: parseLookSettings(raw.board, "board"),

@@ -566,6 +566,17 @@ export const blocks = css`
     background: var(--subject, var(--aula-fill-strong));
     color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
   }
+  /* A thing that holds something, or says something, opens its window: a chevron says so. */
+  button.opens-thing {
+    margin: 0;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .label.opens-thing {
+    padding-inline-end: 2px;
+  }
   /* Vigtigt's box is named by a flag in its corner, not a heading over it. */
   .vital {
     position: relative;
@@ -1075,6 +1086,44 @@ export const details = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     --mdc-icon-size: 24px;
+  }
+  /* A thing's window: its icon in a round where a face would be, what it holds a line each. */
+  .thing-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--aula-fill-muted);
+    --mdc-icon-size: 24px;
+  }
+  .thing-icon ha-icon {
+    color: var(--aula-text);
+  }
+  .thing-contents {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .thing-contents li {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    overflow-wrap: anywhere;
+  }
+  .thing-contents ha-icon {
+    flex: none;
+    color: var(--aula-text-2);
+  }
+  .thing-text {
+    margin: 0;
+    line-height: var(--aula-paragraph);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .detail-close ha-icon {
     color: var(--aula-text);
@@ -2722,6 +2771,17 @@ export const family = css`
   }
   .board-thing > ha-icon {
     color: var(--aula-text);
+  }
+  button.board-thing {
+    background: none;
+    color: var(--aula-text);
+  }
+  .board-thing > .thing-more {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    --mdc-icon-size: 20px;
+    color: var(--aula-text-2);
   }
   /* What is important coming up stands apart from the children's day: a heading marked in the
      colour of what needs the family, and the next notes, each a line in its subject's colour. */

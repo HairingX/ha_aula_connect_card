@@ -111,7 +111,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const options: OverviewOptions = {
       look: selection().look,
       paths,
-      packIcons: config.packIcons,
       sick: sickOptions(config),
       absence,
       news: posts,

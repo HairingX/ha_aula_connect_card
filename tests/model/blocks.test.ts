@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dayContent, planBlocks, TIMETABLE_FIRST } from "../../src/model/blocks.ts";
 import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
+import { thingBook } from "../../src/model/things.ts";
 import { present } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, ZONE } from "../fixtures/week.ts";
@@ -30,6 +31,7 @@ describe("the subjects in Husk", () => {
     {
       namer: subjectNamer([]),
       packing: [],
+      things: thingBook([], {}),
       weekPlan: true,
       timetabled: true,
       planMissing: new Set<string>(),

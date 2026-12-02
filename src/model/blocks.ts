@@ -26,6 +26,7 @@ import {
 import { inTimetableOrder, isImportant, noteView, type NoteView } from "./notes.ts";
 import { packRows, type PackRow, type PackRule } from "./pack.ts";
 import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
+import type { ThingBook } from "./things.ts";
 
 /** The blocks, in their default order. */
 export const BLOCKS = ["task", "pack", "timetable", "comment", "events", "birthdays"] as const;
@@ -132,6 +133,8 @@ export interface DayContent {
   readonly plan: readonly NoteView[];
   /** The configured things to bring. */
   readonly pack: readonly PackRow[];
+  /** The things defined once, and their icons. */
+  readonly things: ThingBook;
   /** The events at a time of the day, in the order they begin. */
   readonly timed: readonly TimedEvent[];
   /** The events lasting the whole day, holidays first, then the birthdays. */
@@ -142,8 +145,10 @@ export interface DayContent {
 export interface ContentRules {
   /** Names subjects. */
   readonly namer: SubjectNamer;
-  /** The configured things to bring. */
+  /** The configured things to bring that are for the child. */
   readonly packing: readonly PackRule[];
+  /** The things defined once, and their icons. */
+  readonly things: ThingBook;
   /** Whether the school has a week plan. */
   readonly weekPlan: boolean;
   /** Whether the school keeps its timetable in Aula. */
@@ -211,6 +216,7 @@ export function dayContent(
     important: importantOf(view, rules),
     plan: commentsOf(view, rules),
     pack: packRows(view.lessons, rules.packing, namer),
+    things: rules.things,
     timed: view.events
       .filter((event) => !whole.includes(event))
       .map((event) => ({ event, span: spanOn(event, view.day, zone) })),

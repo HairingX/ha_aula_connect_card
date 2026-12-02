@@ -5,6 +5,7 @@ import { forget } from "../../src/core/memory.ts";
 import { dayContent, type EmptyKind } from "../../src/model/blocks.ts";
 import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
+import { thingBook } from "../../src/model/things.ts";
 import { emptyText } from "../../src/ui/blocks.ts";
 import { present } from "../fake-hass.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
@@ -24,6 +25,7 @@ const content = dayContent(
   {
     namer: subjectNamer([]),
     packing: [],
+    things: thingBook([], {}),
     weekPlan: true,
     timetabled: true,
     planMissing: new Set<string>(),

@@ -16,6 +16,8 @@ const OPTIONS: WeekViewOptions = {
   children: [1001],
   switchAt: 720,
   packing: [],
+  things: [],
+  packIcons: {},
   subjectNames: [],
   expandAbbreviations: true,
   blocks: TIMETABLE_FIRST,

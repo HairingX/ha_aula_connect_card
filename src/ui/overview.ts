@@ -32,7 +32,7 @@ import {
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { isHolidayEvent } from "../model/days.ts";
-import type { LessonRow, TimetableRow } from "../model/blocks.ts";
+import type { DayContent, LessonRow, TimetableRow } from "../model/blocks.ts";
 import { oneLine } from "../model/notes.ts";
 import { allowing } from "../model/family.ts";
 import { dayHours, type ClosedFor } from "../model/hours.ts";
@@ -45,6 +45,7 @@ import type {
   PresenceView,
 } from "../model/overview.ts";
 import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
+import { packIcon } from "../model/things.ts";
 import { planNotes, renderDayBar, subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
 import { renderAttention, renderAttentionStrip, type AttentionView } from "./attention.ts";
 import type { CardState } from "./card.ts";
@@ -70,6 +71,7 @@ import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
+import { packThing } from "./things.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
 export interface AbsenceView {
@@ -94,8 +96,6 @@ export interface OverviewOptions {
   readonly look: Look;
   /** The views its tiles go to. */
   readonly paths: Paths;
-  /** Icons for things to bring, by the thing in lower case, over the built-in ones. */
-  readonly packIcons: Readonly<Record<string, string>>;
   /** How a child is reported sick and written about. */
   readonly sick: SickOptions;
   /** What it knows of Fravær. */
@@ -151,45 +151,6 @@ export const SUBJECT_ICONS: Readonly<Record<string, string>> = {
   lektiecafé: "mdi:coffee-outline",
   teknologiforståelse: "mdi:laptop",
 };
-
-/** A thing to bring's icon, by a word in it; the first that matches is taken. */
-export const PACK_ICONS: readonly (readonly [RegExp, string])[] = [
-  [/taske|bag/, "mdi:bag-personal"],
-  [/badetøj|svøm|swim/, "mdi:swim"],
-  [/håndklæde|towel/, "mdi:shower"],
-  [/sko|støvle|shoe|boot/, "mdi:shoe-sneaker"],
-  [/tøj|t-shirt|shirt|clothes|kit/, "mdi:tshirt-crew-outline"],
-  [/madpakke|frugt|lunch|food|mad/, "mdi:food-apple-outline"],
-  [/fløjte|instrument|guitar|music|musik/, "mdi:music"],
-  [/bog|hæfte|atlas|book/, "mdi:book-open-variant"],
-  [/regn|rain|paraply|umbrella/, "mdi:umbrella-outline"],
-  [/computer|ipad|tablet|laptop|pc/, "mdi:laptop"],
-  [/penge|money|cash/, "mdi:cash"],
-  [/penalhus|blyant|pen/, "mdi:pencil-outline"],
-  [/drikkedunk|vand|water|bottle/, "mdi:cup-water"],
-  [/cykel|hjelm|bike|helmet/, "mdi:bike"],
-  [/tisse|toilet|wc/, "mdi:toilet"],
-  [/briller|glasses/, "mdi:glasses"],
-  [/nøgle|key/, "mdi:key"],
-  [/høretelefon|headphone/, "mdi:headphones"],
-  [/lommeregner|calculator/, "mdi:calculator"],
-  [/lineal|ruler/, "mdi:ruler"],
-  [/saks|scissors/, "mdi:scissors-cutting"],
-  [/tandbørste|toothbrush/, "mdi:toothbrush"],
-  [/billet|ticket/, "mdi:ticket"],
-  [/telefon|mobil|phone/, "mdi:cellphone"],
-  [/bold|fodbold|ball/, "mdi:soccer"],
-];
-
-/** Returns a thing to bring's icon: the configured one, else by a word in it, else a bag. */
-export function packIcon(item: string, configured: Readonly<Record<string, string>>): string {
-  const lower = item.toLowerCase();
-  return (
-    configured[lower] ??
-    PACK_ICONS.find(([words]) => words.test(lower))?.[1] ??
-    "mdi:bag-personal-outline"
-  );
-}
 
 /** Returns a subject's icon on the board. */
 export function subjectIcon(subject: SubjectLabel): string {
@@ -334,22 +295,30 @@ function presencePill(
   </button>`;
 }
 
+// A thing that holds something for the child, or says something, opens its window.
 function packChips(
   item: OverviewChild,
   ctx: ViewContext,
   icons: boolean,
-  options: OverviewOptions,
+  state: CardState,
 ): unknown {
-  const pack = item.content?.pack ?? [];
-  if (pack.length === 0) return nothing;
+  const { content, child } = item;
+  if (content === undefined || content.pack.length === 0) return nothing;
+  const book = content.things;
+  const key = `thing|${String(child.child_id)}|${content.view.day}`;
   return html`<p class="ov-pack">
     <span class="pack-label">${ctx.t("remember")}</span>
-    ${pack.flatMap((packed) =>
+    ${content.pack.flatMap((packed) =>
       packed.items.map(
         (thing) =>
-          html`<span class="label pack-item" style=${subjectColor(packed.subject)}
-            >${icons ? icon(packIcon(thing, options.packIcons)) : nothing}${aula(thing, ctx)}</span
-          > `,
+          html`${packThing(
+            thing,
+            html`${icons ? icon(packIcon(thing, book.icons)) : nothing}${aula(thing, ctx)}`,
+            "label pack-item",
+            subjectColor(packed.subject),
+            { child, book, state },
+            `${key}|${thing}`,
+          )} `,
       ),
     )}
   </p>`;
@@ -557,17 +526,28 @@ function firstLessons(timetable: readonly TimetableRow[]): LessonRow[] {
 }
 
 // A thing to bring wears its subject's colour and icon, as a child who cannot read sees by them
-// what it is for.
+// what it is for; one that holds something for the child, or says something, opens its window.
 function packTile(
   thing: string,
   subject: SubjectLabel,
+  item: OverviewChild,
+  content: DayContent,
   ctx: ViewContext,
-  options: OverviewOptions,
+  state: CardState,
 ): TemplateResult {
-  return html`<li class="board-thing" style=${subjectColor(subject)}>
-    <span class="board-thing-for">${icon(subjectIcon(subject))}</span>
-    ${icon(packIcon(thing, options.packIcons))}<span>${aula(thing, ctx)}</span>
-    <span class="sr">${ctx.t("packFor", { subject: subject.name })}</span>
+  const { child } = item;
+  const book = content.things;
+  return html`<li>
+    ${packThing(
+      thing,
+      html`<span class="board-thing-for">${icon(subjectIcon(subject))}</span>
+        ${icon(packIcon(thing, book.icons))}<span>${aula(thing, ctx)}</span>
+        <span class="sr">${ctx.t("packFor", { subject: subject.name })}</span>`,
+      "board-thing",
+      subjectColor(subject),
+      { child, book, state },
+      `thing|${String(child.child_id)}|${content.view.day}|board|${thing}`,
+    )}
   </li>`;
 }
 
@@ -620,7 +600,7 @@ function rows(
           </div>
           ${waiting(item, ctx)}
           ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
-          ${packChips(item, ctx, true, options)}
+          ${packChips(item, ctx, true, state)}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.rows) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
@@ -649,7 +629,7 @@ function columns(
           >
           ${waiting(item, ctx)}
           ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
-          ${packChips(item, ctx, false, options)}
+          ${packChips(item, ctx, false, state)}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.columns) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
@@ -699,7 +679,7 @@ function panel(
                 ? nothing
                 : html`<span class="board-head">${ctx.t("boardPack")}</span>
                     <ul class="board-tiles">
-                      ${things.map(({ thing, subject }) => packTile(thing, subject, ctx, options))}
+                      ${things.map(({ thing, subject }) => packTile(thing, subject, item, content, ctx, state))}
                     </ul>`
             }`
         : nothing

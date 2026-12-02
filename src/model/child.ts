@@ -20,8 +20,9 @@ import {
 import type { ContentRules } from "./blocks.ts";
 import { buildDays, isSchoolDay, isTimetabled, type DayView } from "./days.ts";
 import { chooseFocus, type Focus } from "./focus.ts";
-import type { PackRule } from "./pack.ts";
+import { rulesFor, type PackRule } from "./pack.ts";
 import { subjectNamer, type SubjectName, type SubjectNamer } from "./subjects.ts";
+import { thingBook, type Thing } from "./things.ts";
 
 /** What every card's view takes from its configuration. */
 export interface ViewOptions {
@@ -31,6 +32,10 @@ export interface ViewOptions {
   readonly switchAt: number | null;
   /** The configured things to bring. */
   readonly packing: readonly PackRule[];
+  /** The things defined once, by name. */
+  readonly things: readonly Thing[];
+  /** Icons for things to bring, by the thing in lower case, under the things' own. */
+  readonly packIcons: Readonly<Record<string, string>>;
   /** The configured subject names. */
   readonly subjectNames: readonly SubjectName[];
   /** Whether the built-in names write the common abbreviations out. */
@@ -138,6 +143,7 @@ export function childBases(
 ): { bases: ChildBasis[]; missing: number[] } {
   const { shown, missing } = selectChildren(snapshot.children.list ?? [], options.children);
   const namer = namerOf(options.subjectNames, options.expandAbbreviations);
+  const book = thingBook(options.things, options.packIcons);
   const bases = shown.map((child): ChildBasis => {
     const key = childKey(child);
     const entry = snapshot.data.get(key);
@@ -152,23 +158,27 @@ export function childBases(
         entry?.error === undefined ? { kind: "loading" } : { kind: "error", error: entry.error };
     } else if (!focus.known) state = { kind: "loading" };
     else state = { kind: "ready", stale: entry.stale, error: entry.error };
-    const rules = rulesOf(days, entry, namer, options.packing, ctx.zone);
+    const packing = rulesFor(options.packing, child.child_id);
+    const rules = rulesOf(days, entry, { namer, packing, things: book }, ctx.zone);
     return { child, key, state, days, focus, rules };
   });
   return { bases, missing };
 }
 
+// The child's own settings, the same on every day of it.
+type ChildRules = Pick<ContentRules, "namer" | "packing" | "things">;
+
 function rulesOf(
   days: readonly DayView[],
   entry: ChildData | undefined,
-  namer: SubjectNamer,
-  packing: readonly PackRule[],
+  own: ChildRules,
   zone: string,
 ): ContentRules {
   const weekPlan = entry?.data?.week_plan ?? true;
   return {
-    namer,
-    packing,
+    namer: own.namer,
+    packing: own.packing,
+    things: own.things,
     weekPlan,
     timetabled: isTimetabled(days),
     planMissing: missingPlans(days, weekPlan),
@@ -187,8 +197,7 @@ export function basisFor(
   zone: string,
 ): ChildBasis {
   const days = daysOf(entry?.data, range, zone);
-  const { namer, packing } = basis.rules;
-  return { ...basis, days, rules: rulesOf(days, entry, namer, packing, zone) };
+  return { ...basis, days, rules: rulesOf(days, entry, basis.rules, zone) };
 }
 
 /** Returns a day of a child's range. */

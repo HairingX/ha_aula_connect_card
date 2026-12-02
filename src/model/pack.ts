@@ -8,6 +8,7 @@
 import type { Lesson } from "../core/types.ts";
 import { isCancelled } from "./lessons.ts";
 import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
+import { reaches, type Reach } from "./things.ts";
 
 /** The things to bring when a subject is on the timetable. */
 export interface PackRule {
@@ -15,6 +16,13 @@ export interface PackRule {
   readonly subject: string;
   /** The things, as written. */
   readonly items: readonly string[];
+  /** The children it is for; every child where it says none. */
+  readonly reach?: Reach;
+}
+
+/** Returns the rules that are for a child; rules for the same subject add up. */
+export function rulesFor(rules: readonly PackRule[], child: number): PackRule[] {
+  return rules.filter((rule) => reaches(rule.reach, child));
 }
 
 /** The things to bring for one of the day's subjects. */

@@ -41,6 +41,7 @@ import {
   timeText,
 } from "./primitives.ts";
 import { rich, richBlocks } from "./rich.ts";
+import { packThing } from "./things.ts";
 
 /** A child's day as a block shows it. */
 export interface Part {
@@ -131,10 +132,13 @@ export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContex
 
 /**
  * Shows Vigtigt on one surface: what the week plan marks, or why it marks nothing, then what to
- * bring, each thing in its subject's colour after "Husk:".
+ * bring, each thing in its subject's colour after "Husk:", a thing that holds something for the
+ * child or says something opening its window.
  */
-function importantBlock(part: Part, ctx: ViewContext): TemplateResult {
+function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): TemplateResult {
   const { important, noImportant, pack } = part.plan;
+  const parts = { child: part.owner, book: part.content.things, state: options.state };
+  const key = `${part.key}|thing|${options.day}`;
   return html`<div class="vital">
     ${
       important.length > 0 || noImportant
@@ -159,9 +163,13 @@ function importantBlock(part: Part, ctx: ViewContext): TemplateResult {
                   html`<span class="pack-row" style=${subjectColor(row.subject)}
                     >${row.items.map(
                       (item, index) =>
-                        html`${index > 0 ? html`<span class="sr">, </span>` : nothing}${label(
+                        html`${index > 0 ? html`<span class="sr">, </span>` : nothing}${packThing(
+                          item,
                           aula(item, ctx),
-                          "pack-item",
+                          "label pack-item",
+                          "",
+                          parts,
+                          `${key}|${item}`,
                         )}`,
                     )}
                     <span class="pack-source ${row.subject.color ? "sr" : ""}"
@@ -580,7 +588,7 @@ function body(
 ): unknown {
   switch (id) {
     case "task":
-      return importantBlock(part, ctx);
+      return importantBlock(part, ctx, options);
     case "timetable": {
       if (!unfolded) return bar(part, ctx);
       const { state } = options;

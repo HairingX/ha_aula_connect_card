@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Lesson } from "../../src/core/types.ts";
-import { packRows } from "../../src/model/pack.ts";
+import { packRows, rulesFor } from "../../src/model/pack.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 
 const namer = subjectNamer([]);
@@ -36,5 +36,23 @@ describe("the configured things to bring", () => {
   it("asks for nothing for a cancelled lesson", () => {
     const cancelled = { ...lesson("IDR"), status: "Aflyst" };
     expect(packRows([cancelled], [{ subject: "Idræt", items: ["Tøj"] }], namer)).toEqual([]);
+  });
+});
+
+describe("the things to bring for one child", () => {
+  const rules = [
+    { subject: "Idræt", items: ["Idrætstaske"], reach: { for: "except", children: [1004] } },
+    { subject: "Idræt", items: ["Bodysuit"], reach: { for: "only", children: [1004] } },
+    { subject: "Idræt", items: ["Drikkedunk"] },
+  ] as const;
+
+  it("are the rules for the child, which add up", () => {
+    const sport = [lesson("IDR")];
+    expect(packRows(sport, rulesFor(rules, 1004), namer)).toEqual([
+      { subject: namer("IDR"), items: ["Bodysuit", "Drikkedunk"] },
+    ]);
+    expect(packRows(sport, rulesFor(rules, 1001), namer)).toEqual([
+      { subject: namer("IDR"), items: ["Idrætstaske", "Drikkedunk"] },
+    ]);
   });
 });

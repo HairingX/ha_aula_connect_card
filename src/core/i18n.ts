@@ -67,6 +67,8 @@ const TEXTS = {
   showMore: ["Show more", "Vis mere"],
   showLess: ["Show less", "Vis mindre"],
   packFor: ["for {subject}", "til {subject}"],
+  thingFor: ["For {name}", "Til {name}"],
+  thingContents: ["Holds", "Indeholder"],
   showTimetable: ["Show full timetable", "Vis hele skemaet"],
   allDay: ["All day", "Hele dagen"],
   birthdayOf: [
