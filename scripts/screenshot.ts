@@ -590,8 +590,57 @@ function phone(): Shot[] {
       dialog: '.attn-chip[data-detail="attn|messages"]',
       tag: "attention-list",
     }),
+    shot("overview", "thu-1000", tall, { ...BAGGED, phone: "portrait", tag: "things" }),
+    shot("overview", "thu-1000", tall, {
+      ...BAGGED,
+      phone: "portrait",
+      dialog: '.ov-pack button[data-detail$="|Idrætstaske"]',
+      tag: "thing",
+    }),
+    shot("overview", "thu-1000", tall, {
+      ...BAGGED,
+      phone: "portrait",
+      look: "board",
+      tag: "things-board",
+    }),
+    shot("week", "thu-1000", tall, {
+      ...BAGGED,
+      children: 1,
+      phone: "portrait",
+      dialog: '[data-block="task"] button[data-detail$="|Idrætstaske"] >> nth=0',
+      tag: "thing",
+    }),
   ];
 }
+
+// The things defined once: the bag holds what each child takes, and the packed lunch says what.
+const BAGGED = {
+  children: 2 as const,
+  config: {
+    things: [
+      { name: "Håndklæde", icon: "mdi:shower-head" },
+      { name: "Voks", icon: "mdi:hair-dryer-outline" },
+      { name: "Hårelastik" },
+      { name: "Madpakke", text: "Uden nødder: der er en klassekammerat med allergi." },
+      {
+        name: "Idrætstaske",
+        icon: "mdi:bag-personal",
+        text: "Pakkes aftenen før, og tømmes når den kommer hjem.",
+        contents: [
+          { thing: "Idrætstøj" },
+          { thing: "Indendørssko" },
+          { thing: "Håndklæde" },
+          { thing: "Voks", for: "except", children: [1002] },
+          { thing: "Hårelastik", for: "only", children: [1001] },
+        ],
+      },
+    ],
+    packing: [
+      { subject: "Idræt", items: ["Idrætstaske", "Drikkedunk"] },
+      { subject: "Dansk", items: ["Madpakke"], for: "only", children: [1001] },
+    ],
+  },
+};
 
 // Something is unread in every area, and the login allows clearing it.
 const NOTIFIED = {
@@ -930,8 +979,10 @@ function iconPath(icon: string): string {
 }
 
 const bundle = readFileSync("dist/aula-connect-card.js", "utf8");
+// The bundle's icons, and those the shots' configurations set, as for a thing.
+const named = bundle + readFileSync("scripts/screenshot.ts", "utf8");
 const icons = Object.fromEntries(
-  [...new Set(bundle.match(/mdi:[a-z0-9-]+/g) ?? [])].map((icon) => [icon, iconPath(icon)]),
+  [...new Set(named.match(/mdi:[a-z0-9-]+/g) ?? [])].map((icon) => [icon, iconPath(icon)]),
 );
 const tokens = readFileSync("scripts/ha-tokens.css", "utf8");
 
