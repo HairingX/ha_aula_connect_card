@@ -5,9 +5,10 @@ A Home Assistant dashboard, installed through HACS, from the Aula Connect integr
 from the bundle's card elements - the children's bar and the overview on its first page, and the
 pages Vigtigt, Uge, Fravær, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. It shows the
 children's day that matters now, the timetable with the calendar's events in it, the week plan's
-tasks and notes, the things to bring by the owner's own packing rules, and birthdays, and is read
-on a phone and on a shared wall screen, in Danish or English. What each page shows and how the
-dashboard is set up: the README.
+tasks and notes, the things to bring by the owner's own packing rules - each thing defined once,
+with what it holds for which child, in a window of its own - and birthdays, and is read on a phone
+and on a shared wall screen, in Danish or English. What each page shows and how the dashboard is
+set up: the README.
 
 ## These cards
 
