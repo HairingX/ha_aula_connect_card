@@ -603,6 +603,13 @@ function phone(): Shot[] {
       look: "board",
       tag: "things-board",
     }),
+    shot("overview", "thu-1000", tall, {
+      ...BAGGED,
+      phone: "portrait",
+      look: "board",
+      dialog: 'button.board-thing[data-detail$="|Idrætstaske"] >> nth=0',
+      tag: "thing-board",
+    }),
     shot("week", "thu-1000", tall, {
       ...BAGGED,
       children: 1,

@@ -545,7 +545,7 @@ function packTile(
         <span class="sr">${ctx.t("packFor", { subject: subject.name })}</span>`,
       "board-thing",
       subjectColor(subject),
-      { child, book, state },
+      { child, book, state, tiles: true },
       `thing|${String(child.child_id)}|${content.view.day}|board|${thing}`,
     )}
   </li>`;

@@ -89,7 +89,22 @@ describe("a thing that holds something", () => {
     expect(texts(card, "button.board-thing")).toEqual(["idrætstaske til Idræt"]);
     expect(texts(card, "span.board-thing")).toEqual(["Badetøj til Idræt"]);
     await tap(card, "button.board-thing");
-    expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Voks", "Lup"]);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Idrætstaske"]);
+    expect(texts(card, "dialog .thing-text")).toEqual(["Pakkes aftenen før."]);
+  });
+
+  it("shows what it holds as the board's tiles when opened from the board", async () => {
+    setLook("board");
+    const { card } = await mount(OVERVIEW, "thu-1000", { config: CONFIG });
+    await tap(card, "button.board-thing");
+    expect(all(card, "dialog .thing-contents")).toEqual([]);
+    expect(texts(card, "dialog .board-tiles .board-thing")).toEqual(["Håndklæde", "Voks", "Lup"]);
+    expect(icons("dialog .board-tiles .board-thing ha-icon", card)).toEqual([
+      "mdi:shower-head",
+      "mdi:candle",
+      "mdi:bag-personal-outline",
+    ]);
+    expect(all(card, "dialog .board-tiles button")).toEqual([]);
   });
 
   it("opens its window from Husk in the week, for the day's child", async () => {

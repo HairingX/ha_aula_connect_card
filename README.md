@@ -135,7 +135,7 @@ that is only for others until it is ticked. In the dashboard's settings this is 
 children it is for, as a rule is. A rule's `items` name things; a name no thing has is a thing as
 it is written, as before. A thing that holds something for the child, or has a text, has a
 chevron, and a tap opens a window of it for that child: what it holds for the child, each with its
-icon, and its text. A thing it holds that holds things itself is listed by its name and icon; a
+icon - as the board's tiles where the board opened it - and its text. A thing it holds that holds things itself is listed by its name and icon; a
 thing that holds itself, at any depth, does not. A thing's icon is its own, then the one
 `pack_icons` sets for its name, then one by a word in it.
 
