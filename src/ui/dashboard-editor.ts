@@ -6,7 +6,7 @@
  */
 
 import { dashboardForm } from "../config/dashboard.ts";
-import type { ConfigForm } from "../config/form.ts";
+import { followRename, thingNames, type ConfigForm } from "../config/form.ts";
 import { fetchChildren, fetchThreads } from "../core/api.ts";
 import { rememberChildren, rememberLanguage, rememberThreads } from "../core/memory.ts";
 import type { Child, HomeAssistant } from "../core/types.ts";
@@ -25,13 +25,16 @@ interface HaForm extends HTMLElement {
 
 /**
  * The editor Home Assistant shows in the dashboard's settings. It fires `config-changed` with
- * the whole configuration each time a field changes.
+ * the whole configuration each time a field changes; where the change renames a thing, the
+ * things and packing rules naming it follow.
  */
 export class AulaConnectDashboardEditor extends HTMLElement {
   #config: Readonly<Record<string, unknown>> = {};
   #hass: HomeAssistant | undefined;
   #form: HaForm | undefined;
   #listing = false;
+  // The things a thing is chosen from, as the form was last built with them.
+  #things = "";
 
   /**
    * Shows `config` in the form.
@@ -89,7 +92,8 @@ export class AulaConnectDashboardEditor extends HTMLElement {
     if (form === undefined) {
       form = document.createElement("ha-form");
       form.addEventListener("value-changed", (event) => {
-        const { value } = (event as CustomEvent<{ value: Record<string, unknown> }>).detail;
+        const { detail } = event as CustomEvent<{ value: Record<string, unknown> }>;
+        const value = followRename(this.#config, detail.value);
         this.#config = value;
         this.dispatchEvent(
           new CustomEvent("config-changed", {
@@ -103,8 +107,10 @@ export class AulaConnectDashboardEditor extends HTMLElement {
       this.#form = form;
       rebuild = true;
     }
-    if (rebuild) {
-      const { schema, computeLabel, computeHelper } = dashboardForm();
+    const things = JSON.stringify(thingNames(this.#config));
+    if (rebuild || things !== this.#things) {
+      this.#things = things;
+      const { schema, computeLabel, computeHelper } = dashboardForm(this.#config);
       form.schema = schema;
       form.computeLabel = computeLabel;
       form.computeHelper = computeHelper;

@@ -15,7 +15,8 @@ import {
 import { translator, type TextKey, type Translate } from "../core/i18n.ts";
 import type { Child, Thread } from "../core/types.ts";
 import { subjectNamer } from "../model/subjects.ts";
-import { configRecord } from "./common.ts";
+import { REACH_KINDS, thingKey } from "../model/things.ts";
+import { configRecord, isRecord } from "./common.ts";
 import { LOOK_DEFAULTS, MAX_NOTES, type LookSettings } from "./looks.ts";
 
 /** A field or group of Home Assistant's form, as far as the editor uses them. */
@@ -70,6 +71,7 @@ const LABELS: Readonly<Record<string, TextKey>> = {
   children: "editorChildren",
   switch_time: "editorSwitch",
   packing: "editorPackingList",
+  things: "editorThings",
   pack_icons: "editorPackIcons",
   subject_names: "editorSubjectNamesList",
   expand_abbreviations: "editorExpand",
@@ -89,6 +91,7 @@ const HELPERS: Readonly<Record<string, TextKey>> = {
   children: "editorChildrenHelper",
   switch_time: "editorSwitchHelper",
   packing_group: "editorPackingHelper",
+  things: "editorThingsHelper",
   pack_icons: "editorPackIconsHelper",
   subject_names_group: "editorSubjectNamesHelper",
   people: "editorPeopleHelper",
@@ -176,27 +179,117 @@ function lookGroup(
   };
 }
 
-function fields(t: Translate): Record<FieldName, FormSchema> {
+const REACH_LABELS = { all: "reachAll", only: "reachOnly", except: "reachExcept" } as const;
+
+function rows(config: unknown, key: string): unknown[] {
+  return isRecord(config) && Array.isArray(config[key]) ? (config[key] as unknown[]) : [];
+}
+
+function nameOf(thing: unknown): string {
+  return isRecord(thing) && typeof thing.name === "string" ? thing.name.trim() : "";
+}
+
+/** Returns the names of the things written in a configuration, each once, in order. */
+export function thingNames(config: unknown): string[] {
+  const names = new Map<string, string>();
+  for (const name of rows(config, "things").map(nameOf))
+    if (name !== "" && !names.has(thingKey(name))) names.set(thingKey(name), name);
+  return [...names.values()];
+}
+
+/**
+ * Returns the configuration `after` an edit of `before`, where the edit renamed one thing, with
+ * every other thing's part and every packing rule's thing naming it by its new name. An edit that
+ * renames no thing, or several, as moving one does, is returned as it is.
+ */
+export function followRename(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const old = rows(before, "things").map(nameOf);
+  const now = rows(after, "things").map(nameOf);
+  const changed = now.flatMap((name, index) => (name === old[index] ? [] : [index]));
+  const [at] = changed;
+  if (old.length !== now.length || at === undefined || changed.length > 1) return after;
+  const from = thingKey(String(old[at]));
+  const to = String(now[at]);
+  // A name another thing still has, or one that was empty, is no thing renamed.
+  if (
+    from === "" ||
+    to === "" ||
+    now.some((name, index) => index !== at && thingKey(name) === from)
+  )
+    return after;
+  const rename = (name: unknown): unknown =>
+    typeof name === "string" && thingKey(name) === from ? to : name;
+  const things = rows(after, "things").map((thing) =>
+    isRecord(thing) && Array.isArray(thing.contents)
+      ? {
+          ...thing,
+          contents: (thing.contents as unknown[]).map((part) =>
+            isRecord(part) && rename(part.thing) !== part.thing ? { ...part, thing: to } : part,
+          ),
+        }
+      : thing,
+  );
+  const packing = rows(after, "packing").map((rule) =>
+    isRecord(rule) && rule.items !== undefined
+      ? {
+          ...rule,
+          items: Array.isArray(rule.items)
+            ? (rule.items as unknown[]).map(rename)
+            : rename(rule.items),
+        }
+      : rule,
+  );
+  return { ...after, things, ...(Array.isArray(after.packing) ? { packing } : {}) };
+}
+
+// The children to tick, by their ids as numbers, as YAML has them: Home Assistant's checkboxes
+// tick the option equal to it.
+function childrenSelector(children: readonly Child[]): Readonly<Record<string, unknown>> {
+  return {
+    select: {
+      multiple: true,
+      mode: "list",
+      options: children.map((child) => ({
+        value: child.child_id,
+        label: `${child.first_name} · ${child.institution_name}`,
+      })),
+    },
+  };
+}
+
+// "Gælder for": every child, only those ticked, or all but those, with the children to tick.
+function reachFields(
+  children: readonly Child[],
+  t: Translate,
+): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
+  return {
+    for: {
+      label: t("editorReach"),
+      default: "all",
+      selector: {
+        select: {
+          mode: "list",
+          options: REACH_KINDS.map((kind) => ({ value: kind, label: t(REACH_LABELS[kind]) })),
+        },
+      },
+    },
+    children: { label: t("editorReachChildren"), selector: childrenSelector(children) },
+  };
+}
+
+function fields(t: Translate, config: unknown): Record<FieldName, FormSchema> {
   const children = knownChildren();
+  const things = thingNames(config);
+  const reach = reachFields(children, t);
   const namer = subjectNamer([]);
   const subjects = [
     ...new Set([...knownLessonTitles().map((title) => namer(title).name), ...knownNoteSubjects()]),
   ].sort((a, b) => a.localeCompare(b, "da"));
   return {
-    children: {
-      name: "children",
-      selector: {
-        select: {
-          multiple: true,
-          mode: "list",
-          // Numbers, as YAML has them: Home Assistant's checkboxes tick the option equal to it.
-          options: children.map((child) => ({
-            value: child.child_id,
-            label: `${child.first_name} · ${child.institution_name}`,
-          })),
-        },
-      },
-    },
+    children: { name: "children", selector: childrenSelector(children) },
     switch_time: { name: "switch_time", selector: { time: { no_second: true } } },
     packing_group: {
       name: "packing_group",
@@ -205,6 +298,39 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
       title: t("editorPacking"),
       icon: "mdi:bag-personal-outline",
       schema: [
+        {
+          name: "things",
+          selector: {
+            object: {
+              multiple: true,
+              label_field: "name",
+              description_field: "text",
+              fields: {
+                name: { label: t("editorThingName"), required: true, selector: { text: {} } },
+                icon: { label: t("editorPackIcon"), selector: { icon: {} } },
+                text: { label: t("editorThingText"), selector: { text: { multiline: true } } },
+                contents: {
+                  label: t("editorThingContents"),
+                  selector: {
+                    object: {
+                      multiple: true,
+                      label_field: "thing",
+                      fields: {
+                        thing: {
+                          label: t("editorThingPart"),
+                          required: true,
+                          // Chosen, never typed: a thing is linked to another by its name.
+                          selector: { select: { mode: "dropdown", options: things } },
+                        },
+                        ...reach,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
         {
           name: "packing",
           selector: {
@@ -221,8 +347,10 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
                 items: {
                   label: t("editorPackingItems"),
                   required: true,
-                  selector: { text: { multiple: true } },
+                  // A thing written before things were defined stays as it is written.
+                  selector: { select: { multiple: true, custom_value: true, options: things } },
                 },
+                ...reach,
               },
             },
           },
@@ -414,14 +542,15 @@ function assertShown(raw: Record<string, unknown>): void {
 
 /**
  * Returns a form of the named fields, in order, checked by `resolve`, which leaves out the rows the
- * editor is still filling in.
+ * editor is still filling in. The things of `config` are what a thing is chosen from.
  */
 export function configForm(
   names: readonly FieldName[],
   resolve: (config: unknown, lenient: boolean) => unknown,
+  config: unknown = {},
 ): ConfigForm {
   const t = translator(rememberedLanguage());
-  const all = fields(t);
+  const all = fields(t, config);
   return {
     schema: names.map((name) => all[name]),
     computeLabel: (schema) => {

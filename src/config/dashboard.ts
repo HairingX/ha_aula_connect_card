@@ -99,8 +99,11 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseLookSettings(raw.board, "board");
 }
 
-/** Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings. */
-export function dashboardForm(): ConfigForm {
+/**
+ * Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings,
+ * a thing chosen from those `config` defines.
+ */
+export function dashboardForm(config: unknown = {}): ConfigForm {
   return configForm(
     [
       "children",
@@ -119,5 +122,6 @@ export function dashboardForm(): ConfigForm {
       "sender",
     ],
     assertDashboardConfig,
+    config,
   );
 }
