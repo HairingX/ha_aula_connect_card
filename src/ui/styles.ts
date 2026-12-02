@@ -3161,6 +3161,20 @@ export const family = css`
     field-sizing: content;
     resize: none;
   }
+  .msg-unread-from {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    color: var(--aula-accent);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+  }
+  .msg-unread-from::before,
+  .msg-unread-from::after {
+    content: "";
+    flex: 1;
+    border-top: 2px solid var(--aula-accent);
+  }
   .msg-end {
     height: 0;
     margin-top: calc(-1 * var(--aula-space-3));

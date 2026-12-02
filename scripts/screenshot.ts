@@ -462,6 +462,19 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread-long",
     }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      answers: {
+        "aula_connect/thread": {
+          ...LONG_THREAD,
+          thread: { ...LONG_THREAD.thread, last_read: "long5" },
+        },
+      },
+      dialog: '[data-detail="thread|601"]',
+      tag: "thread-unread-from",
+    }),
     shot("notifications", "thu-1000", tall, { ...NOTIFIED, phone: "portrait" }),
     shot("notifications", "thu-1000", tall, {
       ...NOTIFIED,

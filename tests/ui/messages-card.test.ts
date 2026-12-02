@@ -7,6 +7,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { messagesView } from "../../src/model/messages.ts";
+import { firstUnread } from "../../src/ui/messages.ts";
 import { present, wsError } from "../fake-hass.ts";
 import {
   MESSAGE_THREADS,
@@ -241,6 +242,66 @@ describe("a thread's window", () => {
     vi.restoreAllMocks();
   });
 
+  it("opens at a line saying where the unread messages start, as Aula marks them", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const top = this.isConnected && this.matches(".msg-unread-from") ? 300 : 0;
+      const bottom = this.matches(".detail-head") ? 80 : 0;
+      return {
+        top,
+        bottom,
+        left: 0,
+        right: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      };
+    });
+    const answer = { ...THREAD_MESSAGES, thread: { ...THREAD_MESSAGES.thread, last_read: "m2" } };
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread": () => answer }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    const list = all(card, "dialog .msg-list > li").map((item) =>
+      item.matches(".msg-unread-from")
+        ? "Ulæst"
+        : (item.querySelector(".msg-text")?.textContent ?? ""),
+    );
+    expect(list.filter(Boolean)).toEqual([
+      "Vi glæder os.",
+      "Ulæst",
+      "Skal de have regntøj med?",
+      "Husk gummistøvler og madpakke.",
+    ]);
+    expect(find(card, "dialog", undefined, HTMLDialogElement).scrollTop).toBe(220);
+    vi.restoreAllMocks();
+  });
+
+  it("draws no line where the thread is read, read to its newest message, or not told", () => {
+    const page = { thread: { id: 1, subject: "", read: false, children: [] }, messages: [] };
+    const messages = [{ id: "m3" }, { id: "m2" }, { id: "m1" }].map((message) => ({
+      ...message,
+      kind: "Message",
+      time: "",
+      html: "",
+      from: { name: null, role: "", own: false },
+    }));
+    expect(firstUnread({ ...page, messages, lastRead: "m2" })).toBe("m3");
+    expect(firstUnread({ ...page, messages, lastRead: "m3" })).toBeUndefined();
+    expect(firstUnread({ ...page, messages, lastRead: null })).toBe("m1");
+    expect(firstUnread({ ...page, messages, lastRead: "m0" })).toBe("m1");
+    expect(firstUnread({ ...page, messages, lastRead: undefined })).toBeUndefined();
+    expect(
+      firstUnread({ ...page, thread: { ...page.thread, read: true }, messages, lastRead: "m2" }),
+    ).toBeUndefined();
+    expect(firstUnread({ ...page, thread: null, messages, lastRead: "m2" })).toBeUndefined();
+  });
+
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {
     const roles = ["child", "employee", "", "other"].map((role, index) => ({
       id: `r${String(index)}`,
@@ -453,6 +514,7 @@ describe("the messages as the card reads them", () => {
       ),
     ).resolves.toEqual({
       thread: null,
+      lastRead: undefined,
       messages: [
         {
           id: "a",
@@ -465,14 +527,21 @@ describe("the messages as the card reads them", () => {
     });
     await expect(
       fetchThread(
-        () => Promise.resolve({ thread: { id: 7, read: false, children: [1001, "x"] } }),
+        () =>
+          Promise.resolve({
+            thread: { id: 7, read: false, last_read: "m2", children: [1001, "x"] },
+          }),
         "entry-a",
         7,
       ),
     ).resolves.toEqual({
       thread: { id: 7, subject: "", read: false, children: [1001] },
       messages: [],
+      lastRead: "m2",
     });
+    await expect(
+      fetchThread(() => Promise.resolve({ thread: { id: 7, last_read: null } }), "entry-a", 7),
+    ).resolves.toMatchObject({ lastRead: null });
     await expect(
       fetchThread(() => Promise.resolve({ thread: { id: "7" } }), "entry-a", 7),
     ).resolves.toMatchObject({ thread: null });

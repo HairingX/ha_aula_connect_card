@@ -900,6 +900,12 @@ export async function fetchThread(
           }
         : null,
     messages: items(answer?.messages, threadMessage),
+    lastRead:
+      typeof thread?.last_read === "string"
+        ? thread.last_read
+        : thread?.last_read === null
+          ? null
+          : undefined,
   };
 }
 

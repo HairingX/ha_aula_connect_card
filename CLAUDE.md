@@ -137,7 +137,8 @@ dashboard is set up: the README.
     an hour old, at its start too.
     `aula_connect/thread` with `entry_id` and `thread_id` answers with the `thread` (`id`,
     `subject`, `read` - by its own read mark, and true for a user who may not see what is unread -
-    and `children`) and its newest `messages`, each
+    `last_read`, the newest message an unread thread was read to, null where it is read or none
+    was, and `children`) and its newest `messages`, each
     with `id`, `kind`, `time`, `html` and `from` (`name`, `role` and `own`); a sensitive thread is
     `not_supported` and is never asked for; one not among the threads last read is looked for
     further back in Aula's list of threads, ten pages at most, and one not there is `not_found`.

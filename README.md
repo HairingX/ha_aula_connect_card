@@ -541,7 +541,8 @@ messages come through, where Aula Connect lets you read them - else the dashboar
 the newest message's first words, the children it is about and who started it; **Ulæst** on a thread you have not read, and **Følsom** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
 when, by name, as Aula shows it - **Dig** for you - and what Aula notes,
-such as recipients changed; it opens at the newest message. At its foot, staying there while the
+such as recipients changed. An unread thread has a line saying **Ulæst** above the first message
+you have not read, as Aula marks it, and opens there; any other opens at the newest message. At its foot, staying there while the
 conversation scrolls, **Skriv til alle i tråden…** takes a reply, and **Send svar til alle**
 sends it, once, to everyone in the thread, where Aula Connect's options allow replying; where it fails, what was written stays to be sent again.
 Once sent, the thread is read, as writing in it in Aula leaves it: Aula Connect marks it read to

@@ -69,13 +69,27 @@ interface ThreadWindow {
   text: string;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
+  /** The oldest of the messages not yet read, by the thread's read mark as it opened. */
+  firstUnread: string | undefined;
+}
+
+/**
+ * The oldest message of a page not yet read: the one after the message the thread was read to,
+ * or the oldest on the page where that is further back or none was.
+ */
+export function firstUnread({ thread, messages, lastRead }: ThreadPage): string | undefined {
+  if (!thread || thread.read || lastRead === undefined) return undefined;
+  const at = messages.findIndex((message) => message.id === lastRead);
+  return messages[(at < 0 ? messages.length : at) - 1]?.id;
 }
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
   fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
-    ({ thread, messages }) => {
+    (page) => {
+      const { thread, messages } = page;
       if (!open.found) found(open, thread, messages[0]?.time);
       open.messages = messages;
+      open.firstUnread = firstUnread(page);
       open.error = undefined;
       state.requestUpdate();
     },
@@ -326,6 +340,7 @@ function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): 
     reply: { busy: false, error: undefined, done: false },
     text: "",
     unread: item.unread,
+    firstUnread: undefined,
   };
 }
 
@@ -373,10 +388,29 @@ function openWindow(
       } else if (open.messages === undefined) {
         body = loading(t);
       } else {
-        // The window opens at the newest message, as a conversation does, and again at a reply.
+        // The window opens where the unread messages start, as Aula marks them, or else at the
+        // newest message, as a conversation does, and again at a reply.
+        const unreadFrom = open.unread ? open.firstUnread : undefined;
         body = html`<ol class="msg-list">
-          ${[...open.messages].reverse().map((message) => messageRow(message, ctx))}
-          <li class="msg-end" aria-hidden="true" data-opens-at=${open.messages[0]?.id ?? ""}></li>
+          ${[...open.messages].reverse().map(
+            (message) =>
+              html`${
+                message.id === unreadFrom
+                  ? html`<li
+                      class="msg-unread-from"
+                      role="separator"
+                      data-opens-at=${`unread-${message.id}`}
+                    >
+                      <span>${t("messageUnread")}</span>
+                    </li>`
+                  : nothing
+              }${messageRow(message, ctx)}`,
+          )}
+          <li
+            class="msg-end"
+            aria-hidden="true"
+            data-opens-at=${unreadFrom === undefined ? (open.messages[0]?.id ?? "") : nothing}
+          ></li>
         </ol>`;
       }
       return modal(

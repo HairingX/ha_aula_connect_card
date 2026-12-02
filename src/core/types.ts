@@ -535,6 +535,11 @@ export interface ThreadPage {
   thread: Pick<MessageThread, "id" | "subject" | "read" | "children"> | null;
   /** Its newest messages. */
   messages: ThreadMessage[];
+  /**
+   * The newest message an unread thread was read to; null where it is read or none was, and
+   * undefined where Aula Connect does not tell it.
+   */
+  lastRead: string | null | undefined;
 }
 
 /** An album of Aula's gallery. */
