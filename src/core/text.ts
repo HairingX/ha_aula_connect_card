@@ -6,6 +6,9 @@
 
 const BLOCKS = "p, div, li, tr, h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol, table";
 
+// Blocks shown as one paragraph whatever they hold.
+const WHOLE = "ul, ol, table, pre, blockquote";
+
 /** How many converted texts are kept: every card renders every note again each minute. */
 export const TEXT_CACHE_SIZE = 500;
 
@@ -29,7 +32,8 @@ export function htmlToText(html: string): string {
 
 /**
  * Returns the text of an HTML fragment as `htmlToText` does, but with an empty line between its
- * outermost blocks, as Aula shows the paragraphs of a post.
+ * paragraphs, as Aula shows those of a post: the blocks that hold no other block, a list, a
+ * table or a quote whole, and the text between two line breaks in a row.
  */
 export function htmlToParagraphs(html: string): string {
   let text = paragraphed.get(html);
@@ -44,19 +48,31 @@ export function htmlToParagraphs(html: string): string {
 // Marks where a paragraph ends, apart from a line break inside one.
 const PARAGRAPH = "\u2029";
 
+// Marks a <br>, as two in a row make an empty line, and a line break in the markup does not.
+const BREAK = "\u2028";
+
+const ENDS = new RegExp(`${PARAGRAPH}|${BREAK}\\s*${BREAK}`);
+
 function convert(html: string, paragraphs = false): string {
   if (!/[<&]/.test(html)) {
     return paragraphs ? joined(html.split(/\n[ \t]*\n/)) : tidy(html);
   }
   const body = new DOMParser().parseFromString(html, "text/html").body;
-  for (const br of body.querySelectorAll("br")) br.replaceWith("\n");
+  for (const br of body.querySelectorAll("br")) br.replaceWith(BREAK);
   for (const li of body.querySelectorAll("li")) li.prepend("• ");
   for (const block of body.querySelectorAll(BLOCKS)) {
-    const gap = paragraphs && block.parentElement === body ? PARAGRAPH : "\n";
+    const gap = paragraphs && paragraph(block) ? PARAGRAPH : "\n";
     block.before(gap);
     block.after(gap);
   }
-  return paragraphs ? joined(body.textContent.split(PARAGRAPH)) : tidy(body.textContent);
+  const text = body.textContent;
+  return paragraphs ? joined(text.split(ENDS)) : tidy(text);
+}
+
+// A block that holds blocks only wraps paragraphs, as Aula's editor wraps a whole post in one.
+function paragraph(block: Element): boolean {
+  if (block.parentElement?.closest(WHOLE)) return false;
+  return block.matches(WHOLE) || block.querySelector(BLOCKS) === null;
 }
 
 function joined(paragraphs: readonly string[]): string {
@@ -68,6 +84,7 @@ function joined(paragraphs: readonly string[]): string {
 
 function tidy(text: string): string {
   return text
+    .replaceAll(BREAK, "\n")
     .replace(/\u00a0/g, " ")
     .split("\n")
     .map((line) => line.replace(/[ \t\r\f\v]+/g, " ").trim())

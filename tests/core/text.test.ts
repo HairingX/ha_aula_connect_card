@@ -57,6 +57,19 @@ describe("htmlToParagraphs", () => {
     expect(htmlToText(html)).toBe("Kære børn.\nVi tændte juletræet.\n• Sang\n• Kakao\nMvh.\nLine");
   });
 
+  it("keeps the paragraphs of a post wrapped in blocks, and an empty line made of line breaks", () => {
+    const wrapped =
+      "<div><div><p><strong>Kære forældre</strong></p><p></p><p>Vi følger op.<br>Tak.</p>" +
+      "<ul><li>Kort</li><li>Squishies</li></ul></div></div>";
+    expect(htmlToParagraphs(wrapped)).toBe(
+      "Kære forældre\n\nVi følger op.\nTak.\n\n• Kort\n• Squishies",
+    );
+    expect(htmlToParagraphs("Hej<br><br>Vi ses<br>i morgen")).toBe("Hej\n\nVi ses\ni morgen");
+    expect(htmlToParagraphs("<blockquote><p>Citat</p><p>Mere</p></blockquote><p>Svar</p>")).toBe(
+      "Citat\nMere\n\nSvar",
+    );
+  });
+
   it("keeps a plain text's paragraphs, one empty line at most, and converts each text once", () => {
     expect(htmlToParagraphs("En\n\n\n\nTo")).toBe("En\n\nTo");
     for (let n = 0; n <= TEXT_CACHE_SIZE; n += 1) htmlToParagraphs(`<p>${String(n)}</p>`);
