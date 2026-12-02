@@ -40,6 +40,7 @@ import {
   time,
   timeText,
 } from "./primitives.ts";
+import { rich, richBlocks } from "./rich.ts";
 
 /** A child's day as a block shows it. */
 export interface Part {
@@ -98,7 +99,7 @@ function importantItems(notes: readonly NoteView[], ctx: ViewContext): unknown {
               </div>`
             : nothing
         }
-        ${note.text ? html`<p class="note-text">${aula(note.text, ctx)}</p>` : nothing}
+        ${note.text ? rich(note.note.content, ctx, "note-text") : nothing}
       </li>`,
   );
 }
@@ -551,13 +552,14 @@ function planNotes(
               >`
             : nothing
         }
-        <p
-          class="plan-text ${open ? "" : "clamp"}"
+        <div
+          class="rich plan-text ${open ? "" : "clamp"}"
           style="--lines: ${NOTE_LINES}"
           data-cut=${noteKey}
+          lang=${ctx.lang === "da" ? nothing : "da"}
         >
-          ${aula(note.text, ctx)}
-        </p>
+          ${richBlocks(note.note.content)}
+        </div>
         ${open || state.cut(noteKey) ? more(noteKey, open, false, ctx.t("showMore"), state, ctx) : nothing}
       </li>`;
     })}

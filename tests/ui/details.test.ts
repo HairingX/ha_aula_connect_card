@@ -152,13 +152,21 @@ describe("an event's window", () => {
       "mdi:check",
     );
     expect(text(card, ".detail-meta")).toBe("Skole-hjem-samtale, Bakkedal Skole");
-    expect(
-      present(root(card).querySelector(".detail-text"))
-        .textContent.replace(/\u2060/g, "")
-        .replace(/\u00a0/g, " "),
-    ).toBe(
-      "Kære forældre i 3.B\nVi glæder os til at tale med jer om, hvordan det går – fagligt og socialt.\n• Samtalen varer et kvarter.\n• Jeres barn er velkommen til at komme med.",
-    );
+    const described = (selector: string): string[] =>
+      [...root(card).querySelectorAll(selector)].map((element) =>
+        element.textContent
+          .replace(/\u2060/g, "")
+          .replace(/\u00a0/g, " ")
+          .trim(),
+      );
+    expect(described(".detail-text > p")).toEqual([
+      "Kære forældre i 3.B",
+      "Vi glæder os til at tale med jer om, hvordan det går – fagligt og socialt.",
+    ]);
+    expect(described(".detail-text li")).toEqual([
+      "Samtalen varer et kvarter.",
+      "Jeres barn er velkommen til at komme med.",
+    ]);
     expect(root(card).querySelector('dialog [aria-busy="true"]')).toBeNull();
     expect(all(card, "dialog button").map((button) => button.className)).toEqual(["detail-close"]);
   });

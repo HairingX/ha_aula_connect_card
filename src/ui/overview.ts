@@ -69,6 +69,7 @@ import {
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
+import { rich } from "./rich.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
 export interface AbsenceView {
@@ -329,7 +330,7 @@ function dueItem(due: ImportantDue, ctx: ViewContext): TemplateResult {
       >${due.note.subject ? subjectLabel(due.note.subject, ctx) : nothing}
       ${due.note.title ? html`<span class="note-title">${aula(due.note.title, ctx)}</span>` : nothing}</span
     >
-    ${due.note.text ? html`<p class="note-text">${aula(due.note.text, ctx)}</p>` : nothing}
+    ${due.note.text ? rich(due.note.note.content, ctx, "note-text") : nothing}
   </li>`;
 }
 

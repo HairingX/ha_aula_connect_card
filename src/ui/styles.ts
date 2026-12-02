@@ -85,6 +85,36 @@ export const base = css`
     margin: 0;
     padding: 0;
   }
+  /* A text from Aula, with the formatting Aula gave it, in every card that shows one. */
+  .rich {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rich :where(p, ul, ol) {
+    margin: 0;
+  }
+  /* Margins rather than a gap, as a text cut short to its first lines is a -webkit-box. */
+  .rich > * + * {
+    margin-top: 0.75em;
+  }
+  .rich ul,
+  .rich ol {
+    padding-inline-start: 1.4em;
+  }
+  .rich ul {
+    list-style: disc;
+  }
+  .rich ol {
+    list-style: decimal;
+  }
+  .rich ul ul {
+    list-style: circle;
+  }
+  /* A link is told by its line, in the text's own colour, as the theme's colour marks, never words. */
+  .rich a {
+    color: inherit;
+    text-decoration: underline;
+  }
   ha-icon {
     --mdc-icon-size: var(--aula-icon);
     flex: none;
@@ -515,7 +545,6 @@ export const blocks = css`
   }
   .note-text {
     line-height: var(--aula-paragraph);
-    white-space: pre-line;
     overflow-wrap: anywhere;
   }
 
@@ -820,7 +849,6 @@ export const blocks = css`
   .plan-text {
     color: var(--aula-text-2);
     line-height: var(--aula-paragraph);
-    white-space: pre-line;
     overflow-wrap: anywhere;
   }
   .plan-text.clamp {
@@ -1152,7 +1180,6 @@ export const details = css`
   .detail-text {
     margin-top: var(--aula-space-1);
     line-height: var(--aula-paragraph);
-    white-space: pre-line;
     overflow-wrap: anywhere;
   }
   /* A wait is shown in the text's colours too. */
@@ -3732,34 +3759,6 @@ export const family = css`
   .news-clip {
     flex: none;
     color: var(--aula-text-2);
-  }
-  /* A post's or a message's text, with the formatting Aula gave it. */
-  .rich {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75em;
-    overflow-wrap: anywhere;
-  }
-  .rich p,
-  .rich ul,
-  .rich ol {
-    margin: 0;
-  }
-  .rich ul,
-  .rich ol {
-    padding-inline-start: 1.4em;
-  }
-  .rich ul {
-    list-style: disc;
-  }
-  .rich ol {
-    list-style: decimal;
-  }
-  .rich ul ul {
-    list-style: circle;
-  }
-  .rich a {
-    color: var(--aula-accent);
   }
   .news-files {
     display: flex;

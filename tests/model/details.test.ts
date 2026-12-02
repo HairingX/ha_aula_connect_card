@@ -127,6 +127,7 @@ describe("an event's window", () => {
       booked: undefined,
       location: "B12",
       text: "",
+      html: "",
       creator: undefined,
       coOrganizers: [],
       groups: [],

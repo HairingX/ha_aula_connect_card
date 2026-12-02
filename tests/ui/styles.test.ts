@@ -322,3 +322,12 @@ describe("what is important on the overview", () => {
     }
   });
 });
+
+describe("a text from Aula", () => {
+  it("has its lists and paragraphs set apart in every card, as the base styles them", () => {
+    expect(declared(base, ".rich ul")).toContain("list-style: disc");
+    expect(declared(base, ".rich ol")).toContain("list-style: decimal");
+    expect(declared(base, ".rich > * + *")).toContain("margin-top: 0.75em");
+    expect(declared(family, ".rich ul")).toEqual([]);
+  });
+});

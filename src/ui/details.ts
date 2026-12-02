@@ -33,6 +33,7 @@ import {
   timeSpan,
 } from "./primitives.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
+import { rich } from "./rich.ts";
 
 const TYPES: Readonly<Record<string, TextKey>> = {
   event: "typeEvent",
@@ -239,7 +240,7 @@ function event(
   const about = section(
     t(ABOUT[view.type] ?? "aboutEvent"),
     booked && view.location ? [row(t("detailPlace"), aula(view.location, ctx))] : [],
-    view.text ? html`<p class="detail-text">${aula(view.text, ctx)}</p>` : nothing,
+    view.text ? rich(view.html, ctx, "detail-text") : nothing,
   );
   const who = people(view, ctx);
   const answered = reply(view, ctx);

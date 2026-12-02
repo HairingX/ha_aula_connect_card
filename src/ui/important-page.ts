@@ -20,6 +20,7 @@ import type { ImportantItem, ImportantPageView } from "../model/important-page.t
 import { subjectLabel } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import { apiError, aula, faceImage, icon, loading, names } from "./primitives.ts";
+import { rich } from "./rich.ts";
 
 /** What the Important page's template asks the element besides what is open: the week shown. */
 export interface ImportantBrowser extends CardState {
@@ -38,7 +39,7 @@ function item(entry: ImportantItem, ctx: ViewContext, state: CardState): Templat
         ${note.subject ? subjectLabel(note.subject, ctx) : nothing}
         ${note.title ? html`<span class="note-title">${aula(note.title, ctx)}</span>` : nothing}</span
       >
-      ${note.text ? html`<span class="note-text">${aula(note.text, ctx)}</span>` : nothing}
+      ${note.text ? rich(note.note.content, ctx, "note-text") : nothing}
     </span>
   </li>`;
 }

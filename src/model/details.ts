@@ -95,6 +95,8 @@ export interface EventDetail {
   readonly location: string | undefined;
   /** The description as plain text; empty when there is none. */
   readonly text: string;
+  /** The description as Aula's HTML; empty when there is none. */
+  readonly html: string;
   /** Who made it, unless that is a parent or a child, whose names are not shown. */
   readonly creator: { readonly name: string; readonly role: string } | undefined;
   /** Who arrange it with the creator. */
@@ -207,6 +209,7 @@ export function eventDetail(event: CalendarEvent, load: EventLoad, zone: string)
     },
     location: location === bookedPlace ? undefined : location,
     text: htmlToText(details?.description ?? ""),
+    html: details?.description ?? "",
     creator:
       creator && !UNNAMED_ROLES.includes(creator.role)
         ? { name: creator.name, role: creator.role }

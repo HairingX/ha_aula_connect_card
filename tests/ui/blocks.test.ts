@@ -89,4 +89,44 @@ describe("an important note", () => {
     expect(titled?.querySelector(".note-text")).toBeNull();
     expect(titled?.querySelector(".note-title")?.textContent).toBe("Glosetest");
   });
+
+  it("shows a note with its paragraphs, bold, lists and links, important or of the plan", async () => {
+    const note = (id: number, type: "task" | "comment") => ({
+      id,
+      date: "2026-10-30",
+      type,
+      title: null,
+      content:
+        '<p><strong>Husk</strong> <a href="https://example.com/opgave">opgaven</a>.</p><p>Og:</p><ul><li>Saks</li></ul>',
+      subject: "",
+      group: "",
+      author: "",
+    });
+    const { card } = await mount("aula-connect-week-card", "thu-1930", {
+      config: { children: [1001] },
+      week: (_child, start) => {
+        const data = weekData(start);
+        return {
+          ...data,
+          tasks: [
+            ...data.tasks.filter((task) => task.date !== "2026-10-30"),
+            note(901, "task"),
+            note(902, "comment"),
+          ],
+        };
+      },
+    });
+    for (const selector of ['.focus-day [data-block="task"] .note-text', ".focus-day .plan-text"]) {
+      const [text] = all(card, selector);
+      expect(
+        [...present(text).querySelectorAll(":scope > p")].map((p) => p.textContent.trim()),
+      ).toEqual(["Husk opgaven.", "Og:"]);
+      expect(present(text).querySelector("strong")?.textContent).toBe("Husk");
+      expect(present(text).querySelector("a")?.getAttribute("href")).toBe(
+        "https://example.com/opgave",
+      );
+      expect(present(text).querySelector("li")?.textContent.trim()).toBe("Saks");
+    }
+    expect(all(card, ".focus-day .plan-text")[0]?.classList.contains("clamp")).toBe(true);
+  });
 });

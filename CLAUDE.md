@@ -232,12 +232,11 @@ dashboard is set up: the README.
   - The store subscribes each child for this week and next; the week card browsed to other weeks
     subscribes for those days apart, kept a minute after it moves on, and comes back to this
     week after ten minutes without a touch.
-- A week plan's note and an event's description may hold HTML: they are shown as plain text,
-  never as markup.
-- A post's and a message's text keep Aula's paragraphs, line breaks, bold, italic, underline,
-  lists and links to the web, an email address or a phone number, and nothing else: the card
-  parses the HTML into those alone and makes each element itself, copying no attribute but a
-  link's checked address, never inserting Aula's markup.
+- A post's, a message's, a week plan's note's and an event's description's text keep Aula's
+  paragraphs, line breaks, bold, italic, underline, lists and links to the web, an email address
+  or a phone number, and nothing else: the card parses the HTML into those alone and makes each
+  element itself, copying no attribute but a link's checked address, never inserting Aula's
+  markup. A text cut to one line, as in a list, is plain.
 - The tests run the card against a fake `hass` and made-up data (`tests/fixtures/`): no real
   child, school, teacher or text from a real Aula account is ever committed.
 - The screenshots in `docs/` are made from the same made-up data: `npm run build`, then

@@ -1,5 +1,6 @@
 /**
- * Showing a post's or a message's text with the formatting Aula gave it.
+ * Showing a text from Aula - a post, a message, a week plan's note, an event's description - with
+ * the formatting Aula gave it.
  *
  * @packageDocumentation
  */
@@ -16,8 +17,13 @@ import { glue } from "../core/text.ts";
  */
 export function rich(fragment: string, ctx: ViewContext, cls = ""): TemplateResult {
   return html`<div class="rich ${cls}" lang=${ctx.lang === "da" ? nothing : "da"}>
-    ${richText(fragment).map(block)}
+    ${richBlocks(fragment)}
   </div>`;
+}
+
+/** Returns the paragraphs and lists `rich` shows, for an element of the caller's own. */
+export function richBlocks(fragment: string): TemplateResult[] {
+  return richText(fragment).map(block);
 }
 
 function block(shown: Block): TemplateResult {

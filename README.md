@@ -333,7 +333,7 @@ without a touch.
 This week and next, a row a day: the day that matters now opened, with its timetable first - the
 day as a bar in the subjects' [colours](#subject-names), the teachers' initials in it - then
 **Vigtigt**, what the week plan marks as important, with **Husk**, the
-[things to bring](#things-to-bring), and the plan's other notes, each folded after six lines; the days before it folded into one
+[things to bring](#things-to-bring), and the plan's other notes, each with its paragraphs, bold, italic, lists and links, as a post's, and folded after six lines; the days before it folded into one
 row; the rest closed, each summed up in a line: the hours, a flag with how many things the
 plan marks as important ("08.00–13.40 · ⚑ 2"), and an event and a birthday, or "2 begivenheder"
 and "3 fødselsdage" when there are more. The opened day names itself on one line, with how far
@@ -378,7 +378,7 @@ such as a deadline passed, is marked.
 - **An event**: its title and type, and at once when and where it is, as the week has it. The rest
   is asked of Aula Connect and follows. For a parents' meeting the ticket shows the time booked
   for your child ("Jeres tid") and its room, with the whole meeting's time under it. Then
-  **Om samtalen**: another place, and the description as plain text; **Deltagere**: who made it
+  **Om samtalen**: another place, and the description with its paragraphs, bold, italic, lists and links, as a post's; **Deltagere**: who made it
   and with whom, the groups invited and how many have answered; and last **Svar**: your own
   answer, with a tick when you said yes, and when you gave it, the deadline for answering, marked
   as passed only where you have not answered by it, and how many files are attached (they are seen in Aula). A private or
