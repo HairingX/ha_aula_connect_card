@@ -2056,11 +2056,19 @@ export const family = css`
   .date-fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--aula-space-3);
   }
   .date-field {
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-2);
+    min-width: 0;
+  }
+  /* iOS gives a date field a width of its own, wider than its column, unless it drops its own look. */
+  .date-field .text-input {
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
   }
   /* The sick window: what the report does, said once above the message. */
   .sick-summary {

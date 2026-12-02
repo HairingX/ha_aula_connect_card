@@ -548,6 +548,13 @@ function phone(): Shot[] {
       tag: "notes-open",
     }),
     shot("overview", "thu-1000", tall, { children: 2, phone: "portrait", tag: "later-flag" }),
+    shot("vacation", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["vacations"],
+      dialog: ADD_VACATION,
+      tag: "add",
+    }),
     shot("news", "thu-1000", tall, {
       children: 2,
       phone: "portrait",

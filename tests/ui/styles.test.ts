@@ -331,3 +331,13 @@ describe("a text from Aula", () => {
     expect(declared(family, ".rich ul")).toEqual([]);
   });
 });
+
+describe("a window's two dates", () => {
+  it("stand apart, each kept within its column, as iOS widens a date field of its own", () => {
+    expect(declared(family, ".date-fields")).toContain("gap: var(--aula-space-3)");
+    expect(declared(family, ".date-field")).toContain("min-width: 0");
+    expect(declared(family, ".date-field .text-input")).toEqual(
+      expect.arrayContaining(["min-width: 0", "-webkit-appearance: none", "appearance: none"]),
+    );
+  });
+});
