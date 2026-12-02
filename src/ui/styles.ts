@@ -1004,10 +1004,17 @@ export const details = css`
   }
   .detail-body {
     --detail-pad: var(--aula-space-6);
+    --detail-foot: var(--aula-space-6);
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-4);
-    padding: var(--aula-space-4) var(--detail-pad) var(--aula-space-6);
+    padding: var(--aula-space-4) var(--detail-pad) var(--detail-foot);
+  }
+  /* A phone's screen is rounded at its corners and may have a home bar: a sheet ends clear of both. */
+  @media (max-width: 600px) {
+    .detail-body {
+      --detail-foot: calc(var(--aula-space-8) + env(safe-area-inset-bottom, 0px));
+    }
   }
   @media (max-width: 400px) {
     .detail-body {
@@ -3284,9 +3291,8 @@ export const family = css`
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-3);
-    margin: 0 calc(-1 * var(--detail-pad)) calc(-1 * var(--aula-space-6));
-    padding: var(--aula-space-3) var(--detail-pad)
-      max(var(--aula-space-4), env(safe-area-inset-bottom));
+    margin: 0 calc(-1 * var(--detail-pad)) calc(-1 * var(--detail-foot));
+    padding: var(--aula-space-3) var(--detail-pad) var(--detail-foot);
     border-top: 1px solid var(--aula-line);
     background: var(
       --ha-dialog-surface-background,

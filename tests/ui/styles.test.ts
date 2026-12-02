@@ -243,6 +243,21 @@ describe("a lesson's or an event's window", () => {
     );
     expect(declared(details, ".detail")).toContain("overflow-y: auto");
   });
+
+  it("ends a sheet on a phone 32 px above the screen's foot and its home bar, clear of its round corners", () => {
+    expect(declared(details, ".detail-body")).toContain(
+      "padding: var(--aula-space-4) var(--detail-pad) var(--detail-foot)",
+    );
+    expect(declared(details, ".detail-body", "@media (max-width: 600px)")).toContain(
+      "--detail-foot: calc(var(--aula-space-8) + env(safe-area-inset-bottom, 0px))",
+    );
+    expect(declared(family, ".msg-composer")).toEqual(
+      expect.arrayContaining([
+        "margin: 0 calc(-1 * var(--detail-pad)) calc(-1 * var(--detail-foot))",
+        "padding: var(--aula-space-3) var(--detail-pad) var(--detail-foot)",
+      ]),
+    );
+  });
 });
 
 describe("the overview", () => {
