@@ -6,7 +6,7 @@ import { resolveWeekConfig } from "../../src/config/week.ts";
 
 // The README's example.
 const THINGS = [
-  { name: "Håndklæde", icon: "mdi:towel" },
+  { name: "Håndklæde", icon: "mdi:shower-head" },
   { name: "Voks" },
   { name: "Hårelastik" },
   {
@@ -28,7 +28,7 @@ const PACKING = [
 describe("the things", () => {
   it("are read with their icon, text and what they hold, each part for every child by default", () => {
     expect(parseThings(THINGS)).toEqual([
-      { name: "Håndklæde", icon: "mdi:towel", text: undefined, contents: [] },
+      { name: "Håndklæde", icon: "mdi:shower-head", text: undefined, contents: [] },
       { name: "Voks", icon: undefined, text: undefined, contents: [] },
       { name: "Hårelastik", icon: undefined, text: undefined, contents: [] },
       {

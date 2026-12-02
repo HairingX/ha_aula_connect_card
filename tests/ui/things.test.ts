@@ -11,7 +11,7 @@ const WEEK = "aula-connect-week-card";
 
 // The README's example: Ida is 1001, Oskar 1002; neither is 1003 or 1004.
 const THINGS = [
-  { name: "Håndklæde", icon: "mdi:towel" },
+  { name: "Håndklæde", icon: "mdi:shower-head" },
   { name: "Voks" },
   { name: "Hårelastik" },
   { name: "Madpakke", text: "Uden nødder." },
@@ -73,7 +73,7 @@ describe("a thing that holds something", () => {
     expect(texts(card, "dialog .detail-heading")).toEqual(["Indeholder"]);
     expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Voks", "Lup"]);
     expect(icons("dialog .thing-contents ha-icon", card)).toEqual([
-      "mdi:towel",
+      "mdi:shower-head",
       "mdi:candle",
       "mdi:bag-personal-outline",
     ]);
@@ -125,7 +125,7 @@ describe("a thing to bring", () => {
       config: { ...CONFIG, packing: [{ subject: "Idræt", items: ["Voks", "Håndklæde"] }] },
     });
     expect(all(card, ".ov-pack button")).toEqual([]);
-    expect(icons(".ov-pack .pack-item ha-icon", card)).toEqual(["mdi:candle", "mdi:towel"]);
+    expect(icons(".ov-pack .pack-item ha-icon", card)).toEqual(["mdi:candle", "mdi:shower-head"]);
     expect(all(card, ".ov-pack .pack-item")[0]?.getAttribute("style")).toBe("--subject: #4db6ac");
   });
 

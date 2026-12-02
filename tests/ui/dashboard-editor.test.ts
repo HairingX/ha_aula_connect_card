@@ -149,7 +149,7 @@ describe("the dashboard's configuration", () => {
 
 describe("the things in the dashboard's editor", () => {
   const THINGS = [
-    { name: "Håndklæde", icon: "mdi:towel" },
+    { name: "Håndklæde", icon: "mdi:shower-head" },
     { name: "Voks" },
     {
       name: "Idrætstaske",
@@ -251,7 +251,7 @@ describe("the things in the dashboard's editor", () => {
     expect(changeTo(element, renamed(0, "Badehåndklæde"))).toEqual({
       ...renamed(0, "Badehåndklæde"),
       things: [
-        { name: "Badehåndklæde", icon: "mdi:towel" },
+        { name: "Badehåndklæde", icon: "mdi:shower-head" },
         { name: "Voks" },
         {
           name: "Idrætstaske",

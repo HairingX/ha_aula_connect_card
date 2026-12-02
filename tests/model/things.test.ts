@@ -33,7 +33,7 @@ const BAG = thing(
   ],
   { icon: "mdi:bag-personal", text: "Pakkes aftenen før." },
 );
-const THINGS = [thing("Håndklæde", [], { icon: "mdi:towel" }), thing("Voks"), BAG];
+const THINGS = [thing("Håndklæde", [], { icon: "mdi:shower-head" }), thing("Voks"), BAG];
 
 describe("which children something is for", () => {
   it("is every child without a reach, or for all", () => {
@@ -123,7 +123,7 @@ describe("a thing's icon", () => {
       voks: "mdi:candle",
       lup: "mdi:magnify",
     });
-    expect(packIcon("Håndklæde", book.icons)).toBe("mdi:towel");
+    expect(packIcon("Håndklæde", book.icons)).toBe("mdi:shower-head");
     expect(packIcon("Idrætstaske", book.icons)).toBe("mdi:bag-personal");
     expect(packIcon("voks", book.icons)).toBe("mdi:candle");
     expect(packIcon(" Lup", book.icons)).toBe("mdi:magnify");
