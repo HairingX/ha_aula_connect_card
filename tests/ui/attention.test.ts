@@ -263,7 +263,7 @@ describe("a login that belongs to another", () => {
     expect(texts(card, ".ov-tile").map((tile) => tile.replace(/\d/g, "").trim())).toEqual([
       "Vigtigt",
       "Uge",
-      "Fravær",
+      "Komme/gå",
       "Beskeder",
     ]);
     expect(texts(card, ".attn-group-head")).toEqual(["Ferieanmodninger1"]);

@@ -67,7 +67,7 @@ describe("the dashboard", () => {
       ["aula", "Aula", false],
       ["vigtigt", "Vigtigt", true],
       ["uge", "Uge", true],
-      ["fravaer", "Fravær", true],
+      ["fravaer", "Komme/gå", true],
       ["nyheder", "Nyheder", true],
       ["billeder", "Billeder", true],
       ["beskeder", "Beskeder", true],
@@ -100,13 +100,15 @@ describe("the dashboard", () => {
         column_span: 2,
         cards: [
           { type: "custom:aula-connect-children-card", look_switch: false },
+          { type: "custom:aula-connect-plans-card" },
           { type: "custom:aula-connect-absence-card" },
+          { type: "custom:aula-connect-pickup-card" },
         ],
       },
     ]);
   });
 
-  it("shows the children chosen, and no Fravær without its parts", () => {
+  it("shows the children chosen, and Komme/gå without Fravær where both its parts are left out", () => {
     const generated = dashboard({ children: [1002], sick: false, vacation: false }, "en");
     expect(generated.views[0]?.sections).toEqual([
       {
@@ -114,11 +116,7 @@ describe("the dashboard", () => {
         column_span: 3,
         cards: [
           { type: "custom:aula-connect-children-card", children: [1002] },
-          {
-            type: "custom:aula-connect-overview-card",
-            children: [1002],
-            paths: { absence: false },
-          },
+          { type: "custom:aula-connect-overview-card", children: [1002] },
         ],
       },
     ]);
@@ -126,6 +124,7 @@ describe("the dashboard", () => {
       "Aula",
       "Important",
       "Week",
+      "Coming and going",
       "News",
       "Pictures",
       "Messages",
@@ -138,11 +137,20 @@ describe("the dashboard", () => {
       );
     expect(absence({ sick: false })).toEqual([
       "custom:aula-connect-children-card",
+      "custom:aula-connect-plans-card",
       "custom:aula-connect-vacation-card",
+      "custom:aula-connect-pickup-card",
     ]);
     expect(absence({ vacation: false })).toEqual([
       "custom:aula-connect-children-card",
+      "custom:aula-connect-plans-card",
       "custom:aula-connect-sick-card",
+      "custom:aula-connect-pickup-card",
+    ]);
+    expect(absence({ sick: false, vacation: false })).toEqual([
+      "custom:aula-connect-children-card",
+      "custom:aula-connect-plans-card",
+      "custom:aula-connect-pickup-card",
     ]);
   });
 });

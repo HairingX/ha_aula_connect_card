@@ -1,7 +1,7 @@
 /**
  * The Aula Connect dashboard: its strategy, `custom:aula-connect`, defined first, and the card
  * elements its views are built from - the children's bar, the overview, and the pages Vigtigt,
- * Uge, Fravær, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. No card is offered in
+ * Uge, Komme/gå, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. No card is offered in
  * Home Assistant's card picker. A card acts in Aula only on a tap of the one button that names
  * what is done, with no dialog to confirm it; a picture or an album opened is marked seen as Aula
  * marks it.
@@ -18,6 +18,8 @@ import { AulaConnectImportantCard } from "./cards/important-card.ts";
 import { AulaConnectNewsCard } from "./cards/news-card.ts";
 import { AulaConnectNotificationsCard } from "./cards/notifications-card.ts";
 import { AulaConnectOverviewCard } from "./cards/overview-card.ts";
+import { AulaConnectPickupCard } from "./cards/pickup-card.ts";
+import { AulaConnectPlansCard } from "./cards/plans-card.ts";
 import { defineCard } from "./cards/register.ts";
 import { AulaConnectSickCard } from "./cards/sick-card.ts";
 import { AulaConnectVacationCard } from "./cards/vacation-card.ts";
@@ -32,6 +34,8 @@ import {
   NEWS_CARD,
   NOTIFICATIONS_CARD,
   OVERVIEW_CARD,
+  PICKUP_CARD,
+  PLANS_CARD,
   SICK_CARD,
   VACATION_CARD,
 } from "./config/family.ts";
@@ -57,6 +61,8 @@ const defined = [
   defineCard(SICK_CARD, AulaConnectSickCard),
   defineCard(VACATION_CARD, AulaConnectVacationCard),
   defineCard(ABSENCE_CARD, AulaConnectAbsenceCard),
+  defineCard(PLANS_CARD, AulaConnectPlansCard),
+  defineCard(PICKUP_CARD, AulaConnectPickupCard),
 ];
 
 if (strategy || defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);

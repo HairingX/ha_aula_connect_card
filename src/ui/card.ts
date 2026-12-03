@@ -223,6 +223,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
           children: this.config.children,
           extra: this.extraDays(this.config),
           today: this.wantsToday,
+          plans: this.wantsPlans,
+          planDays: this.planDays(),
         },
       tick: (now) => {
         this.#tick(now);
@@ -256,6 +258,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   /** Whether the card shows the children's day as it is now: presence and sickness. */
   protected wantsToday = false;
+
+  /** Whether the card shows the children's coming and going this week and next. */
+  protected wantsPlans = false;
+
+  /** The days beyond this week and next the card shows the children's coming and going of. */
+  protected planDays: () => DayRange | undefined = () => undefined;
 
   /** Whether the card shows only the children the children's bar shows. */
   protected followsSelection = true;

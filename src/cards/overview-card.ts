@@ -32,6 +32,7 @@ import type { Hold } from "../model/child.ts";
 import { senderOf, sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
+import { dayOf, plansFor } from "../model/plans.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
@@ -45,6 +46,7 @@ import {
   type AbsenceView,
   type OverviewOptions,
 } from "../ui/overview.ts";
+import type { PlanTarget } from "../ui/plans.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -69,6 +71,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   }
 
   protected override wantsToday = true;
+  protected override wantsPlans = true;
 
   protected override resolve(raw: unknown): OverviewConfig {
     return resolveOverviewConfig(raw);
@@ -136,6 +139,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         },
       },
       contacts: reading("contacts"),
+      plans: this.#plans(view),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
@@ -190,6 +194,18 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       }
       return failed.has(item.child.child_id) ? "addressUnavailable" : "wait";
     });
+  }
+
+  // A plan is changed through the entry it is read through, whose ids and custody it has.
+  #plans(view: OverviewView): Map<number, PlanTarget> {
+    const snapshot = this.aula.snapshot;
+    const plans = new Map<number, PlanTarget>();
+    for (const { child, focus } of view.children) {
+      const data = snapshot && plansFor(snapshot, child)?.data;
+      const day = dayOf(data, focus.day);
+      if (data && day) plans.set(child.child_id, { child, entry: child, data, day });
+    }
+    return plans;
   }
 
   // With no login, the tile is left out.

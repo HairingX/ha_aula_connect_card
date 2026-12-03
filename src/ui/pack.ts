@@ -229,7 +229,8 @@ export function openPackChange(scope: PackScope, given: PackWhere | undefined, k
   state.openModal(key, (ctx, close) => modal(changeWindow(scope, draft, ctx, close), close));
 }
 
-function choice(
+/** Shows a choice of a window, pressed where it is chosen; `pick` chooses it. */
+export function choice(
   pressed: boolean,
   busy: boolean,
   content: unknown,
@@ -247,7 +248,8 @@ function choice(
   </button>`;
 }
 
-function field(id: string, title: string, content: unknown): TemplateResult {
+/** Shows a field of choices under its label; `id` names the label. */
+export function field(id: string, title: string, content: unknown): TemplateResult {
   return html`<div class="field">
     <span class="field-label" id=${id}>${title}</span>
     <div class="choices" role="group" aria-labelledby=${id}>${content}</div>

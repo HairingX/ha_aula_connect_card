@@ -3,8 +3,8 @@
 A Home Assistant dashboard for the Danish school platform Aula, from the
 [Aula Connect](https://github.com/HairingX/ha_aula_connect) integration: on its first page the
 children's bar and an overview of every child's day that matters now, and pages for what is
-important, the week day by day, Fravær - reporting a child sick, answering vacation requests and
-registering vacations - the news, the pictures, the messages, the contact lists and what is
+important, the week day by day, Komme/gå - planning when a child comes and who collects it,
+reporting a child sick, answering vacation requests and registering vacations - the news, the pictures, the messages, the contact lists and what is
 unread in Aula. It is made to be read on a phone in the evening and on a wall screen in the
 morning, in Danish or English. Its pages only show, but for what acts in Aula on a tap, and only
 once what is sent has been seen.
@@ -40,7 +40,7 @@ In **Settings > Dashboards**, add a dashboard and choose **Aula Connect**. Its f
 what matters now: the children's bar and the overview, the whole width. What needs you comes to
 the overview by itself - a vacation request awaiting an answer, a child sick yesterday who may
 still be - and goes again once it is done. Under it the overview's pages are subviews, each under
-the children's bar: [Vigtigt](#vigtigt), [Uge](#uge), [Fravær](#fravær), [Nyheder](#nyheder),
+the children's bar: [Vigtigt](#vigtigt), [Uge](#uge), [Komme/gå](#kommegå), [Nyheder](#nyheder),
 [Billeder](#billeder), [Beskeder](#beskeder), [Kontakter](#kontakter) and
 [Notifikationer](#notifikationer). A page of what Aula Connect lets you read nothing of - the news,
 the pictures, the messages, the contact lists or what is unread - is left out, with its tile.
@@ -53,8 +53,8 @@ YAML, every option:
 strategy:
   type: custom:aula-connect
   children: [1001, 1002] # every child when left out
-  sick: true # false leaves reporting sick out of Fravær
-  vacation: true # false leaves the vacations out of Fravær; both false leave Fravær out
+  sick: true # false leaves reporting sick out of Komme/gå
+  vacation: true # false leaves the vacations out of Komme/gå; both false leave its Fravær out
   switch_time: "12:00"
   subject_names:
     - aula: UUV
@@ -76,21 +76,21 @@ strategy:
   sender: Lise Testesen
 ```
 
-| Option                 | Default       | What it does                                                                                                           |
-| ---------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `children`             | every child   | The children to show, by Aula's child id, in this order; the editor lists them by name.                                |
-| `sick`                 | `true`        | `false` leaves reporting sick out of Fravær.                                                                           |
-| `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Fravær; with `sick: false` too, the dashboard has no Fravær. |
-| `switch_time`          | `"12:00"`     | When the next school day takes over from today. `"00:00"` keeps today all day.                                         |
-| `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                                |
-| `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).          |
-| `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                               |
-| `rows`, `columns`      | `list`, 3     | How the overview's look shows what is important: `important` (`list` or `button`) and `important_max` (3, up to 99).   |
-| `board`                | as `rows`     | As `rows`, and `clock`: the school hours `digital`, the default, or on an `analog` clock.                              |
-| `sick_message`         | built in      | The message about an illness, `{name}` standing for the child's first name: "{name} er syg og bliver derfor hjemme."   |
-| `sick_threads`         | the last used | The thread each child's illness is written about in, as `child` and `thread`, Aula's thread id.                        |
-| `sick_write`           | `true`        | `false` ends a report at the report, the message a tap away.                                                           |
-| `sender`               | the last used | The guardian to act as, by the name Aula Connect gives the entry.                                                      |
+| Option                 | Default       | What it does                                                                                                         |
+| ---------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `children`             | every child   | The children to show, by Aula's child id, in this order; the editor lists them by name.                              |
+| `sick`                 | `true`        | `false` leaves reporting sick out of Komme/gå.                                                                       |
+| `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Komme/gå; with `sick: false` too, Komme/gå has no Fravær.  |
+| `switch_time`          | `"12:00"`     | When the next school day takes over from today. `"00:00"` keeps today all day.                                       |
+| `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                              |
+| `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).        |
+| `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                             |
+| `rows`, `columns`      | `list`, 3     | How the overview's look shows what is important: `important` (`list` or `button`) and `important_max` (3, up to 99). |
+| `board`                | as `rows`     | As `rows`, and `clock`: the school hours `digital`, the default, or on an `analog` clock.                            |
+| `sick_message`         | built in      | The message about an illness, `{name}` standing for the child's first name: "{name} er syg og bliver derfor hjemme." |
+| `sick_threads`         | the last used | The thread each child's illness is written about in, as `child` and `thread`, Aula's thread id.                      |
+| `sick_write`           | `true`        | `false` ends a report at the report, the message a tap away.                                                         |
+| `sender`               | the last used | The guardian to act as, by the name Aula Connect gives the entry.                                                    |
 
 The dashboard is made anew each time it is opened, so it follows the later versions. To change it
 beyond its settings, take control of it in the dashboard's menu: Home Assistant writes out what it
@@ -267,8 +267,8 @@ and next and the days it is closed ahead.
 ![A vacation request awaiting an answer, on the overview](docs/overview-thu-1000-380-light-blue-da-2child-request.png)
 
 Under the children, a vacation request awaiting an answer is a row, once for every child it is
-asked of: two at most, and a way to Fravær for the rest. Tiles go to what is important, the
-week, Fravær, its badge counting the requests awaiting an answer, the news, its badge counting
+asked of: two at most, and a way to Komme/gå for the rest. Tiles go to what is important, the
+week, Komme/gå, its badge counting the requests awaiting an answer, the news, its badge counting
 the posts unread to you, the pictures, counting those unseen, and the messages, counting the
 unread threads, and **Notifikationer**, counting everything unread in Aula; **Det sker** lists
 what is coming the next seven days once, with the faces of the children it is for, a vacation
@@ -409,7 +409,62 @@ and no other child. It closes with its button, with Escape and at a tap outside 
 after ten minutes without a touch, as everything opened does; the focus goes back to the lesson or
 event it was opened from.
 
-### Fravær
+### Komme/gå
+
+**Komme/gå** has three parts, in Aula's order: **Tider**, when each child comes and goes and who
+collects it; **Fravær**, sickness, vacations and vacation requests; and **Henteansvarlige**, who
+may collect the children. Its address stays `fravaer`.
+
+![The overview's line of how a child goes home](docs/overview-thu-1000-380-light-blue-da-2child-plans.png)
+
+The overview says under each child how it goes home on the day that matters, as the plan says:
+**Hentes 15.30 af Mor**, **Selvbestemmer 14.00–15.00**, **Sendes hjem 14.30**, **Går hjem med
+Alma Jensen (3.B) 15.30**, or when it comes where nothing tells how it goes; with **Ret**, which
+opens the day's window, where the day may be planned.
+
+#### Tider
+
+![Tider](docs/plans-thu-1000-380-light-blue-da-2child.png)
+
+**Tider** shows a week of each child, Monday to Friday, a line a day: "Kommer 08.00 · Hentes 15.30
+af Mor · hver uge til 17. dec.", or **Ingen tider**. It is browsed from this week up to a year
+ahead, the week in the page's address (`?uge=YYYY-Www`), and comes back to this week after ten
+minutes without a touch. A day that cannot be planned says why: **Overstået**, **Weekend**,
+**Ferie/fri**, **Lukket** or **Mere end et år frem**. A day is planned only where Aula Connect's
+options allow planning coming and going, and only for a child Aula lets the guardian plan for;
+where it does not, the days only show.
+
+A tap on a day opens its window, which asks what Aula asks, as far as the child's institution lets
+the family set it:
+
+- **Hentetype**: **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem med**, those the
+  institution offers.
+- **Kommer kl.** and **Går kl.**, those the institution lets the family set.
+- **Hentes af**: the parents, the others who may collect the child, or a name typed, which is
+  saved as one who may collect the child before the times are, once.
+- **Gå hjem med**: the children the child may go home with, asked of Aula only once it is chosen.
+- **Selvbestemmer**: from and to when the child decides itself.
+- **Bemærkninger**, up to 250 characters, and **Skal sendes til fritidsaktivitet** with its times
+  and a comment, where the institution has it.
+- **Gentag**: **Aldrig**, **Hver uge** or **Hver anden uge** - "Gentages i lige uger fra uge 44" -
+  with a **Slutdato for gentagelse** or none.
+
+![A day of a series, asking whether the day alone or the series is changed](docs/plans-thu-1000-380-light-blue-da-2child-series.png)
+
+A day of a series asks first whether **Ret kun denne dag** or **Ret hele serien fra denne dag**,
+and offers **Slet gentagelsen fra 29. okt.**, which deletes it from that day on in a window of its
+own. A plan on its own day is never deleted, only changed, as in Aula.
+
+![A repeat that overwrites times saved before](docs/plans-thu-1000-380-light-blue-da-2child-overlap.png)
+
+Where a repeat or its end is changed, the window asks Aula whether it overlaps times saved before,
+and says so before the tap: "Gentagelsen overlapper tider, der er gemt før (12. nov. – 17. dec.).
+Gemmer du, overskrives de." Its one button says what it does: **Gem tider for Ida**, or **Gem og
+overskriv tider fra 12. nov.** Where something is missing or wrong, the window says what, as Aula
+checks it, and the button waits. Where saving fails, the window says that Aula may or may not have
+done it, and offers it again.
+
+#### Fravær
 
 ![Fravær](docs/absence-thu-1000-380-light-blue-da-2child.png)
 
@@ -425,9 +480,9 @@ event it was opened from.
 
 A way in none of the children's entries allows is left out, with a note that it is turned off.
 With `sick: false` Fravær holds the vacations alone, with `vacation: false` reporting sick alone,
-and with both the dashboard has no Fravær.
+and with both Komme/gå has no Fravær.
 
-#### Reporting sick
+##### Reporting sick
 
 ![Reporting sick, with a message](docs/sick-thu-1000-380-light-blue-da-2child-form.png)
 
@@ -462,7 +517,7 @@ thread, are each turned on in an entry's options; what no entry of the child all
 and a child whose entries allow neither is not in the window. A guardian is offered for a step only where their entry
 allows it.
 
-#### Vacations and vacation requests
+##### Vacations and vacation requests
 
 Fravær holds a family's vacations in one: first the institution's
 requests **Mangler svar**, then the vacations registered and not over yet under **Meldt**, their
@@ -485,6 +540,19 @@ a last day within a year, with a comment of up to 250 characters; **Holder fri i
 for today. A vacation is deleted once confirmed, for the children chosen of those it is for.
 Answering, registering and deleting show only where Aula Connect's options allow them, for the
 children whose entry does; otherwise they are not offered.
+
+#### Henteansvarlige
+
+![Henteansvarlige](docs/pickup-thu-1000-380-light-blue-da-2child.png)
+
+**Henteansvarlige** lists who may collect the children: the parents first, by their relation, then
+the others the family added, each once with the faces of the children it may collect. **Tilføj
+henteansvarlig** adds a name, 2 to 100 characters, for the children chosen, all of them at first;
+the trash can by one of the others deletes it, for the children chosen of those it may collect.
+Each is sent once, through each guardian's login once, and where one fails, the window says Aula
+may or may not have done it and offers again only what is left. A parent is never deleted here.
+Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
+a child Aula lets the guardian plan for.
 
 ### Nyheder
 
@@ -611,7 +679,7 @@ eighteen pages down the news stands first: an event, a vacation request, a threa
 album's unseen pictures as one item ("2 usete billeder"). The area is in the page's address
 (`?omraade=galleri`), written in place; **Alle områder** goes back, as does the page by itself
 after ten minutes without a touch on a wall. A tap on an item opens its window on its own page by
-its address, as a link would: an event on **Uge**, a request on **Fravær**, a thread on
+its address, as a link would: an event on **Uge**, a request on **Komme/gå**, a thread on
 **Beskeder**, a post on **Nyheder**, an album on **Billeder**; what has no window there, such as a
 document, is a line that only shows.
 
@@ -651,8 +719,8 @@ login it reads that kind through, your own first.
 | An album, a picture in it          | Billeder       | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
 | A thread                           | Beskeder       | `?aula=traad-<thread>`                                                            |
 | An event or a lesson               | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week                                    |
-| A vacation request                 | Fravær         | `?aula=anmodning-<id>`, the guardian's answer's id                                |
-| Reporting sick, Ferie/fri          | Fravær         | `?aula=sygemeld`, `?aula=ferie`                                                   |
+| A vacation request                 | Komme/gå       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
+| Reporting sick, Ferie/fri          | Komme/gå       | `?aula=sygemeld`, `?aula=ferie`                                                   |
 | What is important, hours, presence | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
 | A contact                          | Kontakter      | `?aula=kontakt-<group>-<contact>`                                                 |
 | An area of what is unread          | Notifikationer | `?omraade=<area>`, such as `?omraade=galleri`, written in place                   |
@@ -736,6 +804,20 @@ login it reads that kind through, your own first.
   `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the overview and **Uge** once a day.
+- `aula_connect/plans/subscribe`, with a child's `entry_id` and `child_id` and the days from the
+  Monday of this week to the end of the next, for the overview and **Tider**; browsed to
+  other weeks, **Tider** subscribes for that week too, for as long as it shows it and a minute
+  after. An Aula Connect without it leaves the times out.
+- `aula_connect/plan/overlap` with a child's `entry_id` and `child_id`, the `date`, the `repeat`
+  and its `repeat_to`, when a repeat or its end is changed in a day's window; it only reads.
+- `aula_connect/plan/save` with a child's `entry_id` and `child_id`, the `date`, `exit_type`,
+  `entry`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `comment`,
+  `spare_time`, `repeat` and `repeat_to`, and `aula_connect/plan/delete_repeat` with a `plan_id`
+  and the `date`, on a tap.
+- `aula_connect/pickup/add` with an `entry_id`, `child_ids` and the `name`, and
+  `aula_connect/pickup/delete` with an `entry_id` and a `pickup_id`, on a tap;
+  `aula_connect/go_home_with` with a child's `entry_id` and `child_id`, when **Gå hjem med** is
+  chosen.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
   while some await an answer - and
   `aula_connect/vacation_request/answer` with a `request_id`, the `days` and a `comment`, on a tap.
@@ -747,10 +829,10 @@ and **Kontakter** change nothing in Aula and mark nothing as read. **Nyheder**, 
 **Beskeder** mark a post, an album's pictures or a thread read only on a tap of its button, but
 for the pictures, which are marked seen as Aula marks them, an album opened and an unseen picture
 opened; **Beskeder** sends a reply only on a tap of **Send svar til alle**, and
-**Notifikationer** clears notifications only on a tap of the button in its window. **Fravær**, and
-the overview's presence and request windows, act in Aula only on a tap of a button that names
-what it does, in a window that says first what is sent for whom: a report and its message, an
-answer, a vacation or its deletion. Everything goes through Home Assistant's own connection to
+**Notifikationer** clears notifications only on a tap of the button in its window. **Komme/gå**,
+and the overview's presence, request and plan windows, act in Aula only on a tap of a button that
+names what it does, in a window that says first what is sent for whom: a report and its message,
+an answer, a vacation or its deletion, a day's times, or a name who may collect the children. Everything goes through Home Assistant's own connection to
 Aula Connect, and nothing anywhere else. The children's bar keeps the children it hides, the look
 and the guardian last acted as in the browser's storage on that device: ids and words, never a
 child's data. The contact lists are kept only while they are shown, never in the browser's

@@ -24,6 +24,8 @@ import {
   NOTIFICATIONS_CARD,
   NOTIFICATIONS_ICON,
   OVERVIEW_CARD,
+  PICKUP_CARD,
+  PLANS_CARD,
   SICK_CARD,
   ABSENCE_CARD,
   VACATION_CARD,
@@ -109,8 +111,8 @@ function page(title: string, path: string, icon: string, cards: readonly CardCon
 
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
- * pages, each under the bar: Vigtigt, Uge, Fravær with the Fravær card, unless `sick` and
- * `vacation` leave both out, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
+ * pages, each under the bar: Vigtigt, Uge, Komme/gå with the times, the Fravær card, unless `sick`
+ * and `vacation` leave both out, and the pickup people, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
  * `reads` has the news, the pictures, the messages, the contact lists and what is unread, or is
  * undefined. Each card is given the
  * settings of `config` it has.
@@ -134,7 +136,7 @@ export function dashboard(
         ? undefined
         : of(VACATION_CARD)
       : of(config.vacation === false ? SICK_CARD : ABSENCE_CARD);
-  const overview = of(OVERVIEW_CARD, absence ? {} : { paths: { absence: false } });
+  const overview = of(OVERVIEW_CARD);
   return {
     title: "Aula",
     views: [
@@ -151,9 +153,12 @@ export function dashboard(
         of(IMPORTANT_CARD),
       ]),
       page(t("navWeek"), DEFAULT_PATHS.week, "mdi:calendar-week", [bar(false), of(WEEK_CARD)]),
-      ...(absence
-        ? [page(t("navAbsence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), absence])]
-        : []),
+      page(t("navPresence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [
+        bar(false),
+        of(PLANS_CARD),
+        ...(absence ? [absence] : []),
+        of(PICKUP_CARD),
+      ]),
       ...(allows("news")
         ? [page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)])]
         : []),

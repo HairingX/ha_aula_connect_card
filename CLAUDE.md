@@ -3,8 +3,9 @@
 A Home Assistant dashboard, installed through HACS, from the Aula Connect integration
 (`HairingX/ha_aula_connect`): the dashboard strategy `custom:aula-connect`, whose views are built
 from the bundle's card elements - the children's bar and the overview on its first page, and the
-pages Vigtigt, Uge, Fravær, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. It shows the
-children's day that matters now, the timetable with the calendar's events in it, the week plan's
+pages Vigtigt, Uge, Komme/gå, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. It shows the
+children's day that matters now, when they come and go and who collects them, the timetable with
+the calendar's events in it, the week plan's
 tasks and notes, the things to bring as Aula Connect works them out from the family's standard
 and its changes - each thing with what it holds for the child in a window of its own, changed from
 the dashboard where the login allows it - and birthdays, and is read on a phone
@@ -18,8 +19,8 @@ set up: the README.
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
 - The overview, Vigtigt, Uge and Kontakter only show, but for **Ret** and **Slet** of what is
-  brought, which change only what Aula Connect keeps, on a tap. Fravær, the overview's presence and request
-  windows, a new post's
+  brought, which change only what Aula Connect keeps, on a tap. Komme/gå, the overview's presence,
+  request and plan windows, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
@@ -31,8 +32,9 @@ set up: the README.
   opened has its own notifications deleted. What is
   opened closes again by itself.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
-  overview and goes once it is done. Sickness, vacations and vacation requests are Fravær, a
-  page of their own, as Aula's Komme/gå has them.
+  overview and goes once it is done. When the children come and go, who may collect them,
+  sickness, vacations and vacation requests are Komme/gå, a page of their own with Aula's three
+  parts in Aula's order - Tider, Fravær and Henteansvarlige - at the path `fravaer`.
 - The children's bar's choice (hidden children, the overview's look, the guardian last acted as)
   is kept per device in browser storage, wrapped in try/catch: ids and words, never a child's
   data. People standing in for children come from configuration.
@@ -57,7 +59,7 @@ set up: the README.
     `contacts`),
     and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
     `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`,
-    `clear_notifications`, `pack_changes`); a login the
+    `clear_notifications`, `pack_changes`, `presence_plans`); a login the
     user may do nothing through is not listed, and where none is, the cards say that Aula Connect
     has no children set up or shares none with the user. A change none of a child's entries
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a page
@@ -246,6 +248,37 @@ set up: the README.
     cleared `threads_unread`, how many threads stay unread by their own read mark, which clearing
     leaves - a thread marked unread in Aula stays unread; its errors are those of the other
     changes.
+  - `aula_connect/plans/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
+    (exclusive, at most 21 days) sends the child's coming and going, like the week: `days`, Monday
+    to Friday, each with `date`, `plan` (null, or `id`, `type` - `picked_up_by`, `self_decider`,
+    `send_home`, `go_home_with` or null - `entry`, `exit`, `exit_with`, `self_decider_start`,
+    `self_decider_end`, `comment`, `spare_time` (`start`, `end`, `comment`, or null), `repeat`
+    (`never`, `weekly`, `every_2_weeks`), `repeat_from`, `repeat_to`, `default_entry`,
+    `default_exit` and `outside_opening_hours`) and `locked` (null, `past`, `weekend`,
+    `vacation`, `closed` or `too_far`); `types`, the types the child offers in Aula's order;
+    `fields` (`entry`, `exit`, `spare_time`), what the family may set; `custody`, whether the
+    guardian may plan for the child; and `pickup`, `parents` (`name`, `relation`) and `others`
+    (`id`, `name`). The store subscribes each child for this week and next; Tider browsed to other
+    weeks subscribes for that week apart, kept a minute after it moves on. One refused with
+    `unknown_command`, as an older Aula Connect answers, is not asked again, and the times are
+    left out. A day is planned only where the entry allows `presence_plans`, `custody` is true and
+    it is not `locked`; every change goes through the entry the plans are read through.
+  - `aula_connect/plan/overlap` with `entry_id`, `child_id`, `date`, `repeat` and `repeat_to`
+    answers `overlap`, null or the `start` and `end` (null for none) of the times saved before
+    that a repeat overwrites; it only reads, and is asked when a day's window has a repeat or an
+    end other than the series' own, the button waiting for it.
+  - `aula_connect/plan/save` with `entry_id`, `child_id`, `date`, `exit_type` (the plan's type:
+    not `type`, which names the command), `entry`, `exit`, `exit_with`, `self_decider_start`,
+    `self_decider_end`, `comment`, `spare_time`, `repeat` and `repeat_to` saves a day, or a series
+    from it; `aula_connect/plan/delete_repeat` with `entry_id`, `child_id`, `plan_id` and `date`
+    deletes a series from that day on. `aula_connect/pickup/add` with `entry_id`, `child_ids` and
+    `name` (2 to 100 characters) adds a name who may collect the children, before a plan naming
+    it is saved, and `aula_connect/pickup/delete` with `entry_id` and `pickup_id` deletes one of
+    the others. Each is sent once, on a tap, where the entry allows `presence_plans`; the plans'
+    subscription sends what they changed, and their errors are those of the other changes.
+  - `aula_connect/go_home_with` with `entry_id` and `child_id` answers `children`, those the
+    child may go home with, each `name` and `group` (null without one); it only reads, and is
+    asked when **Gå hjem med** is chosen, kept only while the window is open.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and

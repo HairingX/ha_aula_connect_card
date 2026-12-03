@@ -31,6 +31,7 @@ export const EVERY_CHANGE: readonly Change[] = [
   "news_seen",
   "gallery_seen",
   "pack_changes",
+  "presence_plans",
 ];
 
 /** Two made-up children at a made-up school. */

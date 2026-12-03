@@ -94,13 +94,15 @@ export const CHANGES = [
   "gallery_seen",
   "clear_notifications",
   "pack_changes",
+  "presence_plans",
 ] as const;
 
 /**
  * A change a user may make: in Aula, reporting a child sick and taking it back, registering and
  * deleting a vacation, answering a vacation request, writing in a thread about a child, telling
- * Aula a thread has been read, telling Aula a post or an album's pictures have been seen, or
- * clearing Aula's notifications; and in Aula Connect alone, changing what is to be packed.
+ * Aula a thread has been read, telling Aula a post or an album's pictures have been seen,
+ * clearing Aula's notifications, or planning when a child comes and goes and who collects it;
+ * and in Aula Connect alone, changing what is to be packed.
  */
 export type Change = (typeof CHANGES)[number];
 
@@ -863,4 +865,170 @@ export interface Cleared {
   cleared: number;
   /** Where the messages were cleared, how many threads stay unread by their own read mark. */
   threads_unread: number | null;
+}
+
+/** How a child goes home, in Aula's order: collected, deciding itself, sent home, or with another child. */
+export const PLAN_TYPES = ["picked_up_by", "self_decider", "send_home", "go_home_with"] as const;
+
+/** How a child goes home: Aula's "Hentes af", "Selvbestemmer", "Send hjem" or "Gå hjem med". */
+export type PlanType = (typeof PLAN_TYPES)[number];
+
+/** How a plan repeats: never, every week, or every other week. */
+export const PLAN_REPEATS = ["never", "weekly", "every_2_weeks"] as const;
+
+/** How a plan repeats. */
+export type PlanRepeat = (typeof PLAN_REPEATS)[number];
+
+/** Why a day cannot be planned: it has passed, is a weekend, a vacation, closed, or too far ahead. */
+export const PLAN_LOCKS = ["past", "weekend", "vacation", "closed", "too_far"] as const;
+
+/** Why a day cannot be planned. */
+export type PlanLock = (typeof PLAN_LOCKS)[number];
+
+/** A spare-time activity a child is sent to, "HH:MM" to "HH:MM". */
+export interface SpareTime {
+  /** When it begins. */
+  readonly start: string;
+  /** When it ends. */
+  readonly end: string;
+  /** What the family wrote of it; null for nothing. */
+  readonly comment: string | null;
+}
+
+/** A day's plan of when a child comes and goes, as Aula keeps it; times are "HH:MM". */
+export interface Plan {
+  /** Aula's id of it; null for none. */
+  readonly id: number | null;
+  /** How the child goes home; null where none is chosen. */
+  readonly type: PlanType | null;
+  /** When the child comes. */
+  readonly entry: string | null;
+  /** When the child goes. */
+  readonly exit: string | null;
+  /** Who collects the child, or the child it goes home with. */
+  readonly exit_with: string | null;
+  /** When a child that decides itself may go, from. */
+  readonly self_decider_start: string | null;
+  /** When a child that decides itself may go, until. */
+  readonly self_decider_end: string | null;
+  /** What the family wrote. */
+  readonly comment: string | null;
+  /** The spare-time activity the child is sent to. */
+  readonly spare_time: SpareTime | null;
+  /** How it repeats. */
+  readonly repeat: PlanRepeat;
+  /** The first day of its series; null for none. */
+  readonly repeat_from: Day | null;
+  /** The last day of its series; null for none, or no end. */
+  readonly repeat_to: Day | null;
+  /** Whether the time the child comes is the institution's default. */
+  readonly default_entry: boolean;
+  /** Whether the time the child goes is the institution's default. */
+  readonly default_exit: boolean;
+  /** Whether a time is outside the institution's hours. */
+  readonly outside_opening_hours: boolean;
+}
+
+/** A weekday of `aula_connect/plans/subscribe`: its plan, and why it cannot be planned. */
+export interface PlanDay {
+  /** The day. */
+  readonly date: Day;
+  /** Its plan; null for none. */
+  readonly plan: Plan | null;
+  /** Why it cannot be planned; null where it can. */
+  readonly locked: PlanLock | null;
+}
+
+/** Which of a plan's times the institution lets the family set. */
+export interface PlanFields {
+  /** When the child comes. */
+  readonly entry: boolean;
+  /** When the child goes, and how. */
+  readonly exit: boolean;
+  /** The spare-time activity. */
+  readonly spare_time: boolean;
+}
+
+/** A guardian of the child, who may always collect it. */
+export interface PickupParent {
+  /** Their name. */
+  readonly name: string;
+  /** What they are to the child, in Aula's words, such as "Mor". */
+  readonly relation: string;
+}
+
+/** Someone else the family has named to collect the child. */
+export interface PickupOther {
+  /** Aula's id of the name. */
+  readonly id: number;
+  /** The name. */
+  readonly name: string;
+}
+
+/** Who may collect a child: its guardians, and the others the family named. */
+export interface Pickup {
+  /** The guardians. */
+  readonly parents: readonly PickupParent[];
+  /** The others. */
+  readonly others: readonly PickupOther[];
+}
+
+/** An event of `aula_connect/plans/subscribe`: a child's coming and going in a range. */
+export interface PlansData {
+  /** The first day of the range. */
+  readonly start: Day;
+  /** The day after the last. */
+  readonly end: Day;
+  /** The weekdays of the range, Monday to Friday. */
+  readonly days: readonly PlanDay[];
+  /** How the child may go home, in Aula's order. */
+  readonly types: readonly PlanType[];
+  /** Which times the family may set. */
+  readonly fields: PlanFields;
+  /** Whether the guardian has custody of the child, which planning needs. */
+  readonly custody: boolean;
+  /** Who may collect the child. */
+  readonly pickup: Pickup;
+}
+
+/** A plan as the cards save it for a day. */
+export interface PlanRequest {
+  /** The day, the first of a series. */
+  readonly date: Day;
+  /** How the child goes home; not `type`, which names the websocket command. */
+  readonly exit_type: PlanType | null;
+  /** When the child comes. */
+  readonly entry: string | null;
+  /** When the child goes. */
+  readonly exit: string | null;
+  /** Who collects the child, or the child it goes home with. */
+  readonly exit_with: string | null;
+  /** When a child that decides itself may go, from. */
+  readonly self_decider_start: string | null;
+  /** When a child that decides itself may go, until. */
+  readonly self_decider_end: string | null;
+  /** What the family writes. */
+  readonly comment: string | null;
+  /** The spare-time activity the child is sent to. */
+  readonly spare_time: SpareTime | null;
+  /** How it repeats. */
+  readonly repeat: PlanRepeat;
+  /** The last day it repeats; null for no end. */
+  readonly repeat_to: Day | null;
+}
+
+/** The days a repeat would overwrite plans already saved: from `start`, to `end` or with no end. */
+export interface PlanOverlap {
+  /** The first day. */
+  readonly start: Day;
+  /** The last day; null for no end. */
+  readonly end: Day | null;
+}
+
+/** A child another may go home with, as Aula lists it. */
+export interface GoHomeWith {
+  /** Its name. */
+  readonly name: string;
+  /** Its main group, such as its class; null where Aula names none. */
+  readonly group: string | null;
 }

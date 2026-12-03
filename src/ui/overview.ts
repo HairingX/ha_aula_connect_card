@@ -73,6 +73,7 @@ import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
 import { packEdit, type PackScope } from "./pack.ts";
 import { packThing } from "./things.ts";
+import { overviewPlan, type PlanTarget } from "./plans.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
 export interface AbsenceView {
@@ -117,6 +118,8 @@ export interface OverviewOptions {
   readonly hours: ReadonlyMap<number, OpeningHours>;
   /** The periods the institutions are closed within the week, once with the children each concerns. */
   readonly closed: readonly ClosedFor[];
+  /** The coming and going of each child's day that matters, by child id; none for a day with none. */
+  readonly plans: ReadonlyMap<number, PlanTarget>;
   /** How each look shows what is important, and the board the school hours. */
   readonly looks: {
     readonly rows: LookSettings;
@@ -628,6 +631,7 @@ function rows(
             state,
             view.children.map((shown) => shown.child),
           )}
+          ${overviewPlan(options.plans.get(item.child.child_id), ctx, state)}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.rows) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
@@ -663,6 +667,7 @@ function columns(
             state,
             view.children.map((shown) => shown.child),
           )}
+          ${overviewPlan(options.plans.get(item.child.child_id), ctx, state)}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.columns) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
@@ -729,7 +734,7 @@ function nav(
   const tiles: readonly [string | null, string, string, number][] = [
     [options.paths.important, "mdi:flag-outline", ctx.t("navImportant"), view.importantSoon],
     [options.paths.week, "mdi:calendar-week", ctx.t("navWeek"), 0],
-    [options.paths.absence, ABSENCE_ICON, ctx.t("navAbsence"), options.absence.requests.length],
+    [options.paths.absence, ABSENCE_ICON, ctx.t("navPresence"), options.absence.requests.length],
     [options.paths.news, NEWS_ICON, ctx.t("navNews"), options.news],
     [options.paths.gallery, GALLERY_ICON, ctx.t("navGallery"), options.gallery],
     [

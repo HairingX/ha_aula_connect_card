@@ -66,6 +66,8 @@ export async function mount(
   connection.respond = (message) => {
     // What a test does not answer is not sent.
     if (message.child_id === undefined) return undefined;
+    // The coming and going is answered by a test's commands alone.
+    if (message.type === "aula_connect/plans/subscribe") return undefined;
     const child = present(children.find((known) => known.child_id === message.child_id));
     if (message.type !== "aula_connect/today/subscribe")
       return options.week ? options.week(child, String(message.start)) : item.data(child);

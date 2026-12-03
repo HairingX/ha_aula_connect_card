@@ -1,0 +1,400 @@
+/**
+ * Komme/gå's pickup people: those who may collect each child, the parents first, the window that
+ * adds a name for the children chosen, and the one that deletes one. Nothing is sent without a
+ * tap.
+ *
+ * @packageDocumentation
+ */
+
+import { html, nothing, type TemplateResult } from "lit/html.js";
+
+import { addPickup, deletePickup, planErrorText } from "../core/api.ts";
+import type { ViewContext } from "../core/context.ts";
+import { rememberSender } from "../core/selection.ts";
+import { glue } from "../core/text.ts";
+import type { Child } from "../core/types.ts";
+import {
+  PICKUP_NAME_MAX,
+  PICKUP_NAME_MIN,
+  pickupGroups,
+  type ChildPickup,
+  type PickupGroup,
+} from "../model/plans.ts";
+import type { CardState } from "./card.ts";
+import { choice, field } from "./pack.ts";
+import { alert, apiError, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
+import { run, type Step } from "./vacation.ts";
+import { head, modal } from "./window.ts";
+
+/** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
+export function changesPickup(item: ChildPickup): boolean {
+  return item.entry.allowed.includes("presence_plans") && item.data?.custody === true;
+}
+
+function finished(top: TemplateResult, text: string, close: () => void, ctx: ViewContext) {
+  return html`${top}
+    <p class="done-line">${icon("mdi:check-circle-outline")}<span>${text}</span></p>
+    <div class="window-actions">
+      <button class="filled-button" type="button" @click=${close}>${ctx.t("close2")}</button>
+    </div>`;
+}
+
+function faceChoices(
+  id: string,
+  title: string,
+  children: readonly Child[],
+  chosen: Set<number>,
+  busy: (child: Child) => boolean,
+  state: CardState,
+): TemplateResult {
+  return field(
+    id,
+    title,
+    children.map((child) => {
+      const face = state.face(child);
+      return choice(
+        chosen.has(child.child_id),
+        busy(child),
+        html`${faceImage(face, "mini")}<span>${face.name}</span>`,
+        () => {
+          if (!chosen.delete(child.child_id)) chosen.add(child.child_id);
+          state.requestUpdate();
+        },
+        "choice face-choice",
+      );
+    }),
+  );
+}
+
+/** What the window that adds a pickup person holds. */
+interface Draft extends Step {
+  name: string;
+  chosen: Set<number>;
+  /** The entries the name is saved through already, where a save failed part-way. */
+  saved: Set<string>;
+}
+
+/**
+ * Opens the window that adds a name who may collect the children chosen, all of them at first;
+ * `key` is the opening button's `data-detail`.
+ */
+export function openAddPickup(
+  state: CardState,
+  children: readonly ChildPickup[],
+  key: string,
+): void {
+  const draft: Draft = {
+    name: "",
+    chosen: new Set(children.map((item) => item.child.child_id)),
+    saved: new Set(),
+    busy: false,
+    error: undefined,
+    done: false,
+  };
+  const add = (): void => {
+    const chosen = children.filter((item) => draft.chosen.has(item.child.child_id));
+    // A name is saved through one entry for the children in it: one request per guardian.
+    const byEntry = new Map<string, number[]>();
+    for (const { entry } of chosen) {
+      if (draft.saved.has(entry.entry_id)) continue;
+      byEntry.set(entry.entry_id, [...(byEntry.get(entry.entry_id) ?? []), entry.child_id]);
+    }
+    const name = draft.name.trim();
+    run(
+      state,
+      draft,
+      async () => {
+        for (const [entryId, ids] of byEntry) {
+          await addPickup(state.callWS, entryId, ids, name);
+          draft.saved.add(entryId);
+        }
+      },
+      () => {
+        for (const { entry } of chosen) rememberSender(entry.child_id, entry.entry_id);
+      },
+    );
+  };
+  state.openModal(key, (ctx, close) => {
+    const { t } = ctx;
+    const top = head(
+      t("pickupAdd"),
+      [],
+      [],
+      ctx,
+      close,
+      html`<span class="window-icon">${icon("mdi:account-plus-outline")}</span>`,
+    );
+    const name = draft.name.trim();
+    if (draft.done) return modal(finished(top, t("pickupAdded", { name }), close, ctx), close);
+    const chosen = children.filter((item) => draft.chosen.has(item.child.child_id));
+    const valid = name.length >= PICKUP_NAME_MIN && name.length <= PICKUP_NAME_MAX;
+    const names = (only: (item: ChildPickup) => boolean): string =>
+      listOf(
+        chosen.filter(only).map((item) => state.face(item.child).name),
+        ctx,
+      );
+    return modal(
+      html`${top}
+        ${
+          children.length > 1
+            ? faceChoices(
+                "pickup-for",
+                t("pickupFor"),
+                children.map((item) => item.child),
+                draft.chosen,
+                (child) =>
+                  draft.busy ||
+                  children.some(
+                    (item) =>
+                      item.child.child_id === child.child_id &&
+                      draft.saved.has(item.entry.entry_id),
+                  ),
+                state,
+              )
+            : nothing
+        }
+        <label class="field"
+          ><span class="field-label">${t("pickupName")}</span
+          ><input
+            class="text-input pickup-name"
+            type="text"
+            maxlength=${PICKUP_NAME_MAX}
+            .value=${draft.name}
+            ?disabled=${draft.busy || draft.saved.size > 0}
+            @input=${(event: Event) => {
+              draft.name = (event.target as HTMLInputElement).value;
+              state.requestUpdate();
+            }}
+        /></label>
+        ${
+          name !== "" && !valid
+            ? html`<p class="window-note" role="alert">
+                ${icon("mdi:information-outline")}<span>${t("planProblemName")}</span>
+              </p>`
+            : nothing
+        }
+        ${
+          draft.saved.size > 0
+            ? html`<p class="info-line">
+                ${icon("mdi:check")}<span
+                  >${t("pickupAddedFor", {
+                    names: names((item) => draft.saved.has(item.entry.entry_id)),
+                  })}</span
+                >
+              </p>`
+            : nothing
+        }
+        ${draft.error === undefined ? nothing : alert("error", planErrorText(draft.error, t))}
+        <div class="window-actions">
+          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+          <button
+            class="filled-button"
+            type="button"
+            ?disabled=${!valid || chosen.length === 0 || draft.busy}
+            @click=${add}
+          >
+            ${draft.busy ? t("sending") : t("pickupAdd")}
+          </button>
+        </div>`,
+      close,
+    );
+  });
+}
+
+/**
+ * Opens the window that deletes a name for the children chosen of those it may collect, all of them
+ * at first; `key` is the opening button's `data-detail`.
+ */
+export function openDeletePickup(
+  state: CardState,
+  group: PickupGroup,
+  changeable: ReadonlySet<string>,
+  key: string,
+): void {
+  const items = group.items.filter((item) => changeable.has(item.entry.entry_id));
+  const chosen = new Set(items.map((item) => item.child.child_id));
+  const step: Step = { busy: false, error: undefined, done: false };
+  const deleted = new Set<string>();
+  const remove = (): void => {
+    run(
+      state,
+      step,
+      async () => {
+        // Each child's name has an id of its own: each is deleted once.
+        for (const item of items) {
+          const id = `${item.entry.entry_id}|${String(item.id)}`;
+          if (!chosen.has(item.child.child_id) || item.id === null || deleted.has(id)) continue;
+          await deletePickup(state.callWS, item.entry.entry_id, item.id);
+          deleted.add(id);
+        }
+      },
+      () => undefined,
+    );
+  };
+  state.openModal(key, (ctx, close) => {
+    const { t } = ctx;
+    const faces = items.map((item) => state.face(item.child));
+    const top = head(
+      t("pickupDelete"),
+      [group.name],
+      [],
+      ctx,
+      close,
+      minis(faces, ctx, "window-faces"),
+    );
+    if (step.done)
+      return modal(finished(top, t("pickupDeleted", { name: group.name }), close, ctx), close);
+    const shown = items.filter((item) => chosen.has(item.child.child_id));
+    return modal(
+      html`${top}
+        ${
+          items.length > 1
+            ? faceChoices(
+                "pickup-delete-for",
+                t("pickupFor"),
+                items.map((item) => item.child),
+                chosen,
+                () => step.busy,
+                state,
+              )
+            : nothing
+        }
+        ${
+          shown.length > 0
+            ? html`<p class="info-line">
+                ${icon("mdi:account-remove-outline")}<span
+                  >${t("pickupDeleteSays", {
+                    name: group.name,
+                    names: listOf(
+                      shown.map((item) => state.face(item.child).name),
+                      ctx,
+                    ),
+                  })}</span
+                >
+              </p>`
+            : nothing
+        }
+        ${step.error === undefined ? nothing : alert("error", planErrorText(step.error, t))}
+        <div class="window-actions">
+          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+          <button
+            class="filled-button danger"
+            type="button"
+            ?disabled=${step.busy || chosen.size === 0}
+            @click=${remove}
+          >
+            ${step.busy ? t("sending") : t("pickupDelete")}
+          </button>
+        </div>`,
+      close,
+    );
+  });
+}
+
+function pickupRow(
+  group: PickupGroup,
+  changeable: ReadonlySet<string>,
+  ctx: ViewContext,
+  state: CardState,
+): TemplateResult {
+  const { t } = ctx;
+  const faces = group.items.map((item) => state.face(item.child));
+  const deletable =
+    group.relation === null && group.items.some((item) => changeable.has(item.entry.entry_id));
+  const key = `pickup|${group.name}`;
+  return html`<li class="family-row">
+    ${minis(faces, ctx, "family-faces")}
+    <span class="family-text">
+      <span class="family-title">${group.name}</span>
+      <span class="family-sub"
+        >${glue(
+          [
+            group.relation ?? t("planOthers"),
+            listOf(
+              faces.map((face) => face.name),
+              ctx,
+            ),
+          ].join(" · "),
+        )}</span
+      >
+    </span>
+    ${
+      deletable
+        ? html`<button
+            class="icon-button"
+            type="button"
+            aria-haspopup="dialog"
+            aria-label=${`${t("pickupDelete")}: ${group.name}`}
+            data-detail=${key}
+            @click=${() => {
+              openDeletePickup(state, group, changeable, key);
+            }}
+          >
+            ${icon("mdi:delete-outline")}
+          </button>`
+        : nothing
+    }
+  </li>`;
+}
+
+/**
+ * Renders the Henteansvarlige card: who may collect the children, the parents first, a name the
+ * family added with the button that deletes it, and the button that adds one, where allowed.
+ */
+export function renderPickup(
+  children: readonly ChildPickup[],
+  errors: readonly unknown[],
+  ctx: ViewContext,
+  state: CardState,
+): TemplateResult {
+  const { t } = ctx;
+  const changing = children.filter(changesPickup);
+  const changeable = new Set(changing.map((item) => item.entry.entry_id));
+  const groups = pickupGroups(children);
+  const parents = groups.filter((group) => group.relation !== null);
+  const others = groups.filter((group) => group.relation === null);
+  const waiting = children.some((item) => item.data === undefined) && errors.length === 0;
+  return html`<section class="family-card" aria-label=${t("pickupTitle")}>
+    <h2 class="block-head">${icon("mdi:account-child-outline")}<span>${t("pickupTitle")}</span></h2>
+    ${errors.map((error) => apiError(error, t))}
+    ${
+      groups.length === 0 && waiting
+        ? loading(t)
+        : html`${
+              parents.length > 0
+                ? html`<h3 class="family-head">${t("planParents")}</h3>
+                    <ul class="family-rows">
+                      ${parents.map((group) => pickupRow(group, changeable, ctx, state))}
+                    </ul>`
+                : nothing
+            }
+            <h3 class="family-head">${t("planOthers")}</h3>
+            ${
+              others.length > 0
+                ? html`<ul class="family-rows">
+                    ${others.map((group) => pickupRow(group, changeable, ctx, state))}
+                  </ul>`
+                : html`<p class="empty-line">
+                    ${icon("mdi:account-outline")}<span>${t("pickupNone")}</span>
+                  </p>`
+            }`
+    }
+    ${
+      changing.length === 0
+        ? nothing
+        : html`<div class="window-actions">
+            <button
+              class="filled-button"
+              type="button"
+              aria-haspopup="dialog"
+              data-detail="pickup-add"
+              @click=${() => {
+                openAddPickup(state, changing, "pickup-add");
+              }}
+            >
+              ${icon("mdi:plus")}<span>${t("pickupAdd")}</span>
+            </button>
+          </div>`
+    }
+  </section>`;
+}

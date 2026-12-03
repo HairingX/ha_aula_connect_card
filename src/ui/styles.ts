@@ -2707,6 +2707,56 @@ export const family = css`
     --mdc-icon-size: 1.15em;
     color: inherit;
   }
+  /* The coming and going of the day that matters: one quiet line, Ret at its end. */
+  .ov-plan {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    color: var(--aula-text-2);
+    --mdc-icon-size: 1.15em;
+  }
+  /* The week's number and days at the start; the steps keep to the end, in reach of a thumb. */
+  .plan-nav {
+    margin: 0 calc(-1 * var(--aula-space-2));
+  }
+  .plan-week {
+    margin-inline-end: auto;
+    padding-inline-start: var(--aula-space-2);
+    font-weight: var(--aula-medium);
+  }
+  .plan-nav .nav-today {
+    margin-inline-end: 0;
+  }
+  .plan-nav .nav-step:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+  .plan-child {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin-top: var(--aula-space-2);
+  }
+  .plan-edit {
+    margin-inline-start: auto;
+    color: var(--aula-text-2);
+    --mdc-icon-size: 18px;
+  }
+  /* A repeat that overwrites times saved before is said in the warning's colour. */
+  .window-note.overlap {
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-warning-fill);
+    color: var(--aula-text);
+  }
+  .window-note.overlap ha-icon {
+    color: var(--aula-warning);
+  }
+  .text-button.danger {
+    align-self: flex-start;
+    color: var(--error-color, #db4437);
+  }
   @media (hover: hover) {
     button:is(.presence, .ov-tile):hover {
       background: var(--aula-fill-strong);

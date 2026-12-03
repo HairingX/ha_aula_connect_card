@@ -28,6 +28,10 @@ export const GALLERY_CARD = "aula-connect-gallery-card";
 export const CONTACTS_CARD = "aula-connect-contacts-card";
 /** Fravær: sickness, vacations and vacation requests in one card. */
 export const ABSENCE_CARD = "aula-connect-absence-card";
+/** Komme/gå's times: each child's coming and going, a week at a time. */
+export const PLANS_CARD = "aula-connect-plans-card";
+/** Komme/gå's pickup people: who may collect each child. */
+export const PICKUP_CARD = "aula-connect-pickup-card";
 /** The overview of what is unread, by Aula's areas, and clearing Aula's notifications. */
 export const NOTIFICATIONS_CARD = "aula-connect-notifications-card";
 
@@ -45,7 +49,7 @@ export interface Paths {
   readonly important: string | null;
   /** The week. */
   readonly week: string | null;
-  /** Fravær: sickness, vacations and vacation requests. */
+  /** Komme/gå: the times, sickness, vacations and vacation requests, and the pickup people. */
   readonly absence: string | null;
   /** The news feed. */
   readonly news: string | null;
@@ -59,7 +63,7 @@ export interface Paths {
   readonly notifications: string | null;
 }
 
-/** Fravær's icon, on the overview's tile and the dashboard's view. */
+/** Komme/gå's icon, on the overview's tile and the dashboard's view. */
 export const ABSENCE_ICON = "mdi:calendar-account-outline";
 
 /** The messages' icon, on the overview's tile and the dashboard's view. */

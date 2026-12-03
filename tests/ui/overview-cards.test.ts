@@ -257,7 +257,13 @@ describe("the overview", () => {
       "1 vigtig ting til i dag",
       "1 vigtig ting til mandag",
     ]);
-    expect(texts(card, ".ov-tile")).toEqual(["8 Vigtigt", "Uge", "Fravær", "Nyheder", "Billeder"]);
+    expect(texts(card, ".ov-tile")).toEqual([
+      "8 Vigtigt",
+      "Uge",
+      "Komme/gå",
+      "Nyheder",
+      "Billeder",
+    ]);
     expect(texts(card, ".ov-coming-text")).toEqual([
       "Skolefoto",
       "Alma har fødselsdag",
@@ -830,7 +836,7 @@ describe("Fravær on the overview", () => {
     });
     expect(texts(card, ".ov-band .family-title")).toEqual(["Juleferie"]);
     expect(all(card, ".ov-band .face")).toHaveLength(2);
-    expect(texts(card, ".ov-tile")).toContain("1 Fravær");
+    expect(texts(card, ".ov-tile")).toContain("1 Komme/gå");
     await tap(card, ".ov-band .family-row", "Juleferie");
     expect(windowText(card)).toContain("Ida og Oskar");
     for (const row of [1, 2, 3]) {

@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import * as mdi from "@mdi/js";
 
-import { localTime } from "../src/core/dates.ts";
+import { addDays, localTime } from "../src/core/dates.ts";
 import { STORAGE_KEY } from "../src/core/selection.ts";
 import { extraKey, rangeFor } from "../src/core/store.ts";
 import {
@@ -57,6 +57,7 @@ import {
   UNREAD,
   VACATIONS,
 } from "../tests/fixtures/family.ts";
+import { GO_HOME_WITH, plansOf } from "../tests/fixtures/plans.ts";
 import { EVENT_DETAILS, packChange, packItem, weekData } from "../tests/fixtures/week.ts";
 
 /** Where the page stands: a reserved name, never asked of the network, as the page is routed. */
@@ -123,6 +124,8 @@ const CARDS = {
   messages: "aula-connect-messages-card",
   contacts: "aula-connect-contacts-card",
   notifications: "aula-connect-notifications-card",
+  plans: "aula-connect-plans-card",
+  pickup: "aula-connect-pickup-card",
 } as const;
 
 const PRIMARIES = {
@@ -167,6 +170,8 @@ interface Shot {
   readonly phone?: "portrait" | "landscape";
   /** What the fingers do on the screen, around its middle, in order, after `then`. */
   readonly touches?: readonly Gesture[];
+  /** An element in the card scrolled into view, its foot at the screen's, before the shot: the end of a long window. */
+  readonly scroll?: string;
   /** Milliseconds to wait before the shot, after the taps and swipes. */
   readonly wait?: number;
   /** Whether the phone is turned to its other side after the taps and swipes. */
@@ -258,6 +263,13 @@ const REQUEST_ROW = '.family-row[data-detail="request|1001|91"]';
 const ADD_VACATION = '[data-detail="vacation-add"]';
 const PRESENCE = '.presence[data-detail="presence|1001"]';
 const IMPORTANT = '[data-detail="important|1001"]';
+
+// Ida's weekly Thursday, today; a series is changed as a whole, every other week, over times
+// saved before.
+const IDA_THURSDAY = '[data-detail="plan|1001|2026-10-29"]';
+const PLAN_SERIES = 'dialog [aria-labelledby="plan-scope"] .choice:nth-child(2)';
+const PLAN_EVERY_2_WEEKS = 'dialog [aria-labelledby="plan-repeat"] .choice:nth-child(3)';
+const PLANNING = { children: 2, allow: ["presence_plans"] } as const;
 
 // Ida's institution closes early today, and Oskar's is closed for a planning day.
 const HOURS_ANSWERS = {
@@ -1073,6 +1085,20 @@ const SETS: Record<string, () => Shot[]> = {
     shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
     shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
     shot("absence", "thu-1000", 380, { children: 2 }),
+    shot("plans", "thu-1000", 380, PLANNING),
+    shot("plans", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, tag: "series" }),
+    shot("plans", "thu-1000", 380, {
+      ...PLANNING,
+      dialog: IDA_THURSDAY,
+      then: [PLAN_SERIES, PLAN_EVERY_2_WEEKS],
+      scroll: "dialog .window-actions",
+      answers: {
+        "aula_connect/plan/overlap": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
+      },
+      tag: "overlap",
+    }),
+    shot("pickup", "thu-1000", 380, PLANNING),
+    shot("overview", "thu-1000", 380, { ...PLANNING, tag: "plans" }),
   ],
   family: () => [
     ...family(380),
@@ -1223,6 +1249,8 @@ interface Mount {
   delays: Readonly<Record<string, number>>;
   /** Each child's day as it is now, by its key. */
   today: Readonly<Record<string, unknown>>;
+  /** Each child's coming and going for a year from this week, by its id; a range is cut from it. */
+  plans: Readonly<Record<string, { readonly days: readonly { readonly date: string }[] }>>;
   /** Home Assistant's entities' states. */
   states: Readonly<Record<string, unknown>>;
   width: number;
@@ -1303,6 +1331,20 @@ function mount(arg: Mount): void {
               callback(sent);
             }, 0);
           }
+          return Promise.resolve(() => Promise.resolve());
+        }
+        if (message.type === "aula_connect/plans/subscribe") {
+          const start = String(message.start);
+          const end = String(message.end);
+          const year = arg.plans[String(message.child_id)];
+          setTimeout(() => {
+            callback({
+              ...year,
+              start,
+              end,
+              days: year?.days.filter((day) => day.date >= start && day.date < end) ?? [],
+            });
+          }, 0);
           return Promise.resolve(() => Promise.resolve());
         }
         if (message.type === "aula_connect/today/subscribe") {
@@ -1667,11 +1709,27 @@ for (const item of shots) {
       "aula_connect/opening_hours": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
       "aula_connect/vacation_request/answer": null,
+      "aula_connect/plan/overlap": { overlap: null },
+      "aula_connect/plan/save": null,
+      "aula_connect/plan/delete_repeat": null,
+      "aula_connect/pickup/add": null,
+      "aula_connect/pickup/delete": null,
+      "aula_connect/go_home_with": GO_HOME_WITH,
       ...item.answers,
     },
     delays: item.delays ?? {},
     today: Object.fromEntries(
       scenario.children.map((child) => [childKey(child), (item.today ?? familyToday)(child)]),
+    ),
+    plans: Object.fromEntries(
+      scenario.children.map((child) => [
+        String(child.child_id),
+        plansOf({
+          child_id: child.child_id,
+          start: scenario.monday,
+          end: addDays(scenario.monday, 7 * 54),
+        }) as { days: { date: string }[] },
+      ]),
     ),
     states: STATES,
     width: item.phone ? 0 : item.width,
@@ -1789,6 +1847,17 @@ for (const item of shots) {
     const size = tab.viewportSize() ?? PHONE;
     await tab.setViewportSize({ width: size.height, height: size.width });
     await tab.waitForTimeout(400);
+  }
+  if (item.scroll !== undefined) {
+    await tab.evaluate(
+      ({ selector, target }) => {
+        document
+          .querySelector(selector)
+          ?.shadowRoot?.querySelector(target)
+          ?.scrollIntoView({ block: "end" });
+      },
+      { selector: tag, target: item.scroll },
+    );
   }
   if (item.wait) await tab.waitForTimeout(item.wait);
   // The layout is measured where the windows' animations end, as the picture is taken.

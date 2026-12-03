@@ -1,13 +1,14 @@
 /**
  * The data every card on a page shares: one store per websocket connection lists the children
  * and holds one subscription per child for this week and next, whatever the number of cards and
- * previews that show the child, and one per child for other days a card browses to. Data is kept in memory only, never in the browser's storage, as a
+ * previews that show the child, and one per child for other days a card browses to; the same for
+ * the children's coming and going, where a card shows it. Data is kept in memory only, never in the browser's storage, as a
  * shared screen must not keep a child's data.
  *
  * @packageDocumentation
  */
 
-import { errorCode, fetchChildren, subscribeToday, subscribeWeek } from "./api.ts";
+import { errorCode, fetchChildren, subscribePlans, subscribeToday, subscribeWeek } from "./api.ts";
 import { selectChildren } from "./children.ts";
 import { addDays, localTime, startOfWeek, timeZone } from "./dates.ts";
 import { entriesCollection, type Entries } from "./feeds.ts";
@@ -21,6 +22,7 @@ import {
   type DayRange,
   type HassConnection,
   type HomeAssistant,
+  type PlansData,
   type TodayData,
   type Unsubscribe,
   type WeekData,
@@ -63,7 +65,18 @@ export function todayKey(key: ChildKey): TodayKey {
   return `${key}#today`;
 }
 
-type Key = ChildKey | ExtraKey | TodayKey;
+/**
+ * The key of a child's coming and going: `plansKey(childKey)` for this week and next, and
+ * `plansKey(childKey, days)` for other days.
+ */
+export type PlansKey = `${ChildKey}#plans` | `${ChildKey}#plans@${Day}/${Day}`;
+
+/** Returns the key a child's coming and going is held by: for `days`, else this week and next. */
+export function plansKey(key: ChildKey, days?: DayRange): PlansKey {
+  return days ? `${key}#plans@${days.start}/${days.end}` : `${key}#plans`;
+}
+
+type Key = ChildKey | ExtraKey | TodayKey | PlansKey;
 
 function childOf(key: Key): ChildKey {
   return key.replace(/[@#].*/, "") as ChildKey;
@@ -71,6 +84,10 @@ function childOf(key: Key): ChildKey {
 
 function isToday(key: Key): key is TodayKey {
   return key.endsWith("#today");
+}
+
+function isPlans(key: Key): key is PlansKey {
+  return key.includes("#plans");
 }
 
 /** Returns the days a store subscribes for on `today`: from the Monday of its week, 14 days. */
@@ -111,6 +128,20 @@ export interface StoreSnapshot {
   readonly data: ReadonlyMap<ChildKey | ExtraKey, ChildData>;
   /** Each child's day as it is now, by its key, for the children a card wants it of. */
   readonly today: ReadonlyMap<ChildKey, TodayState>;
+  /** Each child's coming and going, by its `plansKey`, for the children a card wants it of. */
+  readonly plans: ReadonlyMap<PlansKey, PlansState>;
+}
+
+/** A child's coming and going in a range. */
+export interface PlansState {
+  /** The range subscribed for. */
+  readonly range: DayRange;
+  /** The last data; undefined until it has come. */
+  readonly data: PlansData | undefined;
+  /** Why the subscription was refused. */
+  readonly error: unknown;
+  /** Whether the data is being renewed. */
+  readonly stale: boolean;
 }
 
 /** A child's day as it is now. */
@@ -129,6 +160,10 @@ export interface WatchOptions {
   readonly extra?: DayRange | undefined;
   /** Whether the card also shows the children's day as it is now. */
   readonly today?: boolean;
+  /** Whether the card also shows the children's coming and going this week and next. */
+  readonly plans?: boolean;
+  /** Other days the card shows the children's coming and going of, at most 21. */
+  readonly planDays?: DayRange | undefined;
   /** Called, once per microtask at most, when the snapshot has changed. */
   readonly onChange: () => void;
 }
@@ -138,6 +173,8 @@ interface Watcher {
   readonly children: readonly number[];
   readonly extra: DayRange | undefined;
   readonly today: boolean;
+  readonly plans: boolean;
+  readonly planDays: DayRange | undefined;
   readonly onChange: () => void;
 }
 
@@ -172,6 +209,7 @@ export class AulaStore {
   readonly #subscriptions = new Map<Key, Subscription>();
   readonly #data = new Map<ChildKey | ExtraKey, ChildData>();
   readonly #today = new Map<ChildKey, TodayState>();
+  readonly #plans = new Map<PlansKey, PlansState>();
   #list: Child[] | undefined;
   #listError: unknown;
   #refreshing = false;
@@ -215,6 +253,7 @@ export class AulaStore {
       children: { list: this.#list, error: this.#listError, refreshing: this.#refreshing },
       data: new Map(this.#data),
       today: new Map(this.#today),
+      plans: new Map(this.#plans),
     };
     return this.#snapshotCache;
   }
@@ -246,6 +285,8 @@ export class AulaStore {
       children: [...options.children],
       extra: options.extra,
       today: options.today ?? false,
+      plans: options.plans ?? false,
+      planDays: options.planDays,
       onChange: options.onChange,
     });
   }
@@ -335,6 +376,13 @@ export class AulaStore {
 
   #markStale(key: Key): void {
     if (isToday(key)) return;
+    if (isPlans(key)) {
+      const plans = this.#plans.get(key);
+      if (!plans || plans.stale) return;
+      this.#plans.set(key, { ...plans, stale: true });
+      this.#changed();
+      return;
+    }
     const current = this.#data.get(key);
     if (!current || current.stale) return;
     this.#data.set(key, { ...current, stale: true });
@@ -349,6 +397,9 @@ export class AulaStore {
         const key = childKey(child);
         result.set(key, { child, range: this.#range });
         if (watcher.today) result.set(todayKey(key), { child, range: this.#range });
+        if (watcher.plans) result.set(plansKey(key), { child, range: this.#range });
+        if (watcher.planDays)
+          result.set(plansKey(key, watcher.planDays), { child, range: watcher.planDays });
         if (watcher.extra)
           result.set(extraKey(key, watcher.extra), { child, range: watcher.extra });
       }
@@ -385,7 +436,7 @@ export class AulaStore {
   #subscribe(key: Key, child: Child, range: DayRange): void {
     const subscription: Subscription = {
       range,
-      extra: !isToday(key) && key !== childOf(key),
+      extra: key.includes("@"),
       alive: true,
       failed: false,
       unsubscribe: Promise.resolve(undefined),
@@ -397,6 +448,10 @@ export class AulaStore {
       return;
     }
     this.#markStale(key);
+    if (isPlans(key)) {
+      this.#subscribePlans(key, child, range, subscription);
+      return;
+    }
     subscription.unsubscribe = subscribeWeek(
       this.#connection,
       child,
@@ -452,6 +507,36 @@ export class AulaStore {
         this.#today.set(owner, { data: this.#today.get(owner)?.data, error });
         this.#refused.add(key);
         this.#changed();
+        this.#retry();
+      }
+      return undefined;
+    });
+  }
+
+  #subscribePlans(key: PlansKey, child: Child, range: DayRange, subscription: Subscription): void {
+    subscription.unsubscribe = subscribePlans(
+      this.#connection,
+      child,
+      range,
+      (data) => {
+        if (!subscription.alive) return;
+        this.#plans.set(key, { range, data, error: undefined, stale: false });
+        this.#changed();
+        if (this.#refused.delete(key)) this.#retry();
+      },
+      () => {
+        this.#ended(key, subscription);
+      },
+    ).catch((error: unknown) => {
+      if (subscription.alive) {
+        subscription.alive = false;
+        subscription.failed = true;
+        const current = this.#plans.get(key)?.data;
+        this.#plans.set(key, { range, data: current, error, stale: current !== undefined });
+        this.#changed();
+        // An Aula Connect without the coming and going will not have it at the next listing either.
+        if (errorCode(error) === "unknown_command") return undefined;
+        this.#refused.add(key);
         this.#retry();
       }
       return undefined;
@@ -604,6 +689,8 @@ export class AulaStore {
       this.#refreshing = false;
       for (const key of [...this.#data.keys()]) if (!keys.has(childOf(key))) this.#data.delete(key);
       for (const key of [...this.#today.keys()]) if (!keys.has(key)) this.#today.delete(key);
+      for (const key of [...this.#plans.keys()])
+        if (!keys.has(childOf(key))) this.#plans.delete(key);
     }
     this.#changed();
     this.#reconcile();

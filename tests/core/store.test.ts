@@ -8,6 +8,7 @@ import {
   RETRY_WINDOW_MS,
   STARTING_MS,
   extraKey,
+  plansKey,
   rangeFor,
   storeFor,
   todayKey,
@@ -843,5 +844,172 @@ describe("the children's day as it is now", () => {
     connection.emit("ready");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_SLOW_MS);
     expect([...store.snapshot.today.keys()]).toEqual(["entry-a/1002"]);
+  });
+});
+
+describe("the children's coming and going", () => {
+  const PLANS = {
+    days: [{ date: "2026-10-29", plan: null, locked: null }],
+    types: ["send_home"],
+    fields: { entry: true, exit: true, spare_time: false },
+    custody: true,
+    pickup: { parents: [], others: [] },
+  };
+
+  function plans(connection: FakeConnection): FakeSubscription[] {
+    return connection.active.filter((item) => item.message.type === "aula_connect/plans/subscribe");
+  }
+
+  // Refuses the subscriptions of the coming and going with `error`, and no other.
+  function refusePlans(connection: FakeConnection, error: Error): void {
+    const subscribe = connection.subscribeMessage.bind(connection);
+    connection.subscribeMessage = (callback, message, options) =>
+      message.type === "aula_connect/plans/subscribe"
+        ? Promise.reject(error)
+        : subscribe(callback, message, options);
+  }
+
+  it("is subscribed only for a card that shows it, once per child, and for days browsed to apart", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn() });
+    store.watch({ children: [1001], onChange: vi.fn(), plans: true });
+    store.watch({
+      children: [1001],
+      onChange: vi.fn(),
+      plans: true,
+      planDays: { start: "2026-11-23", end: "2026-11-30" },
+    });
+    await settle();
+    expect(plans(connection).map((item) => item.message)).toEqual([
+      {
+        type: "aula_connect/plans/subscribe",
+        entry_id: "entry-a",
+        child_id: 1001,
+        start: "2026-10-26",
+        end: "2026-11-09",
+      },
+      {
+        type: "aula_connect/plans/subscribe",
+        entry_id: "entry-a",
+        child_id: 1001,
+        start: "2026-11-23",
+        end: "2026-11-30",
+      },
+    ]);
+    expect(plansKey(IDA_KEY)).toBe("entry-a/1001#plans");
+    plans(connection)[0]?.callback(PLANS);
+    plans(connection)[1]?.callback({ ...PLANS, days: [] });
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toMatchObject({
+      range: { start: "2026-10-26", end: "2026-11-09" },
+      data: { custody: true, types: ["send_home"] },
+      error: undefined,
+      stale: false,
+    });
+    expect(
+      store.snapshot.plans.get(plansKey(IDA_KEY, { start: "2026-11-23", end: "2026-11-30" }))?.data
+        ?.days,
+    ).toEqual([]);
+    // The week's data is kept apart.
+    expect(store.snapshot.data.get(IDA_KEY)).toBeUndefined();
+  });
+
+  it("is subscribed anew at Monday 00:00, keeping the old data stale; the days browsed to stay", async () => {
+    const { connection, store } = setup();
+    store.watch({
+      children: [1001],
+      onChange: vi.fn(),
+      plans: true,
+      planDays: { start: "2026-11-23", end: "2026-11-30" },
+    });
+    await settle();
+    plans(connection)[0]?.callback(PLANS);
+    vi.setSystemTime(new Date("2026-11-02T00:00:00.050+01:00"));
+    store.touch(new Date());
+    await settle();
+    expect(plans(connection).map((item) => item.message.start)).toEqual([
+      "2026-11-23",
+      "2026-11-02",
+    ]);
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toMatchObject({ stale: true });
+    plans(connection)[1]?.callback(PLANS);
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toMatchObject({
+      range: { start: "2026-11-02", end: "2026-11-16" },
+      stale: false,
+    });
+  });
+
+  it("shows a refused subscription as the child's error, keeping what came, and tries again", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn(), plans: true });
+    await settle();
+    plans(connection)[0]?.callback(PLANS);
+    plans(connection)[0]?.callback({ ended: true });
+    expect(store.snapshot.children.refreshing).toBe(true);
+    const refusal = wsError("not_found", "Child not found");
+    refusePlans(connection, refusal);
+    await settle();
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toMatchObject({
+      error: refusal,
+      stale: true,
+    });
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))?.data?.custody).toBe(true);
+    connection.subscribeMessage = FakeConnection.prototype.subscribeMessage.bind(connection);
+    await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
+    plans(connection).at(-1)?.callback(PLANS);
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))?.error).toBeUndefined();
+  });
+
+  it("is not tried again where Aula Connect does not have it", async () => {
+    const { connection, hass, store } = setup();
+    const unknown = wsError("unknown_command", "Unknown command.");
+    refusePlans(connection, unknown);
+    store.watch({ children: [1001], onChange: vi.fn(), plans: true });
+    await settle();
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toEqual({
+      range: { start: "2026-10-26", end: "2026-11-09" },
+      data: undefined,
+      error: unknown,
+      stale: false,
+    });
+    await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS);
+    expect(hass.callWS).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores what comes after the subscription was given up", async () => {
+    const { connection, store } = setup();
+    let refuse: (error: Error) => void = () => undefined;
+    const release = store.watch({ children: [1001], onChange: vi.fn(), plans: true });
+    await settle();
+    const [subscription] = plans(connection);
+    connection.subscribeMessage = vi.fn(
+      () =>
+        new Promise<Unsubscribe>((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
+    release();
+    await vi.advanceTimersByTimeAsync(LINGER_MS);
+    subscription?.callback(PLANS);
+    subscription?.callback({ ended: true });
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toBeUndefined();
+    const again = store.watch({ children: [1001], onChange: vi.fn(), plans: true });
+    await settle();
+    again();
+    await vi.advanceTimersByTimeAsync(LINGER_MS);
+    refuse(new Error("late"));
+    await settle();
+    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toBeUndefined();
+  });
+
+  it("is dropped with its child when it is no longer listed", async () => {
+    const { connection, store, answer } = setup();
+    store.watch({ children: [], onChange: vi.fn(), plans: true });
+    await settle();
+    for (const item of plans(connection)) item.callback(PLANS);
+    expect(store.snapshot.plans.size).toBe(2);
+    answer([OSKAR]);
+    connection.emit("ready");
+    await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_SLOW_MS);
+    expect([...store.snapshot.plans.keys()]).toEqual(["entry-a/1002#plans"]);
   });
 });

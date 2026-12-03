@@ -15,6 +15,7 @@ import {
   type Contact,
   type ContactGroup,
   type Child,
+  type Day,
   type DayRange,
   type EventById,
   type EventCreator,
@@ -46,6 +47,17 @@ import {
   type PackChangeRequest,
   type PackContent,
   type PackItem,
+  PLAN_LOCKS,
+  PLAN_REPEATS,
+  PLAN_TYPES,
+  type GoHomeWith,
+  type Pickup,
+  type Plan,
+  type PlanDay,
+  type PlanOverlap,
+  type PlanRequest,
+  type PlansData,
+  type SpareTime,
   type Post,
   type PostAttachment,
   type VacationRequest,
@@ -1334,4 +1346,203 @@ export async function clearNotifications(
     cleared: UNREAD_KINDS.reduce((sum, each) => sum + count(cleared[each]), 0),
     threads_unread: typeof answer.threads_unread === "number" ? count(answer.threads_unread) : null,
   };
+}
+
+function spareTime(value: unknown): SpareTime | null {
+  const item = fields(value);
+  const start = time(item?.start);
+  const end = time(item?.end);
+  return start && end ? { start, end, comment: or(item?.comment, null) } : null;
+}
+
+function plan(value: unknown): Plan | null {
+  const item = fields(value);
+  if (!item) return null;
+  return {
+    id: nullableId(item.id),
+    type: PLAN_TYPES.find((known) => known === item.type) ?? null,
+    entry: time(item.entry),
+    exit: time(item.exit),
+    exit_with: or(item.exit_with, null),
+    self_decider_start: time(item.self_decider_start),
+    self_decider_end: time(item.self_decider_end),
+    comment: or(item.comment, null),
+    spare_time: spareTime(item.spare_time),
+    repeat: PLAN_REPEATS.find((known) => known === item.repeat) ?? "never",
+    repeat_from: or(item.repeat_from, null),
+    repeat_to: or(item.repeat_to, null),
+    default_entry: item.default_entry === true,
+    default_exit: item.default_exit === true,
+    outside_opening_hours: item.outside_opening_hours === true,
+  };
+}
+
+function planDay(item: Fields): PlanDay | undefined {
+  if (!text(item.date) || !isDay(item.date)) return undefined;
+  return {
+    date: item.date,
+    plan: plan(item.plan),
+    locked: PLAN_LOCKS.find((known) => known === item.locked) ?? null,
+  };
+}
+
+function pickup(value: unknown): Pickup {
+  const item = fields(value) ?? {};
+  return {
+    parents: items(item.parents, (parent) =>
+      text(parent.name) ? { name: parent.name, relation: or(parent.relation, "") } : undefined,
+    ),
+    others: items(item.others, (other) =>
+      typeof other.id === "number" && text(other.name)
+        ? { id: other.id, name: other.name }
+        : undefined,
+    ),
+  };
+}
+
+/** Returns a child's coming and going of what `aula_connect/plans/subscribe` sends. */
+export function plansOf(message: unknown, range: DayRange): PlansData {
+  const item = fields(message) ?? {};
+  const shown = fields(item.fields) ?? {};
+  return {
+    start: or(item.start, range.start),
+    end: or(item.end, range.end),
+    days: items(item.days, planDay),
+    types: PLAN_TYPES.filter((type) => list(item.types).includes(type)),
+    fields: {
+      entry: shown.entry === true,
+      exit: shown.exit === true,
+      spare_time: shown.spare_time === true,
+    },
+    custody: item.custody === true,
+    pickup: pickup(item.pickup),
+  };
+}
+
+/**
+ * Subscribes to a child's coming and going in a range: its days' plans, how it may go home, and
+ * who may collect it. `onData` gets the whole range on every change; `onEnded` is called instead
+ * when the integration ends the subscription, and nothing follows.
+ *
+ * @throws The websocket error when the subscription is refused.
+ */
+export function subscribePlans(
+  connection: HassConnection,
+  child: Child,
+  range: DayRange,
+  onData: (data: PlansData) => void,
+  onEnded: () => void,
+): Promise<Unsubscribe> {
+  return connection.subscribeMessage(
+    (message) => {
+      if (fields(message)?.ended === true) onEnded();
+      else onData(plansOf(message, range));
+    },
+    { ...about(child, "plans/subscribe"), start: range.start, end: range.end },
+    { resubscribe: false },
+  );
+}
+
+/**
+ * Asks which days a plan repeating from `date` would overwrite plans already saved on; null for
+ * none. It only reads.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchPlanOverlap(
+  callWS: CallWS,
+  child: Child,
+  date: Day,
+  repeat: PlanRequest["repeat"],
+  repeatTo: Day | null,
+): Promise<PlanOverlap | null> {
+  const answer = fields(
+    await callWS({ ...about(child, "plan/overlap"), date, repeat, repeat_to: repeatTo }),
+  );
+  const overlap = fields(answer?.overlap);
+  return overlap && text(overlap.start)
+    ? { start: overlap.start, end: or(overlap.end, null) }
+    : null;
+}
+
+/**
+ * Saves a child's plan for a day, or for a series from it, once.
+ *
+ * @throws The websocket error.
+ */
+export async function savePlan(callWS: CallWS, child: Child, request: PlanRequest): Promise<void> {
+  await callWS({ ...about(child, "plan/save"), ...request });
+}
+
+/**
+ * Deletes a series of plans from a day on, once.
+ *
+ * @throws The websocket error.
+ */
+export async function deletePlanRepeat(
+  callWS: CallWS,
+  child: Child,
+  planId: number,
+  date: Day,
+): Promise<void> {
+  await callWS({ ...about(child, "plan/delete_repeat"), plan_id: planId, date });
+}
+
+/**
+ * Saves a name that may collect children of one entry, once.
+ *
+ * @throws The websocket error.
+ */
+export async function addPickup(
+  callWS: CallWS,
+  entryId: string,
+  childIds: readonly number[],
+  name: string,
+): Promise<void> {
+  await callWS({ type: "aula_connect/pickup/add", entry_id: entryId, child_ids: childIds, name });
+}
+
+/**
+ * Deletes a name that may collect a child, once.
+ *
+ * @throws The websocket error.
+ */
+export async function deletePickup(
+  callWS: CallWS,
+  entryId: string,
+  pickupId: number,
+): Promise<void> {
+  await callWS({ type: "aula_connect/pickup/delete", entry_id: entryId, pickup_id: pickupId });
+}
+
+/**
+ * Lists the children a child may go home with. It only reads.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchGoHomeWith(callWS: CallWS, child: Child): Promise<GoHomeWith[]> {
+  return items(fields(await callWS(about(child, "go_home_with")))?.children, (item) =>
+    text(item.name) ? { name: item.name, group: or(item.group, null) } : undefined,
+  );
+}
+
+/**
+ * Returns the text to show for an error of a change to a child's coming and going: where Aula
+ * Connect could not tell what became of it, that Aula may or may not have made it.
+ */
+export function planErrorText(error: unknown, t: Translate): string {
+  switch (errorCode(error)) {
+    case "unknown_command":
+      return t("actionNeedsUpdate");
+    case "not_supported":
+      return t("actionNotSupported");
+    case "not_allowed":
+      return t("actionNotAllowed");
+    case "not_found":
+      return t("actionNotFound");
+    case "invalid_format":
+      return t("actionInvalid", { message: errorField(error, "message") ?? "" });
+    default:
+      return t("planFailed");
+  }
 }
