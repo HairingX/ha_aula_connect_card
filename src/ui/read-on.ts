@@ -29,6 +29,7 @@ export class ReadOn {
   readonly #host: ReadOnHost;
   #entry: string | undefined;
   #older: MessageThread[] = [];
+  #pages = new Map<number, number>();
   #page = 1;
   #more: boolean | undefined;
   #busy = false;
@@ -54,11 +55,17 @@ export class ReadOn {
     return this.#older;
   }
 
+  /** The pages the threads read further back were read on, the first holding each, by id. */
+  get pages(): ReadonlyMap<number, number> {
+    return this.#pages;
+  }
+
   /** Forgets the threads read further back, and stops reading on, as for a list shown anew. */
   forget(): void {
     this.#reads += 1;
     this.#entry = undefined;
     this.#older = [];
+    this.#pages = new Map();
     this.#page = 1;
     this.#more = undefined;
     this.#busy = false;
@@ -130,6 +137,8 @@ export class ReadOn {
       (list) => {
         if (reads !== this.#reads) return;
         this.#older = [...this.#older, ...list.threads];
+        for (const thread of list.threads)
+          if (!this.#pages.has(thread.id)) this.#pages.set(thread.id, this.#page);
         this.#page += 1;
         this.#more = list.more === true;
         this.#busy = false;

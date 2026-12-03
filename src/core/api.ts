@@ -907,6 +907,11 @@ export async function fetchThreadPage(
   );
 }
 
+// A thread further back than the newest is looked for first on the page it was listed on.
+function listedOn(page: number | undefined): { page?: number } {
+  return page === undefined ? {} : { page };
+}
+
 /**
  * Tells what a thread is and lists its newest messages, the newest first.
  *
@@ -916,9 +921,15 @@ export async function fetchThread(
   callWS: CallWS,
   entryId: string,
   threadId: number,
+  page?: number,
 ): Promise<ThreadPage> {
   const answer = fields(
-    await callWS({ type: "aula_connect/thread", entry_id: entryId, thread_id: threadId }),
+    await callWS({
+      type: "aula_connect/thread",
+      entry_id: entryId,
+      thread_id: threadId,
+      ...listedOn(page),
+    }),
   );
   const thread = fields(answer?.thread);
   return {
@@ -943,7 +954,7 @@ export async function fetchThread(
 
 /**
  * Tells Aula a thread has been read to its newest message, through an entry; answers whether
- * there was one to mark.
+ * there was one to mark. `page` is the page of threads further back it was listed on, where it was.
  *
  * @throws The websocket error.
  */
@@ -951,31 +962,45 @@ export async function markThreadRead(
   callWS: CallWS,
   entryId: string,
   threadId: number,
+  page?: number,
 ): Promise<boolean> {
   const answer = fields(
-    await callWS({ type: "aula_connect/thread/read", entry_id: entryId, thread_id: threadId }),
+    await callWS({
+      type: "aula_connect/thread/read",
+      entry_id: entryId,
+      thread_id: threadId,
+      ...listedOn(page),
+    }),
   );
   return answer?.marked === true;
 }
 
 /**
  * Tells Aula, through an entry, that a thread has not been read, once; answers whether it was
- * sent, which it is not where Aula told no subscription to the thread.
+ * sent, which it is not where Aula told no subscription to the thread. `page` is the page of
+ * threads further back it was listed on, where it was.
  */
 export async function markThreadUnread(
   callWS: CallWS,
   entryId: string,
   threadId: number,
+  page?: number,
 ): Promise<boolean> {
   const answer = fields(
-    await callWS({ type: "aula_connect/thread/unread", entry_id: entryId, thread_id: threadId }),
+    await callWS({
+      type: "aula_connect/thread/unread",
+      entry_id: entryId,
+      thread_id: threadId,
+      ...listedOn(page),
+    }),
   );
   return answer?.marked === true;
 }
 
 /**
  * Replies to everyone in a thread, through an entry, once; answers whether Aula Connect marked
- * the thread read to the reply after.
+ * the thread read to the reply after. `page` is the page of threads further back it was listed
+ * on, where it was.
  *
  * @throws The websocket error.
  */
@@ -984,6 +1009,7 @@ export async function replyAll(
   entryId: string,
   threadId: number,
   text: string,
+  page?: number,
 ): Promise<boolean> {
   const answer = fields(
     await callWS({
@@ -991,6 +1017,7 @@ export async function replyAll(
       entry_id: entryId,
       thread_id: threadId,
       text,
+      ...listedOn(page),
     }),
   );
   return answer?.read === true;

@@ -160,7 +160,10 @@ set up: the README.
     and answers `marked`, whether it was sent; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
     `read`, whether the thread was marked read to the reply after; their errors are those of the
-    other changes.
+    other changes. For a thread read further back, these four also send `page`, the page of
+    `aula_connect/threads/page` it was first read on, and Aula Connect looks for it on that page
+    and the pages beside it before the newest, so that one further back than ten pages still opens,
+    is marked and is replied in; for a thread among the newest they send none.
   - `aula_connect/contact_groups/subscribe` with `entry_id`, where the entry reads `contacts`,
     sends `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
     `children`, the ids of the children in it; they are read when a subscription starts and they

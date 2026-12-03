@@ -769,7 +769,9 @@ login it reads that kind through, your own first.
   `aula_connect/album/seen` with an `entry_id` and an `album_id`, on a tap.
 - `aula_connect/thread` with an `entry_id` and a `thread_id` when a thread is opened, and again
   after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the `text`, and
-  `aula_connect/thread/read` with an `entry_id` and a `thread_id`, each on a tap.
+  `aula_connect/thread/read` and `aula_connect/thread/unread` with an `entry_id` and a
+  `thread_id`, each on a tap; for a thread read further back than the newest, each also with the
+  `page` it was read on, where Aula Connect looks for it first.
 - `aula_connect/contacts` with an `entry_id` and a `group_id`, by **Kontakter**, when a group
   is shown or chosen, and on a tap of **Opdater**.
 - `aula_connect/notifications/items` with an `entry_id` and a `kind`, by **Notifikationer**,

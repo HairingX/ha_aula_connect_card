@@ -25,6 +25,8 @@ export interface MessagesItem {
   readonly entry: Child;
   /** The children shown it is about; all of them for a thread about none. */
   readonly children: readonly Child[];
+  /** The page of threads further back it was read on; absent for one among the newest. */
+  readonly page?: number;
 }
 
 /** The messages. */
@@ -51,6 +53,8 @@ export interface ThreadsLoad {
   readonly error: unknown;
   /** Whether a request is on its way. */
   readonly loading: boolean;
+  /** The pages of threads further back the threads not among the newest were read on, by id. */
+  readonly pages?: ReadonlyMap<number, number>;
 }
 
 /**
@@ -85,6 +89,7 @@ export function messagesView(
       const at = instant(thread.time);
       if (!at) continue;
       const known = byId.get(thread.id);
+      const page = known ? known.page : load.pages?.get(thread.id);
       byId.set(thread.id, {
         thread: known?.thread ?? thread,
         text: thread.text === null ? "" : htmlToParagraphs(thread.text),
@@ -95,6 +100,7 @@ export function messagesView(
         children: shown.filter(
           (child) => thread.children.length === 0 || thread.children.includes(child.child_id),
         ),
+        ...(page === undefined ? {} : { page }),
       });
     }
   }

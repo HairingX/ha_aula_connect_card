@@ -9,7 +9,7 @@ import { present, wsError } from "../fake-hass.ts";
 import { MESSAGE_THREADS, THREAD_MESSAGES } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
-import { settled, tap, texts } from "./family-helpers.ts";
+import { settled, tap, texts, type } from "./family-helpers.ts";
 
 const MESSAGES = "aula-connect-messages-card";
 const READING: Child[] = CHILDREN.map((child) => ({
@@ -96,6 +96,8 @@ function commands(
     },
     "aula_connect/thread": () => THREAD_MESSAGES,
     "aula_connect/thread/read": () => ({ marked: true }),
+    "aula_connect/thread/unread": () => ({ marked: true }),
+    "aula_connect/thread/reply": () => ({ read: true }),
   };
 }
 
@@ -104,6 +106,12 @@ function asked(calls: readonly (readonly unknown[])[]): unknown[] {
     .map(([message]) => message as Record<string, unknown>)
     .filter((message) => message.type === "aula_connect/threads/page")
     .map((message) => [message.entry_id, message.page]);
+}
+
+function sent(calls: readonly (readonly unknown[])[], kind: string): Record<string, unknown>[] {
+  return calls
+    .map(([message]) => message as Record<string, unknown>)
+    .filter((message) => message.type === `aula_connect/${kind}`);
 }
 
 /** A page held back until the test lets it come. */
@@ -349,15 +357,67 @@ describe("reading on in the messages", () => {
     expect(all(card, '[data-detail="thread|604"].is-unread')).toHaveLength(1);
     await tap(card, '[data-detail="thread|604"]');
     await settled(card);
-    expect(
-      hass.callWS.mock.calls
-        .map(([message]) => message)
-        .filter((message) => message.type === "aula_connect/thread"),
-    ).toEqual([{ type: "aula_connect/thread", entry_id: ENTRY, thread_id: 604 }]);
+    expect(sent(hass.callWS.mock.calls, "thread")).toEqual([
+      { type: "aula_connect/thread", entry_id: ENTRY, thread_id: 604, page: 1 },
+    ]);
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
     await settled(card);
     expect(all(card, '[data-detail="thread|604"].is-unread')).toEqual([]);
     expect(all(card, '[data-detail="thread|605"].is-unread')).toHaveLength(1);
+  });
+
+  it("tells Aula Connect the page an older thread was read on with all its window asks, and none for one among the newest", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands(true, [
+        () => ({
+          threads: [older(604, { read: false }), older(605), MESSAGE_THREADS.threads[1]],
+          more: true,
+        }),
+        () => ({ threads: [older(606)], more: false }),
+      ]),
+    });
+    Observer.scroll(true);
+    await settled(card);
+    await tap(card, '[data-detail="thread|604"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    await settled(card);
+    await tap(card, "dialog .detail-close");
+    await tap(card, '[data-detail="thread|605"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
+    await settled(card);
+    await tap(card, "dialog .detail-close");
+    await tap(card, '[data-detail="thread|606"]');
+    await settled(card);
+    await type(card, "dialog textarea", "Tak");
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    await tap(card, "dialog .detail-close");
+    await tap(card, '[data-detail="thread|602"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
+    await settled(card);
+    const asks = ["thread", "thread/read", "thread/unread", "thread/reply"].flatMap((kind) =>
+      sent(hass.callWS.mock.calls, kind).map((message) => [
+        message.type,
+        message.thread_id,
+        message.page,
+      ]),
+    );
+    expect(asks).toEqual([
+      ["aula_connect/thread", 604, 1],
+      ["aula_connect/thread", 605, 1],
+      ["aula_connect/thread", 606, 2],
+      ["aula_connect/thread", 606, 2],
+      ["aula_connect/thread", 602, undefined],
+      ["aula_connect/thread/read", 604, 1],
+      ["aula_connect/thread/unread", 605, 1],
+      ["aula_connect/thread/unread", 602, undefined],
+      ["aula_connect/thread/reply", 606, 2],
+    ]);
+    expect(sent(hass.callWS.mock.calls, "thread").at(-1)).not.toHaveProperty("page");
   });
 
   it("takes a page's threads and whether more follow only with their types", async () => {

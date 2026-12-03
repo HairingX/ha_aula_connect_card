@@ -104,7 +104,7 @@ export function firstUnread({ thread, messages, lastRead }: ThreadPage): string 
 }
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
-  fetchThread(state.callWS, item.entry.entry_id, item.thread.id).then(
+  fetchThread(state.callWS, item.entry.entry_id, item.thread.id, item.page).then(
     (page) => {
       const { thread, messages } = page;
       if (!open.found) found(open, thread, messages[0]?.time);
@@ -258,7 +258,7 @@ function replyPart(
           state,
           step,
           async () => {
-            if (await replyAll(state.callWS, item.entry.entry_id, item.thread.id, text))
+            if (await replyAll(state.callWS, item.entry.entry_id, item.thread.id, text, item.page))
               open.unread = false;
           },
           () => {
@@ -300,8 +300,9 @@ function readPart(
           state,
           step,
           async () => {
-            if (unread) await markThreadRead(state.callWS, item.entry.entry_id, item.thread.id);
-            else await markThreadUnread(state.callWS, item.entry.entry_id, item.thread.id);
+            const { entry, thread, page } = item;
+            if (unread) await markThreadRead(state.callWS, entry.entry_id, thread.id, page);
+            else await markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
             open.unread = !unread;
           },
           () => {

@@ -76,7 +76,13 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       if (entry !== first || !feed.data) return { entry, ...feed, data: feed.data?.threads };
       more = feed.data.more;
       const older = this.#readOn.older(entry.entry_id);
-      return { entry, ...feed, data: withOlder(feed.data.threads, older) };
+      const newest = new Set(feed.data.threads.map((thread) => thread.id));
+      return {
+        entry,
+        ...feed,
+        data: withOlder(feed.data.threads, older),
+        pages: new Map([...this.#readOn.pages].filter(([id]) => !newest.has(id))),
+      };
     });
     this.#follow(loads, ctx);
     return renderMessages(
