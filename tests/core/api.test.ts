@@ -48,7 +48,7 @@ describe("subscribeWeek", () => {
     expect(connection.subscriptions[0]?.options).toEqual({ resubscribe: false });
   });
 
-  it("gives every event as a whole range, filling in what is missing", async () => {
+  it("gives every event as a whole range, filling in what is missing, nothing to bring among it", async () => {
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -73,6 +73,9 @@ describe("subscribeWeek", () => {
           events: [],
           tasks: [],
           birthdays: [],
+          pack: {},
+          changes: [],
+          things: [],
         },
       ],
       [
@@ -84,6 +87,9 @@ describe("subscribeWeek", () => {
           events: [],
           tasks: [],
           birthdays: [],
+          pack: {},
+          changes: [],
+          things: [],
         },
       ],
     ]);

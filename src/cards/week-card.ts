@@ -18,7 +18,15 @@ import { extraWeeks, findInWeeks, weekCardView, type WeekCardView } from "../mod
 import { AulaCard } from "../ui/card.ts";
 import { openChoices, openEventById, type Choice } from "../ui/event-window.ts";
 import { Loads } from "../ui/loads.ts";
-import { base, blocks, details, familyRows, hoursStyles, weekStyles } from "../ui/styles.ts";
+import {
+  base,
+  blocks,
+  details,
+  family,
+  familyRows,
+  hoursStyles,
+  weekStyles,
+} from "../ui/styles.ts";
 import { renderWeek, type WeekBrowser } from "../ui/week.ts";
 
 const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefined };
@@ -29,7 +37,7 @@ export class AulaConnectWeekCard
   implements WeekBrowser
 {
   /** The card's styles. */
-  static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles;
+  static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles + family;
   protected override windows = ["begivenhed"] as const;
   protected override browsesWeeks = true;
 

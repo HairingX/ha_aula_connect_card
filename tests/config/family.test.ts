@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parsePackIcons } from "../../src/config/common.ts";
 import {
   DEFAULT_PATHS,
   parseFlag,
@@ -34,7 +33,6 @@ describe("the family's cards' configuration", () => {
     expect(resolveChildrenConfig({})).toMatchObject({ children: [], people: [], lookSwitch: true });
     expect(resolveOverviewConfig({})).toMatchObject({
       paths: DEFAULT_PATHS,
-      packIcons: {},
       sickMessage: undefined,
       sender: undefined,
     });
@@ -65,13 +63,11 @@ describe("the family's cards' configuration", () => {
       resolveOverviewConfig({
         look: "board",
         paths: { week: null, absence: false },
-        pack_icons: { " Fløjte ": " mdi:music-note " },
         sick_message: " {name} er syg. ",
         sender: "Peter Testesen",
       }),
     ).toMatchObject({
       paths: { important: "vigtigt", week: "uge", absence: null },
-      packIcons: { fløjte: "mdi:music-note" },
       sickMessage: "{name} er syg.",
       sender: "Peter Testesen",
     });
@@ -141,24 +137,6 @@ describe("the family's cards' configuration", () => {
     [() => parsePaths({ week: 3 }), "paths.week: must be false to leave the tile out"],
     [() => parsePaths({ week: "/aula/uge" }), "paths.week: must be false to leave the tile out"],
     [() => parsePaths({ weekplan: false }), 'paths: unknown key "weekplan"'],
-    [() => parsePackIcons("x"), "pack_icons: must be a list of things and icons"],
-    [() => parsePackIcons(["x"]), "pack_icons[0]: must be a mapping of thing and icon"],
-    [
-      () => parsePackIcons([{ icon: "mdi:bike" }]),
-      "pack_icons[0].thing: must be a thing to bring, such as Idrætstaske",
-    ],
-    [
-      () => parsePackIcons([{ thing: "Cykel", icon: "bike" }]),
-      "pack_icons[0]: must be an icon, such as mdi:tshirt-crew-outline",
-    ],
-    [
-      () => parsePackIcons({ fløjte: "music" }),
-      "pack_icons.fløjte: must be an icon, such as mdi:tshirt-crew-outline",
-    ],
-    [
-      () => parsePackIcons({ fløjte: 3 }),
-      "pack_icons.fløjte: must be an icon, such as mdi:tshirt-crew-outline",
-    ],
     [() => parseText(3, "sender"), "sender: must be a text"],
   ])("names what is wrong: %#", (parse, message) => {
     expect(parse).toThrow(message);
@@ -181,15 +159,6 @@ describe("the family's cards' configuration", () => {
       columns: { important: "list", max: 3 },
       board: { important: "button", max: 3, clock: "analog" },
     });
-    expect(
-      parsePackIcons(
-        [
-          { thing: "Cykel", icon: "mdi:bicycle" },
-          { thing: "", icon: "" },
-        ],
-        true,
-      ),
-    ).toEqual({ cykel: "mdi:bicycle" });
   });
 
   it("reads each child's thread as numbers, whether written as text or not", () => {

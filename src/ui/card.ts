@@ -103,6 +103,11 @@ export interface CardState {
     closed?: () => void,
   ): void;
   /**
+   * Gives the open window `render` in place of its own where the button `key` opened it, so that
+   * it shows what the card shows now; any other window is left as it is.
+   */
+  renew(key: string, render: ModalRender): void;
+  /**
    * Names another window in the page's address in place of the open one's, where it has one; with
    * `step`, on a step of the history of its own, marked, as for a window opened from it by a tap.
    */
@@ -148,7 +153,7 @@ export interface Face {
 /** What is open in the window. */
 interface Modal {
   readonly key: string;
-  readonly render: ModalRender;
+  render: ModalRender;
   /** The address the page names it by, where the card owns its kind. */
   address: Address | undefined;
   /** Takes in another address, where the window shows more than one. */
@@ -631,6 +636,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     this.#modal?.closed?.();
     this.#modal = { key, render, address: named, follows, closed };
     this.requestUpdate();
+  }
+
+  /** Gives the open window `render` in place of its own where the button `key` opened it. */
+  renew(key: string, render: ModalRender): void {
+    if (this.#modal?.key === key) this.#modal.render = render;
   }
 
   /**

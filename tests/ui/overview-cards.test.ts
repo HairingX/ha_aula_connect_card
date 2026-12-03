@@ -18,14 +18,13 @@ import type { Change, Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { childrenBarView } from "../../src/ui/children-bar.ts";
-import { packIcon } from "../../src/model/things.ts";
 import { subjectIcon } from "../../src/ui/overview.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
-import { allDay, CHILDREN, plusDays, weekData } from "../fixtures/week.ts";
+import { allDay, CHILDREN, packItem, packOn, plusDays, weekData } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const BAR = "aula-connect-children-card";
@@ -462,11 +461,16 @@ describe("the overview", () => {
   it("shows a board of large tiles: the subjects, what to pack, and what is important", async () => {
     setLook("board");
     const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: {
-        packing: [{ subject: "Idræt", items: ["Idrætstøj", "Fløjte"] }],
-        pack_icons: { fløjte: "mdi:whistle" },
-        board: { important: "button" },
-      },
+      config: { board: { important: "button" } },
+      week: packOn(
+        scenarioNamed("thu-1000").data,
+        "2026-10-29",
+        [
+          packItem("Idrætstøj", { subject: "IDR" }),
+          packItem("Fløjte", { subject: "IDR", icon: "mdi:whistle" }),
+        ],
+        [1001],
+      ),
     });
     expect(texts(card, ".board-subject")[0]).toBe("Idræt");
     expect(texts(card, ".board-thing")).toEqual(["Idrætstøj til Idræt", "Fløjte til Idræt"]);
@@ -478,7 +482,11 @@ describe("the overview", () => {
       "mdi:run",
       "mdi:run",
     ]);
-    expect(texts(card, ".board-head")).toEqual(["I dag har du", "Husk at pakke", "I dag har du"]);
+    expect(texts(card, ".board-head")).toEqual([
+      "I dag har du",
+      "Husk at pakke Ret",
+      "I dag har du",
+    ]);
     expect(texts(card, ".board-head")[0]).toBe("I dag har du");
     expect(all(card, ".ov-panel .ov-important.is-button")).toHaveLength(2);
     expect(all(card, ".ov-important-lines")).toEqual([]);
@@ -623,18 +631,6 @@ describe("the overview", () => {
     await tap(evening, ".ov-bar button.bar-item.ev", "Skolefoto");
     expect(windowText(evening)).toContain("Skolefoto");
   });
-
-  it("puts what to pack in each row, with an icon by what it is", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { packing: [{ subject: "Idræt", items: ["Badetøj", "Ting"] }] },
-    });
-    expect(texts(card, ".ov-pack")).toEqual(["Husk: Badetøj Ting"]);
-    expect(all(card, ".ov-pack ha-icon").map((icon) => icon.getAttribute("icon"))).toEqual([
-      "mdi:swim",
-      "mdi:bag-personal-outline",
-    ]);
-    expect(packIcon("Håndklæde", {})).toBe("mdi:shower");
-  });
 });
 
 /** A fortnight from `monday` with no lessons, and the week plan and the events as asked. */
@@ -743,10 +739,15 @@ describe("the overview's other days", () => {
   it("shows what to pack in a column without icons, and a board with nothing due", async () => {
     setLook("columns");
     const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { packing: [{ subject: "Idræt", items: ["Badetøj"] }] },
+      week: packOn(
+        scenarioNamed("thu-1000").data,
+        "2026-10-29",
+        [packItem("Badetøj", { subject: "IDR" })],
+        [1001],
+      ),
     });
-    expect(texts(card, ".ov-pack")).toEqual(["Husk: Badetøj"]);
-    expect(all(card, ".ov-pack ha-icon")).toEqual([]);
+    expect(texts(card, ".ov-pack")).toEqual(["Husk: Badetøj Ret"]);
+    expect(all(card, ".ov-pack .pack-item ha-icon")).toEqual([]);
     unmountAll();
     setLook("board");
     const { card: board } = await mount(OVERVIEW, "no-week-plan", {

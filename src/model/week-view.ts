@@ -15,7 +15,7 @@ import {
   weekNumber,
 } from "../core/dates.ts";
 import { extraKey, type StoreSnapshot } from "../core/store.ts";
-import type { CalendarEvent, Child, Day, DayRange } from "../core/types.ts";
+import type { CalendarEvent, Child, Day, DayRange, PackChange } from "../core/types.ts";
 import {
   dayContent,
   planBlocks,
@@ -35,6 +35,8 @@ import {
 } from "./child.ts";
 import { heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
 import type { Focus } from "./focus.ts";
+import { covers } from "./pack.ts";
+import type { SubjectNamer } from "./subjects.ts";
 import type { DetailTarget } from "./details.ts";
 import { todayRest } from "./today.ts";
 
@@ -134,6 +136,10 @@ export interface WeekSection {
   readonly rows: readonly WeekRow[];
   /** Its number, when its week plan is not in Aula yet and no open day says so. */
   readonly notYet: number | undefined;
+  /** The changes to what the child brings that apply on one of its days or more. */
+  readonly changes: readonly PackChange[];
+  /** Names the subjects the changes name. */
+  readonly namer: SubjectNamer;
 }
 
 /** A child's weeks. */
@@ -189,6 +195,8 @@ function week(
     number: weekNumber(start),
     relation: daysBetween(startOfWeek(today), start) / 7,
     error: undefined,
+    changes: rules.changes.filter((change) => covers(change, start, addDays(start, 6))),
+    namer: rules.namer,
   };
   if (views.some((view) => !view.known)) {
     return { ...section, error, loading: true, rows: [], notYet: undefined };

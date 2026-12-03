@@ -106,6 +106,9 @@ export function emmaData(monday: string): WeekData {
       },
     ],
     birthdays: [],
+    pack: {},
+    changes: [],
+    things: [],
   };
 }
 

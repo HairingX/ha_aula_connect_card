@@ -93,13 +93,14 @@ export const CHANGES = [
   "news_seen",
   "gallery_seen",
   "clear_notifications",
+  "pack_changes",
 ] as const;
 
 /**
- * A change in Aula: reporting a child sick and taking it back, registering and deleting a
- * vacation, answering a vacation request, writing in a thread about a child, telling Aula a thread
- * has been read, telling Aula a post or an album's pictures have been seen, or clearing Aula's
- * notifications.
+ * A change a user may make: in Aula, reporting a child sick and taking it back, registering and
+ * deleting a vacation, answering a vacation request, writing in a thread about a child, telling
+ * Aula a thread has been read, telling Aula a post or an album's pictures have been seen, or
+ * clearing Aula's notifications; and in Aula Connect alone, changing what is to be packed.
  */
 export type Change = (typeof CHANGES)[number];
 
@@ -210,6 +211,67 @@ export interface Birthday {
   name: string;
 }
 
+/** A thing another holds, as it is brought. */
+export interface PackContent {
+  /** The thing's name. */
+  readonly name: string;
+  /** Its mdi icon; null without one. */
+  readonly icon: string | null;
+}
+
+/** A thing a child brings on a day, as Aula Connect works it out from the family's standard. */
+export interface PackItem extends PackContent {
+  /** What it says; null where it says nothing. */
+  readonly text: string | null;
+  /** The lesson title it is brought for; null for the day itself. */
+  readonly subject: string | null;
+  /** What it holds for the child, one level deep. */
+  readonly contents: readonly PackContent[];
+  /** Whether a change touched it, or what it holds. */
+  readonly changed: boolean;
+}
+
+/** What a change puts in place of a thing, adds, or takes away. */
+export type PackChangeKind = "replace" | "add" | "remove";
+
+/** The part of the standard a change changes. */
+export interface PackWhere {
+  /** What a thing holds, what a subject brings, or what the day itself brings. */
+  readonly kind: "thing" | "subject" | "day";
+  /** The thing's or the subject's name; null for the day. */
+  readonly name: string | null;
+}
+
+/** A change to what is packed, as the cards ask for it. */
+export interface PackChangeRequest {
+  /** The first day it applies, `YYYY-MM-DD`. */
+  readonly from: Day;
+  /** The last day it applies; null until further notice. */
+  readonly to: Day | null;
+  /** What it does. */
+  readonly kind: PackChangeKind;
+  /** Where. */
+  readonly where: PackWhere;
+  /** The thing brought; null for a removal. */
+  readonly thing: string | null;
+  /** The thing taken away; null for an addition. */
+  readonly replaces: string | null;
+}
+
+/** A change to what is packed, as Aula Connect keeps it. */
+export interface PackChange extends PackChangeRequest {
+  /** Aula Connect's id of it. */
+  readonly id: string;
+  /** The children it is for, by id. */
+  readonly children: readonly number[];
+  /** Who made it; null where an automation did. */
+  readonly author: string | null;
+  /** When it was made, an ISO 8601 time. */
+  readonly created: string;
+  /** The last day it can apply to the child; null while it applies until further notice. */
+  readonly ends: Day | null;
+}
+
 /** An event of `aula_connect/week/subscribe`: everything in the range, replacing the last. */
 export interface WeekData {
   /** Whether the institution has a week plan, which is where notes and birthdays come from. */
@@ -226,6 +288,12 @@ export interface WeekData {
   tasks: Task[];
   /** The birthdays in the range; empty without a week plan. */
   birthdays: Birthday[];
+  /** What the child brings, by day; a day not told has nothing. */
+  pack: Readonly<Record<Day, readonly PackItem[]>>;
+  /** The changes for the child that can apply on a day of the range. */
+  changes: readonly PackChange[];
+  /** The family's things in their order, to choose from. */
+  things: readonly PackContent[];
 }
 
 /** Who made an event: a name and Aula's institution role, such as "teacher" or "other". */

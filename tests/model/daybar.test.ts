@@ -4,7 +4,6 @@ import { dayContent, type LessonRow, type TimetableRow } from "../../src/model/b
 import { barLessons, dayBar } from "../../src/model/daybar.ts";
 import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
-import { thingBook } from "../../src/model/things.ts";
 import { present } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, ZONE } from "../fixtures/week.ts";
@@ -16,8 +15,8 @@ describe("the bar's lessons", () => {
   const days = buildDays(item.data(present(CHILDREN[0])), RANGE, ZONE);
   const rules = {
     namer: subjectNamer([]),
-    packing: [],
-    things: thingBook([], {}),
+    changes: [],
+    things: [],
     weekPlan: true,
     timetabled: true,
     planMissing: new Set<string>(),
@@ -121,8 +120,8 @@ describe("how a lesson at another's time goes into it", () => {
       present(days[4]),
       {
         namer: names,
-        packing: [],
-        things: thingBook([], {}),
+        changes: [],
+        things: [],
         weekPlan: true,
         timetabled: true,
         planMissing: new Set<string>(),
@@ -212,8 +211,8 @@ describe("the day's bar", () => {
     friday,
     {
       namer: subjectNamer([]),
-      packing: [],
-      things: thingBook([], {}),
+      changes: [],
+      things: [],
       weekPlan: true,
       timetabled: true,
       planMissing: new Set<string>(),

@@ -25,9 +25,6 @@ import { WEEK_CARD } from "./week.ts";
 /** A key the dashboard gives the cards, as written in its configuration. */
 export type SharedKey =
   | "switch_time"
-  | "packing"
-  | "things"
-  | "pack_icons"
   | "subject_names"
   | "expand_abbreviations"
   | "people"
@@ -44,9 +41,6 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
   [CHILDREN_CARD]: ["people"],
   [OVERVIEW_CARD]: [
     "switch_time",
-    "packing",
-    "things",
-    "pack_icons",
     "subject_names",
     "expand_abbreviations",
     "sick_write",
@@ -58,14 +52,7 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
     "board",
   ],
   [IMPORTANT_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
-  [WEEK_CARD]: [
-    "switch_time",
-    "packing",
-    "things",
-    "pack_icons",
-    "subject_names",
-    "expand_abbreviations",
-  ],
+  [WEEK_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
   [SICK_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
   [VACATION_CARD]: ["sender"],
   [ABSENCE_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
@@ -99,11 +86,8 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseLookSettings(raw.board, "board");
 }
 
-/**
- * Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings,
- * a thing chosen from those `config` defines.
- */
-export function dashboardForm(config: unknown = {}): ConfigForm {
+/** Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings. */
+export function dashboardForm(): ConfigForm {
   return configForm(
     [
       "children",
@@ -112,7 +96,6 @@ export function dashboardForm(config: unknown = {}): ConfigForm {
       "board",
       "rows",
       "columns",
-      "packing_group",
       "subject_names_group",
       "switch_time",
       "people",
@@ -122,6 +105,5 @@ export function dashboardForm(config: unknown = {}): ConfigForm {
       "sender",
     ],
     assertDashboardConfig,
-    config,
   );
 }

@@ -7,9 +7,10 @@ import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
 import { SCENARIOS, scenarioNamed } from "../fixtures/scenarios.ts";
-import { allDay, local, weekData } from "../fixtures/week.ts";
+import { allDay, local, packItem, packOn, weekData } from "../fixtures/week.ts";
 
 const WEEK = "aula-connect-week-card";
+const THU = scenarioNamed("thu-1010");
 
 /** Returns what a screen reader reads of an element: without what is hidden from it. */
 function spokenOf(root: ParentNode, selector: string): string {
@@ -116,11 +117,8 @@ describe("an open day", () => {
 describe("abbreviations", () => {
   it("are shown as Aula has them while writing out is off, and still match the things to bring", async () => {
     const { card } = await mount(WEEK, "thu-1010", {
-      config: {
-        children: [1001],
-        expand_abbreviations: false,
-        packing: [{ subject: "Idræt", items: ["Idrætstøj"] }],
-      },
+      config: { children: [1001], expand_abbreviations: false },
+      week: packOn(THU.data, "2026-10-29", [packItem("Idrætstøj", { subject: "IDR" })]),
     });
     expect(texts(card, ".daybar .bar-short")).toEqual(["IDR", "DAN", "ENG"]);
     expect(texts(card, ".daybar .bar-name")).toEqual(["IDR", "DAN", "ENG"]);
@@ -129,8 +127,14 @@ describe("abbreviations", () => {
   });
 
   it("show what to bring in its subject's colour, naming the subject only to a screen reader", async () => {
-    const packing = [{ subject: "Idræt", items: ["Idrætstøj", "Håndklæde"] }];
-    const { card } = await mount(WEEK, "thu-1010", { config: { children: [1001], packing } });
+    const items = [
+      packItem("Idrætstøj", { subject: "IDR" }),
+      packItem("Håndklæde", { subject: "IDR" }),
+    ];
+    const { card } = await mount(WEEK, "thu-1010", {
+      config: { children: [1001] },
+      week: packOn(THU.data, "2026-10-29", items),
+    });
     const sport = present(card.shadowRoot?.querySelector(".pack-row"));
     expect(sport.getAttribute("style")).toBe("--subject: #4db6ac");
     expect(present(sport.querySelector(".pack-source")).classList.contains("sr")).toBe(true);
@@ -138,10 +142,13 @@ describe("abbreviations", () => {
   });
 
   it("stand last in Vigtigt's box, under what the week plan marks or why it marks nothing", async () => {
-    const packing = [{ subject: "Idræt", items: ["Idrætstøj"] }];
     const { card } = await mount(WEEK, "thu-1010", {
-      config: { children: [1001], packing },
-      ...changed("thu-1010", (data) => ({ ...data, tasks: [] })),
+      config: { children: [1001] },
+      ...changed("thu-1010", (data) => ({
+        ...data,
+        tasks: [],
+        pack: { "2026-10-29": [packItem("Idrætstøj", { subject: "IDR" })] },
+      })),
     });
     expect(all(card, ".block").map((block) => block.getAttribute("data-block"))).toEqual([
       "timetable",
@@ -154,11 +161,8 @@ describe("abbreviations", () => {
 
   it("name the subject of things to bring that has no colour", async () => {
     const { card } = await mount(WEEK, "thu-1010", {
-      config: {
-        children: [1001],
-        packing: [{ subject: "Idræt", items: ["Idrætstøj"] }],
-        subject_names: [{ aula: "Idræt", color: null }],
-      },
+      config: { children: [1001], subject_names: [{ aula: "Idræt", color: null }] },
+      week: packOn(THU.data, "2026-10-29", [packItem("Idrætstøj", { subject: "IDR" })]),
     });
     const sport = present(card.shadowRoot?.querySelector(".pack-row"));
     expect(sport.getAttribute("style")).toBe("");
@@ -716,10 +720,13 @@ describe("rarer days", () => {
 
   it("leaves Vigtigt's flag out where a part has only things to bring", async () => {
     const { card } = await mount(WEEK, "thu-1930", {
-      config: {
-        children: [1001, 1002],
-        packing: [{ subject: "Svømning", items: ["Badetøj"] }],
-      },
+      config: { children: [1001, 1002] },
+      week: packOn(
+        scenarioNamed("thu-1930").data,
+        "2026-10-30",
+        [packItem("Badetøj", { subject: "Svømning" })],
+        [1002],
+      ),
     });
     const parts = all(card, '.focus-day [data-block="task"] .vital');
     expect(

@@ -7,8 +7,9 @@ import {
   rememberSubjects,
 } from "../../src/core/memory.ts";
 import { parseSwitchTime } from "../../src/config/common.ts";
-import { dashboardForm } from "../../src/config/dashboard.ts";
-import { resolveWeekConfig } from "../../src/config/week.ts";
+import { assertDashboardConfig, dashboardForm, sharedWith } from "../../src/config/dashboard.ts";
+import { OVERVIEW_CARD } from "../../src/config/family.ts";
+import { resolveWeekConfig, WEEK_CARD } from "../../src/config/week.ts";
 import type { FormSchema } from "../../src/config/form.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
@@ -25,9 +26,6 @@ describe("the week card's configuration", () => {
       switchAt: 720,
       subjectNames: [],
       expandAbbreviations: true,
-      packing: [],
-      things: [],
-      packIcons: {},
       blocks: WEEK,
     });
   });
@@ -44,6 +42,20 @@ describe("the week card's configuration", () => {
 
   it("has no size: a wall screen is scaled in the browser, as the rest of Home Assistant", () => {
     expect(resolveWeekConfig({ size: "large" })).not.toHaveProperty("size");
+  });
+
+  it("has no things to bring: an old configuration's are ignored, as Aula Connect sends them", () => {
+    const old = { things: "Taske", packing: ["Idræt"], pack_icons: 3 };
+    const config = resolveWeekConfig(old);
+    expect(config).not.toHaveProperty("things");
+    expect(config).not.toHaveProperty("packing");
+    expect(config).not.toHaveProperty("packIcons");
+    expect(() => {
+      assertDashboardConfig(old);
+    }).not.toThrow();
+    expect(sharedWith(OVERVIEW_CARD, old)).toEqual({});
+    expect(sharedWith(WEEK_CARD, old)).toEqual({});
+    expect(JSON.stringify(dashboardForm().schema)).not.toMatch(/packing|things|pack_icons/);
   });
 
   it("accepts and ignores any key Home Assistant adds", () => {
@@ -65,14 +77,6 @@ describe("checking a configuration", () => {
     [{ children: ["Ida"] }, 'children: "Ida" is not a child id, which is a number such as 1001'],
     [{ switch_time: "25:00" }, 'switch_time: "25:00" is not a time; write it as "12:00"'],
     [{ switch_time: true }, "switch_time: true is not a time"],
-    [{ packing: [{ subject: "Idræt" }] }, "packing[0].items: must name at least one thing"],
-    [{ packing: [{ items: ["Tøj"] }] }, "packing[0].subject: must be a subject"],
-    [{ packing: [{ subject: "Idræt", items: [3] }] }, "packing[0].items: must be things to bring"],
-    [{ packing: ["Idræt"] }, "packing[0]: must be a mapping"],
-    [
-      { packing: [{ subject: "Idræt", item: "Tøj" }] },
-      'packing[0]: unknown key "item"; the keys are subject, items, for and children',
-    ],
     [
       { subject_names: [{ aula: "UUV" }] },
       "subject_names[0]: must give a name, a color or how it merges",
@@ -141,24 +145,14 @@ describe("checking a configuration", () => {
   });
 
   it("counts emptied editor fields as absent", () => {
-    const config = resolveWeekConfig({
-      switch_time: "",
-      packing: [{ subject: " Idræt ", items: ["Idrætstøj", "", null] }],
-      subject_names: null,
-    });
+    const config = resolveWeekConfig({ switch_time: "", subject_names: null });
     expect(config.switchAt).toBe(720);
-    expect(config.packing).toEqual([{ subject: "Idræt", items: ["Idrætstøj"] }]);
-  });
-
-  it("takes one text as one thing to bring", () => {
-    expect(
-      resolveWeekConfig({ packing: [{ subject: "Svømning", items: "Badetøj" }] }).packing,
-    ).toEqual([{ subject: "Svømning", items: ["Badetøj"] }]);
+    expect(config.subjectNames).toEqual([]);
   });
 
   it("takes the keys every card shares, and keeps the timetable first", () => {
     const shared = { children: [1001], switch_time: "07:30" };
-    expect(resolveWeekConfig({ ...shared, packing: [] })).toMatchObject({
+    expect(resolveWeekConfig(shared)).toMatchObject({
       children: [1001],
       switchAt: 450,
     });
@@ -214,17 +208,11 @@ describe("the switch time", () => {
 
 describe("rows the editor is still filling in", () => {
   const unfinished = {
-    packing: [
-      { subject: "Idræt", items: [] },
-      { subject: "", items: ["Tøj"] },
-      { subject: "Svømning", items: ["Badetøj"] },
-    ],
     subject_names: [{ aula: "UUV" }, { name: "Bevægelse" }, { aula: "IDR", name: "Idræt" }],
   };
 
   it("are left out for the editor, which stays", () => {
     expect(resolveWeekConfig(unfinished, true)).toMatchObject({
-      packing: [{ subject: "Svømning", items: ["Badetøj"] }],
       subjectNames: [{ aula: "IDR", name: "Idræt" }],
     });
     expect(() => {
@@ -233,17 +221,14 @@ describe("rows the editor is still filling in", () => {
   });
 
   it("are said by the card itself, with what they lack", () => {
-    expect(() => resolveWeekConfig({ packing: unfinished.packing })).toThrow(
-      "packing[0].items: must name at least one thing",
-    );
     expect(() => resolveWeekConfig({ subject_names: unfinished.subject_names })).toThrow(
       "subject_names[0]: must give a name, a color or how it merges",
     );
   });
 
   it("still refuse what is not a row", () => {
-    expect(() => resolveWeekConfig({ packing: ["Idræt"] }, true)).toThrow(
-      "packing[0]: must be a mapping",
+    expect(() => resolveWeekConfig({ subject_names: ["IDR"] }, true)).toThrow(
+      "subject_names[0]: must be a mapping",
     );
   });
 });
@@ -287,11 +272,9 @@ describe("the editor", () => {
     }).toThrow('switch_time: write the time as "12:00" to set it here');
   });
 
-  it("offers the subjects seen, written out, for the things to bring and the names", () => {
-    rememberSubjects(["IDR", "DAN", "Lejrskole", " "], ["Dansk", "Musik", ""]);
+  it("offers the subjects seen for the names", () => {
+    rememberSubjects(["IDR", "DAN", "Lejrskole", " "]);
     const form = dashboardForm();
-    const packing = form.schema.find((item) => item.name === "packing_group");
-    expect(JSON.stringify(packing)).toContain('"options":["Dansk","Idræt","Lejrskole","Musik"]');
     const subjectNames = form.schema.find((item) => item.name === "subject_names_group");
     expect(JSON.stringify(subjectNames)).toContain('"options":["DAN","IDR","Lejrskole"]');
   });
@@ -299,7 +282,6 @@ describe("the editor", () => {
   it("labels and explains the fields in Danish and English", () => {
     rememberLanguage("da");
     const da = dashboardForm();
-    expect(da.computeLabel({ name: "packing" })).toBe("Fag og ting");
     expect(da.computeLabel({ name: "subject_names" })).toBe("Egne navne");
     expect(da.computeLabel({ name: "unknown" })).toBeUndefined();
     expect(da.computeHelper({ name: "switch_time" })).toBe(
@@ -309,11 +291,7 @@ describe("the editor", () => {
     rememberLanguage("en");
     const en = dashboardForm();
     expect(en.computeLabel({ name: "switch_time" })).toBe("Show the next school day from");
-    expect(en.computeLabel({ name: "packing" })).toBe("Subjects and things");
     expect(en.computeLabel({ name: "subject_names" })).toBe("Your names");
-    expect(en.schema.find((item) => item.name === "packing_group")).toMatchObject({
-      title: "Things to bring",
-    });
   });
 
   it("labels every field, as Home Assistant shows the key's name in place of an empty label", () => {

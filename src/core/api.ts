@@ -42,6 +42,10 @@ import {
   type ThreadsPage,
   type OpeningDay,
   type OpeningHours,
+  type PackChange,
+  type PackChangeRequest,
+  type PackContent,
+  type PackItem,
   type Post,
   type PostAttachment,
   type VacationRequest,
@@ -125,6 +129,55 @@ function birthday(item: Fields): Birthday | undefined {
 
 function fields(value: unknown): Fields | undefined {
   return typeof value === "object" && value !== null ? value : undefined;
+}
+
+function packContent(item: Fields): PackContent | undefined {
+  return text(item.name) ? { name: item.name, icon: or(item.icon, null) } : undefined;
+}
+
+function packItem(item: Fields): PackItem | undefined {
+  if (!text(item.name)) return undefined;
+  return {
+    name: item.name,
+    icon: or(item.icon, null),
+    text: or(item.text, null),
+    subject: or(item.subject, null),
+    contents: items(item.contents, packContent),
+    changed: item.changed === true,
+  };
+}
+
+function pack(value: unknown): Record<string, PackItem[]> {
+  const days = fields(value) ?? {};
+  return Object.fromEntries(
+    Object.entries(days).flatMap(([day, things]) =>
+      isDay(day) ? [[day, items(things, packItem)]] : [],
+    ),
+  );
+}
+
+const PACK_KINDS: readonly PackChange["kind"][] = ["replace", "add", "remove"];
+const WHERE_KINDS: readonly PackChange["where"]["kind"][] = ["thing", "subject", "day"];
+
+function packChange(item: Fields): PackChange | undefined {
+  const where = fields(item.where);
+  const kind = PACK_KINDS.find((known) => known === item.kind);
+  const at = WHERE_KINDS.find((known) => known === where?.kind);
+  if (!text(item.id) || !text(item.from) || kind === undefined || at === undefined)
+    return undefined;
+  return {
+    id: item.id,
+    children: list(item.children).filter((id): id is number => typeof id === "number"),
+    from: item.from,
+    to: or(item.to, null),
+    kind,
+    where: { kind: at, name: or(where?.name, null) },
+    thing: or(item.thing, null),
+    replaces: or(item.replaces, null),
+    author: or(item.author, null),
+    created: or(item.created, ""),
+    ends: or(item.ends, null),
+  };
 }
 
 // A count Aula cannot have, such as a negative one, is none.
@@ -213,6 +266,9 @@ export function subscribeWeek(
         events: items(data.events, event),
         tasks: items(data.tasks, task),
         birthdays: items(data.birthdays, birthday),
+        pack: pack(data.pack),
+        changes: items(data.changes, packChange),
+        things: items(data.things, packContent),
       });
     },
     {
@@ -438,6 +494,38 @@ export async function addVacation(
     end,
     comment,
   });
+}
+
+/**
+ * Keeps a change to what children of one entry bring, as the connection's user.
+ *
+ * @throws The websocket error.
+ */
+export async function addPackChange(
+  callWS: CallWS,
+  entryId: string,
+  childIds: readonly number[],
+  change: PackChangeRequest,
+): Promise<void> {
+  await callWS({
+    type: "aula_connect/pack/change/add",
+    entry_id: entryId,
+    child_ids: childIds,
+    ...change,
+  });
+}
+
+/**
+ * Deletes a change to what is packed.
+ *
+ * @throws The websocket error.
+ */
+export async function deletePackChange(
+  callWS: CallWS,
+  entryId: string,
+  changeId: string,
+): Promise<void> {
+  await callWS({ type: "aula_connect/pack/change/delete", entry_id: entryId, change_id: changeId });
 }
 
 /**
@@ -671,6 +759,25 @@ export function actionErrorText(error: unknown, t: Translate): string {
       return t("actionInvalid", { message: errorField(error, "message") ?? "" });
     default:
       return t("actionFailed");
+  }
+}
+
+/**
+ * Returns the text to show for an error of a change to what is packed, which Aula Connect keeps
+ * and never sends to Aula.
+ */
+export function packErrorText(error: unknown, t: Translate): string {
+  switch (errorCode(error)) {
+    case "unknown_command":
+      return t("actionNeedsUpdate");
+    case "not_allowed":
+      return t("actionNotAllowed");
+    case "not_found":
+      return t("packNotFound");
+    case "invalid_format":
+      return t("actionInvalid", { message: errorField(error, "message") ?? "" });
+    default:
+      return t("packFailed");
   }
 }
 

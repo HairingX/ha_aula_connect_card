@@ -36,6 +36,7 @@ import type {
 import { BLOCK_ICONS, renderBlock } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import { renderHours } from "./hours.ts";
+import { changeList } from "./pack.ts";
 
 /** What the week card's template asks the element besides what is open: the week shown. */
 export interface WeekBrowser extends CardState {
@@ -75,7 +76,13 @@ function dayColumn(day: string, ctx: ViewContext): TemplateResult {
  * A day opened: its whole-day events and birthdays, a line each, then its blocks. A week plan
  * with nothing for the day is not said: the row shows what there is.
  */
-function blocks(row: DayRowView, child: Child, ctx: ViewContext, state: CardState): unknown {
+function blocks(
+  row: DayRowView,
+  child: Child,
+  ctx: ViewContext,
+  state: CardState,
+  children: readonly Child[],
+): unknown {
   const { content } = row;
   // A week plan not yet in Aula is said first, where its important notes would be, whatever the order.
   const plan = {
@@ -97,7 +104,7 @@ function blocks(row: DayRowView, child: Child, ctx: ViewContext, state: CardStat
           block.id,
           { content, plan, empty: block.empty, owner: child, key: childKey(child) },
           ctx,
-          { day: row.day, level: 5, state },
+          { day: row.day, level: 5, state, children },
         ),
       )}
     </div>`;
@@ -197,6 +204,7 @@ function closedRow(
   child: Child,
   ctx: ViewContext,
   state: CardState,
+  children: readonly Child[],
   cls: string,
   told: OpeningHours | undefined,
   extra: readonly unknown[] = [],
@@ -214,7 +222,7 @@ function closedRow(
       ${summary(row, ctx, relationLabel(row, ctx), extra, closedMark(row.day, told, ctx))}
       ${icon("mdi:chevron-down", "chevron")}
     </summary>
-    ${open ? html`<div class="day-body">${blocks(row, child, ctx, state)}</div>` : nothing}
+    ${open ? html`<div class="day-body">${blocks(row, child, ctx, state, children)}</div>` : nothing}
   </details>`;
 }
 
@@ -239,6 +247,7 @@ function weekendRow(
   child: Child,
   ctx: ViewContext,
   state: CardState,
+  children: readonly Child[],
 ): TemplateResult {
   const first = item.days[0].day;
   const key = `${childKey(child)}|weekend|${first}`;
@@ -311,7 +320,7 @@ function weekendRow(
                   <h5 class="weekend-title">
                     ${capitalize(formatWeekdayShortDate(row.day, ctx.language), ctx.language)}
                   </h5>
-                  ${blocks(row, child, ctx, state)}
+                  ${blocks(row, child, ctx, state, children)}
                 </div>`,
             )}
           </div>`
@@ -325,6 +334,7 @@ function weekRow(
   child: Child,
   ctx: ViewContext,
   state: CardState,
+  children: readonly Child[],
   told: OpeningHours | undefined,
 ): TemplateResult {
   const { t } = ctx;
@@ -349,7 +359,7 @@ function weekRow(
         ${
           open
             ? html`<ol class="rows">
-                ${item.days.map((row) => html`<li>${closedRow(row, child, ctx, state, "", told)}</li>`)}
+                ${item.days.map((row) => html`<li>${closedRow(row, child, ctx, state, children, "", told)}</li>`)}
               </ol>`
             : nothing
         }
@@ -361,6 +371,7 @@ function weekRow(
         child,
         ctx,
         state,
+        children,
         "today-row",
         told,
         item.ends === undefined ? [] : [t("endsAt", { time: timeText(item.ends, ctx) })],
@@ -384,13 +395,13 @@ function weekRow(
           </span>
           ${icon("mdi:chevron-down", "chevron")}
         </summary>
-        ${open ? html`<div class="day-body">${blocks(row, child, ctx, state)}</div>` : nothing}
+        ${open ? html`<div class="day-body">${blocks(row, child, ctx, state, children)}</div>` : nothing}
       </details>`;
     }
     case "day":
-      return closedRow(item.row, child, ctx, state, "", told);
+      return closedRow(item.row, child, ctx, state, children, "", told);
     case "weekend":
-      return weekendRow(item, child, ctx, state);
+      return weekendRow(item, child, ctx, state, children);
     case "holiday":
       return html`<div class="holiday-row ${item.today ? "today-row" : ""}">
         <span class="daycol" aria-hidden="true">${icon(eventIcon(item.event.type))}</span>
@@ -412,6 +423,7 @@ function week(
   child: Child,
   ctx: ViewContext,
   state: CardState,
+  children: readonly Child[],
   told: OpeningHours | undefined,
   steps: unknown = nothing,
 ): TemplateResult {
@@ -437,10 +449,27 @@ function week(
         : section.loading
           ? loading(t)
           : html`<ol class="rows">
-              ${section.rows.map((item) => html`<li>${weekRow(item, child, ctx, state, told)}</li>`)}
-            </ol>`
+                ${section.rows.map((item) => html`<li>${weekRow(item, child, ctx, state, children, told)}</li>`)}
+              </ol>
+              ${weekChanges(section, child, ctx, state)}`
     }
   </section>`;
+}
+
+// The week's changes to what the child brings, each once, under its days; nothing without any.
+function weekChanges(
+  section: WeekSection,
+  child: Child,
+  ctx: ViewContext,
+  state: CardState,
+): unknown {
+  const list = changeList(section.changes, child, section.namer, ctx, state);
+  return list === nothing
+    ? nothing
+    : html`<div class="week-changes">
+        <h4 class="week-changes-head">${icon("mdi:pencil-outline")}${ctx.t("packWeekChanges")}</h4>
+        ${list}
+      </div>`;
 }
 
 function childWeeks(
@@ -464,6 +493,7 @@ function childWeeks(
                 child.child,
                 ctx,
                 state,
+                view.children.map((item) => item.child),
                 told,
                 // One child's steps share the first week's line; several children's have their own.
                 index === 0 && view.children.length === 1 ? nav(view, ctx, state) : nothing,

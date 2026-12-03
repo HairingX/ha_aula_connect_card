@@ -1,58 +1,191 @@
 import { describe, expect, it } from "vitest";
 
-import type { Lesson } from "../../src/core/types.ts";
-import { packRows, rulesFor } from "../../src/model/pack.ts";
+import type { Lesson, PackChange, PackItem } from "../../src/core/types.ts";
+import {
+  changeEnd,
+  covers,
+  heldSubjects,
+  packRequest,
+  packRows,
+  presentAt,
+  touching,
+  type PackDraft,
+} from "../../src/model/pack.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 
 const namer = subjectNamer([]);
 
-function lesson(title: string): Lesson {
-  return { id: title, start: "", end: "", title, teachers: [], location: null, status: null };
+function lesson(title: string, status: string | null = null): Lesson {
+  return { id: title, start: "", end: "", title, teachers: [], location: null, status };
 }
 
-describe("the configured things to bring", () => {
-  const rules = [
-    { subject: "Idræt", items: ["Idrætstøj", "Indendørssko", "Håndklæde"] },
-    { subject: "SVØ", items: ["Badetøj", "håndklæde"] },
-  ];
+function item(name: string, subject: string | null, more: Partial<PackItem> = {}): PackItem {
+  return { name, icon: null, text: null, subject, contents: [], changed: false, ...more };
+}
 
-  it("matches a rule to a lesson by any of the subject's names, in the timetable's order", () => {
-    expect(packRows([lesson("DAN"), lesson("3.B IDR"), lesson("IDR")], rules, namer)).toEqual([
-      { subject: namer("3.B IDR"), items: ["Idrætstøj", "Indendørssko", "Håndklæde"] },
+function change(more: Partial<PackChange> = {}): PackChange {
+  return {
+    id: "c",
+    children: [1001],
+    from: "2026-10-29",
+    to: "2026-10-29",
+    kind: "replace",
+    where: { kind: "subject", name: "IDR" },
+    thing: "Indesko",
+    replaces: "Sko",
+    author: "Lise Testesen",
+    created: "2026-10-28T19:00:00+00:00",
+    ends: "2026-10-29",
+    ...more,
+  };
+}
+
+const BAG = item("Idrætstaske", "IDR", {
+  contents: [
+    { name: "Håndklæde", icon: null },
+    { name: "Voks", icon: "mdi:candle" },
+  ],
+});
+
+describe("a day's things to bring", () => {
+  it("are grouped by the subject they are for, in Aula Connect's order, the day's own last", () => {
+    const items = [BAG, item("Sko", "3.B IDR"), item("Fløjte", "MUS"), item("Madpakke", null)];
+    expect(packRows(items, namer)).toEqual([
+      { subject: namer("IDR"), items: [BAG, items[1]] },
+      { subject: namer("MUS"), items: [items[2]] },
+      { subject: undefined, items: [items[3]] },
     ]);
   });
 
-  it("lists a thing once a day, under the first subject that needs it", () => {
-    expect(packRows([lesson("Svømning"), lesson("IDR")], rules, namer)).toEqual([
-      { subject: namer("Svømning"), items: ["Badetøj", "håndklæde"] },
-      { subject: namer("IDR"), items: ["Idrætstøj", "Indendørssko"] },
-    ]);
-  });
-
-  it("matches nothing to an ambiguous code", () => {
-    expect(packRows([lesson("BI")], [{ subject: "Biologi", items: ["Lup"] }], namer)).toEqual([]);
-  });
-
-  it("asks for nothing for a cancelled lesson", () => {
-    const cancelled = { ...lesson("IDR"), status: "Aflyst" };
-    expect(packRows([cancelled], [{ subject: "Idræt", items: ["Tøj"] }], namer)).toEqual([]);
+  it("are none on a day without any", () => {
+    expect(packRows([], namer)).toEqual([]);
   });
 });
 
-describe("the things to bring for one child", () => {
-  const rules = [
-    { subject: "Idræt", items: ["Idrætstaske"], reach: { for: "except", children: [1004] } },
-    { subject: "Idræt", items: ["Bodysuit"], reach: { for: "only", children: [1004] } },
-    { subject: "Idræt", items: ["Drikkedunk"] },
-  ] as const;
+describe("a day's subjects", () => {
+  it("are those of its lessons held, each once, in the timetable's order", () => {
+    expect(
+      heldSubjects(
+        [lesson("DAN"), lesson("IDR"), lesson("3.B IDR"), lesson("MAT", "Aflyst")],
+        namer,
+      ),
+    ).toEqual([namer("DAN"), namer("IDR")]);
+  });
+});
 
-  it("are the rules for the child, which add up", () => {
-    const sport = [lesson("IDR")];
-    expect(packRows(sport, rulesFor(rules, 1004), namer)).toEqual([
-      { subject: namer("IDR"), items: ["Bodysuit", "Drikkedunk"] },
+describe("a change", () => {
+  it("ends where Aula Connect says it ends, else where it was set to, else never", () => {
+    expect(changeEnd(change({ to: "2026-11-05", ends: "2026-11-05" }))).toBe("2026-11-05");
+    expect(changeEnd(change({ to: null, ends: "2026-11-02" }))).toBe("2026-11-02");
+    expect(changeEnd(change({ to: "2026-11-05", ends: null }))).toBe("2026-11-05");
+    expect(changeEnd(change({ to: null, ends: null }))).toBeNull();
+  });
+
+  it("covers the days from its first to its end", () => {
+    const open = change({ from: "2026-10-28", to: null, ends: null });
+    expect(covers(open, "2026-10-26", "2026-11-01")).toBe(true);
+    expect(covers(open, "2026-10-20", "2026-10-27")).toBe(false);
+    const dated = change({ from: "2026-10-28", to: "2026-10-28", ends: "2026-10-28" });
+    expect(covers(dated, "2026-10-28", "2026-10-28")).toBe(true);
+    expect(covers(dated, "2026-10-29", "2026-11-04")).toBe(false);
+  });
+
+  it("touches the thing it brings, and the thing whose contents it changes", () => {
+    const shoes = change();
+    const towel = change({
+      id: "t",
+      kind: "remove",
+      where: { kind: "thing", name: "idrætstaske" },
+      thing: null,
+      replaces: "Håndklæde",
+    });
+    const gone = change({ id: "g", kind: "remove", thing: null, replaces: "Indesko" });
+    const added = change({ id: "a", kind: "add", where: { kind: "day", name: null } });
+    const changes = [shoes, towel, gone, added];
+    expect(touching(changes, "Indesko")).toEqual([shoes, added]);
+    expect(touching(changes, "Idrætstaske")).toEqual([towel]);
+    expect(touching(changes, "Sko")).toEqual([]);
+  });
+
+  it("are none of a change that names no thing", () => {
+    const nameless = change({ id: "n", where: { kind: "thing", name: null }, thing: null });
+    const bare = change({ id: "b", kind: "add", where: { kind: "day", name: null }, thing: null });
+    expect(touching([nameless, bare], "Indesko")).toEqual([]);
+  });
+});
+
+describe("what is there now at a place", () => {
+  const items = [BAG, item("Sko", "IDR"), item("Fløjte", "Musik"), item("Madpakke", null)];
+
+  it("is what a thing holds", () => {
+    expect(presentAt({ kind: "thing", name: "idrætstaske" }, items, namer)).toEqual(BAG.contents);
+    expect(presentAt({ kind: "thing", name: "Kuffert" }, items, namer)).toEqual([]);
+    expect(presentAt({ kind: "thing", name: null }, items, namer)).toEqual([]);
+    expect(presentAt({ kind: "subject", name: null }, items, namer)).toEqual([]);
+  });
+
+  it("is what a subject brings, by any of its names", () => {
+    expect(presentAt({ kind: "subject", name: "Idræt" }, items, namer)).toEqual([
+      { name: "Idrætstaske", icon: null },
+      { name: "Sko", icon: null },
     ]);
-    expect(packRows(sport, rulesFor(rules, 1001), namer)).toEqual([
-      { subject: namer("IDR"), items: ["Idrætstaske", "Drikkedunk"] },
-    ]);
+  });
+
+  it("is everything for the day itself", () => {
+    expect(presentAt({ kind: "day", name: null }, items, namer).map((thing) => thing.name)).toEqual(
+      ["Idrætstaske", "Sko", "Fløjte", "Madpakke"],
+    );
+  });
+});
+
+describe("the change asked for", () => {
+  const draft: PackDraft = {
+    where: { kind: "subject", name: "IDR" },
+    kind: "replace",
+    replaces: "Sko",
+    thing: " Indesko ",
+    until: "day",
+    date: "",
+  };
+
+  it("puts a thing in place of another on the day shown alone", () => {
+    expect(packRequest(draft, "2026-10-29")).toEqual({
+      from: "2026-10-29",
+      to: "2026-10-29",
+      kind: "replace",
+      where: { kind: "subject", name: "IDR" },
+      thing: "Indesko",
+      replaces: "Sko",
+    });
+  });
+
+  it("lasts until further notice, or to a date", () => {
+    expect(packRequest({ ...draft, until: "open" }, "2026-10-29")?.to).toBeNull();
+    expect(packRequest({ ...draft, until: "date", date: "2026-11-05" }, "2026-10-29")?.to).toBe(
+      "2026-11-05",
+    );
+  });
+
+  it("adds a thing, or removes one, naming only what it needs", () => {
+    expect(packRequest({ ...draft, kind: "add" }, "2026-10-29")).toMatchObject({
+      thing: "Indesko",
+      replaces: null,
+    });
+    expect(packRequest({ ...draft, kind: "remove" }, "2026-10-29")).toMatchObject({
+      thing: null,
+      replaces: "Sko",
+    });
+  });
+
+  it("is none while it lacks a thing, puts a thing in its own place, or ends before it starts", () => {
+    expect(packRequest({ ...draft, thing: " " }, "2026-10-29")).toBeUndefined();
+    expect(packRequest({ ...draft, replaces: "" }, "2026-10-29")).toBeUndefined();
+    expect(packRequest({ ...draft, thing: "sko" }, "2026-10-29")).toBeUndefined();
+    expect(packRequest({ ...draft, kind: "add", thing: "" }, "2026-10-29")).toBeUndefined();
+    expect(packRequest({ ...draft, kind: "remove", replaces: "" }, "2026-10-29")).toBeUndefined();
+    expect(
+      packRequest({ ...draft, until: "date", date: "2026-10-28" }, "2026-10-29"),
+    ).toBeUndefined();
+    expect(packRequest({ ...draft, until: "date" }, "2026-10-29")).toBeUndefined();
   });
 });

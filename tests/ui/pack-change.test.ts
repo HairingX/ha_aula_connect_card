@@ -1,0 +1,307 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../src/index.ts";
+import { forget } from "../../src/core/memory.ts";
+import { reloadSelection, setLook } from "../../src/core/selection.ts";
+import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
+import { present, wsError } from "../fake-hass.ts";
+import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { CHILDREN, packItem } from "../fixtures/week.ts";
+import { find, root, tap, texts, type, windowText } from "./family-helpers.ts";
+
+const OVERVIEW = "aula-connect-overview-card";
+const WEEK = "aula-connect-week-card";
+const THURSDAY = "2026-10-29";
+
+const PACK: readonly PackItem[] = [
+  packItem("Idrætstaske", {
+    subject: "IDR",
+    contents: [
+      { name: "Håndklæde", icon: null },
+      { name: "Indesko", icon: null },
+    ],
+  }),
+  packItem("Badetøj", { subject: "IDR" }),
+];
+
+/** Ida's Thursday with her things to bring; Oskar brings nothing. */
+function packed(child: Child): WeekData {
+  return {
+    ...scenarioNamed("thu-1000").data(child),
+    ...(child.child_id === 1001 ? { pack: { [THURSDAY]: [...PACK] } } : {}),
+    things: [
+      { name: "Idrætstaske", icon: "mdi:bag-personal" },
+      { name: "Madpakke", icon: null },
+    ],
+  };
+}
+
+function options(more: Partial<MountOptions> = {}): MountOptions {
+  return {
+    week: packed,
+    commands: { "aula_connect/pack/change/add": () => ({ id: "new" }) },
+    ...more,
+  };
+}
+
+function pressed(card: Card, group: string): string[] {
+  return texts(card, `dialog [aria-labelledby="${group}"] [aria-pressed="true"]`);
+}
+
+function sent(card: { calls: readonly (readonly unknown[])[] }): Record<string, unknown>[] {
+  return card.calls
+    .map(([message]) => message as Record<string, unknown>)
+    .filter((message) => message.type === "aula_connect/pack/change/add");
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  window.localStorage.clear();
+  reloadSelection();
+  history.replaceState(null, "", "/aula/aula");
+});
+
+afterEach(async () => {
+  unmountAll();
+  forget();
+  window.localStorage.clear();
+  reloadSelection();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+describe("Ret at Husk", () => {
+  it("opens the window for the day, the child chosen, at the first subject that brings something", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    expect(texts(card, ".ov-pack .pack-edit")).toEqual(["Ret"]);
+    await tap(card, ".ov-pack .pack-edit");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
+    expect(texts(card, "dialog .detail-meta")).toEqual(["Torsdag 29. okt."]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-for"] .choice > span:last-child')).toEqual([
+      "Ida",
+      "Oskar",
+    ]);
+    expect(
+      texts(card, 'dialog [aria-labelledby="pack-for"] [aria-pressed="true"] > span:last-child'),
+    ).toEqual(["Ida"]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-where"] .choice')).toEqual([
+      "Idræt",
+      "Dansk",
+      "Engelsk",
+      "Hele dagen",
+    ]);
+    expect(pressed(card, "pack-where")).toEqual(["Idræt"]);
+    expect(pressed(card, "pack-what")).toEqual(["I stedet for"]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual([
+      "Idrætstaske",
+      "Badetøj",
+    ]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-in"] .choice')).toEqual([
+      "Idrætstaske",
+      "Madpakke",
+    ]);
+    expect(pressed(card, "pack-until")).toEqual(["Samme dag"]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    expect(find(card, "dialog .filled-button").disabled).toBe(false);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Ida");
+    expect(pressed(card, "pack-for")).toEqual([]);
+    expect(texts(card, "dialog .info-line")).toEqual([]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+  });
+
+  it("saves a replacement for the day shown, once, and says it is saved", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await type(card, "dialog .pack-name", "Svømmebriller");
+    expect(texts(card, "dialog .info-line")).toEqual([
+      "Svømmebriller i stedet for Badetøj til Idræt · Ida",
+    ]);
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)).toEqual([
+      {
+        type: "aula_connect/pack/change/add",
+        entry_id: "entry-a",
+        child_ids: [1001],
+        from: THURSDAY,
+        to: THURSDAY,
+        kind: "replace",
+        where: { kind: "subject", name: "IDR" },
+        thing: "Svømmebriller",
+        replaces: "Badetøj",
+      },
+    ]);
+    expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
+    await tap(card, "dialog .filled-button");
+    expect(windowText(card)).toBe("");
+  });
+
+  it("adds a thing of the standard for the whole day until further notice, for both children", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await tap(card, '[aria-labelledby="pack-where"] .choice', "Hele dagen");
+    await tap(card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
+    expect(all(card, '[aria-labelledby="pack-out"]')).toEqual([]);
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    expect(
+      find<HTMLInputElement>(card, "dialog .pack-name", undefined, HTMLInputElement).value,
+    ).toBe("Madpakke");
+    await tap(card, '[aria-labelledby="pack-until"] .choice', "Indtil videre");
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)).toEqual([
+      expect.objectContaining({
+        child_ids: [1001, 1002],
+        to: null,
+        kind: "add",
+        where: { kind: "day", name: null },
+        thing: "Madpakke",
+        replaces: null,
+      }),
+    ]);
+  });
+
+  it("removes a thing to a date, and waits for a date that is not before the day", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-what"] .choice', "Fjern");
+    expect(all(card, '[aria-labelledby="pack-in"]')).toEqual([]);
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Idrætstaske");
+    await tap(card, '[aria-labelledby="pack-until"] .choice', "En dato");
+    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+    await type(card, 'dialog .date-field input[type="date"]', "2026-10-28");
+    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+    await type(card, 'dialog .date-field input[type="date"]', "2026-11-05");
+    expect(texts(card, "dialog .info-line")).toEqual(["Ikke Idrætstaske til Idræt · Ida"]);
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)).toEqual([
+      expect.objectContaining({
+        to: "2026-11-05",
+        kind: "remove",
+        thing: null,
+        replaces: "Idrætstaske",
+      }),
+    ]);
+  });
+
+  it("says where nothing is brought to take away, and forgets the thing chosen at another place", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await tap(card, '[aria-labelledby="pack-where"] .choice', "Dansk");
+    expect(pressed(card, "pack-where")).toEqual(["Dansk"]);
+    expect(windowText(card)).toContain("Der skal intet med her nu.");
+    await tap(card, '[aria-labelledby="pack-where"] .choice', "Hele dagen");
+    expect(pressed(card, "pack-out")).toEqual([]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual([
+      "Idrætstaske",
+      "Badetøj",
+    ]);
+  });
+
+  it("says why a save failed, and saves again only through the entries not saved yet", async () => {
+    let fails = true;
+    const add = vi.fn((message: Record<string, unknown>) => {
+      if (fails && message.entry_id === "entry-b") throw wsError("not_allowed", "no");
+      return { id: "new" };
+    });
+    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ children, commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Idrætstaske");
+    await tap(card, "dialog .filled-button");
+    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual(["entry-a", "entry-b"]);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Aula Connects indstillinger tillader ikke dette. Slå det til der, og prøv igen.",
+    ]);
+    expect(texts(card, "dialog .info-line")[1]).toBe("Gemt for Ida.");
+    expect(find(card, '[aria-labelledby="pack-for"] .choice', "Ida").disabled).toBe(true);
+    fails = false;
+    await tap(card, "dialog .filled-button");
+    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+      "entry-b",
+    ]);
+    expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
+  });
+
+  it("offers only the children whose entry allows changes, and asks no one where only one is", async () => {
+    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), allowed: [] }];
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ children }));
+    await tap(card, ".ov-pack .pack-edit");
+    expect(all(card, '[aria-labelledby="pack-for"]')).toEqual([]);
+  });
+
+  it("stands at the board's heading, in the week's Husk, and in a column", async () => {
+    setLook("board");
+    const { card: board } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(board, ".board-pack-head .pack-edit");
+    expect(texts(board, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
+    unmountAll();
+    setLook("columns");
+    const { card: columns } = await mount(OVERVIEW, "thu-1000", options());
+    expect(texts(columns, ".ov-pack .pack-edit")).toEqual(["Ret"]);
+    unmountAll();
+    const { card: week } = await mount(WEEK, "thu-1010", options({ config: { children: [1001] } }));
+    await tap(week, '[data-block="task"] .note-pack .pack-edit');
+    expect(texts(week, "dialog .detail-meta")).toEqual(["Torsdag 29. okt."]);
+  });
+});
+
+describe("Ret where only the day brings something", () => {
+  const lunch = (child: Child): WeekData => ({
+    ...packed(child),
+    pack: { [THURSDAY]: [packItem("Madpakke", { text: "Uden nødder." })] },
+  });
+
+  it("opens at the whole day, to take away what the day brings", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
+    await tap(card, ".ov-pack .pack-edit");
+    expect(pressed(card, "pack-where")).toEqual(["Hele dagen"]);
+    expect(pressed(card, "pack-what")).toEqual(["I stedet for"]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual(["Madpakke"]);
+  });
+
+  it("adds to a thing that holds nothing yet", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-edit");
+    expect(pressed(card, "pack-what")).toEqual(["Tilføj"]);
+  });
+});
+
+describe("Ret in a thing's window", () => {
+  it("changes what the thing holds, choosing from what it holds now", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-edit");
+    expect(texts(card, "dialog .pack-fixed")[0]).toBe("I Idrætstaske");
+    expect(all(card, '[aria-labelledby="pack-where"]')).toEqual([]);
+    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual([
+      "Håndklæde",
+      "Indesko",
+    ]);
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Indesko");
+    await type(card, "dialog .pack-name", " Sko ");
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)).toEqual([
+      expect.objectContaining({
+        where: { kind: "thing", name: "Idrætstaske" },
+        thing: "Sko",
+        replaces: "Indesko",
+      }),
+    ]);
+    expect(root(card).querySelector("dialog .done-line")).not.toBeNull();
+  });
+});

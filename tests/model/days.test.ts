@@ -21,6 +21,7 @@ function day(fields: Partial<DayView>): DayView {
     notes: [],
     events: [],
     birthdays: [],
+    pack: [],
     ...fields,
   };
 }

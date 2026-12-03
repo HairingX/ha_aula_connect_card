@@ -12,6 +12,7 @@ import type {
   Day,
   DayRange,
   Lesson,
+  PackItem,
   Task,
   WeekData,
 } from "../core/types.ts";
@@ -31,6 +32,8 @@ export interface DayView {
   readonly events: readonly CalendarEvent[];
   /** The birthdays on the day. */
   readonly birthdays: readonly Birthday[];
+  /** What the child brings, as Aula Connect works it out. */
+  readonly pack: readonly PackItem[];
 }
 
 /** The event types that make a day a holiday when they cover it all day. */
@@ -134,6 +137,7 @@ export function buildDays(data: WeekData | undefined, range: DayRange, zone: str
       notes: [] as Task[],
       events: [] as CalendarEvent[],
       birthdays: [] as Birthday[],
+      pack: data?.pack[day] ?? [],
     };
   });
   if (!data) return days;

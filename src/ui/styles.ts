@@ -628,6 +628,76 @@ export const blocks = css`
     font-size: var(--aula-font-s);
     font-weight: var(--aula-normal);
   }
+  /* A thing a change made what it is carries a small pencil after its name. */
+  .pack-changed {
+    margin-inline-start: 3px;
+    opacity: 0.75;
+    --mdc-icon-size: 0.95em;
+  }
+  /* Ret stands quietly at the end of Husk's line, out of the way of the things. */
+  .pack-edit:not(.text-button) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-height: 32px;
+    margin: 0;
+    margin-inline-start: auto;
+    padding: 0 var(--aula-space-2);
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--aula-text-2);
+    font: inherit;
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-medium);
+    letter-spacing: normal;
+    text-transform: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    --mdc-icon-size: 16px;
+  }
+  @media (hover: hover) {
+    .pack-edit:not(.text-button):hover {
+      background: var(--aula-fill-muted);
+    }
+  }
+  /* A change to what is brought: what it does over its days and who made it, Slet at its end. */
+  .pack-changes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pack-change {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+  }
+  .pack-change-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pack-change-sub {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .pack-change .alert {
+    margin-top: var(--aula-space-1);
+  }
+  .text-button.pack-delete {
+    flex: none;
+    min-height: 40px;
+    padding: 0 var(--aula-space-3);
+    color: var(--aula-text-2);
+    font-weight: var(--aula-normal);
+    --mdc-icon-size: 18px;
+  }
 
   .lessons {
     display: grid;
@@ -1534,6 +1604,27 @@ export const weekStyles = css`
       break-inside: avoid;
       margin-bottom: var(--aula-space-6);
     }
+  }
+  /* The week's changes to what is brought, under its days, as quiet as a fold. */
+  .week-changes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    margin-top: var(--aula-space-4);
+    padding-top: var(--aula-space-3);
+    border-top: 1px solid var(--aula-line);
+  }
+  .week-changes-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    --mdc-icon-size: 16px;
   }
 `;
 
@@ -2674,6 +2765,24 @@ export const family = css`
     font-weight: var(--aula-bold);
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+  .board-pack-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+  }
+  /* What the change window does not let be chosen: the thing it changes, and its first day. */
+  .pack-fixed {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    overflow-wrap: anywhere;
+    --mdc-icon-size: 20px;
+  }
+  .pack-fixed ha-icon {
+    flex: none;
+    color: var(--aula-text-2);
   }
   .ov-when,
   .ov-more {

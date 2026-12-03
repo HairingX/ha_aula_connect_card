@@ -56,18 +56,6 @@ strategy:
   sick: true # false leaves reporting sick out of Fravær
   vacation: true # false leaves the vacations out of Fravær; both false leave Fravær out
   switch_time: "12:00"
-  things: # each thing once: its icon, a text, and what it holds for which children
-    - name: Idrætstaske
-      icon: mdi:bag-personal
-      contents:
-        - thing: Idrætstøj
-  packing:
-    - subject: Idræt
-      items: [Idrætstaske]
-      for: all # or only, or except, the children ticked in `children`
-  pack_icons: # an icon for a thing to bring, under the things' own
-    - thing: Idrætstaske
-      icon: mdi:bag-personal
   subject_names:
     - aula: UUV
       name: Bevægelse
@@ -94,9 +82,6 @@ strategy:
 | `sick`                 | `true`        | `false` leaves reporting sick out of Fravær.                                                                           |
 | `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Fravær; with `sick: false` too, the dashboard has no Fravær. |
 | `switch_time`          | `"12:00"`     | When the next school day takes over from today. `"00:00"` keeps today all day.                                         |
-| `packing`              | none          | [Things to bring](#things-to-bring) when a subject is on the timetable, for all children, only some, or all but some.  |
-| `things`               | none          | [Each thing once](#things-to-bring): its `icon`, a `text`, and its `contents`, each for the children it is for.        |
-| `pack_icons`           | none          | An icon for a thing to bring, under the things' own and over the built-in ones, as `thing` and `icon`.                 |
 | `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                                |
 | `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).          |
 | `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                               |
@@ -113,65 +98,41 @@ made, to be edited as any dashboard.
 
 ### Things to bring
 
-**Husk**, at the end of Vigtigt, shows your own **packing rules**: what to bring when a subject is on the day's
-timetable. Nothing is read from the week plan's text. A rule matches the subject by any of its
-names, so `Idræt` matches lessons Aula calls `IDR` or `3.B IDR`:
+**Husk**, at the end of Vigtigt, shows what each child brings on the day, as Aula Connect sends
+it: the family's standard of what to bring for each subject - its things, and what each thing
+holds for which child - is kept in Aula Connect's options (**Configure** > **Things to bring**),
+with the changes made to it applied. The dashboard has no setting for it, and works out nothing
+of it: a dashboard set up with `things`, `packing` or `pack_icons` before shows them no more, and
+ignores them. Nothing is read from the week plan's text.
 
-```yaml
-packing:
-  - subject: Idræt
-    items: [Idrætstøj, Indendørssko, Håndklæde]
-  - subject: Svømning
-    items: Badetøj
-```
+Each thing has the icon Aula Connect gives it, else one by a word in its name - a bag for a
+taske, a bike for a cykel, a cup for a drikkedunk, a toilet for tisse - and a bag where none is
+known. A thing that holds something for the child, has a text, or was touched by a change has a
+chevron, and a tap opens a window of it for that child: what it holds for the child, each with
+its icon - as the board's tiles where the board opened it - its text, and the changes that touched
+it. A thing a change made what it is carries a small pencil.
 
-A rule is for every child unless it says otherwise: `for: only` with the `children` ticked, or
-`for: except`, every child but those. A child gets what each rule for it says, so two rules for the
-same subject add up. A new child gets every rule that is for all, or for all but some, and none
-that is only for others until it is ticked. In the dashboard's settings this is **Gælder for**.
+**Ret** changes what is brought, where the login the child's day is read through allows it (the
+right "Change what is to be packed" in Aula Connect's options): at the end of Husk for the day -
+its subjects and the day itself - and in a thing's window for what the thing holds. Its window,
+**Ret hvad der skal med**, chooses:
 
-**Things** are defined once, under `things`, by a name no other thing has, whatever its case: an
-`icon`, a `text`, and its `contents`, the other things it holds, each by its name and for the
-children it is for, as a rule is. A rule's `items` name things; a name no thing has is a thing as
-it is written, as before. A thing that holds something for the child, or has a text, has a
-chevron, and a tap opens a window of it for that child: what it holds for the child, each with its
-icon - as the board's tiles where the board opened it - and its text. A thing it holds that holds things itself is listed by its name and icon; a
-thing that holds itself, at any depth, does not. A thing's icon is its own, then the one
-`pack_icons` sets for its name, then one by a word in it.
+- **Hvem**: the child opened, and any other child shown whose login allows it.
+- **Hvor**: from a thing's window, the thing; from Husk, one of the day's subjects or **Hele
+  dagen**.
+- **Hvad**: **I stedet for** one thing another, **Tilføj** a thing, or **Fjern** one. What is
+  taken away is chosen from what is brought there now; what is brought is chosen from the
+  standard's things, or written.
+- **Fra** the day shown, **Til** the same day, **Indtil videre**, or a date.
 
-```yaml
-things:
-  - name: Håndklæde
-    icon: mdi:shower-head
-  - name: Voks
-  - name: Hårelastik
-  - name: Idrætstaske
-    icon: mdi:bag-personal
-    text: Pakkes aftenen før.
-    contents:
-      - thing: Håndklæde
-      - thing: Voks
-        for: except
-        children: [1003]
-      - thing: Hårelastik
-        for: only
-        children: [1002]
-packing:
-  - subject: Idræt
-    items: [Idrætstaske]
-    for: except
-    children: [1004]
-  - subject: Idræt
-    items: [Bodysuit]
-    for: only
-    children: [1004]
-```
+**Gem ændring** sends it once, on the tap; where it fails, the window says why and offers it
+again, and a change saved for some children before it failed is not sent for them again.
 
-In the dashboard's settings, **Ting** lists the things; what a thing holds is chosen from the
-things defined, never typed, and a rule's things too, where a thing written before stays as it is.
-Renaming a thing there renames it wherever another thing or a rule names it. As the settings show
-every thing's contents with the same choices, a thing can be chosen inside itself there; it is
-ignored.
+A list shows only what is brought, with every change applied. A thing's window, and under each
+week on the Uge page **Ændringer i ugen**, list the changes, each with its days - "Kun fredag 11.
+dec.", "Fra 1. nov.", or "Fra 1. nov. til 14. apr.", ended where a later change takes over -
+what it does ("Indesko i stedet for Sko i Idrætstaske"), and who made it, **Automatisk** for an
+automation. **Slet** deletes one at a tap, where it may be changed.
 
 ### Subject names
 
@@ -183,8 +144,7 @@ Correct or add names, or keep an abbreviation as it is by naming it itself; at a
 
 Prefer the abbreviations? `expand_abbreviations: false` shows every subject as Aula writes it
 
-- "IDR", "DAN" - and keeps the names you give. It still knows that `IDR` is Idræt, so a
-  packing rule for `Idræt` still matches.
+- "IDR", "DAN" - and keeps the names you give. It still knows that `IDR` is Idræt.
 
 ```yaml
 subject_names:
@@ -374,9 +334,6 @@ grey.
 Under it, the plan's other notes of the day shown are a line saying how many - **2 noter til i
 morgen** - left out where there are none; a tap unfolds them where they are, each whole with its
 subject and its text, and they fold again after ten minutes without a touch.
-
-A thing to bring without an icon of its own (`things` or `pack_icons`) gets one by a word in it - a bag for a taske, a bike
-for a cykel, a cup for a drikkedunk, a toilet for tisse - and a bag where none is known.
 
 ### Vigtigt
 

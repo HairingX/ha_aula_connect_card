@@ -13,6 +13,8 @@ import type {
   Child,
   Read,
   Lesson,
+  PackChange,
+  PackItem,
   Task,
   WeekData,
 } from "../../src/core/types.ts";
@@ -28,6 +30,7 @@ export const EVERY_CHANGE: readonly Change[] = [
   "messages",
   "news_seen",
   "gallery_seen",
+  "pack_changes",
 ];
 
 /** Two made-up children at a made-up school. */
@@ -297,6 +300,9 @@ export function weekData(monday: string): WeekData {
     events: events(monday),
     tasks: tasks(monday),
     birthdays: birthdays(monday),
+    pack: {},
+    changes: [],
+    things: [],
   };
 }
 
@@ -431,4 +437,42 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
 /** Returns the children with what is unread read through their entries too. */
 export function seeingUnread(children: readonly Child[]): Child[] {
   return children.map((child) => ({ ...child, reads: [...child.reads, "unread"] }));
+}
+
+/** Returns a thing to bring, as Aula Connect sends it: for the day, holding nothing, unchanged. */
+export function packItem(name: string, more: Partial<PackItem> = {}): PackItem {
+  return { name, icon: null, text: null, subject: null, contents: [], changed: false, ...more };
+}
+
+/** Returns a change made by Lise from `from` alone: Indesko in place of Sko in Idrætstaske. */
+export function packChange(id: string, more: Partial<PackChange> = {}): PackChange {
+  return {
+    id,
+    children: [1001],
+    from: "2026-10-30",
+    to: "2026-10-30",
+    ends: null,
+    kind: "replace",
+    where: { kind: "thing", name: "Idrætstaske" },
+    thing: "Indesko",
+    replaces: "Sko",
+    author: "Lise Testesen",
+    created: "2026-10-28T19:00:00+01:00",
+    ...more,
+  };
+}
+
+/** Returns a child's data with `items` to bring on `day`, for the children `ids` alone where given. */
+export function packOn(
+  data: (child: Child) => WeekData,
+  day: string,
+  items: readonly PackItem[],
+  ids?: readonly number[],
+): (child: Child) => WeekData {
+  return (child) => {
+    const week = data(child);
+    return ids === undefined || ids.includes(child.child_id)
+      ? { ...week, pack: { ...week.pack, [day]: [...items] } }
+      : week;
+  };
 }

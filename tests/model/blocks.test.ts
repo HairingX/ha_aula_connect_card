@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import { dayContent, planBlocks, TIMETABLE_FIRST } from "../../src/model/blocks.ts";
 import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
-import { thingBook } from "../../src/model/things.ts";
 import { present } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { CHILDREN, ZONE } from "../fixtures/week.ts";
+import { CHILDREN, packItem, ZONE } from "../fixtures/week.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
@@ -30,8 +29,8 @@ describe("the subjects in Husk", () => {
     present(days[4]),
     {
       namer: subjectNamer([]),
-      packing: [],
-      things: thingBook([], {}),
+      changes: [],
+      things: [],
       weekPlan: true,
       timetabled: true,
       planMissing: new Set<string>(),
@@ -48,7 +47,7 @@ describe("the subjects in Husk", () => {
   });
 
   it("hold Husk in Vigtigt, which says why it has no task where the week plan marks none", () => {
-    const pack = [{ subject: subjectNamer([])("IDR"), items: ["Idrætstøj"] }];
+    const pack = [{ subject: subjectNamer([])("IDR"), items: [packItem("Idrætstøj")] }];
     const bare = { ...content, important: [], pack };
     const plan = planBlocks(bare, TIMETABLE_FIRST);
     expect(plan.blocks.map((block) => block.id)).toEqual(["timetable", "task", "comment"]);

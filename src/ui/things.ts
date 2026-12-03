@@ -1,87 +1,114 @@
 /**
- * A thing to bring that holds something or says something: a tap on it opens its window, which
- * lists what it holds for the child, each with its icon, and what it says.
+ * A thing to bring, marked where a change made it what it is: a tap on one that holds something,
+ * says something or was changed opens its window, which lists what it holds for the child, each
+ * with its icon, what it says, and the changes that touched it.
  *
  * @packageDocumentation
  */
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import type { Child } from "../core/types.ts";
-import { packIcon, thingDetail, type ThingBook, type ThingDetail } from "../model/things.ts";
-import type { CardState } from "./card.ts";
+import type { ViewContext } from "../core/context.ts";
+import type { PackItem } from "../core/types.ts";
+import { touching } from "../model/pack.ts";
+import { packIcon } from "../model/things.ts";
+import type { ModalRender } from "./card.ts";
+import { changeList, packEdit, type PackScope } from "./pack.ts";
 import { aula, icon } from "./primitives.ts";
 import { head, modal, section } from "./window.ts";
 
-/**
- * Opens the window of a thing for a child; `key` is the `data-detail` of what opened it. With
- * `tiles`, what it holds is shown as the board's tiles, a line each without.
- */
-export function openThing(
-  state: CardState,
-  child: Child,
-  detail: ThingDetail,
-  book: ThingBook,
-  key: string,
-  tiles = false,
-): void {
-  state.openModal(key, (ctx, close) => {
+function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boolean): ModalRender {
+  const { child, content, state } = scope;
+  return (ctx, close) => {
     const { t } = ctx;
-    const list = tiles
-      ? html`<ul class="board-tiles">
-          ${detail.contents.map(
-            (name) =>
-              html`<li>
-                <span class="board-thing"
-                  >${icon(packIcon(name, book.icons))}<span>${aula(name, ctx)}</span></span
-                >
-              </li>`,
-          )}
-        </ul>`
-      : html`<ul class="thing-contents">
-          ${detail.contents.map(
-            (name) =>
-              html`<li>${icon(packIcon(name, book.icons))}<span>${aula(name, ctx)}</span></li>`,
-          )}
-        </ul>`;
+    const things = item.contents.map((thing) =>
+      tiles
+        ? html`<li>
+            <span class="board-thing"
+              >${icon(packIcon(thing.name, thing.icon))}<span>${aula(thing.name, ctx)}</span></span
+            >
+          </li>`
+        : html`<li>
+            ${icon(packIcon(thing.name, thing.icon))}<span>${aula(thing.name, ctx)}</span>
+          </li>`,
+    );
+    const changes = changeList(
+      touching(content.changes, item.name),
+      child,
+      content.namer,
+      ctx,
+      state,
+    );
+    const edit = packEdit(
+      scope,
+      { kind: "thing", name: item.name },
+      `${key}|change`,
+      ctx,
+      "text-button pack-edit",
+    );
     return modal(
       html`${head(
-        aula(detail.name, ctx),
+        aula(item.name, ctx),
         [t("thingFor", { name: state.face(child).name })],
         [],
         ctx,
         close,
-        html`<span class="thing-icon">${icon(packIcon(detail.name, book.icons))}</span>`,
+        html`<span class="thing-icon">${icon(packIcon(item.name, item.icon))}</span>`,
       )}
-      ${detail.contents.length > 0 ? section(t("thingContents"), [], list) : nothing}
-      ${detail.text === undefined ? nothing : html`<p class="thing-text">${detail.text}</p>`}`,
+      ${
+        things.length > 0
+          ? section(
+              t("thingContents"),
+              [],
+              tiles
+                ? html`<ul class="board-tiles">
+                    ${things}
+                  </ul>`
+                : html`<ul class="thing-contents">
+                    ${things}
+                  </ul>`,
+            )
+          : nothing
+      }
+      ${item.text === null ? nothing : html`<p class="thing-text">${item.text}</p>`}
+      ${section(t("packChanges"), [], changes)}
+      ${edit === nothing ? nothing : html`<div class="window-actions">${edit}</div>`}`,
       close,
     );
-  });
+  };
+}
+
+/** Shows the mark of a thing a change made what it is; nothing on one as the standard has it. */
+export function changedMark(item: PackItem, ctx: ViewContext): unknown {
+  return item.changed
+    ? html`${icon("mdi:pencil", "pack-changed")}<span class="sr"> (${ctx.t("packChanged")})</span>`
+    : nothing;
 }
 
 /**
- * Shows a thing to bring, `content`, with the class `cls` and the style `style`: as the button
- * that opens its window where it holds something for `child` or says something, else as it is.
- * With `tiles`, the window shows what it holds as the board's tiles.
+ * Shows a thing to bring, `content`, with the class `cls` and the style `style`, marked where a
+ * change made it what it is: as the button that opens its window where it holds something, says
+ * something or was touched by a change, else as it is. `key` is its `data-detail`; with `tiles`,
+ * the window shows what it holds as the board's tiles. An open window of it shows it as it is now.
  */
 export function packThing(
-  name: string,
+  item: PackItem,
   content: unknown,
   cls: string,
   style: string,
-  parts: {
-    readonly child: Child;
-    readonly book: ThingBook;
-    readonly state: CardState;
-    readonly tiles?: boolean;
-  },
+  scope: PackScope,
   key: string,
+  ctx: ViewContext,
+  tiles = false,
 ): TemplateResult {
-  const { child, book, state, tiles = false } = parts;
-  const detail = thingDetail(book, name, child.child_id);
-  if (detail === undefined)
-    return html`<span class=${cls} style=${style || nothing}>${content}</span>`;
+  const opens =
+    item.contents.length > 0 ||
+    item.text !== null ||
+    touching(scope.content.changes, item.name).length > 0;
+  const shown = html`${content}${changedMark(item, ctx)}`;
+  if (!opens) return html`<span class=${cls} style=${style || nothing}>${shown}</span>`;
+  const render = thingWindow(item, scope, key, tiles);
+  scope.state.renew(key, render);
   return html`<button
     class="${cls} opens-thing"
     style=${style || nothing}
@@ -90,9 +117,9 @@ export function packThing(
     data-detail=${key}
     @click=${(tap: Event) => {
       tap.stopPropagation();
-      openThing(state, child, detail, book, key, tiles);
+      scope.state.openModal(key, render);
     }}
   >
-    ${content}${icon("mdi:chevron-right", "thing-more")}
+    ${shown}${icon("mdi:chevron-right", "thing-more")}
   </button>`;
 }

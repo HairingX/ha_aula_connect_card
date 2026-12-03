@@ -5,7 +5,7 @@
  */
 
 import { isWeekend, startOfWeek, weekNumber } from "../core/dates.ts";
-import type { Birthday, CalendarEvent, Day } from "../core/types.ts";
+import type { Birthday, CalendarEvent, Day, PackChange, PackContent } from "../core/types.ts";
 import {
   isHolidayEvent,
   isSchoolDay,
@@ -24,9 +24,8 @@ import {
   type LessonTime,
 } from "./lessons.ts";
 import { inTimetableOrder, isImportant, noteView, type NoteView } from "./notes.ts";
-import { packRows, type PackRow, type PackRule } from "./pack.ts";
+import { covers, heldSubjects, packRows, type PackRow } from "./pack.ts";
 import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
-import type { ThingBook } from "./things.ts";
 
 /** The blocks, in their default order. */
 export const BLOCKS = ["task", "pack", "timetable", "comment", "events", "birthdays"] as const;
@@ -131,10 +130,16 @@ export interface DayContent {
   readonly important: readonly NoteView[];
   /** The plan for the day: every other note, as Meebook sends them. */
   readonly plan: readonly NoteView[];
-  /** The configured things to bring. */
+  /** The things to bring, by subject. */
   readonly pack: readonly PackRow[];
-  /** The things defined once, and their icons. */
-  readonly things: ThingBook;
+  /** The changes to what is brought that apply on the day. */
+  readonly changes: readonly PackChange[];
+  /** The family's things, to choose from. */
+  readonly things: readonly PackContent[];
+  /** The subjects of the lessons held, each once. */
+  readonly subjects: readonly SubjectLabel[];
+  /** Names subjects. */
+  readonly namer: SubjectNamer;
   /** The events at a time of the day, in the order they begin. */
   readonly timed: readonly TimedEvent[];
   /** The events lasting the whole day, holidays first, then the birthdays. */
@@ -145,10 +150,10 @@ export interface DayContent {
 export interface ContentRules {
   /** Names subjects. */
   readonly namer: SubjectNamer;
-  /** The configured things to bring that are for the child. */
-  readonly packing: readonly PackRule[];
-  /** The things defined once, and their icons. */
-  readonly things: ThingBook;
+  /** The changes to what the child brings that apply on a day of its data. */
+  readonly changes: readonly PackChange[];
+  /** The family's things, to choose from. */
+  readonly things: readonly PackContent[];
   /** Whether the school has a week plan. */
   readonly weekPlan: boolean;
   /** Whether the school keeps its timetable in Aula. */
@@ -215,8 +220,11 @@ export function dayContent(
     hours: schoolHours(view.lessons),
     important: importantOf(view, rules),
     plan: commentsOf(view, rules),
-    pack: packRows(view.lessons, rules.packing, namer),
+    pack: packRows(view.pack, namer),
+    changes: rules.changes.filter((change) => covers(change, view.day, view.day)),
     things: rules.things,
+    subjects: heldSubjects(view.lessons, namer),
+    namer,
     timed: view.events
       .filter((event) => !whole.includes(event))
       .map((event) => ({ event, span: spanOn(event, view.day, zone) })),

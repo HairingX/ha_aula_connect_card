@@ -19,7 +19,7 @@ import {
   formatWeekdayShort,
 } from "../core/dates.ts";
 import type { Look } from "../core/selection.ts";
-import type { Child, Day, OpeningHours, Vacation } from "../core/types.ts";
+import type { Child, Day, OpeningHours, PackItem, Vacation } from "../core/types.ts";
 import {
   ABSENCE_ICON,
   GALLERY_ICON,
@@ -32,7 +32,7 @@ import {
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { isHolidayEvent } from "../model/days.ts";
-import type { DayContent, LessonRow, TimetableRow } from "../model/blocks.ts";
+import type { LessonRow, TimetableRow } from "../model/blocks.ts";
 import { oneLine } from "../model/notes.ts";
 import { allowing } from "../model/family.ts";
 import { dayHours, type ClosedFor } from "../model/hours.ts";
@@ -71,6 +71,7 @@ import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
+import { packEdit, type PackScope } from "./pack.ts";
 import { packThing } from "./things.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
@@ -295,16 +296,17 @@ function presencePill(
   </button>`;
 }
 
-// A thing that holds something for the child, or says something, opens its window.
+// A thing that holds something for the child, says something or was changed opens its window.
 function packChips(
   item: OverviewChild,
   ctx: ViewContext,
   icons: boolean,
   state: CardState,
+  children: readonly Child[],
 ): unknown {
   const { content, child } = item;
   if (content === undefined || content.pack.length === 0) return nothing;
-  const book = content.things;
+  const scope = { child, content, children, state };
   const key = `thing|${String(child.child_id)}|${content.view.day}`;
   return html`<p class="ov-pack">
     <span class="pack-label">${ctx.t("remember")}</span>
@@ -313,14 +315,16 @@ function packChips(
         (thing) =>
           html`${packThing(
             thing,
-            html`${icons ? icon(packIcon(thing, book.icons)) : nothing}${aula(thing, ctx)}`,
+            html`${icons ? icon(packIcon(thing.name, thing.icon)) : nothing}${aula(thing.name, ctx)}`,
             "label pack-item",
-            subjectColor(packed.subject),
-            { child, book, state },
-            `${key}|${thing}`,
+            packed.subject ? subjectColor(packed.subject) : "",
+            scope,
+            `${key}|${thing.name}`,
+            ctx,
           )} `,
       ),
     )}
+    ${packEdit(scope, undefined, `${key}|change`, ctx)}
   </p>`;
 }
 
@@ -526,29 +530,46 @@ function firstLessons(timetable: readonly TimetableRow[]): LessonRow[] {
 }
 
 // A thing to bring wears its subject's colour and icon, as a child who cannot read sees by them
-// what it is for; one that holds something for the child, or says something, opens its window.
+// what it is for; one that holds something for the child, says something or was changed opens
+// its window. A thing for the whole day has the day's bag in place of a subject.
 function packTile(
-  thing: string,
-  subject: SubjectLabel,
-  item: OverviewChild,
-  content: DayContent,
+  thing: PackItem,
+  subject: SubjectLabel | undefined,
+  scope: PackScope,
   ctx: ViewContext,
-  state: CardState,
 ): TemplateResult {
-  const { child } = item;
-  const book = content.things;
+  const { child, content } = scope;
   return html`<li>
     ${packThing(
       thing,
-      html`<span class="board-thing-for">${icon(subjectIcon(subject))}</span>
-        ${icon(packIcon(thing, book.icons))}<span>${aula(thing, ctx)}</span>
-        <span class="sr">${ctx.t("packFor", { subject: subject.name })}</span>`,
+      html`<span class="board-thing-for"
+          >${icon(subject ? subjectIcon(subject) : "mdi:calendar-today")}</span
+        >
+        ${icon(packIcon(thing.name, thing.icon))}<span>${aula(thing.name, ctx)}</span>
+        ${subject ? html`<span class="sr">${ctx.t("packFor", { subject: subject.name })}</span>` : nothing}`,
       "board-thing",
-      subjectColor(subject),
-      { child, book, state, tiles: true },
-      `thing|${String(child.child_id)}|${content.view.day}|board|${thing}`,
+      subject ? subjectColor(subject) : "",
+      scope,
+      `thing|${String(child.child_id)}|${content.view.day}|board|${thing.name}`,
+      ctx,
+      true,
     )}
   </li>`;
+}
+
+// The button that changes what is brought stands at the heading's end, out of the tiles' way.
+function boardPack(
+  things: readonly { thing: PackItem; subject: SubjectLabel | undefined }[],
+  scope: PackScope,
+  ctx: ViewContext,
+): TemplateResult {
+  const key = `thing|${String(scope.child.child_id)}|${scope.content.view.day}|board`;
+  return html`<span class="board-head board-pack-head"
+      ><span>${ctx.t("boardPack")}</span>${packEdit(scope, undefined, `${key}|change`, ctx)}</span
+    >
+    <ul class="board-tiles">
+      ${things.map(({ thing, subject }) => packTile(thing, subject, scope, ctx))}
+    </ul>`;
 }
 
 function subjectTile(
@@ -600,7 +621,13 @@ function rows(
           </div>
           ${waiting(item, ctx)}
           ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
-          ${packChips(item, ctx, true, state)}
+          ${packChips(
+            item,
+            ctx,
+            true,
+            state,
+            view.children.map((shown) => shown.child),
+          )}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.rows) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
@@ -629,7 +656,13 @@ function columns(
           >
           ${waiting(item, ctx)}
           ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
-          ${packChips(item, ctx, false, state)}
+          ${packChips(
+            item,
+            ctx,
+            false,
+            state,
+            view.children.map((shown) => shown.child),
+          )}
           ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.columns) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
@@ -643,6 +676,7 @@ function panel(
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
+  children: readonly Child[],
 ): TemplateResult {
   const { content } = item;
   const lessons = firstLessons(content?.timetable ?? []);
@@ -677,10 +711,7 @@ function panel(
               // A day with nothing to bring says nothing of it: no heading over nothing.
               things.length === 0
                 ? nothing
-                : html`<span class="board-head">${ctx.t("boardPack")}</span>
-                    <ul class="board-tiles">
-                      ${things.map(({ thing, subject }) => packTile(thing, subject, item, content, ctx, state))}
-                    </ul>`
+                : boardPack(things, { child: item.child, content, children, state }, ctx)
             }`
         : nothing
     }
@@ -919,7 +950,15 @@ export function renderOverview(
           : options.look === "columns"
             ? columns(view, ctx, state, options, axis, bars)
             : html`<div class="ov-board n-${String(Math.min(view.children.length, 3))}">
-                ${view.children.map((item) => panel(item, ctx, state, options))}
+                ${view.children.map((item) =>
+                  panel(
+                    item,
+                    ctx,
+                    state,
+                    options,
+                    view.children.map((shown) => shown.child),
+                  ),
+                )}
               </div>`
       }
       ${requestBand(ctx, state, options)}

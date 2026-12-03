@@ -3,37 +3,65 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
-import { all, mount, unmountAll } from "../fixtures/mount.ts";
-import { root, tap, texts, windowText } from "./family-helpers.ts";
+import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
+import { present, wsError } from "../fake-hass.ts";
+import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
+import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
+const THURSDAY = "2026-10-29";
 
-// The README's example: Ida is 1001, Oskar 1002; neither is 1003 or 1004.
-const THINGS = [
-  { name: "Håndklæde", icon: "mdi:shower-head" },
-  { name: "Voks" },
-  { name: "Hårelastik" },
-  { name: "Madpakke", text: "Uden nødder." },
-  { name: "Kuffert", contents: [{ thing: "Idrætstaske" }] },
-  {
-    name: "Idrætstaske",
-    icon: "mdi:bag-personal",
-    text: "Pakkes aftenen før.",
-    contents: [
-      { thing: "Idrætstaske" },
-      { thing: "Håndklæde" },
-      { thing: "Voks", for: "except", children: [1003] },
-      { thing: "Hårelastik", for: "only", children: [1002] },
-      { thing: "Lup", for: "only", children: [1001] },
-    ],
-  },
+const BAG = packItem("Idrætstaske", {
+  icon: "mdi:bag-personal",
+  text: "Pakkes aftenen før.",
+  subject: "IDR",
+  contents: [
+    { name: "Håndklæde", icon: "mdi:shower-head" },
+    { name: "Indesko", icon: null },
+  ],
+  changed: true,
+});
+const PACK: readonly PackItem[] = [
+  BAG,
+  packItem("Badetøj", { subject: "IDR" }),
+  packItem("Madpakke", { text: "Uden nødder." }),
 ];
-const CONFIG = {
-  things: THINGS,
-  pack_icons: { voks: "mdi:candle", håndklæde: "mdi:shower" },
-  packing: [{ subject: "Idræt", items: ["idrætstaske", "Badetøj"] }],
-};
+const CHANGES: readonly PackChange[] = [
+  packChange("c1", { from: THURSDAY, to: THURSDAY }),
+  packChange("c2", {
+    from: "2026-10-01",
+    to: null,
+    kind: "add",
+    where: { kind: "subject", name: "IDR" },
+    thing: "Idrætstaske",
+    replaces: null,
+    author: null,
+  }),
+  packChange("c3", {
+    from: "2026-11-02",
+    to: "2026-11-06",
+    kind: "remove",
+    where: { kind: "day", name: null },
+    thing: null,
+    replaces: "Madpakke",
+  }),
+];
+
+/** Ida's and Oskar's Thursday with Ida's things to bring, and the changes as given. */
+function packed(changes: readonly PackChange[] = CHANGES): (child: Child) => WeekData {
+  return (child) => ({
+    ...scenarioNamed("thu-1000").data(child),
+    ...(child.child_id === 1001 ? { pack: { [THURSDAY]: [...PACK] }, changes: [...changes] } : {}),
+    things: [{ name: "Idrætstaske", icon: "mdi:bag-personal" }],
+  });
+}
+
+function options(more: Partial<MountOptions> = {}): MountOptions {
+  return { week: packed(), config: { children: [1001] }, ...more };
+}
 
 function icons(selector: string, card: Parameters<typeof all>[0]): (string | null)[] {
   return all(card, selector).map((icon) => icon.getAttribute("icon"));
@@ -56,104 +84,218 @@ afterEach(async () => {
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-describe("a thing that holds something", () => {
-  it("opens its window from the overview's row: what it holds for the child, with icons, then its text", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { config: CONFIG });
-    expect(texts(card, ".ov-pack button.pack-item")).toEqual(["idrætstaske"]);
-    expect(texts(card, ".ov-pack span.pack-item")).toEqual(["Badetøj"]);
-    expect(icons(".ov-pack button.pack-item ha-icon", card)).toEqual([
-      "mdi:bag-personal",
-      "mdi:chevron-right",
+describe("a thing to bring", () => {
+  it("is what Aula Connect sends for the day, in its subject's colour, with the icon sent or one by its name", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    expect(texts(card, ".ov-pack .pack-item")).toEqual([
+      "Idrætstaske (ændret)",
+      "Badetøj",
+      "Madpakke",
     ]);
+    expect(icons(".ov-pack .pack-item ha-icon:not(.thing-more):not(.pack-changed)", card)).toEqual([
+      "mdi:bag-personal",
+      "mdi:swim",
+      "mdi:food-apple-outline",
+    ]);
+    const [bag, swim, lunch] = all(card, ".ov-pack .pack-item");
+    expect(bag?.getAttribute("style")).toBe("--subject: #4db6ac");
+    expect(swim?.tagName).toBe("SPAN");
+    expect(lunch?.getAttribute("style")).toBeNull();
+  });
+
+  it("is marked with a pencil where a change made it what it is", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    expect(all(card, ".ov-pack .pack-changed")).toHaveLength(1);
+    expect(texts(card, ".ov-pack .pack-item .sr")).toEqual(["(ændret)"]);
+  });
+
+  it("without contents, a text or a change touching it is no button", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([]) }));
+    expect(texts(card, ".ov-pack button.pack-item")).toEqual(["Idrætstaske (ændret)", "Madpakke"]);
+    expect(texts(card, ".ov-pack span.pack-item")).toEqual(["Badetøj"]);
+  });
+});
+
+describe("a thing's window", () => {
+  it("lists what it holds for the child, with icons, its text, and the changes that touched it", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".ov-pack button.pack-item");
-    const dialog = root(card).querySelector("dialog");
     expect(texts(card, "dialog .detail-title")).toEqual(["Idrætstaske"]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["Til Ida"]);
     expect(icons("dialog .thing-icon ha-icon", card)).toEqual(["mdi:bag-personal"]);
-    expect(texts(card, "dialog .detail-heading")).toEqual(["Indeholder"]);
-    expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Voks", "Lup"]);
+    expect(texts(card, "dialog .detail-heading")).toEqual(["Indeholder", "Ændringer"]);
+    expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Indesko"]);
     expect(icons("dialog .thing-contents ha-icon", card)).toEqual([
       "mdi:shower-head",
-      "mdi:candle",
-      "mdi:bag-personal-outline",
+      "mdi:shoe-sneaker",
     ]);
     expect(texts(card, "dialog .thing-text")).toEqual(["Pakkes aftenen før."]);
-    expect(dialog?.querySelector("input, [type=checkbox]")).toBeNull();
+    expect(texts(card, "dialog .pack-change-title")).toEqual([
+      "Indesko i stedet for Sko i Idrætstaske",
+      "Også Idrætstaske til Idræt",
+    ]);
+    expect(texts(card, "dialog .pack-change-sub")).toEqual([
+      "Kun torsdag 29. okt. · Lise Testesen",
+      "Fra 1. okt. · Automatisk",
+    ]);
     await tap(card, "dialog .detail-close");
     expect(windowText(card)).toBe("");
   });
 
-  it("is a tile on the board that opens the same window", async () => {
-    setLook("board");
-    const { card } = await mount(OVERVIEW, "thu-1000", { config: CONFIG });
-    expect(texts(card, "button.board-thing")).toEqual(["idrætstaske til Idræt"]);
-    expect(texts(card, "span.board-thing")).toEqual(["Badetøj til Idræt"]);
-    await tap(card, "button.board-thing");
-    expect(texts(card, "dialog .detail-title")).toEqual(["Idrætstaske"]);
-    expect(texts(card, "dialog .thing-text")).toEqual(["Pakkes aftenen før."]);
-  });
-
-  it("shows what it holds as the board's tiles when opened from the board", async () => {
-    setLook("board");
-    const { card } = await mount(OVERVIEW, "thu-1000", { config: CONFIG });
-    await tap(card, "button.board-thing");
-    expect(all(card, "dialog .thing-contents")).toEqual([]);
-    expect(texts(card, "dialog .board-tiles .board-thing")).toEqual(["Håndklæde", "Voks", "Lup"]);
-    expect(icons("dialog .board-tiles .board-thing ha-icon", card)).toEqual([
-      "mdi:shower-head",
-      "mdi:candle",
-      "mdi:bag-personal-outline",
+  it("says the days a change lasts to, where a later change ends it", async () => {
+    const ended = packChange("c4", { from: "2026-10-01", to: null, ends: "2026-11-30" });
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([ended]) }));
+    await tap(card, ".ov-pack button.pack-item");
+    expect(texts(card, "dialog .pack-change-sub")).toEqual([
+      "Fra 1. okt. til 30. nov. · Lise Testesen",
     ]);
-    expect(all(card, "dialog .board-tiles button")).toEqual([]);
   });
 
-  it("opens its window from Husk in the week, for the day's child", async () => {
-    const { card } = await mount(WEEK, "thu-1010", { config: { ...CONFIG, children: [1001] } });
-    expect(texts(card, '[data-block="task"] button.pack-item')).toEqual(["idrætstaske"]);
-    await tap(card, '[data-block="task"] button.pack-item');
-    expect(texts(card, "dialog .detail-meta")).toEqual(["Til Ida"]);
-    expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Voks", "Lup"]);
-  });
-
-  it("lists a thing that holds things by its name and icon only", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { ...CONFIG, packing: [{ subject: "Idræt", items: ["Kuffert"] }] },
-    });
-    await tap(card, ".ov-pack button.pack-item");
-    expect(texts(card, "dialog .thing-contents li")).toEqual(["Idrætstaske"]);
-    expect(icons("dialog .thing-contents ha-icon", card)).toEqual(["mdi:bag-personal"]);
-  });
-
-  it("with only a text opens a window of the text", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { ...CONFIG, packing: [{ subject: "Idræt", items: ["Madpakke"] }] },
-    });
-    await tap(card, ".ov-pack button.pack-item");
+  it("with only a text shows the text", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack button.pack-item", "Madpakke");
     expect(all(card, "dialog .thing-contents")).toEqual([]);
     expect(texts(card, "dialog .thing-text")).toEqual(["Uden nødder."]);
+    expect(texts(card, "dialog .detail-heading")).toEqual([]);
+  });
+
+  it("deletes a change on a tap, once, and leaves it out from then on", async () => {
+    const remove = vi.fn(() => null);
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/delete": remove } }),
+    );
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-delete");
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "aula_connect/pack/change/delete",
+      entry_id: "entry-a",
+      change_id: "c1",
+    });
+    expect(texts(card, "dialog .pack-change-title")).toEqual(["Også Idrætstaske til Idræt"]);
+  });
+
+  it("says a delete failed, and offers it again", async () => {
+    let fails = true;
+    const remove = vi.fn(() => {
+      if (fails) throw wsError("not_found", "gone");
+      return null;
+    });
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/delete": remove } }),
+    );
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-delete");
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([
+      "Aula Connect har ikke længere denne ændring. Genindlæs, og prøv igen.",
+    ]);
+    fails = false;
+    await tap(card, "dialog .pack-delete");
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(texts(card, "dialog .pack-change-title")).toEqual(["Også Idrætstaske til Idræt"]);
+  });
+
+  it("shows what Aula Connect sends now while it is open", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack button.pack-item");
+    const week = hass.connection.subscriptions.find(
+      (item) =>
+        item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
+    );
+    const data = packed([])(present(CHILDREN[0]));
+    week?.callback({
+      ...data,
+      pack: { [THURSDAY]: [{ ...BAG, contents: [], text: "Ny tekst." }] },
+    });
+    await settled(card);
+    expect(texts(card, "dialog .thing-text")).toEqual(["Ny tekst."]);
+    expect(all(card, "dialog .pack-change")).toEqual([]);
+  });
+
+  it("offers neither Ret nor Slet where the child's entry does not allow changes", async () => {
+    const children = CHILDREN.map((child) => ({
+      ...child,
+      allowed: child.allowed.filter((change) => change !== "pack_changes"),
+    }));
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ children }));
+    expect(all(card, ".pack-edit")).toEqual([]);
+    await tap(card, ".ov-pack button.pack-item");
+    expect(all(card, "dialog .pack-delete, dialog .pack-edit")).toEqual([]);
+    expect(texts(card, "dialog .pack-change-title")).toHaveLength(2);
   });
 });
 
-describe("a thing to bring", () => {
-  it("without contents or a text is as it was: no button, its icon as set", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { ...CONFIG, packing: [{ subject: "Idræt", items: ["Voks", "Håndklæde"] }] },
-    });
-    expect(all(card, ".ov-pack button")).toEqual([]);
-    expect(icons(".ov-pack .pack-item ha-icon", card)).toEqual(["mdi:candle", "mdi:shower-head"]);
-    expect(all(card, ".ov-pack .pack-item")[0]?.getAttribute("style")).toBe("--subject: #4db6ac");
+describe("a thing on the board", () => {
+  it("is a tile in its subject's colour, the day's own with the day's icon", async () => {
+    setLook("board");
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    expect(texts(card, ".board-thing")).toEqual([
+      "Idrætstaske til Idræt (ændret)",
+      "Badetøj til Idræt",
+      "Madpakke",
+    ]);
+    expect(icons(".board-thing .board-thing-for ha-icon", card)[2]).toBe("mdi:calendar-today");
+    expect(texts(card, ".board-pack-head")).toEqual(["Husk at pakke Ret"]);
   });
 
-  it("shows for a child only where its rule is for the child", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: {
-        packing: [
-          { subject: "Idræt", items: ["Bodysuit"], for: "only", children: [1002] },
-          { subject: "Idræt", items: ["Idrætstøj"], for: "except", children: [1002] },
-          { subject: "Idræt", items: ["Fløjte"], for: "except", children: [1001] },
-        ],
-      },
-    });
-    expect(texts(card, ".ov-pack")).toEqual(["Husk: Idrætstøj"]);
+  it("opens a window that shows what it holds as tiles, and its changes", async () => {
+    setLook("board");
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, "button.board-thing");
+    expect(all(card, "dialog .thing-contents")).toEqual([]);
+    expect(texts(card, "dialog .board-tiles .board-thing")).toEqual(["Håndklæde", "Indesko"]);
+    expect(texts(card, "dialog .pack-change-title")[0]).toBe(
+      "Indesko i stedet for Sko i Idrætstaske",
+    );
+    expect(all(card, "dialog .board-tiles button")).toEqual([]);
+  });
+});
+
+describe("a thing in the week", () => {
+  it("opens its window from Husk, for the day's child", async () => {
+    const { card } = await mount(WEEK, "thu-1010", options());
+    expect(texts(card, '[data-block="task"] button.pack-item')).toEqual([
+      "Idrætstaske (ændret)",
+      "Madpakke",
+    ]);
+    expect(texts(card, '[data-block="task"] .pack-source')).toEqual(["Idræt"]);
+    await tap(card, '[data-block="task"] button.pack-item');
+    expect(texts(card, "dialog .detail-meta")).toEqual(["Til Ida"]);
+    expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Indesko"]);
+    expect(root(card).querySelector("dialog .window-actions .pack-edit")).not.toBeNull();
+  });
+});
+
+describe("the changes in the week", () => {
+  it("lists every change touching each week shown, under the child's weeks, with Slet", async () => {
+    const { card } = await mount(WEEK, "thu-1010", options());
+    const lists = all(card, ".week-section .week-changes");
+    expect(lists).toHaveLength(2);
+    expect(texts(card, ".week-section .week-changes h4")).toEqual([
+      "Ændringer i ugen",
+      "Ændringer i ugen",
+    ]);
+    expect(texts(card, ".week-section:first-of-type .week-changes .pack-change-title")).toEqual([
+      "Indesko i stedet for Sko i Idrætstaske",
+      "Også Idrætstaske til Idræt",
+    ]);
+    expect(texts(card, ".week-section:last-of-type .week-changes .pack-change-title")).toEqual([
+      "Også Idrætstaske til Idræt",
+      "Ikke Madpakke for hele dagen",
+    ]);
+    expect(texts(card, ".week-section:last-of-type .week-changes .pack-change-sub")).toEqual([
+      "Fra 1. okt. · Automatisk",
+      "Fra 2. nov. til 6. nov. · Lise Testesen",
+    ]);
+    expect(all(card, ".week-changes .pack-delete")).toHaveLength(4);
+  });
+
+  it("says nothing of a week without changes", async () => {
+    const { card } = await mount(WEEK, "thu-1010", options({ week: packed([]) }));
+    expect(all(card, ".week-changes")).toEqual([]);
   });
 });

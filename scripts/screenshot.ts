@@ -28,9 +28,14 @@ import {
   type Change,
   type Child,
   type DayRange,
+  type PackChange,
+  type PackContent,
+  type PackItem,
   type Read,
   type WeekData,
 } from "../src/core/types.ts";
+import { isCancelled } from "../src/model/lessons.ts";
+import { subjectNamer } from "../src/model/subjects.ts";
 import { extraWeeks } from "../src/model/week-view.ts";
 import { UNREAD_KINDS } from "../src/core/types.ts";
 import { scenarioNamed, SCENARIOS, type Scenario } from "../tests/fixtures/scenarios.ts";
@@ -52,7 +57,7 @@ import {
   UNREAD,
   VACATIONS,
 } from "../tests/fixtures/family.ts";
-import { EVENT_DETAILS, weekData } from "../tests/fixtures/week.ts";
+import { EVENT_DETAILS, packChange, packItem, weekData } from "../tests/fixtures/week.ts";
 
 /** Where the page stands: a reserved name, never asked of the network, as the page is routed. */
 const DASHBOARD = "http://dashboard.invalid";
@@ -168,7 +173,12 @@ interface Shot {
   readonly rotate?: boolean;
   /** What a login that belongs to another lets the user signed in read; the user's own unless given. */
   readonly shared?: readonly Read[];
+  /** What Aula Connect sends of what a child brings, from its data; the standard's sports and swimming unless given. */
+  readonly pack?: Packed;
 }
+
+/** What Aula Connect sends of what a child brings, worked out from the child's data. */
+type Packed = (child: Child, data: WeekData) => Pick<WeekData, "pack" | "changes" | "things">;
 
 /**
  * What a finger or two do on a touch screen, from its middle: a finger's swipe by so far, a tap
@@ -183,11 +193,39 @@ type Gesture =
 /** The phone the phone shots are taken on: its screen in CSS pixels. */
 const PHONE = { width: 390, height: 844 } as const;
 
+/**
+ * Returns what a child brings on each day of its data: for each subject held, in the order of
+ * its lessons, what `rule` gives for it and the child, each thing once a day, as Aula Connect
+ * works it out from the family's standard.
+ */
+function packDays(
+  data: WeekData,
+  rule: (subject: string, day: string) => readonly PackItem[],
+): Record<string, PackItem[]> {
+  const namer = subjectNamer([]);
+  const days: Record<string, PackItem[]> = {};
+  for (const lesson of data.lessons) {
+    if (isCancelled(lesson)) continue;
+    const day = lesson.start.slice(0, 10);
+    const items = (days[day] ??= []);
+    for (const item of rule(namer(lesson.title).name, day)) {
+      if (!items.some((known) => known.name === item.name))
+        items.push({ ...item, subject: lesson.title });
+    }
+  }
+  return Object.fromEntries(Object.entries(days).filter(([, items]) => items.length > 0));
+}
+
 // What a family would set up: the things to bring for sports and swimming.
-const PACKING = [
-  { subject: "Idræt", items: ["Idrætstøj", "Indendørssko", "Håndklæde"] },
-  { subject: "Svømning", items: ["Badetøj", "Håndklæde"] },
-];
+const SPORTS: Readonly<Record<string, readonly string[]>> = {
+  Idræt: ["Idrætstøj", "Indendørssko", "Håndklæde"],
+  Svømning: ["Badetøj", "Håndklæde"],
+};
+const STANDARD: Packed = (_child, data) => ({
+  pack: packDays(data, (subject) => (SPORTS[subject] ?? []).map((name) => packItem(name))),
+  changes: [],
+  things: [],
+});
 
 // The whole timetable, unfolded; the parent–teacher meeting and the lesson with a substitute.
 const UNFOLD = '[data-block="timetable"] .more';
@@ -663,36 +701,134 @@ function phone(): Shot[] {
       dialog: '[data-block="task"] button[data-detail$="|Idrætstaske"] >> nth=0',
       tag: "thing",
     }),
+    shot("overview", "thu-1000", tall, {
+      ...CHANGED,
+      phone: "portrait",
+      dialog: ".ov-pack .pack-edit >> nth=0",
+      then: [
+        '[aria-labelledby="pack-for"] .choice:nth-child(2)',
+        '[aria-labelledby="pack-what"] .choice:nth-child(2)',
+        '[aria-labelledby="pack-in"] .choice:nth-child(4)',
+        '[aria-labelledby="pack-until"] .choice:nth-child(2)',
+      ],
+      tag: "pack-change",
+    }),
+    shot("overview", "thu-1000", tall, { ...CHANGED, phone: "portrait", tag: "pack-changed" }),
+    shot("overview", "thu-1000", tall, {
+      ...CHANGED,
+      phone: "portrait",
+      dialog: '.ov-pack button[data-detail$="|Idrætstaske"] >> nth=0',
+      tag: "pack-changed-thing",
+    }),
+    shot("week", "thu-1000", tall, {
+      ...CHANGED,
+      children: 1,
+      phone: "portrait",
+      tag: "pack-week-changes",
+    }),
+    shot("overview", "thu-1000", tall, {
+      ...CHANGED,
+      phone: "portrait",
+      look: "board",
+      dialog: 'button.board-thing[data-detail$="|Idrætstaske"] >> nth=0',
+      tag: "pack-changed-board",
+    }),
   ];
 }
 
-// The things defined once: the bag holds what each child takes, and the packed lunch says what.
-const BAGGED = {
-  children: 2 as const,
-  config: {
-    things: [
-      { name: "Håndklæde", icon: "mdi:shower-head" },
-      { name: "Voks", icon: "mdi:hair-dryer-outline" },
-      { name: "Hårelastik" },
-      { name: "Madpakke", text: "Uden nødder: der er en klassekammerat med allergi." },
-      {
-        name: "Idrætstaske",
+// The standard's things: the bag holds what each child takes, and the packed lunch says what.
+const THINGS: readonly PackContent[] = [
+  { name: "Idrætstaske", icon: "mdi:bag-personal" },
+  { name: "Drikkedunk", icon: null },
+  { name: "Madpakke", icon: null },
+  { name: "Håndklæde", icon: "mdi:shower-head" },
+  { name: "Voks", icon: "mdi:hair-dryer-outline" },
+  { name: "Hårelastik", icon: null },
+];
+
+/** Returns what the bag holds for a child, `shoes` its shoes. */
+function bag(child: Child, shoes = "Indendørssko"): PackContent[] {
+  return [
+    { name: "Idrætstøj", icon: null },
+    { name: shoes, icon: null },
+    { name: "Håndklæde", icon: "mdi:shower-head" },
+    ...(child.child_id === 1002 ? [] : [{ name: "Voks", icon: "mdi:hair-dryer-outline" }]),
+    ...(child.child_id === 1001 ? [{ name: "Hårelastik", icon: null }] : []),
+  ];
+}
+
+const LUNCH = packItem("Madpakke", {
+  text: "Uden nødder: der er en klassekammerat med allergi.",
+});
+
+/** Returns the standard's things for a subject and a child, the bag holding `shoes`. */
+function bagged(child: Child, subject: string, shoes?: string): PackItem[] {
+  if (subject === "Idræt")
+    return [
+      packItem("Idrætstaske", {
         icon: "mdi:bag-personal",
         text: "Pakkes aftenen før, og tømmes når den kommer hjem.",
-        contents: [
-          { thing: "Idrætstøj" },
-          { thing: "Indendørssko" },
-          { thing: "Håndklæde" },
-          { thing: "Voks", for: "except", children: [1002] },
-          { thing: "Hårelastik", for: "only", children: [1001] },
-        ],
-      },
-    ],
-    packing: [
-      { subject: "Idræt", items: ["Idrætstaske", "Drikkedunk"] },
-      { subject: "Dansk", items: ["Madpakke"], for: "only", children: [1001] },
-    ],
-  },
+        contents: bag(child, shoes),
+        changed: shoes !== undefined,
+      }),
+      packItem("Drikkedunk"),
+    ];
+  return subject === "Dansk" && child.child_id === 1001 ? [LUNCH] : [];
+}
+
+const BAGGED = {
+  children: 2 as const,
+  pack: ((child, data) => ({
+    pack: packDays(data, (subject) => bagged(child, subject)),
+    changes: [],
+    things: [...THINGS],
+  })) satisfies Packed,
+};
+
+// The changes Lise and an automation made: Ida's indoor shoes swapped this Thursday, a bike
+// helmet every day from Monday, and no packed lunch next week.
+const SHOES = packChange("c1", {
+  from: "2026-10-29",
+  to: "2026-10-29",
+  where: { kind: "thing", name: "Idrætstaske" },
+  thing: "Indesko",
+  replaces: "Indendørssko",
+});
+const HELMET = packChange("c2", {
+  children: [1001, 1002],
+  from: "2026-11-02",
+  to: null,
+  kind: "add",
+  where: { kind: "day", name: null },
+  thing: "Cykelhjelm",
+  replaces: null,
+  author: null,
+});
+const NO_LUNCH = packChange("c3", {
+  from: "2026-11-02",
+  to: "2026-11-06",
+  kind: "remove",
+  where: { kind: "subject", name: "DAN" },
+  thing: null,
+  replaces: "Madpakke",
+  author: "Peter Testesen",
+});
+
+const CHANGED = {
+  children: 2 as const,
+  pack: ((child, data) => {
+    const ida = child.child_id === 1001;
+    const pack = packDays(data, (subject, day) =>
+      bagged(child, subject, ida && day === SHOES.from ? "Indesko" : undefined).filter(
+        (item) => !(ida && item.name === "Madpakke" && day >= "2026-11-02" && day <= "2026-11-06"),
+      ),
+    );
+    for (const [day, items] of Object.entries(pack)) {
+      if (day >= "2026-11-02") items.push(packItem("Cykelhjelm", { changed: true }));
+    }
+    const changes: PackChange[] = ida ? [SHOES, HELMET, NO_LUNCH] : [HELMET];
+    return { pack, changes, things: [...THINGS] };
+  }) satisfies Packed,
 };
 
 // Something is unread in every area, and the login allows clearing it.
@@ -1448,7 +1584,6 @@ for (const item of shots) {
     config: {
       type: `custom:${tag}`,
       children: item.children === 1 ? children.map((child) => child.child_id) : [],
-      packing: PACKING,
       ...item.config,
     },
     children: scenario.children.map((child) =>
@@ -1468,13 +1603,27 @@ for (const item of shots) {
             ],
           },
     ),
-    data: Object.fromEntries(children.map((child) => [childKey(child), scenario.data(child)])),
+    data: Object.fromEntries(
+      children.map((child) => {
+        const data = scenario.data(child);
+        return [childKey(child), { ...data, ...(item.pack ?? STANDARD)(child, data) }];
+      }),
+    ),
     range,
     extra: Object.fromEntries(
       children.flatMap((child) => {
         const days = extraWeeks(range, 2, item.browse ?? 0);
         return days
-          ? [[extraKey(childKey(child), days), { ...weekData(days.start), ...days }]]
+          ? [
+              [
+                extraKey(childKey(child), days),
+                {
+                  ...weekData(days.start),
+                  ...(item.pack ?? STANDARD)(child, weekData(days.start)),
+                  ...days,
+                },
+              ],
+            ]
           : [];
       }),
     ),

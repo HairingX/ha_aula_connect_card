@@ -6,17 +6,7 @@
  * @packageDocumentation
  */
 
-import type { PackRule } from "../model/pack.ts";
 import type { MergeMode, SubjectName } from "../model/subjects.ts";
-import {
-  EVERY_CHILD,
-  REACH_KINDS,
-  thingKey,
-  withoutCycles,
-  type Reach,
-  type ReachKind,
-  type Thing,
-} from "../model/things.ts";
 
 /** The switch time when none is configured: noon, in minutes since midnight. */
 export const DEFAULT_SWITCH = 12 * 60;
@@ -31,12 +21,6 @@ export interface CommonConfig {
   readonly subjectNames: readonly SubjectName[];
   /** Whether the built-in names write the common abbreviations out. */
   readonly expandAbbreviations: boolean;
-  /** The things to bring when a subject is on the timetable. */
-  readonly packing: readonly PackRule[];
-  /** The things defined once, by name. */
-  readonly things: readonly Thing[];
-  /** Icons for things to bring, by the thing in lower case, under the things' own. */
-  readonly packIcons: Readonly<Record<string, string>>;
 }
 
 /** Tells whether a value is a mapping, as YAML writes one. */
@@ -75,19 +59,6 @@ export function parseChildren(value: unknown, name = "children"): number[] {
     }
     return item;
   });
-}
-
-/**
- * Reads the `for` and `children` of the row `name`: every child, only the children ticked, or
- * every child but those. Undefined where the row says neither.
- */
-export function parseReach(row: Record<string, unknown>, name: string): Reach | undefined {
-  const kind = text(row.for);
-  if (kind !== undefined && !(REACH_KINDS as readonly string[]).includes(kind))
-    throw new Error(`${name}.for: must be all, only or except`);
-  const children = parseChildren(row.children, `${name}.children`);
-  if (kind === undefined && absent(row.children)) return undefined;
-  return { for: (kind ?? "all") as ReachKind, children };
 }
 
 /**
@@ -133,119 +104,6 @@ function entry(value: unknown, name: string, keys: readonly string[]): Record<st
     }
   }
   return value;
-}
-
-/**
- * Reads `packing`: subjects and the things to bring for them, as a list or one text. `lenient`
- * leaves out a row without a subject or a thing, as the editor has while one is being added.
- */
-export function parsePacking(value: unknown, lenient = false): PackRule[] {
-  return list(value, "packing", "subjects and things").flatMap((item, index) => {
-    const name = `packing[${String(index)}]`;
-    const rule = entry(item, name, ["subject", "items", "for", "children"]);
-    const reach = parseReach(rule, name);
-    const subject = text(rule.subject);
-    const raw =
-      typeof rule.items === "string" ? [rule.items] : list(rule.items, `${name}.items`, "things");
-    const items = raw
-      .filter((thing) => !absent(thing))
-      .map((thing) => {
-        const value = text(thing);
-        if (value === undefined) throw new Error(`${name}.items: must be things to bring`);
-        return value;
-      });
-    // A row of the editor's list still being filled in is left out, while the editor stays; the
-    // card itself says what it lacks.
-    if (subject === undefined || items.length === 0) {
-      if (lenient) return [];
-      throw new Error(
-        subject === undefined
-          ? `${name}.subject: must be a subject`
-          : `${name}.items: must name at least one thing`,
-      );
-    }
-    return [reach === undefined ? { subject, items } : { subject, items, reach }];
-  });
-}
-
-const ICON = /^mdi:[a-z0-9-]+$/;
-
-/**
- * Reads `pack_icons`: things to bring and their mdi icons, as a list of `thing` and `icon`, or a
- * mapping of things to icons. With `lenient`, an entry still being filled in is left out.
- */
-export function parsePackIcons(value: unknown, lenient = false): Record<string, string> {
-  if (absent(value)) return {};
-  let entries: [string, unknown, string][];
-  if (Array.isArray(value))
-    entries = (value as unknown[]).map((item, index) => {
-      const name = `pack_icons[${String(index)}]`;
-      if (!isRecord(item)) throw new Error(`${name}: must be a mapping of thing and icon`);
-      return [typeof item.thing === "string" ? item.thing : "", item.icon, name];
-    });
-  else if (isRecord(value))
-    entries = Object.entries(value).map(([thing, icon]) => [thing, icon, `pack_icons.${thing}`]);
-  else throw new Error("pack_icons: must be a list of things and icons");
-  const icons: Record<string, string> = {};
-  for (const [thing, icon, name] of entries) {
-    const valid = typeof icon === "string" && ICON.test(icon.trim());
-    if (thing.trim() === "" || !valid) {
-      if (lenient) continue;
-      throw new Error(
-        thing.trim() === ""
-          ? `${name}.thing: must be a thing to bring, such as Idrætstaske`
-          : `${name}: must be an icon, such as mdi:tshirt-crew-outline`,
-      );
-    }
-    icons[thingKey(thing)] = icon.trim();
-  }
-  return icons;
-}
-
-function parts(value: unknown, name: string, lenient: boolean): Thing["contents"] {
-  return list(value, name, "things").flatMap((item, index) => {
-    const part = `${name}[${String(index)}]`;
-    const row = entry(item, part, ["thing", "for", "children"]);
-    const reach = parseReach(row, part) ?? EVERY_CHILD;
-    const thing = text(row.thing);
-    if (thing === undefined) {
-      if (lenient) return [];
-      throw new Error(`${part}.thing: must name a thing, such as Håndklæde`);
-    }
-    return [{ thing, reach }];
-  });
-}
-
-/**
- * Reads `things`: each thing once, by a name no other has, ignoring case, with its icon, its
- * text and what it holds for which children. A thing that holds itself, at any depth, does not.
- * `lenient` leaves out a thing without a name, or named twice, and a part naming no thing, as
- * the editor has while one is being added.
- */
-export function parseThings(value: unknown, lenient = false): Thing[] {
-  const named = new Set<string>();
-  const things = list(value, "things", "things").flatMap((item, index) => {
-    const name = `things[${String(index)}]`;
-    const row = entry(item, name, ["name", "icon", "text", "contents"]);
-    const icon = absent(row.icon) ? undefined : text(row.icon);
-    if (icon === undefined ? !absent(row.icon) : !ICON.test(icon))
-      throw new Error(`${name}.icon: must be an icon, such as mdi:bag-personal`);
-    if (!absent(row.text) && typeof row.text !== "string")
-      throw new Error(`${name}.text: must be a text`);
-    const contents = parts(row.contents, `${name}.contents`, lenient);
-    const called = text(row.name);
-    if (called === undefined || named.has(thingKey(called))) {
-      if (lenient) return [];
-      throw new Error(
-        called === undefined
-          ? `${name}.name: must be a name, such as Idrætstaske`
-          : `${name}.name: another thing is named ${called}`,
-      );
-    }
-    named.add(thingKey(called));
-    return [{ name: called, icon, text: text(row.text), contents }];
-  });
-  return withoutCycles(things);
 }
 
 // A colour as a text such as "#e57373", or as the editor's colour picker gives it: [229, 115, 115].
@@ -301,8 +159,5 @@ export function resolveCommon(config: Record<string, unknown>, lenient = false):
     switchAt: parseSwitchTime(config.switch_time),
     subjectNames: parseSubjectNames(config.subject_names, lenient),
     expandAbbreviations: parseExpand(config.expand_abbreviations),
-    packing: parsePacking(config.packing, lenient),
-    things: parseThings(config.things, lenient),
-    packIcons: parsePackIcons(config.pack_icons, lenient),
   };
 }

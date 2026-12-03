@@ -403,10 +403,7 @@ export class AulaStore {
       range,
       (data) => {
         if (!subscription.alive) return;
-        rememberSubjects(
-          data.lessons.map((lesson) => lesson.title),
-          data.tasks.map((task) => task.subject),
-        );
+        rememberSubjects(data.lessons.map((lesson) => lesson.title));
         this.#data.set(key, { range, data, error: undefined, stale: false });
         this.#changed();
         if (this.#refused.delete(key)) this.#retry();

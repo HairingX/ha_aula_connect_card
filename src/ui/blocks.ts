@@ -41,6 +41,7 @@ import {
   timeText,
 } from "./primitives.ts";
 import { rich, richBlocks } from "./rich.ts";
+import { packEdit } from "./pack.ts";
 import { packThing } from "./things.ts";
 
 /** A child's day as a block shows it. */
@@ -65,6 +66,8 @@ export interface BlockOptions {
   readonly level: number;
   /** What is open, what is cut short, and how the configuration folds the day. */
   readonly state: CardState;
+  /** The children shown, whom a change to what is brought may be made for too. */
+  readonly children: readonly Child[];
 }
 
 /** The blocks' icons; Vigtigt has a flag, as the teacher marked it. */
@@ -133,11 +136,16 @@ export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContex
 /**
  * Shows Vigtigt on one surface: what the week plan marks, or why it marks nothing, then what to
  * bring, each thing in its subject's colour after "Husk:", a thing that holds something for the
- * child or says something opening its window.
+ * child, says something or was changed opening its window, and the button that changes it.
  */
 function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): TemplateResult {
   const { important, noImportant, pack } = part.plan;
-  const parts = { child: part.owner, book: part.content.things, state: options.state };
+  const scope = {
+    child: part.owner,
+    content: part.content,
+    children: options.children,
+    state: options.state,
+  };
   const key = `${part.key}|thing|${options.day}`;
   return html`<div class="vital">
     ${
@@ -160,23 +168,29 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
               <span class="pack-label">${ctx.t("remember")}</span>
               ${pack.map(
                 (row) =>
-                  html`<span class="pack-row" style=${subjectColor(row.subject)}
+                  html`<span class="pack-row" style=${row.subject ? subjectColor(row.subject) : ""}
                     >${row.items.map(
                       (item, index) =>
                         html`${index > 0 ? html`<span class="sr">, </span>` : nothing}${packThing(
                           item,
-                          aula(item, ctx),
+                          aula(item.name, ctx),
                           "label pack-item",
                           "",
-                          parts,
-                          `${key}|${item}`,
+                          scope,
+                          `${key}|${item.name}`,
+                          ctx,
                         )}`,
                     )}
-                    <span class="pack-source ${row.subject.color ? "sr" : ""}"
-                      >${aula(row.subject.name, ctx)}</span
-                    ></span
+                    ${
+                      row.subject
+                        ? html`<span class="pack-source ${row.subject.color ? "sr" : ""}"
+                            >${aula(row.subject.name, ctx)}</span
+                          >`
+                        : nothing
+                    }</span
                   >`,
               )}
+              ${packEdit(scope, undefined, `${key}|change`, ctx)}
             </li>`
           : nothing
       }

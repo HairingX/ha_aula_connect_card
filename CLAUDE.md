@@ -5,8 +5,9 @@ A Home Assistant dashboard, installed through HACS, from the Aula Connect integr
 from the bundle's card elements - the children's bar and the overview on its first page, and the
 pages Vigtigt, Uge, Fravær, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. It shows the
 children's day that matters now, the timetable with the calendar's events in it, the week plan's
-tasks and notes, the things to bring by the owner's own packing rules - each thing defined once,
-with what it holds for which child, in a window of its own - and birthdays, and is read on a phone
+tasks and notes, the things to bring as Aula Connect works them out from the family's standard
+and its changes - each thing with what it holds for the child in a window of its own, changed from
+the dashboard where the login allows it - and birthdays, and is read on a phone
 and on a shared wall screen, in Danish or English. What each page shows and how the dashboard is
 set up: the README.
 
@@ -16,7 +17,8 @@ set up: the README.
   visual editor or a stub; the dashboard's settings, set in its own editor, are given to every
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
-- The overview, Vigtigt, Uge and Kontakter only show. Fravær, the overview's presence and request
+- The overview, Vigtigt, Uge and Kontakter only show, but for **Ret** and **Slet** of what is
+  brought, which change only what Aula Connect keeps, on a tap. Fravær, the overview's presence and request
   windows, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,
@@ -55,7 +57,7 @@ set up: the README.
     `contacts`),
     and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
     `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`,
-    `clear_notifications`); a login the
+    `clear_notifications`, `pack_changes`); a login the
     user may do nothing through is not listed, and where none is, the cards say that Aula Connect
     has no children set up or shares none with the user. A change none of a child's entries
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a page
@@ -69,10 +71,25 @@ set up: the README.
     checked anew at each subscription. Until it has answered, it sends nothing.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
-    `tasks`, `birthdays`; it ends with `{"ended": true}` too when the child's device is disabled,
+    `tasks`, `birthdays`, and what is brought: `pack`, by day, the things the child brings, each
+    with `name`, `icon` (null without one), `text`, `subject` (the lesson's title it is brought
+    for, null for the day itself), `contents` (`name` and `icon`, what it holds for the child) and
+    `changed` (whether a change made it what it is); `changes`, every change that can apply to the
+    child in the range, each with `id`, `children`, `from`, `to` (null until further notice),
+    `ends` (where a later change ends it), `kind` (`replace`, `add`, `remove`), `where` (`kind`
+    `thing`, `subject` or `day`, and `name`), `thing`, `replaces`, `author` (null for an
+    automation) and `created`; and `things`, the standard's things in order, `name` and `icon`,
+    to choose from. The card works out nothing of what is brought, and the dashboard has no
+    setting for it; it ends with `{"ended": true}` too when the child's device is disabled,
     after which subscribing for the child is `not_found` until Home Assistant reloads the entry
     for the device enabled again; while Aula no longer lists the child, it sends nothing; errors
     are `not_found` and `invalid_format`.
+  - `aula_connect/pack/change/add` with `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
+    `thing` and `replaces` keeps a change for the entry's children, and
+    `aula_connect/pack/change/delete` with `entry_id` and `change_id` deletes one, where the entry
+    allows `pack_changes`, each on a tap, through the entry the child's day is read through; the
+    week's subscription sends what they changed. Nothing of them goes to Aula; their errors are
+    those of the other changes.
   - `aula_connect/event` with `entry_id`, `event_id` and, where the card knows it, `child_id`
     answers with what Aula tells of one event alone, as it concerns the guardian, the entry's
     children it invites and the child asked for: its description (HTML), place, creator and

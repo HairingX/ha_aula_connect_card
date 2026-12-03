@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  addPackChange,
+  deletePackChange,
+  fetchChildren,
+  packErrorText,
+  subscribeWeek,
+} from "../../src/core/api.ts";
+import { translator } from "../../src/core/i18n.ts";
+import type { CallWS } from "../../src/core/types.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+import { FakeConnection, present, wsError } from "../fake-hass.ts";
+
+const t = translator("en");
+const IDA = present(CHILDREN[0]);
+const RANGE = { start: "2026-10-26", end: "2026-11-09" };
+
+const SHOES = {
+  name: "Indesko",
+  icon: null,
+  text: null,
+  subject: "IDR",
+  contents: [],
+  changed: true,
+};
+const CHANGE = {
+  id: "01J",
+  children: [1001],
+  from: "2026-10-29",
+  to: "2026-10-29",
+  kind: "replace",
+  where: { kind: "subject", name: "IDR" },
+  thing: "Indesko",
+  replaces: "Sko",
+  author: "Lise Testesen",
+  created: "2026-10-28T19:00:00+00:00",
+  ends: "2026-10-29",
+};
+
+function answering(reply: unknown): ReturnType<typeof vi.fn<CallWS>> {
+  return vi.fn<CallWS>(() => Promise.resolve(reply as never));
+}
+
+describe("what a child brings, as the week sends it", () => {
+  it("takes each day's things, the changes and the standard's things", async () => {
+    const connection = new FakeConnection();
+    const callback = vi.fn();
+    await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
+    connection.subscriptions[0]?.callback({
+      pack: {
+        "2026-10-29": [
+          {
+            name: "Idrætstaske",
+            icon: "mdi:bag-personal",
+            text: "Pakkes aftenen før.",
+            subject: "IDR",
+            contents: [{ name: "Håndklæde", icon: null }, { icon: "mdi:x" }, "Voks"],
+            changed: false,
+          },
+          SHOES,
+          { icon: "mdi:x" },
+        ],
+        "2026-10-30": "none",
+        later: [],
+      },
+      changes: [CHANGE, { ...CHANGE, id: 7 }, { ...CHANGE, kind: "borrow" }, null],
+      things: [{ name: "Indesko", icon: "mdi:shoe-sneaker" }, { name: "Sko" }, { icon: "mdi:x" }],
+    });
+    expect(callback.mock.calls[0]?.[0]).toMatchObject({
+      pack: {
+        "2026-10-29": [
+          {
+            name: "Idrætstaske",
+            icon: "mdi:bag-personal",
+            text: "Pakkes aftenen før.",
+            subject: "IDR",
+            contents: [{ name: "Håndklæde", icon: null }],
+            changed: false,
+          },
+          SHOES,
+        ],
+        "2026-10-30": [],
+      },
+      changes: [CHANGE],
+      things: [
+        { name: "Indesko", icon: "mdi:shoe-sneaker" },
+        { name: "Sko", icon: null },
+      ],
+    });
+  });
+
+  it("takes a week from an Aula Connect that sends none of it as nothing to bring", async () => {
+    const connection = new FakeConnection();
+    const callback = vi.fn();
+    await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
+    connection.subscriptions[0]?.callback({});
+    expect(callback.mock.calls[0]?.[0]).toMatchObject({ pack: {}, changes: [], things: [] });
+  });
+
+  it("fills in what a change lacks: no end, no author, the day itself", async () => {
+    const connection = new FakeConnection();
+    const callback = vi.fn();
+    await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
+    connection.subscriptions[0]?.callback({
+      changes: [
+        {
+          id: "a",
+          children: [1001, "1002"],
+          from: "2026-10-29",
+          kind: "add",
+          where: { kind: "day" },
+          thing: "Madpakke",
+        },
+        { ...CHANGE, where: { kind: "room", name: "x" } },
+        { ...CHANGE, from: null },
+      ],
+    });
+    expect(callback.mock.calls[0]?.[0]).toMatchObject({
+      changes: [
+        {
+          id: "a",
+          children: [1001],
+          from: "2026-10-29",
+          to: null,
+          kind: "add",
+          where: { kind: "day", name: null },
+          thing: "Madpakke",
+          replaces: null,
+          author: null,
+          created: "",
+          ends: null,
+        },
+      ],
+    });
+  });
+});
+
+describe("the commands that change what is packed", () => {
+  it("keep a change for children of one entry, and delete one", async () => {
+    const callWS = answering({ change: CHANGE });
+    await addPackChange(callWS, "entry-a", [1001, 1002], {
+      from: "2026-10-29",
+      to: null,
+      kind: "replace",
+      where: { kind: "subject", name: "IDR" },
+      thing: "Indesko",
+      replaces: "Sko",
+    });
+    await deletePackChange(callWS, "entry-a", "01J");
+    expect(callWS.mock.calls).toEqual([
+      [
+        {
+          type: "aula_connect/pack/change/add",
+          entry_id: "entry-a",
+          child_ids: [1001, 1002],
+          from: "2026-10-29",
+          to: null,
+          kind: "replace",
+          where: { kind: "subject", name: "IDR" },
+          thing: "Indesko",
+          replaces: "Sko",
+        },
+      ],
+      [{ type: "aula_connect/pack/change/delete", entry_id: "entry-a", change_id: "01J" }],
+    ]);
+  });
+
+  it("are allowed where the entry lists the right", async () => {
+    const [listed] = await fetchChildren(
+      answering({ children: [{ ...IDA, allowed: ["pack_changes", "vacations"] }] }),
+    );
+    expect(listed?.allowed).toEqual(["vacations", "pack_changes"]);
+  });
+
+  it("say what went wrong without blaming Aula, which is never asked", () => {
+    expect(packErrorText(wsError("unknown_command", "x"), t)).toBe(
+      "Update Aula Connect to do this from here.",
+    );
+    expect(packErrorText(wsError("not_allowed", "x"), t)).toBe(
+      "Aula Connect's options don't allow this. Turn it on there, and try again.",
+    );
+    expect(packErrorText(wsError("invalid_format", "ends before"), t)).toBe(
+      "Aula Connect could not read it: ends before",
+    );
+    expect(packErrorText({ code: "invalid_format" }, t)).toBe("Aula Connect could not read it: ");
+    expect(packErrorText(wsError("not_found", "x"), t)).toBe(
+      "Aula Connect no longer has this change. Reload, and try again.",
+    );
+    expect(packErrorText(new Error("down"), t)).toBe(
+      "Aula Connect could not save it just now. Try again.",
+    );
+  });
+});
