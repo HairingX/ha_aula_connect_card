@@ -19,13 +19,13 @@
 
 import { getCollection, isConnectionLost, type Connection } from "home-assistant-js-websocket";
 
-import { albumsOf, errorCode, groupsOf, postsOf, threadsOf, unreadOf } from "./api.ts";
+import { albumsOf, errorCode, groupsOf, postsOf, threadsPageOf, unreadOf } from "./api.ts";
 import type {
   Album,
   ContactGroup,
   HassConnection,
-  MessageThread,
   Post,
+  ThreadsPage,
   Unread,
   Unsubscribe,
 } from "./types.ts";
@@ -42,8 +42,8 @@ export interface FeedData {
   readonly posts: readonly Post[];
   /** The newest albums of the gallery, the newest first. */
   readonly albums: readonly Album[];
-  /** The newest threads, the one with the newest message first. */
-  readonly messages: readonly MessageThread[];
+  /** The newest threads, the one with the newest message first, and whether more follow them. */
+  readonly messages: ThreadsPage;
   /** The groups the children are in, for their contact lists. */
   readonly contact_groups: readonly ContactGroup[];
   /** What Aula's notifications leave unread, by kind. */
@@ -94,7 +94,7 @@ interface Store<State> {
 const PARSE: { readonly [K in FeedKind]: (message: unknown) => FeedData[K] } = {
   posts: postsOf,
   albums: albumsOf,
-  messages: threadsOf,
+  messages: threadsPageOf,
   contact_groups: groupsOf,
   unread: unreadOf,
 };

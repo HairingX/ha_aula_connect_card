@@ -39,6 +39,7 @@ import {
   type MessageThread,
   type ThreadMessage,
   type ThreadPage,
+  type ThreadsPage,
   type OpeningDay,
   type OpeningHours,
   type Post,
@@ -880,6 +881,30 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
  */
 export function threadsOf(message: unknown): MessageThread[] {
   return items(fields(message)?.threads, messageThread);
+}
+
+/**
+ * Returns the threads of what `aula_connect/messages/subscribe` or `aula_connect/threads/page`
+ * sends, and whether Aula has more further back.
+ */
+export function threadsPageOf(message: unknown): ThreadsPage {
+  const more = fields(message)?.more;
+  return { threads: threadsOf(message), more: typeof more === "boolean" ? more : undefined };
+}
+
+/**
+ * Reads a page of the threads further back than the newest, the first being the one after them.
+ *
+ * @throws The websocket error.
+ */
+export async function fetchThreadPage(
+  callWS: CallWS,
+  entryId: string,
+  page: number,
+): Promise<ThreadsPage> {
+  return threadsPageOf(
+    await callWS({ type: "aula_connect/threads/page", entry_id: entryId, page }),
+  );
 }
 
 /**

@@ -614,7 +614,11 @@ the reply. An unread thread's window has **Markér som læst**, which tells Aula
 in Aula does; nothing is marked read by being shown. A read thread's window has **Markér som
 ulæst** in its place, which tells Aula you have not, as the same button in Aula does. A thread marked
 sensitive is never read: its window says to read it in Aula. A thread an address names that is no
-longer among the newest is found further back by its id. The overview's **Beskeder** tile
+longer among the newest is found further back by its id. Scrolled towards the end of the list,
+**Beskeder** reads the threads further back from Aula, a page at a time, saying **Henter flere
+tråde…** while they come and **Ikke flere tråde** once there are none; where a page could not be
+read, **Prøv igen** reads it again, and nothing is read again by itself. They are kept only while
+**Beskeder** is shown: opened again, it starts from the newest. The overview's **Beskeder** tile
 counts the unread threads. A message's text keeps its paragraphs, bold, italic, underline, lists and links, as a post's does.
 
 ![A thread](docs/messages-thu-1000-380-light-blue-da-2child-thread.png)
@@ -753,7 +757,9 @@ login it reads that kind through, your own first.
   `aula_connect/unread/subscribe`, each with an `entry_id`, by the cards that show them: one
   subscription for each entry and kind, shared by every card on the screen. Aula Connect sends the
   data at once and again at each change, and `{"ended": true}` when the entry is unloaded.
-  `aula_connect/refresh` with an `entry_id` and a `kind`, on a tap of **Opdater**. The counts of
+  `aula_connect/refresh` with an `entry_id` and a `kind`, on a tap of **Opdater**;
+  `aula_connect/threads/page` with an `entry_id` and a `page`, as the end of the messages is
+  scrolled near, or on a tap of **Prøv igen**. The counts of
   what is unread come from `aula_connect/unread/subscribe` alone.
 - `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap;
   `aula_connect/album` with an `entry_id`, an `album_id` and an `index` when an album is opened

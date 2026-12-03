@@ -197,10 +197,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const logins = sourcesOf(view.children, "messages");
     if (logins.length === 0) return undefined;
     return messagesView(
-      logins.map((entry) => ({
-        entry,
-        ...this.feeds.get(this.connection, entry.entry_id, "messages"),
-      })),
+      logins.map((entry) => {
+        const feed = this.feeds.get(this.connection, entry.entry_id, "messages");
+        return { entry, ...feed, data: feed.data?.threads };
+      }),
       ctx.zone,
       view.children.map((item) => item.child),
     );

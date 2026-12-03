@@ -60,6 +60,9 @@ function sender(message: ThreadMessage, ctx: ViewContext): string {
   return ctx.t(ROLES[message.from.role] ?? "senderSomeone");
 }
 
+/** Called with a thread's id and whether it is read, once its window marked it or replied in it. */
+export type Changed = (threadId: number, read: boolean) => void;
+
 /** What a thread's window holds while it is open. */
 interface ThreadWindow {
   /** The thread, as the list gives it or, opened by its id, as Aula Connect tells it. */
@@ -211,7 +214,7 @@ function replyPart(
   open: ThreadWindow,
   state: CardState,
   ctx: ViewContext,
-  changed: () => void,
+  changed: Changed,
 ): Part {
   const { t } = ctx;
   if (!item.entry.allowed.includes("messages")) return DONE;
@@ -261,7 +264,7 @@ function replyPart(
           () => {
             open.text = "";
             load(item, open, state);
-            changed();
+            changed(item.thread.id, !open.unread);
           },
         );
       }}
@@ -277,7 +280,7 @@ function readPart(
   open: ThreadWindow,
   state: CardState,
   ctx: ViewContext,
-  changed: () => void,
+  changed: Changed,
 ): Part {
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
@@ -301,7 +304,9 @@ function readPart(
             else await markThreadUnread(state.callWS, item.entry.entry_id, item.thread.id);
             open.unread = !unread;
           },
-          changed,
+          () => {
+            changed(item.thread.id, !open.unread);
+          },
         );
       }}
     >
@@ -319,7 +324,7 @@ function actions(
   open: ThreadWindow,
   state: CardState,
   ctx: ViewContext,
-  changed: () => void,
+  changed: Changed,
 ): unknown {
   const reply = replyPart(item, open, state, ctx, changed);
   const read = readPart(item, open, state, ctx, changed);
@@ -335,14 +340,15 @@ function actions(
 /**
  * Opens a thread's window: its newest messages, the oldest of them first, as a conversation, a
  * reply to everyone in it where the login allows replying, and the button that marks it read. A thread marked sensitive is not read: its window says to read it
- * in Aula. `key` is the opening row's `data-detail`; `changed` is called once it is marked read or replied in.
+ * in Aula. `key` is the opening row's `data-detail`; `changed` is called once it is marked read
+ * or unread, or replied in.
  */
 export function openThread(
   item: MessagesItem,
   view: MessagesView,
   state: CardState,
   key: string,
-  changed: () => void,
+  changed: Changed,
 ): void {
   openWindow(windowOf(item, true, []), view, state, key, changed);
 }
@@ -359,7 +365,7 @@ export function openThreadById(
   shown: readonly Child[],
   state: CardState,
   key: string,
-  changed: () => void,
+  changed: Changed,
 ): void {
   const thread: MessageThread = {
     id: threadId,
@@ -406,7 +412,7 @@ function openWindow(
   view: MessagesView,
   state: CardState,
   key: string,
-  changed: () => void,
+  changed: Changed,
 ): void {
   if (!open.item.thread.sensitive) load(open.item, open, state);
   const address: Address = { kind: "traad", ids: [String(open.item.thread.id)] };
@@ -482,14 +488,16 @@ function openWindow(
 
 /**
  * Renders the messages: the threads, the one with the newest message first, the unread marked,
- * each opened on a tap; where no login allows reading messages, that it is turned off.
+ * each opened on a tap, and `foot` under them; where no login allows reading messages, that it is
+ * turned off.
  */
 export function renderMessages(
   view: MessagesView | undefined,
   ctx: ViewContext,
   state: CardState,
-  changed: () => void,
+  changed: Changed,
   refresh: Refresh,
+  foot: unknown,
 ): TemplateResult {
   const { t } = ctx;
   if (!view) {
@@ -564,5 +572,6 @@ export function renderMessages(
         </li>`;
       })}
     </ul>
+    ${view.items.length === 0 ? nothing : foot}
   </section>`;
 }

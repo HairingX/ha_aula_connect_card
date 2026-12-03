@@ -256,6 +256,20 @@ const NO_ORIGINAL = {
 };
 
 // A thread longer than the screen: its window opens at the newest message.
+function olderThread(id: number, subject: string, time: string, text: string, children: number[]) {
+  return { id, subject, time, text, read: true, sensitive: false, children, from: "Karen Lund" };
+}
+
+// The threads further back than the newest, as a page of them answers: the last there is.
+const OLDER_THREADS = {
+  threads: [
+    olderThread(590, "Høstferie", "2026-10-09T13:30:00+02:00", "<p>God ferie.</p>", [1001, 1002]),
+    olderThread(589, "Glemt madkasse", "2026-10-02T15:10:00+02:00", "<p>Den er her.</p>", [1002]),
+    olderThread(588, "Klassens time", "2026-09-24T09:00:00+02:00", "<p>Om trivsel.</p>", [1001]),
+  ],
+  more: false,
+};
+
 const LONG_THREAD = {
   ...THREAD_MESSAGES,
   messages: [
@@ -496,6 +510,38 @@ function phone(): Shot[] {
       touches: [{ swipe: { x: -220, y: 10 } }],
       rotate: true,
       tag: "picture-swipe-next-turned",
+    }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      answers: {
+        "aula_connect/messages/subscribe": { ...MESSAGE_THREADS, more: true },
+        "aula_connect/threads/page": OLDER_THREADS,
+      },
+      delays: { "aula_connect/threads/page": 60_000 },
+      wait: 200,
+      tag: "more-coming",
+    }),
+    // No page is answered: it fails.
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      answers: { "aula_connect/messages/subscribe": { ...MESSAGE_THREADS, more: true } },
+      wait: 200,
+      tag: "more-failed",
+    }),
+    shot("messages", "thu-1000", tall, {
+      children: 2,
+      phone: "portrait",
+      allow: ["read_messages"],
+      answers: {
+        "aula_connect/messages/subscribe": { ...MESSAGE_THREADS, more: true },
+        "aula_connect/threads/page": OLDER_THREADS,
+      },
+      wait: 200,
+      tag: "no-more",
     }),
     shot("messages", "thu-1000", tall, {
       children: 2,
@@ -1335,7 +1381,11 @@ function layout({ tag, box }: { tag: string; box: string }): string[] {
 
 function rendered(tag: string): boolean {
   const root = document.querySelector(tag)?.shadowRoot;
-  return root?.querySelector(".body") != null && root.querySelector('[aria-busy="true"]') == null;
+  // The threads further back come only as the list is scrolled: the list is shown without them.
+  return (
+    root?.querySelector(".body") != null &&
+    root.querySelector('[aria-busy="true"]:not(.read-on-status)') == null
+  );
 }
 
 const set = option("--set") ?? "review";
@@ -1595,7 +1645,9 @@ for (const item of shots) {
   // The layout is measured where the windows' animations end, as the picture is taken.
   await tab.evaluate((selector) => {
     const root = document.querySelector(selector)?.shadowRoot;
-    for (const animation of root?.getAnimations() ?? []) animation.finish();
+    // One that never ends, as a pulse saying something is on its way, has no end to go to.
+    for (const animation of root?.getAnimations() ?? [])
+      if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
   }, tag);
   const problems = [
     ...((await tab.evaluate(viewerFits, tag)) as string[]),

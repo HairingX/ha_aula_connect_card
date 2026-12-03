@@ -3814,6 +3814,34 @@ export const family = css`
   .news-list > li + li {
     border-top: 1px solid var(--aula-line);
   }
+  /* The foot of the messages: quiet, under a line as a further row, the next page's place kept
+     while it comes so that the list does not jump. */
+  .read-on-status,
+  .read-on-end,
+  .read-on-failed {
+    margin: 0;
+    padding: var(--aula-space-3) var(--aula-space-1);
+    border-top: 1px solid var(--aula-line);
+  }
+  .read-on-status {
+    justify-content: center;
+    min-height: var(--aula-target);
+    box-sizing: border-box;
+  }
+  .read-on-end {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    text-align: center;
+  }
+  .read-on-failed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--aula-space-2);
+  }
+  .read-on {
+    height: 1px;
+  }
   .news-item {
     display: flex;
     align-items: flex-start;

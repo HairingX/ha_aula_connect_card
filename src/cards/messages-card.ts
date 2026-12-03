@@ -13,9 +13,11 @@ import type { StoreSnapshot } from "../core/store.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { resolveImportantConfig } from "../config/family.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
-import { messagesView, type ThreadsLoad } from "../model/messages.ts";
+import { onEntryForgotten } from "../core/feeds.ts";
+import { messagesView, withOlder, type ThreadsLoad } from "../model/messages.ts";
 import { AulaCard } from "../ui/card.ts";
-import { openThread, openThreadById, renderMessages } from "../ui/messages.ts";
+import { openThread, openThreadById, renderMessages, type Changed } from "../ui/messages.ts";
+import { ReadOn } from "../ui/read-on.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The messages. */
@@ -23,6 +25,29 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["traad"] as const;
+  readonly #readOn = new ReadOn(this);
+  #unwatchForgotten: (() => void) | undefined;
+
+  // The threads read further back are the list's while it is shown: shown anew, or its login
+  // loaded anew, it starts again from the newest.
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#unwatchForgotten = onEntryForgotten(() => {
+      this.#readOn.forget();
+      this.requestUpdate();
+    });
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#unwatchForgotten?.();
+    this.#readOn.forget();
+  }
+
+  readonly #changed: Changed = (threadId, read) => {
+    this.#readOn.mark(threadId, read);
+    this.requestUpdate();
+  };
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -44,10 +69,15 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     ctx: ViewContext,
   ): TemplateResult {
     const logins = sourcesOf(view.children, "messages");
-    const loads = logins.map((entry) => ({
-      entry,
-      ...this.feeds.get(this.connection, entry.entry_id, "messages"),
-    }));
+    const [first] = logins;
+    let more: boolean | undefined;
+    const loads = logins.map((entry): ThreadsLoad => {
+      const feed = this.feeds.get(this.connection, entry.entry_id, "messages");
+      if (entry !== first || !feed.data) return { entry, ...feed, data: feed.data?.threads };
+      more = feed.data.more;
+      const older = this.#readOn.older(entry.entry_id);
+      return { entry, ...feed, data: withOlder(feed.data.threads, older) };
+    });
     this.#follow(loads, ctx);
     return renderMessages(
       logins.length === 0
@@ -59,14 +89,13 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
           ),
       ctx,
       this,
-      () => {
-        this.requestUpdate();
-      },
+      this.#changed,
       this.refresher(
         "threads",
         logins.map((entry) => entry.entry_id),
         "messages",
       ),
+      this.#readOn.foot(more, ctx.t),
     );
   }
 
@@ -81,9 +110,7 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       const all = messagesView(loads, ctx.zone, this.listedChildren());
       const item = all.items.find((found) => String(found.thread.id) === id);
       if (!item && !/^\d+$/.test(id)) return "addressGone";
-      const changed = (): void => {
-        this.requestUpdate();
-      };
+      const changed = this.#changed;
       return () => {
         if (item) openThread(item, all, this, `thread|${id}`, changed);
         else

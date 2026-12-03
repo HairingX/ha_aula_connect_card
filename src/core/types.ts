@@ -544,6 +544,14 @@ export interface ThreadMessage {
   attachments: MessageAttachment[];
 }
 
+/** Threads in Aula's order, the one with the newest message first, and whether more follow them. */
+export interface ThreadsPage {
+  /** The threads. */
+  threads: MessageThread[];
+  /** Whether Aula has threads further back than these; undefined where Aula Connect does not say. */
+  more: boolean | undefined;
+}
+
 /** A thread as `aula_connect/thread` tells it, and its newest messages, the newest first. */
 export interface ThreadPage {
   /** The thread: its id, subject, whether it is read, and the children it is about. */

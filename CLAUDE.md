@@ -133,9 +133,17 @@ set up: the README.
   - `aula_connect/messages/subscribe` with `entry_id`, where the entry reads `messages`, sends the
     login's newest `threads`, each with `id`, `subject`, `time`, `text` (null for one marked
     sensitive), `read` (by the thread's own read mark, and true for a user who may not see what
-    is unread), `sensitive`, `children` and `from` (who started it). The threads are read hourly,
+    is unread), `sensitive`, `children` and `from` (who started it), and `more`, whether Aula has
+    threads further back. The threads are read hourly,
     when a notification of a message comes or goes, and while one is subscribed once a quarter of
     an hour old, at its start too.
+    `aula_connect/threads/page` with `entry_id` and `page` (1 and up, the first the one after the
+    newest) answers with that page of the threads further back, `threads` as the subscription
+    sends them and `more`; it only reads, and is asked as the foot of the Beskeder list nears the
+    screen, one page at a time, never again by itself after it failed: the list says so, with
+    "Prøv igen". The threads read further back are kept in the card only while Beskeder is shown:
+    shown anew, or its entry loaded anew, it starts from the newest. Its errors are `not_found`,
+    `not_allowed`, `invalid_format` and `home_assistant_error`.
     `aula_connect/thread` with `entry_id` and `thread_id` answers with the `thread` (`id`,
     `subject`, `read` - by its own read mark, and true for a user who may not see what is unread -
     `last_read`, the newest message an unread thread was read to, null where it is read or none

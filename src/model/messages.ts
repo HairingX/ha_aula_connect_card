@@ -54,6 +54,22 @@ export interface ThreadsLoad {
 }
 
 /**
+ * Returns the newest threads followed by those read further back, each thread once: as the newest
+ * tell it where they hold it, else as the page first holding it tells it.
+ */
+export function withOlder(
+  newest: readonly MessageThread[],
+  older: readonly MessageThread[],
+): MessageThread[] {
+  const seen = new Set<number>();
+  return [...newest, ...older].filter((thread) => {
+    if (seen.has(thread.id)) return false;
+    seen.add(thread.id);
+    return true;
+  });
+}
+
+/**
  * Returns the messages of the logins' threads for the children shown: a thread two logins share
  * once, unread where either guardian has not read it. A thread about none of the children is for
  * every child.
