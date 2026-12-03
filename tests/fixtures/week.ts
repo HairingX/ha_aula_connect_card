@@ -364,6 +364,34 @@ export const PARTY: CalendarEvent = {
   location: "SFO'en",
 };
 
+/**
+ * The times of Ida's parent–teacher meeting, as they concern her: hers at 14.15, two taken, one
+ * blocked, and the rest free.
+ */
+export const MEETING_TIMES: readonly Readonly<Record<string, unknown>>[] = [
+  ["14:00", 1, false],
+  ["14:15", 0, false],
+  ["14:30", 0, false],
+  ["14:45", 1, false],
+  ["15:00", 1, true],
+  ["15:15", 1, false],
+  ["15:30", 1, false],
+  ["15:45", 0, false],
+].map(([at, free, blocked], index) => {
+  const [hours = 0, minutes = 0] = String(at).split(":").map(Number);
+  const end = `${String(hours + Math.floor((minutes + 15) / 60)).padStart(2, "0")}:${String((minutes + 15) % 60).padStart(2, "0")}`;
+  return {
+    slot_id: 301,
+    index,
+    start: local("2026-10-30", String(at)),
+    end: local("2026-10-30", end),
+    location: "B12",
+    free,
+    blocked,
+    own: index === 1,
+  };
+});
+
 /** What `aula_connect/event` gives of the events the fixtures have details of, by their id. */
 export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unknown>>>> = {
   4711: {
@@ -393,6 +421,15 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
       location: "B12",
     },
     attachments: 2,
+    can_answer: false,
+    answer_options: [],
+    participants: null,
+    series: null,
+    meeting: {
+      can_book: true,
+      per_time: 1,
+      times: MEETING_TIMES,
+    },
     children: [
       {
         id: 1001,
@@ -429,6 +466,11 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     answered_at: null,
     booked: null,
     attachments: 0,
+    can_answer: true,
+    answer_options: ["accepted", "declined"],
+    participants: { max: 60, taken: 41, free: 19, adults: null, children: null },
+    series: null,
+    meeting: null,
     children: [],
     private: false,
     deleted: false,

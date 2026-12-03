@@ -66,6 +66,11 @@ const DETAILS: EventDetails = {
   attachments: 2,
   private: true,
   deleted: false,
+  can_answer: false,
+  answer_options: [],
+  participants: null,
+  series: null,
+  meeting: null,
 };
 
 const loaded = (details: Partial<EventDetails> = {}): EventLoad => ({

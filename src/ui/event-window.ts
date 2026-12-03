@@ -1,7 +1,7 @@
 /**
- * The window of an event or a lesson a page's address names by its id alone: it finds the child
- * itself, by the invited Aula lists for an event, or by the weeks shown for a lesson, and lets
- * the user choose where it is several children's.
+ * The window of an event or a lesson named by its id alone, as a page's address or the overview
+ * names it: it finds the child itself, by the invited Aula lists for an event, or by the weeks
+ * shown for a lesson, and lets the user choose where it is several children's.
  *
  * @packageDocumentation
  */
@@ -15,6 +15,7 @@ import { eventDetail, type DetailView } from "../model/details.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
 import { detailDialog } from "./details.ts";
+import { eventActing, eventActions } from "./invitation.ts";
 import { icon, loading, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -107,33 +108,52 @@ export function openChoices(
 }
 
 /**
- * Opens the window of an event by its id alone, read through the entry `entryId`: for the one of
- * `children` Aula lists among the invited, with the time booked for it; for the one the user
- * chooses where several are; and saying so where none is.
+ * Opens the window of an event by its id alone, read through `entry`: for the one of `children`
+ * Aula lists among the invited, with the time booked for it; for the one the user chooses where
+ * several are; and saying so where none is. A meeting's times are read again for the child, where
+ * the entry allows booking them, and a repeating event for the occurrence first read; `changed` is
+ * called once a change made in the window is done.
  */
 export function openEventById(
   state: CardState,
-  entryId: string,
+  entry: Child,
   id: number,
   children: readonly Child[],
   key: string,
-  address: Address,
+  address?: Address,
+  changed?: () => void,
 ): void {
-  const open: { found: EventById | undefined; error: unknown; chosen: Child | undefined } = {
+  const open: {
+    found: EventById | undefined;
+    error: unknown;
+    chosen: Child | undefined;
+    reading: boolean;
+    asked: number | undefined;
+    readFor: number | undefined;
+  } = {
     found: undefined,
     error: undefined,
     chosen: undefined,
+    reading: false,
+    asked: undefined,
+    readFor: undefined,
   };
-  fetchEventById(state.callWS, entryId, id).then(
-    (found) => {
-      open.found = found;
-      state.requestUpdate();
-    },
-    (error: unknown) => {
-      open.error = error;
-      state.requestUpdate();
-    },
-  );
+  const acting = eventActing();
+  const read = (childId?: number): void => {
+    Object.assign(open, { reading: true, asked: childId });
+    const occurrence = open.found?.details.series?.occurrence;
+    fetchEventById(state.callWS, entry.entry_id, id, childId, occurrence).then(
+      (found) => {
+        Object.assign(open, { found, error: undefined, reading: false, readFor: childId });
+        state.requestUpdate();
+      },
+      (error: unknown) => {
+        Object.assign(open, { error, reading: false });
+        state.requestUpdate();
+      },
+    );
+  };
+  read();
   state.openModal(
     key,
     (ctx, close) => {
@@ -165,10 +185,19 @@ export function openEventById(
         );
       }
       const child = open.chosen ?? invited[0];
+      if (
+        child !== undefined &&
+        found.details.meeting !== null &&
+        entry.allowed.includes("event_answers") &&
+        open.asked !== child.child_id &&
+        !open.reading
+      ) {
+        read(child.child_id);
+      }
       const booked = found.invited.find((item) => item.id === child?.child_id)?.booked ?? null;
       const view = eventDetail(
         found.event,
-        { details: { ...found.details, booked }, loading: false, error: undefined },
+        { details: { ...found.details, booked }, loading: open.reading, error: open.error },
         ctx.zone,
       );
       return detailDialog(
@@ -180,6 +209,21 @@ export function openEventById(
           : invited.length > 1
             ? note(t("eventFor", { name: state.face(child).name }))
             : nothing,
+        eventActions(
+          {
+            entry,
+            child: open.readFor === child?.child_id ? child : undefined,
+            id,
+            details: found.details,
+          },
+          acting,
+          state,
+          ctx,
+          () => {
+            read(open.asked);
+            changed?.();
+          },
+        ),
       );
     },
     address,

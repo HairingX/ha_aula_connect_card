@@ -140,7 +140,8 @@ export const UNNAMED_ROLES: readonly string[] = [
   "middle-late-student",
 ];
 
-function dayAt(text: string, zone: string): Day {
+/** Returns the day an ISO 8601 time is on in a time zone, or the day a text begins with. */
+export function dayAt(text: string, zone: string): Day {
   const at = instant(text);
   return at ? dayOf(at, zone) : text.slice(0, 10);
 }

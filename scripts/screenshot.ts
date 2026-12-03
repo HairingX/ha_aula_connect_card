@@ -53,12 +53,20 @@ import {
   THREADS,
   todayOf as familyToday,
   EVERY_UNREAD,
+  unreadItem,
   notificationItems,
   UNREAD,
   VACATIONS,
 } from "../tests/fixtures/family.ts";
 import { GO_HOME_WITH, plansOf } from "../tests/fixtures/plans.ts";
-import { EVENT_DETAILS, packChange, packItem, weekData } from "../tests/fixtures/week.ts";
+import {
+  EVENT_DETAILS,
+  local,
+  MEETING_TIMES,
+  packChange,
+  packItem,
+  weekData,
+} from "../tests/fixtures/week.ts";
 
 /** Where the page stands: a reserved name, never asked of the network, as the page is routed. */
 const DASHBOARD = "http://dashboard.invalid";
@@ -160,6 +168,8 @@ interface Shot {
   readonly then?: readonly string[];
   /** The children's day as it is now, when not the made-up one. */
   readonly today?: (child: Child) => Record<string, unknown>;
+  /** What `aula_connect/event` answers, by the event's id, over the made-up events. */
+  readonly events?: Readonly<Record<number, unknown>>;
   /** What commands answer, over the made-up answers, as `answers` in the page has them. */
   readonly answers?: Readonly<Record<string, unknown>>;
   /** How many milliseconds a command's answer is held back, by its type. */
@@ -254,6 +264,36 @@ function shot(
     ...look,
   };
 }
+
+// An invitation answered, and a meeting booked, in the event's window, where the login allows it.
+const PARTY = '.opens[data-detail$="|4712"]';
+const ANSWERING = { click: UNFOLD, allow: ["event_answers"], scroll: "dialog .event-act" } as const;
+const ATTENDING = 'dialog [aria-labelledby="answer-choice"] .choice:nth-child(1)';
+const NOT_ATTENDING = 'dialog [aria-labelledby="answer-choice"] .choice:nth-child(2)';
+const MORE_ADULTS = 'dialog .counter button[aria-label="Flere voksne"]';
+const MORE_CHILDREN = 'dialog .counter button[aria-label="Flere børn"]';
+const ONCE = 'dialog [aria-labelledby="answer-scope"] .choice:nth-child(1)';
+const DECLINE_MEETING = "dialog .event-act .text-button.danger";
+
+// The meeting with no time booked for Ida yet, its second free time chosen.
+const UNBOOKED_MEETING = {
+  4711: {
+    ...EVENT_DETAILS[4711],
+    booked: null,
+    deadline_passed: false,
+    meeting: {
+      can_book: true,
+      per_time: 1,
+      times: MEETING_TIMES.map((time) => ({ ...time, own: false })),
+    },
+    children: [{ id: 1001, booked: null }],
+  },
+};
+
+// The party asked of one Friday of a series, which Aula lets the guardian answer as a whole.
+const PARTY_SERIES = {
+  4712: { ...EVENT_DETAILS[4712], series: { occurrence: "2026-10-30", can_answer_series: true } },
+};
 
 // What the family's cards act on: the overview's looks, the steps of reporting a child sick,
 // and the vacations.
@@ -874,6 +914,51 @@ const SHARED = {
   },
 };
 
+// The calendar's unread items: the party awaiting an answer, and the meeting with Ida's time to book.
+const INVITED = {
+  ...WAITING,
+  answers: {
+    "aula_connect/unread/subscribe": {
+      unread: {
+        ...UNREAD.unread,
+        calendar: [
+          unreadItem("5:4712", { event_type: "invited_to_event", event_id: 4712 }),
+          unreadItem("5:4711", {
+            event_type: "invited_to_school_home_meeting",
+            event_id: 4711,
+            child_id: 1001,
+          }),
+        ],
+      },
+    },
+    "aula_connect/notifications/items:calendar": {
+      kind: "calendar",
+      clearable: true,
+      items: [
+        {
+          ...unreadItem("5:4712", { event_type: "invited_to_event", event_id: 4712 }),
+          time: "2026-10-26T09:00:00+01:00",
+          title: "Halloween-fest i SFO",
+          event: EVENT_DETAILS[4712],
+        },
+        {
+          ...unreadItem("5:4711", {
+            event_type: "invited_to_school_home_meeting",
+            event_id: 4711,
+            child_id: 1001,
+          }),
+          time: "2026-10-19T08:12:00+01:00",
+          title: "Skole-hjem-samtaler 3.B",
+          event: {
+            ...UNBOOKED_MEETING[4711],
+            response_deadline: local("2026-11-05", "23:00"),
+          },
+        },
+      ],
+    },
+  },
+};
+
 function family(width: number): Shot[] {
   const look = { children: 2 as const };
   return [
@@ -1030,6 +1115,33 @@ const SETS: Record<string, () => Shot[]> = {
     shot("week", "sun-1800", 380),
     shot("week", "thu-1010", 380, { browse: -1, tag: "browsed-back" }),
     shot("week", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
+    shot("week", "thu-1930-meeting", 380, {
+      ...ANSWERING,
+      dialog: PARTY,
+      then: [ATTENDING, MORE_ADULTS, MORE_ADULTS, MORE_CHILDREN],
+      tag: "invitation",
+    }),
+    shot("week", "thu-1930-meeting", 380, {
+      ...ANSWERING,
+      dialog: PARTY,
+      events: PARTY_SERIES,
+      then: [NOT_ATTENDING, ONCE],
+      tag: "invitation-series",
+    }),
+    shot("week", "thu-1930-meeting", 380, {
+      ...ANSWERING,
+      dialog: MEETING,
+      events: UNBOOKED_MEETING,
+      then: ['dialog [aria-labelledby="meeting-times"] .choice:nth-child(2)'],
+      tag: "meeting",
+    }),
+    shot("week", "thu-1930-meeting", 380, { ...ANSWERING, dialog: MEETING, tag: "meeting-booked" }),
+    shot("week", "thu-1930-meeting", 380, {
+      ...ANSWERING,
+      dialog: MEETING,
+      then: [DECLINE_MEETING],
+      tag: "meeting-decline",
+    }),
     shot("children", "thu-1000", 380, { children: 2 }),
     shot("overview", "thu-1000", 380, { children: 2, tag: "rows" }),
     shot("overview", "thu-1000", 380, {
@@ -1041,6 +1153,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("overview", "thu-1000", 800, { children: 2, look: "board", tag: "board" }),
     shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
     shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
+    shot("overview", "thu-1000", 1920, { ...INVITED, tag: "attention-invitations" }),
     shot("overview", "thu-1000", PHONE.width - 32, {
       ...WAITING,
       phone: "portrait",
@@ -1669,7 +1782,7 @@ for (const item of shots) {
           : [];
       }),
     ),
-    events: EVENT_DETAILS,
+    events: { ...EVENT_DETAILS, ...item.events },
     answers: {
       "aula_connect/threads": THREADS,
       "aula_connect/message/reply": null,
@@ -1715,6 +1828,10 @@ for (const item of shots) {
       "aula_connect/pickup/add": null,
       "aula_connect/pickup/delete": null,
       "aula_connect/go_home_with": GO_HOME_WITH,
+      "aula_connect/event/answer": { answered: true },
+      "aula_connect/meeting/book": { booked: true },
+      "aula_connect/meeting/move": { moved: true },
+      "aula_connect/meeting/decline": { declined: true },
       ...item.answers,
     },
     delays: item.delays ?? {},

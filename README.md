@@ -283,7 +283,9 @@ children.
 
 ![What waits for the family, on a wide screen](docs/overview-thu-1000-1920-light-blue-da-2child-attention.png)
 
-**Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer and
+**Mangler jer** gathers what waits for the family: the vacation requests awaiting an answer, the
+invitations awaiting the guardian's answer and the meetings with a time still to book for a child
+shown (**Invitationer**, each with its deadline, "Svar senest 29. okt.", the first due first), and
 the unread threads, the first three of each and a way to the page for the rest, and how many posts
 are unread and pictures unseen ("2 ulæste opslag", "2 usete billeder"), a tap going to their area
 of [Notifikationer](#notifikationer) (`notifikationer?omraade=overblik`, `?omraade=galleri`).
@@ -291,9 +293,13 @@ The counts come from what Aula Connect says Aula's notifications leave unread, f
 is read through: the overview reads neither the posts nor the albums to count them. On a wide
 screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
 each with its count, a tap on one opening its list, or the page of what is only counted. A request
-awaiting an answer is marked, as that is what must not be forgotten. A tap opens it, and once it
-is answered or read it is gone. What is unread is shown only to a user whom Aula Connect lets see
+awaiting an answer is marked, as that is what must not be forgotten. A tap opens it - an invitation or a
+meeting the same window as from the week - and once it is answered, booked or read it is gone. The
+invitations and meetings are told by the calendar's unread notifications, read as
+[Notifikationer](#notifikationer) reads them, and only where something in the calendar is unread. What is unread is shown only to a user whom Aula Connect lets see
 it: a wall screen without that right shows the requests alone.
+
+![An invitation awaiting an answer and a meeting to book, on a wide screen](docs/overview-thu-1000-1920-light-blue-da-2child-attention-invitations.png)
 
 ![What waits, on a wall screen a login shares the children's days, the news and the pictures with](docs/overview-thu-1000-1920-light-blue-da-2child-attention-shared.png)
 
@@ -404,10 +410,44 @@ such as a deadline passed, is marked.
   deleted event is marked under its title. What Aula has nothing for is left out. Where the rest
   cannot be had, the window says so and shows what it has.
 
-The window only shows: nothing in it answers or changes anything in Aula, and it names no parent
-and no other child. It closes with its button, with Escape and at a tap outside it, and by itself
-after ten minutes without a touch, as everything opened does; the focus goes back to the lesson or
-event it was opened from.
+Where Aula Connect's options let the user answer invitations and book meetings through the login
+the event is read through, the window answers and books too; otherwise it only shows, and offers
+nothing. It names no parent and no other child.
+
+- **An invitation** awaiting the guardian's answer has **Dit svar** under its answer: **Deltager**
+  or **Deltager ikke**, nothing chosen; where Aula asks how many come, the adults and the children,
+  from the guardian's earlier answer, at least one and no more than there is room for ("19 pladser
+  tilbage af 60"); and where it is one time of a series Aula lets the guardian answer as a whole,
+  **Kun denne gang** or **Hele serien**, nothing chosen. Where it may be answered for this time
+  alone, the answer is for this time alone. The one button names what it sends - "Send svar:
+  Deltager, 2 voksne og 1 barn" - and once Aula has it, the window says the answer was sent and
+  offers **Skift svar**, as it does for an invitation answered before, while Aula still takes an
+  answer.
+
+| An invitation                                                                                  | One time of a series                                                                                         |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| ![Answering an invitation](docs/week-thu-1930-meeting-380-light-blue-da-1child-invitation.png) | ![Answering one time of a series](docs/week-thu-1930-meeting-380-light-blue-da-1child-invitation-series.png) |
+
+- **A meeting** with times to book has **Tider**: the free times for the child, by day where it
+  spans several, each with its room where it is not the meeting's; one chosen, the button books
+  it - "Book 14.45 til Ida". With a time booked, the ticket shows it, and **Skift tidspunkt**
+  shows the free times again, the button moving it - "Flyt til 14.45". **Afslå samtalen** is a
+  step of its own: the window says, in Aula's words, that it declines the meeting for all the
+  child's guardians and that no other time can be chosen after it, with **Tilbage** and "Afslå
+  samtalen for Ida". A time taken meanwhile: the window says so, and shows the free times as Aula
+  has them now.
+
+| Its free times                                                                               | A time booked                                                                                           | Declining it                                                                                    |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| ![Booking a meeting's time](docs/week-thu-1930-meeting-380-light-blue-da-1child-meeting.png) | ![A meeting with a time booked](docs/week-thu-1930-meeting-380-light-blue-da-1child-meeting-booked.png) | ![Declining a meeting](docs/week-thu-1930-meeting-380-light-blue-da-1child-meeting-decline.png) |
+
+Each is sent once, on a tap, and never again by itself; where it fails, the window says that Aula
+may or may not have done it, and offers it again. After it, the window asks Aula Connect for the
+event again and shows the answer or the time as Aula has it.
+
+The window closes with its button, with Escape and at a tap outside it, and by itself after ten
+minutes without a touch, as everything opened does; the focus goes back to the lesson or event it
+was opened from.
 
 ### Komme/gå
 
@@ -760,9 +800,18 @@ login it reads that kind through, your own first.
   for those days too, for as long as it shows them and a minute after. The integration sends the range again whenever
   it can have changed; the cards move to a new day and week by their own clock.
 - `aula_connect/event`, with an `entry_id`, an event's `event_id` and, where the card knows it,
-  a `child_id`, when an event's window is opened; without a child, as from an address, its answer
-  says which of the entry's children Aula lists among the invited. An Aula Connect without it
-  gives the window what the week has, and the window says that an update shows more.
+  a `child_id`, when an event's window is opened, and again after an answer or a time booked,
+  moved or declined; without a child, as from an address or the overview, its answer says which
+  of the entry's children Aula lists among the invited, and for a meeting the window asks again
+  with the first of them shown, for its times. Asked again for one time of a series, it also
+  sends that time's `occurrence`. An Aula Connect without it gives the window what the week has,
+  and the window says that an update shows more.
+- `aula_connect/event/answer` with an `entry_id`, an `event_id`, the `answer` (`accepted` or
+  `declined`), the `occurrence` (the date of the time answered alone, or null) and the `adults`
+  and `children` who come (null where Aula does not ask); `aula_connect/meeting/book`,
+  `aula_connect/meeting/move` and `aula_connect/meeting/decline` with an `entry_id`, an
+  `event_id`, a `child_id` and the time's `slot_id` and `index` (for a decline, the time booked);
+  each on a tap, where the options allow `event_answers`.
 - `aula_connect/today/subscribe`, with a child's `entry_id` and `child_id`, for the presence, the
   sickness and the vacation requests awaiting an answer, by the cards that show them.
 - `aula_connect/sick/check`, with a child's `entry_id` and `child_id`, when the sick window
@@ -832,7 +881,8 @@ opened; **Beskeder** sends a reply only on a tap of **Send svar til alle**, and
 **Notifikationer** clears notifications only on a tap of the button in its window. **Komme/gå**,
 and the overview's presence, request and plan windows, act in Aula only on a tap of a button that
 names what it does, in a window that says first what is sent for whom: a report and its message,
-an answer, a vacation or its deletion, a day's times, or a name who may collect the children. Everything goes through Home Assistant's own connection to
+an answer, a vacation or its deletion, a day's times, or a name who may collect the children; an
+event's window answers an invitation, and books, moves or declines a meeting's time, the same way. Everything goes through Home Assistant's own connection to
 Aula Connect, and nothing anywhere else. The children's bar keeps the children it hides, the look
 and the guardian last acted as in the browser's storage on that device: ids and words, never a
 child's data. The contact lists are kept only while they are shown, never in the browser's

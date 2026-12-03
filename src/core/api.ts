@@ -17,9 +17,15 @@ import {
   type Child,
   type Day,
   type DayRange,
+  type EventAnswerRequest,
   type EventById,
   type EventCreator,
   type EventDetails,
+  type EventParticipants,
+  type EventSeries,
+  type Meeting,
+  type MeetingTime,
+  EVENT_ANSWERS,
   type HassConnection,
   type Lesson,
   type Presence,
@@ -668,33 +674,103 @@ function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
     attachments: count(item.attachments),
     private: item.private === true,
     deleted: item.deleted === true,
+    can_answer: item.can_answer === true,
+    answer_options: EVENT_ANSWERS.filter((answer) => list(item.answer_options).includes(answer)),
+    participants: participants(item.participants),
+    series: series(item.series),
+    meeting: meeting(item.meeting),
   };
 }
 
+// A number of people Aula cannot have, such as a negative one, is none told.
+function people(value: unknown): number | null {
+  return typeof value === "number" && value >= 0 ? Math.floor(value) : null;
+}
+
+function participants(value: unknown): EventParticipants | null {
+  const item = fields(value);
+  return item
+    ? {
+        max: people(item.max),
+        taken: people(item.taken),
+        free: people(item.free),
+        adults: people(item.adults),
+        children: people(item.children),
+      }
+    : null;
+}
+
+function series(value: unknown): EventSeries | null {
+  const item = fields(value);
+  return item
+    ? {
+        occurrence: text(item.occurrence) && isDay(item.occurrence) ? item.occurrence : null,
+        can_answer_series: item.can_answer_series === true,
+      }
+    : null;
+}
+
+function meetingTime(item: Fields): MeetingTime | undefined {
+  const { slot_id: slot, index } = item;
+  if (typeof slot !== "number" || typeof index !== "number" || !text(item.start) || !text(item.end))
+    return undefined;
+  return {
+    slot_id: slot,
+    index,
+    start: item.start,
+    end: item.end,
+    location: or(item.location, null),
+    free: count(item.free),
+    blocked: item.blocked === true,
+    own: item.own === true,
+  };
+}
+
+function meeting(value: unknown): Meeting | null {
+  const item = fields(value);
+  return item
+    ? {
+        can_book: item.can_book === true,
+        per_time: Math.max(1, count(item.per_time)),
+        times: items(item.times, meetingTime),
+      }
+    : null;
+}
+
 /**
- * Fetches what Aula has of a child's event. What the answer lacks is taken from `event`, as the
- * week gives it, or left empty.
+ * Fetches what Aula has of a child's event, of the occurrence `occurrence` where it is known to be
+ * one of a repeating event's. What the answer lacks is taken from `event`, as the week gives it,
+ * or left empty.
  *
  * @throws The websocket error when the integration cannot answer.
  */
 export async function fetchEvent(
   callWS: CallWS,
-  child: Child,
+  child: Pick<Child, "entry_id" | "child_id">,
   event: CalendarEvent,
   id: number,
+  occurrence?: Day | null,
 ): Promise<EventDetails> {
   const answer = await callWS({
     type: "aula_connect/event",
     entry_id: child.entry_id,
     child_id: child.child_id,
     event_id: id,
+    ...occurrenceOf(occurrence),
   });
   return eventDetails(fields(answer) ?? {}, event);
 }
 
+// An occurrence is asked for only where the event is known to repeat.
+function occurrenceOf(occurrence: Day | null | undefined): { occurrence?: Day } {
+  return occurrence ? { occurrence } : {};
+}
+
 /**
  * Fetches what Aula has of an event by its id alone, through an entry: the event as the week would
- * give it, its details, and the entry's children Aula lists among the invited.
+ * give it, its details, and the entry's children Aula lists among the invited; with `childId`, its
+ * meeting's times as they concern that child, and with `occurrence`, that occurrence of a
+ * repeating event.
  *
  * @throws The websocket error when the integration cannot answer.
  */
@@ -702,10 +778,68 @@ export async function fetchEventById(
   callWS: CallWS,
   entryId: string,
   id: number,
+  childId?: number,
+  occurrence?: Day | null,
 ): Promise<EventById> {
   const item =
-    fields(await callWS({ type: "aula_connect/event", entry_id: entryId, event_id: id })) ?? {};
+    fields(
+      await callWS({
+        type: "aula_connect/event",
+        entry_id: entryId,
+        ...(childId === undefined ? {} : { child_id: childId }),
+        event_id: id,
+        ...occurrenceOf(occurrence),
+      }),
+    ) ?? {};
   return eventById(item, id);
+}
+
+/**
+ * Answers an invitation once, through an entry, for the guardian.
+ *
+ * @throws The websocket error.
+ */
+export async function answerEvent(
+  callWS: CallWS,
+  entryId: string,
+  eventId: number,
+  request: EventAnswerRequest,
+): Promise<void> {
+  await callWS({
+    type: "aula_connect/event/answer",
+    entry_id: entryId,
+    event_id: eventId,
+    answer: request.answer,
+    occurrence: request.occurrence,
+    adults: request.adults,
+    children: request.children,
+  });
+}
+
+/** What is done with a meeting's time for a child. */
+export type MeetingChange = "book" | "move" | "decline";
+
+/**
+ * Books a meeting's time for a child, moves the child's time to it, or declines the meeting with
+ * the child's time, once, through an entry.
+ *
+ * @throws The websocket error; `slot_taken` where the time was taken meanwhile.
+ */
+export async function changeMeeting(
+  callWS: CallWS,
+  change: MeetingChange,
+  child: Pick<Child, "entry_id" | "child_id">,
+  eventId: number,
+  time: Pick<MeetingTime, "slot_id" | "index">,
+): Promise<void> {
+  await callWS({
+    type: `aula_connect/meeting/${change}`,
+    entry_id: child.entry_id,
+    event_id: eventId,
+    child_id: child.child_id,
+    slot_id: time.slot_id,
+    index: time.index,
+  });
 }
 
 // An event as `aula_connect/event` answers of its id alone.
@@ -791,6 +925,15 @@ export function packErrorText(error: unknown, t: Translate): string {
     default:
       return t("packFailed");
   }
+}
+
+/**
+ * Returns the text to show for an error of an answer to an invitation or a change of a meeting's
+ * time: that the time was taken meanwhile, or as for the other changes whose outcome Aula Connect
+ * cannot always tell.
+ */
+export function eventChangeErrorText(error: unknown, t: Translate): string {
+  return errorCode(error) === "slot_taken" ? t("meetingTaken") : planErrorText(error, t);
 }
 
 /** Returns the text to show for an error fetching an event: short, as it stands beside it. */

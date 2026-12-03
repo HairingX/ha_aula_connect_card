@@ -45,6 +45,7 @@ import {
 } from "./address.ts";
 import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
+import { eventActing, eventActions } from "./invitation.ts";
 import { Feeds } from "./feeds.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
@@ -598,27 +599,50 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   /**
    * Opens the window of a lesson or an event; `key` is the `data-detail` of the button that opened
-   * it, which has the focus again when the window closes. An event's details are asked of Aula.
+   * it, which has the focus again when the window closes. An event's details are asked of Aula, and
+   * again after a change made in the window, for the occurrence first read.
    */
   showDetail(target: DetailTarget, key: string, address?: Address): void {
     const detail = { load: NO_LOAD };
+    const acting = eventActing();
     const id = target.kind === "event" ? eventId(target.event) : undefined;
-    if (target.kind === "event" && id !== undefined) {
-      detail.load = { ...NO_LOAD, loading: true };
-      fetchEvent(this.callWS, target.child, target.event, id).then(
+    const read = (): void => {
+      if (target.kind !== "event" || id === undefined) return;
+      detail.load = { ...detail.load, loading: true, error: undefined };
+      // Read again, a repeating event is asked for the occurrence first read.
+      const occurrence = detail.load.details?.series?.occurrence;
+      fetchEvent(this.callWS, target.child, target.event, id, occurrence).then(
         (details) => {
           detail.load = { ...NO_LOAD, details };
           this.requestUpdate();
         },
         (error: unknown) => {
-          detail.load = { ...NO_LOAD, error };
+          detail.load = { ...detail.load, loading: false, error };
           this.requestUpdate();
         },
       );
-    }
+    };
+    read();
     this.openModal(
       key,
-      (ctx, close) => detailDialog(detailView(target, detail.load, ctx.zone), ctx, close),
+      (ctx, close) => {
+        const { details } = detail.load;
+        return detailDialog(
+          detailView(target, detail.load, ctx.zone),
+          ctx,
+          close,
+          nothing,
+          target.kind === "event" && id !== undefined && details
+            ? eventActions(
+                { entry: target.child, child: target.child, id, details },
+                acting,
+                this,
+                ctx,
+                read,
+              )
+            : undefined,
+        );
+      },
       address,
     );
   }

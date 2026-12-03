@@ -234,6 +234,11 @@ describe("fetchEvent", () => {
       attachments: 0,
       private: false,
       deleted: false,
+      can_answer: false,
+      answer_options: [],
+      participants: null,
+      series: null,
+      meeting: null,
     });
   });
 

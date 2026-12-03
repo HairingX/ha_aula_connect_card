@@ -1,8 +1,8 @@
 /**
  * The window a lesson or an event of the whole timetable opens: a modal dialog with everything
- * the card knows of it, closed by its button, by Escape or by a tap outside it. It only shows:
- * nothing in it acts on Aula. Its time stands first, as a ticket with the day's tile; the rest
- * follows in quiet sections, the guardian's answer last.
+ * the card knows of it, closed by its button, by Escape or by a tap outside it. It shows; the
+ * parts that act on Aula are given to it. Its time stands first, as a ticket with the day's tile;
+ * the rest follows in quiet sections, the guardian's answer and the meeting's times last.
  *
  * @packageDocumentation
  */
@@ -223,11 +223,22 @@ function reply(view: EventDetail, ctx: ViewContext): TemplateResult[] {
   ];
 }
 
+/** The parts of an event's window that act on Aula: under the answer, and the meeting's times. */
+export interface DetailActs {
+  /** What answers the invitation. */
+  readonly reply: unknown;
+  /** What books, moves or declines the meeting's time. */
+  readonly meeting: unknown;
+}
+
+const NO_ACTS: DetailActs = { reply: nothing, meeting: nothing };
+
 function event(
   view: EventDetail,
   ctx: ViewContext,
   close: () => void,
   note: unknown,
+  acts: DetailActs,
 ): TemplateResult {
   const { booked } = view;
   const { t } = ctx;
@@ -244,7 +255,13 @@ function event(
   );
   const who = people(view, ctx);
   const answered = reply(view, ctx);
-  const side = who.length > 0 || answered.length > 0 || view.loading || view.error !== undefined;
+  const side =
+    who.length > 0 ||
+    answered.length > 0 ||
+    acts.reply !== nothing ||
+    acts.meeting !== nothing ||
+    view.loading ||
+    view.error !== undefined;
   return html`${head(
       aula(view.title, ctx),
       [...(type ? [t(type)] : []), ...(view.institution ? [aula(view.institution, ctx)] : [])],
@@ -273,8 +290,8 @@ function event(
       ${
         side
           ? html`<div class="detail-col">
-              ${section(t("people"), who)}${section(t("reply"), answered)}
-              ${view.loading ? loading(t) : nothing}
+              ${section(t("people"), who)}${section(t("reply"), answered, acts.reply)}
+              ${section(t("meetingTimes"), [], acts.meeting)} ${view.loading ? loading(t) : nothing}
               ${view.error === undefined ? nothing : alert("warning", eventErrorText(view.error, t))}
             </div>`
           : nothing
@@ -283,17 +300,19 @@ function event(
 }
 
 /**
- * Shows a lesson's or an event's window, with `note` under its head. `close` is called
- * when it is asked to close: by its button, by Escape, or by a tap outside it, on its backdrop.
+ * Shows a lesson's or an event's window, with `note` under its head and an event's `acts`. `close`
+ * is called when it is asked to close: by its button, by Escape, or by a tap outside it, on its
+ * backdrop.
  */
 export function detailDialog(
   view: DetailView,
   ctx: ViewContext,
   close: () => void,
   note: unknown = nothing,
+  acts: DetailActs = NO_ACTS,
 ): TemplateResult {
   return modal(
-    view.kind === "lesson" ? lesson(view, ctx, close, note) : event(view, ctx, close, note),
+    view.kind === "lesson" ? lesson(view, ctx, close, note) : event(view, ctx, close, note, acts),
     close,
     view.kind === "lesson" && view.color ? `--subject: ${view.color}` : "",
   );

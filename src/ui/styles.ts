@@ -1312,6 +1312,41 @@ export const details = css`
   .detail .pulse {
     background: var(--aula-text-2);
   }
+  /* What answers an invitation or books a meeting's time: its choices, then its one button. */
+  .event-act {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    padding-top: var(--aula-space-2);
+  }
+  .counters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--aula-space-2) var(--aula-space-6);
+  }
+  .counter {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+  }
+  .counter-name {
+    min-width: 4.5em;
+  }
+  .counter .icon-button {
+    margin: 0;
+    box-shadow: inset 0 0 0 1px var(--aula-line);
+  }
+  .counter-value {
+    min-width: 2ch;
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-medium);
+    text-align: center;
+  }
+  .choice-place {
+    color: inherit;
+    opacity: 0.7;
+    font-size: var(--aula-font-s);
+  }
 `;
 
 /** The week card. */

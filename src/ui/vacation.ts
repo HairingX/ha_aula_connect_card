@@ -59,12 +59,16 @@ interface Draft extends Step {
   comment: string;
 }
 
-/** Does `action` once for `step`, showing it on its way, failed or done; `done` is called once it is. */
+/**
+ * Does `action` once for `step`, showing it on its way, failed or done; `done` is called once it
+ * is, and `failed` with the error where it fails.
+ */
 export function run(
   state: CardState,
   step: Step,
   action: () => Promise<void>,
   done: () => void,
+  failed?: (error: unknown) => void,
 ): void {
   step.busy = true;
   step.error = undefined;
@@ -79,6 +83,7 @@ export function run(
     (error: unknown) => {
       step.busy = false;
       step.error = error;
+      failed?.(error);
       state.requestUpdate();
     },
   );

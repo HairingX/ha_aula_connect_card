@@ -1,6 +1,7 @@
 /**
- * What waits for the family, "Mangler jer": the vacation requests awaiting an answer, the unread
- * threads, and how many posts are unread and pictures unseen. Beside the overview on a wide card, and
+ * What waits for the family, "Mangler jer": the vacation requests awaiting an answer, the
+ * invitations awaiting an answer and the meetings with a time to book, the unread threads, and
+ * how many posts are unread and pictures unseen. Beside the overview on a wide card, and
  * as a row of counts on a narrow one.
  *
  * @packageDocumentation
@@ -9,13 +10,16 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
+import { formatShortDate } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { ABSENCE_ICON, GALLERY_ICON, MESSAGES_ICON, NEWS_ICON } from "../config/family.ts";
 import type { RequestGroup } from "../model/absence.ts";
+import { dayAt } from "../model/details.ts";
+import type { WaitingEvent } from "../model/invitation.ts";
 import type { MessagesView } from "../model/messages.ts";
 import type { CardState } from "./card.ts";
 import { openThread } from "./messages.ts";
-import { agoText, aula, icon } from "./primitives.ts";
+import { agoText, aula, icon, listOf } from "./primitives.ts";
 import { openRequestGroup, requestLine, requestTitle } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -23,6 +27,8 @@ import { head, modal } from "./window.ts";
 export interface AttentionView {
   /** The vacation requests awaiting an answer. */
   readonly requests: readonly RequestGroup[];
+  /** The invitations awaiting an answer and the meetings with a time to book. */
+  readonly invitations: readonly WaitingRow[];
   /** The threads; undefined where no login allows reading them. */
   readonly messages: MessagesView | undefined;
   /** The ids of the threads unread, as Aula Connect counts them. */
@@ -37,8 +43,16 @@ export interface AttentionView {
   readonly changed: (kind: "requests") => void;
 }
 
+/** An invitation or a meeting that waits, and what opens its window. */
+export interface WaitingRow {
+  /** The invitation or the meeting. */
+  readonly item: WaitingEvent;
+  /** Opens its window; `key` is the opening button's `data-detail`. */
+  readonly open: (key: string) => void;
+}
+
 /** A kind of what waits. */
-export type AttentionKind = "requests" | "messages" | "news" | "gallery";
+export type AttentionKind = "requests" | "invitations" | "messages" | "news" | "gallery";
 
 /** The rows a kind shows before it sends to its page for the rest. */
 export const ATTENTION_ROWS = 3;
@@ -62,6 +76,21 @@ interface Group {
   readonly rows: readonly Row[];
 }
 
+// An invitation says when it is to be answered by; a meeting, for whom a time is to be booked.
+function invitationLine(item: WaitingEvent, ctx: ViewContext, state: CardState): string {
+  const { t } = ctx;
+  const by =
+    item.deadline === null
+      ? []
+      : [`${t("answerByTitle")} ${formatShortDate(dayAt(item.deadline, ctx.zone), ctx.language)}`];
+  if (item.kind === "answer") return by[0] ?? t("attnWaiting");
+  const names = listOf(
+    item.children.map((child) => state.face(child).name),
+    ctx,
+  );
+  return [t("attnBook", { names }), ...by].join(" · ");
+}
+
 function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[] {
   const { messages } = view;
   const threads = messages
@@ -83,6 +112,19 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
             view.changed("requests");
           });
         },
+      })),
+    },
+    {
+      kind: "invitations",
+      icon: "mdi:calendar-question",
+      title: "attnInvitations",
+      count: view.invitations.length,
+      counted: "attnInvitationsCount",
+      rows: view.invitations.map(({ item, open }) => ({
+        key: `invite|${String(item.id)}`,
+        title: item.event.event.title,
+        sub: invitationLine(item, ctx, state),
+        open,
       })),
     },
     {
@@ -146,11 +188,11 @@ function counted(group: Group, view: AttentionView, ctx: ViewContext, state: Car
   </li>`;
 }
 
-// A request awaits an answer, which is what must not be forgotten.
+// A request or an invitation awaits an answer, which is what must not be forgotten.
 function rowOf(row: Row, ctx: ViewContext, opener?: string): TemplateResult {
   return html`<li>
     <button
-      class="attn-row ${row.key.startsWith("request|") ? "is-none" : ""}"
+      class="attn-row ${/^(request|invite)\|/.test(row.key) ? "is-none" : ""}"
       type="button"
       aria-haspopup="dialog"
       data-detail=${opener ?? row.key}

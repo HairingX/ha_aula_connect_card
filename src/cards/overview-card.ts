@@ -7,13 +7,20 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import { fetchOpeningHours, fetchVacationRequests, fetchVacations } from "../core/api.ts";
+import {
+  fetchNotificationItems,
+  fetchOpeningHours,
+  fetchVacationRequests,
+  fetchVacations,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays } from "../core/dates.ts";
 import { selection } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
+  type Child,
+  type NotificationItems,
   type OpeningHours,
   type Read,
   type Unread,
@@ -32,11 +39,14 @@ import type { Hold } from "../model/child.ts";
 import { senderOf, sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
+import { waitingEvents } from "../model/invitation.ts";
 import { dayOf, plansFor } from "../model/plans.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
 import { AulaCard } from "../ui/card.ts";
+import type { WaitingRow } from "../ui/attention.ts";
+import { openEventById } from "../ui/event-window.ts";
 import { Loads } from "../ui/loads.ts";
 import { openHours } from "../ui/hours.ts";
 import {
@@ -62,6 +72,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.requestUpdate();
   });
   readonly #hours = new Loads<OpeningHours>(() => {
+    this.requestUpdate();
+  });
+  readonly #calendar = new Loads<NotificationItems>(() => {
     this.requestUpdate();
   });
 
@@ -124,12 +137,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         : 0,
       attention: {
         requests: absence.requests,
+        invitations: unreadSource ? this.#invitations(view, unreadSource) : [],
         messages,
         unreadThreads: threads,
         unreadPosts: posts,
         unseenPictures: pictures,
         paths: {
           requests: config.paths.absence,
+          invitations: area("kalender"),
           messages: paths.messages,
           news: area("overblik"),
           gallery: area("galleri"),
@@ -206,6 +221,28 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       if (data && day) plans.set(child.child_id, { child, entry: child, data, day });
     }
     return plans;
+  }
+
+  // The calendar's unread items are read when they change, through the login what is unread is
+  // read through; an invitation or a meeting waits while Aula Connect reads it so. Its window is
+  // read through the same login, and the items are read again once a change in it is done.
+  #invitations(view: OverviewView, entry: Child): WaitingRow[] {
+    const unread = this.feeds.get(this.connection, entry.entry_id, "unread").data?.calendar ?? [];
+    if (unread.length === 0) return [];
+    const items = this.#calendar.get(entry.entry_id, unread.map((item) => item.id).join(), () =>
+      fetchNotificationItems(this.callWS, entry.entry_id, "calendar"),
+    ).data?.items;
+    return waitingEvents(
+      items ?? [],
+      view.children.map((item) => item.child),
+    ).map((item) => ({
+      item,
+      open: (key) => {
+        openEventById(this, entry, item.id, this.listedChildren(), key, undefined, () => {
+          this.#calendar.refresh();
+        });
+      },
+    }));
   }
 
   // With no login, the tile is left out.

@@ -18,9 +18,9 @@ set up: the README.
   visual editor or a stub; the dashboard's settings, set in its own editor, are given to every
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
-- The overview, Vigtigt, Uge and Kontakter only show, but for **Ret** and **Slet** of what is
-  brought, which change only what Aula Connect keeps, on a tap. Komme/gå, the overview's presence,
-  request and plan windows, a new post's
+- The overview, Vigtigt, Uge and Kontakter only show, but for an event's window and for **Ret**
+  and **Slet** of what is brought, which change only what Aula Connect keeps, on a tap. Komme/gå,
+  the overview's presence, request and plan windows, an event's window, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
@@ -59,7 +59,7 @@ set up: the README.
     `contacts`),
     and `allowed`, the changes they may make through it (`sick_reports`, `vacations`,
     `vacation_requests`, `messages`, `read_messages`, `news_seen`, `gallery_seen`,
-    `clear_notifications`, `pack_changes`, `presence_plans`); a login the
+    `clear_notifications`, `pack_changes`, `presence_plans`, `event_answers`); a login the
     user may do nothing through is not listed, and where none is, the cards say that Aula Connect
     has no children set up or shares none with the user. A change none of a child's entries
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a page
@@ -99,9 +99,30 @@ set up: the README.
     guardian's answer, the deadline, `booked`, the time booked for the child asked for (null
     without one), `children`, those of the entry's children Aula lists among the invited, each
     `id` with its `booked` time - empty where Aula lists none, as nothing is guessed - the
-    attachments counted, and whether it is private or deleted; it is asked when an event's window
-    opens, and its errors are `not_found` (the entry, the child or the event), `invalid_format`
-    (a field of the wrong kind) and `home_assistant_error`.
+    attachments counted, and whether it is private or deleted; `can_answer`, whether the guardian
+    may answer it now, with `answer_options` (`accepted`, `declined`); `participants` (null where
+    Aula does not ask how many come: `max`, `taken`, `free`, and `adults` and `children`, the
+    guardian's earlier answer, each null where not told); `series` (null, or `occurrence`, the
+    day of the time asked, and `can_answer_series`); and `meeting` (null, or `can_book`,
+    `per_time` and `times`, each with `slot_id`, `index`, `start`, `end`, `location`, `free`,
+    `blocked` and `own`, booked for the child asked for; without a child, `can_book` is false).
+    It is asked when an event's window opens, again after a change made in it, and for a meeting
+    asked without a child, again with the first of the entry's children shown that it invites;
+    asked again for one time of a series, with `occurrence` too, and never without knowing it.
+    Its errors are `not_found` (the entry, the child or the event), `invalid_format` (a field of
+    the wrong kind) and `home_assistant_error`.
+  - `aula_connect/event/answer` with `entry_id`, `event_id`, `answer` (`accepted`, `declined`),
+    `occurrence` (the time's day where the answer is for it alone, or null) and `adults` and
+    `children` (null where Aula does not ask) answers an invitation; `aula_connect/meeting/book`
+    and `aula_connect/meeting/move` with `entry_id`, `event_id`, `child_id`, `slot_id` and
+    `index` book a time for the child or move it there, and `aula_connect/meeting/decline` with
+    the same, the time booked, declines the meeting for all the child's guardians, after a step
+    of its own with Aula's warning. Each is sent once, on a tap, through the entry the event was
+    read through, where it allows `event_answers`, with nothing chosen for the user: the answer,
+    the numbers where Aula asks (at least one where coming, no more than there is room for, 20
+    of each at most), the series' choice where Aula offers it, the time. Their errors are those
+    of the other changes, and `slot_taken`, a time taken meanwhile, after which the window says
+    so and asks the event again for the free times.
   - `aula_connect/today/subscribe` with `entry_id` and `child_id` sends the child's presence, its
     sick-report route (`none` until first read) and memory, and the vacation requests pending,
     like the week; while it is subscribed, the vacation requests are read again once a quarter of
@@ -224,7 +245,11 @@ set up: the README.
     request's, as the notification tells it, null where it tells none; a post's only where the
     entry reads `news`). An item naming an event has `event`, as `aula_connect/event` answers
     without a child, or null where it cannot be read; Aula Connect reads each event once while an
-    unread notification names it, so asking again reads nothing again. The pictures of one album
+    unread notification names it, so asking again reads nothing again. The overview asks for the
+    `calendar` kind's items while something in it is unread, for **Invitationer**: the invitations
+    the guardian may answer whose answer is `waiting`, or none where one is required, and the
+    meetings, their deadline not passed, with a child shown whose `booked` is null, each event
+    once, the first due first, each opening the event's window. The pictures of one album
     are one item, with every unseen picture's id in `media_ids` and how many in `unseen`, and
     `title` the album's only where Aula Connect already holds the album list and the entry reads
     `gallery` (null otherwise: the list is never read for it; the album's window reads its album

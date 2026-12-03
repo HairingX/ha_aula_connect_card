@@ -95,14 +95,16 @@ export const CHANGES = [
   "clear_notifications",
   "pack_changes",
   "presence_plans",
+  "event_answers",
 ] as const;
 
 /**
  * A change a user may make: in Aula, reporting a child sick and taking it back, registering and
  * deleting a vacation, answering a vacation request, writing in a thread about a child, telling
  * Aula a thread has been read, telling Aula a post or an album's pictures have been seen,
- * clearing Aula's notifications, or planning when a child comes and goes and who collects it;
- * and in Aula Connect alone, changing what is to be packed.
+ * clearing Aula's notifications, planning when a child comes and goes and who collects it, or
+ * answering an invitation and booking a meeting's time; and in Aula Connect alone, changing what
+ * is to be packed.
  */
 export type Change = (typeof CHANGES)[number];
 
@@ -362,6 +364,86 @@ export interface EventDetails {
   private: boolean;
   /** Whether the event is deleted in Aula. */
   deleted: boolean;
+  /** Whether the guardian may answer it: invited to an event that is no meeting, before its deadline. */
+  can_answer: boolean;
+  /** The answers the guardian may give, in Aula's order. */
+  answer_options: EventAnswer[];
+  /** How many may come, where Aula asks for the number; null where it does not. */
+  participants: EventParticipants | null;
+  /** The occurrence of a repeating event; null for an event that does not repeat. */
+  series: EventSeries | null;
+  /** The meeting's times, where the event is a meeting with times to book; null otherwise. */
+  meeting: Meeting | null;
+}
+
+/** A guardian's answer to an invitation. */
+export type EventAnswer = "accepted" | "declined";
+
+/** The answers a guardian may give to an invitation. */
+export const EVENT_ANSWERS: readonly EventAnswer[] = ["accepted", "declined"];
+
+/** How many may come to an event that asks for the number, and how many the guardian said. */
+export interface EventParticipants {
+  /** How many may come at most; null without a limit. */
+  max: number | null;
+  /** How many have said they come; null where Aula does not tell. */
+  taken: number | null;
+  /** How many places are left; null without a limit. */
+  free: number | null;
+  /** The adults the guardian said come; null before an answer. */
+  adults: number | null;
+  /** The children the guardian said come; null before an answer. */
+  children: number | null;
+}
+
+/** The occurrence of a repeating event an answer is for. */
+export interface EventSeries {
+  /** The occurrence's day; null where Aula names none. */
+  occurrence: Day | null;
+  /** Whether the guardian may answer for the whole series rather than this occurrence alone. */
+  can_answer_series: boolean;
+}
+
+/** A time of a meeting, as it concerns the child asked for. */
+export interface MeetingTime {
+  /** Aula's id of the slot the time is in. */
+  slot_id: number;
+  /** The time's place in its slot. */
+  index: number;
+  /** When it begins, ISO 8601 with offset. */
+  start: string;
+  /** When it ends, ISO 8601 with offset. */
+  end: string;
+  /** Where it is, where it has a place of its own. */
+  location: string | null;
+  /** How many more may book it. */
+  free: number;
+  /** Whether the staff blocked it. */
+  blocked: boolean;
+  /** Whether it is booked for the child asked for. */
+  own: boolean;
+}
+
+/** A meeting's times to book, as they concern the child asked for. */
+export interface Meeting {
+  /** Whether the guardian may book, move or decline a time for the child. */
+  can_book: boolean;
+  /** How many may book each time. */
+  per_time: number;
+  /** The times, in order. */
+  times: MeetingTime[];
+}
+
+/** A guardian's answer to an invitation, as the card sends it. */
+export interface EventAnswerRequest {
+  /** The answer. */
+  readonly answer: EventAnswer;
+  /** The occurrence answered for alone; null for the whole series or an event that does not repeat. */
+  readonly occurrence: Day | null;
+  /** The adults who come, where Aula asks; null otherwise. */
+  readonly adults: number | null;
+  /** The children who come, where Aula asks; null otherwise. */
+  readonly children: number | null;
 }
 
 /** A child of an entry Aula lists among an event's invited, and the time booked for it. */
