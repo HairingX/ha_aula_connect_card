@@ -350,6 +350,24 @@ describe("an album's window", () => {
     expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
   });
 
+  it("tells Aula an album was opened again after its card left the page with the window open", async () => {
+    const answers = commands({ "aula_connect/album/opened": () => ({ marked: 1 }) });
+    const page = location.pathname;
+    const first = await mount(GALLERY, "thu-1000", { commands: answers });
+    await tap(first.card, ALBUM_ONE);
+    await settled(first.card);
+    expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    // Another panel is chosen, and the card is made anew when the dashboard is come back to.
+    history.replaceState(null, "", "/config");
+    first.card.remove();
+    history.replaceState(null, "", page);
+    const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
+    expect(all(card, "dialog")).toEqual([]);
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+  });
+
   it("reads an album again where it is listed otherwise, was marked seen, or its login ended", async () => {
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({

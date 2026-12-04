@@ -15,7 +15,7 @@ import { resolveImportantConfig } from "../config/family.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { galleryView, type AlbumsLoad } from "../model/gallery.ts";
 import { AulaCard } from "../ui/card.ts";
-import { openAlbum, openAlbumById, renderGallery } from "../ui/gallery.ts";
+import { leaveAlbums, openAlbum, openAlbumById, renderGallery } from "../ui/gallery.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The gallery. */
@@ -31,6 +31,10 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
 
   protected override resolve(raw: unknown): CommonConfig {
     return resolveImportantConfig(raw);
+  }
+
+  protected override leftPage(): void {
+    leaveAlbums(this);
   }
 
   protected override view(snapshot: StoreSnapshot, config: CommonConfig): FamilyView {

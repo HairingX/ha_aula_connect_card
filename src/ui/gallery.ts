@@ -129,9 +129,9 @@ interface Read {
 // Memory only, as the pictures show other families' children too.
 const read = new Map<string, Read>();
 
-// The albums whose window is open on the page, by login and album, Aula told they were opened:
-// a card made anew with the window open does not tell it again.
-const showing = new Map<string, AlbumWindow>();
+// The albums whose window is open on the page, by login and album, Aula told they were opened,
+// with the card it is open on: a card made anew with the window open does not tell it again.
+const showing = new Map<string, { readonly open: AlbumWindow; readonly on: CardState }>();
 
 // The pictures told seen, by login and album, kept apart from the pictures read so that each is
 // told once, as long as the page lasts.
@@ -154,6 +154,14 @@ function readNow(now: number): typeof read {
 onEntryForgotten((entryId) => {
   for (const key of [...read.keys()]) if (key.startsWith(`${entryId}|`)) read.delete(key);
 });
+
+/**
+ * Forgets the albums whose window is open on `state`, as it leaves its page and the address no
+ * longer names them: opened again, an album tells Aula it was opened.
+ */
+export function leaveAlbums(state: CardState): void {
+  for (const [key, { on }] of showing) if (on === state) showing.delete(key);
+}
 
 /** Forgets the albums' pictures read and told seen, as a page loaded anew does. */
 export function forgetAlbums(): void {
@@ -852,7 +860,7 @@ export function openAlbum(
       markAlbumOpened(state.callWS, entry.entry_id, item.album.id).catch(() => undefined);
     }
   }
-  showing.set(albumKey, open);
+  showing.set(albumKey, { open, on: state });
   const album = String(item.album.id);
   state.openModal(
     key,
@@ -936,7 +944,7 @@ export function openAlbum(
       return true;
     },
     () => {
-      if (showing.get(albumKey) === open) showing.delete(albumKey);
+      if (showing.get(albumKey)?.open === open) showing.delete(albumKey);
     },
   );
   if (kept && picture !== undefined) {
