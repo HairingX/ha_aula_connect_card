@@ -271,7 +271,7 @@ describe("the cards", () => {
   });
 
   it("size themselves for the masonry view and the sections grid", async () => {
-    const day = document.createElement("aula-connect-day-card") as Card & AulaConnectDayCard;
+    const day = new AulaConnectDayCard();
     expect(day.getCardSize()).toBe(9);
     day.setConfig({ size: "large" });
     expect(day.getCardSize()).toBe(14);
