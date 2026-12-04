@@ -1341,7 +1341,7 @@ describe("an album's window", () => {
     opened.mockRestore();
   });
 
-  it("opens no file whose address is not one of the web where it cannot be read", async () => {
+  it("opens no file where it cannot be read whose address is not one a link may lead to", async () => {
     const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     vi.stubGlobal(
       "fetch",

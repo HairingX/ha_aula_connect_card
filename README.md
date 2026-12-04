@@ -678,8 +678,8 @@ the newest message's first words, the children it is about and who started it; *
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
 when, by name, as Aula shows it - **Dig** for you - and what Aula notes,
 such as recipients changed. Under a message is what is attached to it - a file, a picture, a
-link - and a tap opens it, while Aula has it available at an address of the web; a document of
-Aula's own says it opens in Aula. An unread thread has a line saying **Ulæst** above the first message
+link - and a tap opens it, while Aula has it available at an address of the web, an email address
+or a phone number; a document of Aula's own says it opens in Aula. An unread thread has a line saying **Ulæst** above the first message
 you have not read, as Aula marks it, and opens there; any other opens at the newest message. At its foot, staying there while the
 conversation scrolls, **Skriv til alle i tråden…** takes a reply, and **Send svar til alle**
 sends it, once, to everyone in the thread, where Aula Connect's options allow replying; where it fails, what was written stays to be sent again.

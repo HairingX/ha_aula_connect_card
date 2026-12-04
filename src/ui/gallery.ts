@@ -358,7 +358,7 @@ function fileName(url: string, media: Media): string {
 /**
  * Saves a picture's or a video's file. Aula's storage may not let a page read it, as browsers keep
  * a page from reading another's files; then the file opens on its own, to be saved from there,
- * where its address is one of the web.
+ * where its address is one of the web, an email address or a phone number.
  */
 export async function saveFile(url: string, name: string): Promise<void> {
   try {

@@ -178,8 +178,8 @@ const ATTACHMENT_ICONS: Readonly<Record<string, string>> = {
   document: "mdi:file-document-outline",
 };
 
-// What is attached opens where Aula has it available, at an address of the web; a document opens
-// in Aula alone.
+// What is attached opens where Aula has it available, at an address of the web, an email address
+// or a phone number; a document opens in Aula alone.
 function attachmentRow(attached: MessageAttachment, ctx: ViewContext): TemplateResult {
   const name = aula(attached.name, ctx);
   const href = safeLink(attached.url);
