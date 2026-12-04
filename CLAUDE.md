@@ -77,7 +77,9 @@ set up: the README.
     checked anew at each subscription. Until it has answered, it sends nothing.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
     (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events` (each
-    with `occurrence`, the local day of its start where Aula marks it repeating, else null),
+    with `occurrence`, the local day of its start where Aula marks it repeating, else null; a
+    repeating event is listed once for each of its times, with the same `id`, and the card tells
+    them apart by `id` and `occurrence` together),
     `tasks`, `birthdays`, and what is brought: `pack`, by day, the things the child brings, each
     with `name`, `icon` (null without one), `text`, `subject` (the lesson's title it is brought
     for, null for the day itself), `contents` (`name` and `icon`, what it holds for the child) and
@@ -261,7 +263,9 @@ set up: the README.
     request's, as the notification tells it, null where it tells none; a post's only where the
     entry reads `news`). An item naming an event has `event`, as `aula_connect/event` answers
     without a child, or null where it cannot be read; Aula Connect reads each event once while an
-    unread notification names it, so asking again reads nothing again. The overview asks for the
+    unread notification names it, so asking again reads nothing again; and `occurrence`, the local
+    day of the start of the time it names where the event repeats, else null, which its window is
+    asked for. The overview asks for the
     `calendar` kind's items while something in it is unread, for **Invitationer**: the invitations
     the guardian may answer whose answer is `waiting`, or none where one is required, and the
     meetings, their deadline not passed, with a child shown whose `booked` is null, each event

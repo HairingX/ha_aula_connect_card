@@ -826,7 +826,9 @@ login it reads that kind through, your own first.
 - `aula_connect/week/subscribe`, with a child's `entry_id` and `child_id` and the days from the
   Monday of this week to the Sunday of the next; browsed to other weeks, **Uge** subscribes
   for those days too, for as long as it shows them and a minute after. The integration sends the range again whenever
-  it can have changed; the cards move to a new day and week by their own clock.
+  it can have changed; the cards move to a new day and week by their own clock. A repeating event
+  comes once for each of its times, all with its id and each with its own day as `occurrence`:
+  each time is shown, and opens a window of its own time.
 - `aula_connect/event`, with an `entry_id`, an event's `event_id` and, where the card knows it,
   a `child_id`, when an event's window is opened, and again after an answer or a time booked,
   moved or declined; without a child, as from an address or the overview, its answer says which
@@ -878,7 +880,8 @@ login it reads that kind through, your own first.
 - `aula_connect/contacts` with an `entry_id` and a `group_id`, by **Kontakter**, when a group
   is shown or chosen, and on a tap of **Opdater**.
 - `aula_connect/notifications/items` with an `entry_id` and a `kind`, by **Notifikationer**,
-  when an area is shown and again when what is unread of it changes;
+  when an area is shown and again when what is unread of it changes; an item naming a time of a
+  repeating event has its day as `occurrence`, which its window opens;
   `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
 - `aula_connect/check` with the arguments of a change Aula answered with an error and `change`,
   its command without `aula_connect/` (such as `sick/report`), on a tap of **Tjek igen**: it reads

@@ -8,6 +8,7 @@
 
 import type {
   Child,
+  Day,
   EventAnswer,
   EventAnswerRequest,
   EventById,
@@ -119,6 +120,8 @@ export function timeKey(time: Pick<MeetingTime, "slot_id" | "index">): string {
 export interface WaitingEvent {
   /** Aula's id of the event. */
   readonly id: number;
+  /** The day of the time of a repeating event the notification names; null for one that does not repeat. */
+  readonly occurrence: Day | null;
   /** The event, as Aula Connect read it for the notification. */
   readonly event: EventById;
   /** An invitation awaiting the guardian's answer, or a meeting with a time to book. */
@@ -158,6 +161,7 @@ export function waitingEvents(
     if (!book && !awaitsAnswer(details)) continue;
     found.set(id, {
       id,
+      occurrence: item.occurrence,
       event,
       kind: book ? "book" : "answer",
       children: book ? unbooked : [],

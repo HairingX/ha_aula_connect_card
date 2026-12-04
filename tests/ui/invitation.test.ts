@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child, WeekData } from "../../src/core/types.ts";
-import { wsError, type FakeHass } from "../fake-hass.ts";
+import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf, UNREAD, unreadItem } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -734,7 +734,7 @@ describe("a repeating event from the week", () => {
       commands: { "aula_connect/event/answer": () => ({ answered: true }) },
     });
     await tap(card, '.focus-day [data-block="timetable"] .more');
-    await tap(card, '.opens[data-detail$="|4712"]');
+    await tap(card, `.opens[data-detail$="|4712-${SHOWN}"]`);
     await settled(card);
     expect(location.search).toBe(`?aula=begivenhed-4712-${SHOWN}`);
     expect(calls(hass, "event")[0]).toMatchObject({ event_id: 4712, occurrence: SHOWN });
@@ -743,6 +743,47 @@ describe("a repeating event from the week", () => {
     sendButton(card).click();
     await settled(card);
     expect(calls(hass, "event/answer")[0]).toMatchObject({ answer: "accepted", occurrence: SHOWN });
+  });
+
+  it("shows each time of a repeating event in a week, and opens each for its own time", async () => {
+    const NEXT = "2026-11-02";
+    history.replaceState(null, "", "/aula/uge");
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
+      children: ANSWERING,
+      config: { children: [1001] },
+      week: (child) => {
+        const data = repeating(child);
+        const party = present(data.events.find((event) => event.id === "4712"));
+        const next = {
+          ...party,
+          start: local(NEXT, "15:00"),
+          end: local(NEXT, "17:00"),
+          occurrence: NEXT,
+        };
+        return { ...data, events: [...data.events, next] };
+      },
+      setup: byOccurrence,
+    });
+    await tap(card, '.focus-day [data-block="timetable"] .more');
+    await tap(card, `.opens[data-detail$="|4712-${SHOWN}"]`);
+    await settled(card);
+    expect(location.search).toBe(`?aula=begivenhed-4712-${SHOWN}`);
+    await tap(card, "dialog .detail-close");
+    const monday = present(
+      [...(card.shadowRoot?.querySelectorAll<HTMLDetailsElement>(".day-row") ?? [])].find(
+        (row) => row.querySelector(".sr")?.textContent.includes("2. november") === true,
+      ),
+    );
+    expect(monday.textContent).toContain("Halloween-fest i SFO");
+    monday.open = true;
+    monday.dispatchEvent(new Event("toggle"));
+    await settled(card);
+    present(monday.querySelector<HTMLButtonElement>('[data-block="timetable"] .more')).click();
+    await settled(card);
+    await tap(card, `.opens[data-detail$="|4712-${NEXT}"]`);
+    await settled(card);
+    expect(location.search).toBe(`?aula=begivenhed-4712-${NEXT}`);
+    expect(calls(hass, "event").map((message) => message.occurrence)).toEqual([SHOWN, NEXT]);
   });
 
   it("reads the occurrence the page's address names", async () => {
@@ -858,7 +899,9 @@ describe("the overview", () => {
         );
       },
       commands: overviewCommands(
-        () => [{ ...CALENDAR[0], time: null, title: null, event: series(invited) }],
+        () => [
+          { ...CALENDAR[0], time: null, title: null, event: series(null), occurrence: invited },
+        ],
         () => ({ answered: true }),
       ),
     });

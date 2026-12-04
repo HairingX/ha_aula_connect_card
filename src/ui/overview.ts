@@ -31,7 +31,7 @@ import {
 } from "../config/family.ts";
 import type { BoardSettings, LookSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
-import { isHolidayEvent } from "../model/days.ts";
+import { eventKey, isHolidayEvent } from "../model/days.ts";
 import type { LessonRow, TimetableRow } from "../model/blocks.ts";
 import { oneLine } from "../model/notes.ts";
 import { allowing } from "../model/family.ts";
@@ -807,7 +807,7 @@ function comingRow(item: ComingItem, ctx: ViewContext, state: CardState): Templa
     </li>`;
   }
   const { event } = item;
-  const key = `coming|${String(event.id)}`;
+  const key = `coming|${eventKey(event)}`;
   const [child] = item.children as [Child];
   return html`<li class="ov-coming-row">
     <button

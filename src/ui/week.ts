@@ -23,7 +23,7 @@ import {
 import { glue } from "../core/text.ts";
 import { childKey, type Child, type Day, type OpeningHours } from "../core/types.ts";
 import type { BlockId } from "../model/blocks.ts";
-import { isHolidayEvent } from "../model/days.ts";
+import { eventKey, isHolidayEvent } from "../model/days.ts";
 import { dayHours, hoursView } from "../model/hours.ts";
 import type { Focus } from "../model/focus.ts";
 import type {
@@ -265,7 +265,7 @@ function weekendRow(
     const facts = (): void => {
       for (const entry of row.facts) {
         add(
-          entry.kind === "event" ? `e${String(entry.event.id)}` : `b${entry.birthday.name}`,
+          entry.kind === "event" ? `e${eventKey(entry.event)}` : `b${entry.birthday.name}`,
           (after) => fact(entry, ctx, after),
         );
       }
@@ -275,7 +275,7 @@ function weekendRow(
     if (!today) facts();
     for (const timed of row.content.timed) {
       add(
-        `e${String(timed.event.id)}`,
+        `e${eventKey(timed.event)}`,
         (after) =>
           html`<span class="fact"
             >${icon(eventIcon(timed.event.type))}<span

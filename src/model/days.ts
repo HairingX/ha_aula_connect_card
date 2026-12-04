@@ -42,6 +42,14 @@ export const HOLIDAY_TYPES: readonly string[] = ["holiday", "presence_holiday"];
 /** The event types that are not school: holidays, and the registration of a child's vacation. */
 export const NOT_SCHOOL_TYPES: readonly string[] = [...HOLIDAY_TYPES, "vacation_registration"];
 
+/**
+ * Returns what names an event among those listed: its id, and the day of its time where it
+ * repeats, as every time of a repeating event is listed with the same id.
+ */
+export function eventKey(event: CalendarEvent): string {
+  return event.occurrence ? `${String(event.id)}-${event.occurrence}` : String(event.id);
+}
+
 /** Tells whether an event makes the days it covers holidays. */
 export function isHolidayEvent(event: CalendarEvent): boolean {
   return event.all_day && HOLIDAY_TYPES.includes(event.type);

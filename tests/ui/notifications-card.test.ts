@@ -43,6 +43,7 @@ function notificationItemOf(ids: Partial<NotificationItem>): NotificationItem {
     time: null,
     title: null,
     event: null,
+    occurrence: null,
     unseen: 0,
     request: null,
     thread: null,
@@ -170,13 +171,7 @@ describe("the overview of what is unread", () => {
           const answer = notificationItems(message) as { items: Record<string, unknown>[] };
           return {
             ...answer,
-            items: answer.items.map((item) => ({
-              ...item,
-              event: {
-                ...EVENT_DETAILS[4711],
-                series: { occurrence: "2026-11-05", can_answer_series: true },
-              },
-            })),
+            items: answer.items.map((item) => ({ ...item, occurrence: "2026-11-05" })),
           };
         },
       }),

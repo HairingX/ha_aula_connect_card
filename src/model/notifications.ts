@@ -8,6 +8,7 @@
 import type { TextKey } from "../core/i18n.ts";
 import {
   UNREAD_KINDS,
+  type Day,
   type NotificationItem,
   type Read,
   type Unread,
@@ -139,8 +140,7 @@ export function clearsMessages(kind: UnreadKind | undefined): boolean {
 }
 
 // A repeating event's window is named by the occurrence the notification names too.
-function occurring(id: number, event: NotificationItem["event"]): string {
-  const occurrence = event?.details.series?.occurrence;
+function occurring(id: number, occurrence: Day | null): string {
   return occurrence ? `${String(id)}-${occurrence}` : String(id);
 }
 
@@ -174,7 +174,7 @@ export function itemPath(
         : undefined;
     default:
       return item.event_id !== null
-        ? to(paths.week, `begivenhed-${occurring(item.event_id, item.event)}`)
+        ? to(paths.week, `begivenhed-${occurring(item.event_id, item.occurrence)}`)
         : undefined;
   }
 }

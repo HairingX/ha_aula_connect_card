@@ -12,6 +12,7 @@ import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import type { CalendarEvent, Child, Day, TodayData } from "../core/types.ts";
 import { dayContent, type DayContent } from "./blocks.ts";
+import { eventKey } from "./days.ts";
 import { entriesOf } from "./family.ts";
 import {
   childBases,
@@ -250,7 +251,7 @@ function coming(children: readonly OverviewChild[], ctx: ViewContext): ComingIte
           items.set(key, { ...known, children: [...known.children, basis.child] });
       };
       for (const event of view.events) {
-        add(`e${String(event.id)}`, {
+        add(`e${eventKey(event)}`, {
           kind: "event",
           day: view.day,
           event,

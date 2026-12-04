@@ -928,6 +928,8 @@ export interface NotificationItem extends UnreadItem {
   title: string | null;
   /** The event it names, as Aula tells it of its id alone; null for none, or none read. */
   event: EventById | null;
+  /** The local day of the start of the event's time it names, where the event repeats; else null. */
+  occurrence: Day | null;
   /** How many of an album's pictures are unseen. */
   unseen: number;
   /** The vacation request it is about; null for none, or none read. */

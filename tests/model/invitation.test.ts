@@ -131,6 +131,7 @@ describe("what waits for the family in the calendar", () => {
       time: null,
       title: null,
       event,
+      occurrence: null,
       unseen: 0,
       request: null,
       thread: null,

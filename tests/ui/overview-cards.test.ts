@@ -14,7 +14,7 @@ import { AulaConnectContactsCard } from "../../src/cards/contacts-card.ts";
 import { AulaConnectNotificationsCard } from "../../src/cards/notifications-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection, setLook } from "../../src/core/selection.ts";
-import type { Change, Child } from "../../src/core/types.ts";
+import type { CalendarEvent, Change, Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { childrenBarView } from "../../src/ui/children-bar.ts";
@@ -25,8 +25,9 @@ import { REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
-import { allDay, CHILDREN, packItem, packOn, plusDays, weekData } from "../fixtures/week.ts";
+import { allDay, CHILDREN, local, packItem, packOn, plusDays, weekData } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { sentOf } from "./outcome-helpers.ts";
 
 const BAR = "aula-connect-children-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -446,6 +447,40 @@ describe("the overview", () => {
     await tap(card, ".detail-close");
     await tap(card, ".ov-tile:nth-child(2)");
     expect(location.pathname).toBe("/aula/uge");
+  });
+
+  it("lists each time of a repeating event coming, and opens each for its own time", async () => {
+    const party = (day: string): CalendarEvent => ({
+      id: "4712",
+      start: local(day, "15:00"),
+      end: local(day, "17:00"),
+      all_day: false,
+      title: "Halloween-fest i SFO",
+      type: "event",
+      location: null,
+      occurrence: day,
+    });
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      week: (child) => {
+        const data = scenarioNamed("thu-1000").data(child);
+        return child.child_id === 1001
+          ? { ...data, events: [...data.events, party("2026-10-30"), party("2026-11-02")] }
+          : data;
+      },
+    });
+    const opens = all(card, ".ov-coming-row .opens").filter((button) =>
+      button.textContent.includes("Halloween-fest i SFO"),
+    );
+    expect(opens).toHaveLength(2);
+    for (const button of opens) {
+      (button as HTMLButtonElement).click();
+      await settled(card);
+      await tap(card, ".detail-close");
+    }
+    expect(sentOf(hass, "event").map((message) => message.occurrence)).toEqual([
+      "2026-10-30",
+      "2026-11-02",
+    ]);
   });
 
   it("shows a column per child, with the next important notes", async () => {

@@ -24,6 +24,7 @@ import {
 import type { CalendarEvent } from "../core/types.ts";
 import type { DetailTarget } from "../model/details.ts";
 import { dayBar, type BarItem, type DayBar } from "../model/daybar.ts";
+import { eventKey } from "../model/days.ts";
 import type { NoteView } from "../model/notes.ts";
 import type { SubjectLabel } from "../model/subjects.ts";
 import type { CardState } from "./card.ts";
@@ -345,7 +346,7 @@ export function renderDayBar(
               >${aula(entry.event.title, ctx)}</span
             >`,
           eventTarget(entry.event),
-          String(entry.event.id),
+          eventKey(entry.event),
           spoken(entry),
         );
   return html`<div
@@ -369,7 +370,7 @@ export function renderDayBar(
                 "left: 0; width: 100%",
                 html`<span class="bar-name">${aula(event.title, ctx)}</span>`,
                 eventTarget(event),
-                String(event.id),
+                eventKey(event),
                 `${event.title}, ${ctx.t("allDay")}`,
               )}
             </div>`,
@@ -610,7 +611,7 @@ function body(
       const open: Opener = (event) => (content) =>
         opener(
           content,
-          `${key}|${String(event.id)}`,
+          `${key}|${eventKey(event)}`,
           { kind: "event", event, child: part.owner },
           state,
         );

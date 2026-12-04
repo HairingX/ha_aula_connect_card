@@ -124,9 +124,7 @@ function event(item: Fields): CalendarEvent | undefined {
     title: item.title,
     type: or(item.type, ""),
     location: or(item.location, null),
-    ...(item.occurrence === undefined
-      ? {}
-      : { occurrence: text(item.occurrence) && isDay(item.occurrence) ? item.occurrence : null }),
+    ...(item.occurrence === undefined ? {} : { occurrence: dayOrNull(item.occurrence) }),
   };
 }
 
@@ -661,6 +659,11 @@ export async function answerVacationRequest(
   return sent(await sendChange(callWS, message));
 }
 
+// A day as Aula Connect writes it; null for none, or one it does not.
+function dayOrNull(value: unknown): Day | null {
+  return text(value) && isDay(value) ? value : null;
+}
+
 /**
  * Returns Aula's id of an event, which the week gives as a string of digits; undefined for an id
  * Aula would not know, which no request is made for.
@@ -725,7 +728,7 @@ function series(value: unknown): EventSeries | null {
   const item = fields(value);
   return item
     ? {
-        occurrence: text(item.occurrence) && isDay(item.occurrence) ? item.occurrence : null,
+        occurrence: dayOrNull(item.occurrence),
         can_answer_series: item.can_answer_series === true,
       }
     : null;
@@ -1564,6 +1567,7 @@ function notificationItem(item: Fields): NotificationItem | undefined {
     time: link(item.time),
     title: link(item.title),
     event: event && unread.event_id !== null ? eventById(event, unread.event_id) : null,
+    occurrence: dayOrNull(item.occurrence),
     unseen: count(item.unseen),
     request: request(item.request),
     thread: (thread && messageThread(thread)) ?? null,

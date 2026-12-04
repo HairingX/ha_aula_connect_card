@@ -33,7 +33,7 @@ import {
   type Hold,
   type ViewOptions,
 } from "./child.ts";
-import { heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
+import { eventKey, heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
 import type { Focus } from "./focus.ts";
 import { covers } from "./pack.ts";
 import type { SubjectNamer } from "./subjects.ts";
@@ -219,9 +219,11 @@ function week(
     const holiday = holidayOf(view);
     if (holiday && view.lessons.length === 0) holidays.set(view.day, holiday);
   }
+  // Every time of a repeating holiday has the event's id: each is a holiday of its own.
+  const same = (a: CalendarEvent | undefined, b: CalendarEvent): boolean =>
+    a !== undefined && eventKey(a) === eventKey(b);
   const over = (event: CalendarEvent): boolean =>
-    current &&
-    [...holidays].filter(([, item]) => item.id === event.id).every(([day]) => day < today);
+    current && [...holidays].filter(([, item]) => same(item, event)).every(([day]) => day < today);
   const todayView = dayIn(basis, today);
   const left =
     focus.day !== today &&
@@ -238,12 +240,12 @@ function week(
   for (const view of views) {
     const holiday = holidays.get(view.day);
     if (holiday && !over(holiday)) {
-      if (lastHoliday?.id !== holiday.id) {
+      if (!same(lastHoliday, holiday)) {
         rows.push({
           kind: "holiday",
           event: holiday,
           ...holidaySpan(holiday, view.day),
-          today: holidays.get(today)?.id === holiday.id,
+          today: same(holidays.get(today), holiday),
           whole: false,
         });
       }
@@ -293,7 +295,7 @@ function continued(weeks: readonly WeekSection[]): WeekSection[] {
     weeks
       .slice(0, 1)
       .flatMap((section) => section.rows)
-      .flatMap((row) => (row.kind === "holiday" ? [row.event.id] : [])),
+      .flatMap((row) => (row.kind === "holiday" ? [eventKey(row.event)] : [])),
   );
   return weeks.map((section, index) => {
     if (index === 0) return section;
@@ -302,7 +304,7 @@ function continued(weeks: readonly WeekSection[]): WeekSection[] {
       ...section,
       // A holiday shown the week before began before this week's Monday.
       rows: section.rows.map((row): WeekRow => {
-        if (row.kind !== "holiday" || !shown.has(row.event.id)) return row;
+        if (row.kind !== "holiday" || !shown.has(eventKey(row.event))) return row;
         const to = row.last < end ? row.last : end;
         return { ...row, first: section.start, last: to, whole: to === end };
       }),
@@ -392,17 +394,21 @@ function daysOf(row: WeekRow): readonly DayRowView[] {
 }
 
 /**
- * Finds a child's lesson or event by its id in the weeks the card shows of it: `loading` while the
- * child's data or a week shown has not come, and undefined where none of them has it.
+ * Finds a child's lesson or event by its id in the weeks the card shows of it, a repeating event's
+ * time by its day `occurrence` too where given: `loading` while the child's data or a week shown
+ * has not come, and undefined where none of them has it.
  */
 export function findInWeeks(
   shown: WeekChildView,
   id: string,
+  occurrence: Day | null = null,
 ): DetailTarget | "loading" | undefined {
   if (shown.state.kind === "loading" || shown.weeks.some((week) => week.loading)) return "loading";
   const { child } = shown;
+  const named = (event: CalendarEvent): boolean =>
+    String(event.id) === id && (occurrence === null || event.occurrence === occurrence);
   for (const row of shown.weeks.flatMap((week) => week.rows)) {
-    if (row.kind === "holiday" && String(row.event.id) === id) {
+    if (row.kind === "holiday" && named(row.event)) {
       return { kind: "event", event: row.event, child };
     }
     for (const day of daysOf(row)) {
@@ -410,7 +416,7 @@ export function findInWeeks(
         (entry) => entry.kind === "lesson" && String(entry.block.lesson.id) === id,
       );
       if (lesson?.kind === "lesson") return { kind: "lesson", row: lesson };
-      const event = day.content.view.events.find((found) => String(found.id) === id);
+      const event = day.content.view.events.find(named);
       if (event) return { kind: "event", event, child };
     }
   }

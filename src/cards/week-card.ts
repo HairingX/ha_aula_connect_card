@@ -115,7 +115,7 @@ export class AulaConnectWeekCard
       const [id = "", occurrence = null] = address.ids;
       const found = view.children.map((item) => ({
         child: item.child,
-        target: findInWeeks(item, id),
+        target: findInWeeks(item, id, occurrence),
       }));
       if (found.some((item) => item.target === "loading")) return "wait";
       const choices = (lessons: boolean): Choice[] =>

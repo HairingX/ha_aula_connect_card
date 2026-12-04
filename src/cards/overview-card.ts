@@ -220,7 +220,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
           changed: () => {
             this.#calendar.refresh();
           },
-          occurrence: item.event.details.series?.occurrence ?? null,
+          occurrence: item.occurrence,
         });
       },
     }));
