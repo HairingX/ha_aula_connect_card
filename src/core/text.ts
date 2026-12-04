@@ -6,8 +6,22 @@
 
 const BLOCKS = "p, div, li, tr, h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol, table";
 
-// What holds no text a reader is meant to see, though `textContent` gives it.
-const HIDDEN = "script, style, template, noscript, iframe, object, embed, svg, math, head, title";
+/** The elements whose text no reader is meant to see, though `textContent` gives it. */
+export const HIDDEN_ELEMENTS: readonly string[] = [
+  "script",
+  "style",
+  "template",
+  "noscript",
+  "iframe",
+  "object",
+  "embed",
+  "svg",
+  "math",
+  "head",
+  "title",
+];
+
+const HIDDEN = HIDDEN_ELEMENTS.join(", ");
 
 // Blocks shown as one paragraph whatever they hold.
 const WHOLE = "ul, ol, table, pre, blockquote";
@@ -20,8 +34,9 @@ const paragraphed = new Map<string, string>();
 
 /**
  * Returns the text of an HTML fragment, with a line break where its blocks and `<br>`s were and
- * list items marked with a bullet; the text of its styles, scripts and the like is left out. Nothing in the fragment is run or loaded: a document made by
- * `DOMParser` has no browsing context.
+ * list items marked with a bullet; the text of its styles, scripts and the like is left out.
+ * Nothing in the fragment is run or loaded: a document made by `DOMParser` has no browsing
+ * context.
  */
 export function htmlToText(html: string): string {
   let text = converted.get(html);

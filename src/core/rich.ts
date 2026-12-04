@@ -5,6 +5,8 @@
  * @packageDocumentation
  */
 
+import { HIDDEN_ELEMENTS } from "./text.ts";
+
 /** A run of text, a line break, or a part of it set bold, italic, underlined or as a link. */
 export type Inline =
   | string
@@ -55,20 +57,7 @@ const BLOCKS = new Set([
 const LISTS = new Set(["UL", "OL"]);
 const BLOCK_SELECTOR = [...BLOCKS, ...LISTS, "LI"].join(", ").toLowerCase();
 const HEADINGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
-// What holds no text a reader is meant to see.
-const SKIPPED = new Set([
-  "SCRIPT",
-  "STYLE",
-  "TEMPLATE",
-  "NOSCRIPT",
-  "IFRAME",
-  "OBJECT",
-  "EMBED",
-  "SVG",
-  "MATH",
-  "HEAD",
-  "TITLE",
-]);
+const SKIPPED = new Set(HIDDEN_ELEMENTS.map((name) => name.toUpperCase()));
 const STYLES: Readonly<Record<string, "strong" | "em" | "u">> = {
   STRONG: "strong",
   B: "strong",
