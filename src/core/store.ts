@@ -189,8 +189,11 @@ interface Subscription {
   readonly extra: boolean;
   /** False once the subscription ended, was replaced or was lost: nothing of it counts then. */
   alive: boolean;
-  /** Whether it was refused; it is made again only after the children are listed again. */
-  failed: boolean;
+  /**
+   * Whether it was refused in a way a new subscription may get past; it is made again only after
+   * the children are listed again.
+   */
+  retry: boolean;
   unsubscribe: Promise<Unsubscribe | undefined>;
   linger: ReturnType<typeof setTimeout> | undefined;
 }
@@ -438,7 +441,7 @@ export class AulaStore {
       range,
       extra: key.includes("@"),
       alive: true,
-      failed: false,
+      retry: false,
       unsubscribe: Promise.resolve(undefined),
       linger: undefined,
     };
@@ -469,7 +472,7 @@ export class AulaStore {
     ).catch((error: unknown) => {
       if (subscription.alive) {
         subscription.alive = false;
-        subscription.failed = true;
+        subscription.retry = true;
         const current = this.#data.get(key);
         this.#data.set(key, {
           range,
@@ -503,7 +506,7 @@ export class AulaStore {
     ).catch((error: unknown) => {
       if (subscription.alive) {
         subscription.alive = false;
-        subscription.failed = true;
+        subscription.retry = true;
         this.#today.set(owner, { data: this.#today.get(owner)?.data, error });
         this.#refused.add(key);
         this.#changed();
@@ -531,9 +534,9 @@ export class AulaStore {
       if (subscription.alive) {
         subscription.alive = false;
         // An Aula Connect without the coming and going will not have it at the next listing
-        // either: the subscription is kept as given up, not as failed, so none is made again.
+        // either: the subscription is kept as given up, so none is made again.
         const unknown = errorCode(error) === "unknown_command";
-        subscription.failed = !unknown;
+        subscription.retry = !unknown;
         const current = this.#plans.get(key)?.data;
         this.#plans.set(key, { range, data: current, error, stale: current !== undefined });
         this.#changed();
@@ -664,7 +667,7 @@ export class AulaStore {
     this.#listError = undefined;
     // A refused subscription is made again; its linger must not end the one made in its place.
     for (const [key, subscription] of this.#subscriptions) {
-      if (!subscription.failed) continue;
+      if (!subscription.retry) continue;
       clearTimeout(subscription.linger);
       this.#subscriptions.delete(key);
     }
