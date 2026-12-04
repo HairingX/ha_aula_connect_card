@@ -18,6 +18,7 @@ import type { Change, Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { childrenBarView } from "../../src/ui/children-bar.ts";
+import { LOAD_RETRY_MS } from "../../src/ui/loads.ts";
 import { subjectIcon } from "../../src/ui/overview.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
@@ -688,9 +689,75 @@ describe("the overview's other days", () => {
   it("says when there is nothing in the calendar", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       week: (_child, start) => bare(start, false),
+      today: todayOf,
+      commands: {
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacations": () => ({ vacations: [] }),
+        "aula_connect/opening_hours": () => ({ closed_days: [], days: [] }),
+      },
     });
     expect(texts(card, ".ov-coming .empty")).toEqual(["Intet i kalenderen"]);
+    expect(all(card, ".ov-coming .ov-band-note")).toEqual([]);
     expect(all(card, ".ov-important")).toEqual([]);
+  });
+
+  it("says the vacations or closed days could not be read, not that nothing is coming, and asks again", async () => {
+    let failing = true;
+    const refused = (answer: unknown) => () => {
+      if (failing) throw wsError("home_assistant_error", "Aula is down");
+      return answer;
+    };
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      week: (_child, start) => bare(start, false),
+      today: todayOf,
+      commands: {
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacations": refused({ vacations: [] }),
+        "aula_connect/opening_hours": () => ({ closed_days: [], days: [] }),
+      },
+    });
+    const asked = (): number =>
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/vacations")
+        .length;
+    expect(texts(card, ".ov-coming .ov-band-note")).toEqual([
+      "Ferien eller lukkedagene kunne ikke hentes",
+    ]);
+    expect(all(card, ".ov-coming .empty")).toEqual([]);
+    const before = asked();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settled(card);
+    expect(asked()).toBe(before);
+    failing = false;
+    await vi.advanceTimersByTimeAsync(LOAD_RETRY_MS);
+    await settled(card);
+    expect(asked()).toBeGreaterThan(before);
+    expect(texts(card, ".ov-coming .empty")).toEqual(["Intet i kalenderen"]);
+    expect(all(card, ".ov-coming .ov-band-note")).toEqual([]);
+  });
+
+  it("asks again what failed once the connection is back", async () => {
+    let failing = true;
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      week: (_child, start) => bare(start, false),
+      today: todayOf,
+      commands: {
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacations": () => ({ vacations: [] }),
+        "aula_connect/opening_hours": () => {
+          if (failing) throw wsError("home_assistant_error", "Aula is down");
+          return { closed_days: [], days: [] };
+        },
+      },
+    });
+    expect(texts(card, ".ov-coming .ov-band-note")).toEqual([
+      "Ferien eller lukkedagene kunne ikke hentes",
+    ]);
+    failing = false;
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(all(card, ".ov-coming .ov-band-note")).toEqual([]);
+    card.remove();
+    hass.connection.emit("ready");
   });
 
   it("waits for a child's data in every look", async () => {
@@ -823,7 +890,10 @@ describe("Fravær on the overview", () => {
     ...todayOf(child),
     vacation_requests_pending: 1,
   });
-  const quiet = { "aula_connect/vacations": () => ({ vacations: [] }) };
+  const quiet = {
+    "aula_connect/vacations": () => ({ vacations: [] }),
+    "aula_connect/opening_hours": () => ({ closed_days: [], days: [] }),
+  };
 
   it("shows a request awaiting an answer once for both children, and answers it for both", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", {

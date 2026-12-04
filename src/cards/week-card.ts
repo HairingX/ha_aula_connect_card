@@ -17,7 +17,6 @@ import { detailView, type DetailTarget, type EventLoad } from "../model/details.
 import { extraWeeks, findInWeeks, weekCardView, type WeekCardView } from "../model/week-view.ts";
 import { AulaCard } from "../ui/card.ts";
 import { openChoices, openEventById, type Choice } from "../ui/event-window.ts";
-import { Loads } from "../ui/loads.ts";
 import {
   base,
   blocks,
@@ -46,9 +45,7 @@ export class AulaConnectWeekCard
     const id = target.kind === "event" ? target.event.id : target.row.block.lesson.id;
     super.showDetail(target, key, { kind: "begivenhed", ids: [String(id)] });
   }
-  readonly #hours = new Loads<OpeningHours>(() => {
-    this.requestUpdate();
-  });
+  readonly #hours = this.loads<OpeningHours>();
 
   /** Shows the week before (-1) or after (1), or with 0 the weeks the card shows by itself. */
   browse(step: -1 | 0 | 1): void {

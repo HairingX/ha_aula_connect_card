@@ -16,7 +16,6 @@ import { resolveActionConfig, type ActionConfig } from "../config/family.ts";
 import { requestGroups } from "../model/absence.ts";
 import { familyView, senderOf, type FamilyView } from "../model/family.ts";
 import { AulaCard } from "../ui/card.ts";
-import { Loads } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 import { renderVacations, vacationOpening } from "../ui/vacation.ts";
 
@@ -25,12 +24,8 @@ export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> 
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["anmodning", "ferie"] as const;
-  readonly #vacations = new Loads<Vacation[]>(() => {
-    this.requestUpdate();
-  });
-  readonly #requests = new Loads<VacationRequest[]>(() => {
-    this.requestUpdate();
-  });
+  readonly #vacations = this.loads<Vacation[]>();
+  readonly #requests = this.loads<VacationRequest[]>();
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

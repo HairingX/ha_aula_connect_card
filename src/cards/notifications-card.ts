@@ -19,7 +19,6 @@ import { familyView, sourceOf, sourcesOf, type FamilyView } from "../model/famil
 import { areaNamed, itemPath } from "../model/notifications.ts";
 import { currentArea, writeArea } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
-import { Loads } from "../ui/loads.ts";
 import { openClear, renderNotifications } from "../ui/notifications.ts";
 import { turnedOff } from "../ui/primitives.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
@@ -28,9 +27,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  readonly #items = new Loads<NotificationItems>(() => {
-    this.requestUpdate();
-  });
+  readonly #items = this.loads<NotificationItems>();
   /** The area the card last showed, as the page's address writes it. */
   #area: string | undefined;
 

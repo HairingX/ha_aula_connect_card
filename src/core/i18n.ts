@@ -244,6 +244,10 @@ const TEXTS = {
   coming: ["Coming up", "Det sker"],
   comingRange: ["the next 7 days", "de næste 7 dage"],
   comingNone: ["Nothing in the calendar", "Intet i kalenderen"],
+  comingUnread: [
+    "The vacations or closed days could not be read",
+    "Ferien eller lukkedagene kunne ikke hentes",
+  ],
   pages: ["Pages", "Sider"],
   navImportant: ["Important", "Vigtigt"],
   navWeek: ["Week", "Uge"],

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Loads } from "../../src/ui/loads.ts";
+import { LOAD_RETRY_MS, Loads } from "../../src/ui/loads.ts";
 import { navigate, viewPath } from "../../src/ui/navigate.ts";
 import { settle } from "../fake-hass.ts";
 
@@ -58,6 +58,34 @@ describe("the answers a card asks for", () => {
     expect(loads.get("a", "1", () => Promise.resolve(3))).toMatchObject({ loading: true });
     await settle();
     expect(loads.get("a", "1", () => Promise.resolve(4)).data).toBe(3);
+  });
+
+  it("asks again for a request that failed a while after, or when told, keeping why meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const changed = vi.fn();
+    const loads = new Loads<number>(changed);
+    const error = new Error("down");
+    loads.retryFailed();
+    expect(changed).not.toHaveBeenCalled();
+    loads.get("a", "1", () => Promise.reject(error));
+    await settle();
+    const again = vi.fn(() => Promise.reject(error));
+    loads.get("a", "1", again);
+    vi.advanceTimersByTime(LOAD_RETRY_MS - 1);
+    loads.get("a", "1", again);
+    expect(again).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(loads.get("a", "1", again)).toMatchObject({ error, loading: true });
+    await settle();
+    expect(again).toHaveBeenCalledOnce();
+    loads.retryFailed();
+    expect(loads.get("a", "1", () => Promise.resolve(5))).toMatchObject({ error, loading: true });
+    await settle();
+    expect(loads.get("a", "1", () => Promise.resolve(6))).toMatchObject({
+      data: 5,
+      error: undefined,
+    });
+    vi.useRealTimers();
   });
 
   it("ignores an answer to a request asked again since", async () => {

@@ -85,6 +85,8 @@ export interface AbsenceView {
   readonly ongoing: ReadonlyMap<number, Vacation>;
   /** The vacations starting within the overview's week, once for every child they are for. */
   readonly coming: readonly VacationGroup[];
+  /** Whether a child's vacations could not be read, and none had been. */
+  readonly unreadVacations: boolean;
   /** Called once a request is answered, so that the requests are read again. */
   readonly answered: () => void;
 }
@@ -118,6 +120,8 @@ export interface OverviewOptions {
   readonly hours: ReadonlyMap<number, OpeningHours>;
   /** The periods the institutions are closed within the week, once with the children each concerns. */
   readonly closed: readonly ClosedFor[];
+  /** Whether a child's institution's hours could not be read, and none had been. */
+  readonly unreadHours: boolean;
   /** The coming and going of each child's day that matters, by child id; none for a day with none. */
   readonly plans: ReadonlyMap<number, PlanTarget>;
   /** How each look shows what is important, and the board the school hours. */
@@ -871,8 +875,17 @@ function comingList(
       <span class="quiet">${ctx.t("comingRange")}</span>
     </h3>
     ${
+      options.absence.unreadVacations || options.unreadHours
+        ? html`<p class="ov-band-note">
+            ${icon("mdi:alert-circle-outline")}<span>${ctx.t("comingUnread")}</span>
+          </p>`
+        : nothing
+    }
+    ${
       rows.length === 0
-        ? html`<p class="empty">${ctx.t("comingNone")}</p>`
+        ? options.absence.unreadVacations || options.unreadHours
+          ? nothing
+          : html`<p class="empty">${ctx.t("comingNone")}</p>`
         : html`<ul class="ov-coming-list">
             ${rows.map(
               (item, index) =>

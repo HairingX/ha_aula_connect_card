@@ -47,6 +47,7 @@ import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
 import { eventActing, eventActions } from "./invitation.ts";
 import { Feeds } from "./feeds.ts";
+import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
@@ -208,6 +209,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   protected readonly feeds = new Feeds(() => {
     this.requestUpdate();
   });
+  /** What the card asks for itself, each asked again where it failed once the connection is back. */
+  readonly #loads: { retryFailed(): void }[] = [];
+  /** The connection whose return the card watches for. */
+  #readyOn: HassConnection | undefined;
   /** Whether the last render showed the card's content, and so asked for what it follows. */
   #showedContent = false;
   #pending: Promise<void> | undefined;
@@ -368,6 +373,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    */
   set hass(hass: HomeAssistant) {
     this.#hassValue = hass;
+    this.#watchReady();
     rememberLanguage(hass.language);
     const faces = this.#facesKey();
     const changed = faces !== this.#faces;
@@ -376,6 +382,31 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   }
 
   readonly #refreshing = new Set<RefreshKind>();
+
+  /**
+   * Returns a new keeper of answers the card asks for itself, which renders the card as each
+   * comes, and asks again for those that failed once the connection is back after it was lost.
+   */
+  protected loads<T>(): Loads<T> {
+    const loads = new Loads<T>(() => {
+      this.requestUpdate();
+    });
+    this.#loads.push(loads);
+    return loads;
+  }
+
+  readonly #ready = (): void => {
+    for (const loads of this.#loads) loads.retryFailed();
+  };
+
+  // The connection's return is watched while the card is on the page.
+  #watchReady(): void {
+    const connection = this.#connected ? this.connection : undefined;
+    if (connection === this.#readyOn) return;
+    this.#readyOn?.removeEventListener("ready", this.#ready);
+    connection?.addEventListener("ready", this.#ready);
+    this.#readyOn = connection;
+  }
 
   /**
    * Returns what reads `kind` of each of `entryIds` again on a tap: Aula Connect reads it now, and
@@ -475,6 +506,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       this.requestUpdate();
     });
     this.#path = location.pathname;
+    this.#watchReady();
     this.#mendWeek();
     // A week named by the address is as a touch: it stays its while on a shared screen.
     if (this.browsesWeeks && namesWeek()) this.#lastInteraction = Date.now();
@@ -532,6 +564,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Stops watching, and tracking touches and sizes. */
   disconnectedCallback(): void {
     this.#connected = false;
+    this.#watchReady();
     this.#offPage = true;
     this.#leavePage();
     this.#unwatchAddress?.();

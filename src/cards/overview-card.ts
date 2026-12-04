@@ -47,7 +47,6 @@ import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
 import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
 import { openEventById } from "../ui/event-window.ts";
-import { Loads } from "../ui/loads.ts";
 import { openHours } from "../ui/hours.ts";
 import {
   openImportant,
@@ -65,18 +64,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
-  readonly #requests = new Loads<VacationRequest[]>(() => {
-    this.requestUpdate();
-  });
-  readonly #vacations = new Loads<Vacation[]>(() => {
-    this.requestUpdate();
-  });
-  readonly #hours = new Loads<OpeningHours>(() => {
-    this.requestUpdate();
-  });
-  readonly #calendar = new Loads<NotificationItems>(() => {
-    this.requestUpdate();
-  });
+  readonly #requests = this.loads<VacationRequest[]>();
+  readonly #vacations = this.loads<Vacation[]>();
+  readonly #hours = this.loads<OpeningHours>();
+  readonly #calendar = this.loads<NotificationItems>();
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -158,6 +149,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
+      unreadHours: hours.some(({ data, error }) => data === undefined && error !== undefined),
     };
     this.#follow(
       view,
@@ -290,6 +282,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const vacations: ChildReads<Vacation>[] = [];
     const ongoing = new Map<number, Vacation>();
     let unread = false;
+    let unreadVacations = false;
     for (const item of view.children) {
       const id = String(item.child.child_id);
       const pending = item.today?.vacation_requests_pending ?? 0;
@@ -302,10 +295,11 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       unread ||= pending > 0 && answers.data === undefined && answers.error !== undefined;
       requests.push({ child: item.child, entry: asked, data: answers.data });
       const entry = senderOf(item, config.sender, "vacations");
-      const registered =
-        this.#vacations.get(`${entry.entry_id}|${id}`, ctx.today, () =>
-          fetchVacations(this.callWS, entry),
-        ).data ?? [];
+      const read = this.#vacations.get(`${entry.entry_id}|${id}`, ctx.today, () =>
+        fetchVacations(this.callWS, entry),
+      );
+      unreadVacations ||= read.data === undefined && read.error !== undefined;
+      const registered = read.data ?? [];
       const away = [...registered, ...answeredAway(answers.data ?? [], registered)];
       vacations.push({ child: item.child, entry, data: away });
       const now = vacationOn(away, ctx.today);
@@ -315,6 +309,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     return {
       requests: requestGroups(requests, ctx.today).filter((group) => group.missing),
       unread,
+      unreadVacations,
       ongoing,
       coming: vacationGroups(vacations, ctx.today).filter(
         (group) => group.start > ctx.today && group.start <= last,
