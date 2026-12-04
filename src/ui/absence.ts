@@ -7,15 +7,15 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, errorText, undoSick } from "../core/api.ts";
+import { actionErrorText, undoSick } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatDay } from "../core/dates.ts";
 import { ABSENCE_ICON } from "../config/family.ts";
 import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
-import { alert, apiError, icon, label, loading, minis } from "./primitives.ts";
-import { openSick, showFamilies, type SickOptions } from "./sick.ts";
+import { alert, apiErrors, icon, label, loading, minis } from "./primitives.ts";
+import type { SickOptions, SickWindow } from "./sick.ts";
 import {
   openAddVacation,
   run,
@@ -133,11 +133,13 @@ export function renderAbsence(
   state: CardState,
   parts: VacationCardParts,
   sick: SickOptions,
+  sickWindow: SickWindow,
 ): TemplateResult {
   const { t } = ctx;
   const { changed, answered } = parts;
   const families = children.map(({ family }) => family);
-  showFamilies(state, families);
+  const offered = families.map((family) => ({ family, ...sick }));
+  sickWindow.show(offered);
   const reports = families.some(
     (family) =>
       allowing(family, "sick_reports").length > 0 || allowing(family, "messages").length > 0,
@@ -156,10 +158,7 @@ export function renderAbsence(
   const failed = children.flatMap(({ load }) =>
     load.error !== undefined && load.data === undefined ? [load.error] : [],
   );
-  // The requests and the vacations come the same way: an error both meet is said once.
-  const errors = new Map(
-    [...parts.requestErrors, ...failed].map((error) => [errorText(error, t), error] as const),
-  );
+  const errors = [...parts.requestErrors, ...failed];
   const missing = parts.requests.filter((group) => group.missing);
   const answeredGroups = parts.requests.filter((group) => !group.missing);
   const away = ill.length + groups.length;
@@ -174,11 +173,7 @@ export function renderAbsence(
               aria-haspopup="dialog"
               data-detail="sick"
               @click=${() => {
-                openSick(
-                  state,
-                  families.map((family) => ({ family, ...sick })),
-                  "sick",
-                );
+                sickWindow.open(offered);
               }}
             >
               ${icon("mdi:thermometer")}<span>${t("reportSickTitle")}</span>
@@ -201,7 +196,7 @@ export function renderAbsence(
           : nothing
       }
     </div>
-    ${[...errors.values()].map((error) => apiError(error, t))}
+    ${apiErrors(errors, t)}
     ${
       missing.length > 0
         ? html`<h3 class="family-head">${t("missingAnswer")}</h3>

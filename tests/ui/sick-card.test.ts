@@ -505,6 +505,48 @@ describe("the sick card", () => {
     });
   }
 
+  it("takes a child chosen while its day could not be had anew once the day comes", async () => {
+    let failing = true;
+    const { card, hass } = await mount(SICK, "thu-1000", {
+      commands: commands({
+        "aula_connect/today/subscribe": () => {
+          if (failing) throw wsError("home_assistant_error", "Aula is down");
+          return undefined;
+        },
+      }),
+    });
+    await choose(card, "Ida");
+    expect(windowText(card)).toContain("Kunne ikke hente fra Aula: Aula is down");
+    expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
+    failing = false;
+    hass.connection.emit("ready");
+    await settled(card);
+    for (const item of hass.connection.active) {
+      if (item.message.type !== "aula_connect/today/subscribe") continue;
+      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
+      if (child) item.callback(day({})(child));
+    }
+    await settled(card);
+    expect(windowText(card)).not.toContain("Aula is down");
+    expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([
+      { type: "aula_connect/sick/check", entry_id: "entry-a", child_id: 1001 },
+    ]);
+    expect(windowText(card)).toContain("Ida meldes syg i dag");
+  });
+
+  it("opens the window the address names once the children's days have come", async () => {
+    history.replaceState(null, "", "/aula/fravaer?aula=sygemeld");
+    const { card, hass } = await mount(SICK, "thu-1000", { commands: commands() });
+    expect(all(card, "dialog")).toEqual([]);
+    for (const item of hass.connection.active) {
+      if (item.message.type !== "aula_connect/today/subscribe") continue;
+      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
+      if (child) item.callback(day({})(child));
+    }
+    await settled(card);
+    expect(windowText(card)).toContain("Hvem er syg?");
+  });
+
   it("offers no report where reporting sick is turned off, only writing", async () => {
     const { card, hass } = await mount(SICK, "thu-1000", {
       children: allowing(["messages"]),

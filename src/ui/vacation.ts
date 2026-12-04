@@ -7,7 +7,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, addVacation, deleteVacation, errorText } from "../core/api.ts";
+import { actionErrorText, addVacation, deleteVacation } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays, formatDayRange } from "../core/dates.ts";
 import { rememberSender } from "../core/selection.ts";
@@ -24,7 +24,7 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
-import { alert, apiError, faceImage, icon, label, listOf, loading, minis } from "./primitives.ts";
+import { alert, apiErrors, faceImage, icon, label, listOf, loading, minis } from "./primitives.ts";
 import { openRequestGroup, requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -517,10 +517,7 @@ export function renderVacations(
   const failed = children.flatMap(({ load }) =>
     load.error !== undefined && load.data === undefined ? [load.error] : [],
   );
-  // The requests and the vacations come the same way: an error both meet is said once.
-  const errors = new Map(
-    [...parts.requestErrors, ...failed].map((error) => [errorText(error, t), error] as const),
-  );
+  const errors = [...parts.requestErrors, ...failed];
   const missing = parts.requests.filter((group) => group.missing);
   const answeredGroups = parts.requests.filter((group) => !group.missing);
   return html`<section class="family-card" aria-label=${t("vacations")}>
@@ -528,7 +525,7 @@ export function renderVacations(
       ${icon("mdi:island")}<span>${t("vacations")}</span>
       ${groups.length > 0 ? label(t("vacationsCount", { n: groups.length }), "count") : nothing}
     </h2>
-    ${[...errors.values()].map((error) => apiError(error, t))}
+    ${apiErrors(errors, t)}
     ${
       missing.length > 0
         ? html`<h3 class="family-head">${t("missingAnswer")}</h3>

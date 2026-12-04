@@ -58,6 +58,12 @@ export function apiError(error: unknown, t: Translate): TemplateResult {
   return alert("error", errorText(error, t));
 }
 
+/** Shows errors from the API, each text once, as errors that come the same way say the same. */
+export function apiErrors(errors: readonly unknown[], t: Translate): TemplateResult[] {
+  const texts = new Map(errors.map((error) => [errorText(error, t), error] as const));
+  return [...texts.values()].map((error) => apiError(error, t));
+}
+
 /** Shows what keeps a child's data from being shown, or comes with it; nothing when all is well. */
 export function childState(state: ChildState, t: Translate): TemplateResult | typeof nothing {
   if (state.kind === "loading") return loading(t);

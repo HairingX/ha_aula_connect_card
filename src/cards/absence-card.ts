@@ -15,7 +15,7 @@ import { familyView, type FamilyView } from "../model/family.ts";
 import { renderAbsence } from "../ui/absence.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
 import { AulaCard } from "../ui/card.ts";
-import { sickOpening, sickOptions } from "../ui/sick.ts";
+import { SickWindow, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 import { vacationOpening } from "../ui/vacation.ts";
 
@@ -25,6 +25,7 @@ export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
   static override styles = base + blocks + details + family;
   protected override windows = ["anmodning", "sygemeld", "ferie"] as const;
   readonly #absence = new AbsenceReader(this.loads(), this.loads());
+  readonly #sick = new SickWindow(this);
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -58,7 +59,7 @@ export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
         ? sickOpening(
             children.map(({ family }) => family),
             sick,
-            this,
+            this.#sick,
           )
         : vacationOpening(
             address,
@@ -68,7 +69,7 @@ export class AulaConnectAbsenceCard extends AulaCard<ActionConfig, FamilyView> {
             this,
           ),
     );
-    return renderAbsence(children, ctx, this, parts, sick);
+    return renderAbsence(children, ctx, this, parts, sick, this.#sick);
   }
 
   protected override emptySize(): number {

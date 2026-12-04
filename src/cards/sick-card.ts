@@ -12,7 +12,7 @@ import type { StoreSnapshot } from "../core/store.ts";
 import { resolveActionConfig, type ActionConfig } from "../config/family.ts";
 import { familyView, type FamilyView } from "../model/family.ts";
 import { AulaCard } from "../ui/card.ts";
-import { renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
+import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The sick card. */
@@ -20,6 +20,7 @@ export class AulaConnectSickCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["sygemeld"] as const;
+  readonly #sick = new SickWindow(this);
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -42,8 +43,8 @@ export class AulaConnectSickCard extends AulaCard<ActionConfig, FamilyView> {
     ctx: ViewContext,
   ): TemplateResult {
     const options = sickOptions(config);
-    this.follow(() => sickOpening(view.children, options, this));
-    return renderSickCard(view, ctx, this, options);
+    this.follow(() => sickOpening(view.children, options, this.#sick));
+    return renderSickCard(view, ctx, this.#sick, options);
   }
 
   protected override emptySize(): number {
