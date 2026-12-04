@@ -12,15 +12,28 @@ import type { ViewContext } from "../core/context.ts";
 import type { Day } from "../core/types.ts";
 import { icon, segments, tile } from "./primitives.ts";
 
-/** Shows a window; `close` is called when it is asked to close, by Escape or a tap outside it. */
+// The windows a press began within. A press that began within and ends outside, as a drag
+// selecting text does, gives a click on the dialog itself, which is no tap outside it.
+const pressedWithin = new WeakSet<EventTarget>();
+
+/**
+ * Shows a window; `close` is called when it is asked to close, by Escape or a tap outside it that
+ * also began there.
+ */
 export function modal(content: unknown, close: () => void, style = ""): TemplateResult {
   return html`<dialog
     class="detail"
     aria-labelledby="detail-title"
     style=${style}
     @close=${close}
+    @pointerdown=${(press: Event) => {
+      const dialog = press.currentTarget as HTMLDialogElement;
+      if (press.target === dialog) pressedWithin.delete(dialog);
+      else pressedWithin.add(dialog);
+    }}
     @click=${(tap: Event) => {
-      if (tap.target === tap.currentTarget) close();
+      const within = pressedWithin.delete(tap.currentTarget as HTMLDialogElement);
+      if (tap.target === tap.currentTarget && !within) close();
     }}
   >
     <div class="detail-body">${content}</div>

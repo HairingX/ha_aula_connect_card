@@ -313,6 +313,20 @@ describe("closing the window", () => {
     await closed(card, button);
   });
 
+  it("stays open where a press began within it and ended outside, as a drag selecting text", async () => {
+    const { card, button } = await opened();
+    const press = (target: Element): void => {
+      target.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    };
+    press(present(root(card).querySelector(".detail-body")));
+    present(dialog(card)).click();
+    await card.updateComplete;
+    expect(dialog(card)?.open).toBe(true);
+    press(present(dialog(card)));
+    present(dialog(card)).click();
+    await closed(card, button);
+  });
+
   it("closes by itself after ten minutes without a touch", async () => {
     const { card } = await opened();
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
