@@ -26,7 +26,7 @@ export const AREA_PARAM = "omraade";
 /** The key of the mark on a step of the history a window added. */
 export const MARK = "aulaConnectWindow";
 
-/** How many ids each kind of window's address carries. */
+/** How many ids each kind of window's address carries; an event's may carry its occurrence too. */
 const ARITY = {
   opslag: 1,
   album: 1,
@@ -66,16 +66,25 @@ export function formatAddress(address: Address): string {
 
 /**
  * Returns the address the URL's parameter names; undefined for none, or one no window has. An
- * event's or a lesson's id is the whole rest, whatever it holds.
+ * event's or a lesson's id is the whole rest, whatever it holds, but for an event's id followed
+ * by the day of the occurrence of a repeating event, which is a second id.
  */
 export function parseAddress(value: string | null): Address | undefined {
   if (value === null) return undefined;
   const [kind = "", ...parts] = value.split("-");
   if (!isKind(kind)) return undefined;
-  const arity = ARITY[kind];
-  const ids = kind === "begivenhed" ? [parts.join("-")] : parts;
+  const ids = kind === "begivenhed" ? eventIds(parts.join("-")) : parts;
+  const arity = kind === "begivenhed" ? ids.length : ARITY[kind];
   if (ids.length !== arity || ids.some((id) => id === "")) return undefined;
   return { kind, ids };
+}
+
+// Aula's ids of events are numbers, so a number followed by a day is an event and its occurrence.
+function eventIds(rest: string): string[] {
+  const occurring = /^(\d+)-(\d{4}-\d{2}-\d{2})$/.exec(rest);
+  if (!occurring) return [rest];
+  const [, id = "", day = ""] = occurring;
+  return [id, day];
 }
 
 /** Tells whether two addresses name the same window. */

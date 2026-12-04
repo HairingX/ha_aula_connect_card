@@ -117,6 +117,10 @@ describe("an address", () => {
       ids: ["2026-10-29-0"],
     });
     expect(parseAddress("begivenhed-4711")).toEqual({ kind: "begivenhed", ids: ["4711"] });
+    expect(parseAddress("begivenhed-4711-2026-10-30")).toEqual({
+      kind: "begivenhed",
+      ids: ["4711", "2026-10-30"],
+    });
     expect(parseAddress("sygemeld")).toEqual({ kind: "sygemeld", ids: [] });
     expect(parseAddress("billede-701-801")).toEqual({ kind: "billede", ids: ["701", "801"] });
     for (const wrong of [null, "", "opslag", "opslag-1-2", "sygemeld-1", "nyt-1", "begivenhed"]) {

@@ -72,7 +72,8 @@ set up: the README.
     change, or removed - and nothing after; it never outlives a reload, and the user's rights are
     checked anew at each subscription. Until it has answered, it sends nothing.
   - `aula_connect/week/subscribe` with `entry_id`, `child_id`, `start` (inclusive) and `end`
-    (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events`,
+    (exclusive, at most 21 days) sends the whole range - `week_plan`, `lessons`, `events` (each
+    with `occurrence`, the local day of its start where Aula marks it repeating, else null),
     `tasks`, `birthdays`, and what is brought: `pack`, by day, the things the child brings, each
     with `name`, `icon` (null without one), `text`, `subject` (the lesson's title it is brought
     for, null for the day itself), `contents` (`name` and `icon`, what it holds for the child) and
@@ -108,7 +109,8 @@ set up: the README.
     `blocked` and `own`, booked for the child asked for; without a child, `can_book` is false).
     It is asked when an event's window opens, again after a change made in it, and for a meeting
     asked without a child, again with the first of the entry's children shown that it invites;
-    asked again for one time of a series, with `occurrence` too, and never without knowing it.
+    asked with `occurrence` too where it is known - the week's event's, the notification's, or the
+    address's - and again for the time first read, never without knowing it.
     Its errors are `not_found` (the entry, the child or the event), `invalid_format` (a field of
     the wrong kind) and `home_assistant_error`.
   - `aula_connect/event/answer` with `entry_id`, `event_id`, `answer` (`accepted`, `declined`),

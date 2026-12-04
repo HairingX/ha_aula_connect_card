@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
-import type { Child } from "../../src/core/types.ts";
+import type { Child, WeekData } from "../../src/core/types.ts";
 import { wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf, UNREAD, unreadItem } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVENT_DETAILS, local, MEETING_TIMES, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 
@@ -566,6 +567,72 @@ describe("an event's window read by its id", () => {
       occurrence: "2026-10-30",
     });
     expect(calls(hass, "event/answer")[0]).toMatchObject({ occurrence: "2026-10-30" });
+  });
+});
+
+describe("a repeating event from the week", () => {
+  const SHOWN = "2026-10-30";
+
+  /** Answers `aula_connect/event` for the occurrence asked, the series' first without one. */
+  function byOccurrence(hass: FakeHass): void {
+    const answer = hass.callWS.getMockImplementation();
+    hass.callWS.mockImplementation((message) =>
+      message.type === "aula_connect/event"
+        ? Promise.resolve({
+            ...EVENT_DETAILS[4712],
+            participants: null,
+            series: { occurrence: message.occurrence ?? "2026-10-23", can_answer_series: true },
+          })
+        : (answer?.(message) ?? Promise.resolve()),
+    );
+  }
+
+  function repeating(child: Child): WeekData {
+    const data = scenarioNamed("thu-1930-meeting").data(child);
+    return {
+      ...data,
+      events: data.events.map((event) =>
+        event.id === "4712" ? { ...event, occurrence: SHOWN } : event,
+      ),
+    };
+  }
+
+  it("answers for this time alone for the day the week shows, naming it in the address", async () => {
+    history.replaceState(null, "", "/aula/uge");
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
+      children: ANSWERING,
+      config: { children: [1001] },
+      week: repeating,
+      setup: byOccurrence,
+      commands: { "aula_connect/event/answer": () => ({ answered: true }) },
+    });
+    await tap(card, '.focus-day [data-block="timetable"] .more');
+    await tap(card, '.opens[data-detail$="|4712"]');
+    await settled(card);
+    expect(location.search).toBe(`?aula=begivenhed-4712-${SHOWN}`);
+    expect(calls(hass, "event")[0]).toMatchObject({ event_id: 4712, occurrence: SHOWN });
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    await tap(card, '[aria-labelledby="answer-scope"] .choice', "Kun denne gang");
+    sendButton(card).click();
+    await settled(card);
+    expect(calls(hass, "event/answer")[0]).toMatchObject({ answer: "accepted", occurrence: SHOWN });
+  });
+
+  it("reads the occurrence the page's address names", async () => {
+    history.replaceState(null, "", `/aula/uge?aula=begivenhed-4712-${SHOWN}`);
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
+      children: ANSWERING,
+      config: { children: [1001] },
+      setup: byOccurrence,
+    });
+    await settled(card);
+    expect(calls(hass, "event")[0]).toEqual({
+      type: "aula_connect/event",
+      entry_id: "entry-a",
+      event_id: 4712,
+      occurrence: SHOWN,
+    });
+    expect(windowText(card)).toContain("Halloween-fest i SFO");
   });
 });
 

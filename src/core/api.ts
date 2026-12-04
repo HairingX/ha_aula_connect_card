@@ -124,6 +124,9 @@ function event(item: Fields): CalendarEvent | undefined {
     title: item.title,
     type: or(item.type, ""),
     location: or(item.location, null),
+    ...(item.occurrence === undefined
+      ? {}
+      : { occurrence: text(item.occurrence) && isDay(item.occurrence) ? item.occurrence : null }),
   };
 }
 

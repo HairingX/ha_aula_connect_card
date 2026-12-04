@@ -138,6 +138,12 @@ export function clearsMessages(kind: UnreadKind | undefined): boolean {
   return kind === undefined || kind === "messages";
 }
 
+// A repeating event's window is named by the occurrence the notification names too.
+function occurring(id: number, event: NotificationItem["event"]): string {
+  const occurrence = event?.details.series?.occurrence;
+  return occurrence ? `${String(id)}-${occurrence}` : String(id);
+}
+
 /**
  * Returns where an item's window is: the dashboard's page and the window's address, as a path
  * relative to the dashboard; undefined where it has none, or the user may not read it there.
@@ -168,7 +174,7 @@ export function itemPath(
         : undefined;
     default:
       return item.event_id !== null
-        ? to(paths.week, `begivenhed-${String(item.event_id)}`)
+        ? to(paths.week, `begivenhed-${occurring(item.event_id, item.event)}`)
         : undefined;
   }
 }

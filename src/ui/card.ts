@@ -649,7 +649,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       if (target.kind !== "event" || id === undefined) return;
       detail.load = { ...detail.load, loading: true, error: undefined };
       // Read again, a repeating event is asked for the occurrence first read.
-      const occurrence = detail.load.details?.series?.occurrence;
+      const occurrence = detail.load.details?.series?.occurrence ?? target.event.occurrence;
       fetchEvent(this.callWS, target.child, target.event, id, occurrence).then(
         (details) => {
           detail.load = { ...NO_LOAD, details };

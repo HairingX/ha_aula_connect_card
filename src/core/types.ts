@@ -185,6 +185,11 @@ export interface CalendarEvent {
   type: string;
   /** Where the event is. */
   location: string | null;
+  /**
+   * The day of the occurrence it is, where the event repeats; null for one that does not, and
+   * left out where Aula Connect does not tell.
+   */
+  occurrence?: Day | null;
 }
 
 /** A note for a day from the school's week plan: homework, something to bring, something to decide, information. */

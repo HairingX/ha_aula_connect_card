@@ -768,7 +768,7 @@ login it reads that kind through, your own first.
 | A post                             | Nyheder        | `?aula=opslag-<post>`                                                             |
 | An album, a picture in it          | Billeder       | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
 | A thread                           | Beskeder       | `?aula=traad-<thread>`                                                            |
-| An event or a lesson               | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week                                    |
+| An event or a lesson               | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week; one time of a series `-<day>` too |
 | A vacation request                 | Komme/gå       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
 | Reporting sick, Ferie/fri          | Komme/gå       | `?aula=sygemeld`, `?aula=ferie`                                                   |
 | What is important, hours, presence | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
@@ -813,9 +813,9 @@ login it reads that kind through, your own first.
   a `child_id`, when an event's window is opened, and again after an answer or a time booked,
   moved or declined; without a child, as from an address or the overview, its answer says which
   of the entry's children Aula lists among the invited, and for a meeting the window asks again
-  with the first of them shown, for its times. Asked again for one time of a series, it also
-  sends that time's `occurrence`, as it does from the overview for the time the notification
-  names. An Aula Connect without it gives the window what the week has,
+  with the first of them shown, for its times. For one time of a series it also sends that
+  time's `occurrence`: the one the week's event names, or the notification, or the window's
+  address (`?aula=begivenhed-<id>-<day>`), and asked again, the one first read. An Aula Connect without it gives the window what the week has,
   and the window says that an update shows more.
 - `aula_connect/event/answer` with an `entry_id`, an `event_id`, the `answer` (`accepted` or
   `declined`), the `occurrence` (the date of the time answered alone, or null) and the `adults`

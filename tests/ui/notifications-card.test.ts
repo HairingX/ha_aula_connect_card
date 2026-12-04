@@ -162,6 +162,30 @@ describe("the overview of what is unread", () => {
     }
   });
 
+  it("opens a repeating event's window for the occurrence its notification names", async () => {
+    const { card } = await mountOn("/lovelace/notifikationer?omraade=kalender", {
+      commands: commands({
+        "aula_connect/notifications/items": (message) => {
+          const answer = notificationItems(message) as { items: Record<string, unknown>[] };
+          return {
+            ...answer,
+            items: answer.items.map((item) => ({
+              ...item,
+              event: {
+                ...EVENT_DETAILS[4711],
+                series: { occurrence: "2026-11-05", can_answer_series: true },
+              },
+            })),
+          };
+        },
+      }),
+    });
+    await tap(card, "button.notif-item");
+    expect(`${location.pathname}${location.search}`).toBe(
+      "/lovelace/uge?aula=begivenhed-4711-2026-11-05",
+    );
+  });
+
   it("names each item as Aula tells it, or by its kind, and opens none that has no window", async () => {
     const titles: Record<string, string[]> = {
       skema: ["En ændring i skemaet"],

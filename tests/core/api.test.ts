@@ -109,6 +109,8 @@ describe("subscribeWeek", () => {
       ],
       events: [
         { id: "e", start: "2026-10-30", end: "2026-10-31", all_day: true, title: "Skolefoto" },
+        { id: "g", start, end, title: "Svømning", occurrence: "2026-10-29" },
+        { id: "h", start, end, title: "Kor", occurrence: "torsdag" },
         { id: "f", start, title: "No end" },
       ],
       tasks: [{ id: {}, date: "2026-10-29", content: 5 }, { content: "No day" }],
@@ -136,6 +138,8 @@ describe("subscribeWeek", () => {
           type: "",
           location: null,
         },
+        { id: "g", occurrence: "2026-10-29" },
+        { id: "h", occurrence: null },
       ],
       tasks: [
         {

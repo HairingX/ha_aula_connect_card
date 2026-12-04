@@ -40,10 +40,16 @@ export class AulaConnectWeekCard
   protected override windows = ["begivenhed"] as const;
   protected override browsesWeeks = true;
 
-  /** Opens a lesson's or an event's window, the page's address naming it by its id. */
+  /**
+   * Opens a lesson's or an event's window, the page's address naming it by its id, and a repeating
+   * event's by its occurrence too.
+   */
   override showDetail(target: DetailTarget, key: string): void {
-    const id = target.kind === "event" ? target.event.id : target.row.block.lesson.id;
-    super.showDetail(target, key, { kind: "begivenhed", ids: [String(id)] });
+    const ids =
+      target.kind === "event"
+        ? [String(target.event.id), ...(target.event.occurrence ? [target.event.occurrence] : [])]
+        : [String(target.row.block.lesson.id)];
+    super.showDetail(target, key, { kind: "begivenhed", ids });
   }
   readonly #hours = this.loads<OpeningHours>();
 
@@ -106,7 +112,7 @@ export class AulaConnectWeekCard
   // found in them.
   #follow(view: WeekCardView): void {
     this.follow((address) => {
-      const [id = ""] = address.ids;
+      const [id = "", occurrence = null] = address.ids;
       const found = view.children.map((item) => ({
         child: item.child,
         target: findInWeeks(item, id),
@@ -125,7 +131,7 @@ export class AulaConnectWeekCard
       const shown = choices(true);
       if (shown.length === 0 && first && /^\d+$/.test(id) && Number.isSafeInteger(asked)) {
         return () => {
-          openEventById(this, first, asked, listed, key, { address });
+          openEventById(this, first, asked, listed, key, { address, occurrence });
         };
       }
       if (shown.length === 0) shown.push(...choices(false));
