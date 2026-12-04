@@ -900,8 +900,9 @@ storage.
 
 Node 22: `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`,
 which writes `dist/aula-connect-card.js` and fails above the bundle's budget. `CARD_VERSION` sets
-the version the build embeds. The screenshots come from `node scripts/screenshot.ts` after a
-build (Playwright with Chromium, installed outside the repository); `--set docs` writes these.
+the version the build embeds. The screenshots come from `node scripts/screenshot.ts --set docs`
+after a build (Playwright with Chromium, installed outside the repository); the other sets, such as
+`--set review`, are written outside the repository, where `--out DIR` says.
 
 ## License
 

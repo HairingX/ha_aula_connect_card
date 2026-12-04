@@ -2,7 +2,8 @@
  * Renders the built cards with made-up data in Chromium, as Home Assistant shows them: on its own
  * design tokens (`scripts/ha-tokens.css`), in a light or dark theme, with a primary colour as a
  * theme sets it, at a fixed time. Run `npm run build` first, then
- * `node scripts/screenshot.ts [--set docs|review|round|extra|family|phone|all] [--out DIR] [--only GLOB]`.
+ * `node scripts/screenshot.ts --set docs`, or `--set review|round|extra|family|phone|all --out DIR`
+ * with a directory outside the repository, and `--only GLOB` for some shots.
  * Playwright with Chromium is installed outside the repository; Roboto is used when installed.
  *
  * Each shot is a scenario of `tests/fixtures/scenarios.ts`, so that it shows a tested case. The
@@ -112,6 +113,15 @@ interface Browser {
     hasTouch?: boolean;
   }): Promise<Context>;
   close(): Promise<void>;
+}
+
+// Every set but the documentation's is written outside the repository, where `--out` says: asked
+// before Playwright, which a run refused needs not have.
+const set = option("--set") ?? "review";
+const out = option("--out") ?? (set === "docs" ? "docs" : outsideOnly(set));
+
+function outsideOnly(name: string): never {
+  throw new Error(`the set ${name} is written outside the repository: give --out DIR`);
 }
 
 // Playwright is installed globally in the development container, not as a dependency.
@@ -1679,8 +1689,6 @@ function rendered(tag: string): boolean {
   );
 }
 
-const set = option("--set") ?? "review";
-const out = option("--out") ?? (set === "docs" ? "docs" : "screenshots");
 const only = option("--only");
 const pattern =
   only === undefined
