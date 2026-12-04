@@ -94,8 +94,8 @@ export interface CardState {
    * Opens a window; `key` is the `data-detail` of the button that opened it, which has the focus
    * again when the window closes. `render` is called at every render while it is open, with the
    * function that closes it. Where the card owns the kind of the window's `address`, the page's
-   * address names it while it is open. `closed` is called when the window goes, but not when the
-   * card leaves the page, as when Home Assistant makes it anew.
+   * address names it while it is open. `closed` is called when the window goes, the card's page
+   * left for another included, but not when Home Assistant makes the card anew on the same page.
    */
   openModal(
     key: string,
@@ -160,7 +160,7 @@ interface Modal {
   address: Address | undefined;
   /** Takes in another address, where the window shows more than one. */
   readonly follows: Follows | undefined;
-  /** Told when the window goes, but not when its card leaves the page. */
+  /** Told when the window goes, but not when its card is made anew on the same page. */
   readonly closed: (() => void) | undefined;
 }
 
@@ -518,7 +518,13 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   // chosen: the card's own window and week go, in place, and a new page's own stay.
   #leavePage(): void {
     if (location.pathname === this.#path) return;
-    if (sameAddress(this.#modal?.address, currentAddress())) dropAddress();
+    // A window the address named goes with it, whether the card or the new page took it out.
+    const opened = this.#modal;
+    if (opened?.address) {
+      if (sameAddress(opened.address, currentAddress())) dropAddress();
+      this.#modal = undefined;
+      opened.closed?.();
+    }
     if (this.#week !== undefined && currentWeekText() === this.#week) writeWeek(undefined);
     this.leftPage();
   }

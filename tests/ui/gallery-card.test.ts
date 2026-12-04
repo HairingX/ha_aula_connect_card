@@ -354,13 +354,11 @@ describe("an album's window", () => {
     const answers = commands({ "aula_connect/album/opened": () => ({ marked: 1 }) });
     const page = location.pathname;
     const first = await mount(GALLERY, "thu-1000", { commands: answers });
-    const beside = await mount(GALLERY, "thu-1000", { commands: answers });
     await tap(first.card, ALBUM_ONE);
     await settled(first.card);
     expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
     // Another panel is chosen, and the card is made anew when the dashboard is come back to.
     history.replaceState(null, "", "/config");
-    beside.card.remove();
     first.card.remove();
     history.replaceState(null, "", page);
     const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
