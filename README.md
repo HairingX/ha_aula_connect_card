@@ -276,8 +276,8 @@ once, and the messages, counting the
 unread threads, and **Notifikationer**, counting everything unread in Aula; **Det sker** lists
 what is coming the next seven days once, with the faces of the children it is for, a vacation
 registered and a day an institution is closed among it; where those could not be read, it says so
-rather than that nothing is coming, and they are read again a few minutes after, and once the
-connection is back. Where a list of days - Det sker, the important notes' window, the news -
+rather than that nothing is coming, and they are read again a few minutes after where Home
+Assistant or the connection failed, and once the connection is back. Where a list of days - Det sker, the important notes' window, the news -
 goes into another week, a thin line with the new week's number marks it.
 
 The overview is a snapshot of the day that matters; **Uge** is for browsing. A tap on a

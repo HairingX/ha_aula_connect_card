@@ -226,6 +226,26 @@ describe("the contact lists", () => {
     expect(texts(empty, ".empty")).toEqual(["Ingen kontakter"]);
   });
 
+  it("asks again for a list that failed once the connection is back", async () => {
+    let failing = true;
+    const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", {
+      children: ALLOWING,
+      commands: commands({
+        "aula_connect/contacts": () => {
+          if (failing) throw wsError("home_assistant_error", "Aula could not be reached");
+          return CONTACTS;
+        },
+      }),
+    });
+    await settled(card);
+    expect(all(card, ".alert")).toHaveLength(1);
+    failing = false;
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(2);
+    expect(all(card, ".alert")).toEqual([]);
+  });
+
   it("has a tile on the overview where a login allows the contact lists", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: ALLOWING,

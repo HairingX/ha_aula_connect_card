@@ -756,8 +756,12 @@ describe("the overview's other days", () => {
     hass.connection.emit("ready");
     await settled(card);
     expect(all(card, ".ov-coming .ov-band-note")).toEqual([]);
+    const listening = (): (() => void)[] => [...(hass.connection.listeners.get("ready") ?? [])];
+    const before = listening();
     card.remove();
-    hass.connection.emit("ready");
+    // The card's own listener goes; the store's stay for the other cards.
+    expect(before.filter((listener) => !listening().includes(listener))).toHaveLength(1);
+    expect(listening()).toHaveLength(before.length - 1);
   });
 
   it("waits for a child's data in every look", async () => {

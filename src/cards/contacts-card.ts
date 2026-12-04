@@ -18,7 +18,7 @@ import { groupsView, type GroupItem } from "../model/contacts.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { AulaCard } from "../ui/card.ts";
 import { openContact, openUnreadContact, renderContacts } from "../ui/contacts.ts";
-import { Loads, type Load } from "../ui/loads.ts";
+import type { Load } from "../ui/loads.ts";
 import type { Refresh } from "../ui/primitives.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -32,9 +32,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["kontakt"] as const;
-  readonly #contacts = new Loads<Contact[]>(() => {
-    this.requestUpdate();
-  });
+  readonly #contacts = this.loads<Contact[]>();
   #group: number | undefined;
   /** How many times each group's list was opened by a tap, by its key. */
   readonly #opened = new Map<string, number>();

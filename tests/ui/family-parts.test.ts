@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOAD_RETRY_MS, Loads } from "../../src/ui/loads.ts";
 import { navigate, viewPath } from "../../src/ui/navigate.ts";
-import { settle } from "../fake-hass.ts";
+import { settle, wsError } from "../fake-hass.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -64,7 +64,7 @@ describe("the answers a card asks for", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const changed = vi.fn();
     const loads = new Loads<number>(changed);
-    const error = new Error("down");
+    const error = wsError("home_assistant_error", "Aula is down");
     loads.retryFailed();
     expect(changed).not.toHaveBeenCalled();
     loads.get("a", "1", () => Promise.reject(error));
@@ -87,6 +87,37 @@ describe("the answers a card asks for", () => {
     });
     vi.useRealTimers();
   });
+
+  it("asks again a while after where the connection was lost", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const loads = new Loads<number>(vi.fn());
+    loads.get("a", "1", () =>
+      Promise.reject(Object.assign(new Error("lost"), { error: { code: 3 } })),
+    );
+    await settle();
+    vi.advanceTimersByTime(LOAD_RETRY_MS);
+    expect(loads.get("a", "1", () => Promise.resolve(1))).toMatchObject({ loading: true });
+    vi.useRealTimers();
+  });
+
+  it.each(["unknown_command", "not_allowed", "not_found", "invalid_format"])(
+    "gives up a request refused with %s until told to ask again",
+    async (code) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const loads = new Loads<number>(vi.fn());
+      const error = wsError(code, "No");
+      loads.get("a", "1", () => Promise.reject(error));
+      await settle();
+      vi.advanceTimersByTime(LOAD_RETRY_MS * 100);
+      const again = vi.fn(() => Promise.resolve(1));
+      expect(loads.get("a", "1", again)).toMatchObject({ error, loading: false });
+      expect(again).not.toHaveBeenCalled();
+      loads.retryFailed();
+      expect(loads.get("a", "1", again)).toMatchObject({ error, loading: true });
+      expect(again).toHaveBeenCalledOnce();
+      vi.useRealTimers();
+    },
+  );
 
   it("ignores an answer to a request asked again since", async () => {
     const changed = vi.fn();
