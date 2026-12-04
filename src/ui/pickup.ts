@@ -22,7 +22,16 @@ import {
 } from "../model/plans.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
-import { alert, apiError, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
+import {
+  alert,
+  apiError,
+  doneSoFar,
+  faceImage,
+  icon,
+  listOf,
+  loading,
+  minis,
+} from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
 
@@ -175,13 +184,11 @@ export function openAddPickup(
         }
         ${
           draft.saved.size > 0
-            ? html`<p class="info-line">
-                ${icon("mdi:check")}<span
-                  >${t("pickupAddedFor", {
-                    names: names((item) => draft.saved.has(item.entry.entry_id)),
-                  })}</span
-                >
-              </p>`
+            ? doneSoFar(
+                t("pickupAddedFor", {
+                  names: names((item) => draft.saved.has(item.entry.entry_id)),
+                }),
+              )
             : nothing
         }
         ${draft.error === undefined ? nothing : alert("error", planErrorText(draft.error, t))}

@@ -24,7 +24,17 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
-import { alert, apiErrors, faceImage, icon, label, listOf, loading, minis } from "./primitives.ts";
+import {
+  alert,
+  apiErrors,
+  doneSoFar,
+  faceImage,
+  icon,
+  label,
+  listOf,
+  loading,
+  minis,
+} from "./primitives.ts";
 import { openRequestGroup, requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -289,16 +299,14 @@ function addWindow(
     }
     ${
       draft.saved.size > 0
-        ? html`<p class="info-line">
-            ${icon("mdi:check")}<span
-              >${t("vacationAddedFor", {
-                names: listOf(
-                  chosen.filter(saved).map((item) => state.face(item.family.child).name),
-                  ctx,
-                ),
-              })}</span
-            >
-          </p>`
+        ? doneSoFar(
+            t("vacationAddedFor", {
+              names: listOf(
+                chosen.filter(saved).map((item) => state.face(item.family.child).name),
+                ctx,
+              ),
+            }),
+          )
         : nothing
     }
     ${draft.error === undefined ? nothing : alert("error", actionErrorText(draft.error, t))}
@@ -399,18 +407,16 @@ export function openDeleteVacation(
             }
             ${
               deleted.size > 0
-                ? html`<p class="info-line">
-                    ${icon("mdi:check")}<span
-                      >${t("vacationDeletedFor", {
-                        names: listOf(
-                          items
-                            .filter((item) => deleted.has(idOf(item)))
-                            .map((item) => state.face(item.child).name),
-                          ctx,
-                        ),
-                      })}</span
-                    >
-                  </p>`
+                ? doneSoFar(
+                    t("vacationDeletedFor", {
+                      names: listOf(
+                        items
+                          .filter((item) => deleted.has(idOf(item)))
+                          .map((item) => state.face(item.child).name),
+                        ctx,
+                      ),
+                    }),
+                  )
                 : nothing
             }
             ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}

@@ -58,6 +58,11 @@ export function apiError(error: unknown, t: Translate): TemplateResult {
   return alert("error", errorText(error, t));
 }
 
+/** Shows a line saying what a window has done so far, as it offers the rest again. */
+export function doneSoFar(text: string): TemplateResult {
+  return html`<p class="info-line">${icon("mdi:check")}<span>${text}</span></p>`;
+}
+
 /** Shows errors from the API, each text once, as errors that come the same way say the same. */
 export function apiErrors(errors: readonly unknown[], t: Translate): TemplateResult[] {
   const texts = new Map(errors.map((error) => [errorText(error, t), error] as const));

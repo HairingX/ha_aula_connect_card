@@ -29,7 +29,7 @@ import {
 import type { SubjectNamer } from "../model/subjects.ts";
 import { packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
-import { alert, aula, faceImage, icon, listOf } from "./primitives.ts";
+import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
 import { run, type Step } from "./vacation.ts";
 import { head, modal } from "./window.ts";
 
@@ -493,11 +493,7 @@ function changeWindow(
     }
     ${
       draft.saved.size > 0
-        ? html`<p class="info-line">
-            ${icon("mdi:check")}<span
-              >${t("packSavedFor", { names: names((child) => draft.saved.has(child.entry_id)) })}</span
-            >
-          </p>`
+        ? doneSoFar(t("packSavedFor", { names: names((child) => draft.saved.has(child.entry_id)) }))
         : nothing
     }
     ${draft.error === undefined ? nothing : alert("error", packErrorText(draft.error, t))}
