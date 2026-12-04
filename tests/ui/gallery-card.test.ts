@@ -8,6 +8,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { galleryView } from "../../src/model/gallery.ts";
+import { saveFile } from "../../src/ui/gallery.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { ALBUM, ALBUMS, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
@@ -1319,6 +1320,20 @@ describe("an album's window", () => {
     expect(saved).toEqual(["sø.jpg"]);
     vi.unstubAllGlobals();
     click.mockRestore();
+    opened.mockRestore();
+  });
+
+  it("opens no file whose address is not one of the web where it cannot be read", async () => {
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("not fetched"))),
+    );
+    await saveFile("javascript:alert(1)", "x.jpg");
+    expect(opened).not.toHaveBeenCalled();
+    await saveFile("https://media.example/a.jpg", "a.jpg");
+    expect(opened).toHaveBeenCalledWith("https://media.example/a.jpg", "_blank", "noopener");
+    vi.unstubAllGlobals();
     opened.mockRestore();
   });
 

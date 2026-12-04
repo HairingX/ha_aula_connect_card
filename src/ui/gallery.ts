@@ -27,6 +27,7 @@ import {
   formatTime,
   instant,
 } from "../core/dates.ts";
+import { safeLink } from "../core/rich.ts";
 import type { Album, Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
 import type { Address } from "./address.ts";
@@ -356,7 +357,8 @@ function fileName(url: string, media: Media): string {
 
 /**
  * Saves a picture's or a video's file. Aula's storage may not let a page read it, as browsers keep
- * a page from reading another's files; then the file opens on its own, to be saved from there.
+ * a page from reading another's files; then the file opens on its own, to be saved from there,
+ * where its address is one of the web.
  */
 export async function saveFile(url: string, name: string): Promise<void> {
   try {
@@ -368,7 +370,8 @@ export async function saveFile(url: string, name: string): Promise<void> {
     link.click();
     URL.revokeObjectURL(link.href);
   } catch {
-    window.open(url, "_blank", "noopener");
+    const safe = safeLink(url);
+    if (safe !== undefined) window.open(safe, "_blank", "noopener");
   }
 }
 

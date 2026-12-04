@@ -146,7 +146,11 @@ describe("the news feed", () => {
       groups: [],
       important: true,
       important_to: null,
-      attachments: [{ name: "billede.jpg", url: null, thumbnail: null, media: true }],
+      attachments: [
+        { name: "billede.jpg", url: null, thumbnail: null, media: true },
+        { name: "skript", url: "javascript:alert(1)", thumbnail: null, media: false },
+        { name: "data", url: "data:text/html,<p>x</p>", thumbnail: null, media: false },
+      ],
     };
     const { card } = await mount(NEWS, "thu-1000", {
       children: [IDA],
@@ -154,7 +158,7 @@ describe("the news feed", () => {
     });
     expect(all(card, ".news-by")).toEqual([]);
     await tap(card, '[data-detail="post|1"]');
-    expect(windowText(card)).toContain("Vedhæftet billede.jpg");
+    expect(windowText(card)).toContain("Vedhæftet billede.jpg skript data");
     expect(all(card, "dialog .news-files a")).toEqual([]);
     expect(windowText(card)).not.toContain("Delt med");
     expect(texts(card, "dialog .label")).toEqual(["Ulæst", "Vigtigt"]);

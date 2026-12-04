@@ -19,6 +19,7 @@ import {
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
+import { safeLink } from "../core/rich.ts";
 import type {
   Child,
   MessageAttachment,
@@ -177,16 +178,14 @@ const ATTACHMENT_ICONS: Readonly<Record<string, string>> = {
   document: "mdi:file-document-outline",
 };
 
-// What is attached opens where Aula has it available; a document opens in Aula alone.
+// What is attached opens where Aula has it available, at an address of the web; a document opens
+// in Aula alone.
 function attachmentRow(attached: MessageAttachment, ctx: ViewContext): TemplateResult {
   const name = aula(attached.name, ctx);
+  const href = safeLink(attached.url);
   return html`<li>
     ${icon(ATTACHMENT_ICONS[attached.kind] ?? "mdi:file-outline")}
-    ${
-      attached.url
-        ? html`<a href=${attached.url} target="_blank" rel="noopener noreferrer">${name}</a>`
-        : name
-    }
+    ${href ? html`<a href=${href} target="_blank" rel="noopener noreferrer">${name}</a>` : name}
     ${
       attached.kind === "document"
         ? html`<span class="msg-files-note">${ctx.t("messageAttachmentInAula")}</span>`

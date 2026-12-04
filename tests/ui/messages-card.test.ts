@@ -327,6 +327,8 @@ describe("a thread's window", () => {
       { name: "Plan", kind: "link", url: "https://drive.example/plan", thumbnail: null },
       { name: "Video.mp4", kind: "file", url: null, thumbnail: null },
       { name: "Referat", kind: "document", url: null, thumbnail: null },
+      { name: "Skript", kind: "link", url: "javascript:alert(1)", thumbnail: null },
+      { name: "Data", kind: "file", url: "data:text/html,<p>x</p>", thumbnail: null },
     ];
     const [newest, ...older] = THREAD_MESSAGES.messages;
     const answer = {
@@ -345,6 +347,8 @@ describe("a thread's window", () => {
       "Plan",
       "Video.mp4",
       "Referat Åbnes i Aula",
+      "Skript",
+      "Data",
     ]);
     expect(all(card, "dialog .msg-files a").map((anchor) => anchor.getAttribute("href"))).toEqual([
       "https://files.example/brev",
@@ -359,6 +363,8 @@ describe("a thread's window", () => {
       "mdi:link-variant",
       "mdi:file-outline",
       "mdi:file-document-outline",
+      "mdi:link-variant",
+      "mdi:file-outline",
     ]);
     expect(all(card, "dialog .msg")[2]?.querySelector(".msg-files")).not.toBeNull();
     expect(all(card, "dialog .msg-files")).toHaveLength(1);

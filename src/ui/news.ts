@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import { actionErrorText, markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
+import { safeLink } from "../core/rich.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
 import { oneLine } from "../model/notes.ts";
 import type { CardState } from "./card.ts";
@@ -136,19 +137,19 @@ export function openPost(
           post.attachments.length === 0
             ? nothing
             : html`<ul class="news-files">
-                ${post.attachments.map(
-                  (file) =>
-                    html`<li>
-                      ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
-                      ${
-                        file.url
-                          ? html`<a href=${file.url} target="_blank" rel="noopener noreferrer"
-                              >${aula(file.name, ctx)}</a
-                            >`
-                          : aula(file.name, ctx)
-                      }
-                    </li>`,
-                )}
+                ${post.attachments.map((file) => {
+                  const href = safeLink(file.url);
+                  return html`<li>
+                    ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
+                    ${
+                      href
+                        ? html`<a href=${href} target="_blank" rel="noopener noreferrer"
+                            >${aula(file.name, ctx)}</a
+                          >`
+                        : aula(file.name, ctx)
+                    }
+                  </li>`;
+                })}
               </ul>`,
         )}
         ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
