@@ -41,6 +41,17 @@ describe("htmlToText", () => {
     expect((window as unknown as { ran?: boolean }).ran).toBeUndefined();
   });
 
+  it("leaves out the text of styles and scripts, as pasted from Word", () => {
+    expect(
+      htmlToText(
+        "<p>Husk idrætstøj</p><style>p.MsoNormal{margin:0cm;font-size:11pt}</style><script>x()</script>",
+      ),
+    ).toBe("Husk idrætstøj");
+    expect(
+      htmlToParagraphs("<div><p>Hej</p><style>p{x:y}</style><template>t</template></div>"),
+    ).toBe("Hej");
+  });
+
   it("gives nothing for empty HTML", () => {
     expect(htmlToText("<p></p>")).toBe("");
   });
