@@ -44,6 +44,8 @@ the children's bar: [Vigtigt](#vigtigt), [Uge](#uge), [Komme/gå](#kommegå), [N
 [Billeder](#billeder), [Beskeder](#beskeder), [Kontakter](#kontakter) and
 [Notifikationer](#notifikationer). A page of what Aula Connect lets you read nothing of - the news,
 the pictures, the messages, the contact lists or what is unread - is left out, with its tile.
+Where the children cannot be listed when the dashboard is made, or none are, as while Home
+Assistant starts and Aula Connect logs in, every page is there.
 
 **Rediger betjeningspanel** in the dashboard's menu opens its settings in Home Assistant's own
 form. They are set once for the whole dashboard, and every page that has them follows them. In

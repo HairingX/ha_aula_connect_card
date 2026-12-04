@@ -57,6 +57,21 @@ describe("the dashboard", () => {
     ]);
   });
 
+  it("has every page where the children are listed as none, as while Home Assistant starts", async () => {
+    const generated = await AulaConnectStrategy.generate({}, fakeHass({ children: [] }));
+    expect(generated.views.map((view) => view.path)).toEqual([
+      "aula",
+      "vigtigt",
+      "uge",
+      "fravaer",
+      "nyheder",
+      "billeder",
+      "beskeder",
+      "kontakter",
+      "notifikationer",
+    ]);
+  });
+
   it("has the overview's view and its pages, each under the children's bar", async () => {
     const generated = await AulaConnectStrategy.generate(
       {},

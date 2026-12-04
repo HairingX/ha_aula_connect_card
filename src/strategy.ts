@@ -212,7 +212,8 @@ export class AulaConnectStrategy extends HTMLElement {
 
   /**
    * Builds the dashboard, with the pages of what the user may read through Aula Connect; every page
-   * where the children cannot be listed.
+   * where the children cannot be listed, or are listed as none, as Aula Connect lists them until
+   * its entries have loaded.
    */
   static async generate(
     config: DashboardOptions,
@@ -222,7 +223,9 @@ export class AulaConnectStrategy extends HTMLElement {
     return dashboard(
       config,
       hass.language,
-      children && new Set(children.flatMap((child) => child.reads)),
+      children && children.length > 0
+        ? new Set(children.flatMap((child) => child.reads))
+        : undefined,
     );
   }
 }
