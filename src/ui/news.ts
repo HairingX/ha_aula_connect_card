@@ -109,6 +109,11 @@ function seenPart(
     </div>`;
 }
 
+/**
+ * Opens a post's window: its text, what is attached to it and the groups it is shared with, and
+ * the button that marks it seen, where a login allows it; nothing marks it seen but that button.
+ * `key` is the opening button's `data-detail`, and `changed` is called once it is marked seen.
+ */
 export function openPost(
   item: NewsItem,
   view: NewsView,
