@@ -80,13 +80,13 @@ export interface AbsenceView {
   /** The requests awaiting an answer, once for every child they are asked of. */
   readonly requests: readonly RequestGroup[];
   /** Whether a child has requests awaiting an answer that could not be read. */
-  readonly unread: boolean;
+  readonly requestsFailed: boolean;
   /** The vacation each child is on today, by child id; none for a child on none. */
   readonly ongoing: ReadonlyMap<number, Vacation>;
   /** The vacations starting within the overview's week, once for every child they are for. */
   readonly coming: readonly VacationGroup[];
   /** Whether a child's vacations could not be read, and none had been. */
-  readonly unreadVacations: boolean;
+  readonly vacationsFailed: boolean;
   /** Called once a request is answered, so that the requests are read again. */
   readonly answered: () => void;
 }
@@ -121,7 +121,7 @@ export interface OverviewOptions {
   /** The periods the institutions are closed within the week, once with the children each concerns. */
   readonly closed: readonly ClosedFor[];
   /** Whether a child's institution's hours could not be read, and none had been. */
-  readonly unreadHours: boolean;
+  readonly hoursFailed: boolean;
   /** The coming and going of each child's day that matters, by child id; none for a day with none. */
   readonly plans: ReadonlyMap<number, PlanTarget>;
   /** How each look shows what is important, and the board the school hours. */
@@ -875,15 +875,15 @@ function comingList(
       <span class="quiet">${ctx.t("comingRange")}</span>
     </h3>
     ${
-      options.absence.unreadVacations || options.unreadHours
+      options.absence.vacationsFailed || options.hoursFailed
         ? html`<p class="ov-band-note">
-            ${icon("mdi:alert-circle-outline")}<span>${ctx.t("comingUnread")}</span>
+            ${icon("mdi:alert-circle-outline")}<span>${ctx.t("comingFailed")}</span>
           </p>`
         : nothing
     }
     ${
       rows.length === 0
-        ? options.absence.unreadVacations || options.unreadHours
+        ? options.absence.vacationsFailed || options.hoursFailed
           ? nothing
           : html`<p class="empty">${ctx.t("comingNone")}</p>`
         : html`<ul class="ov-coming-list">
@@ -901,12 +901,12 @@ function comingList(
  * first few and a way to Fravær for the rest; nothing where none awaits one.
  */
 function requestBand(ctx: ViewContext, state: CardState, options: OverviewOptions): unknown {
-  const { requests, unread, answered } = options.absence;
+  const { requests, requestsFailed, answered } = options.absence;
   const { t } = ctx;
   if (requests.length === 0)
-    return unread
+    return requestsFailed
       ? html`<p class="ov-band-note">
-          ${icon("mdi:alert-circle-outline")}<span>${t("requestsUnread")}</span>
+          ${icon("mdi:alert-circle-outline")}<span>${t("requestsFailed")}</span>
         </p>`
       : nothing;
   const rest = requests.length - BAND_ROWS;

@@ -244,7 +244,7 @@ const TEXTS = {
   coming: ["Coming up", "Det sker"],
   comingRange: ["the next 7 days", "de næste 7 dage"],
   comingNone: ["Nothing in the calendar", "Intet i kalenderen"],
-  comingUnread: [
+  comingFailed: [
     "The vacations or closed days could not be read",
     "Ferien eller lukkedagene kunne ikke hentes",
   ],
@@ -466,7 +466,7 @@ const TEXTS = {
     "Each day's answer is for {names}. Where their times differ, or one of them does not come, set that day for each child.",
     "Svaret for hver dag gælder {names}. Har de forskellige tider, eller kommer kun den ene, så ret dagen hver for sig.",
   ],
-  requestsUnread: [
+  requestsFailed: [
     "The vacation requests could not be read",
     "Ferieanmodningerne kunne ikke hentes",
   ],

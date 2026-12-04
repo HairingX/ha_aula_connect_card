@@ -7,12 +7,7 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import {
-  fetchNotificationItems,
-  fetchOpeningHours,
-  fetchVacationRequests,
-  fetchVacations,
-} from "../core/api.ts";
+import { fetchNotificationItems, fetchOpeningHours } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays } from "../core/dates.ts";
 import { selection } from "../core/selection.ts";
@@ -25,18 +20,11 @@ import {
   type Read,
   type Unread,
   type Vacation,
-  type VacationRequest,
 } from "../core/types.ts";
 import { resolveOverviewConfig, type OverviewConfig } from "../config/family.ts";
-import {
-  answeredAway,
-  requestGroups,
-  vacationGroups,
-  vacationOn,
-  type ChildReads,
-} from "../model/absence.ts";
+import { answeredAway, vacationGroups, vacationOn } from "../model/absence.ts";
 import type { Hold } from "../model/child.ts";
-import { senderOf, sourceOf, sourcesOf } from "../model/family.ts";
+import { sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
@@ -46,6 +34,7 @@ import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.t
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
 import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
+import { AbsenceReader } from "../ui/absence-reads.ts";
 import { openEventById } from "../ui/event-window.ts";
 import { openHours } from "../ui/hours.ts";
 import {
@@ -64,8 +53,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
-  readonly #requests = this.loads<VacationRequest[]>();
-  readonly #vacations = this.loads<Vacation[]>();
+  readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
   readonly #hours = this.loads<OpeningHours>();
   readonly #calendar = this.loads<NotificationItems>();
 
@@ -140,16 +128,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
           news: area("overblik"),
           gallery: area("galleri"),
         },
-        changed: () => {
-          this.#requests.refresh();
-        },
+        changed: absence.answered,
       },
       contacts: reading("contacts"),
       plans: this.#plans(view),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
-      unreadHours: hours.some(({ data, error }) => data === undefined && error !== undefined),
+      hoursFailed: hours.some(({ data, error }) => data === undefined && error !== undefined),
     };
     this.#follow(
       view,
@@ -283,49 +269,39 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     });
   }
 
-  // The requests are read each day, and again when the number awaiting an answer changes; the
-  // vacations each day, as a wall screen stays for days. The days an answer says a child does
-  // not come are its vacation as much as one registered.
+  // The days an answer says a child does not come are its vacation as much as one registered.
   #absence(view: OverviewView, config: OverviewConfig, ctx: ViewContext): AbsenceView {
-    const requests: ChildReads<VacationRequest>[] = [];
-    const vacations: ChildReads<Vacation>[] = [];
+    const { children, parts } = this.#absenceReads.read(
+      view.children,
+      config.sender,
+      this.callWS,
+      ctx.today,
+    );
     const ongoing = new Map<number, Vacation>();
-    let unread = false;
-    let unreadVacations = false;
-    for (const item of view.children) {
-      const id = String(item.child.child_id);
-      const pending = item.today?.vacation_requests_pending ?? 0;
-      const asked = senderOf(item, config.sender, "vacation_requests");
-      const answers = this.#requests.get(
-        `${asked.entry_id}|${id}`,
-        `${String(pending)}|${ctx.today}`,
-        () => fetchVacationRequests(this.callWS, asked),
-      );
-      unread ||= pending > 0 && answers.data === undefined && answers.error !== undefined;
-      requests.push({ child: item.child, entry: asked, data: answers.data });
-      const entry = senderOf(item, config.sender, "vacations");
-      const read = this.#vacations.get(`${entry.entry_id}|${id}`, ctx.today, () =>
-        fetchVacations(this.callWS, entry),
-      );
-      unreadVacations ||= read.data === undefined && read.error !== undefined;
-      const registered = read.data ?? [];
-      const away = [...registered, ...answeredAway(answers.data ?? [], registered)];
-      vacations.push({ child: item.child, entry, data: away });
+    const vacations = children.map(({ family, entry, load, answers }) => {
+      const registered = load.data ?? [];
+      const away = [...registered, ...answeredAway(answers, registered)];
       const now = vacationOn(away, ctx.today);
-      if (now) ongoing.set(item.child.child_id, now);
-    }
+      if (now) ongoing.set(family.child.child_id, now);
+      return { child: family.child, entry, data: away };
+    });
     const last = addDays(ctx.today, AHEAD_DAYS - 1);
     return {
-      requests: requestGroups(requests, ctx.today).filter((group) => group.missing),
-      unread,
-      unreadVacations,
+      requests: parts.requests.filter((group) => group.missing),
+      requestsFailed: children.some(
+        ({ family, requests }) =>
+          (family.today?.vacation_requests_pending ?? 0) > 0 &&
+          requests.data === undefined &&
+          requests.error !== undefined,
+      ),
+      vacationsFailed: children.some(
+        ({ load }) => load.data === undefined && load.error !== undefined,
+      ),
       ongoing,
       coming: vacationGroups(vacations, ctx.today).filter(
         (group) => group.start > ctx.today && group.start <= last,
       ),
-      answered: () => {
-        this.#requests.refresh();
-      },
+      answered: parts.answered,
     };
   }
 

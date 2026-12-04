@@ -8,39 +8,21 @@
 
 import type { TemplateResult } from "lit/html.js";
 
-import { fetchVacationRequests, fetchVacations } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { Child, Vacation, VacationRequest } from "../core/types.ts";
 import { resolveActionConfig, type ActionConfig } from "../config/family.ts";
-import { requestGroups } from "../model/absence.ts";
-import { familyView, senderOf, type FamilyView } from "../model/family.ts";
-import type { WindowKind } from "../ui/address.ts";
+import { familyView, type FamilyView } from "../model/family.ts";
+import { AbsenceReader } from "../ui/absence-reads.ts";
 import { AulaCard } from "../ui/card.ts";
-import type { Load } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
-import {
-  renderVacations,
-  vacationOpening,
-  type ChildVacations,
-  type VacationCardParts,
-} from "../ui/vacation.ts";
-
-/** A child's vacations, and its vacation requests with the entry they are asked from. */
-export interface ChildAbsence extends ChildVacations {
-  /** The entry the requests are asked from. */
-  readonly asked: Child;
-  /** The requests, as they stand. */
-  readonly requests: Load<VacationRequest[]>;
-}
+import { renderVacations, vacationOpening } from "../ui/vacation.ts";
 
 /** The vacation card. */
 export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows: readonly WindowKind[] = ["anmodning", "ferie"];
-  readonly #vacations = this.loads<Vacation[]>();
-  readonly #requests = this.loads<VacationRequest[]>();
+  protected override windows = ["anmodning", "ferie"] as const;
+  readonly #absence = new AbsenceReader(this.loads(), this.loads());
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -62,51 +44,12 @@ export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> 
     config: ActionConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    const children = view.children.map((item): ChildAbsence => {
-      const id = String(item.child.child_id);
-      // The requests are read each day, and again when the number awaiting an answer changes;
-      // the vacations each day, as a wall screen stays for days.
-      const asked = senderOf(item, config.sender, "vacation_requests");
-      const requests = this.#requests.get(
-        `${asked.entry_id}|${id}`,
-        `${String(item.today?.vacation_requests_pending)}|${ctx.today}`,
-        () => fetchVacationRequests(this.callWS, asked),
-      );
-      const entry = senderOf(item, config.sender, "vacations");
-      const load = this.#vacations.get(`${entry.entry_id}|${id}`, ctx.today, () =>
-        fetchVacations(this.callWS, entry),
-      );
-      return { family: item, entry, load, answers: requests.data ?? [], asked, requests };
-    });
-    const parts = {
-      requests: requestGroups(
-        children.map(({ family, asked, requests }) => ({
-          child: family.child,
-          entry: asked,
-          data: requests.data,
-        })),
-        ctx.today,
-      ),
-      requestErrors: children.flatMap(({ requests }) =>
-        requests.error !== undefined && requests.data === undefined ? [requests.error] : [],
-      ),
-      changed: () => {
-        this.#vacations.refresh();
-      },
-      answered: () => {
-        this.#requests.refresh();
-      },
-    };
-    return this.present(children, parts, config, ctx);
-  }
-
-  /** Renders the children's vacations and requests, and follows the windows the address names. */
-  protected present(
-    children: readonly ChildAbsence[],
-    parts: VacationCardParts,
-    _config: ActionConfig,
-    ctx: ViewContext,
-  ): TemplateResult {
+    const { children, parts } = this.#absence.read(
+      view.children,
+      config.sender,
+      this.callWS,
+      ctx.today,
+    );
     this.follow((address) =>
       vacationOpening(
         address,
