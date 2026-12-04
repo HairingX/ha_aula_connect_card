@@ -522,8 +522,9 @@ done it, and offers it again.
 - **Besvarede**: the requests answered, folded.
 
 A way in none of the children's entries allows is left out, with a note that it is turned off.
-With `sick: false` Fravær holds the vacations alone, with `vacation: false` reporting sick alone,
-and with both Komme/gå has no Fravær.
+With `sick: false` Fravær holds the vacations alone, with `vacation: false` reporting sick alone -
+a row for each child saying whether it is reported sick today, once its day has come from Aula,
+and why it could not be had where it could not - and with both Komme/gå has no Fravær.
 
 ##### Reporting sick
 
@@ -538,7 +539,8 @@ window names the institution only where the children are at more than one.
 - Before the button can be tapped, Aula Connect checks that the child can be reported sick from here;
   it sends nothing doing so. Where the child can't be, the window says so and to report sick in
   Aula, and offers no button; where the child is reported sick today already, it says that
-  instead.
+  instead. A child chosen before its day has come from Aula waits for it, as the day tells how
+  the child is reported sick.
 - **Send også en besked** writes the message with the report: made from `sick_message`, as a
   reply to all in a thread - the one `sick_threads` sets for the child, else the one written in
   last, found however far back it is, shown alone with **Skift** to choose another. The dashboard's editor offers each child's threads by

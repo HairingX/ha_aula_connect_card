@@ -15,7 +15,7 @@ import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import { alert, apiError, icon, label, loading, minis } from "./primitives.ts";
-import { openSick, type SickOptions } from "./sick.ts";
+import { openSick, showFamilies, type SickOptions } from "./sick.ts";
 import {
   openAddVacation,
   run,
@@ -137,6 +137,7 @@ export function renderAbsence(
   const { t } = ctx;
   const { changed, answered } = parts;
   const families = children.map(({ family }) => family);
+  showFamilies(state, families);
   const reports = families.some(
     (family) =>
       allowing(family, "sick_reports").length > 0 || allowing(family, "messages").length > 0,

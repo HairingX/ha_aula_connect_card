@@ -451,9 +451,10 @@ describe("the sick card", () => {
     expect(windowText(card)).not.toContain("meldt syg i dag");
   });
 
-  it("names a guardian without a name by the entry, and a child whose day has not come by the day", async () => {
+  it("names a guardian without a name by the entry", async () => {
     const { card } = await mount(SICK, "thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY.map((child) => ({ ...child, guardian: "" }))],
+      today: day({ route: "none" }),
       commands: commands(),
     });
     expect(texts(card, ".family-sub")).toEqual(["Ikke meldt syg", "Ikke meldt syg"]);
@@ -461,6 +462,48 @@ describe("the sick card", () => {
     expect(texts(card, "dialog .choice:not(.face-choice)")).toEqual(["Lise Testesen", "entry-b"]);
     expect(windowText(card)).toContain("Ida kan ikke meldes syg herfra. Meld syg i Aula.");
   });
+
+  it("says a child's day is on its way, or why it could not be had, not that it is not reported sick", async () => {
+    const { card } = await mount(SICK, "thu-1000", { commands: commands() });
+    expect(texts(card, ".family-sub")).toEqual(["Henter fra Aula…", "Henter fra Aula…"]);
+    const { card: failing } = await mount(SICK, "thu-1000", {
+      commands: commands({
+        "aula_connect/today/subscribe": () => {
+          throw wsError("home_assistant_error", "Aula is down");
+        },
+      }),
+    });
+    expect(texts(failing, ".family-sub")).toEqual([]);
+    expect(texts(failing, ".alert.error")).toEqual(["Kunne ikke hente fra Aula: Aula is down"]);
+    await choose(failing, "Ida");
+    expect(windowText(failing)).toContain("Kunne ikke hente fra Aula: Aula is down");
+  });
+
+  for (const tag of [SICK, "aula-connect-absence-card"]) {
+    it(`waits in ${tag}'s window for a child's day that had not come when it opened`, async () => {
+      const { card, hass } = await mount(tag, "thu-1000", {
+        commands: commands({
+          "aula_connect/vacation_requests": () => ({ requests: [] }),
+          "aula_connect/vacations": () => ({ vacations: [] }),
+        }),
+      });
+      await choose(card, "Ida");
+      expect(windowText(card)).toContain("Henter fra Aula…");
+      expect(windowText(card)).not.toContain("kan ikke meldes syg herfra");
+      expect(find(card, PRIMARY).disabled).toBe(true);
+      for (const item of hass.connection.active) {
+        if (item.message.type !== "aula_connect/today/subscribe") continue;
+        const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
+        if (child) item.callback(day({})(child));
+      }
+      await settled(card);
+      expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([
+        { type: "aula_connect/sick/check", entry_id: "entry-a", child_id: 1001 },
+      ]);
+      expect(windowText(card)).toContain("Ida meldes syg i dag");
+      expect(find(card, PRIMARY).disabled).toBe(false);
+    });
+  }
 
   it("offers no report where reporting sick is turned off, only writing", async () => {
     const { card, hass } = await mount(SICK, "thu-1000", {

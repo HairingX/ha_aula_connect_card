@@ -12,6 +12,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import {
   actionErrorText,
   checkSick,
+  errorText,
   fetchThreads,
   replyMessage,
   reportSick,
@@ -25,7 +26,16 @@ import type { Change, Child, SickCheck, Thread, ThreadList, TodayData } from "..
 import type { ActionConfig, SickThread } from "../config/family.ts";
 import { allowing, senderOf, type FamilyChild, type FamilyView } from "../model/family.ts";
 import type { CardState, Opening } from "./card.ts";
-import { alert, faceImage, icon, label, loading, turnedOff, guardianName } from "./primitives.ts";
+import {
+  alert,
+  apiError,
+  faceImage,
+  icon,
+  label,
+  loading,
+  turnedOff,
+  guardianName,
+} from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -92,6 +102,15 @@ interface Flow {
 /** Fills a message's template in: `{name}` is the child's first name. */
 export function fillMessage(template: string, child: Child): string {
   return template.replace(/\{name\}/g, child.first_name);
+}
+
+// The children as each card shows them now: a sick window open on a card reads a child's day from
+// it, as the day may come only after the window opened.
+const shown = new WeakMap<CardState, ReadonlyMap<number, FamilyChild>>();
+
+/** Keeps the children as the card shows them now, for a sick window open on it. */
+export function showFamilies(state: CardState, families: readonly FamilyChild[]): void {
+  shown.set(state, new Map(families.map((family) => [family.child.child_id, family])));
 }
 
 function may(family: FamilyChild, change: Change): boolean {
@@ -494,13 +513,15 @@ function doneLine(text: string, after: unknown = nothing): TemplateResult {
  * Opens the window that reports a child sick and writes about it, with one tap, once the child is
  * chosen in it: none is chosen at first, so that nothing is sent by a tap alone, and one child at
  * a time. A child reported sick already, or one whose reports are turned off, is written about;
- * one none of whose entries allows reporting or writing is not offered. `key` is the opening
- * button's `data-detail`.
+ * one none of whose entries allows reporting or writing is not offered. A child's day is read as
+ * the card last showed it, by `showFamilies`, and a child chosen before its day has come waits
+ * for it. `key` is the opening button's `data-detail`.
  */
 export function openSick(state: CardState, offered: readonly SickTarget[], key: string): void {
-  const targets = offered.filter(
-    (target) => may(target.family, "sick_reports") || may(target.family, "messages"),
-  );
+  const live = (target: SickTarget): SickTarget => {
+    const family = shown.get(state)?.get(target.family.child.child_id);
+    return family ? { ...target, family } : target;
+  };
   const items = new Map<number, Item>();
   const win: { busy: boolean; done: boolean; chosen: number | undefined } = {
     busy: false,
@@ -545,9 +566,19 @@ export function openSick(state: CardState, offered: readonly SickTarget[], key: 
     (ctx, close) => {
       const { t } = ctx;
       const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
+      const targets = offered
+        .map(live)
+        .filter((target) => may(target.family, "sick_reports") || may(target.family, "messages"));
       const target = targets.find((found) => found.family.child.child_id === win.chosen);
       let current: Item | undefined;
-      if (target) {
+      // What a child can be reported by, and how, is told by its day: until it has come, the
+      // child waits.
+      const waiting =
+        target !== undefined &&
+        !items.has(target.family.child.child_id) &&
+        target.family.today === undefined &&
+        target.family.error === undefined;
+      if (target && !waiting) {
         const id = target.family.child.child_id;
         current = items.get(id);
         if (!current) {
@@ -607,6 +638,12 @@ export function openSick(state: CardState, offered: readonly SickTarget[], key: 
               })}
             </div>
           </div>
+          ${waiting ? loading(t) : nothing}
+          ${
+            target?.family.today === undefined && target?.family.error !== undefined
+              ? apiError(target.family.error, t)
+              : nothing
+          }
           ${own?.view ?? nothing}
           <div class="window-actions">
             <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
@@ -715,10 +752,14 @@ function doneWindow(
     </div>`;
 }
 
-/** Says how long a child reported sick has been ill, or that it is not reported sick today. */
+/**
+ * Says how long a child reported sick has been ill, or that it is not reported sick today; while
+ * its day is on its way, that it is, and nothing where it could not be had.
+ */
 function sickState(family: FamilyChild, ctx: ViewContext): string | undefined {
   const { t } = ctx;
-  if (!family.today?.sick.today) return t("notSick");
+  if (family.today === undefined) return family.error === undefined ? t("loading") : undefined;
+  if (!family.today.sick.today) return t("notSick");
   const earlier = since(family.today, ctx);
   return earlier ? t("sickSince", { day: formatDay(earlier, ctx.language) }) : undefined;
 }
@@ -745,11 +786,21 @@ export function renderSickCard(
   options: SickOptions,
 ): TemplateResult {
   const { t } = ctx;
+  showFamilies(state, view.children);
   const acts = view.children.some(
     (family) => may(family, "sick_reports") || may(family, "messages"),
   );
+  // The children's days come the same way: an error they all meet is said once.
+  const errors = new Map(
+    view.children.flatMap((family) =>
+      family.today === undefined && family.error !== undefined
+        ? [[errorText(family.error, t), family.error] as const]
+        : [],
+    ),
+  );
   return html`<section class="family-card" aria-label=${t("sickTitle")}>
     <h2 class="block-head">${icon("mdi:thermometer")}<span>${t("sickTitle")}</span></h2>
+    ${[...errors.values()].map((error) => apiError(error, t))}
     <ul class="family-rows">
       ${view.children.map((family) => {
         const face = state.face(family.child);
