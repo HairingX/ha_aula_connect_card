@@ -12,9 +12,17 @@ export function unreadPosts(unread: Unread | undefined): number {
   return new Set(unread?.posts.flatMap((item) => item.post_id ?? [])).size;
 }
 
-/** Returns how many pictures and videos are unseen, each once. */
+/**
+ * Returns how many pictures and videos are unseen, each once, and each album notified without
+ * them, as one shared with the family, once.
+ */
 export function unseenPictures(unread: Unread | undefined): number {
-  return new Set(unread?.pictures.flatMap((item) => item.media_ids)).size;
+  const items = unread?.pictures ?? [];
+  const media = new Set(items.flatMap((item) => item.media_ids));
+  const albums = new Set(
+    items.filter((item) => item.media_ids.length === 0).map((item) => item.album_id ?? item.id),
+  );
+  return media.size + albums.size;
 }
 
 /** Returns the ids of the threads unread by their own read mark. */

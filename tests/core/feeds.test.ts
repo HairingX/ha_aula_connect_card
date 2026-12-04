@@ -11,6 +11,7 @@ import {
   type FeedState,
 } from "../../src/core/feeds.ts";
 import type { Post } from "../../src/core/types.ts";
+import { areaCounts, areaOf } from "../../src/model/notifications.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../../src/model/unread.ts";
 import { Feeds, loadOf } from "../../src/ui/feeds.ts";
 import { FakeConnection, settle, wsError, type FakeSubscription } from "../fake-hass.ts";
@@ -390,5 +391,22 @@ describe("what is unread", () => {
     const bare = unreadOf({ unread: { posts: [unreadItem("x")], messages: [unreadItem("y")] } });
     expect(unreadPosts(bare)).toBe(0);
     expect(unreadThreads(bare).size).toBe(0);
+  });
+
+  it("is counted an album notified without pictures once, as one shared with the family", () => {
+    const unread = unreadOf({
+      unread: {
+        pictures: [
+          unreadItem("a1", { album_id: 77 }),
+          unreadItem("a2", { album_id: 77 }),
+          unreadItem("a3"),
+          unreadItem("a4", { album_id: 78, media_ids: [5, 6] }),
+        ],
+      },
+    });
+    expect(unseenPictures(unread)).toBe(4);
+    expect(
+      areaCounts(unreadOf({ unread: { pictures: [unreadItem("a1", { album_id: 77 })] } })),
+    ).toEqual([{ area: areaOf("pictures"), count: 1 }]);
   });
 });

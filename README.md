@@ -271,7 +271,8 @@ and next and the days it is closed ahead.
 Under the children, a vacation request awaiting an answer is a row, once for every child it is
 asked of: two at most, and a way to Komme/gå for the rest. Tiles go to what is important, the
 week, Komme/gå, its badge counting the requests awaiting an answer, the news, its badge counting
-the posts unread to you, the pictures, counting those unseen, and the messages, counting the
+the posts unread to you, the pictures, counting those unseen and each album shared without them
+once, and the messages, counting the
 unread threads, and **Notifikationer**, counting everything unread in Aula; **Det sker** lists
 what is coming the next seven days once, with the faces of the children it is for, a vacation
 registered and a day an institution is closed among it. Where a list of days - Det sker, the important notes' window, the news -
