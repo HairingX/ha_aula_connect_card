@@ -814,7 +814,8 @@ login it reads that kind through, your own first.
   moved or declined; without a child, as from an address or the overview, its answer says which
   of the entry's children Aula lists among the invited, and for a meeting the window asks again
   with the first of them shown, for its times. Asked again for one time of a series, it also
-  sends that time's `occurrence`. An Aula Connect without it gives the window what the week has,
+  sends that time's `occurrence`, as it does from the overview for the time the notification
+  names. An Aula Connect without it gives the window what the week has,
   and the window says that an update shows more.
 - `aula_connect/event/answer` with an `entry_id`, an `event_id`, the `answer` (`accepted` or
   `declined`), the `occurrence` (the date of the time answered alone, or null) and the `adults`

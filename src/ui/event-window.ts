@@ -10,7 +10,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { eventErrorText, fetchEventById } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { Child, EventById } from "../core/types.ts";
+import type { Child, Day, EventById } from "../core/types.ts";
 import { eventDetail, type DetailView } from "../model/details.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
@@ -111,8 +111,8 @@ export function openChoices(
  * Opens the window of an event by its id alone, read through `entry`: for the one of `children`
  * Aula lists among the invited, with the time booked for it; for the one the user chooses where
  * several are; and saying so where none is. A meeting's times are read again for the child, where
- * the entry allows booking them, and a repeating event for the occurrence first read; `changed` is
- * called once a change made in the window is done.
+ * the entry allows booking them, and a repeating event for `occurrence` where it is known, then for
+ * the occurrence first read; `changed` is called once a change made in the window is done.
  */
 export function openEventById(
   state: CardState,
@@ -122,6 +122,7 @@ export function openEventById(
   key: string,
   address?: Address,
   changed?: () => void,
+  occurrence?: Day | null,
 ): void {
   const open: {
     found: EventById | undefined;
@@ -141,8 +142,8 @@ export function openEventById(
   const acting = eventActing();
   const read = (childId?: number): void => {
     Object.assign(open, { reading: true, asked: childId });
-    const occurrence = open.found?.details.series?.occurrence;
-    fetchEventById(state.callWS, entry.entry_id, id, childId, occurrence).then(
+    const asked = open.found?.details.series?.occurrence ?? occurrence;
+    fetchEventById(state.callWS, entry.entry_id, id, childId, asked).then(
       (found) => {
         Object.assign(open, { found, error: undefined, reading: false, readFor: childId });
         state.requestUpdate();

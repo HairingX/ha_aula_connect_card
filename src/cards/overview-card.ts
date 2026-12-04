@@ -230,9 +230,18 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ).map((item) => ({
       item,
       open: (key) => {
-        openEventById(this, entry, item.id, this.listedChildren(), key, undefined, () => {
-          this.#calendar.refresh();
-        });
+        openEventById(
+          this,
+          entry,
+          item.id,
+          this.listedChildren(),
+          key,
+          undefined,
+          () => {
+            this.#calendar.refresh();
+          },
+          item.event.details.series?.occurrence,
+        );
       },
     }));
   }

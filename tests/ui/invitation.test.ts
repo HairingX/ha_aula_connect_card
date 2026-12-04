@@ -645,6 +645,44 @@ describe("the overview", () => {
     ]);
   });
 
+  it("answers for the time invited to alone, not the series' next", async () => {
+    const invited = "2026-11-06";
+    const series = (occurrence: unknown): Fields => ({
+      ...EVENT_DETAILS[4712],
+      participants: null,
+      series: { occurrence: occurrence ?? "2026-10-30", can_answer_series: true },
+    });
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(ANSWERING),
+      today: todayOf,
+      setup: (hass) => {
+        const answer = hass.callWS.getMockImplementation();
+        hass.callWS.mockImplementation((message) =>
+          message.type === "aula_connect/event"
+            ? Promise.resolve(series(message.occurrence))
+            : (answer?.(message) ?? Promise.resolve()),
+        );
+      },
+      commands: overviewCommands(
+        () => [{ ...CALENDAR[0], time: null, title: null, event: series(invited) }],
+        () => ({ answered: true }),
+      ),
+    });
+    await settled(card);
+    await tap(card, '.attn [data-detail="invite|4712"]');
+    expect(calls(hass, "event")).toEqual([
+      { type: "aula_connect/event", entry_id: "entry-a", event_id: 4712, occurrence: invited },
+    ]);
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    await tap(card, '[aria-labelledby="answer-scope"] .choice', "Kun denne gang");
+    sendButton(card).click();
+    await settled(card);
+    expect(calls(hass, "event/answer")[0]).toMatchObject({
+      answer: "accepted",
+      occurrence: invited,
+    });
+  });
+
   it("says an invitation without a deadline awaits an answer", async () => {
     const party = { ...EVENT_DETAILS[4712], response_deadline: null };
     const { card } = await mount(OVERVIEW, "thu-1000", {
