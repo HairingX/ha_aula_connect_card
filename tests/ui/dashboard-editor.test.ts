@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { assertDashboardConfig, dashboardForm, sharedWith } from "../../src/config/dashboard.ts";
 import { forget, knownThreads } from "../../src/core/memory.ts";
-import { AulaConnectDashboardEditor, DASHBOARD_EDITOR } from "../../src/ui/dashboard-editor.ts";
+import { AulaConnectDashboardEditor } from "../../src/ui/dashboard-editor.ts";
 import { fakeHass, present, settle } from "../fake-hass.ts";
 import { THREADS } from "../fixtures/family.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -16,7 +16,7 @@ interface Form extends HTMLElement {
 }
 
 function editor(): AulaConnectDashboardEditor {
-  const element = document.createElement(DASHBOARD_EDITOR) as AulaConnectDashboardEditor;
+  const element = new AulaConnectDashboardEditor();
   document.body.append(element);
   return element;
 }
