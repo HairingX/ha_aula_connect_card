@@ -57,6 +57,8 @@ interface Draft extends Step {
   start: string;
   end: string;
   comment: string;
+  /** The entries it is registered through already, where registering failed part-way. */
+  saved: Set<string>;
 }
 
 /**
@@ -119,6 +121,7 @@ export function openAddVacation(
     start: day,
     end: day,
     comment: "",
+    saved: new Set(),
     busy: false,
     error: undefined,
     done: false,
@@ -128,6 +131,7 @@ export function openAddVacation(
     // A vacation is registered from one entry for the children in it: one request per guardian.
     const byEntry = new Map<string, number[]>();
     for (const item of chosen) {
+      if (draft.saved.has(item.entry.entry_id)) continue;
       byEntry.set(item.entry.entry_id, [
         ...(byEntry.get(item.entry.entry_id) ?? []),
         item.entry.child_id,
@@ -146,11 +150,15 @@ export function openAddVacation(
             draft.end,
             draft.comment.trim(),
           );
+          draft.saved.add(entryId);
         }
       },
       () => {
         for (const item of chosen) rememberSender(item.entry.child_id, item.entry.entry_id);
         changed();
+      },
+      () => {
+        if (draft.saved.size > 0) changed();
       },
     );
   };
@@ -195,6 +203,9 @@ function addWindow(
   const valid = vacationValid(draft.start, draft.end, ctx.today);
   const chosen = children.filter((item) => draft.chosen.has(item.family.child.child_id));
   const ready = valid && chosen.length > 0 && !draft.busy;
+  // Once it is registered for some, the rest is registered for the same days.
+  const fixed = draft.busy || draft.saved.size > 0;
+  const saved = (item: ChildVacations): boolean => draft.saved.has(item.entry.entry_id);
   const date = (which: "start" | "end", name: string, min: string): TemplateResult =>
     html`<label class="date-field"
       ><span class="field-label">${name}</span
@@ -204,7 +215,7 @@ function addWindow(
         min=${min}
         max=${last}
         .value=${draft[which]}
-        ?disabled=${draft.busy}
+        ?disabled=${fixed}
         @input=${(event: Event) => {
           draft[which] = (event.target as HTMLInputElement).value;
           if (which === "start" && (draft.end === "" || draft.end < draft.start))
@@ -225,7 +236,7 @@ function addWindow(
                   class="choice face-choice"
                   type="button"
                   aria-pressed=${draft.chosen.has(id) ? "true" : "false"}
-                  ?disabled=${draft.busy}
+                  ?disabled=${draft.busy || saved(item)}
                   @click=${() => {
                     if (!draft.chosen.delete(id)) draft.chosen.add(id);
                     state.requestUpdate();
@@ -251,7 +262,7 @@ function addWindow(
         rows="2"
         maxlength=${COMMENT_MAX}
         .value=${draft.comment}
-        ?disabled=${draft.busy}
+        ?disabled=${fixed}
         @input=${(event: Event) => {
           draft.comment = (event.target as HTMLTextAreaElement).value;
           state.requestUpdate();
@@ -271,6 +282,20 @@ function addWindow(
                   ctx,
                 ),
                 days: formatDayRange(draft.start, draft.end, ctx.language, "long"),
+              })}</span
+            >
+          </p>`
+        : nothing
+    }
+    ${
+      draft.saved.size > 0
+        ? html`<p class="info-line">
+            ${icon("mdi:check")}<span
+              >${t("vacationAddedFor", {
+                names: listOf(
+                  chosen.filter(saved).map((item) => state.face(item.family.child).name),
+                  ctx,
+                ),
               })}</span
             >
           </p>`
@@ -301,21 +326,28 @@ export function openDeleteVacation(
   );
   const chosen = new Set(items.map((item) => item.child.child_id));
   const step: Step = { busy: false, error: undefined, done: false };
+  // What is deleted already, where deleting failed part-way: it is not asked again.
+  const deleted = new Set<string>();
+  const idOf = (item: VacationFor): string => `${item.entry.entry_id}|${String(item.vacation.id)}`;
   const remove = (): void => {
     // A vacation registered for several children may be one in Aula: it is deleted once.
     const ids = new Map<string, VacationFor>();
     for (const item of items.filter((found) => chosen.has(found.child.child_id))) {
-      ids.set(`${item.entry.entry_id}|${String(item.vacation.id)}`, item);
+      if (!deleted.has(idOf(item))) ids.set(idOf(item), item);
     }
     run(
       state,
       step,
       async () => {
-        for (const item of ids.values()) {
+        for (const [id, item] of ids) {
           await deleteVacation(state.callWS, item.entry.entry_id, item.vacation.id);
+          deleted.add(id);
         }
       },
       changed,
+      () => {
+        if (deleted.size > 0) changed();
+      },
     );
   };
   state.openModal(key, (ctx, close) => {
@@ -352,7 +384,7 @@ export function openDeleteVacation(
                           class="choice face-choice"
                           type="button"
                           aria-pressed=${chosen.has(id) ? "true" : "false"}
-                          ?disabled=${step.busy}
+                          ?disabled=${step.busy || deleted.has(idOf(item))}
                           @click=${() => {
                             if (!chosen.delete(id)) chosen.add(id);
                             state.requestUpdate();
@@ -363,6 +395,22 @@ export function openDeleteVacation(
                       })}
                     </div>
                   </div>`
+                : nothing
+            }
+            ${
+              deleted.size > 0
+                ? html`<p class="info-line">
+                    ${icon("mdi:check")}<span
+                      >${t("vacationDeletedFor", {
+                        names: listOf(
+                          items
+                            .filter((item) => deleted.has(idOf(item)))
+                            .map((item) => state.face(item.child).name),
+                          ctx,
+                        ),
+                      })}</span
+                    >
+                  </p>`
                 : nothing
             }
             ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}

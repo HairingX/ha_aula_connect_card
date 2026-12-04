@@ -579,6 +579,73 @@ describe("the vacation card", () => {
     expect(windowText(card)).toContain("Ferien er meldt");
   });
 
+  it("registers again only from the guardian's entry where it failed, saying for whom it is", async () => {
+    rememberSender(1002, "entry-b");
+    let failing = true;
+    const { card, hass } = await mount(VACATION, "thu-1000", {
+      children: [...CHILDREN, ...SECOND_ENTRY],
+      commands: commands({
+        "aula_connect/vacation/add": (message) => {
+          if (message.entry_id === "entry-b" && failing)
+            throw wsError("home_assistant_error", "Aula is down");
+          return null;
+        },
+      }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(windowText(card)).toContain("Meldt for Ida.");
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu.");
+    expect(find(card, 'dialog input[type="date"]', undefined, HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
+    failing = false;
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+      "entry-b",
+    ]);
+    expect(windowText(card)).toContain("Ferien er meldt");
+  });
+
+  it("deletes again only what was not deleted where it failed, saying for whom it is", async () => {
+    rememberSender(1002, "entry-b");
+    let failing = true;
+    const shared = { vacations: [present(VACATIONS.vacations[0])] };
+    const { card, hass } = await mount(VACATION, "thu-1000", {
+      children: [...CHILDREN, ...SECOND_ENTRY],
+      commands: commands({
+        "aula_connect/vacations": () => shared,
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/delete": (message) => {
+          if (message.entry_id === "entry-b" && failing)
+            throw wsError("home_assistant_error", "Aula is down");
+          return null;
+        },
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(windowText(card)).toContain("Slettet for Ida.");
+    expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
+    failing = false;
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(
+      sent(hass.callWS.mock, "vacation/delete").map((message) => [
+        message.entry_id,
+        message.vacation_id,
+      ]),
+    ).toEqual([
+      ["entry-a", 71],
+      ["entry-b", 71],
+      ["entry-b", 71],
+    ]);
+    expect(windowText(card)).toContain("Ferien er slettet");
+  });
+
   it("offers neither registering nor deleting where that is turned off", async () => {
     const { card } = await mount(VACATION, "thu-1000", {
       children: allowing(["vacation_requests"]),

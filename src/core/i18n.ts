@@ -487,6 +487,8 @@ const TEXTS = {
   vacationSummary: ["Vacation for {names}: {days}", "Ferie/fri for {names}: {days}"],
   vacationAdded: ["The vacation is registered", "Ferien er meldt"],
   vacationDeleted: ["The vacation is deleted", "Ferien er slettet"],
+  vacationAddedFor: ["Registered for {names}.", "Meldt for {names}."],
+  vacationDeletedFor: ["Deleted for {names}.", "Slettet for {names}."],
   vacationPast: [
     "The first day can be today at the earliest.",
     "Første dag kan tidligst være i dag.",

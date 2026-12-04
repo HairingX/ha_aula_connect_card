@@ -581,6 +581,8 @@ answered, and after the deadline nothing is.
 **Meld ferie/fri** registers a vacation for the children chosen, from a first day from today to
 a last day within a year, with a comment of up to 250 characters; **Holder fri i dag** opens it
 for today. A vacation is deleted once confirmed, for the children chosen of those it is for.
+Each is sent once for each guardian's login; where one fails, the window says for whom it was
+registered or deleted, and sends again only the rest.
 Answering, registering and deleting show only where Aula Connect's options allow them, for the
 children whose entry does; otherwise they are not offered.
 
