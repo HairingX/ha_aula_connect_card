@@ -347,7 +347,7 @@ describe("clearing notifications", () => {
     expect(all(card, "dialog .filled-button")).toHaveLength(1);
   });
 
-  it("waits for the messages' count, and counts none it could not read", async () => {
+  it("waits for the messages' count, and offers no clearing where it could not be read", async () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card } = await mountOn("/aula/notifikationer", {
       commands: commands({
@@ -362,7 +362,8 @@ describe("clearing notifications", () => {
     expect(all(card, "dialog .filled-button")).toEqual([]);
     answer(Promise.reject(wsError("home_assistant_error", "Timeout")));
     await settled(card);
-    expect(texts(card, "dialog .filled-button")).toEqual(["Ryd alle 8 notifikationer"]);
+    expect(all(card, "dialog .filled-button")).toEqual([]);
+    expect(texts(card, "dialog .alert.error")).toEqual(["Kunne ikke hente fra Aula: Timeout"]);
   });
 
   it("cannot be sent where nothing is left to clear", async () => {

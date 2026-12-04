@@ -739,8 +739,9 @@ options allow clearing. Aula's parts are Kalender, Komme/gå, Beskeder, Overblik
 scanning together), Galleri and Dokumenter; Aula clears nothing of Skema and Administration, which
 have no such button. A tap opens a window with Aula's own warning, "Du er ved at rydde ALLE
 notifikationer for de valgte områder", the parts and how many, and that it cannot be seen
-afterwards what was unread; for the messages, that threads marked unread in Aula stay unread. Its
-one button says what it does, "Ryd 2 notifikationer for Galleri", and sends it once; where it
+afterwards what was unread; for the messages, that threads marked unread in Aula stay unread.
+Where how many notifications of messages it would clear cannot be read, it says why, and offers
+no clearing. Its one button says what it does, "Ryd 2 notifikationer for Galleri", and sends it once; where it
 fails, the window says Aula may or may not have done it.
 
 ![Clearing an area's notifications](docs/notifications-thu-1000-380-light-blue-da-2child-clear.png)

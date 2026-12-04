@@ -248,6 +248,8 @@ interface ClearWindow {
   readonly step: Step;
   /** How many notifications of messages are unread, once known; undefined until then. */
   messages: number | undefined;
+  /** Why that could not be had, where it could not: clearing is not offered without it. */
+  messagesError: unknown;
   /** What clearing did. */
   cleared: Cleared | undefined;
 }
@@ -284,6 +286,7 @@ export function openClear(
   const open: ClearWindow = {
     step: { busy: false, error: undefined, done: false },
     messages: clearsMessages(kind) ? messages : 0,
+    messagesError: undefined,
     cleared: undefined,
   };
   if (open.messages === undefined) {
@@ -292,8 +295,8 @@ export function openClear(
         open.messages = answer.notifications;
         state.requestUpdate();
       },
-      () => {
-        open.messages = 0;
+      (error: unknown) => {
+        open.messagesError = error;
         state.requestUpdate();
       },
     );
@@ -316,7 +319,9 @@ export function openClear(
         </p>
         ${
           count === undefined
-            ? loading(t)
+            ? open.messagesError === undefined
+              ? loading(t)
+              : apiError(open.messagesError, t)
             : html`<ul class="notif-facts">
                 ${parts.length > 0 ? html`<li>${t("clearAreas", { areas: names })}</li>` : nothing}
                 <li>${label(t("clearCount", { n: count }))}</li>
