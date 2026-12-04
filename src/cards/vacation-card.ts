@@ -11,19 +11,34 @@ import type { TemplateResult } from "lit/html.js";
 import { fetchVacationRequests, fetchVacations } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { Vacation, VacationRequest } from "../core/types.ts";
+import type { Child, Vacation, VacationRequest } from "../core/types.ts";
 import { resolveActionConfig, type ActionConfig } from "../config/family.ts";
 import { requestGroups } from "../model/absence.ts";
 import { familyView, senderOf, type FamilyView } from "../model/family.ts";
+import type { WindowKind } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
+import type { Load } from "../ui/loads.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
-import { renderVacations, vacationOpening } from "../ui/vacation.ts";
+import {
+  renderVacations,
+  vacationOpening,
+  type ChildVacations,
+  type VacationCardParts,
+} from "../ui/vacation.ts";
+
+/** A child's vacations, and its vacation requests with the entry they are asked from. */
+export interface ChildAbsence extends ChildVacations {
+  /** The entry the requests are asked from. */
+  readonly asked: Child;
+  /** The requests, as they stand. */
+  readonly requests: Load<VacationRequest[]>;
+}
 
 /** The vacation card. */
 export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = ["anmodning", "ferie"] as const;
+  protected override windows: readonly WindowKind[] = ["anmodning", "ferie"];
   readonly #vacations = this.loads<Vacation[]>();
   readonly #requests = this.loads<VacationRequest[]>();
 
@@ -47,7 +62,7 @@ export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> 
     config: ActionConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    const children = view.children.map((item) => {
+    const children = view.children.map((item): ChildAbsence => {
       const id = String(item.child.child_id);
       // The requests are read each day, and again when the number awaiting an answer changes;
       // the vacations each day, as a wall screen stays for days.
@@ -82,6 +97,16 @@ export class AulaConnectVacationCard extends AulaCard<ActionConfig, FamilyView> 
         this.#requests.refresh();
       },
     };
+    return this.present(children, parts, config, ctx);
+  }
+
+  /** Renders the children's vacations and requests, and follows the windows the address names. */
+  protected present(
+    children: readonly ChildAbsence[],
+    parts: VacationCardParts,
+    _config: ActionConfig,
+    ctx: ViewContext,
+  ): TemplateResult {
     this.follow((address) =>
       vacationOpening(
         address,
