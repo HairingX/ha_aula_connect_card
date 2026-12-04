@@ -38,6 +38,17 @@ export interface Step {
   found?: () => void;
 }
 
+/** What a step does besides being done, where its change fails. */
+export interface Outcomes {
+  /** Called with the error where the change fails. */
+  readonly failed?: (error: unknown) => void;
+  /**
+   * Called where reading the change back finds it done after all, in place of `done`; tells
+   * whether the window says that Aula answered with an error though it was done.
+   */
+  readonly found?: () => boolean;
+}
+
 /**
  * Tells whether it cannot be seen whether a change was done: it is then read back, never sent
  * again by a tap.
@@ -62,40 +73,61 @@ function answeredAfterError(answer: unknown): boolean {
 }
 
 /**
- * Does `action` once for `step`, showing it on its way, failed or done; `done` is called once it
- * is, and `failed` with the error where it fails. Where reading the change back later finds it
- * done, `step.found` is called: `done` with the step done, unless `failed` set another.
+ * Does `action` once for `step`, keeping how it went, and tells whether it was done: `done` is
+ * called once it is. Where it fails, reading it back later and finding it done calls `found`, or
+ * `done` and says that Aula answered with an error; the step is then done.
  */
+export async function attempt(
+  step: Step,
+  action: () => Promise<unknown>,
+  done: () => void,
+  outcomes: Outcomes = {},
+): Promise<boolean> {
+  step.error = undefined;
+  step.afterError = false;
+  let answer: unknown;
+  try {
+    answer = await action();
+  } catch (error: unknown) {
+    step.error = error;
+    const found =
+      outcomes.found ??
+      ((): boolean => {
+        done();
+        return true;
+      });
+    step.found = () => {
+      step.done = true;
+      step.afterError = found();
+    };
+    outcomes.failed?.(error);
+    return false;
+  }
+  step.done = true;
+  step.afterError = answeredAfterError(answer);
+  done();
+  return true;
+}
+
+// Shows `step` on its way while `action` runs.
+function busy(state: CardState, step: Step, action: () => Promise<unknown>): void {
+  step.busy = true;
+  state.requestUpdate();
+  void action().then(() => {
+    step.busy = false;
+    state.requestUpdate();
+  });
+}
+
+/** Does `action` once for `step` as `attempt` does, showing it on its way, failed or done. */
 export function run(
   state: CardState,
   step: Step,
   action: () => Promise<unknown>,
   done: () => void,
-  failed?: (error: unknown) => void,
+  outcomes?: Outcomes,
 ): void {
-  step.busy = true;
-  step.error = undefined;
-  step.afterError = false;
-  state.requestUpdate();
-  action().then(
-    (answer: unknown) => {
-      step.busy = false;
-      step.done = true;
-      step.afterError = answeredAfterError(answer);
-      done();
-      state.requestUpdate();
-    },
-    (error: unknown) => {
-      step.busy = false;
-      step.error = error;
-      step.found = () => {
-        step.done = true;
-        done();
-      };
-      failed?.(error);
-      state.requestUpdate();
-    },
-  );
+  busy(state, step, () => attempt(step, action, done, outcomes));
 }
 
 /** One change for each of several items: what names an item, and what sends its change. */
@@ -106,13 +138,16 @@ export interface Each<T> {
   readonly send: (item: T) => Promise<Sent>;
   /** The items done, by their key, kept across tries. */
   readonly sent: Set<string>;
+  /** Tells whether the window says of an item that Aula answered with an error though it was done; every item where not given. */
+  readonly says?: (item: T) => boolean;
 }
 
 /**
  * Does `each` change once for every item of `items` not done yet, in turn, for `step`, so that a
  * step failed part-way sends only the rest again. Where reading back finds the change that failed
  * done after all, that item is done too. `done` is called once every item is, and `partly` where
- * the step failed, or was found done, with only some of them done.
+ * the step failed, or was found done, with only some of them done. Whether Aula answered an item
+ * with an error though it was done is kept until the step starts again with none of them done.
  */
 export function runEach<T>(
   state: CardState,
@@ -123,32 +158,34 @@ export function runEach<T>(
   partly: () => void = () => undefined,
 ): void {
   const waiting = items.filter((item) => !each.sent.has(each.key(item)));
-  const all = (): boolean => waiting.every((item) => each.sent.has(each.key(item)));
-  let sending = "";
-  run(
-    state,
-    step,
-    async (): Promise<Sent> => {
-      let afterError = false;
+  const says = each.says ?? ((): boolean => true);
+  const before = each.sent.size > 0 && step.afterError === true;
+  let failing = { key: "", says: false };
+  busy(state, step, async () => {
+    step.error = undefined;
+    step.afterError = before;
+    try {
       for (const item of waiting) {
-        sending = each.key(item);
+        failing = { key: each.key(item), says: says(item) };
         const answer = await each.send(item);
-        afterError ||= answer.afterError;
-        each.sent.add(sending);
+        step.afterError ||= answer.afterError && failing.says;
+        each.sent.add(failing.key);
       }
-      return { afterError };
-    },
-    done,
-    () => {
-      if (each.sent.size > 0) partly();
+    } catch (error: unknown) {
+      step.error = error;
       step.found = () => {
-        each.sent.add(sending);
-        step.done = all();
+        each.sent.add(failing.key);
+        step.afterError ||= failing.says;
+        step.done = waiting.every((item) => each.sent.has(each.key(item)));
         if (step.done) done();
         else partly();
       };
-    },
-  );
+      if (each.sent.size > 0) partly();
+      return;
+    }
+    step.done = true;
+    done();
+  });
 }
 
 /**
@@ -168,7 +205,7 @@ export async function recheck(
   }
   const result = await checkChange(callWS, error.sent);
   if (result === "done") done();
-  else failed(result === "not_done" ? error.found("not_done") : error);
+  else failed(result === "not_done" ? error.withCode("not_done") : error);
 }
 
 /** Reads back the change `step` failed with, and shows what it found. */
@@ -181,7 +218,6 @@ export function checkStep(state: CardState, step: Step): void {
     () => {
       step.checking = false;
       step.error = undefined;
-      step.afterError = true;
       step.found?.();
       state.requestUpdate();
     },

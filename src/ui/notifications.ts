@@ -8,15 +8,9 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import {
-  actionErrorText,
-  clearNotifications,
-  errorCode,
-  fetchNotificationItems,
-} from "../core/api.ts";
+import { actionErrorText, clearNotifications, fetchNotificationItems } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
-import type { Translate } from "../core/i18n.ts";
 import type {
   Child,
   Cleared,
@@ -48,7 +42,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { held, run, stepAfterError, stepFailure, unsure, type Step } from "./outcome.ts";
+import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 const ICONS: Readonly<Record<UnreadKind, string>> = {
@@ -247,13 +241,6 @@ export function renderNotifications(
   </section>`;
 }
 
-// Where Aula's answer says nothing of what was done, clearing may or may not have happened.
-function clearErrorText(error: unknown, t: Translate): string {
-  return errorCode(error) === "not_done" || unsure(error)
-    ? actionErrorText(error, t)
-    : t("clearFailed");
-}
-
 /** What the clearing window holds while it is open. */
 interface ClearWindow {
   /** Clearing, once. */
@@ -341,7 +328,7 @@ export function openClear(
                 ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
-        ${stepFailure(state, step, t, clearErrorText(step.error, t))}
+        ${stepFailure(state, step, t, actionErrorText(step.error, t, "clearFailed"))}
         ${
           cleared
             ? html`<p class="done-line done-action">
@@ -377,12 +364,13 @@ export function openClear(
                           return open.cleared;
                         },
                         changed,
-                        () => {
+                        {
                           // Found cleared after all, what was unread when asked went.
-                          step.found = () => {
+                          found: () => {
                             open.cleared = { cleared: count, threads_unread: null };
                             changed();
-                          };
+                            return true;
+                          },
                         },
                       );
                     }}

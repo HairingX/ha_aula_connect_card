@@ -9,12 +9,12 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
+  actionErrorText,
   addPickup,
   deletePlanRepeat,
   errorText,
   fetchGoHomeWith,
   fetchPlanOverlap,
-  planErrorText,
   savePlan,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
@@ -64,7 +64,7 @@ import type { CardState } from "./card.ts";
 import { Loads } from "./loads.ts";
 import { choice, field } from "./pack.ts";
 import { apiError, clockText, faceImage, icon, label, loading, minis } from "./primitives.ts";
-import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import { held, run, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 const LOCKS: Readonly<Record<PlanLock, TextKey>> = {
@@ -183,8 +183,8 @@ export function planLine(plan: Plan, data: PlansData, day: Day, ctx: ViewContext
 
 /** What the window that plans a day holds. */
 interface Draft extends PlanDraft, Step {
-  /** Whether the name typed is saved as one who may collect the child already. */
-  added: boolean;
+  /** What of it is saved already: `name`, the name typed as one who may collect the child, and `plan`. */
+  readonly sent: Set<string>;
 }
 
 function dayTitle(day: Day, ctx: ViewContext): string {
@@ -220,7 +220,7 @@ function finished(
 export function openPlan(state: CardState, target: PlanTarget, key: string): void {
   const draft: Draft = {
     ...planDraft(target.day),
-    added: false,
+    sent: new Set(),
     busy: false,
     error: undefined,
     done: false,
@@ -335,7 +335,7 @@ function whoField(
         type="text"
         maxlength=${PICKUP_NAME_MAX}
         .value=${draft.typed}
-        ?disabled=${draft.busy || draft.added}
+        ?disabled=${draft.busy || draft.sent.has("name")}
         @input=${(event: Event) => {
           draft.typed = (event.target as HTMLInputElement).value;
           update();
@@ -484,29 +484,24 @@ function save(state: CardState, target: PlanTarget, draft: Draft): void {
   const listed = data.pickup.others.some(
     (other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
   );
-  let adding = false;
-  run(
+  // The name is saved first, as the plan names it; Aula's error is said only of the plan.
+  const parts: readonly ("name" | "plan")[] =
+    draft.type === "picked_up_by" && name !== "" && !listed ? ["name", "plan"] : ["plan"];
+  runEach(
     state,
     draft,
-    async () => {
-      if (draft.type === "picked_up_by" && name !== "" && !listed && !draft.added) {
-        adding = true;
-        await addPickup(state.callWS, entry.entry_id, [entry.child_id], name);
-        draft.added = true;
-        adding = false;
-      }
-      return savePlan(state.callWS, entry, request);
+    parts,
+    {
+      key: (part) => part,
+      send: (part) =>
+        part === "name"
+          ? addPickup(state.callWS, entry.entry_id, [entry.child_id], name)
+          : savePlan(state.callWS, entry, request),
+      sent: draft.sent,
+      says: (part) => part === "plan",
     },
     () => {
       rememberSender(entry.child_id, entry.entry_id);
-    },
-    () => {
-      // A name found added after all is added: the times are saved on the next tap.
-      if (adding)
-        draft.found = () => {
-          draft.added = true;
-          draft.afterError = false;
-        };
     },
   );
 }
@@ -711,13 +706,13 @@ function planWindow(
           }`
     }
     ${
-      draft.added
+      draft.sent.has("name")
         ? html`<p class="info-line">
             ${icon("mdi:check")}<span>${t("planNameSaved", { name: draft.typed.trim() })}</span>
           </p>`
         : nothing
     }
-    ${stepFailure(state, draft, t, planErrorText(draft.error, t))}
+    ${stepFailure(state, draft, t, actionErrorText(draft.error, t, "planFailed"))}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button
@@ -785,7 +780,7 @@ export function openDeleteRepeat(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:repeat-off")}<span>${says}</span></p>
-        ${stepFailure(state, step, t, planErrorText(step.error, t))}
+        ${stepFailure(state, step, t, actionErrorText(step.error, t, "planFailed"))}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button

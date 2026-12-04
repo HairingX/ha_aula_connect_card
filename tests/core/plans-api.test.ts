@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  actionErrorText,
   addPickup,
   deletePickup,
   deletePlanRepeat,
   fetchGoHomeWith,
   fetchPlanOverlap,
-  planErrorText,
   plansOf,
   savePlan,
   subscribePlans,
@@ -215,15 +215,16 @@ describe("the changes to a child's coming and going", () => {
   });
 
   it("says what failed, and where Aula Connect could not tell, that Aula may have done it", () => {
-    expect(planErrorText(wsError("unknown_command", "x"), t)).toBe(t("actionNeedsUpdate"));
-    expect(planErrorText(wsError("not_supported", "x"), t)).toBe(t("actionNotSupported"));
-    expect(planErrorText(wsError("not_allowed", "x"), t)).toBe(t("actionNotAllowed"));
-    expect(planErrorText(wsError("not_found", "x"), t)).toBe(t("actionNotFound"));
-    expect(planErrorText(wsError("invalid_format", "Too long"), t)).toBe(
+    const plan = (error: unknown, tr: typeof t): string => actionErrorText(error, tr, "planFailed");
+    expect(plan(wsError("unknown_command", "x"), t)).toBe(t("actionNeedsUpdate"));
+    expect(plan(wsError("not_supported", "x"), t)).toBe(t("actionNotSupported"));
+    expect(plan(wsError("not_allowed", "x"), t)).toBe(t("actionNotAllowed"));
+    expect(plan(wsError("not_found", "x"), t)).toBe(t("actionNotFound"));
+    expect(plan(wsError("invalid_format", "Too long"), t)).toBe(
       t("actionInvalid", { message: "Too long" }),
     );
-    expect(planErrorText({ code: "invalid_format" }, t)).toBe(t("actionInvalid", { message: "" }));
-    expect(planErrorText(wsError("home_assistant_error", "Timeout"), t)).toBe(
+    expect(plan({ code: "invalid_format" }, t)).toBe(t("actionInvalid", { message: "" }));
+    expect(plan(wsError("home_assistant_error", "Timeout"), t)).toBe(
       "Aula may or may not have done it. Look again, and try again.",
     );
   });

@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { addPickup, deletePickup, planErrorText } from "../core/api.ts";
+import { actionErrorText, addPickup, deletePickup } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { rememberSender } from "../core/selection.ts";
 import { glue } from "../core/text.ts";
@@ -199,7 +199,7 @@ export function openAddPickup(
               )
             : nothing
         }
-        ${stepFailure(state, draft, t, planErrorText(draft.error, t))}
+        ${stepFailure(state, draft, t, actionErrorText(draft.error, t, "planFailed"))}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
@@ -301,7 +301,7 @@ export function openDeletePickup(
               </p>`
             : nothing
         }
-        ${stepFailure(state, step, t, planErrorText(step.error, t))}
+        ${stepFailure(state, step, t, actionErrorText(step.error, t, "planFailed"))}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button

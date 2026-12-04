@@ -15,7 +15,7 @@ import { EVERY_UNREAD, notificationItems, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE, EVENT_DETAILS } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
-import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, sentOf, UNKNOWN } from "./outcome-helpers.ts";
 
 const NOTIFICATIONS = "aula-connect-notifications-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -370,6 +370,26 @@ describe("clearing notifications", () => {
       "Aula svarede ikke som ventet: notifikationerne er måske ryddet, måske ikke.",
     );
     expect(all(card, "dialog .filled-button")).toHaveLength(1);
+  });
+
+  it("says clearing was refused before it was sent, offering it again and no reading back", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands({
+        "aula_connect/notifications/clear": () => {
+          throw wsError("not_allowed", "Not allowed");
+        },
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Aula Connects indstillinger tillader ikke dette. Slå det til der, og prøv igen.",
+    ]);
+    expect(all(card, "dialog .check-again")).toEqual([]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(false);
+    await tap(card, "dialog .filled-button");
+    expect(sentOf(hass, "notifications/clear")).toHaveLength(2);
+    expect(sentOf(hass, "check")).toEqual([]);
   });
 
   it("reads clearing back where it cannot be seen whether it was done, and clears again on a tap", async () => {

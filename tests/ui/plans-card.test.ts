@@ -1111,7 +1111,7 @@ describe("a plan or a name Aula answered with an error", () => {
     expect(texts(card, "dialog .after-error")).toEqual([after("Moster Ane er tilføjet")]);
   });
 
-  it("deletes a name only for the children chosen", async () => {
+  it("says a name was deleted though Aula answered with an error", async () => {
     const { card, hass } = await mount(PICKUP, "thu-1000", {
       commands: commands({ "aula_connect/pickup/delete": outcomes(["after"], { deleted: true }) }),
     });

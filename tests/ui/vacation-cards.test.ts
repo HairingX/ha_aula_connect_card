@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
-import { reloadSelection, rememberSender } from "../../src/core/selection.ts";
+import { reloadSelection, rememberSender, selection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { requestGroups } from "../../src/model/absence.ts";
 import { requestLine } from "../../src/ui/vacation-requests.ts";
@@ -794,6 +794,7 @@ describe("a vacation change Aula answered with an error", () => {
       "entry-b",
     ]);
     expect(windowText(card)).toContain("Ferien er meldt");
+    expect(texts(card, "dialog .after-error")).toEqual([after("ferien er meldt")]);
   });
 
   it("registers a vacation found not registered on reading back again on a tap, saying it was done after an error", async () => {
@@ -908,7 +909,7 @@ describe("a vacation change Aula answered with an error", () => {
     expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
   });
 
-  it("takes an answer found sent on reading back as sent", async () => {
+  it("takes an answer found sent on reading back as sent, from the guardian it was sent as", async () => {
     const { card } = await mount(VACATION, "thu-1000", {
       today: todayOf,
       commands: commands({
@@ -925,5 +926,6 @@ describe("a vacation change Aula answered with an error", () => {
     expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
     expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
     expect(texts(card, "dialog .alert")).toEqual([]);
+    expect(selection().senders.get(IDA.child_id)).toBe(IDA.entry_id);
   });
 });

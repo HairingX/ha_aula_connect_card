@@ -18,7 +18,7 @@ import {
   undoSick,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { TextKey, Translate } from "../core/i18n.ts";
+import type { Translate } from "../core/i18n.ts";
 import { capitalize, dayOf, formatDay, formatShortDate, instant } from "../core/dates.ts";
 import { rememberThreads } from "../core/memory.ts";
 import { rememberSender } from "../core/selection.ts";
@@ -38,7 +38,7 @@ import {
   turnedOff,
   guardianName,
 } from "./primitives.ts";
-import { changeFailure, doneAfterError, recheck, unsure } from "./outcome.ts";
+import { attempt, held, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -74,14 +74,8 @@ interface Flow {
   /** Whether the child is reported sick here, or only written about. */
   mode: "report" | "write";
   entry: Child;
-  /** Why the report, or taking it back, failed; undefined where it did not. */
-  error: unknown;
-  /** What is done where reading back finds the change that failed with `error` done after all. */
-  found: (() => void) | undefined;
-  /** Whether the report, or taking it back, is being read back. */
-  checking: boolean;
-  /** What was done though Aula answered with an error, of the report or taking it back. */
-  afterError: TextKey | undefined;
+  /** The report, or taking it back, whichever was sent last. */
+  readonly report: Step;
   /** Whether a message is sent with the report. */
   withMessage: boolean;
   /** Whether the threads are listed to choose another. */
@@ -102,14 +96,8 @@ interface Flow {
   /** Why the thread is to be chosen again: the one set is closed, or the one last used old. */
   threadNote: "gone" | "stale" | undefined;
   text: string;
-  /** The thread the message was sent in; undefined until it is. */
-  sentIn: Thread | undefined;
-  /** The thread a message failed to go in, and why; undefined where none did. */
-  failed: { readonly thread: Thread; readonly error: unknown } | undefined;
-  /** Whether the message that failed is being read back. */
-  failedChecking: boolean;
-  /** Whether the message was sent though Aula answered with an error. */
-  sentAfterError: boolean;
+  /** The message, with the thread it was last sent in; undefined until it is. */
+  message: Step & { thread: Thread | undefined };
 }
 
 /** Fills a message's template in: `{name}` is the child's first name. */
@@ -137,10 +125,11 @@ interface Item {
   readonly entryFor: (change: Change) => Child;
   /** Sends the message in `thread`, keeping how it went. */
   readonly send: (thread: Thread) => Promise<void>;
-  /** Reads back whether the message that failed, `failed`, went in after all. */
-  readonly checkSent: (failed: NonNullable<Flow["failed"]>) => void;
-  /** Reads back whether the report, or taking it back, that failed was done after all. */
-  readonly checkError: () => void;
+}
+
+// A step not taken yet, with no thread.
+function untaken(): Step & { thread: Thread | undefined } {
+  return { busy: false, error: undefined, done: false, thread: undefined };
 }
 
 function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
@@ -155,10 +144,7 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
   const flow: Flow = {
     mode,
     entry: senderOf(family, target.sender, mode === "write" ? "messages" : "sick_reports"),
-    error: undefined,
-    found: undefined,
-    checking: false,
-    afterError: undefined,
+    report: untaken(),
     withMessage: writes && (mode === "write" || (target.write && !wroteAlready)),
     picking: false,
     reported: false,
@@ -171,10 +157,7 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
     thread: undefined,
     threadNote: undefined,
     text: fillMessage(target.message ?? ctx.t("sickMessageDefault"), family.child),
-    sentIn: undefined,
-    failed: undefined,
-    failedChecking: false,
-    sentAfterError: false,
+    message: untaken(),
   };
   const entryFor = (change: Change): Child =>
     flow.entry.allowed.includes(change) ? flow.entry : senderOf(family, target.sender, change);
@@ -227,61 +210,18 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
       settle({ error });
     });
   };
-  const sent = (thread: Thread, entry: Child, afterError: boolean): void => {
-    rememberSender(family.child.child_id, entry.entry_id);
-    flow.sentIn = thread;
-    flow.failed = undefined;
-    flow.sentAfterError = afterError;
-  };
   const send = async (thread: Thread): Promise<void> => {
     const entry = entryFor("messages");
-    try {
-      const answer = await replyMessage(state.callWS, entry, thread.thread_id, flow.text.trim());
-      sent(thread, entry, answer.afterError);
-    } catch (error: unknown) {
-      flow.failed = { thread, error };
-    }
-  };
-  // Reading back sends nothing: what it finds is said, done or not.
-  const checkSent = (failed: NonNullable<Flow["failed"]>): void => {
-    const entry = entryFor("messages");
-    flow.failedChecking = true;
-    state.requestUpdate();
-    void recheck(
-      state.callWS,
-      failed.error,
+    flow.message.thread = thread;
+    await attempt(
+      flow.message,
+      () => replyMessage(state.callWS, entry, thread.thread_id, flow.text.trim()),
       () => {
-        flow.failedChecking = false;
-        sent(failed.thread, entry, true);
-        state.requestUpdate();
-      },
-      (error) => {
-        flow.failedChecking = false;
-        flow.failed = { thread: failed.thread, error };
-        state.requestUpdate();
+        rememberSender(family.child.child_id, entry.entry_id);
       },
     );
   };
-  const checkError = (): void => {
-    flow.checking = true;
-    state.requestUpdate();
-    void recheck(
-      state.callWS,
-      flow.error,
-      () => {
-        flow.checking = false;
-        flow.error = undefined;
-        flow.found?.();
-        state.requestUpdate();
-      },
-      (error) => {
-        flow.checking = false;
-        flow.error = error;
-        state.requestUpdate();
-      },
-    );
-  };
-  return { target, flow, loadThreads, check, entryFor, send, checkSent, checkError };
+  return { target, flow, loadThreads, check, entryFor, send };
 }
 
 /** What a child's part of the window would send, and whether it is ready to. */
@@ -553,28 +493,16 @@ function part(
     ${routeLine}
     ${senders(current, allowing(family, reporting ? "sick_reports" : "messages"), ctx, state, busy)}
     ${summary} ${notes} ${writes ? messagePart(current, name, ctx, state, busy, report) : nothing}
-    ${flowFailure(current, t)}`,
+    ${stepFailure(state, flow.report, t)}`,
     report,
     thread: message && canWrite ? chosen : undefined,
-    ready:
-      (report ? ready : true) &&
-      (message ? canWrite : report) &&
-      !flow.checking &&
-      !unsure(flow.error),
+    ready: (report ? ready : true) && (message ? canWrite : report) && !held(flow.report),
   };
 }
 
 // What the report or taking it back did though Aula answered with an error.
 function afterError(flow: Flow, t: Translate): unknown {
-  return flow.afterError === undefined ? nothing : doneAfterError(t(flow.afterError), t);
-}
-
-// Why the report or taking it back failed, with the button that reads it back where it is unsure.
-function flowFailure(current: Item, t: Translate): unknown {
-  return changeFailure(current.flow.error, t, {
-    checking: current.flow.checking,
-    run: current.checkError,
-  });
+  return stepAfterError(flow.report, t(flow.undone ? "afterSickUndone" : "afterSickReported"), t);
 }
 
 function doneLine(text: string, after: unknown = nothing): TemplateResult {
@@ -652,26 +580,19 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
   const undo = (current: Item): void => {
     const entry = current.entryFor("sick_reports");
     const { flow } = current;
-    const undone = (after: boolean): void => {
-      flow.entry = entry;
-      flow.reported = false;
-      flow.undone = true;
-      flow.sentIn = undefined;
-      flow.failed = undefined;
-      flow.error = undefined;
-      flow.afterError = after ? "afterSickUndone" : undefined;
-      flow.mode = "report";
-      win.done = false;
-    };
     run(async () => {
-      try {
-        undone((await undoSick(state.callWS, entry)).afterError);
-      } catch (error: unknown) {
-        flow.error = error;
-        flow.found = () => {
-          undone(true);
-        };
-      }
+      await attempt(
+        flow.report,
+        () => undoSick(state.callWS, entry),
+        () => {
+          flow.entry = entry;
+          flow.reported = false;
+          flow.undone = true;
+          flow.message = untaken();
+          flow.mode = "report";
+          win.done = false;
+        },
+      );
     });
   };
   const write = (current: Item): void => {
@@ -709,7 +630,10 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
     }
     const name = current ? state.face(current.target.family.child).name : "";
     if (current && win.done)
-      return modal(doneWindow(current, name, ctx, close, win.busy, { undo, run, write }), close);
+      return modal(
+        doneWindow(current, name, ctx, close, win.busy, { state, undo, run, write }),
+        close,
+      );
     const own = current && part(current, ctx, state, win.busy, undo);
     let label = t("reportSickTitle");
     if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend");
@@ -720,24 +644,20 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
         // The report first, then the message: a failed report sends nothing more.
         if (ready.report) {
           const entry = flow.entry;
-          const reported = (after: boolean): void => {
+          const reported = (): void => {
             rememberSender(found.target.family.child.child_id, entry.entry_id);
             flow.reported = true;
             flow.undone = false;
-            flow.error = undefined;
-            flow.afterError = after ? "afterSickReported" : undefined;
           };
-          try {
-            reported((await reportSick(state.callWS, entry)).afterError);
-          } catch (error: unknown) {
-            flow.error = error;
+          const sent = await attempt(flow.report, () => reportSick(state.callWS, entry), reported, {
             // Found reported after all, the message is left to be written from the done window.
-            flow.found = () => {
-              reported(true);
+            found: () => {
+              reported();
               win.done = true;
-            };
-            return;
-          }
+              return true;
+            },
+          });
+          if (!sent) return;
         }
         if (ready.thread) await found.send(ready.thread);
         win.done = true;
@@ -797,6 +717,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
 
 /** What the done window can do again: take a report back, send again, and write after a report. */
 interface Actions {
+  readonly state: CardState;
   readonly undo: (current: Item) => void;
   readonly run: (action: () => Promise<void>) => void;
   readonly write: (current: Item) => void;
@@ -810,13 +731,17 @@ function doneWindow(
   busy: boolean,
   actions: Actions,
 ): TemplateResult {
-  const { undo, run, write } = actions;
+  const { state, undo, run, write } = actions;
   const { t } = ctx;
   const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
   const { flow, target } = current;
-  const { sentIn, failed } = flow;
+  const { message } = flow;
+  const sentIn = message.done ? message.thread : undefined;
+  // Tried and not done, the message failed or is being sent again.
+  const failed = message.done ? undefined : message.thread;
   const sickToday = flow.reported || (target.family.today?.sick.today === true && !flow.undone);
-  return html`${head(t("reportSickTitle"), [day], [], ctx, close)} ${flowFailure(current, t)}
+  return html`${head(t("reportSickTitle"), [day], [], ctx, close)}
+    ${stepFailure(state, flow.report, t)}
     ${
       sickToday
         ? doneLine(
@@ -825,7 +750,7 @@ function doneWindow(
               ? html`<button
                   class="text-button"
                   type="button"
-                  ?disabled=${busy || flow.checking || unsure(flow.error)}
+                  ?disabled=${busy || held(flow.report)}
                   @click=${() => {
                     undo(current);
                   }}
@@ -844,33 +769,19 @@ function doneWindow(
                 >${t("sentIn", { thread: sentIn.subject })}</span
               >
             </p>
-            ${flow.sentAfterError ? doneAfterError(t("afterMessageSent"), t) : nothing}`
+            ${stepAfterError(message, t("afterMessageSent"), t)}`
         : nothing
     }
-    ${
-      failed
-        ? changeFailure(
-            failed.error,
-            t,
-            {
-              checking: flow.failedChecking,
-              run: () => {
-                current.checkSent(failed);
-              },
-            },
-            `${t("messageFailed")} ${actionErrorText(failed.error, t)}`,
-          )
-        : nothing
-    }
+    ${stepFailure(state, message, t, `${t("messageFailed")} ${actionErrorText(message.error, t)}`)}
     <div class="window-actions">
       ${
         failed
           ? html`<button
               class="filled-button"
               type="button"
-              ?disabled=${busy || flow.failedChecking || unsure(failed.error)}
+              ?disabled=${busy || held(message)}
               @click=${() => {
-                run(() => current.send(failed.thread));
+                run(() => current.send(failed));
               }}
             >
               ${busy ? t("sending") : t("sendAgain")}

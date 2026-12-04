@@ -648,7 +648,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const read = (): void => {
       if (target.kind !== "event" || id === undefined) return;
       detail.load = { ...detail.load, loading: true, error: undefined };
-      // Read again, a repeating event is asked for the occurrence first read.
+      // A repeating event is asked for one time of it, named by its day: the listed one's at first,
+      // then the one Aula answered for, so that a read after a change asks for the same time.
       const occurrence = detail.load.details?.series?.occurrence ?? target.event.occurrence;
       fetchEvent(this.callWS, target.child, target.event, id, occurrence).then(
         (details) => {

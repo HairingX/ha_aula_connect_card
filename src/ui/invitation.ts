@@ -573,10 +573,12 @@ function meetingTimes(
         Object.assign(step, { did: change, moving: false, chosen: undefined });
         changed();
       },
-      (error) => {
-        if (errorCode(error) !== "slot_taken") return;
-        Object.assign(step, { taken: true, chosen: undefined });
-        changed();
+      {
+        failed: (error) => {
+          if (errorCode(error) !== "slot_taken") return;
+          Object.assign(step, { taken: true, chosen: undefined });
+          changed();
+        },
       },
     );
   };

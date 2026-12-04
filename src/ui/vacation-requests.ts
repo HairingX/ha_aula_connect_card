@@ -21,7 +21,7 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { changeFailure, doneAfterError, recheck, unsure } from "./outcome.ts";
+import { attempt, doneAfterError, held, stepFailure, type Step } from "./outcome.ts";
 import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -48,14 +48,8 @@ interface Answer {
   readonly days: DayAnswer[];
   comment: string;
   busy: boolean;
-  /** Why the children whose answer failed were not answered. */
-  readonly errors: Map<RequestFor, unknown>;
-  /** The children whose answer was sent. */
-  readonly sent: Set<RequestFor>;
-  /** Whether Aula answered with an error, though an answer was found sent. */
-  afterError: boolean;
-  /** The children whose failed answer is being read back. */
-  readonly checking: Set<RequestFor>;
+  /** Each child's answer: sent, failed, or not yet. */
+  readonly steps: Map<RequestFor, Step>;
 }
 
 /** Returns a request's title, or its days where it has none. */
@@ -93,11 +87,16 @@ function answerOf(items: readonly RequestFor[]): Answer {
     days,
     comment: "",
     busy: false,
-    errors: new Map(),
-    sent: new Set(),
-    afterError: false,
-    checking: new Set(),
+    steps: new Map(),
   };
+}
+
+function stepOf(answer: Answer, item: RequestFor): Step {
+  const kept = answer.steps.get(item);
+  if (kept) return kept;
+  const step: Step = { busy: false, error: undefined, done: false };
+  answer.steps.set(item, step);
+  return step;
 }
 
 function daysFor(answer: Answer, item: RequestFor): VacationDay[] {
@@ -121,59 +120,47 @@ export function openRequestGroup(
 ): void {
   const items = group.items.filter((item) => item.entry.allowed.includes("vacation_requests"));
   const answer = answerOf(items.length > 0 ? items : group.items);
+  const remember = (item: RequestFor): void => {
+    rememberSender(item.entry.child_id, item.entry.entry_id);
+  };
   const send = (today: Day): void => {
-    const waiting = items.filter((item) => !answer.sent.has(item));
     answer.busy = true;
-    answer.errors.clear();
     state.requestUpdate();
     void (async () => {
       // One answer for each child, in turn, each sent once.
-      for (const item of waiting) {
-        try {
-          const done = await answerVacationRequest(
-            state.callWS,
-            item.entry,
-            item.request.id,
-            answerableDays(daysFor(answer, item), today),
-            answer.comment,
-          );
-          answer.afterError ||= done.afterError;
-          answer.sent.add(item);
-          rememberSender(item.entry.child_id, item.entry.entry_id);
-        } catch (error: unknown) {
-          answer.errors.set(item, error);
-        }
+      for (const item of items) {
+        const step = stepOf(answer, item);
+        if (step.done) continue;
+        await attempt(
+          step,
+          () =>
+            answerVacationRequest(
+              state.callWS,
+              item.entry,
+              item.request.id,
+              answerableDays(daysFor(answer, item), today),
+              answer.comment,
+            ),
+          () => {
+            remember(item);
+          },
+          {
+            found: () => {
+              remember(item);
+              answered();
+              return true;
+            },
+          },
+        );
       }
       answer.busy = false;
-      if (answer.sent.size > 0) answered();
+      if (items.some((item) => stepOf(answer, item).done)) answered();
       state.requestUpdate();
     })();
   };
-  const check = (item: RequestFor): void => {
-    answer.checking.add(item);
-    state.requestUpdate();
-    void recheck(
-      state.callWS,
-      answer.errors.get(item),
-      () => {
-        answer.checking.delete(item);
-        answer.errors.delete(item);
-        answer.sent.add(item);
-        answer.afterError = true;
-        answered();
-        state.requestUpdate();
-      },
-      (error) => {
-        answer.checking.delete(item);
-        answer.errors.set(item, error);
-        state.requestUpdate();
-      },
-    );
-  };
   state.openModal(
     key,
-    (ctx, close) =>
-      modal(requestWindow(answer, group, items, ctx, close, state, { send, check }), close),
+    (ctx, close) => modal(requestWindow(answer, group, items, ctx, close, state, send), close),
     { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
   );
 }
@@ -301,12 +288,6 @@ function dayRow(
   </li>`;
 }
 
-/** What the window that answers a request does: send the answers, and read a failed one back. */
-interface Actions {
-  readonly send: (today: Day) => void;
-  readonly check: (item: RequestFor) => void;
-}
-
 function requestWindow(
   answer: Answer,
   group: RequestGroup,
@@ -314,9 +295,8 @@ function requestWindow(
   ctx: ViewContext,
   close: () => void,
   state: CardState,
-  actions: Actions,
+  send: (today: Day) => void,
 ): TemplateResult {
-  const { send, check } = actions;
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const range = formatDayRange(group.start, group.end, ctx.language, "long");
@@ -342,7 +322,7 @@ function requestWindow(
     : nothing;
   if (items.length === 0) return html`${top}${note}`;
   const nameOf = (item: RequestFor): string => state.face(item.child).name;
-  const sentTo = items.filter((item) => answer.sent.has(item));
+  const sentTo = items.filter((item) => stepOf(answer, item).done);
   const sentLine =
     sentTo.length > 0
       ? html`<p class="done-line">
@@ -350,7 +330,11 @@ function requestWindow(
               >${t("answerSentFor", { names: listOf(sentTo.map(nameOf), ctx) })}</span
             >
           </p>
-          ${answer.afterError ? doneAfterError(t("afterRequestAnswered"), t) : nothing}`
+          ${
+            sentTo.some((item) => stepOf(answer, item).afterError === true)
+              ? doneAfterError(t("afterRequestAnswered"), t)
+              : nothing
+          }`
       : nothing;
   if (sentTo.length === items.length) {
     return html`${top} ${sentLine}
@@ -361,11 +345,10 @@ function requestWindow(
   const passed = deadlinePassed(first.request, ctx.today);
   const locked = passed || answer.busy;
   const times = first.request.times_required;
-  const waiting = items.filter((item) => !answer.sent.has(item));
+  const waiting = items.filter((item) => !stepOf(answer, item).done);
   const ready =
     waiting.every((item) => answerReady(daysFor(answer, item), times, ctx.today)) &&
-    answer.checking.size === 0 &&
-    ![...answer.errors.values()].some(unsure);
+    !waiting.some((item) => held(stepOf(answer, item)));
   return html`${top} ${note}
     ${
       passed
@@ -409,19 +392,15 @@ function requestWindow(
       ></textarea>
     </div>
     ${sentLine}
-    ${[...answer.errors].map(([item, error]) =>
-      changeFailure(
-        error,
+    ${waiting.map((item) => {
+      const step = stepOf(answer, item);
+      return stepFailure(
+        state,
+        step,
         t,
-        {
-          checking: answer.checking.has(item),
-          run: () => {
-            check(item);
-          },
-        },
-        t("answerFailedFor", { name: nameOf(item), error: actionErrorText(error, t) }),
-      ),
-    )}
+        t("answerFailedFor", { name: nameOf(item), error: actionErrorText(step.error, t) }),
+      );
+    })}
     ${
       ready && !passed
         ? html`<p class="info-line">

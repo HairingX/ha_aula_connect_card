@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import type { Translate } from "./i18n.ts";
+import type { TextKey, Translate } from "./i18n.ts";
 import {
   CHANGES,
   READS,
@@ -918,8 +918,8 @@ export class ChangeFailed extends Error {
     this.sent = sent;
   }
 
-  /** Returns the failure of the same change as reading it back found it, `code`. */
-  found(code: string): ChangeFailed {
+  /** Returns the failure of the same change with another code, `code`. */
+  withCode(code: string): ChangeFailed {
     return new ChangeFailed({ code, message: this.message }, this.sent);
   }
 }
@@ -1002,8 +1002,15 @@ export function errorText(error: unknown, t: Translate): string {
   }
 }
 
-/** Returns the text to show for an error of something the cards asked Aula to do. */
-export function actionErrorText(error: unknown, t: Translate): string {
+/**
+ * Returns the text to show for an error of something the cards asked Aula to do: `fallback` where
+ * the error says nothing of what became of it.
+ */
+export function actionErrorText(
+  error: unknown,
+  t: Translate,
+  fallback: TextKey = "actionFailed",
+): string {
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");
@@ -1020,7 +1027,7 @@ export function actionErrorText(error: unknown, t: Translate): string {
     case "unknown":
       return t("changeUnknown");
     default:
-      return t("actionFailed");
+      return t(fallback);
   }
 }
 
@@ -1049,7 +1056,9 @@ export function packErrorText(error: unknown, t: Translate): string {
  * cannot always tell.
  */
 export function eventChangeErrorText(error: unknown, t: Translate): string {
-  return errorCode(error) === "slot_taken" ? t("meetingTaken") : planErrorText(error, t);
+  return errorCode(error) === "slot_taken"
+    ? t("meetingTaken")
+    : actionErrorText(error, t, "planFailed");
 }
 
 /** Returns the text to show for an error fetching an event: short, as it stands beside it. */
@@ -1798,29 +1807,4 @@ export async function fetchGoHomeWith(callWS: CallWS, child: Child): Promise<GoH
   return items(fields(await callWS(about(child, "go_home_with")))?.children, (item) =>
     text(item.name) ? { name: item.name, group: or(item.group, null) } : undefined,
   );
-}
-
-/**
- * Returns the text to show for an error of a change to a child's coming and going: where Aula
- * Connect could not tell what became of it, that Aula may or may not have made it.
- */
-export function planErrorText(error: unknown, t: Translate): string {
-  switch (errorCode(error)) {
-    case "unknown_command":
-      return t("actionNeedsUpdate");
-    case "not_supported":
-      return t("actionNotSupported");
-    case "not_allowed":
-      return t("actionNotAllowed");
-    case "not_found":
-      return t("actionNotFound");
-    case "invalid_format":
-      return t("actionInvalid", { message: errorField(error, "message") ?? "" });
-    case "not_done":
-      return t("changeNotDone");
-    case "unknown":
-      return t("changeUnknown");
-    default:
-      return t("planFailed");
-  }
 }

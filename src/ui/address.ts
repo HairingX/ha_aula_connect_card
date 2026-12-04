@@ -26,13 +26,15 @@ export const AREA_PARAM = "omraade";
 /** The key of the mark on a step of the history a window added. */
 export const MARK = "aulaConnectWindow";
 
-/** How many ids each kind of window's address carries; an event's may carry its occurrence too. */
+/**
+ * How many ids each kind of window's address carries, but an event's: its id, and the occurrence
+ * of a repeating event where it has one.
+ */
 const ARITY = {
   opslag: 1,
   album: 1,
   billede: 2,
   traad: 1,
-  begivenhed: 1,
   anmodning: 1,
   sygemeld: 0,
   ferie: 0,
@@ -47,7 +49,7 @@ const ARITY = {
  * a vacation request, reporting sick, registering a vacation, a child's important notes, its
  * institution's hours, its presence, and a contact.
  */
-export type WindowKind = keyof typeof ARITY;
+export type WindowKind = keyof typeof ARITY | "begivenhed";
 
 /** A window's address: its kind and the ids that name what it shows. */
 export interface Address {
@@ -57,7 +59,7 @@ export interface Address {
   readonly ids: readonly string[];
 }
 
-const isKind = (value: string): value is WindowKind => value in ARITY;
+const isKind = (value: string): value is WindowKind => value === "begivenhed" || value in ARITY;
 
 /** Returns the address as the URL writes it. */
 export function formatAddress(address: Address): string {
@@ -74,8 +76,8 @@ export function parseAddress(value: string | null): Address | undefined {
   const [kind = "", ...parts] = value.split("-");
   if (!isKind(kind)) return undefined;
   const ids = kind === "begivenhed" ? eventIds(parts.join("-")) : parts;
-  const arity = kind === "begivenhed" ? ids.length : ARITY[kind];
-  if (ids.length !== arity || ids.some((id) => id === "")) return undefined;
+  if (kind !== "begivenhed" && ids.length !== ARITY[kind]) return undefined;
+  if (ids.some((id) => id === "")) return undefined;
   return { kind, ids };
 }
 
