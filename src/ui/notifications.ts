@@ -8,9 +8,15 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { clearNotifications, fetchNotificationItems } from "../core/api.ts";
+import {
+  actionErrorText,
+  clearNotifications,
+  errorCode,
+  fetchNotificationItems,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
+import type { Translate } from "../core/i18n.ts";
 import type {
   Child,
   Cleared,
@@ -33,7 +39,6 @@ import type { CardState } from "./card.ts";
 import type { Load } from "./loads.ts";
 import {
   agoText,
-  alert,
   apiError,
   aula,
   icon,
@@ -43,7 +48,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { held, run, stepAfterError, stepFailure, unsure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 const ICONS: Readonly<Record<UnreadKind, string>> = {
@@ -242,6 +247,13 @@ export function renderNotifications(
   </section>`;
 }
 
+// Where Aula's answer says nothing of what was done, clearing may or may not have happened.
+function clearErrorText(error: unknown, t: Translate): string {
+  return errorCode(error) === "not_done" || unsure(error)
+    ? actionErrorText(error, t)
+    : t("clearFailed");
+}
+
 /** What the clearing window holds while it is open. */
 interface ClearWindow {
   /** Clearing, once. */
@@ -329,7 +341,7 @@ export function openClear(
                 ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
-        ${step.error === undefined ? nothing : alert("error", t("clearFailed"))}
+        ${stepFailure(state, step, t, clearErrorText(step.error, t))}
         ${
           cleared
             ? html`<p class="done-line done-action">
@@ -337,6 +349,7 @@ export function openClear(
                     >${t("clearDone", { n: cleared.cleared })}</span
                   >
                 </p>
+                ${stepAfterError(step, t("afterCleared"), t)}
                 ${
                   cleared.threads_unread
                     ? html`<p class="window-note">
@@ -350,7 +363,7 @@ export function openClear(
                   <button
                     class="filled-button"
                     type="button"
-                    ?disabled=${step.busy || count === 0}
+                    ?disabled=${held(step) || count === 0}
                     @click=${() => {
                       run(
                         state,
@@ -361,8 +374,16 @@ export function openClear(
                             entry.entry_id,
                             kind,
                           );
+                          return open.cleared;
                         },
                         changed,
+                        () => {
+                          // Found cleared after all, what was unread when asked went.
+                          step.found = () => {
+                            open.cleared = { cleared: count, threads_unread: null };
+                            changed();
+                          };
+                        },
                       );
                     }}
                   >

@@ -21,6 +21,7 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
+import { changeFailure, doneAfterError, recheck, unsure } from "./outcome.ts";
 import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -51,6 +52,10 @@ interface Answer {
   readonly errors: Map<RequestFor, unknown>;
   /** The children whose answer was sent. */
   readonly sent: Set<RequestFor>;
+  /** Whether Aula answered with an error, though an answer was found sent. */
+  afterError: boolean;
+  /** The children whose failed answer is being read back. */
+  readonly checking: Set<RequestFor>;
 }
 
 /** Returns a request's title, or its days where it has none. */
@@ -84,7 +89,15 @@ function answerOf(items: readonly RequestFor[]): Answer {
     const differ = own.some((answer) => !same(answer.day, day));
     return { date: day.date, shared: { ...day }, split: differ ? own : undefined };
   });
-  return { days, comment: "", busy: false, errors: new Map(), sent: new Set() };
+  return {
+    days,
+    comment: "",
+    busy: false,
+    errors: new Map(),
+    sent: new Set(),
+    afterError: false,
+    checking: new Set(),
+  };
 }
 
 function daysFor(answer: Answer, item: RequestFor): VacationDay[] {
@@ -117,13 +130,14 @@ export function openRequestGroup(
       // One answer for each child, in turn, each sent once.
       for (const item of waiting) {
         try {
-          await answerVacationRequest(
+          const done = await answerVacationRequest(
             state.callWS,
             item.entry,
             item.request.id,
             answerableDays(daysFor(answer, item), today),
             answer.comment,
           );
+          answer.afterError ||= done.afterError;
           answer.sent.add(item);
           rememberSender(item.entry.child_id, item.entry.entry_id);
         } catch (error: unknown) {
@@ -135,9 +149,31 @@ export function openRequestGroup(
       state.requestUpdate();
     })();
   };
+  const check = (item: RequestFor): void => {
+    answer.checking.add(item);
+    state.requestUpdate();
+    void recheck(
+      state.callWS,
+      answer.errors.get(item),
+      () => {
+        answer.checking.delete(item);
+        answer.errors.delete(item);
+        answer.sent.add(item);
+        answer.afterError = true;
+        answered();
+        state.requestUpdate();
+      },
+      (error) => {
+        answer.checking.delete(item);
+        answer.errors.set(item, error);
+        state.requestUpdate();
+      },
+    );
+  };
   state.openModal(
     key,
-    (ctx, close) => modal(requestWindow(answer, group, items, ctx, close, state, send), close),
+    (ctx, close) =>
+      modal(requestWindow(answer, group, items, ctx, close, state, { send, check }), close),
     { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
   );
 }
@@ -265,6 +301,12 @@ function dayRow(
   </li>`;
 }
 
+/** What the window that answers a request does: send the answers, and read a failed one back. */
+interface Actions {
+  readonly send: (today: Day) => void;
+  readonly check: (item: RequestFor) => void;
+}
+
 function requestWindow(
   answer: Answer,
   group: RequestGroup,
@@ -272,8 +314,9 @@ function requestWindow(
   ctx: ViewContext,
   close: () => void,
   state: CardState,
-  send: (today: Day) => void,
+  actions: Actions,
 ): TemplateResult {
+  const { send, check } = actions;
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const range = formatDayRange(group.start, group.end, ctx.language, "long");
@@ -303,10 +346,11 @@ function requestWindow(
   const sentLine =
     sentTo.length > 0
       ? html`<p class="done-line">
-          ${icon("mdi:check-circle-outline")}<span
-            >${t("answerSentFor", { names: listOf(sentTo.map(nameOf), ctx) })}</span
-          >
-        </p>`
+            ${icon("mdi:check-circle-outline")}<span
+              >${t("answerSentFor", { names: listOf(sentTo.map(nameOf), ctx) })}</span
+            >
+          </p>
+          ${answer.afterError ? doneAfterError(t("afterRequestAnswered"), t) : nothing}`
       : nothing;
   if (sentTo.length === items.length) {
     return html`${top} ${sentLine}
@@ -318,7 +362,10 @@ function requestWindow(
   const locked = passed || answer.busy;
   const times = first.request.times_required;
   const waiting = items.filter((item) => !answer.sent.has(item));
-  const ready = waiting.every((item) => answerReady(daysFor(answer, item), times, ctx.today));
+  const ready =
+    waiting.every((item) => answerReady(daysFor(answer, item), times, ctx.today)) &&
+    answer.checking.size === 0 &&
+    ![...answer.errors.values()].some(unsure);
   return html`${top} ${note}
     ${
       passed
@@ -363,8 +410,15 @@ function requestWindow(
     </div>
     ${sentLine}
     ${[...answer.errors].map(([item, error]) =>
-      alert(
-        "error",
+      changeFailure(
+        error,
+        t,
+        {
+          checking: answer.checking.has(item),
+          run: () => {
+            check(item);
+          },
+        },
         t("answerFailedFor", { name: nameOf(item), error: actionErrorText(error, t) }),
       ),
     )}

@@ -10,6 +10,7 @@ import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const ABSENCE = "aula-connect-absence-card";
 const [, OSKAR] = CHILDREN as [Child, Child];
@@ -147,6 +148,61 @@ describe("the Fravær card", () => {
     ]);
     expect(find(card, "dialog .filled-button", "Fortryd sygemeldingen").disabled).toBe(false);
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
+  });
+
+  it("reads a report's taking back again where it cannot be seen whether it went", async () => {
+    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+      today: sickOskar(),
+      commands: commands({
+        "aula_connect/sick/undo": outcomes(["unknown", "after"]),
+        "aula_connect/check": checks(["unknown", "not_done"]),
+      }),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .filled-button", "Fortryd sygemeldingen").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock.calls, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "sick/undo",
+        entry_id: "entry-a",
+        child_id: OSKAR.child_id,
+      },
+      {
+        type: "aula_connect/check",
+        change: "sick/undo",
+        entry_id: "entry-a",
+        child_id: OSKAR.child_id,
+      },
+    ]);
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    expect(all(card, "dialog .check-again")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(2);
+    expect(texts(card, "dialog .done-line")).toEqual(["Sygemeldingen er taget tilbage"]);
+    expect(texts(card, "dialog .after-error")).toEqual([after("sygemeldingen er taget tilbage")]);
+  });
+
+  it("takes a report's taking back found done on reading back as done", async () => {
+    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+      today: sickOskar(),
+      commands: commands({
+        "aula_connect/sick/undo": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
+    expect(texts(card, "dialog .done-line")).toEqual(["Sygemeldingen er taget tilbage"]);
+    expect(texts(card, "dialog .after-error")).toEqual([after("sygemeldingen er taget tilbage")]);
+    expect(texts(card, "dialog .alert")).toEqual([]);
   });
 
   it("says when nobody is away, and while the vacations come", async () => {

@@ -7,7 +7,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, addVacation, deleteVacation } from "../core/api.ts";
+import { addVacation, deleteVacation } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays, formatDayRange } from "../core/dates.ts";
 import { rememberSender } from "../core/selection.ts";
@@ -24,8 +24,8 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
+import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import {
-  alert,
   apiErrors,
   doneSoFar,
   faceImage,
@@ -50,17 +50,6 @@ export interface ChildVacations {
   readonly answers: readonly VacationRequest[];
 }
 
-/** What a window that changes the vacations has come to. */
-/** A step of a window that acts in Aula: on its way, failed, or done. */
-export interface Step {
-  /** Whether it is on its way. */
-  busy: boolean;
-  /** Why it failed, the last time. */
-  error: unknown;
-  /** Whether it is done. */
-  done: boolean;
-}
-
 /** What the window that registers a vacation holds. */
 interface Draft extends Step {
   chosen: Set<number>;
@@ -71,44 +60,16 @@ interface Draft extends Step {
   saved: Set<string>;
 }
 
-/**
- * Does `action` once for `step`, showing it on its way, failed or done; `done` is called once it
- * is, and `failed` with the error where it fails.
- */
-export function run(
-  state: CardState,
-  step: Step,
-  action: () => Promise<void>,
-  done: () => void,
-  failed?: (error: unknown) => void,
-): void {
-  step.busy = true;
-  step.error = undefined;
-  state.requestUpdate();
-  action().then(
-    () => {
-      step.busy = false;
-      step.done = true;
-      done();
-      state.requestUpdate();
-    },
-    (error: unknown) => {
-      step.busy = false;
-      step.error = error;
-      failed?.(error);
-      state.requestUpdate();
-    },
-  );
-}
-
 function finished(
   top: TemplateResult,
   text: string,
   close: () => void,
   ctx: ViewContext,
+  after: unknown,
 ): TemplateResult {
   return html`${top}
     <p class="done-line">${icon("mdi:check-circle-outline")}<span>${text}</span></p>
+    ${after}
     <div class="window-actions">
       <button class="filled-button" type="button" @click=${close}>${ctx.t("close2")}</button>
     </div>`;
@@ -147,29 +108,21 @@ export function openAddVacation(
         item.entry.child_id,
       ]);
     }
-    run(
+    runEach(
       state,
       draft,
-      async () => {
-        for (const [entryId, ids] of byEntry) {
-          await addVacation(
-            state.callWS,
-            entryId,
-            ids,
-            draft.start,
-            draft.end,
-            draft.comment.trim(),
-          );
-          draft.saved.add(entryId);
-        }
+      [...byEntry],
+      {
+        key: ([entryId]) => entryId,
+        send: ([entryId, ids]) =>
+          addVacation(state.callWS, entryId, ids, draft.start, draft.end, draft.comment.trim()),
+        sent: draft.saved,
       },
       () => {
         for (const item of chosen) rememberSender(item.entry.child_id, item.entry.entry_id);
         changed();
       },
-      () => {
-        if (draft.saved.size > 0) changed();
-      },
+      changed,
     );
   };
   state.openModal(
@@ -208,11 +161,18 @@ function addWindow(
     close,
     html`<span class="window-icon">${icon("mdi:beach")}</span>`,
   );
-  if (draft.done) return finished(top, t("vacationAdded"), close, ctx);
+  if (draft.done)
+    return finished(
+      top,
+      t("vacationAdded"),
+      close,
+      ctx,
+      stepAfterError(draft, t("afterVacationAdded"), t),
+    );
   const last = addDays(ctx.today, VACATION_AHEAD_DAYS);
   const valid = vacationValid(draft.start, draft.end, ctx.today);
   const chosen = children.filter((item) => draft.chosen.has(item.family.child.child_id));
-  const ready = valid && chosen.length > 0 && !draft.busy;
+  const ready = valid && chosen.length > 0 && !held(draft);
   // Once it is registered for some, the rest is registered for the same days.
   const fixed = draft.busy || draft.saved.size > 0;
   const saved = (item: ChildVacations): boolean => draft.saved.has(item.entry.entry_id);
@@ -309,7 +269,7 @@ function addWindow(
           )
         : nothing
     }
-    ${draft.error === undefined ? nothing : alert("error", actionErrorText(draft.error, t))}
+    ${stepFailure(state, draft, t)}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button class="filled-button" type="button" ?disabled=${!ready} @click=${add}>
@@ -341,21 +301,19 @@ export function openDeleteVacation(
     // A vacation registered for several children may be one in Aula: it is deleted once.
     const ids = new Map<string, VacationFor>();
     for (const item of items.filter((found) => chosen.has(found.child.child_id))) {
-      if (!deleted.has(idOf(item))) ids.set(idOf(item), item);
+      ids.set(idOf(item), item);
     }
-    run(
+    runEach(
       state,
       step,
-      async () => {
-        for (const [id, item] of ids) {
-          await deleteVacation(state.callWS, item.entry.entry_id, item.vacation.id);
-          deleted.add(id);
-        }
+      [...ids.values()],
+      {
+        key: idOf,
+        send: (item) => deleteVacation(state.callWS, item.entry.entry_id, item.vacation.id),
+        sent: deleted,
       },
       changed,
-      () => {
-        if (deleted.size > 0) changed();
-      },
+      changed,
     );
   };
   state.openModal(key, (ctx, close) => {
@@ -377,7 +335,13 @@ export function openDeleteVacation(
     );
     return modal(
       step.done
-        ? finished(top, t("vacationDeleted"), close, ctx)
+        ? finished(
+            top,
+            t("vacationDeleted"),
+            close,
+            ctx,
+            stepAfterError(step, t("afterVacationDeleted"), t),
+          )
         : html`${top}
             ${group.comment ? html`<p class="window-note">${icon("mdi:comment-text-outline")}<span>${group.comment}</span></p>` : nothing}
             ${
@@ -419,13 +383,13 @@ export function openDeleteVacation(
                   )
                 : nothing
             }
-            ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
+            ${stepFailure(state, step, t)}
             <div class="window-actions">
               <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
               <button
                 class="filled-button danger"
                 type="button"
-                ?disabled=${step.busy || chosen.size === 0}
+                ?disabled=${held(step) || chosen.size === 0}
                 @click=${remove}
               >
                 ${step.busy ? t("sending") : t("deleteVacation")}

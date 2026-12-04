@@ -10,6 +10,7 @@ import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVENT_DETAILS, local, MEETING_TIMES, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const WEEK = "aula-connect-week-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -491,6 +492,132 @@ describe("booking a meeting's time", () => {
     const { card } = await openEvent(4711, told);
     expect(windowText(card)).toContain("Jeres tid");
     expect(all(card, "dialog .event-act")).toEqual([]);
+  });
+});
+
+describe("an answer or a meeting's time Aula answered with an error", () => {
+  async function tapSend(card: Card): Promise<void> {
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+  }
+
+  it("reads an answer back where it cannot be seen whether it went, and answers again on a tap", async () => {
+    const told: Told = { events: { 4712: { participants: null } } };
+    const { card, hass } = await openEvent(4712, told, {
+      commands: {
+        "aula_connect/event/answer": outcomes(["unknown", "after"]),
+        "aula_connect/check": checks(["unknown", "not_done"]),
+      },
+    });
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    await tapSend(card);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(sendButton(card).disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    const [answer] = calls(hass, "event/answer") as [Fields];
+    expect(calls(hass, "check")).toEqual([
+      { ...answer, type: "aula_connect/check", change: "event/answer" },
+      { ...answer, type: "aula_connect/check", change: "event/answer" },
+    ]);
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    expect(sendButton(card).disabled).toBe(false);
+    told.events[4712] = { participants: null, answer: "accepted" };
+    await tapSend(card);
+    expect(calls(hass, "event/answer")).toHaveLength(2);
+    expect(windowText(card)).toContain("Svaret er sendt.");
+    expect(texts(card, "dialog .after-error")).toEqual([
+      after("dit svar 'Deltager' er registreret"),
+    ]);
+  });
+
+  it("takes an answer found given on reading back as given", async () => {
+    const told: Told = { events: { 4712: { participants: null } } };
+    const { card, hass } = await openEvent(4712, told, {
+      commands: {
+        "aula_connect/event/answer": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      },
+    });
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager ikke");
+    await tapSend(card);
+    told.events[4712] = { participants: null, answer: "declined" };
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    await settled(card);
+    expect(calls(hass, "event/answer")).toHaveLength(1);
+    expect(windowText(card)).toContain("Svaret er sendt.");
+    expect(texts(card, "dialog .after-error")).toEqual([
+      after("dit svar 'Deltager ikke' er registreret"),
+    ]);
+  });
+
+  it("takes a time found booked on reading back as booked", async () => {
+    const told: Told = { events: { 4711: meeting(undefined) } };
+    const { card, hass } = await openEvent(4711, told, {
+      commands: {
+        "aula_connect/meeting/book": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      },
+    });
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "14.45");
+    await tapSend(card);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(sendButton(card).disabled).toBe(true);
+    told.events[4711] = meeting(3);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    await settled(card);
+    expect(calls(hass, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "meeting/book",
+        entry_id: "entry-a",
+        event_id: 4711,
+        child_id: 1001,
+        slot_id: 301,
+        index: 3,
+      },
+    ]);
+    expect(calls(hass, "meeting/book")).toHaveLength(1);
+    expect(windowText(card)).toContain("Tiden er booket.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("tiden er booket")]);
+    expect(windowText(card)).toContain("Jeres tid 14.45–15.00");
+  });
+
+  it("says a time was moved though Aula answered with an error", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card } = await openEvent(4711, told, {
+      commands: { "aula_connect/meeting/move": outcomes(["after"], { moved: true }) },
+    });
+    await tap(card, "dialog .event-act button", "Skift tidspunkt");
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
+    told.events[4711] = meeting(5);
+    await tapSend(card);
+    expect(windowText(card)).toContain("Tiden er flyttet.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("tiden er flyttet")]);
+  });
+
+  it("reads a meeting declined back, and declines it again on a tap", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card, hass } = await openEvent(4711, told, {
+      commands: {
+        "aula_connect/meeting/decline": outcomes(["unknown", "after"]),
+        "aula_connect/check": checks(["not_done"]),
+      },
+    });
+    await tap(card, "dialog .event-act button", "Afslå samtalen");
+    await tapSend(card);
+    expect(texts(card, "dialog .alert:not(.warning)")).toContain(UNKNOWN);
+    expect(sendButton(card).disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(windowText(card)).toContain(NOT_DONE);
+    expect(sendButton(card).disabled).toBe(false);
+    told.events[4711] = { meeting: null, booked: null };
+    await tapSend(card);
+    expect(calls(hass, "meeting/decline")).toHaveLength(2);
+    expect(texts(card, "dialog .done-line")).toEqual(["Samtalen er afslået."]);
+    expect(texts(card, "dialog .after-error")).toEqual([after("samtalen er afslået")]);
   });
 });
 

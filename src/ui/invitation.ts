@@ -42,8 +42,8 @@ import {
 } from "../model/invitation.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
+import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { alert, aula, icon, listOf, timeSpan, timeText } from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
 
 const ANSWERS: Readonly<Record<EventAnswer, readonly [TextKey, string]>> = {
   accepted: ["answerAccepted", "mdi:check"],
@@ -54,6 +54,12 @@ const DONE: Readonly<Record<MeetingChange, TextKey>> = {
   book: "meetingBooked",
   move: "meetingMoved",
   decline: "meetingDeclined",
+};
+
+const AFTER: Readonly<Record<MeetingChange, TextKey>> = {
+  book: "afterMeetingBooked",
+  move: "afterMeetingMoved",
+  decline: "afterMeetingDeclined",
 };
 
 /** What an event's window acts on: the event as read, the entry it was read through, and the child. */
@@ -73,6 +79,8 @@ interface AnswerStep extends Step {
   draft: AnswerDraft | undefined;
   /** Whether the guardian asked to change an answer given before. */
   open: boolean;
+  /** The answer sent last. */
+  given?: EventAnswer | null;
 }
 
 interface MeetingStep extends Step {
@@ -278,6 +286,11 @@ function answerPart(
   if (!step.open && (answered || step.done)) {
     return html`<div class="event-act">
       ${step.done ? doneLine(t("answerSent")) : nothing}
+      ${
+        !step.given
+          ? nothing
+          : stepAfterError(step, t("afterEventAnswered", { answer: t(ANSWERS[step.given][0]) }), t)
+      }
       <div class="window-actions">
         <button
           class="filled-button tonal"
@@ -303,6 +316,7 @@ function answerPart(
         answerEvent(state.callWS, target.entry.entry_id, target.id, answerRequest(details, draft)),
       () => {
         step.open = false;
+        step.given = draft.answer;
         step.draft = undefined;
         changed();
       },
@@ -340,7 +354,7 @@ function answerPart(
         : nothing
     }
     ${problemLine(details, draft, ctx)}
-    ${step.error === undefined ? nothing : alert("error", eventChangeErrorText(step.error, t))}
+    ${stepFailure(state, step, t, eventChangeErrorText(step.error, t))}
     <div class="window-actions">
       ${
         step.open
@@ -360,7 +374,7 @@ function answerPart(
       <button
         class="filled-button"
         type="button"
-        ?disabled=${busy || answerProblem(details, draft) !== undefined}
+        ?disabled=${held(step) || answerProblem(details, draft) !== undefined}
         @click=${send}
       >
         ${busy ? t("sending") : sendText(details, draft, ctx)}
@@ -427,7 +441,7 @@ function declineStep(
   const { child } = target;
   return html`<div class="event-act">
     ${alert("warning", t("meetingDeclineSays"))}
-    ${step.error === undefined ? nothing : alert("error", eventChangeErrorText(step.error, t))}
+    ${stepFailure(state, step, t, eventChangeErrorText(step.error, t))}
     <div class="window-actions">
       <button
         class="text-button"
@@ -443,7 +457,7 @@ function declineStep(
       <button
         class="filled-button danger"
         type="button"
-        ?disabled=${step.busy}
+        ?disabled=${held(step)}
         @click=${() => {
           run(
             state,
@@ -478,7 +492,10 @@ function meetingPart(
 ): unknown {
   const { details, child } = target;
   const { meeting } = details;
-  const did = step.done && step.did !== undefined ? doneLine(ctx.t(DONE[step.did])) : nothing;
+  const did =
+    step.done && step.did !== undefined
+      ? html`${doneLine(ctx.t(DONE[step.did]))}${stepAfterError(step, ctx.t(AFTER[step.did]), ctx.t)}`
+      : nothing;
   // A meeting declined can have no other time: what was done is all there is to say.
   if (step.done && step.did === "decline") return did;
   if (meeting === null || !meeting.can_book || child === undefined) return nothing;
@@ -573,7 +590,7 @@ function meetingTimes(
           </p>`
         : timesField(free, step, details, name, ctx, update)
     }
-    ${failed ? alert("error", eventChangeErrorText(step.error, t)) : nothing}
+    ${failed ? stepFailure(state, step, t, eventChangeErrorText(step.error, t)) : nothing}
     <div class="window-actions">
       ${
         step.moving
@@ -593,7 +610,7 @@ function meetingTimes(
       <button
         class="filled-button"
         type="button"
-        ?disabled=${step.busy || chosen === undefined}
+        ?disabled=${held(step) || chosen === undefined}
         @click=${
           chosen === undefined
             ? nothing

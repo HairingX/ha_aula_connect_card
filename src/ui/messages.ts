@@ -8,14 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import {
-  actionErrorText,
-  errorCode,
-  fetchThread,
-  markThreadRead,
-  markThreadUnread,
-  replyAll,
-} from "../core/api.ts";
+import { errorCode, fetchThread, markThreadRead, markThreadUnread, replyAll } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
@@ -32,7 +25,6 @@ import { oneLine } from "../model/notes.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
 import {
-  alert,
   apiError,
   agoText,
   aula,
@@ -45,7 +37,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
@@ -220,7 +212,7 @@ function replyPart(
   const step = open.reply;
   if (step.done) {
     return {
-      above: done(t("replyAllSent")),
+      above: html`${done(t("replyAllSent"))}${stepAfterError(step, t("afterMessageSent"), t)}`,
       action: html`<button
         class="text-button"
         type="button"
@@ -246,19 +238,26 @@ function replyPart(
           state.requestUpdate();
         }}
       ></textarea>
-      ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}`,
+      ${stepFailure(state, step, t)}`,
     action: html`<button
       class="filled-button"
       type="button"
-      ?disabled=${step.busy || open.messages === undefined || open.text.trim() === ""}
+      ?disabled=${held(step) || open.messages === undefined || open.text.trim() === ""}
       @click=${() => {
         const text = open.text.trim();
         run(
           state,
           step,
           async () => {
-            if (await replyAll(state.callWS, item.entry.entry_id, item.thread.id, text, item.page))
-              open.unread = false;
+            const answer = await replyAll(
+              state.callWS,
+              item.entry.entry_id,
+              item.thread.id,
+              text,
+              item.page,
+            );
+            if (answer.read) open.unread = false;
+            return answer;
           },
           () => {
             open.text = "";
@@ -283,28 +282,37 @@ function readPart(
 ): Part {
   const { t } = ctx;
   // The answer takes the button's place, so that nothing below it moves.
-  if (open.read.done) return { above: nothing, action: done(t("markedSeen")) };
-  if (open.unmark.done) return { above: nothing, action: done(t("markedUnread")) };
+  if (open.read.done)
+    return {
+      above: stepAfterError(open.read, t("afterThreadRead"), t),
+      action: done(t("markedSeen")),
+    };
+  if (open.unmark.done)
+    return {
+      above: stepAfterError(open.unmark, t("afterThreadUnread"), t),
+      action: done(t("markedUnread")),
+    };
   const unread = open.unread;
   if (!item.entry.allowed.includes("read_messages") || (!unread && !open.told)) return DONE;
   const step = unread ? open.read : open.unmark;
   return {
-    above: step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t)),
+    above: stepFailure(state, step, t),
     action: html`<button
       class="filled-button tonal"
       type="button"
-      ?disabled=${step.busy || open.messages === undefined}
+      ?disabled=${held(step) || open.messages === undefined}
       @click=${() => {
         run(
           state,
           step,
-          async () => {
+          () => {
             const { entry, thread, page } = item;
-            if (unread) await markThreadRead(state.callWS, entry.entry_id, thread.id, page);
-            else await markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
-            open.unread = !unread;
+            return unread
+              ? markThreadRead(state.callWS, entry.entry_id, thread.id, page)
+              : markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
           },
           () => {
+            open.unread = !unread;
             changed(item.thread.id, !open.unread);
           },
         );

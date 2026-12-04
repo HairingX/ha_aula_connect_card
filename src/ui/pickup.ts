@@ -22,17 +22,8 @@ import {
 } from "../model/plans.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
-import {
-  alert,
-  apiError,
-  doneSoFar,
-  faceImage,
-  icon,
-  listOf,
-  loading,
-  minis,
-} from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { apiError, doneSoFar, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
+import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -40,9 +31,16 @@ export function changesPickup(item: ChildPickup): boolean {
   return item.entry.allowed.includes("presence_plans") && item.data?.custody === true;
 }
 
-function finished(top: TemplateResult, text: string, close: () => void, ctx: ViewContext) {
+function finished(
+  top: TemplateResult,
+  text: string,
+  close: () => void,
+  ctx: ViewContext,
+  after: unknown,
+) {
   return html`${top}
     <p class="done-line">${icon("mdi:check-circle-outline")}<span>${text}</span></p>
+    ${after}
     <div class="window-actions">
       <button class="filled-button" type="button" @click=${close}>${ctx.t("close2")}</button>
     </div>`;
@@ -109,14 +107,14 @@ export function openAddPickup(
       byEntry.set(entry.entry_id, [...(byEntry.get(entry.entry_id) ?? []), entry.child_id]);
     }
     const name = draft.name.trim();
-    run(
+    runEach(
       state,
       draft,
-      async () => {
-        for (const [entryId, ids] of byEntry) {
-          await addPickup(state.callWS, entryId, ids, name);
-          draft.saved.add(entryId);
-        }
+      [...byEntry],
+      {
+        key: ([entryId]) => entryId,
+        send: ([entryId, ids]) => addPickup(state.callWS, entryId, ids, name),
+        sent: draft.saved,
       },
       () => {
         for (const { entry } of chosen) rememberSender(entry.child_id, entry.entry_id);
@@ -134,7 +132,17 @@ export function openAddPickup(
       html`<span class="window-icon">${icon("mdi:account-plus-outline")}</span>`,
     );
     const name = draft.name.trim();
-    if (draft.done) return modal(finished(top, t("pickupAdded", { name }), close, ctx), close);
+    if (draft.done)
+      return modal(
+        finished(
+          top,
+          t("pickupAdded", { name }),
+          close,
+          ctx,
+          stepAfterError(draft, t("afterPickupAdded", { name }), t),
+        ),
+        close,
+      );
     const chosen = children.filter((item) => draft.chosen.has(item.child.child_id));
     const valid = name.length >= PICKUP_NAME_MIN && name.length <= PICKUP_NAME_MAX;
     const names = (only: (item: ChildPickup) => boolean): string =>
@@ -191,13 +199,13 @@ export function openAddPickup(
               )
             : nothing
         }
-        ${draft.error === undefined ? nothing : alert("error", planErrorText(draft.error, t))}
+        ${stepFailure(state, draft, t, planErrorText(draft.error, t))}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
-            ?disabled=${!valid || chosen.length === 0 || draft.busy}
+            ?disabled=${!valid || chosen.length === 0 || held(draft)}
             @click=${add}
           >
             ${draft.busy ? t("sending") : t("pickupAdd")}
@@ -223,17 +231,20 @@ export function openDeletePickup(
   const step: Step = { busy: false, error: undefined, done: false };
   const deleted = new Set<string>();
   const remove = (): void => {
-    run(
+    // Each child's name has an id of its own: each is deleted once.
+    const names: { readonly entryId: string; readonly id: number }[] = [];
+    for (const item of items) {
+      if (chosen.has(item.child.child_id) && item.id !== null)
+        names.push({ entryId: item.entry.entry_id, id: item.id });
+    }
+    runEach(
       state,
       step,
-      async () => {
-        // Each child's name has an id of its own: each is deleted once.
-        for (const item of items) {
-          const id = `${item.entry.entry_id}|${String(item.id)}`;
-          if (!chosen.has(item.child.child_id) || item.id === null || deleted.has(id)) continue;
-          await deletePickup(state.callWS, item.entry.entry_id, item.id);
-          deleted.add(id);
-        }
+      names,
+      {
+        key: (name) => `${name.entryId}|${String(name.id)}`,
+        send: (name) => deletePickup(state.callWS, name.entryId, name.id),
+        sent: deleted,
       },
       () => undefined,
     );
@@ -250,7 +261,16 @@ export function openDeletePickup(
       minis(faces, ctx, "window-faces"),
     );
     if (step.done)
-      return modal(finished(top, t("pickupDeleted", { name: group.name }), close, ctx), close);
+      return modal(
+        finished(
+          top,
+          t("pickupDeleted", { name: group.name }),
+          close,
+          ctx,
+          stepAfterError(step, t("afterPickupDeleted", { name: group.name }), t),
+        ),
+        close,
+      );
     const shown = items.filter((item) => chosen.has(item.child.child_id));
     return modal(
       html`${top}
@@ -281,13 +301,13 @@ export function openDeletePickup(
               </p>`
             : nothing
         }
-        ${step.error === undefined ? nothing : alert("error", planErrorText(step.error, t))}
+        ${stepFailure(state, step, t, planErrorText(step.error, t))}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button danger"
             type="button"
-            ?disabled=${step.busy || chosen.size === 0}
+            ?disabled=${held(step) || chosen.size === 0}
             @click=${remove}
           >
             ${step.busy ? t("sending") : t("pickupDelete")}

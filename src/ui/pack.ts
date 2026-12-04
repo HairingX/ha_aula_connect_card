@@ -30,7 +30,7 @@ import type { SubjectNamer } from "../model/subjects.ts";
 import { packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { run, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** What a change to what a child brings on a day is made from. */

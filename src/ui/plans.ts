@@ -63,17 +63,8 @@ import {
 import type { CardState } from "./card.ts";
 import { Loads } from "./loads.ts";
 import { choice, field } from "./pack.ts";
-import {
-  alert,
-  apiError,
-  clockText,
-  faceImage,
-  icon,
-  label,
-  loading,
-  minis,
-} from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { apiError, clockText, faceImage, icon, label, loading, minis } from "./primitives.ts";
+import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 const LOCKS: Readonly<Record<PlanLock, TextKey>> = {
@@ -207,9 +198,16 @@ function ownRepeat(plan: Plan | null): string | undefined {
     : `${plan.repeat}|${plan.repeat_to ?? ""}`;
 }
 
-function finished(top: TemplateResult, text: string, close: () => void, ctx: ViewContext) {
+function finished(
+  top: TemplateResult,
+  text: string,
+  close: () => void,
+  ctx: ViewContext,
+  after: unknown,
+) {
   return html`${top}
     <p class="done-line">${icon("mdi:check-circle-outline")}<span>${text}</span></p>
+    ${after}
     <div class="window-actions">
       <button class="filled-button" type="button" @click=${close}>${ctx.t("close2")}</button>
     </div>`;
@@ -486,18 +484,29 @@ function save(state: CardState, target: PlanTarget, draft: Draft): void {
   const listed = data.pickup.others.some(
     (other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
   );
+  let adding = false;
   run(
     state,
     draft,
     async () => {
       if (draft.type === "picked_up_by" && name !== "" && !listed && !draft.added) {
+        adding = true;
         await addPickup(state.callWS, entry.entry_id, [entry.child_id], name);
         draft.added = true;
+        adding = false;
       }
-      await savePlan(state.callWS, entry, request);
+      return savePlan(state.callWS, entry, request);
     },
     () => {
       rememberSender(entry.child_id, entry.entry_id);
+    },
+    () => {
+      // A name found added after all is added: the times are saved on the next tap.
+      if (adding)
+        draft.found = () => {
+          draft.added = true;
+          draft.afterError = false;
+        };
     },
   );
 }
@@ -522,7 +531,8 @@ function planWindow(
     close,
     minis([face], ctx, "window-faces"),
   );
-  if (draft.done) return finished(top, t("planSaved"), close, ctx);
+  if (draft.done)
+    return finished(top, t("planSaved"), close, ctx, stepAfterError(draft, t("afterPlanSaved"), t));
   const update = (): void => {
     state.requestUpdate();
   };
@@ -548,7 +558,7 @@ function planWindow(
   const failed = overlap?.data === undefined ? overlap?.error : undefined;
   const overwrites = overlap?.data && !asking ? overwritesFrom(overlap.data, day.date) : undefined;
   const problem = planProblem(draft, data, day);
-  const ready = problem === undefined && !busy && !asking && failed === undefined;
+  const ready = problem === undefined && !held(draft) && !asking && failed === undefined;
   const type = draft.type;
   const leaves = type !== "self_decider";
   return html`${top}
@@ -707,7 +717,7 @@ function planWindow(
           </p>`
         : nothing
     }
-    ${draft.error === undefined ? nothing : alert("error", planErrorText(draft.error, t))}
+    ${stepFailure(state, draft, t, planErrorText(draft.error, t))}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button
@@ -753,7 +763,17 @@ export function openDeleteRepeat(
       close,
       minis([face], ctx, "window-faces"),
     );
-    if (step.done) return modal(finished(top, t("planDeleted"), close, ctx), close);
+    if (step.done)
+      return modal(
+        finished(
+          top,
+          t("planDeleted"),
+          close,
+          ctx,
+          stepAfterError(step, t("afterRepeatDeleted"), t),
+        ),
+        close,
+      );
     const says =
       plan.repeat_to === null
         ? t("planDeleteFrom", { name: face.name, day: from })
@@ -765,13 +785,13 @@ export function openDeleteRepeat(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:repeat-off")}<span>${says}</span></p>
-        ${step.error === undefined ? nothing : alert("error", planErrorText(step.error, t))}
+        ${stepFailure(state, step, t, planErrorText(step.error, t))}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button danger"
             type="button"
-            ?disabled=${step.busy}
+            ?disabled=${held(step)}
             @click=${() => {
               run(
                 state,

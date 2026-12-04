@@ -7,7 +7,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, markPostSeen } from "../core/api.ts";
+import { markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
 import { safeLink } from "../core/rich.ts";
@@ -15,7 +15,6 @@ import type { NewsItem, NewsView } from "../model/news.ts";
 import { oneLine } from "../model/notes.ts";
 import type { CardState } from "./card.ts";
 import {
-  alert,
   apiError,
   agoText,
   aula,
@@ -28,7 +27,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { rich } from "./rich.ts";
 import { head, modal, section } from "./window.ts";
 
@@ -67,9 +66,14 @@ function byLine(
   >`;
 }
 
+/** Marking a post seen: the logins it was told through already. */
+interface SeenStep extends Step {
+  readonly marked: Set<string>;
+}
+
 function seenPart(
   item: NewsItem,
-  step: Step,
+  step: SeenStep,
   state: CardState,
   ctx: ViewContext,
   changed: () => void,
@@ -79,26 +83,29 @@ function seenPart(
   // The answer takes the button's place, so that nothing below it moves.
   if (step.done) {
     return html`<div class="window-actions">
-      <p class="done-line done-action">
-        ${icon("mdi:check-circle-outline")}<span>${t("markedSeen")}</span>
-      </p>
-    </div>`;
+        <p class="done-line done-action">
+          ${icon("mdi:check-circle-outline")}<span>${t("markedSeen")}</span>
+        </p>
+      </div>
+      ${stepAfterError(step, t("afterPostSeen"), t)}`;
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("news_seen"));
   if (logins.length === 0) return nothing;
-  return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
+  return html`${stepFailure(state, step, t)}
     <div class="window-actions">
       <button
         class="filled-button"
         type="button"
-        ?disabled=${step.busy}
+        ?disabled=${held(step)}
         @click=${() => {
-          run(
+          runEach(
             state,
             step,
-            async () => {
-              for (const entry of logins)
-                await markPostSeen(state.callWS, entry.entry_id, item.post.id);
+            logins,
+            {
+              key: (entry) => entry.entry_id,
+              send: (entry) => markPostSeen(state.callWS, entry.entry_id, item.post.id),
+              sent: step.marked,
             },
             changed,
           );
@@ -121,7 +128,7 @@ export function openPost(
   key: string,
   changed: () => void,
 ): void {
-  const step: Step = { busy: false, error: undefined, done: false };
+  const step: SeenStep = { busy: false, error: undefined, done: false, marked: new Set() };
   state.openModal(
     key,
     (ctx, close) => {

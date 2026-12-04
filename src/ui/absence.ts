@@ -7,22 +7,17 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, undoSick } from "../core/api.ts";
+import { undoSick } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatDay } from "../core/dates.ts";
 import { ABSENCE_ICON } from "../config/family.ts";
 import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
-import { alert, apiErrors, icon, label, loading, minis } from "./primitives.ts";
+import { apiErrors, icon, label, loading, minis } from "./primitives.ts";
 import type { SickOptions, SickWindow } from "./sick.ts";
-import {
-  openAddVacation,
-  run,
-  vacationRow,
-  type Step,
-  type VacationCardParts,
-} from "./vacation.ts";
+import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import { openAddVacation, vacationRow, type VacationCardParts } from "./vacation.ts";
 import type { ChildVacations } from "./vacation.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
@@ -48,6 +43,7 @@ export function openUndoSick(
       return modal(
         html`${top}
           <p class="done-line">${icon("mdi:check-circle-outline")}<span>${t("undone")}</span></p>
+          ${stepAfterError(step, t("afterSickUndone"), t)}
           <div class="window-actions">
             <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>
           </div>`,
@@ -56,13 +52,13 @@ export function openUndoSick(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:thermometer")}<span>${t("sickDone", { name })}</span></p>
-        ${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
+        ${stepFailure(state, step, t)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
-            ?disabled=${step.busy}
+            ?disabled=${held(step)}
             @click=${() => {
               run(
                 state,

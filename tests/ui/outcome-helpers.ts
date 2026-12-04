@@ -1,0 +1,69 @@
+/**
+ * Answering a change the way Aula Connect does once Aula answered it with an error, and reading
+ * back what it found, in tests.
+ *
+ * @packageDocumentation
+ */
+
+import { wsError } from "../fake-hass.ts";
+
+/**
+ * How a change is answered: done, done though Aula answered with an error, found not done, or not
+ * known whether done.
+ */
+export type Outcome = "ok" | "after" | "not_done" | "unknown";
+
+/** What the window says where Aula answered with an error and it was not done. */
+export const NOT_DONE = "Aula svarede med en fejl, og det blev ikke gjort.";
+
+/** What the window says where it cannot be seen whether the change was done. */
+export const UNKNOWN = "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.";
+
+/** What the window says where Aula answered with an error, but `what` was done. */
+export function after(what: string): string {
+  return `Aula svarede med en fejl, men ${what}.`;
+}
+
+/**
+ * Answers a change with each outcome in turn, the last for every one after, with `answer`'s fields
+ * where it is done.
+ */
+export function outcomes(
+  script: readonly Outcome[],
+  answer: Record<string, unknown> | null = null,
+): () => unknown {
+  let at = 0;
+  return () => {
+    const outcome = script[Math.min(at, script.length - 1)];
+    at += 1;
+    if (outcome === "not_done") throw wsError("not_done", "Aula answered with an error");
+    if (outcome === "unknown") throw wsError("unknown", "Aula could not be read back");
+    return outcome === "after" ? { ...answer, after_error: true } : answer;
+  };
+}
+
+/**
+ * Answers `aula_connect/check` with each result in turn, the last for every one after; "fail"
+ * fails the check itself.
+ */
+export function checks(
+  script: readonly ("done" | "not_done" | "unknown" | "fail")[],
+): () => unknown {
+  let at = 0;
+  return () => {
+    const result = script[Math.min(at, script.length - 1)];
+    at += 1;
+    if (result === "fail") throw wsError("home_assistant_error", "Timeout");
+    return { result };
+  };
+}
+
+/** Returns the messages of a command of `aula_connect/`'s the card sent, in order. */
+export function sentOf(
+  hass: { readonly callWS: { readonly mock: { readonly calls: readonly (readonly unknown[])[] } } },
+  kind: string,
+): Record<string, unknown>[] {
+  return hass.callWS.mock.calls
+    .map(([message]) => message as Record<string, unknown>)
+    .filter((message) => message.type === `aula_connect/${kind}`);
+}

@@ -13,6 +13,7 @@ import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { GO_HOME_WITH, IDA_PICKUP, plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const PLANS = "aula-connect-plans-card";
 const PICKUP = "aula-connect-pickup-card";
@@ -983,5 +984,180 @@ describe("the overview's line of the day that matters", () => {
       }),
     });
     expect(texts(card, ".ov-plan")).toEqual(["Kommer 08.00 Ret"]);
+  });
+});
+
+describe("a plan or a name Aula answered with an error", () => {
+  async function open(day: string, overrides: Commands = {}) {
+    const mounted = await mount(PLANS, "thu-1000", { commands: commands(overrides) });
+    if (!texts(mounted.card, ".plan-day").some((row) => row.startsWith(day)))
+      await step(mounted.card, AHEAD);
+    await tap(mounted.card, ".plan-day", day);
+    return mounted;
+  }
+
+  async function sendHome(card: Card): Promise<void> {
+    await tap(card, "dialog .choice", "Send hjem");
+    await type(card, 'dialog input[type="time"]', "07:45");
+    await tap(card, SAVE);
+  }
+
+  it("reads a plan back where it cannot be seen whether it was saved, and saves it again on a tap", async () => {
+    const { card, hass } = await open("Mandag 2. nov.", {
+      "aula_connect/plan/save": outcomes(["unknown", "after"], { saved: true }),
+      "aula_connect/check": checks(["unknown", "not_done"]),
+    });
+    await sendHome(card);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    const [save] = sent(hass, "plan/save") as [Record<string, unknown>];
+    expect(sent(hass, "check")).toEqual([
+      { ...save, type: "aula_connect/check", change: "plan/save" },
+      { ...save, type: "aula_connect/check", change: "plan/save" },
+    ]);
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    await tap(card, SAVE);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+    expect(windowText(card)).toContain("Tiderne er gemt.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("tiderne er gemt")]);
+  });
+
+  it("takes a plan found saved on reading back as saved", async () => {
+    const { card, hass } = await open("Mandag 2. nov.", {
+      "aula_connect/plan/save": outcomes(["unknown"]),
+      "aula_connect/check": checks(["done"]),
+    });
+    await sendHome(card);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+    expect(windowText(card)).toContain("Tiderne er gemt.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("tiderne er gemt")]);
+  });
+
+  it("takes a name found saved on reading back as saved, and saves only the plan on the next tap", async () => {
+    const { card, hass } = await open("Mandag 2. nov.", {
+      "aula_connect/pickup/add": outcomes(["unknown"]),
+      "aula_connect/check": checks(["done"]),
+    });
+    await tap(card, "dialog .choice", "Hentes af");
+    await type(card, "dialog .plan-name", "Moster Ane");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "pickup/add",
+        entry_id: "entry-a",
+        child_ids: [1001],
+        name: "Moster Ane",
+      },
+    ]);
+    expect(windowText(card)).toContain("Moster Ane er gemt som henteansvarlig.");
+    expect(sent(hass, "plan/save")).toEqual([]);
+    expect(windowText(card)).not.toContain("Tiderne er gemt.");
+    await tap(card, SAVE);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+    expect(windowText(card)).toContain("Tiderne er gemt.");
+    expect(all(card, "dialog .after-error")).toEqual([]);
+  });
+
+  it("reads a series' deletion back, and takes it found done as done", async () => {
+    const { card, hass } = await open("Torsdag 29. okt.", {
+      "aula_connect/plan/delete_repeat": outcomes(["unknown"]),
+      "aula_connect/check": checks(["done"]),
+    });
+    await tap(card, "dialog .text-button.danger");
+    await tap(card, "dialog .filled-button.danger");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .filled-button.danger").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass, "check")).toEqual([
+      expect.objectContaining({ change: "plan/delete_repeat", plan_id: 11, date: "2026-10-29" }),
+    ]);
+    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+    expect(windowText(card)).toContain("Gentagelsen er slettet.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("gentagelsen er slettet")]);
+  });
+
+  it("reads a name added back, and adds it through the rest on a tap", async () => {
+    const children = [IDA, { ...OSKAR, entry_id: "entry-b", guardian: "Peter Testesen" }];
+    const added = outcomes(["unknown"]);
+    const { card, hass } = await mount(PICKUP, "thu-1000", {
+      children,
+      commands: commands({
+        "aula_connect/pickup/add": (message) =>
+          message.entry_id === "entry-a" ? added() : { added: true, after_error: true },
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(windowText(card)).toContain("Tilføjet for Ida.");
+    await tap(card, SAVE);
+    expect(sent(hass, "pickup/add").map((message) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+    ]);
+    expect(windowText(card)).toContain("Moster Ane er tilføjet.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("Moster Ane er tilføjet")]);
+  });
+
+  it("deletes a name only for the children chosen", async () => {
+    const { card, hass } = await mount(PICKUP, "thu-1000", {
+      commands: commands({ "aula_connect/pickup/delete": outcomes(["after"], { deleted: true }) }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .face-choice", "Oskar");
+    await tap(card, SAVE);
+    expect(sent(hass, "pickup/delete")).toEqual([
+      { type: "aula_connect/pickup/delete", entry_id: "entry-a", pickup_id: 501 },
+    ]);
+    expect(texts(card, "dialog .after-error")).toEqual([after("Mormor Grethe er slettet")]);
+  });
+
+  it("reads a name deleted back, and takes it found deleted for every child as deleted", async () => {
+    const { card, hass } = await mount(PICKUP, "thu-1000", {
+      commands: commands({
+        "aula_connect/pickup/delete": (message) =>
+          message.pickup_id === 601 ? outcomes(["unknown"])() : { deleted: true },
+        "aula_connect/check": checks(["not_done", "done"]),
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "pickup/delete",
+        entry_id: "entry-a",
+        pickup_id: 601,
+      },
+      {
+        type: "aula_connect/check",
+        change: "pickup/delete",
+        entry_id: "entry-a",
+        pickup_id: 601,
+      },
+    ]);
+    expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([
+      501, 601, 601,
+    ]);
+    expect(windowText(card)).toContain("Mormor Grethe er slettet.");
+    expect(texts(card, "dialog .after-error")).toEqual([after("Mormor Grethe er slettet")]);
   });
 });

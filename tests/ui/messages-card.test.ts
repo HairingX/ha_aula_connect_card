@@ -24,6 +24,7 @@ import {
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const MESSAGES = "aula-connect-messages-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -406,7 +407,10 @@ describe("a thread's window", () => {
     ]);
     expect(windowText(card)).toContain("Markeret som ulæst");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Send svar til alle"]);
-    await expect(markThreadUnread(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(false);
+    await expect(markThreadUnread(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
+      marked: false,
+      afterError: false,
+    });
   });
 
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {
@@ -680,11 +684,112 @@ describe("the messages as the card reads them", () => {
     ).resolves.toMatchObject({ thread: null });
     await expect(
       markThreadRead(() => Promise.resolve({ marked: true }), "entry-a", 1),
-    ).resolves.toBe(true);
-    await expect(markThreadRead(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(false);
-    await expect(replyAll(() => Promise.resolve(null), "entry-a", 1, "Hej")).resolves.toBe(false);
+    ).resolves.toEqual({ marked: true, afterError: false });
+    await expect(markThreadRead(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
+      marked: false,
+      afterError: false,
+    });
+    await expect(replyAll(() => Promise.resolve(null), "entry-a", 1, "Hej")).resolves.toEqual({
+      read: false,
+      afterError: false,
+    });
     await expect(
-      replyAll(() => Promise.resolve({ read: true }), "entry-a", 1, "Hej"),
-    ).resolves.toBe(true);
+      replyAll(() => Promise.resolve({ read: true, after_error: true }), "entry-a", 1, "Hej"),
+    ).resolves.toEqual({ read: true, afterError: true });
+  });
+});
+
+describe("a reply or a read mark Aula answered with an error", () => {
+  async function reply(overrides: Commands) {
+    const mounted = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands(overrides),
+    });
+    await tap(mounted.card, '[data-detail="thread|601"]');
+    await settled(mounted.card);
+    await type(mounted.card, "dialog textarea", "Ja, regntøj.");
+    await tap(mounted.card, "dialog .window-actions button", "Send svar til alle");
+    await settled(mounted.card);
+    return mounted;
+  }
+
+  it("reads a reply back where it cannot be seen whether it went, and sends it again on a tap", async () => {
+    const { card, hass } = await reply({
+      "aula_connect/thread/reply": outcomes(["unknown", "after"], { read: true }),
+      "aula_connect/check": checks(["unknown", "not_done"]),
+    });
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .window-actions button", "Send svar til alle").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(asked(hass.callWS.mock.calls, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "thread/reply",
+        entry_id: IDA.entry_id,
+        thread_id: 601,
+        text: "Ja, regntøj.",
+      },
+      expect.objectContaining({ change: "thread/reply" }),
+    ]);
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(2);
+    expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
+    expect(texts(card, "dialog .after-error")).toEqual([after("beskeden er sendt")]);
+  });
+
+  it("takes a reply found sent on reading back as sent", async () => {
+    const { card, hass } = await reply({
+      "aula_connect/thread/reply": outcomes(["unknown"]),
+      "aula_connect/check": checks(["done"]),
+    });
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
+    expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
+    expect(texts(card, "dialog .after-error")).toEqual([after("beskeden er sendt")]);
+    expect(all(card, "dialog textarea")).toEqual([]);
+  });
+
+  it("takes a thread found marked read on reading back as read", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/thread/read": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .window-actions button", "Markér som læst").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(asked(hass.callWS.mock.calls, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "thread/read",
+        entry_id: IDA.entry_id,
+        thread_id: 601,
+      },
+    ]);
+    expect(windowText(card)).toContain("Markeret som læst");
+    expect(texts(card, "dialog .after-error")).toEqual([after("tråden er markeret som læst")]);
+    expect(asked(hass.callWS.mock.calls, "thread/read")).toHaveLength(1);
+  });
+
+  it("says a thread was marked unread though Aula answered with an error", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread/unread": outcomes(["after"], { marked: true }) }),
+    });
+    await tap(card, '[data-detail="thread|602"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
+    expect(windowText(card)).toContain("Markeret som ulæst");
+    expect(texts(card, "dialog .after-error")).toEqual([after("tråden er markeret som ulæst")]);
   });
 });

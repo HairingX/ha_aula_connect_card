@@ -14,6 +14,7 @@ import { ALBUM, ALBUMS, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const GALLERY = "aula-connect-gallery-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -1581,6 +1582,32 @@ describe("marking an album seen", () => {
   });
 });
 
+describe("marking an album seen where Aula answered with an error", () => {
+  it("reads it back, and tells Aula again on a tap where it was not done", async () => {
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album/seen": outcomes(["unknown", "after"], { marked: 2 }),
+        "aula_connect/check": checks(["not_done"]),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(asked(hass.callWS.mock.calls, "check")).toEqual([
+      { type: "aula_connect/check", change: "album/seen", entry_id: "entry-a", album_id: 701 },
+    ]);
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "album/seen")).toHaveLength(2);
+    expect(windowText(card)).toContain("Markeret som set");
+    expect(texts(card, "dialog .after-error")).toEqual([after("billederne er markeret som set")]);
+  });
+});
+
 describe("the gallery as the card reads it", () => {
   it("shows an album two logins share once, with the most new pictures either says", () => {
     const [first] = ALBUMS.albums as [(typeof ALBUMS.albums)[number]];
@@ -1676,9 +1703,12 @@ describe("the gallery as the card reads it", () => {
       index: 0,
       media: [],
     });
-    await expect(markAlbumSeen(() => Promise.resolve({ marked: 2 }), "entry-a", 1)).resolves.toBe(
-      2,
-    );
-    await expect(markAlbumSeen(() => Promise.resolve(null), "entry-a", 1)).resolves.toBe(0);
+    await expect(
+      markAlbumSeen(() => Promise.resolve({ marked: 2, after_error: true }), "entry-a", 1),
+    ).resolves.toEqual({ marked: 2, afterError: true });
+    await expect(markAlbumSeen(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
+      marked: 0,
+      afterError: false,
+    });
   });
 });

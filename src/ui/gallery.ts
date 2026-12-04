@@ -10,7 +10,6 @@ import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
-  actionErrorText,
   errorCode,
   fetchAlbum,
   markAlbumOpened,
@@ -33,7 +32,6 @@ import type { GalleryItem, GalleryView } from "../model/gallery.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
 import {
-  alert,
   apiError,
   aula,
   icon,
@@ -45,7 +43,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { run, type Step } from "./vacation.ts";
+import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 import { transformOf, Zoom, type Hooks } from "./zoom.ts";
 
@@ -71,6 +69,8 @@ interface AlbumWindow {
   shown: number | undefined;
   /** Marking the album's unseen pictures seen. */
   seen: Step;
+  /** The logins that told Aula the album's pictures were seen. */
+  readonly marked: Set<string>;
   /** The picture to show large once it is read, by its id; undefined for none. */
   wanted: number | undefined;
   /** How the one shown large is zoomed, and the fingers on it. */
@@ -279,26 +279,29 @@ function seenPart(
   // The answer takes the button's place, so that nothing below it moves.
   if (step.done) {
     return html`<div class="window-actions">
-      <p class="done-line done-action">
-        ${icon("mdi:check-circle-outline")}<span>${t("galleryMarkedSeen")}</span>
-      </p>
-    </div>`;
+        <p class="done-line done-action">
+          ${icon("mdi:check-circle-outline")}<span>${t("galleryMarkedSeen")}</span>
+        </p>
+      </div>
+      ${stepAfterError(step, t("afterAlbumSeen"), t)}`;
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("gallery_seen"));
   if (logins.length === 0) return nothing;
-  return html`${step.error === undefined ? nothing : alert("error", actionErrorText(step.error, t))}
+  return html`${stepFailure(state, step, t)}
     <div class="window-actions">
       <button
         class="filled-button"
         type="button"
-        ?disabled=${step.busy}
+        ?disabled=${held(step)}
         @click=${() => {
-          run(
+          runEach(
             state,
             step,
-            async () => {
-              for (const entry of logins)
-                await markAlbumSeen(state.callWS, entry.entry_id, item.album.id);
+            logins,
+            {
+              key: (entry) => entry.entry_id,
+              send: (entry) => markAlbumSeen(state.callWS, entry.entry_id, item.album.id),
+              sent: open.marked,
             },
             () => {
               // Its pictures read say they are unseen: they are read again when it is opened.
@@ -810,6 +813,7 @@ export function openAlbum(
     error: undefined,
     shown: undefined,
     seen: { busy: false, error: undefined, done: false },
+    marked: new Set(),
     zoom: new Zoom(),
     advance: false,
     bare: false,

@@ -13,6 +13,7 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const VACATION = "aula-connect-vacation-card";
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
@@ -743,5 +744,186 @@ describe("the vacation card", () => {
     expect(sent(hass.callWS.mock, "vacation/delete")).toEqual([
       { type: "aula_connect/vacation/delete", entry_id: "entry-a", vacation_id: 71 },
     ]);
+  });
+});
+
+describe("a vacation change Aula answered with an error", () => {
+  /** Answers `kind` for entry-a with each outcome in turn, and for entry-b as done. */
+  function forA(
+    script: Parameters<typeof outcomes>[0],
+  ): (message: Record<string, unknown>) => unknown {
+    const answer = outcomes(script);
+    return (message) => (message.entry_id === "entry-a" ? answer() : null);
+  }
+
+  it("reads a vacation back where it cannot be seen whether it was registered, and sends the rest on a tap", async () => {
+    rememberSender(1002, "entry-b");
+    const { card, hass } = await mount(VACATION, "thu-1000", {
+      children: [...CHILDREN, ...SECOND_ENTRY],
+      commands: commands({
+        "aula_connect/vacation/add": forA(["unknown"]),
+        "aula_connect/check": checks(["unknown", "done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .filled-button", "Meld ferie/fri").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "vacation/add",
+        entry_id: "entry-a",
+        child_ids: [1001],
+        start: "2026-11-02",
+        end: "2026-11-02",
+        comment: "",
+      },
+      expect.objectContaining({ change: "vacation/add", entry_id: "entry-a" }),
+    ]);
+    expect(windowText(card)).toContain("Meldt for Ida.");
+    expect(texts(card, "dialog .alert")).toEqual([]);
+    expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+    ]);
+    expect(windowText(card)).toContain("Ferien er meldt");
+  });
+
+  it("registers a vacation found not registered on reading back again on a tap, saying it was done after an error", async () => {
+    const { card, hass } = await mount(VACATION, "thu-1000", {
+      commands: commands({
+        "aula_connect/vacation/add": outcomes(["unknown", "after"]),
+        "aula_connect/check": checks(["not_done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(sent(hass.callWS.mock, "vacation/add")).toHaveLength(2);
+    expect(windowText(card)).toContain("Ferien er meldt");
+    expect(texts(card, "dialog .after-error")).toEqual([after("ferien er meldt")]);
+  });
+
+  it("takes a vacation found registered for every entry on reading back as registered", async () => {
+    const { card } = await mount(VACATION, "thu-1000", {
+      commands: commands({
+        "aula_connect/vacation/add": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(windowText(card)).toContain("Ferien er meldt");
+    expect(texts(card, "dialog .after-error")).toEqual([after("ferien er meldt")]);
+  });
+
+  it("reads a deleted vacation back, and deletes the rest on a tap", async () => {
+    rememberSender(1002, "entry-b");
+    const shared = { vacations: [present(VACATIONS.vacations[0])] };
+    const { card, hass } = await mount(VACATION, "thu-1000", {
+      children: [...CHILDREN, ...SECOND_ENTRY],
+      commands: commands({
+        "aula_connect/vacations": () => shared,
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/delete": forA(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .filled-button", "Slet").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "vacation/delete",
+        entry_id: "entry-a",
+        vacation_id: 71,
+      },
+    ]);
+    expect(windowText(card)).toContain("Slettet for Ida.");
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(sent(hass.callWS.mock, "vacation/delete").map((message) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+    ]);
+    expect(windowText(card)).toContain("Ferien er slettet");
+  });
+
+  it("says a vacation was deleted though Aula answered with an error", async () => {
+    const { card } = await mount(VACATION, "thu-1000", {
+      commands: commands({ "aula_connect/vacation/delete": outcomes(["after"]) }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(windowText(card)).toContain("Ferien er slettet");
+    expect(texts(card, "dialog .after-error")).toEqual([after("ferien er slettet")]);
+  });
+
+  it("reads an answer back for the child it failed for, and answers again on a tap", async () => {
+    const answer = outcomes(["unknown", "not_done", "after"]);
+    const { card, hass } = await mount(VACATION, "thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": (message) =>
+          message.child_id === IDA.child_id ? answer() : null,
+        "aula_connect/check": checks(["unknown", "not_done"]),
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${UNKNOWN}`]);
+    expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${UNKNOWN}`]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    const [first] = sent(hass.callWS.mock, "vacation_request/answer") as [Record<string, unknown>];
+    expect(sent(hass.callWS.mock, "check")).toEqual([
+      { ...first, type: "aula_connect/check", change: "vacation_request/answer" },
+      { ...first, type: "aula_connect/check", change: "vacation_request/answer" },
+    ]);
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${NOT_DONE}`]);
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${NOT_DONE}`]);
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(
+      sent(hass.callWS.mock, "vacation_request/answer").map((message) => message.child_id),
+    ).toEqual([1001, 1002, 1001, 1001]);
+    expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
+    expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
+  });
+
+  it("takes an answer found sent on reading back as sent", async () => {
+    const { card } = await mount(VACATION, "thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": (message) =>
+          message.child_id === IDA.child_id ? outcomes(["unknown"])() : null,
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    await tap(card, "dialog .filled-button", "Send svar");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
+    expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
+    expect(texts(card, "dialog .alert")).toEqual([]);
   });
 });

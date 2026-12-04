@@ -14,7 +14,8 @@ import { present, wsError } from "../fake-hass.ts";
 import { EVERY_UNREAD, notificationItems, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE, EVENT_DETAILS } from "../fixtures/week.ts";
-import { settled, tap, texts, windowText } from "./family-helpers.ts";
+import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const NOTIFICATIONS = "aula-connect-notifications-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -371,6 +372,52 @@ describe("clearing notifications", () => {
     expect(all(card, "dialog .filled-button")).toHaveLength(1);
   });
 
+  it("reads clearing back where it cannot be seen whether it was done, and clears again on a tap", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands({
+        "aula_connect/notifications/clear": outcomes(["unknown", "after"], {
+          cleared: { pictures: 2 },
+        }),
+        "aula_connect/check": checks(["unknown", "not_done"]),
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    const check = {
+      type: "aula_connect/check",
+      change: "notifications/clear",
+      entry_id: "entry-a",
+      kind: "pictures",
+    };
+    expect(asked(hass.callWS.mock.calls, "check")).toEqual([check, check]);
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    await tap(card, "dialog .filled-button");
+    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(2);
+    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
+  });
+
+  it("takes notifications found cleared on reading back as cleared, as many as were unread", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands({
+        "aula_connect/notifications/clear": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(1);
+    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
+    expect(all(card, "dialog .filled-button")).toEqual([]);
+  });
+
   it("waits for the messages' count, and offers no clearing where it could not be read", async () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card } = await mountOn("/aula/notifikationer", {
@@ -489,6 +536,7 @@ describe("what is unread as the card reads it", () => {
     await expect(clearNotifications(() => Promise.resolve(null), "entry-a")).resolves.toEqual({
       cleared: 0,
       threads_unread: null,
+      afterError: false,
     });
   });
 
