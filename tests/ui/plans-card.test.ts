@@ -439,9 +439,7 @@ describe("the window that plans a day", () => {
       "false",
     );
     await tap(card, SAVE);
-    expect(windowText(card)).toContain(
-      "Aula har måske gjort det, måske ikke. Se efter, og prøv igen.",
-    );
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(windowText(card)).toContain("Moster Ane er gemt som henteansvarlig.");
     expect(find(card, "dialog .plan-name", undefined, HTMLInputElement).disabled).toBe(true);
     fail = false;
@@ -594,7 +592,7 @@ describe("the window that plans a day", () => {
     await tap(card, "dialog .text-button.danger");
     expect(windowText(card)).toContain("Tiderne for Ida slettes fra 29. okt. til 17. dec.");
     await tap(card, "dialog .filled-button.danger");
-    expect(windowText(card)).toContain("Aula har måske gjort det, måske ikke.");
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     fail = false;
     await tap(card, "dialog .filled-button.danger");
     expect(sent(hass, "plan/delete_repeat")).toEqual([
@@ -807,7 +805,7 @@ describe("the Henteansvarlige card", () => {
     fail = true;
     await tap(card, SAVE);
     expect(windowText(card)).toContain("Tilføjet for Ida.");
-    expect(windowText(card)).toContain("Aula har måske gjort det, måske ikke.");
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
     fail = false;
     await tap(card, SAVE);
@@ -868,7 +866,7 @@ describe("the Henteansvarlige card", () => {
     await tap(card, "dialog .face-choice", "Ida");
     await tap(card, "dialog .face-choice", "Oskar");
     await tap(card, SAVE);
-    expect(windowText(card)).toContain("Aula har måske gjort det, måske ikke.");
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     fail = false;
     await tap(card, SAVE);
     expect(sent(hass, "pickup/delete")).toEqual([

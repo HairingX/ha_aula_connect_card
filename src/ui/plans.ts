@@ -9,7 +9,6 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
-  actionErrorText,
   addPickup,
   deletePlanRepeat,
   errorText,
@@ -712,7 +711,7 @@ function planWindow(
           </p>`
         : nothing
     }
-    ${stepFailure(state, draft, t, actionErrorText(draft.error, t, "planFailed"))}
+    ${stepFailure(state, draft, t)}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button
@@ -780,7 +779,7 @@ export function openDeleteRepeat(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:repeat-off")}<span>${says}</span></p>
-        ${stepFailure(state, step, t, actionErrorText(step.error, t, "planFailed"))}
+        ${stepFailure(state, step, t)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button

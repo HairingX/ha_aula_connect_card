@@ -249,7 +249,7 @@ describe("answering an invitation", () => {
     expect(sendButton(card).disabled).toBe(true);
   });
 
-  it("says that Aula may or may not have taken an answer that failed, and offers it again", async () => {
+  it("says an answer Aula did not take was not given, and offers it again", async () => {
     const told: Told = { events: { 4712: { participants: null } } };
     const { card, hass } = await openEvent(4712, told, {
       commands: {
@@ -261,7 +261,7 @@ describe("answering an invitation", () => {
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     sendButton(card).click();
     await settled(card);
-    expect(windowText(card)).toContain("Aula har måske gjort det, måske ikke.");
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(sendButton(card).disabled).toBe(false);
     expect(calls(hass, "event/answer")).toHaveLength(1);
     expect(calls(hass, "event")).toHaveLength(1);
@@ -377,7 +377,7 @@ describe("booking a meeting's time", () => {
     expect(sendButton(card).disabled).toBe(true);
   });
 
-  it("says that Aula may or may not have booked a time where it failed otherwise", async () => {
+  it("says a time Aula did not take was not booked, and offers it again", async () => {
     const told: Told = { events: { 4711: meeting(undefined) } };
     const { card, hass } = await openEvent(4711, told, {
       commands: {
@@ -389,7 +389,7 @@ describe("booking a meeting's time", () => {
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "14.00");
     sendButton(card).click();
     await settled(card);
-    expect(windowText(card)).toContain("Aula har måske gjort det, måske ikke.");
+    expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(sendButton(card).textContent.trim()).toBe("Book 14.00 til Ida");
     expect(calls(hass, "event")).toHaveLength(1);
   });

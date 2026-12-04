@@ -753,16 +753,19 @@ fails, the window says what Aula Connect found reading it back.
 ### When Aula answers with an error
 
 Every window that changes something in Aula sends it once, on a tap, and never again by itself.
-Where Aula answers with an error, Aula Connect reads back what Aula did, and the window says what it
-found:
+Where the change could not be sent, or Aula refused it, nothing was done: the window says "Det
+kunne ikke gøres i Aula lige nu. Prøv igen senere.", and its button sends it again on a tap. Only
+a change that went to Aula without a good answer is read back, and the window says what Aula
+Connect found:
 
 - Done all the same: the window says so, naming what, such as "Aula svarede med en fejl, men dit
   svar 'Deltager' er registreret."
 - Not done: "Aula svarede med en fejl, og det blev ikke gjort.", and the window's button sends it
   again on a tap.
 - Not to be read just now: "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
-  with **Tjek igen**, which reads it back again and never sends the change itself; until then, the
-  change is not offered again.
+  with **Tjek igen**, which reads it back again, once a tap, and never sends the change itself;
+  until it finds out, the change is not offered again. For a message, the window then does not say
+  that it was not sent.
 
 Where Aula Connect refuses a change, as one its options do not allow, the window says why instead.
 

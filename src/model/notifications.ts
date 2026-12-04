@@ -8,12 +8,12 @@
 import type { TextKey } from "../core/i18n.ts";
 import {
   UNREAD_KINDS,
-  type Day,
   type NotificationItem,
   type Read,
   type Unread,
   type UnreadKind,
 } from "../core/types.ts";
+import { eventKey } from "./days.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "./unread.ts";
 
 /** A part of Aula whose notifications Aula's "Ryd notifikationer fra" clears at once. */
@@ -139,11 +139,6 @@ export function clearsMessages(kind: UnreadKind | undefined): boolean {
   return kind === undefined || kind === "messages";
 }
 
-// A repeating event's window is named by the occurrence the notification names too.
-function occurring(id: number, occurrence: Day | null): string {
-  return occurrence ? `${String(id)}-${occurrence}` : String(id);
-}
-
 /**
  * Returns where an item's window is: the dashboard's page and the window's address, as a path
  * relative to the dashboard; undefined where it has none, or the user may not read it there.
@@ -174,7 +169,10 @@ export function itemPath(
         : undefined;
     default:
       return item.event_id !== null
-        ? to(paths.week, `begivenhed-${occurring(item.event_id, item.occurrence)}`)
+        ? to(
+            paths.week,
+            `begivenhed-${eventKey({ id: item.event_id, occurrence: item.occurrence })}`,
+          )
         : undefined;
   }
 }

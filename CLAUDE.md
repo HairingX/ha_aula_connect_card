@@ -26,8 +26,10 @@ set up: the README.
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
   that Aula is told. What cannot be taken back - a sick report, a message - is sent only after a
   choice made in the window, such as the child or the reply written, nothing chosen for the
-  user: a tap in a pocket never sends it. Where Aula answers a change with an error, the window says
-  what Aula Connect found reading it back: done all the same ("Aula svarede med en fejl, men dit svar
+  user: a tap in a pocket never sends it. A change that could not be sent or that Aula refused
+  (`home_assistant_error`, or a refusal of Aula Connect's own) was not done: the window says so and
+  offers it again on a tap. Only a change that went to Aula without a good answer is read back,
+  and the window says what Aula Connect found: done all the same ("Aula svarede med en fejl, men dit svar
   'Deltager' er registreret."), not done, with the change offered again on a tap, or that it cannot
   be seen whether it went through, with **Tjek igen**, which only reads it back and never sends the
   change, the change itself not offered again meanwhile. Where part of it fails, the window says

@@ -283,7 +283,7 @@ describe("marking a post read", () => {
     expect(all(pictures, "dialog .filled-button")).toEqual([]);
   });
 
-  it("says Aula may or may not have it where marking failed, and lets it be tried again", async () => {
+  it("says marking Aula did not take was not done, and lets it be tried again", async () => {
     const seen = vi.fn(() => {
       throw wsError("home_assistant_error", "Aula could not be reached");
     });

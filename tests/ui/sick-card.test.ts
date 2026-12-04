@@ -1073,18 +1073,23 @@ describe("a report or a message Aula answered with an error", () => {
       today: day({}),
       commands: commands({
         "aula_connect/message/reply": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/check": checks(["unknown", "not_done"]),
       }),
     });
     await choose(card, "Ida");
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
-    expect(texts(card, "dialog .alert")).toEqual([`Beskeden blev ikke sendt. ${UNKNOWN}`]);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, PRIMARY, "Send igen").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settled(card);
     const [reply] = sent(hass.callWS.mock.calls, "message/reply") as [Record<string, unknown>];
-    expect(sent(hass.callWS.mock.calls, "check")).toEqual([
-      { ...reply, type: "aula_connect/check", change: "message/reply" },
-    ]);
+    const check = { ...reply, type: "aula_connect/check", change: "message/reply" };
+    expect(sent(hass.callWS.mock.calls, "check")).toEqual([check]);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(find(card, "dialog .check-again button", "Tjek igen").disabled).toBe(false);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock.calls, "check")).toEqual([check, check]);
     expect(texts(card, "dialog .alert")).toEqual([`Beskeden blev ikke sendt. ${NOT_DONE}`]);
     await tap(card, PRIMARY, "Send igen");
     expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(2);

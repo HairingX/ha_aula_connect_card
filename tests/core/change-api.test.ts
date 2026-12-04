@@ -51,15 +51,15 @@ describe("a change sent to Aula", () => {
   });
 
   it("says that it was not done, and that it cannot be seen whether it was", () => {
-    for (const fallback of ["actionFailed", "planFailed", "clearFailed"] as const) {
-      const text = (error: unknown): string => actionErrorText(error, t, fallback);
-      expect(text(wsError("not_done", "x"))).toBe(
-        "Aula svarede med en fejl, og det blev ikke gjort.",
-      );
-      expect(text(wsError("unknown", "x"))).toBe(
-        "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
-      );
-    }
+    expect(actionErrorText(wsError("not_done", "x"), t)).toBe(
+      "Aula svarede med en fejl, og det blev ikke gjort.",
+    );
+    expect(actionErrorText(wsError("unknown", "x"), t)).toBe(
+      "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
+    );
+    expect(actionErrorText(wsError("home_assistant_error", "Aula could not be reached"), t)).toBe(
+      "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
+    );
   });
 });
 

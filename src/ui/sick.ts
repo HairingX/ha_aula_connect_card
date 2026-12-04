@@ -38,7 +38,7 @@ import {
   turnedOff,
   guardianName,
 } from "./primitives.ts";
-import { attempt, held, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import { attempt, held, stepAfterError, stepFailure, unsure, type Step } from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -772,7 +772,15 @@ function doneWindow(
             ${stepAfterError(message, t("afterMessageSent"), t)}`
         : nothing
     }
-    ${stepFailure(state, message, t, `${t("messageFailed")} ${actionErrorText(message.error, t)}`)}
+    ${stepFailure(
+      state,
+      message,
+      t,
+      // Where it cannot be seen whether the message went, it is not said that it did not.
+      unsure(message.error)
+        ? undefined
+        : `${t("messageFailed")} ${actionErrorText(message.error, t)}`,
+    )}
     <div class="window-actions">
       ${
         failed

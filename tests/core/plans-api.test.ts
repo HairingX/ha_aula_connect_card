@@ -214,8 +214,8 @@ describe("the changes to a child's coming and going", () => {
     expect(await fetchGoHomeWith(answering(null), IDA)).toEqual([]);
   });
 
-  it("says what failed, and where Aula Connect could not tell, that Aula may have done it", () => {
-    const plan = (error: unknown, tr: typeof t): string => actionErrorText(error, tr, "planFailed");
+  it("says what failed, and that a change Aula did not take was not done", () => {
+    const plan = actionErrorText;
     expect(plan(wsError("unknown_command", "x"), t)).toBe(t("actionNeedsUpdate"));
     expect(plan(wsError("not_supported", "x"), t)).toBe(t("actionNotSupported"));
     expect(plan(wsError("not_allowed", "x"), t)).toBe(t("actionNotAllowed"));
@@ -225,7 +225,7 @@ describe("the changes to a child's coming and going", () => {
     );
     expect(plan({ code: "invalid_format" }, t)).toBe(t("actionInvalid", { message: "" }));
     expect(plan(wsError("home_assistant_error", "Timeout"), t)).toBe(
-      "Aula may or may not have done it. Look again, and try again.",
+      "It could not be done in Aula just now. Try again later.",
     );
   });
 });

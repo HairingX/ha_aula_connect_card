@@ -177,7 +177,7 @@ describe("answering an event and changing a meeting's time", () => {
   it.each([
     [wsError("slot_taken", "Taken"), "The time was taken meanwhile. Choose another."],
     [wsError("not_allowed", "No"), t("actionNotAllowed")],
-    [wsError("home_assistant_error", "Timeout"), t("planFailed")],
+    [wsError("home_assistant_error", "Timeout"), t("actionFailed")],
   ])("says what became of a change that failed with %j", (error, text) => {
     expect(eventChangeErrorText(error, t)).toBe(text);
   });

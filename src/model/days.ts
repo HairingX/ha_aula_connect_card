@@ -46,7 +46,7 @@ export const NOT_SCHOOL_TYPES: readonly string[] = [...HOLIDAY_TYPES, "vacation_
  * Returns what names an event among those listed: its id, and the day of its time where it
  * repeats, as every time of a repeating event is listed with the same id.
  */
-export function eventKey(event: CalendarEvent): string {
+export function eventKey(event: Pick<CalendarEvent, "id" | "occurrence">): string {
   return event.occurrence ? `${String(event.id)}-${event.occurrence}` : String(event.id);
 }
 

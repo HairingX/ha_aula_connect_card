@@ -690,10 +690,6 @@ const TEXTS = {
     "Aktiviteten skal slutte, efter den begynder.",
   ],
   planProblemEnd: ["The end date cannot be before the day.", "Slutdatoen kan ikke være før dagen."],
-  planFailed: [
-    "Aula may or may not have done it. Look again, and try again.",
-    "Aula har måske gjort det, måske ikke. Se efter, og prøv igen.",
-  ],
   pickupTitle: ["Pickup people", "Henteansvarlige"],
   pickupNone: ["No others are named.", "Ingen andre er tilføjet."],
   pickupAdd: ["Add pickup person", "Tilføj henteansvarlig"],
@@ -892,10 +888,6 @@ const TEXTS = {
       one: "{n} tråd er stadig ulæst, da den er markeret som ulæst i Aula.",
       other: "{n} tråde er stadig ulæste, da de er markeret som ulæste i Aula.",
     },
-  ],
-  clearFailed: [
-    "Aula did not answer as expected: the notifications may or may not have been cleared.",
-    "Aula svarede ikke som ventet: notifikationerne er måske ryddet, måske ikke.",
   ],
   attnTitle: ["Waiting for you", "Mangler jer"],
   attnNone: ["Nothing is waiting", "Intet mangler"],

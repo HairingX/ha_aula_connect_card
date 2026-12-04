@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, clearNotifications, fetchNotificationItems } from "../core/api.ts";
+import { clearNotifications, fetchNotificationItems } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type {
@@ -328,7 +328,7 @@ export function openClear(
                 ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
-        ${stepFailure(state, step, t, actionErrorText(step.error, t, "clearFailed"))}
+        ${stepFailure(state, step, t)}
         ${
           cleared
             ? html`<p class="done-line done-action">

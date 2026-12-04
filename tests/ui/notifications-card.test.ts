@@ -351,7 +351,7 @@ describe("clearing notifications", () => {
     expect(all(area, ".notif-clear")).toEqual([]);
   });
 
-  it("says Aula may or may not have cleared them where it failed, and offers it again", async () => {
+  it("says clearing Aula did not take was not done, and offers it again", async () => {
     const { card } = await mountOn("/aula/notifikationer?omraade=galleri", {
       commands: commands({
         "aula_connect/notifications/clear": () => {
@@ -361,10 +361,11 @@ describe("clearing notifications", () => {
     });
     await tap(card, ".notif-clear button");
     await tap(card, "dialog .filled-button");
-    expect(windowText(card)).toContain(
-      "Aula svarede ikke som ventet: notifikationerne er måske ryddet, måske ikke.",
-    );
-    expect(all(card, "dialog .filled-button")).toHaveLength(1);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
+    ]);
+    expect(all(card, "dialog .check-again")).toEqual([]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(false);
   });
 
   it("says clearing was refused before it was sent, offering it again and no reading back", async () => {

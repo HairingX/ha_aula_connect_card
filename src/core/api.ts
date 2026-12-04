@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import type { TextKey, Translate } from "./i18n.ts";
+import type { Translate } from "./i18n.ts";
 import {
   CHANGES,
   READS,
@@ -1006,14 +1006,10 @@ export function errorText(error: unknown, t: Translate): string {
 }
 
 /**
- * Returns the text to show for an error of something the cards asked Aula to do: `fallback` where
- * the error says nothing of what became of it.
+ * Returns the text to show for an error of something the cards asked Aula to do: that it was not
+ * done, unless Aula Connect read back that it cannot be seen whether it was.
  */
-export function actionErrorText(
-  error: unknown,
-  t: Translate,
-  fallback: TextKey = "actionFailed",
-): string {
+export function actionErrorText(error: unknown, t: Translate): string {
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");
@@ -1030,7 +1026,7 @@ export function actionErrorText(
     case "unknown":
       return t("changeUnknown");
     default:
-      return t(fallback);
+      return t("actionFailed");
   }
 }
 
@@ -1059,9 +1055,7 @@ export function packErrorText(error: unknown, t: Translate): string {
  * cannot always tell.
  */
 export function eventChangeErrorText(error: unknown, t: Translate): string {
-  return errorCode(error) === "slot_taken"
-    ? t("meetingTaken")
-    : actionErrorText(error, t, "planFailed");
+  return errorCode(error) === "slot_taken" ? t("meetingTaken") : actionErrorText(error, t);
 }
 
 /** Returns the text to show for an error fetching an event: short, as it stands beside it. */
