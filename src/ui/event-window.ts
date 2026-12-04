@@ -19,6 +19,16 @@ import { eventActing, eventActions } from "./invitation.ts";
 import { icon, loading, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
+/** How an event's window named by its id alone is opened. */
+export interface EventWindowOptions {
+  /** The address the page names the window by. */
+  readonly address?: Address;
+  /** Called once a change made in the window is done. */
+  readonly changed?: () => void;
+  /** The occurrence of a repeating event, where it is known. */
+  readonly occurrence?: Day | null;
+}
+
 /** A child's lesson or event the window may show. */
 export interface Choice {
   /** The child it is for. */
@@ -120,9 +130,7 @@ export function openEventById(
   id: number,
   children: readonly Child[],
   key: string,
-  address?: Address,
-  changed?: () => void,
-  occurrence?: Day | null,
+  { address, changed, occurrence }: EventWindowOptions = {},
 ): void {
   const open: {
     found: EventById | undefined;

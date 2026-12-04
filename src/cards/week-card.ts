@@ -125,7 +125,7 @@ export class AulaConnectWeekCard
       const shown = choices(true);
       if (shown.length === 0 && first && /^\d+$/.test(id) && Number.isSafeInteger(asked)) {
         return () => {
-          openEventById(this, first, asked, listed, key, address);
+          openEventById(this, first, asked, listed, key, { address });
         };
       }
       if (shown.length === 0) shown.push(...choices(false));
