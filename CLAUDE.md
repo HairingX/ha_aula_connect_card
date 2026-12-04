@@ -26,8 +26,12 @@ set up: the README.
   its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
   that Aula is told. What cannot be taken back - a sick report, a message - is sent only after a
   choice made in the window, such as the child or the reply written, nothing chosen for the
-  user: a tap in a pocket never sends it. Where part of it fails, the window says what was done and offers the rest
-  again. A post, an album's pictures and a thread are marked read only by their own button, never by
+  user: a tap in a pocket never sends it. Where Aula answers a change with an error, the window says
+  what Aula Connect found reading it back: done all the same ("Aula svarede med en fejl, men dit svar
+  'Deltager' er registreret."), not done, with the change offered again on a tap, or that it cannot
+  be seen whether it went through, with **Tjek igen**, which only reads it back and never sends the
+  change, the change itself not offered again meanwhile. Where part of it fails, the window says
+  what was done and offers the rest again. A post, an album's pictures and a thread are marked read only by their own button, never by
   being shown, with one exception, as Aula does: a picture opened is marked seen, and an album
   opened has its own notifications deleted. What is
   opened closes again by itself.
@@ -136,12 +140,22 @@ set up: the README.
     now) and `vacation_request/answer` (`request_id`, the days from today, `comment`) act on a
     tap; a change answers once Aula has taken it, and what it touched is read again after, without
     waiting; their errors are `not_found`, `invalid_format`,
-    `not_supported`, `not_allowed` and `home_assistant_error`. `sick/check` (`entry_id`,
+    `not_supported`, `not_allowed`, `not_done`, `unknown` and `home_assistant_error`. `sick/check` (`entry_id`,
     `child_id`) sends nothing: it is asked when the sick window opens at its report step, for a
     route other than `none`, and again for another sender, and answers `route`, `child_found`,
     `same_institution`, `sick_today` and `would_send`, with the same errors; the report waits for
     it. `aula_connect/children` also gives each child's `picture_entity` and its entry's
     `guardian`.
+  - Every change sent to Aula - the sick report and taking it back, the message, the vacations, the
+    vacation requests' answers, the plans and the names who collect, the invitations' answers and
+    the meetings' times, the replies, the read marks, a post, an album and a picture seen, and the
+    notifications cleared - is read back by Aula Connect where Aula answers it with an error: found
+    done, it answers with its own fields and `after_error: true`; found not done, its error is
+    `not_done`; where that cannot be read, `unknown`. `aula_connect/check` with the change's own
+    arguments, unchanged, and `change`, its command without `aula_connect/` (`sick/report`,
+    `notifications/clear`), reads it back again on a tap of **Tjek igen**, with the right of that
+    change, and answers `result`: `done`, `not_done` or `unknown`; it sends nothing to Aula. An
+    album opened and a picture shown, sent by themselves, say nothing of how they went.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula
     has a badge of it, and only for a user who may see what is unread), `important` with

@@ -446,9 +446,10 @@ nothing. It names no parent and no other child.
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | ![Booking a meeting's time](docs/week-thu-1930-meeting-380-light-blue-da-1child-meeting.png) | ![A meeting with a time booked](docs/week-thu-1930-meeting-380-light-blue-da-1child-meeting-booked.png) | ![Declining a meeting](docs/week-thu-1930-meeting-380-light-blue-da-1child-meeting-decline.png) |
 
-Each is sent once, on a tap, and never again by itself; where it fails, the window says that Aula
-may or may not have done it, and offers it again. After it, the window asks Aula Connect for the
-event again and shows the answer or the time as Aula has it.
+Each is sent once, on a tap, and never again by itself; where Aula answers with an error, the window
+says what Aula Connect found reading it back, as every window that changes something in Aula does
+(see [When Aula answers with an error](#when-aula-answers-with-an-error)). After it, the window asks
+Aula Connect for the event again and shows the answer or the time as Aula has it.
 
 The window closes with its button, with Escape and at a tap outside it, and by itself after ten
 minutes without a touch, as everything opened does; the focus goes back to the lesson or event it
@@ -506,8 +507,8 @@ Where a repeat or its end is changed, the window asks Aula whether it overlaps t
 and says so before the tap: "Gentagelsen overlapper tider, der er gemt før (12. nov. – 17. dec.).
 Gemmer du, overskrives de." Its one button says what it does: **Gem tider for Ida**, or **Gem og
 overskriv tider fra 12. nov.** Where something is missing or wrong, the window says what, as Aula
-checks it, and the button waits. Where saving fails, the window says that Aula may or may not have
-done it, and offers it again.
+checks it, and the button waits. Where saving fails, the window says what Aula Connect found
+reading it back, and offers it again where it was not saved.
 
 #### Fravær
 
@@ -550,7 +551,8 @@ window names the institution only where the children are at more than one.
   before today, or you wrote from here the weekday before, and with `sick_write: false`; the
   button is then **Meld syg i dag**.
 - The report is sent first, then the message. Where the message fails, the window says the child
-  is reported sick and the message not sent, with **Send igen**. Where a report can be taken back,
+  is reported sick and the message not sent, with **Send igen**, or, where it cannot be seen
+  whether it went, **Tjek igen**. Where a report can be taken back,
   **Fortryd sygemeldingen** takes it back the same day; where it can't, the window says so before
   you tap. A child reported sick already is chosen the same way, and written about with
   **Send besked**; after a report without a message, **Skriv en besked** writes about that child
@@ -598,8 +600,8 @@ children whose entry does; otherwise they are not offered.
 the others the family added, each once with the faces of the children it may collect. **Tilføj
 henteansvarlig** adds a name, 2 to 100 characters, for the children chosen, all of them at first;
 the trash can by one of the others deletes it, for the children chosen of those it may collect.
-Each is sent once, through each guardian's login once, and where one fails, the window says Aula
-may or may not have done it and offers again only what is left. A parent is never deleted here.
+Each is sent once, through each guardian's login once, and where one fails, the window says what
+Aula Connect found reading it back and offers again only what is left. A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
 a child Aula lets the guardian plan for.
 
@@ -744,9 +746,25 @@ notifikationer for de valgte områder", the parts and how many, and that it cann
 afterwards what was unread; for the messages, that threads marked unread in Aula stay unread.
 Where how many notifications of messages it would clear cannot be read, it says why, and offers
 no clearing. Its one button says what it does, "Ryd 2 notifikationer for Galleri", and sends it once; where it
-fails, the window says Aula may or may not have done it.
+fails, the window says what Aula Connect found reading it back.
 
 ![Clearing an area's notifications](docs/notifications-thu-1000-380-light-blue-da-2child-clear.png)
+
+### When Aula answers with an error
+
+Every window that changes something in Aula sends it once, on a tap, and never again by itself.
+Where Aula answers with an error, Aula Connect reads back what Aula did, and the window says what it
+found:
+
+- Done all the same: the window says so, naming what, such as "Aula svarede med en fejl, men dit
+  svar 'Deltager' er registreret."
+- Not done: "Aula svarede med en fejl, og det blev ikke gjort.", and the window's button sends it
+  again on a tap.
+- Not to be read just now: "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
+  with **Tjek igen**, which reads it back again and never sends the change itself; until then, the
+  change is not offered again.
+
+Where Aula Connect refuses a change, as one its options do not allow, the window says why instead.
 
 ### Several children
 
@@ -862,6 +880,10 @@ login it reads that kind through, your own first.
 - `aula_connect/notifications/items` with an `entry_id` and a `kind`, by **Notifikationer**,
   when an area is shown and again when what is unread of it changes;
   `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
+- `aula_connect/check` with the arguments of a change Aula answered with an error and `change`,
+  its command without `aula_connect/` (such as `sick/report`), on a tap of **Tjek igen**: it reads
+  back whether the change was done, and sends nothing to Aula. A change answers `after_error: true`
+  where Aula answered with an error and it was found done, and fails with `not_done` or `unknown`.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the overview and **Uge** once a day.
 - `aula_connect/plans/subscribe`, with a child's `entry_id` and `child_id` and the days from the
