@@ -426,8 +426,8 @@ describe("a repeat", () => {
     code = "unknown";
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    expect(all(card, "dialog .kg-check")).toHaveLength(1);
-    await tap(card, "dialog .kg-check");
+    expect(all(card, "dialog .kg-check-delete")).toHaveLength(1);
+    await tap(card, "dialog .kg-check-delete");
     await settled(card);
     expect(texts(card, "dialog .kg-error")).toEqual(["Gentagelsen blev ikke slettet."]);
     await tap(card, "dialog .window-actions .text-button", "Annullér");
@@ -435,7 +435,7 @@ describe("a repeat", () => {
     code = "unknown";
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    await tap(card, "dialog .kg-check");
+    await tap(card, "dialog .kg-check-delete");
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(snack(card)).toContain("Idas gentagelse er slettet");

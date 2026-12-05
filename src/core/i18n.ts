@@ -642,6 +642,10 @@ const TEXTS = {
     "{name} kan ikke længere vælges til at hente {names}.",
   ],
   pickupDeleted: ["{name} is deleted.", "{name} er slettet."],
+  actionOffline: [
+    "Nothing was sent: the connection to Home Assistant is down.",
+    "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
+  ],
   actionFailed: [
     "It could not be done in Aula just now. Try again later.",
     "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
@@ -955,6 +959,10 @@ const TEXTS = {
   kgWaitChecking: [
     "{name} can be changed when the day is checked.",
     "{name} kan rettes, når dagen er tjekket.",
+  ],
+  waitConnection: [
+    "Can be changed when the connection is back.",
+    "Kan ændres, når forbindelsen er tilbage.",
   ],
   kgWaitEdit: [
     "Can be changed when the connection is back.",
@@ -1297,6 +1305,39 @@ const TEXTS = {
     "It still cannot be seen whether {name} times are saved. See the day in Aula if it goes on.",
     "Det kan stadig ikke ses, om {name} tider er gemt. Se dagen i Aula, hvis det bliver ved.",
   ],
+  kgPickupOffline: [
+    "{who} was not added for {names}: the connection to Home Assistant is down, so nothing was sent.",
+    "{who} blev ikke tilføjet for {names}: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+  ],
+  kgPickupLost: [
+    "The connection to Home Assistant was lost, so it cannot be seen whether {who} was added for {names}. No times are sent.",
+    "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om {who} blev tilføjet for {names}. Ingen tider er sendt.",
+  ],
+  kgNotSentOffline: [
+    "Not saved for {name}: the connection to Home Assistant is down, so {owner} times were not sent.",
+    "Ikke gemt for {name}: forbindelsen til Home Assistant er afbrudt, så {owner} tider blev ikke sendt.",
+  ],
+  kgLostFor: [
+    "The connection to Home Assistant was lost, so it cannot be seen whether {owner} times {day} were saved.",
+    "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om {owner} tider {day} blev gemt.",
+  ],
+  kgLockedPast: ["Not saved for {name}: {day} has passed.", "Ikke gemt for {name}: {day} er gået."],
+  kgLockedWeekend: [
+    "Not saved for {name}: Aula does not plan weekends.",
+    "Ikke gemt for {name}: Aula planlægger ikke weekender.",
+  ],
+  kgLockedVacation: [
+    "Not saved for {name}: {name} is on vacation or off {day} in Aula.",
+    "Ikke gemt for {name}: {name} holder ferie eller fri {day} i Aula.",
+  ],
+  kgLockedClosed: [
+    "Not saved for {name}: {owner} institution is closed {day}.",
+    "Ikke gemt for {name}: {owner} institution holder lukket {day}.",
+  ],
+  kgLockedTooFar: [
+    "Not saved for {name}: {day} is more than a year ahead.",
+    "Ikke gemt for {name}: {day} er mere end et år frem.",
+  ],
   kgPickupNotSent: [
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
@@ -1341,6 +1382,8 @@ const TEXTS = {
   kgDiscard: ["Discard", "Kassér"],
   // Deleting a repeat
   kgDeleteTitle: ["Delete repeat", "Slet gentagelse"],
+  kgDeletingNow: ["Deleting {name} repeat …", "Sletter {name} gentagelse …"],
+  kgBack: ["Back", "Tilbage"],
   kgDeleteSays: [
     "{name} repeat is deleted from {day}: {line}. The days before keep their times.",
     "{name} gentagelse slettes fra {day}: {line}. Dagene før beholder deres tider.",
@@ -1351,6 +1394,14 @@ const TEXTS = {
   kgDeleteNotSent: [
     "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
     "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
+  ],
+  kgDeleteOffline: [
+    "The repeat was not deleted: the connection to Home Assistant is down, so nothing was sent.",
+    "Gentagelsen blev ikke slettet: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+  ],
+  kgDeleteLost: [
+    "The connection to Home Assistant was lost, so it cannot be seen whether {name} repeat was deleted.",
+    "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om {name} gentagelse blev slettet.",
   ],
   kgDeleteNotDone: ["The repeat was not deleted.", "Gentagelsen blev ikke slettet."],
   kgDeleteUnknown: [

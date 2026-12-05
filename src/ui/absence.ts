@@ -15,8 +15,16 @@ import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import { apiErrors, icon, label, loading, minis } from "./primitives.ts";
-import type { SickOptions, SickWindow } from "./sick.ts";
-import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import { undoable, type SickOptions, type SickWindow } from "./sick.ts";
+import {
+  held,
+  run,
+  stepAfterError,
+  stepFailure,
+  WAIT_NOTE,
+  waitNote,
+  type Step,
+} from "./outcome.ts";
 import { openAddVacation, vacationRow, type VacationCardParts } from "./vacation.ts";
 import type { ChildVacations } from "./vacation.ts";
 import { requestRow } from "./vacation-requests.ts";
@@ -86,8 +94,7 @@ function sickRow(
   const face = state.face(family.child);
   const since = family.today?.sick.since;
   const key = `sick-undo|${String(family.child.child_id)}`;
-  const undoable =
-    family.today?.sick.route === "aula" && allowing(family, "sick_reports").length > 0;
+  const canUndo = undoable(family);
   return html`<li class="family-row">
     ${minis([face], ctx, "family-faces")}
     <span class="family-text">
@@ -101,14 +108,16 @@ function sickRow(
       >
     </span>
     ${
-      undoable
+      canUndo
         ? html`<button
             class="text-button"
             type="button"
             aria-haspopup="dialog"
             data-detail=${key}
+            aria-disabled=${state.online() ? nothing : "true"}
+            aria-describedby=${state.online() ? nothing : WAIT_NOTE}
             @click=${() => {
-              openUndoSick(state, family, key, sender);
+              if (state.online()) openUndoSick(state, family, key, sender);
             }}
           >
             ${t("undoShort")}
@@ -160,6 +169,7 @@ export function renderAbsence(
   const away = ill.length + groups.length;
   return html`<section class="family-card" aria-label=${t("navAbsence")}>
     <h2 class="block-head">${icon(ABSENCE_ICON)}<span>${t("navAbsence")}</span></h2>
+    ${reports || allowed.length > 0 ? waitNote(state, t) : nothing}
     <div class="absence-actions">
       ${
         reports
@@ -168,8 +178,10 @@ export function renderAbsence(
               type="button"
               aria-haspopup="dialog"
               data-detail="sick"
+              aria-disabled=${state.online() ? nothing : "true"}
+              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                sickWindow.open(offered);
+                if (state.online()) sickWindow.open(offered);
               }}
             >
               ${icon("mdi:thermometer")}<span>${t("reportSickTitle")}</span>
@@ -183,8 +195,10 @@ export function renderAbsence(
               type="button"
               aria-haspopup="dialog"
               data-detail="vacation-add"
+              aria-disabled=${state.online() ? nothing : "true"}
+              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                openAddVacation(state, allowed, "vacation-add", changed);
+                if (state.online()) openAddVacation(state, allowed, "vacation-add", changed);
               }}
             >
               ${icon("mdi:island")}<span>${t("addVacation")}</span>

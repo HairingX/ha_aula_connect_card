@@ -57,13 +57,13 @@ export type TimeField = "entry" | "exit" | "selfStart" | "selfEnd" | "spareStart
 export type Touched = { readonly [K in SharedField]?: PlanValues[K] | undefined };
 
 /**
- * Returns a time of day as people write it, "1430", "14", "14:30" or "14.30", as "HH:MM"; an
- * empty text is the empty time, and anything else undefined.
+ * Returns a time of day as people write it, "1430", "14", "14:30", "14.30" or "14,30", as
+ * "HH:MM"; an empty text is the empty time, and anything else undefined.
  */
 export function parseClock(text: string): string | undefined {
   const written = text.trim();
   if (written === "") return "";
-  const parts = /^(\d{1,2})(?:[.:]?(\d{2}))?$/.exec(written);
+  const parts = /^(\d{1,2})(?:[.:,]?(\d{2}))?$/.exec(written);
   if (!parts) return undefined;
   const hours = Number(parts[1]);
   const minutes = Number(parts[2] ?? "0");
@@ -92,10 +92,19 @@ export function parseDay(text: string, from: Day): Day | undefined {
   } else return undefined;
   const day = (y: number): Day =>
     `${String(y)}-${String(month).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
+  // The year is chosen before the day is checked, so that a leap day finds the next leap year.
+  if (!iso && local?.[3] === undefined) {
+    while (day(year) < from || !exists(year, month, date)) {
+      year++;
+      if (year > Number(from.slice(0, 4)) + 4) return undefined;
+    }
+  }
+  return exists(year, month, date) ? day(year) : undefined;
+}
+
+function exists(year: number, month: number, date: number): boolean {
   const at = new Date(Date.UTC(year, month - 1, date));
-  if (at.getUTCMonth() !== month - 1 || at.getUTCDate() !== date) return undefined;
-  if (!iso && local?.[3] === undefined && day(year) < from) return day(year + 1);
-  return day(year);
+  return at.getUTCMonth() === month - 1 && at.getUTCDate() === date;
 }
 
 /** Returns a plan of a day as the sheet holds it; a day without one has no values. */
@@ -224,23 +233,35 @@ export function minutesOf(clock: string): number {
 }
 
 /**
- * Returns the day that matters for Tider: today until the last child planned today has left, or
- * where none is planned, until the last institution closes; then the next school day. A weekend
- * is Monday's.
+ * Returns the day that matters for Tider: today until the last of the children shown has left,
+ * then the next school day. A weekend is Monday's.
  *
- * @param leaves - when each child planned today leaves, "HH:MM"
- * @param closes - when each child's institution closes today, "HH:MM"
+ * @param ends - when each child shown leaves today, "HH:MM", as `childEnds` gives them
  */
-export function mattersDay(
-  today: Day,
-  minute: number,
-  leaves: readonly string[],
-  closes: readonly string[],
-): Day {
+export function mattersDay(today: Day, minute: number, ends: readonly string[]): Day {
   if (isWeekend(today)) return nextSchoolDay(today);
-  const ends = leaves.length > 0 ? leaves : closes;
   const last = Math.max(...ends.map(minutesOf));
   return ends.length > 0 && minute >= last ? nextSchoolDay(today) : today;
+}
+
+/**
+ * Returns when each child leaves a day: its plan's time where it has one, else when its
+ * institution closes; a child with neither is left out.
+ */
+export function childEnds(
+  children: readonly { readonly leaves: string | undefined; readonly closes: string | undefined }[],
+): string[] {
+  return children.flatMap(({ leaves, closes }) => {
+    const end = leaves ?? closes;
+    return end === undefined ? [] : [end];
+  });
+}
+
+/** Tells whether a series from `from`, repeating as told until `to`, covers `day`. */
+export function seriesCovers(repeat: PlanRepeat, to: Day | null, from: Day, day: Day): boolean {
+  if (repeat === "never" || (to !== null && day > to)) return day === from;
+  const weeks = Math.round((Date.parse(day) - Date.parse(from)) / 86_400_000) / 7;
+  return Number.isInteger(weeks) && weeks >= 0 && (repeat === "weekly" || weeks % 2 === 0);
 }
 
 /** Returns when a child planned on a day leaves, "HH:MM"; undefined for no time told. */

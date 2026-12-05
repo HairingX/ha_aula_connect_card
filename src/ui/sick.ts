@@ -38,7 +38,16 @@ import {
   turnedOff,
   guardianName,
 } from "./primitives.ts";
-import { attempt, held, stepAfterError, stepFailure, unsure, type Step } from "./outcome.ts";
+import {
+  attempt,
+  held,
+  stepAfterError,
+  stepFailure,
+  unsure,
+  WAIT_NOTE,
+  waitNote,
+  type Step,
+} from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -107,6 +116,16 @@ export function fillMessage(template: string, child: Child): string {
 
 function may(family: FamilyChild, change: Change): boolean {
   return allowing(family, change).length > 0;
+}
+
+/** Tells whether a child may be reported sick, or written about, through one of its entries. */
+export function reportable(target: SickTarget): boolean {
+  return may(target.family, "sick_reports") || may(target.family, "messages");
+}
+
+/** Tells whether a child's sick report may be undone: one sent to Aula, through an entry allowing it. */
+export function undoable(family: FamilyChild): boolean {
+  return family.today?.sick.route === "aula" && may(family, "sick_reports");
 }
 
 function since(today: TodayData | undefined, ctx: ViewContext): string | undefined {
@@ -604,9 +623,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
   return (offered) => (ctx, close) => {
     const { t } = ctx;
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
-    const targets = offered.filter(
-      (target) => may(target.family, "sick_reports") || may(target.family, "messages"),
-    );
+    const targets = offered.filter(reportable);
     const target = targets.find((found) => found.family.child.child_id === win.chosen);
     let current: Item | undefined;
     // What a child can be reported by, and how, is told by its day: until it has come, the
@@ -857,7 +874,7 @@ export function renderSickCard(
   );
   return html`<section class="family-card" aria-label=${t("sickTitle")}>
     <h2 class="block-head">${icon("mdi:thermometer")}<span>${t("sickTitle")}</span></h2>
-    ${apiErrors(errors, t)}
+    ${apiErrors(errors, t)}${acts ? waitNote(state, t) : nothing}
     <ul class="family-rows">
       ${view.children.map((family) => {
         const face = state.face(family.child);
@@ -880,8 +897,10 @@ export function renderSickCard(
               type="button"
               aria-haspopup="dialog"
               data-detail="sick"
+              aria-disabled=${state.online() ? nothing : "true"}
+              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                sick.open(offered);
+                if (state.online()) sick.open(offered);
               }}
             >
               ${icon("mdi:thermometer")}<span>${t("reportSickTitle")}</span>

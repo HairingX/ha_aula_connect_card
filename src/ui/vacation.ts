@@ -24,7 +24,15 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
-import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import {
+  held,
+  runEach,
+  stepAfterError,
+  stepFailure,
+  WAIT_NOTE,
+  waitNote,
+  type Step,
+} from "./outcome.ts";
 import {
   apiErrors,
   doneSoFar,
@@ -439,8 +447,10 @@ export function vacationRow(
             aria-haspopup="dialog"
             aria-label=${`${t("deleteVacation")}: ${days}`}
             data-detail=${key}
+            aria-disabled=${state.online() ? nothing : "true"}
+            aria-describedby=${state.online() ? nothing : WAIT_NOTE}
             @click=${() => {
-              openDeleteVacation(state, group, key, changed);
+              if (state.online()) openDeleteVacation(state, group, key, changed);
             }}
           >
             ${icon("mdi:delete-outline")}
@@ -495,7 +505,7 @@ export function renderVacations(
       ${icon("mdi:island")}<span>${t("vacations")}</span>
       ${groups.length > 0 ? label(t("vacationsCount", { n: groups.length }), "count") : nothing}
     </h2>
-    ${apiErrors(errors, t)}
+    ${apiErrors(errors, t)}${allowed.length > 0 ? waitNote(state, t) : nothing}
     ${
       missing.length > 0
         ? html`<h3 class="family-head">${t("missingAnswer")}</h3>
@@ -527,8 +537,11 @@ export function renderVacations(
               type="button"
               aria-haspopup="dialog"
               data-detail="vacation-today"
+              aria-disabled=${state.online() ? nothing : "true"}
+              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                openAddVacation(state, allowed, "vacation-today", changed, ctx.today);
+                if (state.online())
+                  openAddVacation(state, allowed, "vacation-today", changed, ctx.today);
               }}
             >
               ${t("dayOffToday")}
@@ -538,8 +551,10 @@ export function renderVacations(
               type="button"
               aria-haspopup="dialog"
               data-detail="vacation-add"
+              aria-disabled=${state.online() ? nothing : "true"}
+              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                openAddVacation(state, allowed, "vacation-add", changed);
+                if (state.online()) openAddVacation(state, allowed, "vacation-add", changed);
               }}
             >
               ${icon("mdi:plus")}<span>${t("addVacation")}</span>

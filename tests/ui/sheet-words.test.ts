@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { nestedState } from "../../src/ui/nested.ts";
-import { covers, problemText } from "../../src/ui/sheet.ts";
+import { problemText } from "../../src/ui/sheet.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 
@@ -11,19 +11,6 @@ const DAY = "2026-10-29";
 function plain(text: string): string {
   return text.replace(/\u2060/g, "").replace(/\u00a0/g, " ");
 }
-
-describe("a series", () => {
-  it("covers the days it repeats on from its first, until its end", () => {
-    expect(covers("never", null, DAY, DAY)).toBe(true);
-    expect(covers("never", null, DAY, "2026-11-05")).toBe(false);
-    expect(covers("weekly", "2026-11-05", DAY, "2026-11-12")).toBe(false);
-    expect(covers("weekly", "2026-11-05", DAY, "2026-11-05")).toBe(true);
-    expect(covers("weekly", null, DAY, "2026-11-06")).toBe(false);
-    expect(covers("weekly", null, DAY, "2026-10-22")).toBe(false);
-    expect(covers("every_2_weeks", null, DAY, "2026-11-05")).toBe(false);
-    expect(covers("every_2_weeks", null, DAY, "2026-11-12")).toBe(true);
-  });
-});
 
 describe("a problem of the sheet", () => {
   it("is said with its times, days and way home as the user reads them", () => {
@@ -81,6 +68,7 @@ describe("a window over another", () => {
       face: vi.fn(() => ({ name: "Ida", picture: undefined, initial: "I" })),
       navigate: vi.fn(),
       callWS: vi.fn(),
+      online: vi.fn(() => false),
     };
     const windows = { open: vi.fn(), renew: vi.fn() };
     const nested = nestedState(state, windows);
@@ -101,6 +89,7 @@ describe("a window over another", () => {
     nested.face({ child_id: 1 } as never);
     nested.navigate("fravaer");
     expect(nested.callWS).toBe(state.callWS);
+    expect(nested.online()).toBe(false);
     expect(state.toggled).toHaveBeenCalledWith("a", false);
     expect(state.toggle).toHaveBeenCalledWith("a", false);
     expect(windows.open).toHaveBeenCalledWith("k", render, closed);

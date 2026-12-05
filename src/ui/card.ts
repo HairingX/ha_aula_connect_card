@@ -9,7 +9,7 @@
 
 import { html, nothing, render as renderTemplate, type TemplateResult } from "lit/html.js";
 
-import { eventId, fetchEvent, refreshKind, type RefreshKind } from "../core/api.ts";
+import { eventId, fetchEvent, NotConnected, refreshKind, type RefreshKind } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
 import { addDays } from "../core/dates.ts";
 import type { FeedKind } from "../core/feeds.ts";
@@ -127,6 +127,8 @@ export interface CardState {
   navigate(path: string): void;
   /** Sends a command to Aula Connect. */
   readonly callWS: CallWS;
+  /** Tells whether the connection to Home Assistant is up, so that a change may be sent. */
+  online(): boolean;
 }
 
 /**
@@ -441,11 +443,24 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return this.#hassValue?.connection;
   }
 
-  /** Sends a command to Aula Connect; refused while the card has no `hass`. */
-  readonly callWS: CallWS = (message) =>
-    this.#hassValue
-      ? this.#hassValue.callWS(message)
-      : Promise.reject(new Error("Home Assistant is not connected"));
+  /** Tells whether the connection to Home Assistant is up, as the store last heard. */
+  online(): boolean {
+    return this.aula.snapshot?.online !== false;
+  }
+
+  /**
+   * Sends a command to Aula Connect; refused while the card has no `hass`, and with `NotConnected`
+   * while the connection is down.
+   */
+  readonly callWS: CallWS = (message) => {
+    const hass = this.#hassValue;
+    if (!hass) return Promise.reject(new Error("Home Assistant is not connected"));
+    // Home Assistant's connection queues a command made while it is down and sends it at the
+    // reconnect, or throws one it cannot send as if it were lost on its way: either would make a
+    // change in Aula that cannot be told apart from one sent.
+    if (hass.connection.connected === false) return Promise.reject(new NotConnected());
+    return hass.callWS(message);
+  };
 
   // The entities a card shows faces of: each child's picture, and the people standing in for them.
   #facesKey(): string {

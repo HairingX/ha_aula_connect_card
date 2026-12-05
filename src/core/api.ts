@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import { isConnectionLost } from "home-assistant-js-websocket";
+import { ERR_CONNECTION_LOST, isConnectionLost } from "home-assistant-js-websocket";
 
 import type { Translate } from "./i18n.ts";
 import {
@@ -909,13 +909,29 @@ export interface Sent {
   readonly afterError: boolean;
 }
 
+/**
+ * The error a command is refused with while Home Assistant's connection is down: it was never
+ * sent. It carries the connection's own error of a lost connection, so that a read takes it as one.
+ */
+export class NotConnected extends Error {
+  /** Home Assistant's error of a lost connection. */
+  readonly error = { code: ERR_CONNECTION_LOST, message: "Connection lost" };
+
+  /** Makes the error. */
+  constructor() {
+    super("Home Assistant is not connected");
+  }
+}
+
 /** A change that failed, with the change as it was sent, so that it can be checked again. */
 export class ChangeFailed extends Error {
   /** The error's code, such as `not_done` or `unknown`; undefined for one without. */
   readonly code: string | undefined;
-  /** The change as it was sent. */
+  /** The change as it was asked. */
   readonly sent: ChangeMessage;
-  /** Whether the connection was lost before an answer came, so that it may have gone through. */
+  /** Whether it was refused before it was sent, as the connection was down. */
+  readonly unsent: boolean;
+  /** Whether the connection was lost after it was sent, before an answer came: it may have gone through. */
   readonly lost: boolean;
 
   /** Takes in `error`, which the change `sent` failed with. */
@@ -923,7 +939,8 @@ export class ChangeFailed extends Error {
     super(errorField(error, "message") ?? String(error));
     this.code = errorCode(error);
     this.sent = sent;
-    this.lost = isConnectionLost(error);
+    this.unsent = error instanceof NotConnected;
+    this.lost = !this.unsent && isConnectionLost(error);
   }
 
   /** Returns the failure of the same change with another code, `code`. */
@@ -1015,6 +1032,8 @@ export function errorText(error: unknown, t: Translate): string {
  * done, unless Aula Connect read back that it cannot be seen whether it was.
  */
 export function actionErrorText(error: unknown, t: Translate): string {
+  if (error instanceof NotConnected || (error instanceof ChangeFailed && error.unsent))
+    return t("actionOffline");
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");

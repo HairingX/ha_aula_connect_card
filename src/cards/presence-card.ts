@@ -34,6 +34,8 @@ import {
   sheetHost,
   shownWeeks,
   snackbar,
+  tiderShownDay,
+  type TiderView,
 } from "../ui/presence.ts";
 import type { PlanRecord, PlanRecords } from "../ui/records.ts";
 import type { SheetChild, SheetHost } from "../ui/sheet.ts";
@@ -59,9 +61,13 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   readonly #sick = new SickWindow(this);
   readonly #hours = this.loads<OpeningHours>();
   #tab: Tab = "times";
-  #chosenDay: Day | undefined;
+  // The day chosen with the switch, and the date it was chosen on: a choice of another date goes.
+  #chosen: { readonly day: Day; readonly on: Day } | undefined;
   #weeks = 1;
   #first: Day | undefined;
+  // The focus **Vis** asked for, once taken; and whether its row is still to come.
+  #taken: PlanRecords["focus"];
+  #focusWaits = false;
   #days = "";
   #theme = "";
   // Komme/gå's memory is the connection's, and every card of it is told when it changes.
@@ -96,7 +102,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
 
   protected override idle(): void {
     super.idle();
-    this.#chosenDay = undefined;
+    this.#chosen = undefined;
     this.#weeks = 1;
   }
 
@@ -120,7 +126,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const address = currentAddress();
     if (address && this.windows.includes(address.kind) && tabs.includes("absence"))
       this.#tab = "absence";
-    if (records.focus) this.#tab = "times";
+    this.#take(records, ctx.today);
     if (!tabs.includes(this.#tab)) this.#tab = "times";
     const { hidden } = selection();
     const shown = view.children.filter((item) => !hidden.includes(item.child.child_id));
@@ -191,18 +197,27 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       callWS: this.callWS,
       online: this.aula.snapshot?.online !== false,
       show: (record) => {
-        this.#show(records, record, ctx.today);
+        this.#show(records, record);
       },
     });
   }
 
-  // **Vis** brings the first day not saved into sight on Tider, unfolding what hides it.
-  #show(records: PlanRecords, record: PlanRecord, today: Day): void {
+  // **Vis** brings the first day not saved into sight on Tider.
+  #show(records: PlanRecords, record: PlanRecord): void {
     records.focus = { childId: record.child.child_id, day: record.day };
-    this.#tab = "times";
-    if (record.day === today || record.day === nextSchoolDay(today)) this.#chosenDay = record.day;
-    if (!this.isOpen("kg-coming", true)) this.toggle("kg-coming", true);
     this.requestUpdate();
+  }
+
+  // A focus asked for, here or on another page, shows Tider once, at the day on the switch where
+  // it is one of its two, else among the days coming, unfolded.
+  #take(records: PlanRecords, today: Day): void {
+    const { focus } = records;
+    if (!focus || focus === this.#taken) return;
+    this.#taken = focus;
+    this.#tab = "times";
+    if (focus.day === today || focus.day === nextSchoolDay(today))
+      this.#chosen = { day: focus.day, on: today };
+    else if (!this.isOpen("kg-coming", true)) this.toggle("kg-coming", true);
   }
 
   #items(view: FamilyView): SheetChild[] {
@@ -257,54 +272,64 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   ): TemplateResult {
     const { t } = ctx;
     const host = this.#sheetHost(view, config, records, ctx.today);
-    const items = this.#items(view).filter((item) => !item.hidden);
-    if (items.length === 0) return html`<p class="window-note">${t("allHidden")}</p>`;
+    const items = this.#items(view);
+    const shown = items.filter((item) => !item.hidden);
+    const rows = rowsFor(items, this.aula.snapshot, records);
+    const marked = records
+      .all(ctx.today)
+      .some((record) => items.some((item) => item.family.child.child_id === record.child.child_id));
     const snapshot = this.aula.snapshot;
-    const states = items.map((item) => snapshot && plansFor(snapshot, item.family.child));
+    const states = shown.map((item) => snapshot && plansFor(snapshot, item.family.child));
     const failed = states.some((state) => state?.error !== undefined && state.data === undefined);
+    const { focus } = records;
+    this.#focusWaits =
+      focus !== undefined &&
+      !failed &&
+      rows(focus.day).some(
+        (row) => row.item.family.child.child_id === focus.childId && row.on === undefined,
+      );
+    if (shown.length === 0 && !marked) return html`<p class="window-note">${t("allHidden")}</p>`;
     const received = states.reduce<number | undefined>(
       (oldest, state) =>
         state?.received === undefined ? oldest : Math.min(oldest ?? state.received, state.received),
       undefined,
     );
     const flash = records.flash(Date.now());
-    const result = renderTider(
-      {
-        rows: rowsFor(items, snapshot, records),
-        host,
-        chosenDay: this.#chosenDay,
-        choose: (day) => {
-          this.#chosenDay = day;
-          this.requestUpdate();
-        },
-        weeks: this.#weeks,
-        unfold: (weeks) => {
-          this.#weeks = weeks;
-          this.#syncDays();
-          this.requestUpdate();
-        },
-        failed,
-        retry: () => {
-          this.aula.store?.relist();
-        },
-        received,
-        hours: (child, day) => hoursAround(this.#hours, this.callWS, child, day, ctx.today),
+    const chosen = this.#chosen;
+    const tider: TiderView = {
+      rows,
+      host,
+      chosenDay: chosen?.on === ctx.today ? chosen.day : undefined,
+      choose: (day) => {
+        this.#chosen = day === undefined ? undefined : { day, on: ctx.today };
+        this.requestUpdate();
       },
-      ctx,
-      {
-        records,
-        online: snapshot?.online !== false,
-        flash: flash?.keys ?? new Set(),
-        open: (day, ids, key) => {
-          openDay(host, day, ids, key);
-        },
-        check: (record) => {
-          void checkRecord(records, record, this.callWS, ctx);
-        },
-        state: this,
+      weeks: this.#weeks,
+      unfold: (weeks) => {
+        this.#weeks = weeks;
+        this.#syncDays();
+        this.requestUpdate();
       },
-    );
-    this.#first = nextSchoolDay(this.#chosenDay ?? ctx.today);
+      failed,
+      retry: () => {
+        this.aula.store?.relist();
+      },
+      received,
+      hours: (child, day) => hoursAround(this.#hours, this.callWS, child, day, ctx.today),
+    };
+    const result = renderTider(tider, ctx, {
+      records,
+      online: snapshot?.online !== false,
+      flash: flash?.keys ?? new Set(),
+      open: (day, ids, key) => {
+        openDay(host, day, ids, key);
+      },
+      check: (record) => {
+        void checkRecord(records, record, this.callWS, ctx);
+      },
+      state: this,
+    });
+    this.#first = nextSchoolDay(tiderShownDay(tider, ctx));
     this.#syncDays();
     return result;
   }
@@ -373,10 +398,11 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const row = this.renderRoot.querySelector<HTMLElement>(
       `[data-row="${String(focus.childId)}|${focus.day}"]`,
     );
-    if (!row) return;
+    // A row still to come is waited for; one Tider does not draw is given up.
+    if (!row && this.#focusWaits) return;
     records.focus = undefined;
-    row.scrollIntoView({ block: "center" });
-    row.focus();
+    row?.scrollIntoView({ block: "center" });
+    row?.focus();
   }
 
   protected override emptySize(): number {

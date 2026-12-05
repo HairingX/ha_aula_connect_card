@@ -42,6 +42,8 @@ export interface HassConnection {
   addEventListener(event: ConnectionEvent, callback: () => void): void;
   /** Stops calling `callback` for `event`. */
   removeEventListener(event: ConnectionEvent, callback: () => void): void;
+  /** Whether the socket is open now; undefined where the connection does not tell. */
+  readonly connected?: boolean;
 }
 
 /** The user's display preferences, `hass.locale`. */

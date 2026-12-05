@@ -100,7 +100,7 @@ describe("Tider", () => {
   });
 
   it("shows the next school day once the last child has left, and Monday on a weekend", async () => {
-    const { card } = await presence({ clock: "2026-10-29T15:40:00+01:00" });
+    const { card } = await presence({ clock: "2026-10-29T17:10:00+01:00" });
     expect(texts(card, ".kg-day")).toEqual(["Fredag 30. oktober"]);
     expect(find(card, ".kg-segment", "I morgen").getAttribute("aria-pressed")).toBe("true");
     unmountAll();
@@ -447,10 +447,11 @@ describe("a day not saved", () => {
 
   it("says where Aula refused it or the institution's hours changed", async () => {
     let code = "not_allowed";
+    let message = "No";
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError(code, "No");
+          throw wsError(code, message);
         },
       }),
     });
@@ -460,6 +461,7 @@ describe("a day not saved", () => {
     ]);
     expect(texts(card, "#kg-save-note")).toEqual(["Ret Idas tider for at gemme igen."]);
     code = "invalid_format";
+    message = "Not sent: a time is outside the institution's hours, 06:30 to 17:00";
     await write(card, "#kg-exit", "14.00");
     const asked = sent(hass, "opening_hours").length;
     await save(card);

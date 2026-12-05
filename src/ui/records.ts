@@ -9,14 +9,14 @@
  */
 
 import type { ChangeMessage, CheckResult } from "../core/api.ts";
-import type { Child, Day, HassConnection } from "../core/types.ts";
+import type { Child, Day, HassConnection, PlanLock } from "../core/types.ts";
 import type { PlanScope, PlanValues } from "../model/presence.ts";
 
 /**
- * Where a child's day stands: its save on its way or read back; not sent, as Aula could not be
- * reached; refused by Aula, or by Aula Connect for a time outside the institution's hours; or
- * unknown, as Aula did not answer. A name who collects that could not be added, or not
- * confirmed, holds back the times of every child of the save.
+ * Where a child's day stands: its save on its way or read back; not sent, or found not done;
+ * refused by Aula, or by Aula Connect for a time outside the institution's hours or a day that
+ * cannot be planned; or unknown, as no answer came. A name who collects that could not be added,
+ * or not confirmed, holds back the times of every child of the save.
  */
 export type RecordStatus =
   | "saving"
@@ -24,6 +24,7 @@ export type RecordStatus =
   | "notSent"
   | "refused"
   | "outside"
+  | "locked"
   | "unknown"
   | "pickupNotSent"
   | "pickupUnknown";
@@ -54,6 +55,24 @@ export interface PlanRecord {
   readonly hidden: boolean;
   /** What reading it back last found; undefined before it was read back. */
   readonly checked: CheckResult | undefined;
+  /** Whether the connection to Home Assistant was down or lost, rather than Aula not reached. */
+  readonly lost: boolean;
+  /** Why Aula Connect said the day cannot be planned, for a day `locked`; else undefined. */
+  readonly lock: PlanLock | undefined;
+}
+
+/** A series delete on its way, or whose result is not known, with the change as it was sent. */
+export interface DeleteRecord {
+  /** The child, as it is shown. */
+  readonly child: Child;
+  /** The series' id. */
+  readonly planId: number;
+  /** Where it stands: on its way, not confirmed, or read back now. */
+  readonly status: "sending" | "unknown" | "checking";
+  /** The change as it was sent, once it is not confirmed; undefined while it is on its way. */
+  readonly sent: ChangeMessage | undefined;
+  /** Whether the connection to Home Assistant was lost before Aula answered. */
+  readonly lost: boolean;
 }
 
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */
@@ -80,6 +99,10 @@ export function recordKey(child: Child, day: Day): string {
   return `${String(child.child_id)}|${day}`;
 }
 
+function nameKey(entryId: string, childId: number, name: string): string {
+  return `${entryId}|${String(childId)}|${name.trim().toLocaleLowerCase()}`;
+}
+
 const HIDDEN_STYLE =
   "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;" +
   "clip-path:inset(50%);white-space:nowrap;border:0";
@@ -87,6 +110,8 @@ const HIDDEN_STYLE =
 /** Komme/gå's memory of one connection, which every card of it shares. */
 export class PlanRecords {
   readonly #records = new Map<string, PlanRecord>();
+  readonly #deletes = new Map<string, DeleteRecord>();
+  readonly #names = new Set<string>();
   readonly #listeners = new Set<() => void>();
   #flash: Flash | undefined;
   #region: HTMLElement | undefined;
@@ -140,6 +165,34 @@ export class PlanRecords {
       if (record.child.child_id === child.child_id && record.day >= from && covers(record.day))
         this.#records.delete(recordKey(record.child, record.day));
     this.#changed();
+  }
+
+  /** Returns the series delete of a child not known to be done, where there is one. */
+  deleting(child: Child, planId: number): DeleteRecord | undefined {
+    return this.#deletes.get(`${String(child.child_id)}|${String(planId)}`);
+  }
+
+  /** Keeps a series delete not known to be done, or forgets it with `undefined`. */
+  setDeleting(child: Child, planId: number, record: DeleteRecord | undefined): void {
+    const key = `${String(child.child_id)}|${String(planId)}`;
+    if (record) this.#deletes.set(key, record);
+    else this.#deletes.delete(key);
+    this.#changed();
+  }
+
+  /** Remembers that `name` was added as one who may collect the children `childIds` of an entry. */
+  addName(entryId: string, childIds: readonly number[], name: string): void {
+    for (const childId of childIds) this.#names.add(nameKey(entryId, childId, name));
+  }
+
+  /** Tells whether `name` was added for a child of an entry, as far as this connection added it. */
+  hasName(entryId: string, childId: number, name: string): boolean {
+    return this.#names.has(nameKey(entryId, childId, name));
+  }
+
+  /** Forgets that `name` was added for a child of an entry, once its plans list the name. */
+  forgetName(entryId: string, childId: number, name: string): void {
+    this.#names.delete(nameKey(entryId, childId, name));
   }
 
   /** Hides records from the snackbar, keeping their marks. */

@@ -10,6 +10,7 @@ import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
 import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
 import { AulaConnectContactsCard } from "../../src/cards/contacts-card.ts";
 import { AulaConnectNotificationsCard } from "../../src/cards/notifications-card.ts";
+import { NotConnected } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection, setLook } from "../../src/core/selection.ts";
 import type { CalendarEvent, Change, Child } from "../../src/core/types.ts";
@@ -232,6 +233,24 @@ describe("the cards in a sections view", () => {
     await expect(new AulaConnectPresenceCard().callWS({ type: "x" })).rejects.toThrow(
       "Home Assistant is not connected",
     );
+  });
+
+  it("send nothing while the connection is down, neither now nor at the reconnect", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
+    hass.connection.emit("disconnected");
+    const calls = hass.callWS.mock.calls.length;
+    const refused = (card as unknown as AulaConnectOverviewCard).callWS({
+      type: "aula_connect/sick/report",
+    });
+    await expect(refused).rejects.toBeInstanceOf(NotConnected);
+    await expect(refused).rejects.toMatchObject({ error: { code: 3 } });
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(
+      hass.callWS.mock.calls
+        .slice(calls)
+        .filter(([message]) => message.type === "aula_connect/sick/report"),
+    ).toEqual([]);
   });
 });
 

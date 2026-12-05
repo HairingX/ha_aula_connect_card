@@ -14,6 +14,16 @@ import type { CallWS } from "../core/types.ts";
 import type { CardState } from "./card.ts";
 import { alert, icon } from "./primitives.ts";
 
+/** The id of the note saying that a card's changes in Aula wait for the connection. */
+export const WAIT_NOTE = "wait-connection";
+
+/** Renders, while the connection is down, the note with `id` that changes in Aula wait for it. */
+export function waitNote(state: CardState, t: Translate, id = WAIT_NOTE): unknown {
+  return state.online()
+    ? nothing
+    : html`<p class="window-note" id=${id}>${t("waitConnection")}</p>`;
+}
+
 /** Reading back a change whose outcome could not be seen: the button's state and what it does. */
 export interface Check {
   /** Whether the read is on its way. */

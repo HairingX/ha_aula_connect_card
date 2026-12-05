@@ -448,6 +448,20 @@ describe("the connection", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("is online again when watched anew after the connection came back while it was let go", async () => {
+    const { connection, store } = setup();
+    const release = store.watch({ children: [1001], onChange: vi.fn() });
+    await settle();
+    release();
+    connection.emit("disconnected");
+    await settle();
+    expect(store.snapshot.online).toBe(false);
+    connection.emit("ready");
+    store.watch({ children: [1001], onChange: vi.fn() });
+    await settle();
+    expect(store.snapshot.online).toBe(true);
+  });
+
   it("shows a refused subscription as the child's error, keeping its last data", async () => {
     const { connection, store } = setup();
     store.watch({ children: [1001], onChange: vi.fn() });

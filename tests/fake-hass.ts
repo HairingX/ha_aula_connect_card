@@ -98,8 +98,12 @@ export class FakeConnection {
     if (index >= 0) list.splice(index, 1);
   }
 
-  /** Calls the listeners of a connection event. */
+  /** Whether the socket is open, as Home Assistant's connection tells it. */
+  connected = true;
+
+  /** Calls the listeners of a connection event, the socket open or closed as it says. */
   emit(event: ConnectionEvent): void {
+    this.connected = event === "ready";
     for (const callback of [...(this.listeners.get(event) ?? [])]) callback();
   }
 

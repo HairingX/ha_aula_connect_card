@@ -44,5 +44,6 @@ export function nestedState(state: CardState, windows: NestedWindows): CardState
       state.navigate(path);
     },
     callWS: state.callWS,
+    online: () => state.online(),
   };
 }

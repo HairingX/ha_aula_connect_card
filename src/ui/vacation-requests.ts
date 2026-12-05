@@ -21,7 +21,7 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { attempt, doneAfterError, held, stepFailure, type Step } from "./outcome.ts";
+import { attempt, doneAfterError, held, stepFailure, waitNote, type Step } from "./outcome.ts";
 import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -410,14 +410,17 @@ function requestWindow(
           </p>`
         : nothing
     }
+    ${waitNote(state, t, "wait-connection-window")}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button
         class="filled-button"
         type="button"
         ?disabled=${locked || !ready}
+        aria-disabled=${state.online() ? nothing : "true"}
+        aria-describedby=${state.online() ? nothing : "wait-connection-window"}
         @click=${() => {
-          send(ctx.today);
+          if (state.online()) send(ctx.today);
         }}
       >
         ${answer.busy ? t("sending") : t("sendAnswer")}

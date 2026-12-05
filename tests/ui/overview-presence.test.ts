@@ -50,6 +50,8 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     progress: undefined,
     hidden: false,
     checked: undefined,
+    lost: false,
+    lock: undefined,
     ...changes,
   };
 }

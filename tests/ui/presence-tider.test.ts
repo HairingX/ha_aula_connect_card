@@ -8,7 +8,8 @@ import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
 import { all } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { find, settled, tap, texts } from "./family-helpers.ts";
+import { toggleChild } from "../../src/core/selection.ts";
+import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
   commands,
   FRIDAY,
@@ -22,6 +23,7 @@ import {
 usePresenceTests();
 
 const IDA = present(CHILDREN[0]);
+const OSKAR = present(CHILDREN[1]);
 
 function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): PlanRecord {
   return {
@@ -37,6 +39,8 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     progress: undefined,
     hidden: false,
     checked: undefined,
+    lost: false,
+    lock: undefined,
     ...changes,
   };
 }
@@ -97,6 +101,82 @@ describe("Tider's days not saved", () => {
   });
 });
 
+describe("Vis on a day not saved", () => {
+  it("draws a hidden child's row where it has a day not saved, focuses it once, and leaves the tabs free", async () => {
+    toggleChild(1002, [1001, 1002]);
+    const { card, hass } = await presence();
+    expect(all(card, row(1002, TODAY))).toHaveLength(0);
+    const edit = texts(card, ".kg-edit-all");
+    remember(hass, record(OSKAR, TODAY, { hidden: true }));
+    await settled(card);
+    expect(all(card, row(1002, TODAY))).toHaveLength(1);
+    expect(all(card, row(1002, FRIDAY))).toHaveLength(0);
+    expect(texts(card, ".kg-edit-all")).toEqual(edit);
+    await tap(card, "#kg-tab-pickup");
+    recordsFor(hass.connection).focus = { childId: 1002, day: TODAY };
+    card.setConfig({ type: "custom:aula-connect-presence-card" });
+    await settled(card);
+    expect(find(card, "#kg-tab-times").getAttribute("aria-selected")).toBe("true");
+    expect(root(card).activeElement).toBe(find(card, row(1002, TODAY)));
+    expect(recordsFor(hass.connection).focus).toBeUndefined();
+    await tap(card, "#kg-tab-pickup");
+    expect(find(card, "#kg-tab-pickup").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("from another page shows the next school day on the switch, and a later day among the days coming", async () => {
+    const { card, hass } = await presence();
+    const records = recordsFor(hass.connection);
+    remember(
+      hass,
+      record(IDA, FRIDAY, { hidden: true }),
+      record(IDA, "2026-11-19", { hidden: true }),
+    );
+    records.focus = { childId: 1001, day: FRIDAY };
+    card.setConfig({ type: "custom:aula-connect-presence-card" });
+    await settled(card);
+    expect(find(card, ".kg-segment[aria-pressed='true']").textContent).toContain("I morgen");
+    expect(root(card).activeElement).toBe(find(card, row(1001, FRIDAY)));
+    const coming = find(card, ".kg-coming", undefined, HTMLDetailsElement);
+    coming.open = false;
+    coming.dispatchEvent(new Event("toggle"));
+    await settled(card);
+    records.focus = { childId: 1001, day: "2026-11-19" };
+    card.setConfig({ type: "custom:aula-connect-presence-card" });
+    await settled(card);
+    expect(find(card, ".kg-coming", undefined, HTMLDetailsElement).open).toBe(true);
+    expect(root(card).activeElement).toBe(find(card, row(1001, "2026-11-19")));
+  });
+});
+
+describe("the day that matters on Tider", () => {
+  it("stays today while a child without a time to leave is there until its institution closes", async () => {
+    const { card } = await presence({ clock: "2026-10-29T15:40:00+01:00" });
+    expect(texts(card, ".kg-day")).toEqual(["Torsdag 29. oktober"]);
+  });
+
+  it("reads the weeks unfolded from the school day after the day shown", async () => {
+    const { card, hass } = await presence({ clock: "2026-10-29T17:10:00+01:00" });
+    expect(texts(card, ".kg-day")).toEqual(["Fredag 30. oktober"]);
+    await tap(card, ".kg-more-weeks");
+    await settled(card);
+    const starts = hass.connection.subscriptions
+      .filter((item) => item.message.type === "aula_connect/plans/subscribe")
+      .map((item) => item.message.start);
+    expect(starts).toContain("2026-11-09");
+    expect(texts(card, ".kg-coming-day .window-note")).not.toContain("Henter tider fra Aula…");
+  });
+
+  it("forgets the day chosen once the date has changed", async () => {
+    const { card } = await presence({ clock: "2026-10-29T23:55:00+01:00" });
+    await tap(card, ".kg-segment", "I dag");
+    expect(texts(card, ".kg-day")).toEqual(["Torsdag 29. oktober"]);
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    await settled(card);
+    expect(texts(card, ".kg-day")).toEqual(["Fredag 30. oktober"]);
+    expect(find(card, ".kg-segment[aria-pressed='true']").textContent).toContain("I dag");
+  });
+});
+
 describe("Tider without a connection", () => {
   it("opens nothing, and says what was not saved without a hint", async () => {
     const { card, hass } = await presence();
@@ -141,12 +221,16 @@ describe("Komme/gå left alone", () => {
     expect(all(card, ".kg-tider")).toHaveLength(1);
   });
 
-  it("gives up a focus on a day it does not show", async () => {
+  it("gives up a focus on a row it does not draw, leaving the tabs free", async () => {
     const { card, hass } = await presence();
+    await tap(card, "#kg-tab-pickup");
     recordsFor(hass.connection).focus = { childId: 9999, day: TODAY };
     card.setConfig({ type: "custom:aula-connect-presence-card" });
     await settled(card);
-    expect(recordsFor(hass.connection).focus).toEqual({ childId: 9999, day: TODAY });
+    expect(find(card, "#kg-tab-times").getAttribute("aria-selected")).toBe("true");
+    expect(recordsFor(hass.connection).focus).toBeUndefined();
+    await tap(card, "#kg-tab-pickup");
+    expect(find(card, "#kg-tab-pickup").getAttribute("aria-selected")).toBe("true");
   });
 
   it("says a sick report is turned off where only vacations are offered", async () => {

@@ -23,6 +23,8 @@ function record(day: string, child: Child = IDA): PlanRecord {
     progress: undefined,
     hidden: false,
     checked: undefined,
+    lost: false,
+    lock: undefined,
   };
 }
 

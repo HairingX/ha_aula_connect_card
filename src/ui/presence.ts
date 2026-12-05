@@ -39,7 +39,14 @@ import {
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
 import { PLAN_AHEAD_WEEKS } from "../model/plans.ts";
-import { effective, leavesAt, mattersDay, nextSchoolDay, requestOf } from "../model/presence.ts";
+import {
+  childEnds,
+  effective,
+  leavesAt,
+  mattersDay,
+  nextSchoolDay,
+  requestOf,
+} from "../model/presence.ts";
 import type { CardState } from "./card.ts";
 import type { Load, Loads } from "./loads.ts";
 import {
@@ -417,11 +424,16 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
   </li>`;
 }
 
-/** The children a day's **Ret for …** chooses: those whose day may be planned and is settled. */
+/**
+ * The children a day's **Ret for …** chooses: those the children's bar shows whose day may be
+ * planned and is settled.
+ */
 function editable(rows: readonly DayRow[]): DayRow[] {
   return rows.filter(
     (row) =>
-      plannable(row) && !(row.record && (unsure(row.record) || row.record.status === "saving")),
+      !row.item.hidden &&
+      plannable(row) &&
+      !(row.record && (unsure(row.record) || row.record.status === "saving")),
   );
 }
 
@@ -484,15 +496,22 @@ function hoursOf(
   });
 }
 
-/** Returns the day that matters for Tider, as its children's plans and hours say. */
+/** Returns the day that matters for Tider, as the plans and hours of the children shown say. */
 function tiderDay(view: TiderView, ctx: ViewContext): Day {
-  const rows = view.rows(ctx.today);
-  const leaves = rows.flatMap((row) => {
-    const at = leavesAt(row.on?.day.plan ?? null);
-    return at === undefined ? [] : [at];
-  });
-  const closes = hoursOf(view, rows, ctx.today).map((item) => item.close);
-  return mattersDay(ctx.today, ctx.minute, leaves, closes);
+  const rows = view.rows(ctx.today).filter((row) => !row.item.hidden);
+  const ends = childEnds(
+    rows.map((row) => ({
+      leaves: leavesAt(row.on?.day.plan ?? null),
+      closes: hoursOf(view, [row], ctx.today)[0]?.close,
+    })),
+  );
+  return mattersDay(ctx.today, ctx.minute, ends);
+}
+
+/** Returns the day Tider shows: the day chosen with the switch, else the day that matters. */
+export function tiderShownDay(view: TiderView, ctx: ViewContext): Day {
+  const matters = tiderDay(view, ctx);
+  return isWeekend(ctx.today) ? matters : (view.chosenDay ?? matters);
 }
 
 function rowsOf(
@@ -516,7 +535,7 @@ export function renderTider(
   const weekend = isWeekend(ctx.today);
   const matters = tiderDay(view, ctx);
   const next = nextSchoolDay(ctx.today);
-  const day = weekend ? matters : (view.chosenDay ?? matters);
+  const day = tiderShownDay(view, ctx);
   const rows = view.rows(day);
   const ready = rows.filter(loaded);
   const loading = ready.length < rows.length;
@@ -620,7 +639,10 @@ function editAll(
     >
       ${editLabel(
         rows.filter(
-          (row) => row.item.entry.allowed.includes("presence_plans") && row.on !== undefined,
+          (row) =>
+            !row.item.hidden &&
+            row.item.entry.allowed.includes("presence_plans") &&
+            row.on !== undefined,
         ),
         editing,
         day,
@@ -769,18 +791,22 @@ function comingDay(
   </div>`;
 }
 
-/** Makes the rows of a day of the children `items`, as the store and the memory hold them. */
+/**
+ * Makes the rows of a day of the children `items`, as the store and the memory hold them: a child
+ * the children's bar hides only on a day it has a record of, so that what was not saved is never
+ * out of sight.
+ */
 export function rowsFor(
   items: readonly SheetChild[],
   snapshot: StoreSnapshot | undefined,
   records: PlanRecords,
 ): (day: Day) => DayRow[] {
   return (day) =>
-    items.map((item) => ({
-      item,
-      on: planOn(snapshot, item.family.child, day),
-      record: records.get(item.family.child, day),
-    }));
+    items.flatMap((item) => {
+      const record = records.get(item.family.child, day);
+      if (item.hidden && !record) return [];
+      return [{ item, on: planOn(snapshot, item.family.child, day), record }];
+    });
 }
 
 /** Opens the sheet of a day for the children `ids`, from a row or a button whose key is `key`. */

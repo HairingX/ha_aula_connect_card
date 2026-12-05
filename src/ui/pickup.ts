@@ -23,7 +23,15 @@ import {
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
 import { apiError, doneSoFar, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
-import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import {
+  held,
+  runEach,
+  stepAfterError,
+  stepFailure,
+  WAIT_NOTE,
+  waitNote,
+  type Step,
+} from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -353,8 +361,10 @@ function pickupRow(
             aria-haspopup="dialog"
             aria-label=${`${t("pickupDelete")}: ${group.name}`}
             data-detail=${key}
+            aria-disabled=${state.online() ? nothing : "true"}
+            aria-describedby=${state.online() ? nothing : WAIT_NOTE}
             @click=${() => {
-              openDeletePickup(state, group, changeable, key);
+              if (state.online()) openDeletePickup(state, group, changeable, key);
             }}
           >
             ${icon("mdi:delete-outline")}
@@ -384,6 +394,7 @@ export function renderPickup(
   return html`<section class="family-card" aria-label=${t("pickupTitle")}>
     <h2 class="block-head">${icon("mdi:account-child-outline")}<span>${t("pickupTitle")}</span></h2>
     ${errors.map((error) => apiError(error, t))}
+    ${changing.length > 0 ? waitNote(state, t) : nothing}
     ${
       groups.length === 0 && waiting
         ? loading(t)
@@ -415,8 +426,10 @@ export function renderPickup(
               type="button"
               aria-haspopup="dialog"
               data-detail="pickup-add"
+              aria-disabled=${state.online() ? nothing : "true"}
+              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                openAddPickup(state, changing, "pickup-add");
+                if (state.online()) openAddPickup(state, changing, "pickup-add");
               }}
             >
               ${icon("mdi:plus")}<span>${t("pickupAdd")}</span>

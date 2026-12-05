@@ -9,6 +9,7 @@ import {
   hasField,
   lastPlanDay,
   leavesAt,
+  childEnds,
   mattersDay,
   minutesOf,
   nextSchoolDay,
@@ -17,6 +18,7 @@ import {
   problemsOf,
   requestOf,
   sameRequest,
+  seriesCovers,
   valuesOf,
   type CheckOf,
   type PlanValues,
@@ -56,6 +58,7 @@ describe("a time or a day as people write it", () => {
     expect(parseClock(" 8 ")).toBe("08:00");
     expect(parseClock("14:30")).toBe("14:30");
     expect(parseClock("7.05")).toBe("07:05");
+    expect(parseClock("14,30")).toBe("14:30");
     expect(parseClock("")).toBe("");
     expect(parseClock("24")).toBeUndefined();
     expect(parseClock("12:60")).toBeUndefined();
@@ -73,6 +76,12 @@ describe("a time or a day as people write it", () => {
     expect(parseDay("31.11", "2026-11-02")).toBeUndefined();
     expect(parseDay("2026-02-30", "2026-11-02")).toBeUndefined();
     expect(parseDay("jul", "2026-11-02")).toBeUndefined();
+  });
+
+  it("reads a leap day without its year as the next year that has one", () => {
+    expect(parseDay("29.2", "2027-03-01")).toBe("2028-02-29");
+    expect(parseDay("29.2", "2028-01-10")).toBe("2028-02-29");
+    expect(parseDay("29.2.2027", "2027-01-10")).toBeUndefined();
   });
 });
 
@@ -215,16 +224,25 @@ describe("the plan a day saves", () => {
 });
 
 describe("the day that matters", () => {
-  it("is today until the last child leaves, or the last institution closes, then the next school day", () => {
+  it("is today until the last child has left, then the next school day", () => {
     expect(nextSchoolDay("2026-10-29")).toBe("2026-10-30");
     expect(nextSchoolDay("2026-10-30")).toBe("2026-11-02");
     expect(minutesOf("15:30")).toBe(930);
-    expect(mattersDay("2026-10-29", 900, ["15:30", "14:00"], ["17:00"])).toBe("2026-10-29");
-    expect(mattersDay("2026-10-29", 930, ["15:30", "14:00"], ["17:00"])).toBe("2026-10-30");
-    expect(mattersDay("2026-10-29", 1000, [], ["17:00"])).toBe("2026-10-29");
-    expect(mattersDay("2026-10-29", 1020, [], ["17:00"])).toBe("2026-10-30");
-    expect(mattersDay("2026-10-29", 1439, [], [])).toBe("2026-10-29");
-    expect(mattersDay("2026-10-31", 600, [], [])).toBe("2026-11-02");
+    expect(mattersDay("2026-10-29", 900, ["15:30", "14:00"])).toBe("2026-10-29");
+    expect(mattersDay("2026-10-29", 930, ["15:30", "14:00"])).toBe("2026-10-30");
+    expect(mattersDay("2026-10-29", 1439, [])).toBe("2026-10-29");
+    expect(mattersDay("2026-10-31", 600, [])).toBe("2026-11-02");
+  });
+
+  it("takes a child without a time to leave as staying until its institution closes", () => {
+    const ends = [
+      { leaves: "12:00", closes: "17:00" },
+      { leaves: undefined, closes: "17:00" },
+      { leaves: undefined, closes: undefined },
+    ];
+    expect(childEnds(ends)).toEqual(["12:00", "17:00"]);
+    expect(mattersDay("2026-10-29", 13 * 60, childEnds(ends))).toBe("2026-10-29");
+    expect(mattersDay("2026-10-29", 17 * 60, childEnds(ends))).toBe("2026-10-30");
   });
 
   it("knows when a child leaves by its plan", () => {
@@ -233,6 +251,20 @@ describe("the day that matters", () => {
     expect(leavesAt({ ...FRIDAY, self_decider_end: null })).toBeUndefined();
     expect(leavesAt(null)).toBeUndefined();
     expect(lastPlanDay("2026-10-29")).toBe("2027-10-28");
+  });
+});
+
+describe("the days a series covers", () => {
+  it("are its weekday from its first day, every week or every other, up to its end", () => {
+    expect(seriesCovers("weekly", null, "2026-10-29", "2026-11-05")).toBe(true);
+    expect(seriesCovers("weekly", null, "2026-10-29", "2026-11-04")).toBe(false);
+    expect(seriesCovers("every_2_weeks", null, "2026-10-29", "2026-11-05")).toBe(false);
+    expect(seriesCovers("every_2_weeks", null, "2026-10-29", "2026-11-12")).toBe(true);
+    expect(seriesCovers("weekly", "2026-11-06", "2026-10-29", "2026-11-12")).toBe(false);
+    expect(seriesCovers("never", null, "2026-10-29", "2026-10-29")).toBe(true);
+    expect(seriesCovers("never", null, "2026-10-29", "2026-11-05")).toBe(false);
+    expect(seriesCovers("weekly", "2026-11-05", "2026-10-29", "2026-11-05")).toBe(true);
+    expect(seriesCovers("weekly", null, "2026-10-29", "2026-10-22")).toBe(false);
   });
 });
 

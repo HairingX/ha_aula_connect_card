@@ -344,6 +344,8 @@ export class AulaStore {
   #attach(): void {
     if (this.#attached) return;
     this.#attached = true;
+    // The connection may have come back while nothing listened to it.
+    this.#online = this.#connection.connected !== false;
     this.#connection.addEventListener("ready", this.#onReady);
     this.#connection.addEventListener("disconnected", this.#onDisconnected);
     this.#unwatchEntries = entriesCollection(this.#connection).subscribe(this.#onEntries);

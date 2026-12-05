@@ -42,6 +42,8 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     progress: undefined,
     hidden: false,
     checked: undefined,
+    lost: false,
+    lock: undefined,
     ...changes,
   };
 }
@@ -89,7 +91,8 @@ describe("deleting a repeat", () => {
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(0);
     await online(card, hass);
     await tap(card, "dialog .kg-delete");
-    await tap(card, "dialog .kg-delete");
+    expect(all(card, "dialog .kg-delete")).toHaveLength(0);
+    expect(texts(card, "dialog .window-note")).toContain("Sletter Idas gentagelse …");
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
     release({ deleted: true, after_error: true });
     await settled(card);
@@ -113,11 +116,13 @@ describe("deleting a repeat", () => {
     await tap(card, "dialog .kg-delete");
     await settled(card);
     await offline(card, hass);
-    expect(texts(card, "#kg-delete-note")).toEqual(["Kan tjekkes, når forbindelsen er tilbage."]);
-    await tap(card, "dialog .kg-check");
+    expect(texts(card, "dialog .kg-check-delete + .field-help")).toEqual([
+      "Kan tjekkes, når forbindelsen er tilbage.",
+    ]);
+    await tap(card, "dialog .kg-check-delete");
     expect(sent(hass, "check")).toHaveLength(0);
     await online(card, hass);
-    await tap(card, "dialog .kg-check");
+    await tap(card, "dialog .kg-check-delete");
     await settled(card);
     expect(texts(card, "dialog .kg-error")).toEqual([
       "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
@@ -512,8 +517,10 @@ describe("the sheet's saves", () => {
     who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await settled(card);
     await save(card);
-    expect(recordsFor(hass.connection).get(IDA, TODAY)?.pickup).toBe("Faster Ruth");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem igen i dag"]);
+    await save(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
   });
 
   it("offer a way home with another child not in the child's list as it is", async () => {
