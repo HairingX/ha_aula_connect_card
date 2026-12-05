@@ -269,7 +269,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   protected wantsPlans = false;
 
   /** The days beyond this week and next the card shows the children's coming and going of. */
-  protected planDays: () => DayRange | undefined = () => undefined;
+  protected planDays: () => readonly DayRange[] = () => [];
 
   /** Whether the card shows only the children the children's bar shows. */
   protected followsSelection = true;
@@ -782,19 +782,28 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       this.#letGo();
       // Only a modal dialog keeps the page behind it from a finger and the keyboard; iOS still
       // drags the page behind a dialog, unless the page itself is held still.
-      const dialog = this.renderRoot.querySelector("dialog");
+      const dialogs = [...this.renderRoot.querySelectorAll("dialog")];
+      const [dialog] = dialogs;
       // A dialog taken off the page with its card, as Home Assistant takes a hidden dashboard off
       // it, stays open but is no longer modal: it is shown modal again when the card comes back.
-      if (dialog?.open === true && this.#offPage) dialog.removeAttribute("open");
+      if (this.#offPage) for (const each of dialogs) each.removeAttribute("open");
       this.#offPage = false;
-      if (dialog && !dialog.open) {
-        dialog.showModal();
-        this.#openedAt = undefined;
+      // A window opened over another is shown after it, so that it stands on top.
+      for (const each of dialogs) {
+        if (each.open) continue;
+        each.showModal();
+        if (each === dialog) this.#openedAt = undefined;
       }
       if (dialog) this.#openAt(dialog);
-      this.#holdPage(dialog !== null);
+      this.#holdPage(dialog !== undefined);
       this.#measure();
+      this.rendered();
     });
+  }
+
+  /** Measures what the card's own layout needs after each render; nothing by default. */
+  protected rendered(): void {
+    return undefined;
   }
 
   /** The place the open window was last brought to, as its `data-opens-at` names it. */

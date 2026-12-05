@@ -4468,3 +4468,561 @@ export const family = css`
     padding-top: var(--aula-space-2);
   }
 `;
+
+/**
+ * Komme/gå: its tabs, Tider's rows and days coming, the sheet that changes the times, and the
+ * snackbar. The colours that must stay readable on any theme are worked out from it on the card.
+ */
+export const presence = css`
+  :host {
+    --kg-primary: var(--primary-color, #03a9f4);
+    --kg-filled-text: var(--kg-on-primary, #000);
+    --kg-ring: var(--kg-accent, var(--aula-text));
+    --kg-bad: var(--kg-error, var(--error-color, #db4437));
+  }
+  .kg-card {
+    gap: var(--aula-space-4);
+  }
+  :is(.kg-card, .kg-sheet, .kg-snackbar)
+    :is(button, input, select, summary, [role="option"]):focus-visible {
+    outline: 2px solid var(--kg-ring);
+    outline-offset: 2px;
+  }
+  /* The tabs: Aula's three parts of Komme/gå, the chosen one underlined. */
+  .kg-tabs {
+    display: flex;
+    gap: var(--aula-space-1);
+    margin: 0 calc(-1 * var(--aula-space-2));
+    border-bottom: 1px solid var(--aula-line);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .kg-tab {
+    flex: none;
+    min-height: var(--aula-target);
+    padding: 0 var(--aula-space-3);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--aula-text-2);
+    font: inherit;
+    font-weight: var(--aula-medium);
+    cursor: pointer;
+  }
+  .kg-tab[aria-selected="true"] {
+    border-bottom-color: var(--kg-ring);
+    color: var(--aula-text);
+  }
+  .kg-tab:focus-visible {
+    outline-offset: -2px;
+  }
+  /* A part's own heading is the tab's name. */
+  .kg-panel > .family-card > .block-head {
+    display: none;
+  }
+  .kg-panel,
+  .kg-tider {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .kg-banner,
+  .kg-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--aula-space-2);
+    margin: 0;
+    --mdc-icon-size: 18px;
+  }
+  .kg-banner {
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-muted);
+  }
+  .kg-error {
+    color: var(--kg-bad);
+    font-size: var(--aula-font-s);
+  }
+  .kg-error ha-icon {
+    color: inherit;
+  }
+  .kg-weekend {
+    margin: 0;
+    color: var(--aula-text-2);
+  }
+  /* The switch between today and the next school day. */
+  .kg-switch {
+    display: inline-flex;
+    align-self: flex-start;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px var(--aula-line);
+  }
+  .kg-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-height: 40px;
+    padding: 0 var(--aula-space-4);
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--aula-text);
+    font: inherit;
+    cursor: pointer;
+    --mdc-icon-size: 16px;
+  }
+  .kg-segment[aria-pressed="true"] {
+    background: var(--kg-primary);
+    color: var(--kg-filled-text);
+    font-weight: var(--aula-medium);
+  }
+  .kg-day {
+    margin: 0;
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-medium);
+  }
+  .kg-hours {
+    margin: 0;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  /* A child's row: its face, its day in a line, and a mark where a save went wrong. */
+  .kg-rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0 calc(-1 * var(--aula-space-2));
+    padding: 0;
+    list-style: none;
+  }
+  .kg-row {
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--aula-space-3);
+    width: 100%;
+    min-height: var(--aula-target);
+    padding: var(--aula-space-2);
+    border: 0;
+    border-radius: var(--aula-radius);
+    background: none;
+    color: var(--aula-text);
+    font: inherit;
+    text-align: start;
+    --aula-face: 32px;
+  }
+  button.kg-row {
+    cursor: pointer;
+  }
+  button.kg-row[aria-disabled="true"] {
+    cursor: default;
+  }
+  @media (hover: hover) {
+    button.kg-row[aria-disabled="false"]:hover {
+      background: var(--aula-fill-muted);
+    }
+  }
+  .kg-row.lit {
+    background: var(--aula-fill-strong);
+    transition: background 1s ease-out;
+  }
+  .kg-row-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .kg-row-name {
+    font-weight: var(--aula-medium);
+  }
+  .kg-row-line,
+  .kg-row-note {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    line-height: var(--aula-condensed);
+  }
+  .kg-now,
+  .kg-written {
+    display: block;
+  }
+  .kg-written {
+    color: var(--aula-text);
+  }
+  .kg-hint {
+    color: var(--kg-ring);
+  }
+  .kg-row-mark {
+    flex: none;
+    color: var(--kg-bad);
+    --mdc-icon-size: 20px;
+  }
+  .kg-segment .kg-row-mark {
+    --mdc-icon-size: 16px;
+  }
+  .kg-edit {
+    justify-content: flex-start;
+  }
+  .kg-edit .window-note {
+    flex-basis: 100%;
+  }
+  :is(.kg-edit-all, .kg-save, .kg-confirm .filled-button) {
+    background: var(--kg-primary);
+    color: var(--kg-filled-text);
+  }
+  :is(.kg-edit-all, .kg-save)[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .kg-confirm .filled-button.danger {
+    background: var(--error-color, #db4437);
+    color: var(--kg-on-error, #000);
+  }
+  /* The days coming, folded under one line that counts what is not saved. */
+  .kg-coming {
+    border-top: 1px solid var(--aula-line);
+  }
+  .kg-coming > summary,
+  .kg-more > summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: var(--aula-target);
+    justify-content: center;
+    cursor: pointer;
+    list-style: none;
+  }
+  .kg-coming > summary::-webkit-details-marker,
+  .kg-more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .kg-more-title {
+    font-weight: var(--aula-medium);
+  }
+  .kg-more-sum {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-week {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+    margin-top: var(--aula-space-3);
+  }
+  .kg-week-head {
+    display: flex;
+    gap: var(--aula-space-2);
+    margin: 0;
+    font-size: var(--aula-font-m);
+  }
+  .kg-week-head span {
+    color: var(--aula-text-2);
+    font-weight: var(--aula-normal);
+  }
+  .kg-coming-day {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .kg-coming-day h5 {
+    margin: 0;
+    font-size: var(--aula-font-m);
+    font-weight: var(--aula-medium);
+  }
+  .kg-coming-day p {
+    margin: 0;
+  }
+  .kg-more-weeks {
+    align-self: flex-start;
+    margin-top: var(--aula-space-2);
+  }
+
+  /* The snackbar: under everything, over the page's foot, as Home Assistant's own. */
+  .kg-snackbar {
+    position: fixed;
+    z-index: 4;
+    left: 50%;
+    bottom: calc(var(--aula-space-4) + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aula-space-1) var(--aula-space-2);
+    width: min(calc(100vw - 2 * var(--aula-space-4)), 560px);
+    padding: var(--aula-space-2) var(--aula-space-2) var(--aula-space-2) var(--aula-space-4);
+    border-radius: var(--aula-radius);
+    background: var(--primary-text-color, #212121);
+    box-shadow: var(--ha-box-shadow-l, 0 8px 16px rgba(0, 0, 0, 0.25));
+    color: var(--card-background-color, #fff);
+    transform: translateX(-50%);
+  }
+  .kg-snack-text,
+  .kg-snack-note {
+    flex: 1 1 200px;
+    margin: 0;
+    line-height: var(--aula-condensed);
+  }
+  .kg-snack-note {
+    font-size: var(--aula-font-s);
+  }
+  .kg-snackbar .text-button {
+    color: inherit;
+  }
+  .kg-snackbar :is(button):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
+
+  /* The sheet: the whole height on a phone, its foot always in sight. */
+  .detail.kg-sheet {
+    width: min(calc(100vw - 2 * var(--aula-space-4)), 560px);
+    height: calc(100dvh - 2 * var(--aula-space-4));
+  }
+  @media (max-width: 600px) {
+    .detail.kg-sheet {
+      width: 100vw;
+      height: calc(100dvh - var(--aula-space-4));
+    }
+  }
+  .kg-body {
+    min-height: 100%;
+    box-sizing: border-box;
+  }
+  .kg-head .kg-sick-button {
+    flex: none;
+    margin-top: var(--aula-space-1);
+  }
+  .kg-sheet fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .kg-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .kg-sheet legend {
+    padding: 0;
+    margin-bottom: var(--aula-space-2);
+  }
+  .kg-sick {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    --aula-face: 24px;
+  }
+  .kg-sick li {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+  }
+  .kg-mark,
+  .kg-tag {
+    padding: 0 var(--aula-space-2);
+    border-radius: 999px;
+    background: var(--aula-fill-muted);
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-normal);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .kg-scope-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aula-space-1) var(--aula-space-2);
+    margin: 0;
+    padding: var(--aula-space-2) var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+  }
+  .kg-scope-line span {
+    flex: 1 1 200px;
+  }
+  .kg-scope {
+    position: relative;
+    padding: var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+  }
+  .kg-scope-close {
+    position: absolute;
+    top: var(--aula-space-1);
+    right: var(--aula-space-1);
+  }
+  .kg-scope-plan {
+    display: flex;
+    gap: var(--aula-space-2);
+    margin: 0;
+    color: var(--aula-text-2);
+    --aula-face: 24px;
+  }
+  .kg-radio,
+  .kg-tick {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-height: 40px;
+    cursor: pointer;
+  }
+  .kg-radio input,
+  .kg-tick input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--kg-primary);
+  }
+  .kg-time {
+    max-width: 10em;
+  }
+  .kg-time-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--aula-space-3);
+  }
+  .kg-who {
+    position: relative;
+  }
+  .kg-who-hint,
+  .kg-status {
+    margin: 0;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-list {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--aula-line);
+    border-radius: var(--aula-radius);
+    background: var(--aula-surface);
+  }
+  .kg-group {
+    margin: 0;
+    padding: var(--aula-space-2) var(--aula-space-3) var(--aula-space-1);
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+  }
+  .kg-option {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 40px;
+    justify-content: center;
+    padding: var(--aula-space-1) var(--aula-space-3);
+    cursor: pointer;
+  }
+  .kg-option[aria-selected="true"] {
+    background: var(--aula-fill-strong);
+    box-shadow: inset 3px 0 0 var(--kg-ring);
+  }
+  .kg-option-hint {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-more {
+    border-top: 1px solid var(--aula-line);
+  }
+  .kg-more[open] > summary {
+    margin-bottom: var(--aula-space-3);
+  }
+  .kg-more-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-4);
+  }
+  .kg-end {
+    display: flex;
+    gap: var(--aula-space-2);
+    align-items: center;
+  }
+  .kg-date {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .kg-date .text-input {
+    flex: 1;
+    min-width: 0;
+  }
+  /* The picker shows only its calendar: the date is written in the field beside it. */
+  .kg-picker::-webkit-datetime-edit {
+    display: none;
+  }
+  .kg-picker::-webkit-calendar-picker-indicator {
+    margin: auto;
+    cursor: pointer;
+  }
+  .kg-picker {
+    flex: none;
+    width: var(--aula-target);
+    min-height: var(--aula-target);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--aula-text);
+    color-scheme: light dark;
+  }
+  .kg-foot {
+    position: sticky;
+    bottom: calc(-1 * var(--detail-foot));
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    margin: auto calc(-1 * var(--detail-pad)) calc(-1 * var(--detail-foot));
+    padding: var(--aula-space-3) var(--detail-pad) var(--detail-foot);
+    border-top: 1px solid var(--aula-line);
+    background: var(
+      --ha-dialog-surface-background,
+      var(--mdc-theme-surface, var(--card-background-color, #fff))
+    );
+  }
+  .kg-foot p {
+    margin: 0;
+  }
+  .kg-foot .window-actions {
+    justify-content: flex-end;
+  }
+  .kg-result {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--aula-space-1);
+  }
+  .kg-result p {
+    margin: 0;
+  }
+  .detail.kg-confirm {
+    width: min(calc(100vw - 2 * var(--aula-space-4)), 400px);
+    height: auto;
+    margin: auto;
+    border-radius: var(--ha-dialog-border-radius, var(--ha-border-radius-3xl, 24px));
+  }
+
+  /* The overview's line of the day: what Aula has, and what was not saved, with Ret at its end. */
+  .ov-plan .kg-lines {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .ov-plan .kg-written {
+    color: var(--aula-text);
+  }
+  .ov-plan .kg-row-mark {
+    --mdc-icon-size: 18px;
+  }
+  .ov-plan .pack-edit {
+    color: var(--kg-ring);
+  }
+  .kg-elsewhere {
+    align-self: flex-start;
+    color: var(--kg-bad);
+  }
+`;

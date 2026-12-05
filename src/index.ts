@@ -9,7 +9,6 @@
  * @packageDocumentation
  */
 
-import { AulaConnectAbsenceCard } from "./cards/absence-card.ts";
 import { AulaConnectChildrenCard } from "./cards/children-card.ts";
 import { AulaConnectGalleryCard } from "./cards/gallery-card.ts";
 import { AulaConnectContactsCard } from "./cards/contacts-card.ts";
@@ -18,14 +17,10 @@ import { AulaConnectImportantCard } from "./cards/important-card.ts";
 import { AulaConnectNewsCard } from "./cards/news-card.ts";
 import { AulaConnectNotificationsCard } from "./cards/notifications-card.ts";
 import { AulaConnectOverviewCard } from "./cards/overview-card.ts";
-import { AulaConnectPickupCard } from "./cards/pickup-card.ts";
-import { AulaConnectPlansCard } from "./cards/plans-card.ts";
+import { AulaConnectPresenceCard } from "./cards/presence-card.ts";
 import { defineCard } from "./cards/register.ts";
-import { AulaConnectSickCard } from "./cards/sick-card.ts";
-import { AulaConnectVacationCard } from "./cards/vacation-card.ts";
 import { AulaConnectWeekCard } from "./cards/week-card.ts";
 import {
-  ABSENCE_CARD,
   CHILDREN_CARD,
   GALLERY_CARD,
   IMPORTANT_CARD,
@@ -34,10 +29,7 @@ import {
   NEWS_CARD,
   NOTIFICATIONS_CARD,
   OVERVIEW_CARD,
-  PICKUP_CARD,
-  PLANS_CARD,
-  SICK_CARD,
-  VACATION_CARD,
+  PRESENCE_CARD,
 } from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
 import { registerStrategy } from "./strategy.ts";
@@ -58,11 +50,7 @@ const defined = [
   defineCard(MESSAGES_CARD, AulaConnectMessagesCard),
   defineCard(CONTACTS_CARD, AulaConnectContactsCard),
   defineCard(NOTIFICATIONS_CARD, AulaConnectNotificationsCard),
-  defineCard(SICK_CARD, AulaConnectSickCard),
-  defineCard(VACATION_CARD, AulaConnectVacationCard),
-  defineCard(ABSENCE_CARD, AulaConnectAbsenceCard),
-  defineCard(PLANS_CARD, AulaConnectPlansCard),
-  defineCard(PICKUP_CARD, AulaConnectPickupCard),
+  defineCard(PRESENCE_CARD, AulaConnectPresenceCard),
 ];
 
 if (strategy || defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);

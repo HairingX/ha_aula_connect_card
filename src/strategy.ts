@@ -24,11 +24,7 @@ import {
   NOTIFICATIONS_CARD,
   NOTIFICATIONS_ICON,
   OVERVIEW_CARD,
-  PICKUP_CARD,
-  PLANS_CARD,
-  SICK_CARD,
-  ABSENCE_CARD,
-  VACATION_CARD,
+  PRESENCE_CARD,
 } from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
 import { sharedWith } from "./config/dashboard.ts";
@@ -111,8 +107,8 @@ function page(title: string, path: string, icon: string, cards: readonly CardCon
 
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
- * pages, each under the bar: Vigtigt, Uge, Komme/gå with the times, the Fravær card, unless `sick`
- * and `vacation` leave both out, and the pickup people, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
+ * pages, each under the bar: Vigtigt, Uge, Komme/gå, one card with the times, Fravær, unless `sick`
+ * and `vacation` leave both out, and the pickup people as tabs, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
  * `reads` has the news, the pictures, the messages, the contact lists and what is unread, or is
  * undefined. Each card is given the
  * settings of `config` it has.
@@ -129,13 +125,12 @@ export function dashboard(
     card(type, children, extra, config);
   const bar = (looks: boolean): CardConfig =>
     of(CHILDREN_CARD, looks ? {} : { look_switch: false });
-  // Fravær is one card; where one half is left out, the card of the other half alone.
-  const absence =
-    config.sick === false
-      ? config.vacation === false
-        ? undefined
-        : of(VACATION_CARD)
-      : of(config.vacation === false ? SICK_CARD : ABSENCE_CARD);
+  // Fravær is a tab of Komme/gå; where one half is left out, the other half alone, and where both
+  // are, no tab.
+  const presence = of(PRESENCE_CARD, {
+    ...(config.sick === false ? { sick: false } : {}),
+    ...(config.vacation === false ? { vacation: false } : {}),
+  });
   const overview = of(OVERVIEW_CARD);
   return {
     title: "Aula",
@@ -153,12 +148,7 @@ export function dashboard(
         of(IMPORTANT_CARD),
       ]),
       page(t("navWeek"), DEFAULT_PATHS.week, "mdi:calendar-week", [bar(false), of(WEEK_CARD)]),
-      page(t("navPresence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [
-        bar(false),
-        of(PLANS_CARD),
-        ...(absence ? [absence] : []),
-        of(PICKUP_CARD),
-      ]),
+      page(t("navPresence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), presence]),
       ...(allows("news")
         ? [page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)])]
         : []),

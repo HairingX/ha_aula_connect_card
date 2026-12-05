@@ -587,28 +587,28 @@ describe("a window opened from an address", () => {
 
   it("opens Fravær's request, sick report and vacation at their first step", async () => {
     at("/aula/fravaer?aula=anmodning-91");
-    const request = await mountOn("absence");
+    const request = await mountOn("presence");
     expect(windowText(request)).toContain("Juleferie");
     unmountAll();
     at("/aula/fravaer?aula=sygemeld");
-    const sick = await mountOn("absence");
+    const sick = await mountOn("presence");
     expect(windowText(sick)).toContain("Hvem er syg?");
     expect(sick.shadowRoot?.querySelector("dialog .face-choice[aria-pressed=true]")).toBeNull();
     unmountAll();
     at("/aula/fravaer?aula=ferie");
-    const vacation = await mountOn("vacation");
+    const vacation = await mountOn("presence", { config: { sick: false } });
     expect(windowText(vacation)).toContain("Meld ferie/fri");
     unmountAll();
     at("/aula/fravaer?aula=anmodning-5");
-    const gone = await mountOn("vacation");
+    const gone = await mountOn("presence", { config: { sick: false } });
     expect(windowText(gone)).toContain("Ikke fundet");
     unmountAll();
     at("/aula/fravaer?aula=sygemeld");
-    const off = await mountOn("sick", { children: DAYS_ONLY });
+    const off = await mountOn("presence", { children: DAYS_ONLY, config: { vacation: false } });
     expect(windowText(off)).toContain("ikke delt med dig");
     unmountAll();
     at("/aula/fravaer?aula=ferie");
-    const none = await mountOn("absence", { children: DAYS_ONLY });
+    const none = await mountOn("presence", { children: DAYS_ONLY });
     expect(windowText(none)).toContain("ikke delt med dig");
   });
 

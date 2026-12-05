@@ -73,7 +73,6 @@ import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
 import { packEdit, type PackScope } from "./pack.ts";
 import { packThing } from "./things.ts";
-import { overviewPlan, type PlanTarget } from "./plans.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
 export interface AbsenceView {
@@ -122,8 +121,10 @@ export interface OverviewOptions {
   readonly closed: readonly ClosedFor[];
   /** Whether a child's institution's hours could not be read, and none had been. */
   readonly hoursFailed: boolean;
-  /** The coming and going of each child's day that matters, by child id; none for a day with none. */
-  readonly plans: ReadonlyMap<number, PlanTarget>;
+  /** Renders the coming and going of a child's day that matters, with what was not saved. */
+  readonly plan: (child: Child) => unknown;
+  /** The line of the days not saved in Komme/gå the overview does not show. */
+  readonly elsewhere: unknown;
   /** How each look shows what is important, and the board the school hours. */
   readonly looks: {
     readonly rows: LookSettings;
@@ -635,8 +636,7 @@ function rows(
             state,
             view.children.map((shown) => shown.child),
           )}
-          ${overviewPlan(options.plans.get(item.child.child_id), ctx, state)}
-          ${item.content ? factStack(item.content.facts, ctx) : nothing}
+          ${options.plan(item.child)} ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.rows) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
         </section>`,
@@ -671,8 +671,7 @@ function columns(
             state,
             view.children.map((shown) => shown.child),
           )}
-          ${overviewPlan(options.plans.get(item.child.child_id), ctx, state)}
-          ${item.content ? factStack(item.content.facts, ctx) : nothing}
+          ${options.plan(item.child)} ${item.content ? factStack(item.content.facts, ctx) : nothing}
           ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.columns) : nothing}
           ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
         </section>`,
@@ -979,7 +978,7 @@ export function renderOverview(
                 )}
               </div>`
       }
-      ${requestBand(ctx, state, options)}
+      ${options.elsewhere} ${requestBand(ctx, state, options)}
     </div>
     <div class="ov-aside">
       ${renderAttention(options.attention, ctx, state)} ${nav(view, ctx, state, options)}

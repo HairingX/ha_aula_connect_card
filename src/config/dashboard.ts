@@ -16,9 +16,7 @@ import {
   parsePeople,
   parseSickThreads,
   parseText,
-  SICK_CARD,
-  VACATION_CARD,
-  ABSENCE_CARD,
+  PRESENCE_CARD,
 } from "./family.ts";
 import { WEEK_CARD } from "./week.ts";
 
@@ -53,9 +51,7 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
   ],
   [IMPORTANT_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
   [WEEK_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
-  [SICK_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
-  [VACATION_CARD]: ["sender"],
-  [ABSENCE_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
+  [PRESENCE_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
 };
 
 /** Returns the keys of `config` that `card` takes from the dashboard, as they are written. */

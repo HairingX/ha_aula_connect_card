@@ -5,9 +5,7 @@ import { AulaConnectChildrenCard } from "../../src/cards/children-card.ts";
 import { AulaConnectImportantCard } from "../../src/cards/important-card.ts";
 import { AulaConnectNewsCard } from "../../src/cards/news-card.ts";
 import { AulaConnectOverviewCard } from "../../src/cards/overview-card.ts";
-import { AulaConnectSickCard } from "../../src/cards/sick-card.ts";
-import { AulaConnectVacationCard } from "../../src/cards/vacation-card.ts";
-import { AulaConnectAbsenceCard } from "../../src/cards/absence-card.ts";
+import { AulaConnectPresenceCard } from "../../src/cards/presence-card.ts";
 import { AulaConnectGalleryCard } from "../../src/cards/gallery-card.ts";
 import { AulaConnectMessagesCard } from "../../src/cards/messages-card.ts";
 import { AulaConnectContactsCard } from "../../src/cards/contacts-card.ts";
@@ -182,14 +180,9 @@ describe("the cards in a sections view", () => {
         "aula-connect-important-card",
       ],
       [
-        AulaConnectSickCard,
-        { columns: "full", rows: "auto", min_columns: 4, min_rows: 2 },
-        "aula-connect-sick-card",
-      ],
-      [
-        AulaConnectVacationCard,
-        { columns: "full", rows: "auto", min_columns: 4, min_rows: 2 },
-        "aula-connect-vacation-card",
+        AulaConnectPresenceCard,
+        { columns: "full", rows: "auto", min_columns: 4, min_rows: 3 },
+        "aula-connect-presence-card",
       ],
       [
         AulaConnectMessagesCard,
@@ -205,11 +198,6 @@ describe("the cards in a sections view", () => {
         AulaConnectContactsCard,
         { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 },
         "aula-connect-contacts-card",
-      ],
-      [
-        AulaConnectAbsenceCard,
-        { columns: "full", rows: "auto", min_columns: 4, min_rows: 2 },
-        "aula-connect-absence-card",
       ],
       [
         AulaConnectNewsCard,
@@ -232,9 +220,7 @@ describe("the cards in a sections view", () => {
     expect(new AulaConnectChildrenCard().getCardSize()).toBe(2);
     expect(new AulaConnectOverviewCard().getCardSize()).toBe(10);
     expect(new AulaConnectImportantCard().getCardSize()).toBe(6);
-    expect(new AulaConnectSickCard().getCardSize()).toBe(3);
-    expect(new AulaConnectVacationCard().getCardSize()).toBe(3);
-    expect(new AulaConnectAbsenceCard().getCardSize()).toBe(3);
+    expect(new AulaConnectPresenceCard().getCardSize()).toBe(8);
     expect(new AulaConnectGalleryCard().getCardSize()).toBe(4);
     expect(new AulaConnectMessagesCard().getCardSize()).toBe(4);
     expect(new AulaConnectContactsCard().getCardSize()).toBe(4);
@@ -243,7 +229,7 @@ describe("the cards in a sections view", () => {
   });
 
   it("send nothing without Home Assistant", async () => {
-    await expect(new AulaConnectSickCard().callWS({ type: "x" })).rejects.toThrow(
+    await expect(new AulaConnectPresenceCard().callWS({ type: "x" })).rejects.toThrow(
       "Home Assistant is not connected",
     );
   });

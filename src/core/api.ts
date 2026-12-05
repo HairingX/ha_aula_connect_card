@@ -5,6 +5,8 @@
  * @packageDocumentation
  */
 
+import { isConnectionLost } from "home-assistant-js-websocket";
+
 import type { Translate } from "./i18n.ts";
 import {
   CHANGES,
@@ -913,12 +915,15 @@ export class ChangeFailed extends Error {
   readonly code: string | undefined;
   /** The change as it was sent. */
   readonly sent: ChangeMessage;
+  /** Whether the connection was lost before an answer came, so that it may have gone through. */
+  readonly lost: boolean;
 
   /** Takes in `error`, which the change `sent` failed with. */
   constructor(error: unknown, sent: ChangeMessage) {
     super(errorField(error, "message") ?? String(error));
     this.code = errorCode(error);
     this.sent = sent;
+    this.lost = isConnectionLost(error);
   }
 
   /** Returns the failure of the same change with another code, `code`. */

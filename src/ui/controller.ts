@@ -27,12 +27,12 @@ export interface Wanted {
   /** Whether it shows the children's coming and going this week and next. */
   readonly plans: boolean;
   /** Other days it shows the children's coming and going of. */
-  readonly planDays: DayRange | undefined;
+  readonly planDays: readonly DayRange[];
 }
 
 // The days a card shows beyond the store's range, as one text.
 function beyond(wanted: Wanted | undefined): string {
-  const days = [wanted?.extra, wanted?.planDays];
+  const days: (DayRange | undefined)[] = [wanted?.extra].concat(wanted?.planDays);
   return days.map((range) => (range ? `${range.start}/${range.end}` : "")).join("|");
 }
 
@@ -63,6 +63,11 @@ export class AulaController {
   constructor(host: ControllerHost, hooks: ControllerHooks) {
     this.#host = host;
     this.#hooks = hooks;
+  }
+
+  /** The store the card watches; undefined until it does. */
+  get store(): AulaStore | undefined {
+    return this.#store;
   }
 
   /** What the store holds now; undefined until the card watches it. */

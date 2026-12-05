@@ -8,14 +8,22 @@ import { requestGroups } from "../../src/model/absence.ts";
 import { requestLine } from "../../src/ui/vacation-requests.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf, VACATIONS } from "../fixtures/family.ts";
-import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
+import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
-const VACATION = "aula-connect-vacation-card";
+const PRESENCE = "aula-connect-presence-card";
+
+function mountVacation(scenario: string, options: MountOptions = {}): ReturnType<typeof mount> {
+  return mount(PRESENCE, scenario, {
+    ...options,
+    tab: "absence",
+    config: { sick: false, ...options.config },
+  });
+}
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
 
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
@@ -72,7 +80,7 @@ afterEach(async () => {
 
 describe("the vacation requests in the Ferie/fri card", () => {
   it("lists the requests awaiting an answer first, the vacations, and those answered folded", async () => {
-    const { card } = await mount(VACATION, "thu-1000", { today: todayOf, commands: commands() });
+    const { card } = await mountVacation("thu-1000", { today: todayOf, commands: commands() });
     expect(texts(card, ".family-head")).toEqual(["Mangler svar", "Meldt"]);
     expect(texts(card, ".block-head .label.count")).toEqual(["3 meldt"]);
     expect(texts(card, ".family-title")).toEqual([
@@ -101,7 +109,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
   });
 
   it("says why the requests cannot be had, and still shows the vacations", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": () => {
@@ -117,7 +125,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
     const old = (): never => {
       throw wsError("unknown_command", "Unknown command.");
     };
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": old,
@@ -128,7 +136,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
   });
 
   it("answers a request day by day, with times on the days the child comes", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands(),
     });
@@ -189,7 +197,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
       })),
     };
     const late = { ...present(REQUESTS.requests[0]), deadline: "2026-10-28" };
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": (message) =>
@@ -216,7 +224,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
   });
 
   it("says why an answer was not sent, naming the child", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_request/answer": () => {
@@ -231,7 +239,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
   });
 
   it("asks again when the number awaiting an answer changes", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands(),
     });
@@ -250,7 +258,7 @@ describe("a request asked of two children", () => {
   const both = (): Commands => commands({ "aula_connect/vacation_requests": () => REQUESTS });
 
   it("is one row, and one answer sent for each child", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", { today: todayOf, commands: both() });
+    const { card, hass } = await mountVacation("thu-1000", { today: todayOf, commands: both() });
     expect(texts(card, ".family-title")[0]).toBe("Juleferie");
     // The Christmas request, Oskar's two vacations, the day both answered they do not come,
     // and the answered request.
@@ -275,7 +283,7 @@ describe("a request asked of two children", () => {
   });
 
   it("splits a day where the children differ, and joins it again", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", { today: todayOf, commands: both() });
+    const { card, hass } = await mountVacation("thu-1000", { today: todayOf, commands: both() });
     await tap(card, ".family-row", "Juleferie");
     expect(texts(card, "dialog .field-help")).toEqual([
       "Svaret for hver dag gælder Ida og Oskar. Har de forskellige tider, eller kommer kun den ene, så ret dagen hver for sig.",
@@ -320,7 +328,7 @@ describe("a request asked of two children", () => {
         },
       ],
     });
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": (message) =>
@@ -341,7 +349,7 @@ describe("a request asked of two children", () => {
     }));
     const full = { requests: [{ ...present(REQUESTS.requests[0]), days: staying }] };
     const short = { requests: [{ ...present(REQUESTS.requests[0]), days: staying.slice(0, 2) }] };
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": (message) =>
@@ -355,7 +363,7 @@ describe("a request asked of two children", () => {
 
   it("sends again only for the child whose answer failed", async () => {
     let failing = true;
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": () => REQUESTS,
@@ -383,7 +391,7 @@ describe("a request asked of two children", () => {
 
 describe("a request's state", () => {
   it("offers no answer where answering is turned off, and sends none", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: allowing(["vacations"]),
       today: todayOf,
       commands: commands(),
@@ -396,7 +404,7 @@ describe("a request's state", () => {
   });
 
   it("answers from a guardian whose entry allows it", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: [...allowing([]), ...SECOND_ENTRY],
       today: todayOf,
       commands: commands(),
@@ -433,7 +441,7 @@ describe("a request's state", () => {
 
 describe("the vacation card", () => {
   it("lists the vacations not over yet, each deletable where Aula lets it", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       commands: commands({ "aula_connect/vacation_requests": () => ({ requests: [] }) }),
     });
     expect(texts(card, "li.family-row .family-title")).toEqual([
@@ -464,7 +472,7 @@ describe("the vacation card", () => {
       id: 95,
       days: [{ ...present(answered.days[1]), date: "2026-12-22" }],
     };
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacation_requests": (message) =>
           message.child_id === OSKAR.child_id
@@ -486,7 +494,7 @@ describe("the vacation card", () => {
   });
 
   it("says when there is no vacation, or why the vacations cannot be had", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacations": () => ({ vacations: [] }),
         "aula_connect/vacation_requests": () => ({ requests: [] }),
@@ -495,7 +503,7 @@ describe("the vacation card", () => {
     expect(texts(card, ".empty-line")).toEqual(["Ingen ferie/fri meldt"]);
     expect(texts(card, ".block-head .label")).toEqual([]);
     unmountAll();
-    const { card: failing } = await mount(VACATION, "thu-1000", {
+    const { card: failing } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacations": () => {
           throw wsError("unknown_command", "Unknown command.");
@@ -506,7 +514,7 @@ describe("the vacation card", () => {
   });
 
   it("deletes a vacation once confirmed", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", { commands: commands() });
+    const { card, hass } = await mountVacation("thu-1000", { commands: commands() });
     await tap(card, ".family-row .icon-button");
     expect(windowText(card)).toContain("Slet ferie/fri for Oskar?");
     expect(all(card, "dialog .face-choice")).toEqual([]);
@@ -519,7 +527,7 @@ describe("the vacation card", () => {
   });
 
   it("says why a vacation was not deleted", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacations": () => ({
           vacations: [{ ...present(VACATIONS.vacations[0]), comment: "" }],
@@ -536,7 +544,7 @@ describe("the vacation card", () => {
 
   it("registers a vacation for the children chosen, from each guardian's entry", async () => {
     rememberSender(1002, "entry-b");
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands(),
     });
@@ -583,7 +591,7 @@ describe("the vacation card", () => {
   it("registers again only from the guardian's entry where it failed, saying for whom it is", async () => {
     rememberSender(1002, "entry-b");
     let failing = true;
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
         "aula_connect/vacation/add": (message) => {
@@ -616,7 +624,7 @@ describe("the vacation card", () => {
     rememberSender(1002, "entry-b");
     let failing = true;
     const shared = { vacations: [present(VACATIONS.vacations[0])] };
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
         "aula_connect/vacations": () => shared,
@@ -648,7 +656,7 @@ describe("the vacation card", () => {
   });
 
   it("offers neither registering nor deleting where that is turned off", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       children: allowing(["vacation_requests"]),
       commands: commands({ "aula_connect/vacation_requests": () => ({ requests: [] }) }),
     });
@@ -662,7 +670,7 @@ describe("the vacation card", () => {
   });
 
   it("registers a vacation only for the children whose entry allows it", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: CHILDREN.map((child) => ({
         ...child,
         allowed: child.child_id === 1001 ? ["vacations" as const] : [],
@@ -678,7 +686,7 @@ describe("the vacation card", () => {
   });
 
   it("registers for one child without asking whom, and says why it was not registered", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       config: { children: [1002] },
       commands: commands({
         "aula_connect/vacation/add": () => {
@@ -699,7 +707,7 @@ describe("the vacation card", () => {
   });
 
   it("says nothing of the days while they can be sent, and where they cannot, why", async () => {
-    const { card } = await mount(VACATION, "thu-1000", { commands: commands() });
+    const { card } = await mountVacation("thu-1000", { commands: commands() });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
     const said = (): string[] => texts(card, 'dialog .window-note[role="alert"]');
     await type(card, 'dialog input[type="date"]', "2026-11-02");
@@ -716,7 +724,7 @@ describe("the vacation card", () => {
   });
 
   it("registers a day off today in one window, the days set to today", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", { commands: commands() });
+    const { card, hass } = await mountVacation("thu-1000", { commands: commands() });
     await tap(card, ".window-actions .text-button", "Holder fri i dag");
     expect(windowText(card)).toContain("Ferie/fri for Ida og Oskar: 29. oktober");
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
@@ -727,7 +735,7 @@ describe("the vacation card", () => {
 
   it("deletes a vacation of two children once, or for the children chosen", async () => {
     const shared = { vacations: [present(VACATIONS.vacations[0])] };
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacations": () => shared,
         "aula_connect/vacation_requests": () => ({ requests: [] }),
@@ -758,7 +766,7 @@ describe("a vacation change Aula answered with an error", () => {
 
   it("reads a vacation back where it cannot be seen whether it was registered, and sends the rest on a tap", async () => {
     rememberSender(1002, "entry-b");
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
         "aula_connect/vacation/add": forA(["unknown"]),
@@ -798,7 +806,7 @@ describe("a vacation change Aula answered with an error", () => {
   });
 
   it("registers a vacation found not registered on reading back again on a tap, saying it was done after an error", async () => {
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacation/add": outcomes(["unknown", "after"]),
         "aula_connect/check": checks(["not_done"]),
@@ -816,7 +824,7 @@ describe("a vacation change Aula answered with an error", () => {
   });
 
   it("takes a vacation found registered for every entry on reading back as registered", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       commands: commands({
         "aula_connect/vacation/add": outcomes(["unknown"]),
         "aula_connect/check": checks(["done"]),
@@ -833,7 +841,7 @@ describe("a vacation change Aula answered with an error", () => {
   it("reads a deleted vacation back, and deletes the rest on a tap", async () => {
     rememberSender(1002, "entry-b");
     const shared = { vacations: [present(VACATIONS.vacations[0])] };
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
         "aula_connect/vacations": () => shared,
@@ -865,7 +873,7 @@ describe("a vacation change Aula answered with an error", () => {
   });
 
   it("says a vacation was deleted though Aula answered with an error", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       commands: commands({ "aula_connect/vacation/delete": outcomes(["after"]) }),
     });
     await tap(card, ".family-row .icon-button");
@@ -876,7 +884,7 @@ describe("a vacation change Aula answered with an error", () => {
 
   it("reads an answer back for the child it failed for, and answers again on a tap", async () => {
     const answer = outcomes(["unknown", "not_done", "after"]);
-    const { card, hass } = await mount(VACATION, "thu-1000", {
+    const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": () => REQUESTS,
@@ -910,7 +918,7 @@ describe("a vacation change Aula answered with an error", () => {
   });
 
   it("takes an answer found sent on reading back as sent, from the guardian it was sent as", async () => {
-    const { card } = await mount(VACATION, "thu-1000", {
+    const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": () => REQUESTS,

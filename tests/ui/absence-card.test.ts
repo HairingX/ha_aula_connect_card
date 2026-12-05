@@ -1,18 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
-import { AulaConnectAbsenceCard } from "../../src/cards/absence-card.ts";
+import { AulaConnectPresenceCard } from "../../src/cards/presence-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { wsError } from "../fake-hass.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
-import { all, mount, unmountAll } from "../fixtures/mount.ts";
+import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
 import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
-const ABSENCE = "aula-connect-absence-card";
+const PRESENCE = "aula-connect-presence-card";
+
+function mountAbsence(scenario: string, options: MountOptions = {}): ReturnType<typeof mount> {
+  return mount(PRESENCE, scenario, {
+    ...options,
+    tab: "absence",
+    config: { ...options.config },
+  });
+}
 const [, OSKAR] = CHILDREN as [Child, Child];
 
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
@@ -73,11 +81,11 @@ afterEach(async () => {
 
 describe("the Fravær card", () => {
   it("has the two ways in, the requests awaiting an answer, who is away, and those answered", async () => {
-    const { card } = await mount(ABSENCE, "thu-1000", {
+    const { card } = await mountAbsence("thu-1000", {
       today: sickOskar(),
       commands: commands(),
     });
-    expect(card).toBeInstanceOf(AulaConnectAbsenceCard);
+    expect(card).toBeInstanceOf(AulaConnectPresenceCard);
     expect(texts(card, ".absence-actions button")).toEqual(["Meld syg", "Meld ferie/fri"]);
     expect(texts(card, ".family-head")).toEqual(["Mangler svar", "I dag og frem"]);
     expect(texts(card, ".family-title")).toEqual([
@@ -95,7 +103,7 @@ describe("the Fravær card", () => {
   });
 
   it("opens the sick window with every child and none chosen, and the vacation window", async () => {
-    const { card } = await mount(ABSENCE, "thu-1000", { today: todayOf, commands: commands() });
+    const { card } = await mountAbsence("thu-1000", { today: todayOf, commands: commands() });
     await tap(card, '.absence-actions [data-detail="sick"]');
     expect(texts(card, "dialog .face-choice span:not(.face)")).toEqual(["Ida", "Oskar"]);
     expect(all(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual([]);
@@ -105,7 +113,7 @@ describe("the Fravær card", () => {
   });
 
   it("says since when a child has been ill, and offers no taking back that cannot be done", async () => {
-    const { card } = await mount(ABSENCE, "thu-1000", {
+    const { card } = await mountAbsence("thu-1000", {
       today: sickOskar({ route: "tabulex", since: "2026-10-27" }),
       commands: commands(),
     });
@@ -115,7 +123,7 @@ describe("the Fravær card", () => {
   });
 
   it("takes a report back in a window of its own, with one tap", async () => {
-    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+    const { card, hass } = await mountAbsence("thu-1000", {
       today: sickOskar(),
       commands: commands(),
     });
@@ -132,7 +140,7 @@ describe("the Fravær card", () => {
   });
 
   it("says why a report could not be taken back, and offers it again", async () => {
-    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+    const { card, hass } = await mountAbsence("thu-1000", {
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": () => {
@@ -151,7 +159,7 @@ describe("the Fravær card", () => {
   });
 
   it("reads a report's taking back again where it cannot be seen whether it went", async () => {
-    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+    const { card, hass } = await mountAbsence("thu-1000", {
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": outcomes(["unknown", "after"]),
@@ -189,7 +197,7 @@ describe("the Fravær card", () => {
   });
 
   it("takes a report's taking back found done on reading back as done", async () => {
-    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+    const { card, hass } = await mountAbsence("thu-1000", {
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": outcomes(["unknown"]),
@@ -206,7 +214,7 @@ describe("the Fravær card", () => {
   });
 
   it("says when nobody is away, and while the vacations come", async () => {
-    const { card } = await mount(ABSENCE, "thu-1000", {
+    const { card } = await mountAbsence("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": () => ({ requests: [] }),
@@ -217,7 +225,7 @@ describe("the Fravær card", () => {
     expect(texts(card, ".empty-line")).toEqual(["Intet fravær forude"]);
     expect(all(card, ".family-fold")).toEqual([]);
     unmountAll();
-    const { card: waiting } = await mount(ABSENCE, "thu-1000", {
+    const { card: waiting } = await mountAbsence("thu-1000", {
       today: todayOf,
       commands: commands({ "aula_connect/vacations": () => new Promise(() => undefined) }),
     });
@@ -228,7 +236,7 @@ describe("the Fravær card", () => {
     const down = () => {
       throw wsError("home_assistant_error", "Aula is down");
     };
-    const { card } = await mount(ABSENCE, "thu-1000", {
+    const { card } = await mountAbsence("thu-1000", {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_requests": down,
@@ -240,7 +248,7 @@ describe("the Fravær card", () => {
   });
 
   it("offers no way in that the options turn off", async () => {
-    const { card } = await mount(ABSENCE, "thu-1000", {
+    const { card } = await mountAbsence("thu-1000", {
       children: allowing([]),
       today: todayOf,
       commands: commands(),
@@ -248,7 +256,7 @@ describe("the Fravær card", () => {
     expect(all(card, ".absence-actions button")).toEqual([]);
     expect(all(card, ".off")).toEqual([]);
     unmountAll();
-    const { card: writes } = await mount(ABSENCE, "thu-1000", {
+    const { card: writes } = await mountAbsence("thu-1000", {
       children: allowing(["messages"]),
       today: todayOf,
       commands: commands(),
@@ -257,7 +265,7 @@ describe("the Fravær card", () => {
   });
 
   it("reads the vacations again once one is deleted, and the requests once one is answered", async () => {
-    const { card, hass } = await mount(ABSENCE, "thu-1000", {
+    const { card, hass } = await mountAbsence("thu-1000", {
       today: todayOf,
       commands: commands(),
     });

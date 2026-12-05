@@ -16,22 +16,14 @@ export const OVERVIEW_CARD = "aula-connect-overview-card";
 export const IMPORTANT_CARD = "aula-connect-important-card";
 /** The news feed's element. */
 export const NEWS_CARD = "aula-connect-news-card";
-/** The card that reports a child sick. */
-export const SICK_CARD = "aula-connect-sick-card";
-/** Ferie/fri: the vacations and the vacation requests. */
-export const VACATION_CARD = "aula-connect-vacation-card";
 /** The messages' threads. */
 export const MESSAGES_CARD = "aula-connect-messages-card";
 /** The gallery's albums and pictures. */
 export const GALLERY_CARD = "aula-connect-gallery-card";
 /** The contact lists' element. */
 export const CONTACTS_CARD = "aula-connect-contacts-card";
-/** Fravær: sickness, vacations and vacation requests in one card. */
-export const ABSENCE_CARD = "aula-connect-absence-card";
-/** Komme/gå's times: each child's coming and going, a week at a time. */
-export const PLANS_CARD = "aula-connect-plans-card";
-/** Komme/gå's pickup people: who may collect each child. */
-export const PICKUP_CARD = "aula-connect-pickup-card";
+/** Komme/gå: the times, the absence and the pickup people, each a tab of one card. */
+export const PRESENCE_CARD = "aula-connect-presence-card";
 /** The overview of what is unread, by Aula's areas, and clearing Aula's notifications. */
 export const NOTIFICATIONS_CARD = "aula-connect-notifications-card";
 
@@ -322,5 +314,27 @@ export function resolveActionConfig(config: unknown, lenient = false): ActionCon
     sickThreads: parseSickThreads(raw.sick_threads, lenient),
     sickWrite: parseFlag(raw.sick_write, "sick_write"),
     sender: parseText(raw.sender, "sender"),
+  };
+}
+
+/** Komme/gå's configuration: the cards' that act on Aula, and which half of Fravær it shows. */
+export interface PresenceConfig extends ActionConfig {
+  /** Whether Fravær reports a child sick. */
+  readonly sick: boolean;
+  /** Whether Fravær has the vacations and the vacation requests. */
+  readonly vacation: boolean;
+}
+
+/**
+ * Checks Komme/gå's configuration and fills in its defaults.
+ *
+ * @throws Error naming the first invalid key.
+ */
+export function resolvePresenceConfig(config: unknown, lenient = false): PresenceConfig {
+  const raw = configRecord(config);
+  return {
+    ...resolveActionConfig(raw, lenient),
+    sick: parseFlag(raw.sick, "sick"),
+    vacation: parseFlag(raw.vacation, "vacation"),
   };
 }

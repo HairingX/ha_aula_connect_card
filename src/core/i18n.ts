@@ -579,8 +579,6 @@ const TEXTS = {
   ],
   // Komme/gå: the times, and who may collect a child
   navPresence: ["Coming and going", "Komme/gå"],
-  planTimes: ["Times", "Tider"],
-  planWeek: ["Week {n} · {days}", "Uge {n} · {days}"],
   planNone: ["No times", "Ingen tider"],
   planComes: ["Comes {time}", "Kommer {time}"],
   planPickedUpAt: ["Collected {time} by {name}", "Hentes {time} af {name}"],
@@ -604,27 +602,15 @@ const TEXTS = {
     "Only a guardian with custody can plan the times.",
     "Kun en forælder med forældremyndighed kan planlægge tiderne.",
   ],
-  planWindowTitle: ["Times for {name}", "Tider for {name}"],
-  planType: ["Pickup type", "Hentetype"],
   planTypePickedUpBy: ["Collected by", "Hentes af"],
   planTypeSelfDecider: ["Decides", "Selvbestemmer"],
   planTypeSendHome: ["Send home", "Send hjem"],
   planTypeGoHomeWith: ["Goes home with", "Gå hjem med"],
   planEntry: ["Comes at", "Kommer kl."],
-  planExit: ["Leaves at", "Går kl."],
   planParents: ["Parents", "Forældre"],
   planOthers: ["Others", "Andre"],
-  planTypeName: ["Or write a name", "Eller skriv et navn"],
-  planNameSaved: ["{name} is saved as a pickup person.", "{name} er gemt som henteansvarlig."],
-  planWithLoading: ["Loading the children…", "Henter børnene…"],
-  planWithNone: [
-    "Aula lists no children to go home with.",
-    "Aula viser ingen børn at gå hjem med.",
-  ],
   planWithFailed: ["The children could not be read.", "Børnene kunne ikke hentes."],
   planTryAgain: ["Try again", "Prøv igen"],
-  planSelfFrom: ["From", "Fra klokken"],
-  planSelfTo: ["Until", "Til klokken"],
   planComment: ["Remarks", "Bemærkninger"],
   planSpare: ["Goes to a spare-time activity", "Skal sendes til fritidsaktivitet"],
   planSpareFrom: ["Activity from", "Aktivitet fra"],
@@ -642,54 +628,7 @@ const TEXTS = {
     "Without one it repeats until it is changed.",
     "Uden en slutdato gentages den, til den ændres.",
   ],
-  planScope: ["{day} is one of a series", "{day} er en del af en gentagelse"],
-  planScopeDay: ["Only this day", "Ret kun denne dag"],
-  planScopeSeries: ["The whole series from this day", "Ret hele serien fra denne dag"],
-  planDeleteRepeat: ["Delete the repeat from {day}", "Slet gentagelsen fra {day}"],
-  planDeleteFrom: [
-    "The times of {name} are deleted from {day} on.",
-    "Tiderne for {name} slettes fra {day} og frem.",
-  ],
-  planDeleteFromTo: [
-    "The times of {name} are deleted from {day} to {to}.",
-    "Tiderne for {name} slettes fra {day} til {to}.",
-  ],
-  planDeleted: ["The repeat is deleted.", "Gentagelsen er slettet."],
-  planSave: ["Save times for {name}", "Gem tider for {name}"],
-  planSaveOver: ["Save and overwrite times from {day}", "Gem og overskriv tider fra {day}"],
-  planSaving: ["Saving in Aula…", "Gemmer i Aula…"],
-  planSaved: ["The times are saved.", "Tiderne er gemt."],
-  planOverlap: [
-    "The repeat overlaps times saved before ({start} – {end}). Saving overwrites them.",
-    "Gentagelsen overlapper tider, der er gemt før ({start} – {end}). Gemmer du, overskrives de.",
-  ],
-  planOverlapOpen: [
-    "The repeat overlaps times saved before from {start} with no end date. Saving overwrites them.",
-    "Gentagelsen overlapper tider, der er gemt før, fra {start} uden slutdato. Gemmer du, overskrives de.",
-  ],
-  planOverlapAsking: ["Looking for times saved before…", "Ser efter tider, der er gemt før…"],
-  planOverlapFailed: [
-    "Could not see whether the repeat overlaps times saved before.",
-    "Kunne ikke se, om gentagelsen overlapper tider, der er gemt før.",
-  ],
-  planProblemScope: [
-    "Choose whether to change this day alone or the whole series.",
-    "Vælg, om du retter kun denne dag eller hele serien.",
-  ],
-  planProblemType: ["Choose how {name} goes home.", "Vælg, hvordan {name} kommer hjem."],
-  planProblemEntry: ["Write when {name} comes.", "Skriv, hvornår {name} kommer."],
-  planProblemExit: ["Write when {name} leaves.", "Skriv, hvornår {name} går."],
-  planProblemOrder: ["Comes must be before leaves.", "Kommer skal være før går."],
-  planProblemWho: ["Choose who collects {name}.", "Vælg, hvem der henter {name}."],
   planProblemName: ["A name has 2 to 100 characters.", "Et navn skal have 2 til 100 tegn."],
-  planProblemWith: ["Choose whom {name} goes home with.", "Vælg, hvem {name} går hjem med."],
-  planProblemInterval: ["Until must be after from.", "Til klokken skal være efter fra klokken."],
-  planProblemIntervalEntry: ["Comes must be before from.", "Kommer skal være før fra klokken."],
-  planProblemSpare: [
-    "The activity must end after it begins.",
-    "Aktiviteten skal slutte, efter den begynder.",
-  ],
-  planProblemEnd: ["The end date cannot be before the day.", "Slutdatoen kan ikke være før dagen."],
   pickupTitle: ["Pickup people", "Henteansvarlige"],
   pickupNone: ["No others are named.", "Ingen andre er tilføjet."],
   pickupAdd: ["Add pickup person", "Tilføj henteansvarlig"],
@@ -808,6 +747,7 @@ const TEXTS = {
     "It could not be read from Aula just now. Try again later.",
     "Det kunne ikke hentes fra Aula lige nu. Prøv igen senere.",
   ],
+  addressTurnedOff: ["It is turned off on this dashboard.", "Det er slået fra på dette dashboard."],
   addressNoPresence: [
     "The institution registers no presence for the child today.",
     "Institutionen registrerer ikke fremmøde for barnet i dag.",
@@ -964,6 +904,463 @@ const TEXTS = {
   lookRows: ["Rows", "Rækker"],
   lookColumns: ["Columns", "Kolonner"],
   lookBoard: ["Board", "Tavle"],
+  // Komme/gå
+  kgTabTimes: ["Times", "Tider"],
+  kgTabAbsence: ["Absence", "Fravær"],
+  kgTabPickup: ["Pickup persons", "Henteansvarlige"],
+  kgToday: ["today", "i dag"],
+  kgTodayWord: ["Today", "I dag"],
+  kgTomorrow: ["Tomorrow", "I morgen"],
+  kgTodayDate: ["Today, {day}", "I dag, {day}"],
+  kgWeekend: ["Weekend – showing {day}", "Weekend – viser {day}"],
+  kgLoading: ["Loading the times from Aula…", "Henter tider fra Aula…"],
+  kgFailed: ["The times could not be read from Aula.", "Tiderne kunne ikke hentes fra Aula."],
+  kgOffline: [
+    "The connection to Home Assistant is lost. Showing the times from {time}.",
+    "Forbindelsen til Home Assistant er afbrudt. Viser tiderne fra kl. {time}.",
+  ],
+  kgOfflineNoTimes: [
+    "The connection to Home Assistant is lost before the times came.",
+    "Forbindelsen til Home Assistant blev afbrudt, før tiderne kom.",
+  ],
+  kgOfflineSheet: [
+    "The connection to Home Assistant is lost. What you have written stays.",
+    "Forbindelsen til Home Assistant er afbrudt. Det, du har skrevet, bliver.",
+  ],
+  kgOpen: ["Open {hours}", "Åbent {hours}"],
+  kgOpenEach: ["Open: {hours}", "Åbent: {hours}"],
+  kgCannotPlan: ["Cannot be planned.", "Kan ikke planlægges."],
+  kgCannotPlanDay: ["The day cannot be planned.", "Dagen kan ikke planlægges."],
+  kgClosedNamed: ["Closed – {name}", "Lukket – {name}"],
+  kgInAulaNow: ["In Aula now: {line}", "I Aula nu: {line}"],
+  kgNotSavedLine: ["Not saved: {line}", "Ikke gemt: {line}"],
+  kgUnsureLine: [
+    "It cannot be seen whether it was saved: {line}",
+    "Det kan ikke ses, om det blev gemt: {line}",
+  ],
+  kgSavingLine: ["Saving: {line}", "Gemmer: {line}"],
+  kgCheckingLine: ["Checking {name} day in Aula…", "Tjekker {name} dag i Aula…"],
+  kgTapOpen: ["– tap to open", "– tryk for at åbne"],
+  kgTapCheck: ["– tap to check", "– tryk for at tjekke"],
+  kgSuffixSaving: [" – saving", " – gemmer"],
+  kgSuffixChecking: [" – checking", " – tjekker"],
+  kgSuffixOffline: [
+    " – can be changed when the connection is back",
+    " – kan rettes, når forbindelsen er tilbage",
+  ],
+  kgWaitSaving: [
+    "{name} can be changed when the save is done.",
+    "{name} kan rettes, når gemningen er færdig.",
+  ],
+  kgWaitChecking: [
+    "{name} can be changed when the day is checked.",
+    "{name} kan rettes, når dagen er tjekket.",
+  ],
+  kgWaitEdit: [
+    "Can be changed when the connection is back.",
+    "Kan rettes, når forbindelsen er tilbage.",
+  ],
+  kgWaitSave: [
+    "Can be saved when the connection is back.",
+    "Kan gemmes, når forbindelsen er tilbage.",
+  ],
+  kgWaitCheck: [
+    "Can be checked when the connection is back.",
+    "Kan tjekkes, når forbindelsen er tilbage.",
+  ],
+  kgWaitDelete: [
+    "Can be deleted when the connection is back.",
+    "Kan slettes, når forbindelsen er tilbage.",
+  ],
+  kgWaitSick: [
+    "Can be reported when the connection is back.",
+    "Kan meldes, når forbindelsen er tilbage.",
+  ],
+  kgSwitchNotSaved: ["{n} not saved", "{n} ikke gemt"],
+  kgSwitchUnsure: ["{n} not confirmed", "{n} ikke bekræftet"],
+  kgEditAll: ["Change for all {day}", "Ret for alle {day}"],
+  kgEditFor: ["Change for {names} {day}", "Ret for {names} {day}"],
+  kgEditDay: ["Change {day}", "Ret {day}"],
+  kgEditDayAll: ["Change the day for all", "Ret dagen for alle"],
+  kgEditDayFor: ["Change the day for {names}", "Ret dagen for {names}"],
+  kgEditTheDay: ["Change the day", "Ret dagen"],
+  kgComing: ["Coming days", "Kommende dage"],
+  kgFrom2: ["From {day}", "Fra {day}"],
+  kgDaysNotSaved: [
+    { one: "{n} day not saved", other: "{n} days not saved" },
+    { one: "{n} dag ikke gemt", other: "{n} dage ikke gemt" },
+  ],
+  kgDaysUnsure: [
+    { one: "{n} day not confirmed", other: "{n} days not confirmed" },
+    { one: "{n} dag ikke bekræftet", other: "{n} dage ikke bekræftet" },
+  ],
+  kgOverviewNotSaved: [
+    { one: "{n} day not saved in Komme/gå", other: "{n} days not saved in Komme/gå" },
+    { one: "{n} dag ikke gemt i Komme/gå", other: "{n} dage ikke gemt i Komme/gå" },
+  ],
+  kgOverviewUnsure: [
+    { one: "{n} day not confirmed in Komme/gå", other: "{n} days not confirmed in Komme/gå" },
+    { one: "{n} dag ikke bekræftet i Komme/gå", other: "{n} dage ikke bekræftet i Komme/gå" },
+  ],
+  kgShowWeeks: ["Show week {weeks}", "Vis uge {weeks}"],
+  kgNoMoreWeeks: [
+    "Times can be planned up to a year ahead, so there is no week {n} to show.",
+    "Tider kan planlægges op til et år frem, så der er ingen uge {n} at vise.",
+  ],
+  kgOverviewEdit: ["{name}, {day}: {line} – change", "{name}, {day}: {line} – ret"],
+  // The snackbar
+  kgNamedDay: ["{name} {day}", "{name} {day}"],
+  kgSnackNotSaved: ["Not saved for {what}", "Ikke gemt for {what}"],
+  kgSnackNotConfirmed: ["Not confirmed for {what}", "Ikke bekræftet for {what}"],
+  kgSnackUnknown: [
+    "It cannot be seen whether {name} times {day} were saved.",
+    "Det kan ikke ses, om {name} tider {day} blev gemt.",
+  ],
+  kgSnackMany: [
+    { one: "{n} change was not saved", other: "{n} changes were not saved" },
+    { one: "{n} ændring blev ikke gemt", other: "{n} ændringer blev ikke gemt" },
+  ],
+  kgSnackManyUnsure: [
+    { one: "{n} change is not confirmed", other: "{n} changes are not confirmed" },
+    { one: "{n} ændring er ikke bekræftet", other: "{n} ændringer er ikke bekræftet" },
+  ],
+  kgStillSaving: [
+    "Still saving for {name} ({index} of {total})…",
+    "Gemmer stadig for {name} ({index} af {total})…",
+  ],
+  kgShow: ["Show", "Vis"],
+  kgCheck: ["Check again", "Tjek igen"],
+  // The sheet
+  kgEditTitle: ["Change times", "Ret tider"],
+  kgSavedMark: ["Saved", "Gemt"],
+  kgHidden: [
+    "{names} is hidden in the children's bar and is not chosen.",
+    "{names} er skjult i børnebjælken og er ikke valgt.",
+  ],
+  kgChooseOne: ["Choose at least one child.", "Vælg mindst ét barn."],
+  kgNoCustody: ["No custody", "Ingen forældremyndighed"],
+  kgCheckFirst: ["Check first", "Tjek først"],
+  kgSavingShort: ["Saving", "Gemmer"],
+  kgReopened: [
+    "{names} times {day} are not saved. The sheet shows what you wrote. {others}",
+    "{names} tider {day} er ikke gemt. Arket viser det, du skrev. {others}",
+  ],
+  kgReopenedOthers: [
+    "{names} fields show what is saved in Aula.",
+    "{names} felter viser det, der er gemt i Aula.",
+  ],
+  kgScopeLine: [
+    "{name}: {series}. You change only this {day}.",
+    "{name}: {series}. Du retter kun denne {day}.",
+  ],
+  kgChange: ["Change", "Skift"],
+  kgHide: ["Hide", "Skjul"],
+  kgScopeTitle: ["{name} {day} is part of a repeat", "{name} {day} er en del af en gentagelse"],
+  kgOnlyDay: ["Only {name} {day}", "Kun {name} {day}"],
+  kgWholeSeries: ["All of {name} series from {day}", "Hele {name} serie fra {day}"],
+  kgDeleteSeries: ["Delete {name} repeat from {day}", "Slet {name} gentagelse fra {day}"],
+  kgEvery: ["every {day}", "hver {day}"],
+  kgEveryOther: ["every other {day}", "hver anden {day}"],
+  kgEveryOtherWeek: ["every other week", "hver anden uge"],
+  kgRepeatsNot: ["not", "ikke"],
+  kgHowGoes: ["How {name} gets home", "Sådan kommer {name} hjem"],
+  kgHowTheyGo: ["How they get home", "Sådan kommer de hjem"],
+  kgNotOffered: ["Not offered for {names}", "Tilbydes ikke for {names}"],
+  kgTypeBefore: [
+    "Before: {list}. Nothing chosen: each keeps their own.",
+    "Før: {list}. Intet valgt: hver beholder sin.",
+  ],
+  kgExitPickedUp: ["Collected at", "Hentes kl."],
+  kgExitSentHome: ["Sent home at", "Sendes hjem kl."],
+  kgExitGoes: ["Leaves at", "Går kl."],
+  kgFrom: ["From", "Fra kl."],
+  kgTo: ["Until", "Til kl."],
+  kgSelfHelp: [
+    "{names} goes home alone between the two times.",
+    "{names} går selv hjem mellem de to tider.",
+  ],
+  kgBefore: ["Before: {list}", "Før: {list}"],
+  kgEmptyKeeps: ["Empty field: each keeps their own.", "Tomt felt: hver beholder sin."],
+  kgEach: ["Each their own", "Hver sin"],
+  kgSameFor: ["The same for {names}", "Samme for {names}"],
+  kgOnly: ["only {names}", "kun {names}"],
+  kgSetsEntry: [
+    "{name} institution sets the time the child comes.",
+    "{name} institution sætter selv, hvornår barnet kommer.",
+  ],
+  kgSetsExit: [
+    "{name} institution sets the time the child leaves.",
+    "{name} institution sætter selv, hvornår barnet går.",
+  ],
+  kgNone: ["none", "ingen"],
+  kgWho: ["Who collects", "Hvem henter"],
+  kgCanCollect: ["Can collect {names}", "Kan hente {names}"],
+  kgAddedFor: ["Added for {names} when you save", "Tilføjes for {names}, når du gemmer"],
+  kgRelationTo: ["{relation} of {name}", "{relation} til {name}"],
+  kgFamily: ["{owner} family", "{owner} familie"],
+  kgNoSaved: ["No pickup person is called “{name}”.", "Ingen henteansvarlige hedder ”{name}”."],
+  kgSearching: ["Searching the contact lists…", "Søger i kontaktlister…"],
+  kgContactsFailed: ["The contact lists could not be read.", "Kontaktlisterne kunne ikke hentes."],
+  kgContactsFound: [
+    {
+      one: "{n} suggestion from the contact lists.",
+      other: "{n} suggestions from the contact lists.",
+    },
+    { one: "{n} forslag fra kontaktlisterne.", other: "{n} forslag fra kontaktlisterne." },
+  ],
+  kgSuggestions: [
+    { one: "{n} suggestion.", other: "{n} suggestions." },
+    { one: "{n} forslag.", other: "{n} forslag." },
+  ],
+  kgSearchContacts: [
+    "Type to search the classes' contact lists.",
+    "Skriv for at søge i klassernes kontaktlister.",
+  ],
+  kgNewNameAll: [
+    "New pickup person: added in Aula for {names} when you save.",
+    "Ny henteansvarlig: tilføjes i Aula for {names}, når du gemmer.",
+  ],
+  kgOthers: ["Other pickup persons", "Andre henteansvarlige"],
+  kgFromContacts: [
+    "From the classes' contact lists · added in Aula when you save",
+    "Fra klassernes kontaktlister · tilføjes i Aula, når du gemmer",
+  ],
+  kgAddName: ["Add “{name}” as a pickup person", "Tilføj ”{name}” som henteansvarlig"],
+  kgContactsRetry: ["Try reading the contact lists again", "Prøv igen at hente kontaktlisterne"],
+  kgGoesWith: ["{name} goes home with", "{name} går hjem med"],
+  kgChoose: ["Choose", "Vælg"],
+  kgWithLoading: ["Reading {name} list from Aula…", "Henter {name} liste fra Aula…"],
+  kgWithNone: [
+    "Aula shows no children {name} can go home with.",
+    "Aula viser ingen børn, som {name} kan gå hjem med.",
+  ],
+  kgWithFrom: ["From {name} list in Aula", "Fra {name} liste i Aula"],
+  kgWithOther: [
+    "Choose another way home for {name}, or take {name} out under For.",
+    "Vælg en anden måde hjem for {name}, eller tag {name} ud under For.",
+  ],
+  kgMore: ["More options", "Flere valg"],
+  kgNoComment: ["No remarks", "Ingen bemærkninger"],
+  kgCommentIs: ["Remarks: “{text}”", "Bemærkninger: ”{text}”"],
+  kgComments: ["Remarks: {list}", "Bemærkninger: {list}"],
+  kgSpareIs: ["Activity: {list}", "Fritidsaktivitet: {list}"],
+  kgNoSpare: ["No activity", "Ingen fritidsaktivitet"],
+  kgNoRepeat: ["Not repeated", "Gentages ikke"],
+  kgRepeats: ["Repeats: {list}", "Gentages: {list}"],
+  kgOnlyOn: ["only {day}", "kun {day}"],
+  kgRemovedFor: ["Removed for {names}.", "Fjernes for {names}."],
+  kgRemoveFor: ["Remove for {names}", "Fjern for {names}"],
+  kgCount: ["{n} of {max} characters", "{n} af {max} tegn"],
+  kgNoSpareThere: [
+    "{name} institution does not offer it.",
+    "{name} institution tilbyder det ikke.",
+  ],
+  kgRepeatOff: [
+    "Not offered when only {names} {day} is saved.",
+    "Tilbydes ikke, når kun {names} {day} gemmes.",
+  ],
+  kgRepeatOnly: [
+    "Applies only to {names}. {others} is saved for {day} alone.",
+    "Gælder kun {names}. {others} gemmes kun for {day}.",
+  ],
+  kgRepeatFor: ["Applies to {names}.", "Gælder {names}."],
+  kgEndHelp: [
+    "Write e.g. 18.12 or 18.12.2026, or choose in the calendar. At most a year ahead.",
+    "Skriv fx 18.12 eller 18.12.2026, eller vælg i kalenderen. Højst et år frem.",
+  ],
+  kgNoEnd: ["No end date", "Ingen slutdato"],
+  kgPickDate: ["Choose the end date in the calendar", "Vælg slutdatoen i kalenderen"],
+  // Problems
+  kgNeedType: ["Choose how {name} gets home.", "Vælg, hvordan {name} kommer hjem."],
+  kgNeedPickedUp: ["Write when {name} is collected.", "Skriv, hvornår {name} hentes."],
+  kgNeedSentHome: ["Write when {name} is sent home.", "Skriv, hvornår {name} sendes hjem."],
+  kgNeedGoes: ["Write when {name} leaves.", "Skriv, hvornår {name} går."],
+  kgNeedWho: ["Choose who collects {name}.", "Vælg, hvem der henter {name}."],
+  kgNameLength: ["The name must have 2–100 characters.", "Navnet skal være 2–100 tegn."],
+  kgNeedWith: ["Choose whom {name} goes home with.", "Vælg, hvem {name} går hjem med."],
+  kgNeedSelfStart: [
+    "Write from when {name} may go home alone.",
+    "Skriv, fra hvornår {name} selv må gå.",
+  ],
+  kgNeedSelfEnd: [
+    "Write until when {name} may go home alone.",
+    "Skriv, til hvornår {name} selv må gå.",
+  ],
+  kgSelfOrder: ["Until must be after From.", "Til kl. skal være efter Fra kl."],
+  kgNeedEntry: ["Write when {name} comes.", "Skriv, hvornår {name} kommer."],
+  kgEntryOrder: ["Comes at must be before {exit}.", "Kommer kl. skal være før {exit}."],
+  kgSelfAfterEntry: ["From must be after Comes at.", "Fra kl. skal være efter Kommer kl."],
+  kgOutsideHours: [
+    "{owner} institution is open {open}–{close} {day}.",
+    "{owner} institution har åbent {open}–{close} {day}.",
+  ],
+  kgTooLong: [
+    { one: "{n} character too many.", other: "{n} characters too many." },
+    { one: "{n} tegn for meget.", other: "{n} tegn for meget." },
+  ],
+  kgNeedSpare: ["Write when the activity is.", "Skriv, hvornår aktiviteten er."],
+  kgSpareOrder: [
+    "Activity until must be after Activity from.",
+    "Aktivitet til skal være efter Aktivitet fra.",
+  ],
+  kgEndBefore: ["The end date cannot be before {day}.", "Slutdatoen kan ikke være før {day}."],
+  kgEndFar: [
+    "The end date can be {day} at the latest, a year ahead.",
+    "Slutdatoen kan højst være {day}, et år frem.",
+  ],
+  kgTimeFormat: ["Write the time as 14:30.", "Skriv tiden som 14.30."],
+  kgDateFormat: [
+    "Write the date as 18.12 or 18.12.2026.",
+    "Skriv datoen som 18.12 eller 18.12.2026.",
+  ],
+  kgMoreErrors: [
+    { one: "{n} more error.", other: "{n} more errors." },
+    { one: "{n} fejl mere.", other: "{n} fejl mere." },
+  ],
+  // Saving
+  kgUnchanged: ["{names} is unchanged and is not sent.", "{names} er uændret og sendes ikke."],
+  kgNewName: [
+    "Added in Aula for {names} when you save.",
+    "Tilføjes i Aula for {names}, når du gemmer.",
+  ],
+  kgOverlapAsking: [
+    "Looking for times already saved for {name}…",
+    "Ser efter tider, der allerede er gemt for {name}…",
+  ],
+  kgOverlapFailed: [
+    "Could not see whether the repeat overlaps times already saved for {name}.",
+    "Kunne ikke se, om gentagelsen overlapper tider, der allerede er gemt for {name}.",
+  ],
+  kgOverlap: [
+    "The repeat overlaps times already saved for {name}, from {start} to {end}. If you save, they are overwritten.",
+    "Gentagelsen overlapper tider, der allerede er gemt for {name}, fra {start} til {end}. Gemmer du, overskrives de.",
+  ],
+  kgOverlapOpen: [
+    "The repeat overlaps times already saved for {name}, from {start}. If you save, they are overwritten.",
+    "Gentagelsen overlapper tider, der allerede er gemt for {name}, fra {start}. Gemmer du, overskrives de.",
+  ],
+  kgOverlapWait: ["Waiting for the answer about overlaps.", "Venter på svaret om overlap."],
+  kgOverlapFailedWait: [
+    "Save waits until it can be seen whether anything is overwritten.",
+    "Gem venter, til det kan ses, om noget overskrives.",
+  ],
+  kgNothingChanged: ["Nothing is changed yet.", "Intet er ændret endnu."],
+  kgFixToSave: ["Change {name} times to save again.", "Ret {name} tider for at gemme igen."],
+  kgDiscardWritten: ["Discard what you wrote for {names}", "Kassér det, du skrev for {names}"],
+  kgSaveOver: [
+    "Save for {names} and overwrite from {day}",
+    "Gem for {names} og overskriv fra {day}",
+  ],
+  kgSaveSeries: ["Save {name} series from {day}", "Gem {name} serie fra {day}"],
+  kgSaveDay: ["Save {day}", "Gem {day}"],
+  kgSaveAgainDay: ["Save again {day}", "Gem igen {day}"],
+  kgSaveMany: ["Save for {n} children {day}", "Gem for {n} børn {day}"],
+  kgSaveFor: ["Save for {names} {day}", "Gem for {names} {day}"],
+  kgSaveAgainFor: ["Save again for {names} {day}", "Gem igen for {names} {day}"],
+  kgSavingProgress: [
+    "Saving for {name} ({index} of {total})",
+    "Gemmer for {name} ({index} af {total})",
+  ],
+  kgCloseWhileSaving: [
+    "You can close the sheet. It is saved to the end, and you are told.",
+    "Du kan lukke arket. Det gemmes færdigt, og du får besked.",
+  ],
+  kgSavingFor: ["Saving for {names} {day}…", "Gemmer for {names} {day}…"],
+  kgSavedFor: ["Saved for {names} {day}", "Gemt for {names} {day}"],
+  kgSavedForShort: ["Saved for {names}.", "Gemt for {names}."],
+  kgNotSavedSay: ["Not saved for {names} {day}.", "Ikke gemt for {names} {day}."],
+  kgPickupAdded: [
+    "{name} is added as a pickup person for {names}.",
+    "{name} er tilføjet som henteansvarlig for {names}.",
+  ],
+  kgNotSentFor: [
+    "Not saved for {name}: Aula could not be reached, so {owner} times were not sent.",
+    "Ikke gemt for {name}: Aula kunne ikke nås, så {owner} tider blev ikke sendt.",
+  ],
+  kgOutsideFor: [
+    "Not saved for {name}: {owner} institution is now open {open}–{close} {day}.",
+    "Ikke gemt for {name}: {owner} institution har nu åbent {open}–{close} {day}.",
+  ],
+  kgRefusedFor: [
+    "Aula refused {name} times. Change them, or try in Aula.",
+    "Aula afviste {name} tider. Ret dem, eller prøv i Aula.",
+  ],
+  kgUnknownFor: [
+    "Aula did not answer for {name}, so it cannot be seen whether {owner} times {day} were saved.",
+    "Aula svarede ikke for {name}, så det kan ikke ses, om {owner} tider {day} blev gemt.",
+  ],
+  kgCheckedNotDone: [
+    "{name} times are not saved. Aula has the day as it was.",
+    "{name} tider er ikke gemt. Aula har dagen, som den var.",
+  ],
+  kgStillUnknown: [
+    "It still cannot be seen whether {name} times are saved. See the day in Aula if it goes on.",
+    "Det kan stadig ikke ses, om {name} tider er gemt. Se dagen i Aula, hvis det bliver ved.",
+  ],
+  kgPickupNotSent: [
+    "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
+    "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
+  ],
+  kgPickupUnknown: [
+    "It cannot be seen whether {who} was added for {names}. No times are sent.",
+    "Det kan ikke ses, om {who} blev tilføjet for {names}. Ingen tider er sendt.",
+  ],
+  kgPickupChecked: [
+    "{who} is added. Save sends the times.",
+    "{who} er tilføjet. Gem sender tiderne.",
+  ],
+  kgNotConfirmed: [
+    "It still cannot be seen whether {who} was added.",
+    "Det kan stadig ikke ses, om {who} blev tilføjet.",
+  ],
+  kgCheckHelp: [
+    "Check again only reads {name} day in Aula and sends nothing.",
+    "Tjek igen læser kun {name} dag i Aula og sender intet.",
+  ],
+  kgCheckPickupHelp: [
+    "Check again only reads {name} pickup persons in Aula and sends nothing.",
+    "Tjek igen læser kun {name} henteansvarlige i Aula og sender intet.",
+  ],
+  // Closing
+  kgDiscardQuestion: ["Discard changes?", "Kassér ændringer?"],
+  kgDiscardQuestionFor: ["Discard changes for {names}?", "Kassér ændringer for {names}?"],
+  kgDiscardFor: ["Discard what you wrote for {names}?", "Kassér det, du skrev for {names}?"],
+  kgDiscardKeeps: [
+    "{name} {day} keeps what Aula has: {line}",
+    "{name} {day} beholder det, Aula har: {line}",
+  ],
+  kgNotSaved: [
+    "Your changes for {names} {day} are not saved.",
+    "Dine ændringer for {names} {day} er ikke gemt.",
+  ],
+  kgOthersStay: [
+    "What you wrote for {names} stays.",
+    "Det, du skrev for {names}, bliver liggende.",
+  ],
+  kgKeep: ["Keep what you wrote", "Behold det, du skrev"],
+  kgDiscard: ["Discard", "Kassér"],
+  // Deleting a repeat
+  kgDeleteTitle: ["Delete repeat", "Slet gentagelse"],
+  kgDeleteSays: [
+    "{name} repeat is deleted from {day}: {line}. The days before keep their times.",
+    "{name} gentagelse slettes fra {day}: {line}. Dagene før beholder deres tider.",
+  ],
+  kgCannotUndo: ["Cannot be undone in Aula.", "Kan ikke fortrydes i Aula."],
+  kgDeleteFrom: ["Delete the repeat from {day}", "Slet gentagelsen fra {day}"],
+  kgDeleted: ["{name} repeat is deleted from {day}.", "{name} gentagelse er slettet fra {day}."],
+  kgDeleteNotSent: [
+    "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
+    "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
+  ],
+  kgDeleteNotDone: ["The repeat was not deleted.", "Gentagelsen blev ikke slettet."],
+  kgDeleteUnknown: [
+    "It cannot be seen whether {name} repeat was deleted. Aula did not answer.",
+    "Det kan ikke ses, om {name} gentagelse blev slettet. Aula svarede ikke.",
+  ],
+  kgCheckDaysHelp: [
+    "Check again only reads {name} days in Aula and sends nothing.",
+    "Tjek igen læser kun {name} dage i Aula og sender intet.",
+  ],
 } satisfies Record<string, readonly [english: Text, danish: Text]>;
 
 /** The keys of the cards' texts. */
@@ -1000,9 +1397,14 @@ export function translator(language: string | undefined, glued = false): Transla
           : plurals.select(Number(values.n ?? 0)) === "one"
             ? text.one
             : text.other;
-      const filled = template.replace(/\{(\w+)\}/g, (match, value: string) =>
-        value in values ? String(values[value]) : match,
-      );
+      // A value written short, as "17. dec.", ends the sentence with its own full stop.
+      const filled = template.replace(/\{(\w+)\}/g, (match, value: string, at: number) => {
+        if (!(value in values)) return match;
+        const filledIn = String(values[value]);
+        return template[at + match.length] === "." && filledIn.endsWith(".")
+          ? filledIn.slice(0, -1)
+          : filledIn;
+      });
       return glued ? glue(filled) : filled;
     };
     translators.set(key, result);

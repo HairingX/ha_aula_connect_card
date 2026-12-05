@@ -1,0 +1,581 @@
+import { describe, expect, it } from "vitest";
+
+import "../../src/index.ts";
+import { toggleChild } from "../../src/core/selection.ts";
+import type { Child } from "../../src/core/types.ts";
+import { present, wsError } from "../fake-hass.ts";
+import { CONTACT_GROUPS, CONTACTS, todayOf } from "../fixtures/family.ts";
+import { all, type Card } from "../fixtures/mount.ts";
+import { plansOf } from "../fixtures/plans.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import {
+  choose,
+  commands,
+  FRIDAY,
+  presence,
+  row,
+  save,
+  sent,
+  snack,
+  TODAY,
+  usePresenceTests,
+  write,
+} from "./presence-helpers.ts";
+
+usePresenceTests();
+
+const READING_CONTACTS: Child[] = CHILDREN.map((child) => ({
+  ...child,
+  reads: [...child.reads, "contacts"],
+}));
+
+function who(card: Card): HTMLInputElement {
+  return find(card, "#kg-who", undefined, HTMLInputElement);
+}
+
+async function key(card: Card, name: string): Promise<void> {
+  who(card).dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  await settled(card);
+}
+
+async function search(card: Card, text: string): Promise<void> {
+  const input = who(card);
+  input.dispatchEvent(new Event("focus"));
+  await settled(card);
+  input.value = text;
+  input.dispatchEvent(new Event("input"));
+  await settled(card);
+  await settled(card);
+}
+
+function options(card: Card): string[] {
+  return texts(card, "dialog .kg-option .kg-option-label");
+}
+
+async function openMore(card: Card): Promise<void> {
+  const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
+  more.open = true;
+  more.dispatchEvent(new Event("toggle"));
+  await settled(card);
+}
+
+describe("who collects", () => {
+  it("offers the names saved, filtered as the user types, by the arrow keys and Enter", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    expect(who(card).value).toBe("Lise Testesen");
+    expect(texts(card, "dialog .kg-who-hint")).toEqual(["Mor"]);
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    expect(who(card).getAttribute("aria-expanded")).toBe("true");
+    expect(options(card)).toEqual(["Lise Testesen", "Peter Testesen", "Mormor Grethe"]);
+    expect(texts(card, "dialog .kg-status")).toEqual(["3 forslag."]);
+    await search(card, "pe");
+    expect(options(card)).toEqual(["Peter Testesen", "Tilføj ”pe” som henteansvarlig"]);
+    await key(card, "ArrowDown");
+    expect(who(card).getAttribute("aria-activedescendant")).toBe("kg-who-0");
+    await key(card, "ArrowUp");
+    await key(card, "ArrowUp");
+    expect(who(card).getAttribute("aria-activedescendant")).toBe("kg-who-0");
+    await key(card, "Enter");
+    expect(who(card).value).toBe("Peter Testesen");
+    expect(texts(card, "dialog .kg-who-hint")).toEqual(["Far"]);
+    await key(card, "Escape");
+    await key(card, "ArrowDown");
+    expect(who(card).getAttribute("aria-expanded")).toBe("true");
+    await key(card, "Escape");
+    expect(who(card).getAttribute("aria-expanded")).toBe("false");
+    await key(card, "Tab");
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    who(card).dispatchEvent(new Event("blur"));
+    await settled(card);
+    expect(who(card).getAttribute("aria-expanded")).toBe("false");
+    await save(card);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
+  });
+
+  it("searches the contact lists from two letters, and adds a name not saved before saving", async () => {
+    const { card, hass } = await presence({
+      children: READING_CONTACTS,
+      commands: commands({
+        "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
+        "aula_connect/contacts": () => CONTACTS,
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "#kg-who-help")[0]).toContain("kontaktlister");
+    await search(card, "s");
+    expect(sent(hass, "contacts")).toEqual([]);
+    await search(card, "sam");
+    expect(options(card)).toEqual(["Sam Sample", "Sam Sample", "Tilføj ”sam” som henteansvarlig"]);
+    expect(texts(card, "dialog .kg-option-hint")[0]).toBe("Far til Bo Sample");
+    await search(card, "alma");
+    expect(texts(card, "dialog .kg-option-hint")[0]).toBe("Alma Hansen");
+    await tap(card, "dialog .kg-option", "Kim Hansen");
+    expect(who(card).value).toBe("Alma Hansens familie");
+    expect(texts(card, "#kg-who-help")).toEqual([
+      "Skriv for at søge i klassernes kontaktlister. Ny henteansvarlig: tilføjes i Aula for Ida, når du gemmer.",
+    ]);
+    await save(card);
+    expect(sent(hass, "pickup/add")).toEqual([
+      {
+        type: "aula_connect/pickup/add",
+        entry_id: "entry-a",
+        child_ids: [1001],
+        name: "Alma Hansens familie",
+      },
+    ]);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Alma Hansens familie" });
+    expect(snack(card)).toBe("Gemt for Ida i dag");
+  });
+
+  it("says when the contact lists are read, could not be, and reads them again on a tap", async () => {
+    let fail = true;
+    const { card, hass } = await presence({
+      children: READING_CONTACTS,
+      commands: commands({
+        "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
+        "aula_connect/contacts": () => {
+          if (fail) throw wsError("home_assistant_error", "Down");
+          return CONTACTS;
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await search(card, "ulla");
+    expect(texts(card, "dialog .kg-status")[0]).toContain("Kontaktlisterne kunne ikke hentes.");
+    fail = false;
+    await tap(card, "dialog .kg-option", "Prøv igen at hente kontaktlisterne");
+    await settled(card);
+    expect(sent(hass, "contacts").length).toBeGreaterThan(2);
+    expect(texts(card, "dialog .kg-status")[0]).toContain("Ingen henteansvarlige hedder ”ulla”.");
+    await key(card, "Enter");
+    expect(who(card).value).toBe("ulla");
+  });
+
+  it("keeps the saving for the name, and checks it again where Aula did not answer", async () => {
+    let addCode: string | undefined = "home_assistant_error";
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          if (addCode !== undefined) throw wsError(addCode, "No");
+          return { added: true };
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await search(card, "Faster Ruth");
+    await key(card, "Enter");
+    expect(texts(card, "dialog .kg-foot .field-help")).toEqual([
+      "Tilføjes i Aula for Ida, når du gemmer.",
+    ]);
+    await save(card);
+    expect(texts(card, "dialog .kg-result")[0]).toContain("Faster Ruth");
+    expect(sent(hass, "plan/save")).toEqual([]);
+    addCode = "unknown";
+    await save(card);
+    expect(all(card, "dialog .kg-save")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-result .field-help")).toEqual([
+      "Tjek igen læser kun Idas henteansvarlige i Aula og sender intet.",
+    ]);
+    addCode = undefined;
+    await tap(card, "dialog .kg-check");
+    await settled(card);
+    await save(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Faster Ruth" });
+  });
+});
+
+describe("who collects, for no one saved", () => {
+  it("asks for a name, and adds one for the children that have it not", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) =>
+          message.child_id === 1002
+            ? { ...plansOf(message), pickup: { parents: [], others: [] } }
+            : plansOf(message),
+      }),
+    });
+    await tap(card, row(1002, TODAY));
+    await choose(card, "Hentes af");
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    await key(card, "ArrowDown");
+    expect(who(card).getAttribute("aria-activedescendant")).toBeNull();
+    await key(card, "Enter");
+    const list = find(card, "#kg-who-list", undefined, HTMLElement);
+    const press = new Event("mousedown", { cancelable: true });
+    list.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    await write(card, "#kg-entry", "8");
+    await save(card);
+    expect(who(card).getAttribute("aria-invalid")).toBe("true");
+    expect(texts(card, "#kg-who-error")).toHaveLength(1);
+    await tap(card, "dialog .face-choice", "Ida");
+    await search(card, "Mormor");
+    await tap(card, "dialog .kg-option", "Mormor Grethe");
+    expect(texts(card, "#kg-who-help")).toEqual(["Tilføjes for Oskar, når du gemmer."]);
+    await save(card);
+    expect(sent(hass, "pickup/add")).toMatchObject([{ child_ids: [1002], name: "Mormor Grethe" }]);
+  });
+});
+
+describe("going home with another child", () => {
+  it("is chosen from the child's own list in Aula", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Gå hjem med");
+    expect(texts(card, "dialog label[for=kg-with-1001]")).toEqual(["Ida går hjem med"]);
+    expect(texts(card, "#kg-with-1001-help")).toEqual(["Fra Idas liste i Aula"]);
+    expect(texts(card, "#kg-with-1001 option")).toEqual([
+      "Vælg",
+      "Alma Jensen (3.B)",
+      "Viggo Holm",
+    ]);
+    const select = find(card, "#kg-with-1001", undefined, HTMLSelectElement);
+    select.value = "Viggo Holm";
+    select.dispatchEvent(new Event("change"));
+    await settled(card);
+    await save(card);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({
+      exit_type: "go_home_with",
+      exit_with: "Viggo Holm",
+    });
+  });
+
+  it("says where the list is empty or could not be read, and reads it again on a tap", async () => {
+    let answer: () => unknown = () => {
+      throw wsError("home_assistant_error", "Down");
+    };
+    const { card } = await presence({
+      commands: commands({ "aula_connect/go_home_with": () => answer() }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Gå hjem med");
+    expect(texts(card, "#kg-with-1001-help")).toEqual(["Børnene kunne ikke hentes."]);
+    answer = () => ({ children: [] });
+    await tap(card, "dialog .kg-field button", "Prøv igen");
+    await settled(card);
+    expect(texts(card, "#kg-with-1001-help")[0]).toContain("Ida");
+    expect(windowText(card)).toContain("Ida");
+    expect(find(card, "#kg-with-1001", undefined, HTMLSelectElement).disabled).toBe(true);
+    await save(card);
+    expect(texts(card, "dialog .kg-summary")[0]).toContain("Ida");
+  });
+
+  it("waits for the list", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/go_home_with": () => new Promise(() => undefined) }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Gå hjem med");
+    expect(texts(card, "#kg-with-1001-help")).toEqual(["Henter Idas liste fra Aula…"]);
+  });
+});
+
+describe("more about the day", () => {
+  it("changes the remarks and the activity, and says what they are", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-more-sum")).toEqual([
+      "Bemærkninger: ”Tager cyklen med” · Ingen fritidsaktivitet · Gentages: Ida kun torsdag 29. okt.",
+    ]);
+    await openMore(card);
+    expect(texts(card, "#kg-comment-help")).toEqual(["16 af 250 tegn"]);
+    await tap(card, "dialog .kg-remove");
+    expect(texts(card, "#kg-comment-help")).toEqual(["Fjernes for Ida. 0 af 250 tegn"]);
+    await write(card, "#kg-comment", "x".repeat(251));
+    await save(card);
+    expect(sent(hass, "plan/save")).toEqual([]);
+    expect(texts(card, "#kg-comment-error")).toHaveLength(1);
+    await write(card, "#kg-comment", "Hentes tidligt");
+    const spare = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
+    spare.checked = true;
+    spare.dispatchEvent(new Event("change"));
+    await settled(card);
+    await write(card, "#kg-spareStart", "13");
+    await write(card, "#kg-spareEnd", "14.30");
+    await write(card, "#kg-spareComment", "Svømning");
+    expect(texts(card, "dialog .kg-more-sum")[0]).toContain("Fritidsaktivitet: Ida 13.00–14.30");
+    await save(card);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({
+      comment: "Hentes tidligt",
+      spare_time: { start: "13:00", end: "14:30", comment: "Svømning" },
+    });
+  });
+
+  it("offers the activity only where a child's institution has it", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await openMore(card);
+    expect(texts(card, "dialog .kg-spare .kg-tag")).toEqual(["kun Ida"]);
+    expect(texts(card, "dialog .kg-spare .field-help")[0]).toContain("Oskar");
+    expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
+      "Bemærkninger: Ida – ”Tager cyklen med” · Oskar – ingen",
+    );
+  });
+
+  it("repeats a day from it, to an end written, picked or none", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/overlap": (message) =>
+          message.repeat_to === null
+            ? { overlap: { start: "2026-11-05", end: null } }
+            : { overlap: null },
+      }),
+    });
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await openMore(card);
+    expect(texts(card, "dialog .kg-repeat .field-help")[0]).toContain("Ida");
+    await choose(card, "Hver uge");
+    expect(texts(card, "dialog .kg-repeat .field-help")[1]).toContain("44");
+    await write(card, "#kg-repeatTo", "nu");
+    expect(texts(card, "#kg-repeatTo-error")).toHaveLength(1);
+    await write(card, "#kg-repeatTo", "18.12.2026");
+    expect(texts(card, "#kg-repeatTo-help")[0]).toContain("18. dec. 2026");
+    const picker = find(card, "dialog .kg-picker", undefined, HTMLInputElement);
+    picker.value = "2026-12-11";
+    picker.dispatchEvent(new Event("change"));
+    await settled(card);
+    expect(find(card, "#kg-repeatTo", undefined, HTMLInputElement).value).toBe("11.12.2026");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida fredag"]);
+    await tap(card, "dialog .kg-repeat .text-button", "Ingen slutdato");
+    await settled(card);
+    expect(texts(card, "dialog .kg-warning")[0]).toContain("Ida");
+    expect(texts(card, "dialog .kg-save")[0]).toContain("5. nov.");
+    await choose(card, "Hver anden uge");
+    await settled(card);
+    await choose(card, "Aldrig");
+    await write(card, "#kg-entry", "25");
+    expect(texts(card, "#kg-entry-error")).toEqual(["Skriv tiden som 14.30."]);
+    await write(card, "#kg-entry", "8.30");
+    await save(card);
+    expect(sent(hass, "plan/overlap").length).toBeGreaterThan(0);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({ entry: "08:30", repeat: "never" });
+  });
+
+  it("waits for the overlap, and asks again where it could not be read", async () => {
+    let answer: () => unknown = () => new Promise(() => undefined);
+    const { card } = await presence({
+      commands: commands({ "aula_connect/plan/overlap": () => answer() }),
+    });
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await openMore(card);
+    await choose(card, "Hver uge");
+    expect(texts(card, "#kg-save-note")).toEqual(["Venter på svaret om overlap."]);
+    answer = () => {
+      throw wsError("home_assistant_error", "Down");
+    };
+    await choose(card, "Hver anden uge");
+    await settled(card);
+    expect(texts(card, "dialog .kg-foot .kg-error")[0]).toContain("Ida");
+    answer = () => ({ overlap: null });
+    await tap(card, "dialog .kg-foot .text-button", "Prøv igen");
+    await settled(card);
+    expect(all(card, "dialog .kg-foot .kg-error")).toHaveLength(0);
+  });
+});
+
+describe("a repeat", () => {
+  it("is changed for the day alone, or the series from it", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    expect(texts(card, "dialog .kg-scope legend")[0]).toContain("Idas torsdag");
+    await tap(card, "dialog .kg-scope-close");
+    expect(all(card, "dialog .kg-scope")).toHaveLength(0);
+    await tap(card, "dialog .kg-scope-open");
+    await choose(card, "Hele Idas serie");
+    expect(all(card, "dialog .kg-scope-close")).toHaveLength(0);
+    await write(card, "#kg-exit", "16.00");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
+    await save(card);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({ exit: "16:00", repeat: "weekly" });
+  });
+
+  it("is deleted from the day in a step of its own, checked where Aula did not answer", async () => {
+    const results = ["not_done", "done"];
+    let code: string | undefined = "home_assistant_error";
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          if (code !== undefined) throw wsError(code, "No");
+          return { deleted: true };
+        },
+        "aula_connect/check": () => ({ result: results.shift() }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Slet gentagelse"]);
+    await tap(card, "dialog .detail-close");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ret tider"]);
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    expect(texts(card, "dialog .kg-error")).toEqual([
+      "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
+    ]);
+    code = "unknown";
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    expect(all(card, "dialog .kg-check")).toHaveLength(1);
+    await tap(card, "dialog .kg-check");
+    await settled(card);
+    expect(texts(card, "dialog .kg-error")).toEqual(["Gentagelsen blev ikke slettet."]);
+    await tap(card, "dialog .window-actions .text-button", "Annullér");
+    await tap(card, "dialog .kg-delete-open");
+    code = "unknown";
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await tap(card, "dialog .kg-check");
+    await settled(card);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(snack(card)).toContain("Idas gentagelse er slettet");
+    expect(sent(hass, "check")).toHaveLength(2);
+  });
+
+  it("is deleted at once where Aula takes it", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    expect(sent(hass, "plan/delete_repeat")).toEqual([
+      {
+        type: "aula_connect/plan/delete_repeat",
+        entry_id: "entry-a",
+        child_id: 1001,
+        plan_id: 11,
+        date: TODAY,
+      },
+    ]);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(snack(card)).toBe("Idas gentagelse er slettet fra torsdag 29. okt.");
+  });
+});
+
+describe("the sheet's children", () => {
+  it("offers a child the bar hides without choosing it, and asks for one", async () => {
+    toggleChild(1002, [1001, 1002]);
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-for .field-help")[0]).toContain("Oskar");
+    await tap(card, "dialog .face-choice", "Ida");
+    expect(texts(card, "#kg-save-note")).toEqual(["Vælg mindst ét barn."]);
+    await tap(card, "dialog .face-choice", "Oskar");
+    expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["OOskar"]);
+  });
+
+  it("asks before closing what was not tried, keeping the others' days", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": (message) => {
+          if (message.child_id === 1001) throw wsError("home_assistant_error", "Down");
+          return { saved: true };
+        },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-exit", "15");
+    await save(card);
+    expect(texts(card, "dialog .kg-result p")[0]).toContain("Gemt for Oskar.");
+    await write(card, "#kg-entry", "9");
+    await tap(card, "dialog .detail-close");
+    expect(texts(card, "dialog .kg-confirm .detail-title")).toEqual([
+      "Kassér ændringer for Oskar?",
+    ]);
+    expect(texts(card, "#kg-confirm-text")[0]).toContain("Ida");
+    await tap(card, "dialog .kg-discard");
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag");
+  });
+
+  it("saves one child after the other, saying how far it is", async () => {
+    const third: Child = {
+      ...present(CHILDREN[1]),
+      child_id: 1003,
+      first_name: "Ane",
+      name: "Ane Testesen",
+    };
+    let release: () => void = () => undefined;
+    const { card } = await presence({
+      children: [...CHILDREN, third],
+      commands: commands({
+        "aula_connect/plan/save": (message) =>
+          message.child_id === 1002
+            ? new Promise((resolve) => {
+                release = () => {
+                  resolve({ saved: true });
+                };
+              })
+            : { saved: true },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-entry", "8");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for 3 børn i dag"]);
+    await save(card);
+    expect(windowText(card)).toContain("Gemmer for Oskar (2 af 3)");
+    release();
+    await settled(card);
+    await settled(card);
+    expect(snack(card)).toBe("Gemt for Ida, Oskar og Ane i dag");
+  });
+});
+
+describe("the sheet and sickness", () => {
+  it("reports a child sick in a window over the sheet, and undoes a report", async () => {
+    const { card, hass } = await presence({
+      today: (child) => {
+        const day = todayOf(child);
+        return child.child_id === 1002
+          ? { ...day, sick: { route: "aula", today: true, since: TODAY, wrote_yesterday: false } }
+          : day;
+      },
+      commands: commands({ "aula_connect/sick/undo": () => ({ route: "aula" }) }),
+    });
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-sick li")).toEqual(["OOskar · Meldt syg i dag Fortryd"]);
+    await tap(card, "dialog .kg-sick-button");
+    expect(all(card, "dialog dialog")).toHaveLength(1);
+    expect(windowText(card)).toContain("Ret tider");
+    await tap(card, "dialog dialog .detail-close");
+    await settled(card);
+    expect(all(card, "dialog dialog")).toHaveLength(0);
+    await tap(card, "dialog .kg-sick .text-button");
+    expect(all(card, "dialog dialog")).toHaveLength(1);
+    await tap(card, "dialog dialog .filled-button");
+    await settled(card);
+    expect(sent(hass, "sick/undo")).toHaveLength(1);
+  });
+});
+
+describe("the sheet without a connection", () => {
+  it("says it waits, and sends nothing", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    hass.connection.emit("disconnected");
+    await settled(card);
+    expect(texts(card, "dialog .kg-banner")).toEqual([
+      "Forbindelsen til Home Assistant er afbrudt. Det, du har skrevet, bliver.",
+    ]);
+    expect(texts(card, "#kg-sick-note")).toHaveLength(1);
+    await tap(card, "dialog .kg-sick-button");
+    expect(all(card, "dialog dialog")).toHaveLength(0);
+    await choose(card, "Send hjem");
+    await save(card);
+    expect(sent(hass, "plan/save")).toEqual([]);
+  });
+});

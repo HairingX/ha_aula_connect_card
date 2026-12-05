@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+
+import "../../src/index.ts";
+import type { Child } from "../../src/core/types.ts";
+import { valuesOf } from "../../src/model/presence.ts";
+import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
+import { present, wsError, type FakeHass } from "../fake-hass.ts";
+import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+import { find, settled, tap, texts } from "./family-helpers.ts";
+import {
+  choose,
+  commands,
+  FRIDAY,
+  presence,
+  save,
+  snack,
+  TODAY,
+  usePresenceTests,
+  write,
+} from "./presence-helpers.ts";
+
+usePresenceTests();
+
+const OVERVIEW = "aula-connect-overview-card";
+const IDA = present(CHILDREN[0]);
+
+function label(card: Card): string | undefined {
+  return find(card, ".ov-plan .pack-edit")
+    .getAttribute("aria-label")
+    ?.replace(/\u2060/g, "")
+    .replace(/\u00a0/g, " ");
+}
+
+function overview(options: MountOptions = {}): ReturnType<typeof presence> {
+  return presence({ ...options, tag: OVERVIEW });
+}
+
+function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): PlanRecord {
+  return {
+    child,
+    entry: child,
+    day,
+    values: { ...valuesOf(null), type: "send_home", exit: "15:00" },
+    scope: undefined,
+    status: "notSent",
+    sent: undefined,
+    pickup: undefined,
+    pickupFor: undefined,
+    progress: undefined,
+    hidden: false,
+    checked: undefined,
+    ...changes,
+  };
+}
+
+async function remember(hass: FakeHass, ...records: PlanRecord[]): Promise<void> {
+  for (const each of records) recordsFor(hass.connection).set(each);
+  await Promise.resolve();
+}
+
+describe("the overview's times", () => {
+  it("says how each child goes home on the day it shows, and changes it in Komme/gå's sheet", async () => {
+    const { card } = await overview({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("home_assistant_error", "Down");
+        },
+      }),
+    });
+    expect(texts(card, ".ov-plan")).toEqual(["Hentes 15.30 af Mor Ret"]);
+    expect(label(card)).toBe("Ida, i dag: Hentes 15.30 af Mor – ret");
+    await tap(card, ".ov-plan .pack-edit");
+    expect(texts(card, "dialog .detail-title")[0]).toBe("Ret tider");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15");
+    await save(card);
+    await tap(card, "dialog .detail-close");
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag");
+    expect(texts(card, ".ov-plan .kg-lines")).toEqual([
+      "I Aula nu: Hentes 15.30 af Mor Ikke gemt: Sendes hjem 15.00",
+    ]);
+    expect(label(card)).toBe(
+      "Ida, i dag: I Aula nu: Hentes 15.30 af Mor. Ikke gemt: Sendes hjem 15.00 – ret",
+    );
+    await tap(card, ".kg-snack-close");
+    expect(all(card, ".kg-elsewhere")).toHaveLength(0);
+  });
+
+  it("says the days not saved it does not show, once the snackbar is closed, and opens Komme/gå at the first", async () => {
+    const { card, hass } = await overview();
+    await remember(hass, record(IDA, FRIDAY, { hidden: true }));
+    await settled(card);
+    expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
+    await remember(hass, record(IDA, "2026-11-02", { hidden: true, status: "unknown" }));
+    await settled(card);
+    expect(texts(card, ".kg-elsewhere")).toEqual(["2 dage ikke bekræftet i Komme/gå"]);
+    await tap(card, ".kg-elsewhere");
+    expect(location.pathname).toBe("/lovelace/fravaer");
+    expect(recordsFor(hass.connection).focus).toEqual({ childId: 1001, day: FRIDAY });
+  });
+
+  it("shows nothing to change where the day may not be planned, and waits while it is saved", async () => {
+    const { card, hass } = await overview({
+      config: { paths: { absence: false } },
+    });
+    await remember(hass, record(IDA, FRIDAY));
+    await settled(card);
+    expect(texts(card, ".kg-snackbar button")).toEqual(["Luk"]);
+    await remember(hass, record(IDA, TODAY, { status: "saving" }));
+    await settled(card);
+    expect(all(card, ".ov-plan .pack-edit")).toHaveLength(0);
+    hass.connection.emit("disconnected");
+    await settled(card);
+  });
+});

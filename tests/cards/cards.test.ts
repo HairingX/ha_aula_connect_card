@@ -72,13 +72,21 @@ describe("registration", () => {
       "messages",
       "contacts",
       "notifications",
-      "sick",
-      "vacation",
-      "absence",
+      "presence",
     ]) {
       expect(customElements.get(`aula-connect-${tag}-card`)).toBeDefined();
     }
-    for (const tag of ["card", "day-card", "weekplan-card", "hours-card"]) {
+    for (const tag of [
+      "card",
+      "day-card",
+      "weekplan-card",
+      "hours-card",
+      "sick-card",
+      "vacation-card",
+      "absence-card",
+      "plans-card",
+      "pickup-card",
+    ]) {
       expect(customElements.get(`aula-connect-${tag}`)).toBeUndefined();
     }
     expect("customCards" in window).toBe(false);

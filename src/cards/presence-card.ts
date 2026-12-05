@@ -1,0 +1,385 @@
+/**
+ * Komme/gå, `custom:aula-connect-presence-card`: the children's coming and going, their absence
+ * and who may collect them, each a tab of one card. Tider shows the day that matters and the days
+ * coming, and opens the sheet that changes them; Fravær reports a child sick and registers a
+ * vacation; Henteansvarlige adds and deletes a name. The snackbar says how a save went on every tab.
+ *
+ * @packageDocumentation
+ */
+
+import { html, type TemplateResult } from "lit/html.js";
+
+import type { ViewContext } from "../core/context.ts";
+import { selection } from "../core/selection.ts";
+import type { StoreSnapshot } from "../core/store.ts";
+import type { Day, DayRange, OpeningHours } from "../core/types.ts";
+import { resolvePresenceConfig, type PresenceConfig } from "../config/family.ts";
+import { familyView, sourceOf, type FamilyView } from "../model/family.ts";
+import { plansFor } from "../model/plans.ts";
+import { nextSchoolDay } from "../model/presence.ts";
+import { renderAbsence } from "../ui/absence.ts";
+import { AbsenceReader } from "../ui/absence-reads.ts";
+import { currentAddress, type WindowKind } from "../ui/address.ts";
+import { AulaCard } from "../ui/card.ts";
+import { renderPickup } from "../ui/pickup.ts";
+import { padForSnackbar, placeRegion } from "../ui/presence-dom.ts";
+import { checkRecord } from "../ui/plan-check.ts";
+import {
+  applyTheme,
+  hoursAround,
+  openDay,
+  RecordsLink,
+  renderTider,
+  rowsFor,
+  sheetHost,
+  shownWeeks,
+  snackbar,
+} from "../ui/presence.ts";
+import type { PlanRecord, PlanRecords } from "../ui/records.ts";
+import type { SheetChild, SheetHost } from "../ui/sheet.ts";
+import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
+import { base, blocks, details, family, presence } from "../ui/styles.ts";
+import { renderVacations, vacationOpening } from "../ui/vacation.ts";
+
+/** Komme/gå's tabs, in Aula's order. */
+type Tab = "times" | "absence" | "pickup";
+
+const TAB_TEXT = { times: "kgTabTimes", absence: "kgTabAbsence", pickup: "kgTabPickup" } as const;
+
+/** Komme/gå. */
+export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView> {
+  /** The card's styles. */
+  static override styles = base + blocks + details + family + presence;
+  protected override windows: readonly WindowKind[] = ["anmodning", "sygemeld", "ferie"];
+  // Every child's times are read, as a child the children's bar hides is offered in the sheet.
+  protected override followsSelection = false;
+  protected override wantsToday = true;
+  protected override wantsPlans = true;
+  readonly #absence = new AbsenceReader(this.loads(), this.loads());
+  readonly #sick = new SickWindow(this);
+  readonly #hours = this.loads<OpeningHours>();
+  #tab: Tab = "times";
+  #chosenDay: Day | undefined;
+  #weeks = 1;
+  #first: Day | undefined;
+  #days = "";
+  #theme = "";
+  // Komme/gå's memory is the connection's, and every card of it is told when it changes.
+  readonly #link = new RecordsLink(() => {
+    this.#syncDays();
+    this.requestUpdate();
+  });
+
+  /** Returns the card's size in a sections view: the section's whole width. */
+  getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
+    return { columns: "full", rows: "auto", min_columns: 4, min_rows: 3 };
+  }
+
+  protected override planDays = (): readonly DayRange[] => {
+    const range = this.aula.snapshot?.range;
+    if (!range || this.#first === undefined) return [];
+    return shownWeeks(
+      range,
+      this.#first,
+      this.#weeks,
+      this.#link.of(this.connection).all(range.start),
+    );
+  };
+
+  protected override resolve(raw: unknown): PresenceConfig {
+    return resolvePresenceConfig(raw);
+  }
+
+  protected override view(snapshot: StoreSnapshot, config: PresenceConfig): FamilyView {
+    return familyView(snapshot, config.children);
+  }
+
+  protected override idle(): void {
+    super.idle();
+    this.#chosenDay = undefined;
+    this.#weeks = 1;
+  }
+
+  override disconnectedCallback(): void {
+    this.#link.close();
+    super.disconnectedCallback();
+  }
+
+  #tabs(config: PresenceConfig): Tab[] {
+    return ["times", ...(config.sick || config.vacation ? (["absence"] as const) : []), "pickup"];
+  }
+
+  protected override content(
+    view: FamilyView,
+    config: PresenceConfig,
+    ctx: ViewContext,
+  ): TemplateResult {
+    const { t } = ctx;
+    const records = this.#link.of(this.connection);
+    const tabs = this.#tabs(config);
+    const address = currentAddress();
+    if (address && this.windows.includes(address.kind) && tabs.includes("absence"))
+      this.#tab = "absence";
+    if (records.focus) this.#tab = "times";
+    if (!tabs.includes(this.#tab)) this.#tab = "times";
+    const { hidden } = selection();
+    const shown = view.children.filter((item) => !hidden.includes(item.child.child_id));
+    const panel =
+      this.#tab === "absence"
+        ? this.#absenceTab(view, shown, config, ctx)
+        : this.#tab === "pickup"
+          ? this.#pickupTab(shown, ctx)
+          : this.#timesTab(view, config, ctx, records);
+    const select = (tab: Tab, focus: boolean): void => {
+      this.#tab = tab;
+      this.requestUpdate();
+      if (focus)
+        void this.updateComplete.then(() => {
+          this.renderRoot.querySelector<HTMLElement>(`#kg-tab-${tab}`)?.focus();
+        });
+    };
+    return html`<section class="family-card kg-card" aria-label=${t("navPresence")}>
+      <div class="kg-tabs" role="tablist" aria-label=${t("navPresence")}>
+        ${tabs.map(
+          (tab, index) =>
+            html`<button
+              class="kg-tab"
+              id=${`kg-tab-${tab}`}
+              role="tab"
+              type="button"
+              aria-selected=${tab === this.#tab ? "true" : "false"}
+              aria-controls=${`kg-panel-${tab}`}
+              tabindex=${tab === this.#tab ? "0" : "-1"}
+              @click=${() => {
+                select(tab, false);
+              }}
+              @keydown=${(event: KeyboardEvent) => {
+                const step =
+                  event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : undefined;
+                const to =
+                  event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? tabs.length - 1
+                      : step === undefined
+                        ? undefined
+                        : (index + step + tabs.length) % tabs.length;
+                const next = to === undefined ? undefined : tabs[to];
+                if (next === undefined) return;
+                event.preventDefault();
+                select(next, true);
+              }}
+            >
+              ${t(TAB_TEXT[tab])}
+            </button>`,
+        )}
+      </div>
+      <div
+        class="kg-panel"
+        id=${`kg-panel-${this.#tab}`}
+        role="tabpanel"
+        aria-labelledby=${`kg-tab-${this.#tab}`}
+      >
+        ${panel}
+      </div>
+      ${this.#snackbar(records, ctx)}
+    </section>`;
+  }
+
+  #snackbar(records: PlanRecords, ctx: ViewContext): unknown {
+    return snackbar(records, ctx, {
+      callWS: this.callWS,
+      online: this.aula.snapshot?.online !== false,
+      show: (record) => {
+        this.#show(records, record, ctx.today);
+      },
+    });
+  }
+
+  // **Vis** brings the first day not saved into sight on Tider, unfolding what hides it.
+  #show(records: PlanRecords, record: PlanRecord, today: Day): void {
+    records.focus = { childId: record.child.child_id, day: record.day };
+    this.#tab = "times";
+    if (record.day === today || record.day === nextSchoolDay(today)) this.#chosenDay = record.day;
+    if (!this.isOpen("kg-coming", true)) this.toggle("kg-coming", true);
+    this.requestUpdate();
+  }
+
+  #items(view: FamilyView): SheetChild[] {
+    const { hidden } = selection();
+    return view.children.map((item) => ({
+      family: item,
+      entry: item.child,
+      hidden: hidden.includes(item.child.child_id),
+    }));
+  }
+
+  #sheetHost(
+    view: FamilyView,
+    config: PresenceConfig,
+    records: PlanRecords,
+    today: Day,
+  ): SheetHost {
+    const items = this.#items(view);
+    const contacts = sourceOf(view.children, "contacts");
+    const sick = sickOptions(config);
+    return sheetHost({
+      state: this,
+      records,
+      snapshot: () => this.aula.snapshot,
+      children: () => items,
+      hours: this.#hours,
+      contacts: () =>
+        contacts && {
+          entry: contacts,
+          groups: () => this.feeds.get(this.connection, contacts.entry_id, "contact_groups"),
+          retry: () => {
+            this.feeds.retry(contacts.entry_id, "contact_groups");
+          },
+        },
+      sick: () =>
+        config.sick
+          ? items
+              .filter((item) => !item.hidden)
+              .map(({ family: child }) => ({ family: child, ...sick }))
+          : undefined,
+      sender: config.sender,
+      root: () => this.renderRoot,
+      today: () => today,
+    });
+  }
+
+  #timesTab(
+    view: FamilyView,
+    config: PresenceConfig,
+    ctx: ViewContext,
+    records: PlanRecords,
+  ): TemplateResult {
+    const { t } = ctx;
+    const host = this.#sheetHost(view, config, records, ctx.today);
+    const items = this.#items(view).filter((item) => !item.hidden);
+    if (items.length === 0) return html`<p class="window-note">${t("allHidden")}</p>`;
+    const snapshot = this.aula.snapshot;
+    const states = items.map((item) => snapshot && plansFor(snapshot, item.family.child));
+    const failed = states.some((state) => state?.error !== undefined && state.data === undefined);
+    const received = states.reduce<number | undefined>(
+      (oldest, state) =>
+        state?.received === undefined ? oldest : Math.min(oldest ?? state.received, state.received),
+      undefined,
+    );
+    const flash = records.flash(Date.now());
+    const result = renderTider(
+      {
+        rows: rowsFor(items, snapshot, records),
+        host,
+        chosenDay: this.#chosenDay,
+        choose: (day) => {
+          this.#chosenDay = day;
+          this.requestUpdate();
+        },
+        weeks: this.#weeks,
+        unfold: (weeks) => {
+          this.#weeks = weeks;
+          this.#syncDays();
+          this.requestUpdate();
+        },
+        failed,
+        retry: () => {
+          this.aula.store?.relist();
+        },
+        received,
+        hours: (child, day) => hoursAround(this.#hours, this.callWS, child, day, ctx.today),
+      },
+      ctx,
+      {
+        records,
+        online: snapshot?.online !== false,
+        flash: flash?.keys ?? new Set(),
+        open: (day, ids, key) => {
+          openDay(host, day, ids, key);
+        },
+        check: (record) => {
+          void checkRecord(records, record, this.callWS, ctx);
+        },
+        state: this,
+      },
+    );
+    this.#first = nextSchoolDay(this.#chosenDay ?? ctx.today);
+    this.#syncDays();
+    return result;
+  }
+
+  // The weeks of the days coming are read as they are unfolded, and those a day not saved is in.
+  #syncDays(): void {
+    const days = JSON.stringify(this.planDays());
+    if (days === this.#days) return;
+    this.#days = days;
+    this.aula.configChanged();
+  }
+
+  #absenceTab(
+    view: FamilyView,
+    shown: FamilyView["children"],
+    config: PresenceConfig,
+    ctx: ViewContext,
+  ): TemplateResult {
+    const sick = sickOptions(config);
+    if (!config.vacation) {
+      this.follow(() => sickOpening(shown, sick, this.#sick));
+      return renderSickCard({ ...view, children: shown }, ctx, this.#sick, sick);
+    }
+    const { children, parts } = this.#absence.read(shown, config.sender, this.callWS, ctx.today);
+    this.follow((address) =>
+      address.kind === "sygemeld"
+        ? config.sick
+          ? sickOpening(shown, sick, this.#sick)
+          : "addressTurnedOff"
+        : vacationOpening(
+            address,
+            children,
+            parts,
+            children.some(({ requests }) => requests.loading),
+            this,
+          ),
+    );
+    return config.sick
+      ? renderAbsence(children, ctx, this, parts, sick, this.#sick)
+      : renderVacations(children, ctx, this, parts);
+  }
+
+  #pickupTab(shown: FamilyView["children"], ctx: ViewContext): TemplateResult {
+    const snapshot = this.aula.snapshot;
+    const states = shown.map((item) => snapshot && plansFor(snapshot, item.child));
+    // A name is changed through the entry it is read through, whose ids and custody it has.
+    const children = shown.map((item, index) => ({
+      child: item.child,
+      entry: item.child,
+      data: states[index]?.data,
+    }));
+    const errors = states.flatMap((state) =>
+      state?.error === undefined || state.data !== undefined ? [] : [state.error],
+    );
+    return renderPickup(children, errors, ctx, this);
+  }
+
+  protected override rendered(): void {
+    this.#theme = applyTheme(this, this.#theme);
+    const records = this.#link.records;
+    if (!records) return;
+    placeRegion(records, this.renderRoot);
+    padForSnackbar(this.renderRoot);
+    const { focus } = records;
+    if (!focus) return;
+    const row = this.renderRoot.querySelector<HTMLElement>(
+      `[data-row="${String(focus.childId)}|${focus.day}"]`,
+    );
+    if (!row) return;
+    records.focus = undefined;
+    row.scrollIntoView({ block: "center" });
+    row.focus();
+  }
+
+  protected override emptySize(): number {
+    return 3 + 5;
+  }
+}

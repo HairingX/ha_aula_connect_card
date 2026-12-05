@@ -115,9 +115,7 @@ describe("the dashboard", () => {
         column_span: 2,
         cards: [
           { type: "custom:aula-connect-children-card", look_switch: false },
-          { type: "custom:aula-connect-plans-card" },
-          { type: "custom:aula-connect-absence-card" },
-          { type: "custom:aula-connect-pickup-card" },
+          { type: "custom:aula-connect-presence-card" },
         ],
       },
     ]);
@@ -147,25 +145,18 @@ describe("the dashboard", () => {
       "Notifications",
     ]);
     const absence = (options: { sick?: boolean; vacation?: boolean }) =>
-      dashboard(options, "da").views[3]?.sections.flatMap((section) =>
-        section.cards.map((card) => card.type),
-      );
+      dashboard(options, "da").views[3]?.sections.flatMap((section) => section.cards);
     expect(absence({ sick: false })).toEqual([
-      "custom:aula-connect-children-card",
-      "custom:aula-connect-plans-card",
-      "custom:aula-connect-vacation-card",
-      "custom:aula-connect-pickup-card",
+      { type: "custom:aula-connect-children-card", look_switch: false },
+      { type: "custom:aula-connect-presence-card", sick: false },
     ]);
     expect(absence({ vacation: false })).toEqual([
-      "custom:aula-connect-children-card",
-      "custom:aula-connect-plans-card",
-      "custom:aula-connect-sick-card",
-      "custom:aula-connect-pickup-card",
+      { type: "custom:aula-connect-children-card", look_switch: false },
+      { type: "custom:aula-connect-presence-card", vacation: false },
     ]);
     expect(absence({ sick: false, vacation: false })).toEqual([
-      "custom:aula-connect-children-card",
-      "custom:aula-connect-plans-card",
-      "custom:aula-connect-pickup-card",
+      { type: "custom:aula-connect-children-card", look_switch: false },
+      { type: "custom:aula-connect-presence-card", sick: false, vacation: false },
     ]);
   });
 });
@@ -209,9 +200,9 @@ describe("the dashboard's settings", () => {
         switch_time: "15:00",
       },
     ]);
-    expect(types("aula-connect-absence-card")).toEqual([
+    expect(types("aula-connect-presence-card")).toEqual([
       {
-        type: "custom:aula-connect-absence-card",
+        type: "custom:aula-connect-presence-card",
         children: [1001],
         sick_message: "{name} er syg.",
         sender: "Lise",

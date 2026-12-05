@@ -1,0 +1,344 @@
+/**
+ * The sheet's "Hvem henter": a combobox of the names that may collect the children chosen, the
+ * parents first, then the names the family added, then, as the user types, the guardians of the
+ * classes' contact lists, each saved as their child's family, and the name typed itself. A name
+ * not saved for a child is added in Aula for it when the sheet saves.
+ *
+ * @packageDocumentation
+ */
+
+import { html, nothing, type TemplateResult } from "lit/html.js";
+
+import type { ViewContext } from "../core/context.ts";
+import { SEARCHING_MS, STATUS_PAUSE_MS } from "./records.ts";
+import type { Contact, PlansData } from "../core/types.ts";
+import { parentValue } from "../model/plans.ts";
+import { possessive, whoText } from "./plan-lines.ts";
+import { icon, listOf } from "./primitives.ts";
+
+/** What the combobox holds while the sheet is open. */
+export interface Combo {
+  /** The text typed; undefined while the list is closed. */
+  query: string | undefined;
+  /** The option the arrow keys are on; -1 for none. */
+  active: number;
+  /** The status the live region was last given. */
+  said: string;
+}
+
+/** A child chosen in the sheet, as the combobox sees it. */
+export interface ComboKid {
+  /** Its name. */
+  readonly name: string;
+  /** Who collects it now, as Aula's list writes it. */
+  readonly own: string;
+  /** Its coming and going, with who may collect it. */
+  readonly data: PlansData;
+  /** Whether the name chosen is added for it when the sheet saves. */
+  readonly needs: boolean;
+}
+
+/** What the combobox is given at each render. */
+export interface ComboOptions {
+  readonly combo: Combo;
+  readonly kids: readonly ComboKid[];
+  /** The name every child chosen has; empty where they differ. */
+  readonly value: string;
+  /** Whether the sheet changed the name. */
+  readonly touched: boolean;
+  /** The contact lists, where the user may read them. */
+  readonly contacts:
+    | {
+        readonly loading: boolean;
+        readonly failed: boolean;
+        readonly list: readonly Contact[];
+      }
+    | undefined;
+  readonly errors: readonly string[];
+  readonly busy: boolean;
+  readonly choose: (value: string) => void;
+  readonly retry: () => void;
+  readonly changed: () => void;
+  readonly say: (text: string, delay: number) => void;
+  readonly ctx: ViewContext;
+}
+
+interface Option {
+  readonly kind: "parent" | "other" | "contact" | "add" | "retry";
+  readonly value: string;
+  readonly label: string;
+  readonly hint: string | undefined;
+}
+
+const MAX_CONTACTS = 8;
+
+function matches(text: string, query: string): boolean {
+  return text.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+}
+
+/** Returns the name the field shows for `value`: a parent's own name, else as Aula writes it. */
+function shownOf(kids: readonly ComboKid[], value: string): string {
+  const [first] = kids;
+  if (!first || value === "") return "";
+  const parent = first.data.pickup.parents.find((p) => parentValue(p) === value);
+  return parent ? parent.name : whoText(value, first.data);
+}
+
+/** Returns what the user typed as a search, trimmed; undefined where nothing other than the name is. */
+export function searched(
+  combo: Combo,
+  kids: readonly ComboKid[],
+  value: string,
+): string | undefined {
+  const query = (combo.query ?? "").trim();
+  return combo.query === undefined || query === "" || query === shownOf(kids, value)
+    ? undefined
+    : query;
+}
+
+/** Renders the combobox. */
+export function comboField(options: ComboOptions): TemplateResult {
+  const { combo, kids, ctx } = options;
+  const { t } = ctx;
+  const [first] = kids;
+  const parentOf = first?.data.pickup.parents.find((p) => parentValue(p) === options.value);
+  const shownValue = shownOf(kids, options.value);
+  const open = combo.query !== undefined;
+  const query = (combo.query ?? "").trim();
+  const typed = searched(combo, kids, options.value) !== undefined;
+  const names = (list: readonly ComboKid[]): string =>
+    listOf(
+      list.map((kid) => kid.name),
+      ctx,
+    );
+  const parents = new Map<string, { label: string; hint: string; kids: ComboKid[] }>();
+  const others = new Map<string, { label: string; kids: ComboKid[] }>();
+  for (const kid of kids) {
+    for (const parent of kid.data.pickup.parents) {
+      const found = parents.get(parentValue(parent)) ?? {
+        label: parent.name,
+        hint: parent.relation,
+        kids: [],
+      };
+      found.kids.push(kid);
+      parents.set(parentValue(parent), found);
+    }
+    for (const other of kid.data.pickup.others) {
+      const key = other.name.toLocaleLowerCase();
+      const found = others.get(key) ?? { label: other.name, kids: [] };
+      found.kids.push(kid);
+      others.set(key, found);
+    }
+  }
+  const can = (list: readonly ComboKid[]): string => t("kgCanCollect", { names: names(list) });
+  const saved: Option[] = [
+    ...[...parents].map(([value, item]) => ({
+      kind: "parent" as const,
+      value,
+      label: item.label,
+      hint: [item.hint, can(item.kids)].filter(Boolean).join(" · "),
+    })),
+    ...[...others.values()].map((item) => {
+      const lacking = kids.filter((kid) => !item.kids.includes(kid));
+      return {
+        kind: "other" as const,
+        value: item.label,
+        label: item.label,
+        hint: [can(item.kids), lacking.length > 0 ? t("kgAddedFor", { names: names(lacking) }) : ""]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    }),
+  ].filter((option) => !typed || matches(option.label, query));
+  const { contacts } = options;
+  const searching = typed && contacts !== undefined && query.length >= 2;
+  const found: Option[] = [];
+  if (searching) {
+    const seen = new Set<string>();
+    for (const contact of contacts.list)
+      for (const child of contact.children) {
+        if (!matches(contact.name, query) && !matches(child.name, query)) continue;
+        const hint = child.relation
+          ? t("kgRelationTo", { relation: child.relation, name: child.name })
+          : child.name;
+        const key = `${contact.name}|${hint}`;
+        if (seen.has(key) || found.length >= MAX_CONTACTS) continue;
+        seen.add(key);
+        found.push({
+          kind: "contact",
+          value: t("kgFamily", { owner: possessive(child.name, ctx) }),
+          label: contact.name,
+          hint,
+        });
+      }
+  }
+  const exact = saved.some(
+    (option) => option.label.toLocaleLowerCase() === query.toLocaleLowerCase(),
+  );
+  const extra: Option[] = [
+    ...(searching && contacts.failed
+      ? [{ kind: "retry" as const, value: "", label: t("kgContactsRetry"), hint: undefined }]
+      : []),
+    ...(typed && !exact
+      ? [
+          {
+            kind: "add" as const,
+            value: query,
+            label: t("kgAddName", { name: query }),
+            hint: undefined,
+          },
+        ]
+      : []),
+  ];
+  const all = [...saved, ...found, ...extra];
+  const status = !open
+    ? ""
+    : typed && saved.length === 0
+      ? [
+          t("kgNoSaved", { name: query }),
+          searching
+            ? contacts.loading
+              ? t("kgSearching")
+              : contacts.failed
+                ? t("kgContactsFailed")
+                : t("kgContactsFound", { n: found.length })
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : t("kgSuggestions", { n: saved.length + found.length });
+  if (status !== combo.said) {
+    combo.said = status;
+    if (status !== "")
+      options.say(status, searching && contacts.loading ? SEARCHING_MS : STATUS_PAUSE_MS);
+  }
+  const before = new Set(kids.map((kid) => kid.own));
+  const mixed = before.size > 1 && !options.touched;
+  const adding = kids.filter((kid) => kid.needs);
+  const pick = (option: Option): void => {
+    if (option.kind === "retry") {
+      options.retry();
+      return;
+    }
+    combo.query = undefined;
+    combo.active = -1;
+    options.choose(option.value);
+  };
+  const id = (index: number): string => `kg-who-${String(index)}`;
+  const optionOf = (option: Option, index: number): TemplateResult =>
+    html`<div
+      id=${id(index)}
+      class="kg-option"
+      role="option"
+      aria-selected=${index === combo.active ? "true" : "false"}
+      @click=${() => {
+        pick(option);
+      }}
+    >
+      <span class="kg-option-label">${option.label}</span>${
+        option.hint ? html`<span class="kg-option-hint">${option.hint}</span>` : nothing
+      }
+    </div>`;
+  const group = (label: string, list: readonly Option[], offset: number, gid: string): unknown =>
+    list.length === 0
+      ? nothing
+      : html`<div role="group" aria-labelledby=${gid}>
+          <p class="kg-group" id=${gid}>${label}</p>
+          ${list.map((option, index) => optionOf(option, offset + index))}
+        </div>`;
+  const parentsShown = saved.filter((option) => option.kind === "parent");
+  const othersShown = saved.filter((option) => option.kind === "other");
+  return html`<div class="kg-field kg-who">
+    <label class="field-label" for="kg-who">${t("kgWho")}</label>
+    <input
+      id="kg-who"
+      class="text-input"
+      role="combobox"
+      autocomplete="off"
+      aria-autocomplete="list"
+      aria-expanded=${open ? "true" : "false"}
+      aria-controls="kg-who-list"
+      aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
+      aria-describedby="kg-who-help kg-who-error"
+      aria-invalid=${options.errors.length > 0 ? "true" : "false"}
+      .value=${combo.query ?? shownValue}
+      ?disabled=${options.busy}
+      @focus=${() => {
+        if (combo.query === undefined) {
+          combo.query = shownValue;
+          options.changed();
+        }
+      }}
+      @input=${(event: Event) => {
+        combo.query = (event.target as HTMLInputElement).value;
+        combo.active = -1;
+        options.changed();
+      }}
+      @keydown=${(event: KeyboardEvent) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          combo.query ??= shownValue;
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          combo.active = all.length === 0 ? -1 : (combo.active + step + all.length) % all.length;
+          options.changed();
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          const chosen = all[combo.active] ?? extra.find((option) => option.kind === "add");
+          if (chosen) pick(chosen);
+        } else if (event.key === "Escape" && combo.query !== undefined) {
+          event.preventDefault();
+          combo.query = undefined;
+          options.changed();
+        }
+      }}
+      @blur=${() => {
+        combo.query = undefined;
+        combo.active = -1;
+        options.changed();
+      }}
+    />
+    ${parentOf ? html`<span class="kg-who-hint">${parentOf.relation}</span>` : nothing}
+    <p class="field-help" id="kg-who-help">
+      ${[
+        mixed
+          ? t("kgBefore", {
+              list: kids
+                .map((kid) => `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`)
+                .join(" · "),
+            })
+          : "",
+        contacts ? t("kgSearchContacts") : "",
+        adding.length > 0 && options.value !== ""
+          ? kids.length === adding.length
+            ? t("kgNewNameAll", { names: names(adding) })
+            : `${t("kgAddedFor", { names: names(adding) })}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    </p>
+    ${open && status !== "" ? html`<p class="kg-status">${status}</p>` : nothing}
+    <div
+      id="kg-who-list"
+      class="kg-list"
+      role="listbox"
+      aria-label=${t("kgWho")}
+      ?hidden=${!open || all.length === 0}
+      @mousedown=${(event: Event) => {
+        event.preventDefault();
+      }}
+    >
+      ${group(t("planParents"), parentsShown, 0, "kg-who-parents")}
+      ${group(t("kgOthers"), othersShown, parentsShown.length, "kg-who-others")}
+      ${group(t("kgFromContacts"), found, saved.length, "kg-who-contacts")}
+      ${extra.map((option, index) => optionOf(option, saved.length + found.length + index))}
+    </div>
+    ${
+      options.errors.length > 0
+        ? html`<p class="kg-error" id="kg-who-error">
+            ${icon("mdi:alert-circle")}<span>${options.errors.join(" ")}</span>
+          </p>`
+        : nothing
+    }
+  </div>`;
+}

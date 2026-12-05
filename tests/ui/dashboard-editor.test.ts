@@ -136,7 +136,9 @@ describe("the dashboard's configuration", () => {
 
   it("gives a card nothing it does not have", () => {
     expect(sharedWith("aula-connect-news-card", { switch_time: "07:30" })).toEqual({});
-    expect(sharedWith("aula-connect-sick-card", { sender: "Lise", switch_time: "07:30" })).toEqual({
+    expect(
+      sharedWith("aula-connect-presence-card", { sender: "Lise", switch_time: "07:30" }),
+    ).toEqual({
       sender: "Lise",
     });
   });

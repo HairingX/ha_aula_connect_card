@@ -877,7 +877,7 @@ describe("the children's coming and going", () => {
       children: [1001],
       onChange: vi.fn(),
       plans: true,
-      planDays: { start: "2026-11-23", end: "2026-11-30" },
+      planDays: [{ start: "2026-11-23", end: "2026-11-30" }],
     });
     await settle();
     expect(plans(connection).map((item) => item.message)).toEqual([
@@ -919,7 +919,7 @@ describe("the children's coming and going", () => {
       children: [1001],
       onChange: vi.fn(),
       plans: true,
-      planDays: { start: "2026-11-23", end: "2026-11-30" },
+      planDays: [{ start: "2026-11-23", end: "2026-11-30" }],
     });
     await settle();
     plans(connection)[0]?.callback(PLANS);

@@ -51,6 +51,8 @@ export interface MountOptions {
   readonly states?: FakeHassOptions["states"];
   /** What `aula_connect/event` answers besides the fixtures' events, by the event's id. */
   readonly events?: FakeHassOptions["events"];
+  /** The tab of Komme/gå to show, by its id's end: `absence` or `pickup`. */
+  readonly tab?: string;
 }
 
 /** Mounts a card in a scenario, its data answered at once; timers must be fake. */
@@ -90,6 +92,12 @@ export async function mount(
   mounted.push(card);
   await settle();
   await card.updateComplete;
+  if (options.tab !== undefined) {
+    present(card.shadowRoot?.querySelector<HTMLElement>(`#kg-tab-${options.tab}`)).click();
+    await card.updateComplete;
+    await settle();
+    await card.updateComplete;
+  }
   return { card, hass };
 }
 

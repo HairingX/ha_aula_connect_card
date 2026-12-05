@@ -39,6 +39,16 @@ describe("translator", () => {
     expect(translator("en")("eventCount", { n: 3 })).toBe("3 events");
     expect(translator("en")("eventCount")).toBe("{n} events");
   });
+
+  it("ends a sentence on a value written short with one full stop", () => {
+    const da = translator("da");
+    expect(da("kgEndBefore", { day: "tor. 5. nov." })).toBe(
+      "Slutdatoen kan ikke være før tor. 5. nov.",
+    );
+    expect(da("kgEndBefore", { day: "5 November" })).toBe(
+      "Slutdatoen kan ikke være før 5 November.",
+    );
+  });
 });
 
 describe("the texts", () => {

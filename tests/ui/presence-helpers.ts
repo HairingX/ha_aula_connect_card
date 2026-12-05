@@ -1,0 +1,114 @@
+/**
+ * Driving Komme/gå in tests: its card mounted on made-up plans, and the sheet's fields.
+ *
+ * @packageDocumentation
+ */
+
+import { afterEach, beforeEach, vi } from "vitest";
+
+import { forget } from "../../src/core/memory.ts";
+import { reloadSelection } from "../../src/core/selection.ts";
+import type { Change, Child } from "../../src/core/types.ts";
+import { present, type FakeHass } from "../fake-hass.ts";
+import { OPENING_HOURS, todayOf } from "../fixtures/family.ts";
+import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+import { root, settled, tap, texts } from "./family-helpers.ts";
+
+const PRESENCE = "aula-connect-presence-card";
+export const TODAY = "2026-10-29";
+export const FRIDAY = "2026-10-30";
+
+export type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
+
+export function commands(overrides: Commands = {}): Commands {
+  return {
+    "aula_connect/plans/subscribe": plansOf,
+    "aula_connect/opening_hours": () => OPENING_HOURS,
+    "aula_connect/go_home_with": () => GO_HOME_WITH,
+    "aula_connect/plan/save": () => ({ saved: true }),
+    "aula_connect/plan/overlap": () => ({ overlap: null }),
+    "aula_connect/plan/delete_repeat": () => ({ deleted: true }),
+    "aula_connect/pickup/add": () => ({ added: true }),
+    ...overrides,
+  };
+}
+
+/** Mounts Komme/gå, or another card given by `tag`, on the made-up plans at Thursday 10:00. */
+export function presence(options: MountOptions & { tag?: string } = {}): ReturnType<typeof mount> {
+  const { tag = PRESENCE, ...rest } = options;
+  return mount(tag, "thu-1000", {
+    today: todayOf,
+    ...rest,
+    commands: rest.commands ?? commands(),
+  });
+}
+
+export function sent(hass: FakeHass, kind: string): Record<string, unknown>[] {
+  return hass.callWS.mock.calls
+    .map(([message]) => message)
+    .filter((message) => message.type === `aula_connect/${kind}`);
+}
+
+export function allowing(allowed: readonly Change[], children = CHILDREN): Child[] {
+  return children.map((child) => ({ ...child, allowed }));
+}
+
+export function row(childId: number, day: string): string {
+  return `[data-row="${String(childId)}|${day}"]`;
+}
+
+export function lines(card: Card, selector = ".kg-tider > .kg-rows .kg-row-line"): string[] {
+  return texts(card, selector);
+}
+
+/** Types into a field of the sheet as a person does, and leaves it. */
+export async function write(card: Card, selector: string, value: string): Promise<void> {
+  const input = present(root(card).querySelector<HTMLInputElement>(`dialog ${selector}`));
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
+  input.dispatchEvent(new Event("change"));
+  await settled(card);
+}
+
+/** Chooses the radio button of the sheet whose label says `label`. */
+export async function choose(card: Card, label: string): Promise<void> {
+  const option = present(
+    all(card, "dialog .kg-radio").find((item) => item.textContent.includes(label)),
+  );
+  const input = present(option.querySelector("input"));
+  input.checked = true;
+  input.dispatchEvent(new Event("change"));
+  await settled(card);
+}
+
+export async function save(card: Card): Promise<void> {
+  await tap(card, "dialog .kg-save");
+  await settled(card);
+  await settled(card);
+}
+
+export function snack(card: Card): string {
+  return texts(card, ".kg-snack-text").join(" ");
+}
+
+/** Runs each test of Komme/gå on fake timers, from a page loaded anew. */
+export function usePresenceTests(): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    window.localStorage.clear();
+    reloadSelection();
+  });
+
+  afterEach(async () => {
+    unmountAll();
+    forget();
+    window.localStorage.clear();
+    reloadSelection();
+    history.replaceState(null, "", location.pathname);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+}

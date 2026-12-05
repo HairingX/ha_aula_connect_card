@@ -130,6 +130,8 @@ export interface StoreSnapshot {
   readonly today: ReadonlyMap<ChildKey, TodayState>;
   /** Each child's coming and going, by its `plansKey`, for the children a card wants it of. */
   readonly plans: ReadonlyMap<PlansKey, PlansState>;
+  /** Whether the connection to Home Assistant is up, as far as the store has been told. */
+  readonly online: boolean;
 }
 
 /** A child's coming and going in a range. */
@@ -142,6 +144,8 @@ export interface PlansState {
   readonly error: unknown;
   /** Whether the data is being renewed. */
   readonly stale: boolean;
+  /** When the data last came, in milliseconds since the epoch; undefined until it has. */
+  readonly received?: number;
 }
 
 /** A child's day as it is now. */
@@ -162,8 +166,8 @@ export interface WatchOptions {
   readonly today?: boolean;
   /** Whether the card also shows the children's coming and going this week and next. */
   readonly plans?: boolean;
-  /** Other days the card shows the children's coming and going of, at most 21. */
-  readonly planDays?: DayRange | undefined;
+  /** Other days the card shows the children's coming and going of, each at most 21. */
+  readonly planDays?: readonly DayRange[];
   /** Called, once per microtask at most, when the snapshot has changed. */
   readonly onChange: () => void;
 }
@@ -174,7 +178,7 @@ interface Watcher {
   readonly extra: DayRange | undefined;
   readonly today: boolean;
   readonly plans: boolean;
-  readonly planDays: DayRange | undefined;
+  readonly planDays: readonly DayRange[];
   readonly onChange: () => void;
 }
 
@@ -240,6 +244,7 @@ export class AulaStore {
   #snapshotCache: StoreSnapshot | undefined;
   #notifying = false;
   #listQueued = false;
+  #online = true;
 
   /** Makes the store of `connection`, sending commands with `callWS` and keeping days in `zone`. */
   constructor(connection: HassConnection, callWS: CallWS, zone: string) {
@@ -257,6 +262,7 @@ export class AulaStore {
       data: new Map(this.#data),
       today: new Map(this.#today),
       plans: new Map(this.#plans),
+      online: this.#online,
     };
     return this.#snapshotCache;
   }
@@ -267,6 +273,14 @@ export class AulaStore {
     if (zone === this.#zone) return;
     this.#zone = zone;
     this.touch(new Date());
+  }
+
+  /**
+   * Lists the children again now, as on a tap of **Prøv igen**: a subscription that was refused
+   * is made again once they are.
+   */
+  relist(): void {
+    this.#listChildren();
   }
 
   /** Moves the range to this week and next as of `now`, subscribing anew when it changed. */
@@ -289,7 +303,7 @@ export class AulaStore {
       extra: options.extra,
       today: options.today ?? false,
       plans: options.plans ?? false,
-      planDays: options.planDays,
+      planDays: options.planDays ?? [],
       onChange: options.onChange,
     });
   }
@@ -350,6 +364,8 @@ export class AulaStore {
   // Home Assistant drops every subscription of a lost connection; they are made again once the
   // children are listed again, as the integration may have been reloaded meanwhile.
   readonly #onReady = (): void => {
+    this.#online = true;
+    this.#changed();
     this.#listChildren();
   };
 
@@ -367,6 +383,8 @@ export class AulaStore {
   };
 
   readonly #onDisconnected = (): void => {
+    this.#online = false;
+    this.#changed();
     for (const [key, subscription] of this.#subscriptions) {
       subscription.alive = false;
       clearTimeout(subscription.linger);
@@ -401,8 +419,8 @@ export class AulaStore {
         result.set(key, { child, range: this.#range });
         if (watcher.today) result.set(todayKey(key), { child, range: this.#range });
         if (watcher.plans) result.set(plansKey(key), { child, range: this.#range });
-        if (watcher.planDays)
-          result.set(plansKey(key, watcher.planDays), { child, range: watcher.planDays });
+        for (const days of watcher.planDays)
+          result.set(plansKey(key, days), { child, range: days });
         if (watcher.extra)
           result.set(extraKey(key, watcher.extra), { child, range: watcher.extra });
       }
@@ -523,7 +541,7 @@ export class AulaStore {
       range,
       (data) => {
         if (!subscription.alive) return;
-        this.#plans.set(key, { range, data, error: undefined, stale: false });
+        this.#plans.set(key, { range, data, error: undefined, stale: false, received: Date.now() });
         this.#changed();
         if (this.#refused.delete(key)) this.#retry();
       },
@@ -537,8 +555,14 @@ export class AulaStore {
         // either: the subscription is kept as given up, so none is made again.
         const unknown = errorCode(error) === "unknown_command";
         subscription.retry = !unknown;
-        const current = this.#plans.get(key)?.data;
-        this.#plans.set(key, { range, data: current, error, stale: current !== undefined });
+        const current = this.#plans.get(key);
+        this.#plans.set(key, {
+          ...current,
+          range,
+          data: current?.data,
+          error,
+          stale: current?.data !== undefined,
+        });
         this.#changed();
         if (unknown) return undefined;
         this.#refused.add(key);

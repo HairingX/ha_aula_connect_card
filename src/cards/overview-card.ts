@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import type { TemplateResult } from "lit/html.js";
+import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchNotificationItems, fetchOpeningHours } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
@@ -28,7 +28,6 @@ import { sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
-import { dayOf, plansFor } from "../model/plans.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
@@ -44,15 +43,32 @@ import {
   type AbsenceView,
   type OverviewOptions,
 } from "../ui/overview.ts";
-import type { PlanTarget } from "../ui/plans.ts";
+import {
+  applyTheme,
+  elsewhereLine,
+  openDay,
+  overviewTimes,
+  RecordsLink,
+  rowsFor,
+  sheetHost,
+  snackbar,
+} from "../ui/presence.ts";
+import type { PlanRecord, PlanRecords } from "../ui/records.ts";
+import type { SheetChild } from "../ui/sheet.ts";
+import { placeRegion, padForSnackbar } from "../ui/presence-dom.ts";
 import { sickOptions } from "../ui/sick.ts";
-import { base, blocks, details, family } from "../ui/styles.ts";
+import { base, blocks, details, family, presence } from "../ui/styles.ts";
 
 /** The overview. */
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
-  static override styles = base + blocks + details + family;
+  static override styles = base + blocks + details + family + presence;
   protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
+  readonly #link = new RecordsLink(() => {
+    this.requestUpdate();
+  });
+  readonly #sheetHours = this.loads<OpeningHours>();
+  #theme = "";
   readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
   readonly #hours = this.loads<OpeningHours>();
   readonly #calendar = this.loads<NotificationItems>();
@@ -131,7 +147,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         changed: absence.answered,
       },
       contacts: reading("contacts"),
-      plans: this.#plans(view),
+      ...this.#presence(view, config, ctx),
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
@@ -189,16 +205,96 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     });
   }
 
-  // A plan is changed through the entry it is read through, whose ids and custody it has.
-  #plans(view: OverviewView): Map<number, PlanTarget> {
-    const snapshot = this.aula.snapshot;
-    const plans = new Map<number, PlanTarget>();
-    for (const { child, focus } of view.children) {
-      const data = snapshot && plansFor(snapshot, child)?.data;
-      const day = dayOf(data, focus.day);
-      if (data && day) plans.set(child.child_id, { child, entry: child, data, day });
-    }
-    return plans;
+  // A child's times are changed through the entry they are read through, in the sheet Komme/gå
+  // opens, for the day the overview shows; what was not saved is said where its day is shown.
+  #presence(
+    view: OverviewView,
+    config: OverviewConfig,
+    ctx: ViewContext,
+  ): Pick<OverviewOptions, "plan" | "elsewhere"> {
+    const records = this.#link.of(this.connection);
+    const items: SheetChild[] = view.children.map((item) => ({
+      family: {
+        child: item.child,
+        entries: item.entries,
+        today: item.today,
+        error: undefined,
+        showsInstitution: item.showsInstitution,
+      },
+      entry: item.child,
+      hidden: false,
+    }));
+    const contacts = sourceOf(view.children, "contacts");
+    const sick = sickOptions(config);
+    const host = sheetHost({
+      state: this,
+      records,
+      snapshot: () => this.aula.snapshot,
+      children: () => items,
+      hours: this.#sheetHours,
+      contacts: () =>
+        contacts && {
+          entry: contacts,
+          groups: () => this.feeds.get(this.connection, contacts.entry_id, "contact_groups"),
+          retry: () => {
+            this.feeds.retry(contacts.entry_id, "contact_groups");
+          },
+        },
+      sick: () => items.map(({ family: child }) => ({ family: child, ...sick })),
+      sender: config.sender,
+      root: () => this.renderRoot,
+      today: () => ctx.today,
+    });
+    const rows = rowsFor(items, this.aula.snapshot, records);
+    const online = this.aula.snapshot?.online !== false;
+    const actions = {
+      online,
+      open: (day: string, ids: readonly number[], key: string) => {
+        openDay(host, day, ids, key);
+      },
+      state: this,
+    };
+    const days = new Map(view.children.map(({ child, focus }) => [child.child_id, focus.day]));
+    const show = this.#showIn(records, config.paths.absence);
+    const all = records.all(ctx.today);
+    const away = all.filter((record) => days.get(record.child.child_id) !== record.day);
+    return {
+      plan: (child) => {
+        const day = days.get(child.child_id);
+        const row =
+          day === undefined
+            ? undefined
+            : rows(day).find((each) => each.item.family.child.child_id === child.child_id);
+        return day && row ? overviewTimes(row, day, ctx, actions) : undefined;
+      },
+      elsewhere: html`${
+        away.length > 0 && away.every((record) => record.hidden)
+          ? elsewhereLine(away, ctx, show)
+          : nothing
+      }${snackbar(records, ctx, { callWS: this.callWS, online, show })}`,
+    };
+  }
+
+  // **Vis** opens Komme/gå's times at the day, which brings it into sight with the focus.
+  #showIn(records: PlanRecords, path: string | null): ((record: PlanRecord) => void) | undefined {
+    if (path === null) return undefined;
+    return (record) => {
+      records.focus = { childId: record.child.child_id, day: record.day };
+      this.navigate(path);
+    };
+  }
+
+  override disconnectedCallback(): void {
+    this.#link.close();
+    super.disconnectedCallback();
+  }
+
+  protected override rendered(): void {
+    this.#theme = applyTheme(this, this.#theme);
+    const records = this.#link.records;
+    if (!records) return;
+    placeRegion(records, this.renderRoot);
+    padForSnackbar(this.renderRoot);
   }
 
   // The calendar's unread items are read when they change, through the login what is unread is

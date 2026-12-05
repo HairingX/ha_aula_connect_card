@@ -29,6 +29,7 @@ export function snapshotOf(
     ),
     today: new Map(),
     plans: new Map(),
+    online: true,
   };
 }
 
