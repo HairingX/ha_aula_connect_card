@@ -140,15 +140,11 @@ const CARDS = {
   overview: "aula-connect-overview-card",
   important: "aula-connect-important-card",
   news: "aula-connect-news-card",
-  sick: "aula-connect-sick-card",
-  vacation: "aula-connect-vacation-card",
-  absence: "aula-connect-absence-card",
+  presence: "aula-connect-presence-card",
   gallery: "aula-connect-gallery-card",
   messages: "aula-connect-messages-card",
   contacts: "aula-connect-contacts-card",
   notifications: "aula-connect-notifications-card",
-  plans: "aula-connect-plans-card",
-  pickup: "aula-connect-pickup-card",
 } as const;
 
 const PRIMARIES = {
@@ -319,11 +315,19 @@ const ADD_VACATION = '[data-detail="vacation-add"]';
 const PRESENCE = '.presence[data-detail="presence|1001"]';
 const IMPORTANT = '[data-detail="important|1001"]';
 
-// Ida's weekly Thursday, today; a series is changed as a whole, every other week, over times
-// saved before.
-const IDA_THURSDAY = '[data-detail="plan|1001|2026-10-29"]';
-const PLAN_SERIES = 'dialog [aria-labelledby="plan-scope"] .choice:nth-child(2)';
-const PLAN_EVERY_2_WEEKS = 'dialog [aria-labelledby="plan-repeat"] .choice:nth-child(3)';
+// Komme/gå's tabs: Fravær, with sickness, vacations or both, and Henteansvarlige.
+const ABSENCE = { click: "#kg-tab-absence" } as const;
+const SICK_ONLY = { ...ABSENCE, config: { vacation: false } } as const;
+const VACATION_ONLY = { ...ABSENCE, config: { sick: false } } as const;
+const PICKUP = { click: "#kg-tab-pickup" } as const;
+
+// Ida's weekly Thursday, today, in Tider's sheet; a series is changed as a whole, every other
+// week, over times saved before.
+const IDA_THURSDAY = '[data-row="1001|2026-10-29"]';
+const PLAN_SCOPE = "dialog .kg-scope-open";
+const PLAN_SERIES = "dialog .kg-scope label.kg-radio:nth-of-type(2)";
+const PLAN_MORE = "dialog details.kg-more summary";
+const PLAN_EVERY_2_WEEKS = "dialog .kg-repeat label.kg-radio:nth-of-type(3)";
 const PLANNING = { children: 2, allow: ["presence_plans"] } as const;
 
 // Ida's institution closes early today, and Oskar's is closed for a planning day.
@@ -699,7 +703,8 @@ function phone(): Shot[] {
       tag: "notes-open",
     }),
     shot("overview", "thu-1000", tall, { children: 2, phone: "portrait", tag: "later-flag" }),
-    shot("vacation", "thu-1000", tall, {
+    shot("presence", "thu-1000", tall, {
+      ...VACATION_ONLY,
       children: 2,
       phone: "portrait",
       allow: ["vacations"],
@@ -1003,24 +1008,32 @@ function family(width: number): Shot[] {
       then: ["dialog .window-actions .filled-button"],
       tag: "post-read",
     }),
-    shot("sick", "thu-1000", width, look),
-    shot("sick", "thu-1000", width, { ...look, dialog: SICK, tag: "who" }),
-    shot("sick", "thu-1000", width, { ...look, dialog: SICK, then: [IDA_SICK], tag: "form" }),
-    shot("sick", "thu-1000", width, {
+    shot("presence", "thu-1000", width, { ...look, ...SICK_ONLY, tag: "sick" }),
+    shot("presence", "thu-1000", width, { ...look, ...SICK_ONLY, dialog: SICK, tag: "sick-who" }),
+    shot("presence", "thu-1000", width, {
       ...look,
+      ...SICK_ONLY,
+      dialog: SICK,
+      then: [IDA_SICK],
+      tag: "sick-form",
+    }),
+    shot("presence", "thu-1000", width, {
+      ...look,
+      ...SICK_ONLY,
       dialog: SICK,
       then: [IDA_SICK, "dialog .window-actions .filled-button"],
-      tag: "sent",
+      tag: "sick-sent",
     }),
-    shot("sick", "thu-1000", width, {
+    shot("presence", "thu-1000", width, {
       ...look,
+      ...SICK_ONLY,
       today: (child) => ({
         ...familyToday(child),
         sick: { route: "aula", today: true, since: "2026-10-28", wrote_yesterday: true },
       }),
       dialog: SICK,
       then: [IDA_SICK],
-      tag: "since-yesterday",
+      tag: "sick-since-yesterday",
     }),
     shot("overview", "thu-1000", width, {
       ...look,
@@ -1049,9 +1062,19 @@ function family(width: number): Shot[] {
       }),
       tag: "sick-yesterday",
     }),
-    shot("vacation", "thu-1000", width, look),
-    shot("vacation", "thu-1000", width, { ...look, dialog: REQUEST_ROW, tag: "answer" }),
-    shot("vacation", "thu-1000", width, { ...look, dialog: ADD_VACATION, tag: "add" }),
+    shot("presence", "thu-1000", width, { ...look, ...VACATION_ONLY, tag: "vacation" }),
+    shot("presence", "thu-1000", width, {
+      ...look,
+      ...VACATION_ONLY,
+      dialog: REQUEST_ROW,
+      tag: "vacation-answer",
+    }),
+    shot("presence", "thu-1000", width, {
+      ...look,
+      ...VACATION_ONLY,
+      dialog: ADD_VACATION,
+      tag: "vacation-add",
+    }),
     shot("gallery", "thu-1000", width, look),
     shot("gallery", "thu-1000", width, {
       ...look,
@@ -1091,9 +1114,10 @@ function family(width: number): Shot[] {
       then: ["dialog button.contact-way-value"],
       tag: "contact-map",
     }),
-    shot("absence", "thu-1000", width, look),
-    shot("absence", "thu-1000", width, {
+    shot("presence", "thu-1000", width, { ...look, ...ABSENCE, tag: "absence" }),
+    shot("presence", "thu-1000", width, {
       ...look,
+      ...ABSENCE,
       today: (child) => ({
         ...familyToday(child),
         vacation_requests_pending: 1,
@@ -1104,10 +1128,11 @@ function family(width: number): Shot[] {
           wrote_yesterday: false,
         },
       }),
-      tag: "busy",
+      tag: "absence-busy",
     }),
-    shot("absence", "thu-1000", width, {
+    shot("presence", "thu-1000", width, {
       ...look,
+      ...ABSENCE,
       today: (child) => ({
         ...familyToday(child),
         sick: {
@@ -1118,7 +1143,7 @@ function family(width: number): Shot[] {
         },
       }),
       dialog: '[data-detail="sick-undo|1002"]',
-      tag: "undo",
+      tag: "absence-undo",
     }),
   ];
 }
@@ -1210,22 +1235,33 @@ const SETS: Record<string, () => Shot[]> = {
       dialog: ".notif-clear button",
       tag: "clear",
     }),
-    shot("sick", "thu-1000", 380, { children: 2, dialog: SICK, then: [IDA_SICK], tag: "form" }),
-    shot("vacation", "thu-1000", 380, { children: 2, dialog: REQUEST_ROW, tag: "answer" }),
-    shot("absence", "thu-1000", 380, { children: 2 }),
-    shot("plans", "thu-1000", 380, PLANNING),
-    shot("plans", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, tag: "series" }),
-    shot("plans", "thu-1000", 380, {
+    shot("presence", "thu-1000", 380, PLANNING),
+    shot("presence", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, tag: "sheet" }),
+    shot("presence", "thu-1000", 380, {
       ...PLANNING,
       dialog: IDA_THURSDAY,
-      then: [PLAN_SERIES, PLAN_EVERY_2_WEEKS],
-      scroll: "dialog .window-actions",
+      then: [PLAN_SCOPE, PLAN_SERIES, PLAN_MORE, PLAN_EVERY_2_WEEKS],
+      scroll: "dialog .kg-foot",
       answers: {
         "aula_connect/plan/overlap": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
       },
       tag: "overlap",
     }),
-    shot("pickup", "thu-1000", 380, PLANNING),
+    shot("presence", "thu-1000", 380, {
+      children: 2,
+      ...ABSENCE,
+      dialog: SICK,
+      then: [IDA_SICK],
+      tag: "sick-form",
+    }),
+    shot("presence", "thu-1000", 380, {
+      children: 2,
+      ...ABSENCE,
+      dialog: REQUEST_ROW,
+      tag: "vacation-answer",
+    }),
+    shot("presence", "thu-1000", 380, { children: 2, ...ABSENCE, tag: "absence" }),
+    shot("presence", "thu-1000", 380, { ...PLANNING, ...PICKUP, tag: "pickup" }),
     shot("overview", "thu-1000", 380, { ...PLANNING, tag: "plans" }),
   ],
   family: () => [

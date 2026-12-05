@@ -457,62 +457,90 @@ was opened from.
 
 ### Komme/gå
 
-**Komme/gå** has three parts, in Aula's order: **Tider**, when each child comes and goes and who
-collects it; **Fravær**, sickness, vacations and vacation requests; and **Henteansvarlige**, who
-may collect the children. Its address stays `fravaer`.
+**Komme/gå** is one card with three tabs, in Aula's order: **Tider**, when each child comes and
+goes and who collects it; **Fravær**, sickness, vacations and vacation requests; and
+**Henteansvarlige**, who may collect the children. The tabs are moved between by a tap or the arrow
+keys. Its address stays `fravaer`. Its colours are the Home Assistant theme's.
 
 ![The overview's line of how a child goes home](docs/overview-thu-1000-380-light-blue-da-2child-plans.png)
 
-The overview says under each child how it goes home on the day that matters, as the plan says:
+The overview says under each child how it goes home on the day it shows, as the plan says:
 **Hentes 15.30 af Mor**, **Selvbestemmer 14.00–15.00**, **Sendes hjem 14.30**, **Går hjem med
 Alma Jensen (3.B) 15.30**, or when it comes where nothing tells how it goes; with **Ret**, which
-opens the day's window, where the day may be planned.
+opens Tider's sheet for that day with the child chosen, where the day may be planned. A screen
+reader reads it as "Ida, i dag: Hentes 15.30 af Mor – ret".
 
 #### Tider
 
-![Tider](docs/plans-thu-1000-380-light-blue-da-2child.png)
+![Tider](docs/presence-thu-1000-380-light-blue-da-2child.png)
 
-**Tider** shows a week of each child, Monday to Friday, a line a day: "Kommer 08.00 · Hentes 15.30
-af Mor · hver uge til 17. dec.", or **Ingen tider**. It is browsed from this week up to a year
-ahead, the week in the page's address (`?uge=YYYY-Www`), and comes back to this week after ten
-minutes without a touch. A day that cannot be planned says why: **Overstået**, **Weekend**,
-**Ferie/fri**, **Lukket** or **Mere end et år frem**. A day is planned only where Aula Connect's
-options allow planning coming and going, and only for a child Aula lets the guardian plan for;
-where it does not, the days only show.
+**Tider** shows the day that matters - today until the last child has gone home, then the next
+school day - with a switch between **I dag** and **I morgen** (or the next school day's name), the
+institution's hours, and a row for each child the children's bar shows: "Kommer 08.00 · Hentes
+15.30 af Mor · hver uge til 17. dec.", or **Ingen tider**. A day that cannot be planned says why:
+**Overstået**, **Weekend**, **Ferie/fri**, **Lukket**, **Mere end et år frem**, or **Ingen
+forældremyndighed**. Under it, **Kommende dage** lists the days after it week by week, **Vis uge
+45** unfolding the next, up to a year ahead; it folds back after ten minutes without a touch, and
+the switch goes back to the day that matters. A day is planned only where Aula Connect's options
+allow planning coming and going, and only for a child Aula lets the guardian plan for; where it
+does not, the days only show.
 
-A tap on a day opens its window, which asks what Aula asks, as far as the child's institution lets
-the family set it:
+![Tider's sheet for a day](docs/presence-thu-1000-380-light-blue-da-2child-sheet.png)
 
-- **Hentetype**: **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem med**, those the
-  institution offers.
-- **Kommer kl.** and **Går kl.**, those the institution lets the family set.
-- **Hentes af**: the parents, the others who may collect the child, or a name typed, which is
-  saved as one who may collect the child before the times are, once.
-- **Gå hjem med**: the children the child may go home with, asked of Aula only once it is chosen.
-- **Selvbestemmer**: from and to when the child decides itself.
-- **Bemærkninger**, up to 250 characters, and **Skal sendes til fritidsaktivitet** with its times
-  and a comment, where the institution has it.
-- **Gentag**: **Aldrig**, **Hver uge** or **Hver anden uge** - "Gentages i lige uger fra uge 44" -
-  with a **Slutdato for gentagelse** or none.
+A tap on a child's row opens the sheet **Ret tider** for that day with the child chosen; **Ret for
+alle i dag** opens it with every child whose day may be planned. **For** chooses the children; a
+child that cannot be chosen says why, and one the children's bar hides is offered but not chosen.
+The sheet asks what Aula asks, as far as each child's institution lets the family set it, one
+field for all the children chosen - where their values differ, the field says what each had, and
+left empty, each keeps its own:
 
-![A day of a series, asking whether the day alone or the series is changed](docs/plans-thu-1000-380-light-blue-da-2child-series.png)
+- **Sådan kommer … hjem**: **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem med**,
+  those the institutions offer, each saying for which children it is not offered.
+- **Hentes kl.**, **Sendes hjem kl.**, **Går kl.** and **Kommer kl.**, those the institutions let
+  the family set, written as 14.30, with the hours they are open.
+- **Hvem henter**: the parents and the others who may collect the children, filtered as you type,
+  and, from two letters, the classes' contact lists where the login reads them; a name not saved
+  before is added for the children who have it not before the times are saved, once.
+- **Går hjem med**: the children each child may go home with, asked of Aula only once it is chosen.
+- **Flere valg**: **Bemærkninger**, up to 250 characters, **Skal sendes til fritidsaktivitet** with
+  its times and a comment where the institution has it, and **Gentag**: **Aldrig**, **Hver uge**
+  or **Hver anden uge** - "Gentages i lige uger fra uge 44" - with a **Slutdato for gentagelse**,
+  written or picked, or **Ingen slutdato**.
 
-A day of a series asks first whether **Ret kun denne dag** or **Ret hele serien fra denne dag**,
-and offers **Slet gentagelsen fra 29. okt.**, which deletes it from that day on in a window of its
-own. A plan on its own day is never deleted, only changed, as in Aula.
+**Meld syg** in the sheet's head opens the [sick window](#reporting-sick) over it, and a child
+reported sick today is listed with **Fortryd**.
 
-![A repeat that overwrites times saved before](docs/plans-thu-1000-380-light-blue-da-2child-overlap.png)
+![A repeat that overwrites times saved before](docs/presence-thu-1000-380-light-blue-da-2child-overlap.png)
 
-Where a repeat or its end is changed, the window asks Aula whether it overlaps times saved before,
-and says so before the tap: "Gentagelsen overlapper tider, der er gemt før (12. nov. – 17. dec.).
-Gemmer du, overskrives de." Its one button says what it does: **Gem tider for Ida**, or **Gem og
-overskriv tider fra 12. nov.** Where something is missing or wrong, the window says what, as Aula
-checks it, and the button waits. Where saving fails, the window says what Aula Connect found
-reading it back, and offers it again where it was not saved.
+A day of a series is changed for that day alone, "Du retter kun denne torsdag", until **Skift**
+chooses the whole series from it; there, **Slet gentagelse** deletes the series from that day on,
+in a step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
+repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
+so before the tap: "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra torsdag 12.
+nov. til torsdag 17. dec. Gemmer du, overskrives de." Its one button says what it does: **Gem i
+dag**, **Gem for Ida og Oskar i dag**, **Gem Idas serie fra torsdag 29. okt.**, or **Gem for Ida
+og overskriv fra torsdag 12. nov.** Where something is missing or wrong, the field says what, as
+Aula checks it, and the focus goes to the first.
+
+The children are saved one after the other, a new name who collects first, saying how far it is.
+What could not be saved is kept for that day, in Home Assistant's connection, whether the sheet is
+closed or not: its row says what Aula has now and what was not saved ("I Aula nu: Hentes 15.30 af
+Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written. Where Aula refused
+it, or the institution's hours changed, the sheet says so. Where it cannot be seen whether a
+change went through, the row and the sheet offer **Tjek igen**, which only reads it back and
+sends nothing; the change is not offered again meanwhile. Closing the sheet asks before
+discarding what no save has tried, and **Kassér det, du skrev for …** discards what was kept.
+
+A snackbar, on every tab and on the overview, says what is not saved or not confirmed, by child
+and day, with **Vis**, which brings the first such day into sight on Tider, **Tjek igen** for one
+not confirmed, and **Luk**; once it is closed, the overview says "1 dag ikke gemt i Komme/gå", a
+tap opening Tider at it. What is saved is said for a moment, and every outcome is read by a screen
+reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet
+keeps what is written, and nothing is sent or checked until the connection is back.
 
 #### Fravær
 
-![Fravær](docs/absence-thu-1000-380-light-blue-da-2child.png)
+![Fravær](docs/presence-thu-1000-380-light-blue-da-2child-absence.png)
 
 **Fravær** holds sickness, vacations and vacation requests, as Aula's Komme/gå has them:
 
@@ -531,7 +559,7 @@ and why it could not be had where it could not - and with both Komme/gå has no 
 
 ##### Reporting sick
 
-![Reporting sick, with a message](docs/sick-thu-1000-380-light-blue-da-2child-form.png)
+![Reporting sick, with a message](docs/presence-thu-1000-380-light-blue-da-2child-sick-form.png)
 
 **Meld syg** opens one window, which asks **Hvem er syg?**: no child is
 chosen at first, so nothing is sent until a child is tapped in the window, and one child is
@@ -574,7 +602,7 @@ number beside the title, a vacation that has begun marked **I gang**; then **Hol
 **Meld ferie/fri**, and last the requests answered, folded. The days a request is answered **Kommer ikke** are under **Meldt** too, by the request's title, as they are the child's vacation as much as one registered; the overview shows them as it does one registered. A request asked of several children,
 and a vacation registered for several, is one row with their faces.
 
-![Answering a vacation request for two children](docs/vacation-thu-1000-380-light-blue-da-2child-answer.png)
+![Answering a vacation request for two children](docs/presence-thu-1000-380-light-blue-da-2child-vacation-answer.png)
 
 A request is answered day by day, **Kommer** or **Kommer ikke**, with the times the child comes
 and goes where the institution asks for them, and a comment, for every child it is asked of at
@@ -594,7 +622,7 @@ children whose entry does; otherwise they are not offered.
 
 #### Henteansvarlige
 
-![Henteansvarlige](docs/pickup-thu-1000-380-light-blue-da-2child.png)
+![Henteansvarlige](docs/presence-thu-1000-380-light-blue-da-2child-pickup.png)
 
 **Henteansvarlige** lists who may collect the children: the parents first, by their relation, then
 the others the family added, each once with the faces of the children it may collect. **Tilføj
