@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { Ledger, sameInAula } from "../../src/ui/ledger.ts";
 import { nestedState } from "../../src/ui/nested.ts";
 import { problemText } from "../../src/ui/sheet.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -69,6 +70,7 @@ describe("a window over another", () => {
       navigate: vi.fn(),
       callWS: vi.fn(),
       online: vi.fn(() => false),
+      changes: new Ledger(() => undefined, sameInAula),
     };
     const windows = { open: vi.fn(), renew: vi.fn() };
     const nested = nestedState(state, windows);
@@ -90,6 +92,7 @@ describe("a window over another", () => {
     nested.navigate("fravaer");
     expect(nested.callWS).toBe(state.callWS);
     expect(nested.online()).toBe(false);
+    expect(nested.changes).toBe(state.changes);
     expect(state.toggled).toHaveBeenCalledWith("a", false);
     expect(state.toggle).toHaveBeenCalledWith("a", false);
     expect(windows.open).toHaveBeenCalledWith("k", render, closed);

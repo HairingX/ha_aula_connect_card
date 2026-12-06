@@ -12,6 +12,7 @@ import { actionErrorText, ChangeFailed, checkChange, errorCode, type Sent } from
 import type { Translate } from "../core/i18n.ts";
 import type { CallWS } from "../core/types.ts";
 import type { CardState } from "./card.ts";
+import { sendOnce, type AulaChange, type Ledger, type Pending, type Unsettled } from "./ledger.ts";
 import { alert, icon } from "./primitives.ts";
 
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
@@ -107,6 +108,8 @@ export interface Step {
   afterError?: boolean;
   /** Whether a change whose outcome could not be seen is being read back. */
   checking?: boolean;
+  /** Whether the same change is on its way from a window closed since. */
+  away?: boolean;
   /** What is done where reading back finds the change that failed done after all. */
   found?: () => void;
 }
@@ -136,7 +139,53 @@ export function unsure(error: unknown): boolean {
  * back, and while it cannot be seen whether it was done.
  */
 export function held(step: Step): boolean {
-  return step.busy || step.checking === true || unsure(step.error);
+  return step.busy || step.away === true || step.checking === true || unsure(step.error);
+}
+
+/**
+ * Returns `action`, which sends a change in Aula, as it is sent once through the card's ledger as
+ * `changes`: refused unsent with `Blocked` where the ledger holds one of them, and held there
+ * after where it may have gone.
+ */
+export function ledgered<T>(
+  state: Pick<CardState, "changes">,
+  changes: readonly AulaChange[],
+  action: () => Promise<T>,
+): () => Promise<T> {
+  return () => sendOnce(state.changes, changes, action);
+}
+
+/**
+ * Holds `step` by what the card's ledger keeps of `changes` now, whichever window sent it: on its
+ * way, or that it cannot be seen whether it was done, read back or not, with its error, so that
+ * the window offers **Tjek igen** in place of the change. Where reading it back finds it done, the
+ * step is done and `found` is called with the entry, unless the window's own send says otherwise. A step the
+ * ledger no longer holds is not held for what may have gone. Returns the entry that holds it.
+ */
+export function heldBy(
+  state: Pick<CardState, "changes">,
+  step: Step,
+  changes: readonly AulaChange[],
+  found?: (entry: Unsettled<AulaChange>) => void,
+): Pending<AulaChange> | undefined {
+  if (step.busy || step.done) return undefined;
+  const entry = changes
+    .map((change) => state.changes.blocking(change))
+    .find((holds) => holds !== undefined);
+  step.away = entry?.status === "sending";
+  if (entry === undefined || entry.status === "sending") {
+    if (unsure(step.error)) step.error = undefined;
+    step.checking = false;
+    return entry;
+  }
+  step.error = entry.error;
+  step.checking = entry.status === "checking";
+  step.found ??= () => {
+    step.done = true;
+    step.afterError = answeredWithError(entry.error);
+    found?.(entry);
+  };
+  return entry;
 }
 
 /**
@@ -273,24 +322,28 @@ export function runEach<T>(
 /**
  * Reads back once whether the change `error` failed with was done, sending nothing to Aula but a
  * read: `done` where it was, else `failed` with what to say now, that it was not done, or still
- * that it cannot be seen.
+ * that it cannot be seen. The ledger `changes`, where given, holds it as read back meanwhile, and
+ * is settled by what was found.
  */
 export async function recheck(
   callWS: CallWS,
   error: unknown,
   done: () => void,
   failed: (error: unknown) => void,
+  changes?: Ledger<AulaChange>,
 ): Promise<void> {
   if (!(error instanceof ChangeFailed)) {
     failed(error);
     return;
   }
+  changes?.checking(error.sent);
   const result = await checkChange(callWS, error.sent);
+  changes?.checked(error.sent, result);
   if (result === "done") done();
   else failed(error.withCode(result));
 }
 
-/** Reads back the change `step` failed with, and shows what it found. */
+/** Reads back the change `step` failed with, settles the card's ledger by it, and shows what it found. */
 export function checkStep(state: CardState, step: Step): void {
   step.checking = true;
   state.requestUpdate();
@@ -308,6 +361,7 @@ export function checkStep(state: CardState, step: Step): void {
       step.error = error;
       state.requestUpdate();
     },
+    state.changes,
   );
 }
 

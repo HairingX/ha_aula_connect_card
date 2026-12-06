@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 
+import { ChangeFailed, type ChangeMessage } from "../../src/core/api.ts";
 import { lostCommand, wsError } from "../fake-hass.ts";
 
 /**
@@ -74,4 +75,9 @@ export function sentOf(
   return hass.callWS.mock.calls
     .map(([message]) => message as Record<string, unknown>)
     .filter((message) => message.type === `aula_connect/${kind}`);
+}
+
+/** Returns the failure of the change `sent` that Aula Connect could not read back. */
+export function unconfirmed(sent: ChangeMessage): ChangeFailed {
+  return new ChangeFailed(wsError("unknown", "Unknown"), sent);
 }

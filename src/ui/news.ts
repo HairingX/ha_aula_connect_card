@@ -27,8 +27,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
+import { inAula, type AulaChange } from "./ledger.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   runEach,
   stepAfterError,
   stepFailure,
@@ -100,6 +103,9 @@ function seenPart(
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("news_seen"));
   if (logins.length === 0) return nothing;
+  const changeOf = (entry: { readonly entry_id: string }): AulaChange =>
+    inAula("post/seen", entry.entry_id, `post|${String(item.post.id)}`);
+  heldBy(state, step, logins.map(changeOf), changed);
   const go = whileOnline(state, WINDOW_WAIT);
   return html`${stepFailure(state, step, t)} ${windowWait(state, t, step)}
     <div class="window-actions">
@@ -116,7 +122,10 @@ function seenPart(
             logins,
             {
               key: (entry) => entry.entry_id,
-              send: (entry) => markPostSeen(state.callWS, entry.entry_id, item.post.id),
+              send: (entry) =>
+                ledgered(state, [changeOf(entry)], () =>
+                  markPostSeen(state.callWS, entry.entry_id, item.post.id),
+                )(),
               sent: step.marked,
             },
             changed,

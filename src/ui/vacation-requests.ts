@@ -21,10 +21,13 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
+import { inAula, type AulaChange } from "./ledger.ts";
 import {
   attempt,
   doneAfterError,
   held,
+  heldBy,
+  ledgered,
   stepFailure,
   whileOnline,
   windowWait,
@@ -109,6 +112,16 @@ function stepOf(answer: Answer, item: RequestFor): Step {
   return step;
 }
 
+// What answering a child's request changes.
+function changeOf(item: RequestFor): AulaChange {
+  return inAula(
+    "vacation_request/answer",
+    item.entry.entry_id,
+    `request|${String(item.request.id)}`,
+    item.entry.child_id,
+  );
+}
+
 function daysFor(answer: Answer, item: RequestFor): VacationDay[] {
   return answer.days.flatMap((day) =>
     (day.split
@@ -143,7 +156,7 @@ export function openRequestGroup(
         if (step.done) continue;
         await attempt(
           step,
-          () =>
+          ledgered(state, [changeOf(item)], () =>
             answerVacationRequest(
               state.callWS,
               item.entry,
@@ -151,6 +164,7 @@ export function openRequestGroup(
               answerableDays(daysFor(answer, item), today),
               answer.comment,
             ),
+          ),
           () => {
             remember(item);
           },
@@ -170,7 +184,10 @@ export function openRequestGroup(
   };
   state.openModal(
     key,
-    (ctx, close) => modal(requestWindow(answer, group, items, ctx, close, state, send), close),
+    (ctx, close) => {
+      for (const item of items) heldBy(state, stepOf(answer, item), [changeOf(item)], answered);
+      return modal(requestWindow(answer, group, items, ctx, close, state, send), close);
+    },
     { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
   );
 }

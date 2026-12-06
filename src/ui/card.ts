@@ -54,9 +54,11 @@ import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
 import { eventActing, eventActions } from "./invitation.ts";
 import { Feeds } from "./feeds.ts";
+import type { AulaChange, Ledger } from "./ledger.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
+import { recordsFor } from "./records.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -136,6 +138,11 @@ export interface CardState {
   readonly callWS: CallWS;
   /** Tells whether the connection to Home Assistant is up, so that a change may be sent. */
   online(): boolean;
+  /**
+   * The changes in Aula outside Komme/gå sent through the card's connection that are not settled,
+   * which every card of the connection shares.
+   */
+  readonly changes: Ledger<AulaChange>;
 }
 
 /**
@@ -448,6 +455,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Home Assistant's websocket connection; the card renders only while it is on the page. */
   protected get connection(): HassConnection | undefined {
     return this.#hassValue?.connection;
+  }
+
+  /** The changes in Aula outside Komme/gå sent through the card's connection that are not settled. */
+  get changes(): Ledger<AulaChange> {
+    return recordsFor(this.connection).aula;
   }
 
   /** Tells whether the connection to Home Assistant is up, as the store last heard. */

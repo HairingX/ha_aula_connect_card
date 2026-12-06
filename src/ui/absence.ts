@@ -16,9 +16,12 @@ import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import { apiErrors, icon, label, loading, minis } from "./primitives.ts";
+import { sickChange } from "./ledger.ts";
 import { undoable, type SickOptions, type SickWindow } from "./sick.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   run,
   stepAfterError,
   stepFailure,
@@ -47,6 +50,8 @@ export function openUndoSick(
   const entry = senderOf(family, sender, "sick_reports");
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
+    const changes = [sickChange("sick/undo", entry, ctx.today)];
+    heldBy(state, step, changes);
     const go = whileOnline(state, WINDOW_WAIT);
     const name = state.face(family.child).name;
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
@@ -79,7 +84,7 @@ export function openUndoSick(
               run(
                 state,
                 step,
-                () => undoSick(state.callWS, entry),
+                ledgered(state, changes, () => undoSick(state.callWS, entry)),
                 () => undefined,
               );
             })}

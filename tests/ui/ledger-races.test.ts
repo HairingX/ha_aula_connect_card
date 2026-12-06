@@ -8,6 +8,7 @@ import { nameChange } from "../../src/ui/ledger.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { present } from "../fake-hass.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { unconfirmed } from "./outcome-helpers.ts";
 import {
   commands,
   presence,
@@ -115,7 +116,7 @@ describe("a change of a name begun elsewhere", () => {
       "En ændring af Mormor Grethe er på vej. Vent, til den er gjort.",
     ]);
     const other = { type: "aula_connect/pickup/delete", entry_id: "entry-a", pickup_id: 501 };
-    ledger.settle(ids, other);
+    ledger.settle(ids, unconfirmed(other));
     await settled(card);
     expect(texts(card, "dialog .kg-error")).toEqual([
       "Det kan ikke ses, om Mormor Grethe blev slettet.",

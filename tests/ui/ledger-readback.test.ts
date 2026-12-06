@@ -7,7 +7,7 @@ import type { FakeHass } from "../fake-hass.ts";
 import { nameChange } from "../../src/ui/ledger.ts";
 import { hasName, recordsFor } from "../../src/ui/records.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { checks, outcomes } from "./outcome-helpers.ts";
+import { checks, outcomes, unconfirmed } from "./outcome-helpers.ts";
 import {
   choose,
   commands,
@@ -409,7 +409,7 @@ describe("the step that deletes a series", () => {
           touch: { kind: "day", day: TODAY, planId: 11 },
         },
       ]),
-      elsewhere,
+      unconfirmed(elsewhere),
     );
     await settled(card);
     expect(texts(card, "#kg-delete-note")).toEqual([
@@ -458,11 +458,11 @@ describe("a name's change not confirmed, on the overview", () => {
     const { ledger } = recordsFor(hass.connection);
     ledger.settle(
       ledger.begin([{ ...nameChange("entry-a", 1001, "Mormor Grethe"), action: "pickup/delete" }]),
-      {
+      unconfirmed({
         type: "aula_connect/pickup/delete",
         entry_id: "entry-a",
         pickup_id: 501,
-      },
+      }),
     );
     await settled(card);
     expect(texts(card, ".kg-snackbar .kg-snack-text")).toEqual([

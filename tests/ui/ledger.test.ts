@@ -4,14 +4,17 @@ import { ChangeFailed } from "../../src/core/api.ts";
 import {
   Blocked,
   conflicts,
+  inAula,
   Ledger,
   nameChange,
   pastBy,
+  sameInAula,
   sendOnce,
   type Change,
   type Touch,
 } from "../../src/ui/ledger.ts";
 import { wsError } from "../fake-hass.ts";
+import { unconfirmed } from "./outcome-helpers.ts";
 
 function change(touch: Touch, childId = 1001, entryId = "entry-a"): Change {
   return { action: "plan/save", entryId, childId, touch };
@@ -112,20 +115,20 @@ describe("a change gone by", () => {
 describe("the ledger", () => {
   it("enters nothing where one change is held back, and settles by how a change went", async () => {
     const changed = vi.fn();
-    const ledger = new Ledger(changed);
+    const ledger = new Ledger(changed, conflicts);
     const [first] = ledger.begin([change(day("2026-10-29"))]);
     expect(() => ledger.begin([change(day("2026-10-30")), change(day("2026-10-29"))])).toThrow(
       Blocked,
     );
     expect(ledger.entries()).toHaveLength(1);
-    ledger.settle([first ?? 0, 99], SENT);
+    ledger.settle([first ?? 0, 99], unconfirmed(SENT));
     expect(ledger.of(SENT)).toMatchObject([{ status: "unknown", sent: SENT }]);
     ledger.checking(SENT);
     expect(ledger.entries()).toMatchObject([{ status: "checking" }]);
     ledger.checked(SENT, "unknown");
-    expect(ledger.entries()).toMatchObject([{ status: "unknown" }]);
+    expect(ledger.entries()).toMatchObject([{ status: "unknown", error: { code: "unknown" } }]);
     const other = { ...SENT, child_id: 1002 };
-    ledger.settle(ledger.begin([change(day("2026-10-29"), 1002)]), other);
+    ledger.settle(ledger.begin([change(day("2026-10-29"), 1002)]), unconfirmed(other));
     ledger.checking(SENT);
     ledger.checked(SENT, "done");
     expect(ledger.entries()).toMatchObject([{ status: "unknown", sent: other }]);
@@ -148,7 +151,7 @@ describe("the ledger", () => {
   });
 
   it("forgets the changes every day of which is gone by, and nothing else", () => {
-    const ledger = new Ledger(() => undefined);
+    const ledger = new Ledger(() => undefined, conflicts);
     ledger.begin([
       change(day("2026-10-28")),
       change(day("2026-10-29")),
@@ -156,7 +159,7 @@ describe("the ledger", () => {
       change(weekly("2026-10-22"), 1003),
       nameChange("entry-a", 1001, "Ruth"),
     ]);
-    ledger.forgetPast("2026-10-29");
+    ledger.forget((entry) => pastBy(entry.touch, "2026-10-29"));
     expect(ledger.entries().map((entry) => [entry.childId, entry.touch.kind])).toEqual([
       [1001, "day"],
       [1003, "series"],
@@ -165,8 +168,8 @@ describe("the ledger", () => {
   });
 
   it("hides the entries of a change from the snackbar, and none on their way", () => {
-    const ledger = new Ledger(() => undefined);
-    ledger.settle(ledger.begin([change(day("2026-10-29"))]), SENT);
+    const ledger = new Ledger(() => undefined, conflicts);
+    ledger.settle(ledger.begin([change(day("2026-10-29"))]), unconfirmed(SENT));
     ledger.begin([change(day("2026-10-30"))]);
     ledger.hide(SENT);
     expect(ledger.entries().map((entry) => entry.status !== "sending" && entry.hidden)).toEqual([
@@ -174,5 +177,32 @@ describe("the ledger", () => {
       false,
     ]);
     expect(ledger.unsettled()).toHaveLength(1);
+  });
+});
+
+describe("the ledger of the changes in Aula outside Komme/gå", () => {
+  it("tells two changes apart by what they change, through which entry, of which child", () => {
+    const report = inAula("sick/report", "entry-a", "sick|2026-10-29", 1001);
+    expect(sameInAula(report, inAula("sick/undo", "entry-a", "sick|2026-10-29", 1001))).toBe(true);
+    expect(sameInAula(report, inAula("sick/report", "entry-b", "sick|2026-10-29", 1001))).toBe(
+      false,
+    );
+    expect(sameInAula(report, inAula("sick/report", "entry-a", "sick|2026-10-29", 1002))).toBe(
+      false,
+    );
+    expect(sameInAula(report, inAula("sick/report", "entry-a", "sick|2026-10-30", 1001))).toBe(
+      false,
+    );
+    expect(inAula("notifications/clear", "entry-a", "notifications")).toMatchObject({ childId: 0 });
+  });
+
+  it("keeps a change that may have gone with the error it failed with, and holds back the same", async () => {
+    const ledger = new Ledger(() => undefined, sameInAula);
+    const change = inAula("thread/reply", "entry-a", "thread|7");
+    const lost = new ChangeFailed({ code: "unknown", message: "No answer" }, SENT);
+    await expect(sendOnce(ledger, [change], () => Promise.reject(lost))).rejects.toBe(lost);
+    expect(ledger.unsettled()).toMatchObject([{ status: "unknown", error: lost, sent: SENT }]);
+    expect(() => ledger.begin([inAula("thread/read", "entry-a", "thread|7")])).toThrow(Blocked);
+    expect(ledger.begin([inAula("thread/read", "entry-a", "thread|8")])).toHaveLength(1);
   });
 });

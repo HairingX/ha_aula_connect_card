@@ -25,6 +25,7 @@ import {
 import { lostCommand, present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
+import { unconfirmed as unsureOf } from "./outcome-helpers.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 const CTX = contextOf(scenarioNamed("thu-1000"));
@@ -78,7 +79,7 @@ function adding(
   });
   records.ledger.settle(
     records.ledger.begin(children.map((child) => nameChange("entry-a", child.child_id, name))),
-    sent,
+    unsureOf(sent),
   );
   for (const child of children)
     records.set(
@@ -223,7 +224,7 @@ describe("reading back a series saved", () => {
           : ({ kind: "series", day: CTX.today, planId: null, repeat, to } as const);
       records.ledger.settle(
         records.ledger.begin([{ action: "plan/save", entryId: "entry-a", childId: 1001, touch }]),
-        save,
+        unsureOf(save),
       );
       records.set(record({ status: "unknown", sent: save }));
       for (const day of ["2026-11-05", "2026-11-06"]) records.set(record({ day }));
@@ -265,7 +266,10 @@ describe("reading back a series delete", () => {
 
 // Enters `change` in the ledger of `records`, not confirmed as `sent`, and returns its entry.
 function unconfirmed(records: PlanRecords, change: Change, sent: Record<string, unknown>) {
-  records.ledger.settle(records.ledger.begin([change]), { type: "aula_connect/x", ...sent });
+  records.ledger.settle(
+    records.ledger.begin([change]),
+    unsureOf({ type: "aula_connect/x", ...sent }),
+  );
   const [entry] = records.ledger.unsettled().slice(-1);
   if (!entry) throw new Error("not entered");
   return entry;

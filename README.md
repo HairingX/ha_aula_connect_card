@@ -881,6 +881,32 @@ Connect found:
   til Home Assistant blev afbrudt, så vi kan ikke se, om det gik igennem.") until it is read back,
   and then what reading it back found.
 
+Every change sent to Aula is held, not only while its window is open: the dashboard keeps it, for
+every card on the same connection, by what it changes, from the moment it is sent until it is
+done, found not done, or read back. Closing the window, by its X or after ten minutes without a
+touch, forgets nothing: opened again for the same change, the window says that it cannot be seen
+whether it went, with its **Tjek igen**, and does not offer it, nor another change of the same,
+until it is settled. While it is still on its way, the window opened again waits for it. What
+counts as the same:
+
+| Change                                                | Held by                              |
+| ----------------------------------------------------- | ------------------------------------ |
+| A sick report, and taking it back                     | The child, its login and the day     |
+| A reply in a thread, from the sick window or Beskeder | The thread and the login             |
+| Marking a thread read or unread                       | The thread and the login             |
+| Registering a vacation                                | Each child, its login and the days   |
+| Deleting a vacation                                   | The vacation and the login           |
+| Answering a vacation request                          | The request, the child and its login |
+| Answering an invitation                               | The event and the login              |
+| Booking, moving or declining a meeting's time         | The event, the child and the login   |
+| Marking a post or an album seen                       | The post or the album, and the login |
+| Clearing notifications                                | The login, every part alike          |
+
+A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
+again, as an add carries its window's `request` and is kept once, and deleting a change no longer
+kept is done. One whose answer was lost is offered again in its window. An album opened and a
+picture shown say nothing of how they went, and are not held either.
+
 Without a connection, every button in a window that sends a change to Aula, or to Aula Connect, and
 every **Tjek igen** is turned off, the sheet's **Ret tider** included, and the window says that the
 change waits for the connection, or, where reading back is all it offers, that it can be checked

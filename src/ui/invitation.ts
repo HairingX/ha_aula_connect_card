@@ -42,8 +42,11 @@ import {
 } from "../model/invitation.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
+import { inAula, type AulaChange } from "./ledger.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   run,
   stepAfterError,
   stepFailure,
@@ -136,6 +139,21 @@ export interface EventActs {
   readonly reply: unknown;
   /** The meeting's times. */
   readonly meeting: unknown;
+}
+
+// What answering the event changes: the guardian's answer.
+function answerChange(target: EventActTarget): AulaChange {
+  return inAula("event/answer", target.entry.entry_id, `event|${String(target.id)}`);
+}
+
+// What a change of the child's time in the meeting changes.
+function meetingChange(target: EventActTarget, child: Child, change: MeetingChange): AulaChange {
+  return inAula(
+    `meeting/${change}` as const,
+    target.entry.entry_id,
+    `event|${String(target.id)}`,
+    child.child_id,
+  );
 }
 
 function doneLine(text: string): TemplateResult {
@@ -291,6 +309,14 @@ function answerPart(
   const update = (): void => {
     state.requestUpdate();
   };
+  // An answer that may have gone holds the form open, to say so and read it back.
+  if (
+    heldBy(state, step, [answerChange(target)], () => {
+      step.open = false;
+      changed();
+    })
+  )
+    step.open = true;
   const answered = details.answer === "accepted" || details.answer === "declined";
   if (!step.open && (answered || step.done)) {
     return html`<div class="event-act">
@@ -321,8 +347,9 @@ function answerPart(
     run(
       state,
       step,
-      () =>
+      ledgered(state, [answerChange(target)], () =>
         answerEvent(state.callWS, target.entry.entry_id, target.id, answerRequest(details, draft)),
+      ),
       () => {
         step.open = false;
         step.given = draft.answer;
@@ -479,7 +506,7 @@ function declineStep(
           run(
             state,
             step,
-            () =>
+            ledgered(state, [meetingChange(target, child, "decline")], () =>
               changeMeeting(
                 state.callWS,
                 "decline",
@@ -487,6 +514,7 @@ function declineStep(
                 target.id,
                 own,
               ),
+            ),
             () => {
               Object.assign(step, { did: "decline", declining: false });
               changed();
@@ -534,6 +562,19 @@ function meetingTimes(
     state.requestUpdate();
   };
   const own = ownTime(meeting);
+  // A change of the time that may have gone is shown where it was made, to say so and read it back.
+  const holding = heldBy(
+    state,
+    step,
+    [meetingChange(target, child, own ? "move" : "book")],
+    (entry) => {
+      const did = entry.action.replace("meeting/", "") as MeetingChange;
+      Object.assign(step, { did, moving: false, declining: false });
+      changed();
+    },
+  );
+  if (holding?.action === "meeting/decline") step.declining = true;
+  if (holding?.action === "meeting/move") step.moving = true;
   if (own && step.declining) return declineStep(target, own, step, state, ctx, changed);
   if (own && !step.moving) {
     return html`<div class="event-act">
@@ -578,7 +619,7 @@ function meetingTimes(
     run(
       state,
       step,
-      () =>
+      ledgered(state, [meetingChange(target, child, change)], () =>
         changeMeeting(
           state.callWS,
           change,
@@ -586,6 +627,7 @@ function meetingTimes(
           target.id,
           time,
         ),
+      ),
       () => {
         Object.assign(step, { did: change, moving: false, chosen: undefined });
         changed();

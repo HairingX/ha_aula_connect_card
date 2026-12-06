@@ -24,8 +24,11 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
+import { inAula, type AulaChange } from "./ledger.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   runEach,
   stepAfterError,
   stepFailure,
@@ -85,6 +88,12 @@ function finished(
     </div>`;
 }
 
+// What registering the draft's days for the children `ids` of the entry `entryId` changes.
+function addChanges(draft: Draft, entryId: string, ids: readonly number[]): AulaChange[] {
+  const days = `vacation-days|${draft.start}..${draft.end}`;
+  return ids.map((id) => inAula("vacation/add", entryId, days, id));
+}
+
 /**
  * Opens the window that registers a vacation for the children chosen, all of them at first, from
  * `day` to `day` where one is given; `key` is the opening button's `data-detail`, and `changed` is
@@ -125,7 +134,9 @@ export function openAddVacation(
       {
         key: ([entryId]) => entryId,
         send: ([entryId, ids]) =>
-          addVacation(state.callWS, entryId, ids, draft.start, draft.end, draft.comment.trim()),
+          ledgered(state, addChanges(draft, entryId, ids), () =>
+            addVacation(state.callWS, entryId, ids, draft.start, draft.end, draft.comment.trim()),
+          )(),
         sent: draft.saved,
       },
       () => {
@@ -137,7 +148,16 @@ export function openAddVacation(
   };
   state.openModal(
     key,
-    (ctx, close) => modal(addWindow(draft, children, ctx, close, state, add), close),
+    (ctx, close) => {
+      const chosen = children.filter((item) => draft.chosen.has(item.family.child.child_id));
+      heldBy(
+        state,
+        draft,
+        chosen.flatMap((item) => addChanges(draft, item.entry.entry_id, [item.entry.child_id])),
+        changed,
+      );
+      return modal(addWindow(draft, children, ctx, close, state, add), close);
+    },
     { kind: "ferie", ids: [] },
   );
 }
@@ -315,6 +335,8 @@ export function openDeleteVacation(
   // What is deleted already, where deleting failed part-way: it is not asked again.
   const deleted = new Set<string>();
   const idOf = (item: VacationFor): string => `${item.entry.entry_id}|${String(item.vacation.id)}`;
+  const changeOf = (item: VacationFor): AulaChange =>
+    inAula("vacation/delete", item.entry.entry_id, `vacation|${String(item.vacation.id)}`);
   const remove = (): void => {
     // A vacation registered for several children may be one in Aula: it is deleted once.
     const ids = new Map<string, VacationFor>();
@@ -327,7 +349,10 @@ export function openDeleteVacation(
       [...ids.values()],
       {
         key: idOf,
-        send: (item) => deleteVacation(state.callWS, item.entry.entry_id, item.vacation.id),
+        send: (item) =>
+          ledgered(state, [changeOf(item)], () =>
+            deleteVacation(state.callWS, item.entry.entry_id, item.vacation.id),
+          )(),
         sent: deleted,
       },
       changed,
@@ -335,6 +360,12 @@ export function openDeleteVacation(
     );
   };
   state.openModal(key, (ctx, close) => {
+    heldBy(
+      state,
+      step,
+      items.filter((item) => chosen.has(item.child.child_id)).map(changeOf),
+      changed,
+    );
     const go = whileOnline(state, WINDOW_WAIT);
     const { t } = ctx;
     const faces = items.map((item) => state.face(item.child));

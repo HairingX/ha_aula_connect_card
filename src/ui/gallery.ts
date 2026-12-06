@@ -43,8 +43,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
+import { inAula, type AulaChange } from "./ledger.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   runEach,
   stepAfterError,
   stepFailure,
@@ -296,6 +299,14 @@ function seenPart(
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("gallery_seen"));
   if (logins.length === 0) return nothing;
+  const changeOf = (entry: Child): AulaChange =>
+    inAula("album/seen", entry.entry_id, `album|${String(item.album.id)}`);
+  // Its pictures read say they are unseen: they are read again when it is opened.
+  const seen = (): void => {
+    read.delete(readKey(item));
+    changed();
+  };
+  heldBy(state, step, logins.map(changeOf), seen);
   const go = whileOnline(state, WINDOW_WAIT);
   return html`${stepFailure(state, step, t)} ${windowWait(state, t, step)}
     <div class="window-actions">
@@ -312,14 +323,13 @@ function seenPart(
             logins,
             {
               key: (entry) => entry.entry_id,
-              send: (entry) => markAlbumSeen(state.callWS, entry.entry_id, item.album.id),
+              send: (entry) =>
+                ledgered(state, [changeOf(entry)], () =>
+                  markAlbumSeen(state.callWS, entry.entry_id, item.album.id),
+                )(),
               sent: open.marked,
             },
-            () => {
-              // Its pictures read say they are unseen: they are read again when it is opened.
-              read.delete(readKey(item));
-              changed();
-            },
+            seen,
           );
         })}
       >

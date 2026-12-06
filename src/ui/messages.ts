@@ -37,8 +37,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
+import { threadChange } from "./ledger.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   run,
   stepAfterError,
   stepFailure,
@@ -220,6 +223,13 @@ function replyPart(
   const { t } = ctx;
   if (!item.entry.allowed.includes("messages")) return DONE;
   const step = open.reply;
+  const replied = (): void => {
+    open.text = "";
+    load(item, open, state);
+    changed(item.thread.id, !open.unread);
+  };
+  const changes = [threadChange("thread/reply", item.entry.entry_id, item.thread.id)];
+  heldBy(state, step, changes, replied);
   const go = whileOnline(state, WINDOW_WAIT);
   if (step.done) {
     return {
@@ -261,7 +271,7 @@ function replyPart(
         run(
           state,
           step,
-          async () => {
+          ledgered(state, changes, async () => {
             const answer = await replyAll(
               state.callWS,
               item.entry.entry_id,
@@ -271,12 +281,8 @@ function replyPart(
             );
             if (answer.read) open.unread = false;
             return answer;
-          },
-          () => {
-            open.text = "";
-            load(item, open, state);
-            changed(item.thread.id, !open.unread);
-          },
+          }),
+          replied,
         );
       })}
     >
@@ -308,6 +314,14 @@ function readPart(
   const unread = open.unread;
   if (!item.entry.allowed.includes("read_messages") || (!unread && !open.told)) return DONE;
   const step = unread ? open.read : open.unmark;
+  const marked = (): void => {
+    open.unread = !unread;
+    changed(item.thread.id, !open.unread);
+  };
+  const changes = [
+    threadChange(unread ? "thread/read" : "thread/unread", item.entry.entry_id, item.thread.id),
+  ];
+  heldBy(state, step, changes, marked);
   const go = whileOnline(state, WINDOW_WAIT);
   return {
     above: stepFailure(state, step, t),
@@ -321,16 +335,13 @@ function readPart(
         run(
           state,
           step,
-          () => {
+          ledgered(state, changes, () => {
             const { entry, thread, page } = item;
             return unread
               ? markThreadRead(state.callWS, entry.entry_id, thread.id, page)
               : markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
-          },
-          () => {
-            open.unread = !unread;
-            changed(item.thread.id, !open.unread);
-          },
+          }),
+          marked,
         );
       })}
     >

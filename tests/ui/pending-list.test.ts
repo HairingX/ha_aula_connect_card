@@ -8,7 +8,7 @@ import { todayOf } from "../fixtures/family.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, plansOf } from "../fixtures/plans.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { checks, outcomes } from "./outcome-helpers.ts";
+import { checks, outcomes, unconfirmed } from "./outcome-helpers.ts";
 import {
   commands,
   presence,
@@ -245,10 +245,13 @@ describe("the focus after Tjek igen or Luk", () => {
 function settle(hass: FakeHass): void {
   const { ledger } = recordsFor(hass.connection);
   const ids = ledger.begin([nameChange("entry-a", 1001, "Faster Ruth")]);
-  ledger.settle(ids, {
-    type: "aula_connect/pickup/add",
-    entry_id: "entry-a",
-    child_ids: [1001],
-    name: "Faster Ruth",
-  });
+  ledger.settle(
+    ids,
+    unconfirmed({
+      type: "aula_connect/pickup/add",
+      entry_id: "entry-a",
+      child_ids: [1001],
+      name: "Faster Ruth",
+    }),
+  );
 }

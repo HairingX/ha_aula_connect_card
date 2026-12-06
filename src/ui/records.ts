@@ -15,10 +15,13 @@ import type { StoreSnapshot } from "../core/store.ts";
 import { plansFor } from "../model/plans.ts";
 import { seriesCovers, type PlanScope, type PlanValues } from "../model/presence.ts";
 import {
+  conflicts,
   firstDay,
   Ledger,
   pastBy,
+  sameInAula,
   type Action,
+  type AulaChange,
   type DayTouch,
   type Pending,
   type Touch,
@@ -381,7 +384,14 @@ export class PlanRecords {
   readonly ledger = new Ledger(() => {
     this.#settleShown();
     this.#changed();
-  });
+  }, conflicts);
+  /**
+   * The changes in Aula outside Komme/gå sent that are not settled: a window holds what it offers
+   * by them, opened anew or not.
+   */
+  readonly aula = new Ledger<AulaChange>(() => {
+    this.#changed();
+  }, sameInAula);
   #flash: Flash | undefined;
   #region: HTMLElement | undefined;
   #status: ReturnType<typeof setTimeout> | undefined;
@@ -409,7 +419,7 @@ export class PlanRecords {
    * the place of none, and leaves behind what was said of the day it was on.
    */
   all(today: Day): PlanRecord[] {
-    this.ledger.forgetPast(today);
+    this.ledger.forget((entry) => pastBy(entry.touch, today));
     for (const [key, record] of [...this.#records]) {
       if (record.day >= today) continue;
       const { touch } = record;

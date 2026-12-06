@@ -1,16 +1,17 @@
 /**
- * Komme/gå's ledger of the changes it sent that are not settled: each is entered before it is
- * sent, one entry for each child, and stays while it is on its way, while it cannot be seen
- * whether it was done, and while that is read back. One rule, {@link conflicts}, tells whether a
- * new change touches what an entry touches; it is asked right before every send and by every
- * window that offers one, so that nothing is sent twice, nor beside a change not settled.
+ * The ledgers of the changes sent to Aula that are not settled: each is entered before it is sent,
+ * one entry for each child, and stays while it is on its way, while it cannot be seen whether it
+ * was done, and while that is read back. A ledger's rule tells whether a new change touches what
+ * an entry touches - {@link conflicts} for Komme/gå's, {@link sameInAula} for every other change
+ * in Aula; it is asked right before every send and by every window that offers one, so that
+ * nothing is sent twice, nor beside a change not settled.
  *
  * @packageDocumentation
  */
 
 import { ChangeFailed, type ChangeMessage, type CheckResult } from "../core/api.ts";
 import { addDays, daysBetween } from "../core/dates.ts";
-import type { Day, Plan, PlanRepeat, PlanRequest } from "../core/types.ts";
+import type { Child, Day, Plan, PlanRepeat, PlanRequest } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
 
 /**
@@ -32,37 +33,111 @@ export type Touch =
 /** What a change does, by its command. */
 export type Action = "plan/save" | "plan/delete_repeat" | "pickup/add" | "pickup/delete";
 
-/** A change of one child, as the ledger tells it from another. */
-export interface Change {
-  /** What it does. */
-  readonly action: Action;
+/** What every change a ledger holds names: what it does, the entry it goes through, and the child. */
+export interface Keyed {
+  /** What it does, by its command. */
+  readonly action: string;
   /** The entry it is sent through. */
   readonly entryId: string;
-  /** The child. */
+  /** The child; 0 for a change of the entry's guardian rather than of one child. */
   readonly childId: number;
+}
+
+/** A change of one child in Komme/gå, as its ledger tells it from another. */
+export interface Change extends Keyed {
+  /** What it does. */
+  readonly action: Action;
   /** What it touches. */
   readonly touch: Touch;
 }
 
-/**
- * A change entered in the ledger: on its way; or not confirmed, or read back now, with the change
- * as it was sent and whether the user hid it from the snackbar.
- */
-export type Pending = Change & { readonly hidden?: boolean } & (
-    | { readonly status: "sending"; readonly sent: undefined }
-    | { readonly status: "unknown" | "checking"; readonly sent: ChangeMessage }
-  );
+/** What a change in Aula outside Komme/gå does, by its command. */
+export type AulaAction =
+  | "sick/report"
+  | "sick/undo"
+  | "message/reply"
+  | "vacation/add"
+  | "vacation/delete"
+  | "vacation_request/answer"
+  | "event/answer"
+  | "meeting/book"
+  | "meeting/move"
+  | "meeting/decline"
+  | "thread/reply"
+  | "thread/read"
+  | "thread/unread"
+  | "post/seen"
+  | "album/seen"
+  | "notifications/clear";
 
-/** An entry not confirmed, or read back now. */
-export type Unsettled = Exclude<Pending, { status: "sending" }>;
+/** A change in Aula outside Komme/gå, which changes `what` of the entry's guardian or child. */
+export interface AulaChange extends Keyed {
+  /** What it does. */
+  readonly action: AulaAction;
+  /** What it changes, as a key: the same for every change of the same thing. */
+  readonly what: string;
+}
+
+/** Returns the change `action` of `what`, through the entry `entryId`, of the child `childId`. */
+export function inAula(action: AulaAction, entryId: string, what: string, childId = 0): AulaChange {
+  return { action, entryId, childId, what };
+}
+
+/** Returns a child's sick report of `day`, or taking it back, through the entry `entry`. */
+export function sickChange(
+  action: "sick/report" | "sick/undo",
+  entry: Pick<Child, "entry_id" | "child_id">,
+  day: Day,
+): AulaChange {
+  return inAula(action, entry.entry_id, `sick|${day}`, entry.child_id);
+}
+
+/**
+ * Returns a reply in the thread `threadId`, or a read mark of it, through the entry `entryId`: two
+ * replies change the same, as do two read marks.
+ */
+export function threadChange(
+  action: "message/reply" | "thread/reply" | "thread/read" | "thread/unread",
+  entryId: string,
+  threadId: string | number,
+): AulaChange {
+  const what = action === "thread/read" || action === "thread/unread" ? "thread-read" : "thread";
+  return inAula(action, entryId, `${what}|${String(threadId)}`);
+}
+
+/** Tells whether two changes in Aula change the same thing of the same child, through the same entry. */
+export function sameInAula(a: AulaChange, b: AulaChange): boolean {
+  return a.entryId === b.entryId && a.childId === b.childId && a.what === b.what;
+}
+
+/** An entry on its way. */
+export type Sending<C extends Keyed = Change> = C & {
+  readonly hidden?: boolean;
+  readonly status: "sending";
+  readonly sent: undefined;
+};
+
+/**
+ * An entry not confirmed, or read back now, with the change as it was sent, the error it failed
+ * with last, and whether the user hid it from the snackbar.
+ */
+export type Unsettled<C extends Keyed = Change> = C & {
+  readonly hidden?: boolean;
+  readonly status: "unknown" | "checking";
+  readonly sent: ChangeMessage;
+  readonly error: ChangeFailed;
+};
+
+/** A change entered in a ledger: on its way, or not confirmed, or read back now. */
+export type Pending<C extends Keyed = Change> = Sending<C> | Unsettled<C>;
 
 /** The error a change is refused with, unsent, as `by` touches what it touches. */
 export class Blocked extends Error {
   /** The change not settled that holds it back. */
-  readonly by: Pending;
+  readonly by: Pending<Keyed>;
 
   /** Makes the error. */
-  constructor(by: Pending) {
+  constructor(by: Pending<Keyed>) {
     super("Held back by a change not settled");
     this.by = by;
   }
@@ -156,25 +231,27 @@ export function nameChange(entryId: string, childId: number, name: string): Chan
   return { action: "pickup/add", entryId, childId, touch: { kind: "name", name } };
 }
 
-/** The changes of one connection that are not settled. */
-export class Ledger {
-  readonly #entries = new Map<number, Pending>();
+/** The changes of one connection that are not settled, told apart by the rule `clash`. */
+export class Ledger<C extends Keyed = Change> {
+  readonly #entries = new Map<number, Pending<C>>();
   readonly #changed: () => void;
+  readonly #clash: (a: C, b: C) => boolean;
   #next = 0;
 
-  /** Makes a ledger that calls `changed` at every change. */
-  constructor(changed: () => void) {
+  /** Makes a ledger that calls `changed` at every change, two changes touching the same by `clash`. */
+  constructor(changed: () => void, clash: (a: C, b: C) => boolean) {
     this.#changed = changed;
+    this.#clash = clash;
   }
 
   /** Returns every entry, the first entered first. */
-  entries(): Pending[] {
+  entries(): Pending<C>[] {
     return [...this.#entries.values()];
   }
 
   /** Returns the entry not settled that `change` touches what it touches, where there is one. */
-  blocking(change: Change): Pending | undefined {
-    return this.entries().find((entry) => conflicts(entry, change));
+  blocking(change: C): Pending<C> | undefined {
+    return this.entries().find((entry) => this.#clash(entry, change));
   }
 
   /**
@@ -182,7 +259,7 @@ export class Ledger {
    *
    * @throws Blocked where one of them touches what an entry not settled touches; none is entered.
    */
-  begin(changes: readonly Change[]): number[] {
+  begin(changes: readonly C[]): number[] {
     for (const change of changes) {
       const by = this.blocking(change);
       if (by) throw new Blocked(by);
@@ -196,69 +273,89 @@ export class Ledger {
     return ids;
   }
 
-  /** Settles entries: gone with `undefined`, or not confirmed with the change as it was sent. */
-  settle(ids: readonly number[], unsure: ChangeMessage | undefined): void {
+  /**
+   * Settles entries: gone with `undefined`, or not confirmed with the error that says it may have
+   * gone, which holds the change as it was sent.
+   */
+  settle(ids: readonly number[], unsure: ChangeFailed | undefined): void {
     for (const id of ids) {
       const entry = this.#entries.get(id);
       if (!entry) continue;
       if (unsure)
-        this.#entries.set(id, { ...entry, status: "unknown", sent: unsure, hidden: false });
+        this.#entries.set(id, {
+          ...entry,
+          status: "unknown",
+          sent: unsure.sent,
+          error: unsure,
+          hidden: false,
+        });
       else this.#entries.delete(id);
     }
     this.#changed();
   }
 
   /** Returns the entries not confirmed of the change `sent`. */
-  of(sent: ChangeMessage): Unsettled[] {
+  of(sent: ChangeMessage): Unsettled<C>[] {
     const message = JSON.stringify(sent);
     return this.unsettled().filter((entry) => JSON.stringify(entry.sent) === message);
   }
 
   /** Returns the entries not confirmed, or read back now, the first entered first. */
-  unsettled(): Unsettled[] {
-    return this.entries().filter((entry): entry is Unsettled => entry.status !== "sending");
+  unsettled(): Unsettled<C>[] {
+    return this.entries().filter((entry): entry is Unsettled<C> => entry.status !== "sending");
   }
 
   /** Hides the entries of the change `sent` from the snackbar. */
   hide(sent: ChangeMessage): void {
-    const message = JSON.stringify(sent);
-    for (const [id, entry] of this.#entries)
-      if (entry.status !== "sending" && JSON.stringify(entry.sent) === message)
-        this.#entries.set(id, { ...entry, hidden: true });
+    for (const [id, entry] of this.#sentAs(sent)) this.#entries.set(id, { ...entry, hidden: true });
     this.#changed();
   }
 
   /** Marks the entries of the change `sent` read back now. */
   checking(sent: ChangeMessage): void {
-    this.#mark(sent, "checking");
+    for (const [id, entry] of this.#sentAs(sent))
+      this.#entries.set(id, { ...entry, status: "checking" });
+    this.#changed();
   }
 
-  /** Settles the entries of the change `sent` by what reading it back found. */
+  /**
+   * Settles the entries of the change `sent` by what reading it back found: still not confirmed,
+   * now that it cannot be told, where it found nothing to tell by.
+   */
   checked(sent: ChangeMessage, result: CheckResult): void {
-    if (result === "unknown") this.#mark(sent, "unknown");
-    else this.settled(sent);
+    if (result !== "unknown") {
+      this.settled(sent);
+      return;
+    }
+    for (const [id, entry] of this.#sentAs(sent))
+      this.#entries.set(id, {
+        ...entry,
+        status: "unknown",
+        error: entry.error.withCode("unknown"),
+      });
+    this.#changed();
   }
 
   /** Forgets the entries of the change `sent`, as it is settled: read back, or seen done. */
   settled(sent: ChangeMessage): void {
-    const message = JSON.stringify(sent);
-    const gone = [...this.#entries].filter(([, entry]) => JSON.stringify(entry.sent) === message);
+    const gone = this.#sentAs(sent);
     for (const [id] of gone) this.#entries.delete(id);
     // Plans that come again settle nothing more, and tell of no change.
     if (gone.length > 0) this.#changed();
   }
 
-  /** Forgets the entries every day of which is gone by `today`: nothing can be changed of it now. */
-  forgetPast(today: Day): void {
-    for (const [id, entry] of this.#entries)
-      if (pastBy(entry.touch, today)) this.#entries.delete(id);
+  /** Forgets the entries `gone` tells of, as nothing can be changed of them now. */
+  forget(gone: (entry: Pending<C>) => boolean): void {
+    for (const [id, entry] of this.#entries) if (gone(entry)) this.#entries.delete(id);
   }
 
-  #mark(sent: ChangeMessage, status: "unknown" | "checking"): void {
+  // The entries not confirmed of the change `sent`, with their ids.
+  #sentAs(sent: ChangeMessage): [number, Unsettled<C>][] {
     const message = JSON.stringify(sent);
-    for (const [id, entry] of this.#entries)
-      if (JSON.stringify(entry.sent) === message) this.#entries.set(id, { ...entry, status, sent });
-    this.#changed();
+    return [...this.#entries].filter(
+      (pair): pair is [number, Unsettled<C>] =>
+        pair[1].status !== "sending" && JSON.stringify(pair[1].sent) === message,
+    );
   }
 }
 
@@ -269,9 +366,9 @@ export class Ledger {
  * @throws Blocked, unsent, where one of `changes` touches what an entry not settled touches; else
  * what `send` throws.
  */
-export async function sendOnce<T>(
-  ledger: Ledger,
-  changes: readonly Change[],
+export async function sendOnce<T, C extends Keyed>(
+  ledger: Ledger<C>,
+  changes: readonly C[],
   send: () => Promise<T>,
 ): Promise<T> {
   const ids = ledger.begin(changes);
@@ -282,9 +379,7 @@ export async function sendOnce<T>(
   } catch (error: unknown) {
     // Where no answer came, or the connection went after it was sent, it may have been done.
     const unsure =
-      error instanceof ChangeFailed && (error.code === "unknown" || error.lost)
-        ? error.sent
-        : undefined;
+      error instanceof ChangeFailed && (error.code === "unknown" || error.lost) ? error : undefined;
     ledger.settle(ids, unsure);
     throw error;
   }

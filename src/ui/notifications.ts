@@ -42,8 +42,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
+import { inAula } from "./ledger.ts";
 import {
   held,
+  heldBy,
+  ledgered,
   run,
   stepAfterError,
   stepFailure,
@@ -319,6 +322,14 @@ export function openClear(
       parts.map((part) => t(PARTS[part])),
       ctx,
     );
+    // Clearing one part and clearing them all clear the same notifications.
+    const changes = [inAula("notifications/clear", entry.entry_id, "notifications")];
+    // Until it is known how many are unread, nothing is offered to be held back.
+    if (count !== undefined)
+      heldBy(state, open.step, changes, () => {
+        open.cleared = { cleared: count, threads_unread: null };
+        changed();
+      });
     const { step, cleared } = open;
     const go = whileOnline(state, WINDOW_WAIT);
     return modal(
@@ -367,14 +378,14 @@ export function openClear(
                       run(
                         state,
                         step,
-                        async () => {
+                        ledgered(state, changes, async () => {
                           open.cleared = await clearNotifications(
                             state.callWS,
                             entry.entry_id,
                             kind,
                           );
                           return open.cleared;
-                        },
+                        }),
                         changed,
                         {
                           // Found cleared after all, what was unread when asked went.
