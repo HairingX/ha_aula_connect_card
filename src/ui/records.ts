@@ -214,7 +214,10 @@ export function changeGroup(record: PlanRecord): string | undefined {
     : undefined;
 }
 
-/** Tells whether a record is held by a name's add rather than being a child's own times. */
+/**
+ * Tells whether a record is a name's change rather than a child's own times, by what it is,
+ * whatever its status: times held back by a name not added, or the add it sent.
+ */
 export function heldByName(record: PlanRecord): boolean {
   return (
     record.status === "pickupNotSent" ||
@@ -557,9 +560,7 @@ export class PlanRecords {
   // kept, so that the name gone again holds them back again.
   #current(record: PlanRecord): PlanRecord {
     if (this.#named(record)) return { ...record, status: "notSent", reason: "nameAdded" };
-    return record.status === "pickupNotSent" || record.status === "pickupUnknown"
-      ? { ...record, heldFor: this.#heldFor(record) }
-      : record;
+    return heldByName(record) ? { ...record, heldFor: this.#heldFor(record) } : record;
   }
 
   #named(record: PlanRecord): boolean {

@@ -462,17 +462,18 @@ function rowText(
   day: Day,
   ctx: ViewContext,
   online: boolean,
-  name: string,
+  names: (child: Child) => string,
 ): RowText {
   const { t } = ctx;
   const { on, record } = row;
+  const name = names(row.item.family.child);
   const now = dayLine(on.day.plan, on.data, day, ctx);
   const offline = online ? "" : t("kgSuffixOffline");
   if (on.day.locked !== null) {
     const locked = t(LOCKS[on.day.locked]);
     if (!row.pending) return { line: locked, label: locked, note: t("kgCannotPlan") };
     // A change not settled stays in sight on a day it cannot be planned, and is read back there.
-    const said = pendingSaid(row.pending, ctx, name);
+    const said = pendingSaid(row.pending, ctx, names, name);
     const hint = online && checksOf(row.pending) ? ` ${t("kgTapCheck")}` : "";
     return { line: locked, label: joinSentences([locked, `${said}${hint}${offline}`]), note: said };
   }
@@ -499,7 +500,7 @@ function rowText(
     };
   }
   if (row.change) {
-    const said = pendingSaid(row.change, ctx, name);
+    const said = pendingSaid(row.change, ctx, names, name);
     return { line: glue(now), label: joinSentences([now, `${said}${offline}`]), note: said };
   }
   return {
@@ -509,11 +510,19 @@ function rowText(
   };
 }
 
-/** Says a change shown on a row: being deleted now, else as the list of changes says it. */
-function pendingSaid(item: PendingItem, ctx: ViewContext, name: string): string {
+/**
+ * Says a change shown on a row: being deleted now, by `name`, the row's child, else as the list of
+ * changes says it, `names` naming each child it holds.
+ */
+function pendingSaid(
+  item: PendingItem,
+  ctx: ViewContext,
+  names: (child: Child) => string,
+  name: string,
+): string {
   return item.status === "busy"
     ? ctx.t("kgDeletingNow", { name: possessive(name, ctx) })
-    : itemText(item, ctx, () => name);
+    : itemText(item, ctx, names);
 }
 
 /** Tells whether a change may have been done, and is read back rather than made again. */
@@ -549,7 +558,13 @@ function rowKey(child: Child, day: Day): string {
 function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions): TemplateResult {
   const { child } = row.item.family;
   const face = actions.state.face(child);
-  const { line, label, note } = rowText(row, day, ctx, actions.online, face.name);
+  const { line, label, note } = rowText(
+    row,
+    day,
+    ctx,
+    actions.online,
+    (each) => actions.state.face(each).name,
+  );
   const key = rowKey(child, day);
   const { record, change, pending } = row;
   const waits =

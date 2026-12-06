@@ -15,6 +15,7 @@ import { seriesCovers } from "../model/presence.ts";
 import { dayWord, possessive } from "./plan-lines.ts";
 import { listOf } from "./primitives.ts";
 import {
+  heldByName,
   recordKey,
   type DeleteRecord,
   type PlanRecord,
@@ -271,8 +272,10 @@ export function itemText(
   const { record } = holder;
   const shown = name(record.child);
   // Times held back by a name who collects them are said as the name's add, which they wait for.
-  if (record.status === "pickupNotSent") return pickupNotSentText(record, name, ctx);
-  if (record.status === "pickupUnknown") return pickupUnknownText(record, name, ctx);
+  if (heldByName(record))
+    return unsure(record)
+      ? pickupUnknownText(record, name, ctx)
+      : pickupNotSentText(record, name, ctx);
   if (!unsure(record))
     return t("kgSnackNotSaved", {
       what: t("kgNamedDay", { name: shown, day: dayWord(record.day, ctx) }),

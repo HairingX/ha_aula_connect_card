@@ -547,16 +547,18 @@ was kept.
 
 A snackbar, on every tab and on the overview, says what is not saved or not confirmed: a child's
 own times by child and day, and a change of a name who collects - its add or delete not confirmed,
-or the times it holds back - in its own words, naming the children who still lack the name: one
-change in its own words, or the first not confirmed with how many more there are ("Og 1 ændring
-mere."), a change for several children, as a name added for siblings, said and counted once, even
-when its days part at midnight, and each add apart from another, even of the same name for the
-same child on the same day, so that it never counts without its **Tjek igen**, and once the name
-is found added, each child's times said as not saved; with **Vis**, which brings the first such day into sight
-on Tider, and **Luk**, which closes the snackbar alone. What it said stays where it is shown: the
-row of its day, and on Henteansvarlige a line for each name not confirmed, of a child the
-children's bar hides as well, with its **Tjek igen**; times held back by such a name are said as
-its add.
+or the times it holds back, while it is read back too - in its own words, naming the children who
+still lack the name, each once: one change in its own words, or the first not confirmed with how
+many more there are ("Og 1 ændring mere."). A change for several children, as a name added for
+siblings, is said and counted once, even when its days part at midnight. Each add is a change of
+its own, even of the same name for the same child on the same day, so that it never counts
+without its **Tjek igen**, but two changes that say the same words are said once. Once the name is
+found added, each child's times are said as not saved. With **Vis**, the snackbar brings the first
+such day into sight on Tider, and **Luk** closes the snackbar alone. What it said stays where it
+is shown: the row of its day, a day that cannot be planned included, and on Henteansvarlige a
+line for each name not confirmed, of a child the children's bar hides as well, with its **Tjek
+igen**; times held back by such a name are said as its add, and the sheet's **Tjek igen** says it
+reads the pickup people of every child the add is for.
 Once the snackbar is closed, the overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider
 at it, and the **Tjek igen** of the day it shows keeps the focus while it reads back. The names who
 collect are those Aula has as far as the card knows: those the plans list, but for one deleted,

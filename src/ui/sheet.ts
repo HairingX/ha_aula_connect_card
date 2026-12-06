@@ -41,6 +41,7 @@ import {
   notSentText,
   pendingText,
   pickupNotSentText,
+  pickupWords,
   pickupUnknownText,
   unsure,
   unsureDelete,
@@ -48,6 +49,7 @@ import {
 import {
   changeGroup,
   hasName,
+  heldByName,
   recordKey,
   type DeleteRecord,
   type PickupName,
@@ -1911,12 +1913,38 @@ class Sheet {
         kid === kids.find((each) => each.record && changeGroup(each.record) === group)
       );
     };
+    // Tjek igen of a record not confirmed, with what it reads back.
+    const check = (kid: Kid, record: PlanRecord, help: string): TemplateResult =>
+      html`<button
+          class="text-button kg-check"
+          type="button"
+          aria-disabled=${online && record.status !== "checking" ? "false" : "true"}
+          @click=${() => {
+            if (this.#host.online() && record.status !== "checking")
+              void this.#check(kid, record, ctx);
+          }}
+        >
+          ${t("kgCheck")}
+        </button>
+        <p class="field-help">${online ? help : t("kgWaitCheck")}</p>`;
     for (const kid of kids) {
       const record = kid.record;
       if (!record || record.status === "saving") continue;
       const name = kid.name;
       const owner = possessive(name, ctx);
       const day = dayWord(this.#day, ctx);
+      // A name's change is said once for every child of it, whatever its status, as the name's.
+      if (heldByName(record)) {
+        if (!firstOf(kid, record)) continue;
+        if (!unsure(record)) {
+          lines.push(pickupNotSentText(record, faceName, ctx));
+          continue;
+        }
+        lines.push(pickupUnknownText(record, faceName, ctx));
+        const held = pickupWords(record, faceName, ctx).names;
+        checks.push(check(kid, record, t("kgCheckPickupHelp", { name: possessive(held, ctx) })));
+        continue;
+      }
       switch (record.status) {
         case "notSent":
           lines.push(notSentText(record, name, ctx));
@@ -1948,40 +1976,14 @@ class Sheet {
         case "refused":
           lines.push(t("kgRefusedFor", { name: owner }));
           break;
-        case "pickupNotSent":
-          if (!firstOf(kid, record)) break;
-          lines.push(pickupNotSentText(record, faceName, ctx));
-          break;
+        // A child's own times are a change of their own, sent for that child alone.
         default: {
-          if (!firstOf(kid, record)) break;
-          const pickup = record.status === "pickupUnknown";
           lines.push(
-            pickup
-              ? pickupUnknownText(record, faceName, ctx)
-              : record.checked === "unknown"
-                ? t("kgStillUnknown", { name: owner })
-                : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),
+            record.checked === "unknown"
+              ? t("kgStillUnknown", { name: owner })
+              : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),
           );
-          checks.push(
-            html`<button
-                class="text-button kg-check"
-                type="button"
-                aria-disabled=${online && record.status !== "checking" ? "false" : "true"}
-                @click=${() => {
-                  if (this.#host.online() && record.status !== "checking")
-                    void this.#check(kid, record, ctx);
-                }}
-              >
-                ${t("kgCheck")}
-              </button>
-              <p class="field-help">
-                ${
-                  online
-                    ? t(pickup ? "kgCheckPickupHelp" : "kgCheckHelp", { name: owner })
-                    : t("kgWaitCheck")
-                }
-              </p>`,
-          );
+          checks.push(check(kid, record, t("kgCheckHelp", { name: owner })));
         }
       }
     }

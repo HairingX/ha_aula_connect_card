@@ -677,8 +677,8 @@ async function openForBoth(card: Card): Promise<void> {
   await tap(card, "dialog .kg-for .face-choice", "Oskar");
 }
 
-/** Saves the open window collected by `RUTH`, and closes it. */
-async function saveRuth(card: Card): Promise<void> {
+/** Saves the open window collected by `RUTH`, its results left in sight. */
+async function saveUnclosed(card: Card): Promise<void> {
   await choose(card, "Hentes af");
   await pickName(card, RUTH);
   if (root(card).querySelector("dialog #kg-exit")) await write(card, "#kg-exit", "1500");
@@ -686,6 +686,11 @@ async function saveRuth(card: Card): Promise<void> {
   await tap(card, "dialog .kg-save");
   await settled(card);
   await settled(card);
+}
+
+/** Saves the open window collected by `RUTH`, and closes it. */
+async function saveRuth(card: Card): Promise<void> {
+  await saveUnclosed(card);
   await closeWindow(card);
 }
 
@@ -860,5 +865,73 @@ describe("two adds of one name for one child, both not done, on one day after mi
     expect(snack(card)).toBe(once);
     await tap(card, row(1001, "2026-11-05"));
     expect(texts(card, "dialog .kg-result")).toEqual([once]);
+  });
+});
+
+describe("one name not added for two siblings, one sibling's day then locked", () => {
+  it("is said on the locked row for both children, each named once", async () => {
+    let locked = false;
+    const plans: Commands[string] = (message) => {
+      const found = plansOf(message);
+      if (!locked || message.child_id !== 1001) return found;
+      const days = found.days as { date: string }[];
+      return {
+        ...found,
+        days: days.map((day) => (day.date === TODAY ? { ...day, locked: "vacation" } : day)),
+      };
+    };
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": plans,
+        "aula_connect/pickup/add": outcomes(["not_done"]),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    locked = true;
+    for (const subscription of hass.connection.subscriptions)
+      if (subscription.message.type === "aula_connect/plans/subscribe")
+        subscription.callback(plans(subscription.message));
+    await settled(card);
+    expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual([
+      "Faster Ruth blev ikke tilføjet for Ida og Oskar. Ingen tider er sendt.",
+    ]);
+  });
+});
+
+describe("one name not confirmed for two siblings, read back", () => {
+  const said =
+    "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.";
+
+  it("is said as the name's add while it is read back", async () => {
+    let answer: (result: unknown) => void = () => undefined;
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    });
+    await openForBoth(card);
+    await saveUnclosed(card);
+    await tap(card, "dialog .kg-check");
+    expect(find(card, "dialog .kg-result p", undefined, HTMLElement).textContent.trim()).toBe(said);
+    await closeWindow(card);
+    expect(snack(card)).toBe(said);
+    answer({ result: "unknown" });
+    await settled(card);
+  });
+
+  it("says that Tjek igen reads the pickup people of both children", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
+    });
+    await openForBoth(card);
+    await saveUnclosed(card);
+    expect(texts(card, "dialog .kg-result .field-help")).toEqual([
+      "Tjek igen læser kun Ida og Oskars henteansvarlige i Aula og sender intet.",
+    ]);
   });
 });
