@@ -273,11 +273,10 @@ export function snackbar(
     );
   }
   // Two changes, one of them a name's, are each said in their own words, the one not confirmed
-  // first.
+  // first; two that say the same words say them once.
   else if (!ownOnly && changes.length === 2 && unknown.length < 2 && lead)
     text = joinSentences([
-      itemText(lead, ctx, actions.name),
-      ...changes.filter((item) => item !== lead).map((item) => itemText(item, ctx, actions.name)),
+      ...new Set([lead, ...changes].map((item) => itemText(item, ctx, actions.name))),
     ]);
   else if (changes.length >= 2 && lead)
     text =

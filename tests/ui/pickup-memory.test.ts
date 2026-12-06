@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { toggleChild } from "../../src/core/selection.ts";
+import { changeGroup, recordsFor } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
@@ -829,12 +830,13 @@ describe("one name not added for two siblings' series of different repeats", () 
 });
 
 describe("two adds of one name for one child, both not done, on one day after midnight", () => {
-  it("stay two changes, each said", async () => {
+  it("stay two changes, said once where they say the same", async () => {
     const { card, hass } = await presence({
       clock: "2026-10-29T23:40:00+01:00",
       config: { children: [1001] },
       commands: commands({ "aula_connect/pickup/add": outcomes(["not_done", "not_done"]) }),
     });
+    const records = recordsFor(hass.connection);
     await tap(card, ".kg-segment", "I dag");
     await tap(card, row(1001, TODAY));
     await wholeSeries(card, 1001);
@@ -845,7 +847,18 @@ describe("two adds of one name for one child, both not done, on one day after mi
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     await settled(card);
     expect(sent(hass, "pickup/add")).toHaveLength(2);
+    const kept = records
+      .pending("2026-10-30")
+      .flatMap(({ holder }) => (holder.kind === "record" ? [holder.record] : []));
+    expect(kept.map((record) => [record.day, record.touch?.kind])).toEqual([
+      ["2026-11-05", "day"],
+      ["2026-11-05", "series"],
+    ]);
+    expect(new Set(kept.map(changeGroup)).size).toBe(2);
+    expect(records.ledger.unsettled()).toEqual([]);
     const once = "Faster Ruth blev ikke tilføjet for Ida. Ingen tider er sendt.";
-    expect(snack(card)).toBe(`${once} ${once}`);
+    expect(snack(card)).toBe(once);
+    await tap(card, row(1001, "2026-11-05"));
+    expect(texts(card, "dialog .kg-result")).toEqual([once]);
   });
 });
