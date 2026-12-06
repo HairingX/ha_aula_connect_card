@@ -174,7 +174,7 @@ describe("the commands that change what is packed", () => {
     expect(listed?.allowed).toEqual(["vacations", "pack_changes"]);
   });
 
-  it("say a change Aula Connect answered as unknown may have been saved, or deleted", async () => {
+  it("say a change Aula Connect answered as unknown is safe to save, or delete, again", async () => {
     const unknown = vi.fn<CallWS>(() => Promise.reject(wsError("unknown", "x")));
     const failure = (sent: Promise<void>): Promise<unknown> =>
       sent.then(
@@ -193,8 +193,8 @@ describe("the commands that change what is packed", () => {
     );
     const deleted = await failure(deletePackChange(unknown, "entry-a", "01J"));
     expect([packErrorText(saved, t), packErrorText(deleted, t)]).toEqual([
-      "The change may have been saved. Save waits until the week shows it.",
-      "The change may have been deleted. It goes from here once the week no longer shows it.",
+      "The answer did not come back. You can safely save again: a change is kept only once.",
+      "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",
     ]);
   });
 

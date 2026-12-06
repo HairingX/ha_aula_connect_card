@@ -581,13 +581,13 @@ const TEXTS = {
     "Aula Connect could not save it just now. Try again.",
     "Aula Connect kunne ikke gemme det lige nu. Prøv igen.",
   ],
-  packMaybeSaved: [
-    "The change may have been saved. Save waits until the week shows it.",
-    "Ændringen er måske gemt. Gem venter, til ugen viser den.",
+  packNoAnswerSave: [
+    "The answer did not come back. You can safely save again: a change is kept only once.",
+    "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.",
   ],
-  packMaybeDeleted: [
-    "The change may have been deleted. It goes from here once the week no longer shows it.",
-    "Ændringen er måske slettet. Den forsvinder herfra, når ugen ikke længere viser den.",
+  packNoAnswerDelete: [
+    "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",
+    "Svaret kom ikke tilbage. Du kan roligt slette igen: er ændringen allerede slettet, sker der ikke mere.",
   ],
   // Komme/gå: the times, and who may collect a child
   navPresence: ["Coming and going", "Komme/gå"],

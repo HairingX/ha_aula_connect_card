@@ -31,9 +31,7 @@ import { packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
 import {
-  held,
   run,
-  unsure,
   waitNote,
   whileOnline,
   windowWait,
@@ -139,7 +137,7 @@ function changeRow(
             class="text-button pack-delete"
             type="button"
             aria-label=${`${t("packDelete")}: ${text}`}
-            ?disabled=${held(step)}
+            ?disabled=${step.busy}
             aria-disabled=${go.disabled}
             aria-describedby=${go.describedBy}
             @click=${go.click(() => {
@@ -193,11 +191,6 @@ export function packEdit(
   cls = "pack-edit",
 ): unknown {
   if (!canChange(scope.child)) return nothing;
-  const scopes = SCOPES.get(scope.state) ?? new Map<string, Latest>();
-  SCOPES.set(scope.state, scopes);
-  const latest = scopes.get(key) ?? { scope };
-  latest.scope = scope;
-  scopes.set(key, latest);
   return html`<button
     class=${cls}
     type="button"
@@ -206,18 +199,11 @@ export function packEdit(
     data-detail=${key}
     @click=${(tap: Event) => {
       tap.stopPropagation();
-      openPackChange(latest, where, key);
+      openPackChange(scope, where, key);
     }}
   >
     ${icon("mdi:pencil-outline")}<span>${ctx.t("packEdit")}</span>
   </button>`;
-}
-
-/** A change on its way through one entry, kept while its answer is still to come. */
-interface Sending {
-  readonly entryId: string;
-  readonly ids: readonly number[];
-  readonly request: PackChangeRequest;
 }
 
 /** What the window that makes a change holds. */
@@ -225,49 +211,6 @@ interface Draft extends PackDraft, Step {
   chosen: Set<number>;
   /** The entries it is saved through already, where a save failed part-way. */
   saved: Set<string>;
-  /** The change last sent, until it is answered. */
-  sending: Sending | undefined;
-}
-
-// The scope each button that opens the window was last drawn with, by its key, so that an open
-// window follows the week as the card shows it now.
-const SCOPES = new WeakMap<CardState, Map<string, Latest>>();
-
-/** The scope a button that opens the window was last drawn with. */
-interface Latest {
-  scope: PackScope;
-}
-
-// Whether `change` is the one `sent` asked for.
-function listedAs(change: PackChange, sent: Sending): boolean {
-  const said = (request: PackChangeRequest): string =>
-    JSON.stringify([
-      request.from,
-      request.to,
-      request.kind,
-      request.where.kind,
-      request.where.name,
-      request.thing,
-      request.replaces,
-    ]);
-  return (
-    `${said(change)}${String(sent.ids.every((id) => change.children.includes(id)))}` ===
-    `${said(sent.request)}true`
-  );
-}
-
-// Aula Connect has no read-back of a change it keeps: one whose answer did not come is settled by
-// the week, which lists it once it is kept.
-function settleSaved(scope: PackScope, draft: Draft): void {
-  const { sending } = draft;
-  if (sending === undefined || !unsure(draft.error)) return;
-  if (!scope.content.changes.some((change) => listedAs(change, sending))) return;
-  draft.error = undefined;
-  draft.sending = undefined;
-  draft.saved.add(sending.entryId);
-  draft.done = packers(scope).every(
-    (child) => !draft.chosen.has(child.child_id) || draft.saved.has(child.entry_id),
-  );
 }
 
 // From Husk, the first subject that brings something, else the day.
@@ -282,11 +225,9 @@ function firstWhere(content: DayContent): PackWhere {
 /**
  * Opens the window that changes what is brought from the day shown, for the child and any other
  * children chosen: at a thing, a subject or the whole day, `where` given, else the first that
- * brings something. `key` is the opening button's `data-detail`; the window follows the scope
- * `latest` holds as the button is drawn again.
+ * brings something. `key` is the opening button's `data-detail`.
  */
-export function openPackChange(latest: Latest, given: PackWhere | undefined, key: string): void {
-  const { scope } = latest;
+export function openPackChange(scope: PackScope, given: PackWhere | undefined, key: string): void {
   const { content, state } = scope;
   const where = given ?? firstWhere(content);
   const present = presentAt(where, content.view.pack, content.namer);
@@ -299,12 +240,11 @@ export function openPackChange(latest: Latest, given: PackWhere | undefined, key
     date: "",
     chosen: new Set([scope.child.child_id]),
     saved: new Set(),
-    sending: undefined,
     busy: false,
     error: undefined,
     done: false,
   };
-  state.openModal(key, (ctx, close) => modal(changeWindow(latest.scope, draft, ctx, close), close));
+  state.openModal(key, (ctx, close) => modal(changeWindow(scope, draft, ctx, close), close));
 }
 
 /** Shows a choice of a window, pressed where it is chosen; `pick` chooses it. */
@@ -360,9 +300,7 @@ function save(scope: PackScope, draft: Draft, request: PackChangeRequest): void 
     draft,
     async () => {
       for (const [entryId, ids] of byEntry) {
-        draft.sending = { entryId, ids, request };
         await addPackChange(state.callWS, entryId, ids, request);
-        draft.sending = undefined;
         draft.saved.add(entryId);
       }
     },
@@ -399,7 +337,6 @@ function changeWindow(
     close,
     html`<span class="window-icon">${icon("mdi:bag-personal-outline")}</span>`,
   );
-  settleSaved(scope, draft);
   const children = packers(scope);
   const names = (only: (child: Child) => boolean): string =>
     listOf(
@@ -417,8 +354,7 @@ function changeWindow(
   const update = (): void => {
     state.requestUpdate();
   };
-  // A save whose answer did not come holds the window as it was sent until the week settles it.
-  const busy = held(draft);
+  const busy = draft.busy;
   const place = draft.where.name ?? "";
   const present = presentAt(draft.where, content.view.pack, namer);
   const request = packRequest(draft, from);
@@ -597,7 +533,7 @@ function changeWindow(
               })
         }
       >
-        ${draft.busy ? t("packSaving") : t("packSave")}
+        ${busy ? t("packSaving") : t("packSave")}
       </button>
     </div>`;
 }

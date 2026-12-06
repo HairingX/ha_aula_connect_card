@@ -130,10 +130,10 @@ its subjects and the day itself - and in a thing's window for what the thing hol
 **Gem ændring** sends it once, on the tap; where it fails, the window says why and offers it
 again, and a change saved for some children before it failed is not sent for them again. Where
 the connection was lost before Aula Connect answered, or the answer could not tell, the window
-says "Ændringen er måske gemt. Gem venter, til ugen viser den.", and **Gem ændring** stays off
-until the week lists the change, when the window says it is saved. A **Slet** whose answer was
-lost the same way says the change may have been deleted, and is not offered again; the change goes
-once the week no longer lists it.
+says "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.", and
+**Gem ændring** sends it again on a tap: Aula Connect keeps the same change only once. A **Slet**
+whose answer was lost the same way says so, and deletes it again on a tap, as deleting a change
+already deleted does nothing more. Without a connection, both wait for it.
 
 A list shows only what is brought, with every change applied. A thing's window, and under each
 week on the Uge page **Ændringer i ugen**, list the changes, each with its days - "Kun fredag 11.
@@ -1022,6 +1022,11 @@ login it reads that kind through, your own first.
   `aula_connect/pickup/delete` with an `entry_id` and a `pickup_id`, on a tap;
   `aula_connect/go_home_with` with a child's `entry_id` and `child_id`, when **Gå hjem med** is
   chosen.
+- `aula_connect/pack/change/add` with an `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
+  `thing` and `replaces`, and `aula_connect/pack/change/delete` with an `entry_id` and a
+  `change_id`, on a tap. Nothing of them goes to Aula: Aula Connect keeps the changes. An add of a
+  change Aula Connect keeps already is answered with that change and adds nothing, and a delete of
+  a change it does not keep is done, so that one whose answer was lost is sent again safely.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
   while some await an answer - and
   `aula_connect/vacation_request/answer` with a `request_id`, the `days` and a `comment`, on a tap.

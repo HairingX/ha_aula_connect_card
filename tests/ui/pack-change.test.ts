@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
-import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
+import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
 import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
-import { find, root, tap, texts, type, windowText } from "./family-helpers.ts";
+import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
@@ -306,39 +306,144 @@ describe("Ret in a thing's window", () => {
   });
 });
 
+const NO_ANSWER_SAVE =
+  "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.";
+
+/** An add whose first answer the lost connection keeps away, and which is kept after that. */
+function lostOnce(): ReturnType<typeof vi.fn<(message: Record<string, unknown>) => unknown>> {
+  return vi
+    .fn<(message: Record<string, unknown>) => unknown>(() => ({ id: "new" }))
+    .mockImplementationOnce(() => rejectedWith(lostCommand()));
+}
+
+async function replaceBadetoj(card: Card): Promise<void> {
+  await tap(card, ".ov-pack .pack-edit");
+  await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+  await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+}
+
 describe("a change of what is brought, its answer lost with the connection", () => {
-  it("is held as maybe saved, never saved again, and said saved once the week lists it", async () => {
-    const add = vi.fn(() => rejectedWith(lostCommand()));
+  it("says the answer did not come back, and saves it again on a tap, as a change is kept only once", async () => {
+    const add = lostOnce();
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/add": add } }),
     );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(false);
+    await tap(card, "dialog .filled-button");
+    const [first, again] = sent(hass.callWS.mock);
+    expect(again).toEqual(first);
+    expect(windowText(card)).toContain("Ændringen er gemt.");
+  });
+
+  it("from a thing's window, is offered again", async () => {
+    const add = lostOnce();
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-edit");
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Indesko");
+    await type(card, "dialog .pack-name", "Sko");
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
+    await tap(card, "dialog .filled-button");
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(windowText(card)).toContain("Ændringen er gemt.");
+  });
+
+  it("is not said saved by the same change the week listed already", async () => {
+    const theirs = packChange("theirs", {
+      from: THURSDAY,
+      to: THURSDAY,
+      kind: "replace",
+      where: { kind: "subject", name: "IDR" },
+      thing: "Madpakke",
+      replaces: "Badetøj",
+      author: "Anden Forælder",
+    });
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: (child) => ({ ...packed(child), changes: child.child_id === 1001 ? [theirs] : [] }),
+        commands: { "aula_connect/pack/change/add": lostOnce() },
+      }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    expect(windowText(card)).not.toContain("Ændringen er gemt.");
+    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
+  });
+
+  it("through a second entry, saves it again through that entry alone", async () => {
+    let lost = false;
+    const add = vi.fn((message: Record<string, unknown>) => {
+      if (message.entry_id !== "entry-b" || lost) return { id: "new" };
+      lost = true;
+      return rejectedWith(lostCommand());
+    });
+    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ children, commands: { "aula_connect/pack/change/add": add } }),
+    );
     await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
     await tap(card, "dialog .filled-button");
-    expect(texts(card, "dialog .alert")).toEqual([
-      "Ændringen er måske gemt. Gem venter, til ugen viser den.",
-    ]);
-    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
     await tap(card, "dialog .filled-button");
-    expect(add).toHaveBeenCalledTimes(1);
-    const [asked] = sent(hass.callWS.mock) as [Record<string, unknown>];
-    // Aula Connect kept it after all: the week lists it.
-    const kept = {
-      ...packChange("new"),
-      ...asked,
-      children: asked.child_ids,
-    } as unknown as PackChange;
-    const week = hass.connection.subscriptions.find(
-      (item) =>
-        item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
-    );
-    week?.callback({ ...packed(present(CHILDREN[0])), changes: [kept] });
-    await Promise.resolve();
-    await card.updateComplete;
+    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+      "entry-b",
+    ]);
     expect(windowText(card)).toContain("Ændringen er gemt.");
-    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("closed and opened anew, is offered again", async () => {
+    const add = lostOnce();
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
+    await tap(card, "dialog .text-button", "Annullér");
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(windowText(card)).toContain("Ændringen er gemt.");
+  });
+
+  it("waits for the connection while it is down, and is offered again once it is back", async () => {
+    const add = lostOnce();
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    hass.connection.emit("disconnected");
+    await settled(card);
+    expect(windowText(card)).toContain("Kan ændres, når forbindelsen er tilbage.");
+    expect(find(card, "dialog .filled-button").getAttribute("aria-disabled")).toBe("true");
+    hass.connection.emit("ready");
+    await settled(card);
+    await tap(card, "dialog .filled-button");
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(windowText(card)).toContain("Ændringen er gemt.");
   });
 });

@@ -300,9 +300,38 @@ describe("the changes in the week", () => {
   });
 });
 
+const NO_ANSWER_DELETE =
+  "Svaret kom ikke tilbage. Du kan roligt slette igen: er ændringen allerede slettet, sker der ikke mere.";
+
+/** A delete whose first answer the lost connection keeps away, and which is done after that. */
+function lostOnce(): ReturnType<typeof vi.fn<() => unknown>> {
+  return vi
+    .fn<() => unknown>(() => ({ deleted: true }))
+    .mockImplementationOnce(() => rejectedWith(lostCommand()));
+}
+
 describe("a delete of a change of what is brought, its answer lost with the connection", () => {
-  it("is held as maybe deleted, never sent again, and goes once the week no longer lists it", async () => {
-    const remove = vi.fn(() => rejectedWith(lostCommand()));
+  it("says the answer did not come back, and deletes it again on a tap, as a delete done stays done", async () => {
+    const remove = lostOnce();
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/delete": remove } }),
+    );
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-delete");
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([NO_ANSWER_DELETE]);
+    expect(root(card).querySelector<HTMLButtonElement>("dialog .pack-delete")?.disabled).toBe(
+      false,
+    );
+    await tap(card, "dialog .pack-delete");
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove.mock.calls[1]).toEqual(remove.mock.calls[0]);
+    expect(texts(card, "dialog .pack-change-title")).toEqual(["Også Idrætstaske til Idræt"]);
+  });
+
+  it("waits for the connection while it is down, and is offered again once it is back", async () => {
+    const remove = lostOnce();
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
@@ -310,21 +339,15 @@ describe("a delete of a change of what is brought, its answer lost with the conn
     );
     await tap(card, ".ov-pack button.pack-item");
     await tap(card, "dialog .pack-delete");
-    expect(texts(card, "dialog .pack-change .alert")).toEqual([
-      "Ændringen er måske slettet. Den forsvinder herfra, når ugen ikke længere viser den.",
-    ]);
-    const button = root(card).querySelector<HTMLButtonElement>("dialog .pack-delete");
-    expect(button?.disabled).toBe(true);
-    button?.click();
+    hass.connection.emit("disconnected");
     await settled(card);
-    expect(remove).toHaveBeenCalledTimes(1);
-    const week = hass.connection.subscriptions.find(
-      (item) =>
-        item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
+    expect(windowText(card)).toContain("Kan ændres, når forbindelsen er tilbage.");
+    expect(root(card).querySelector("dialog .pack-delete")?.getAttribute("aria-disabled")).toBe(
+      "true",
     );
-    week?.callback(packed(CHANGES.filter((change) => change.id !== "c1"))(present(CHILDREN[0])));
+    hass.connection.emit("ready");
     await settled(card);
-    expect(texts(card, "dialog .pack-change .alert")).toEqual([]);
-    expect(windowText(card)).not.toContain("Ændringen er måske slettet");
+    await tap(card, "dialog .pack-delete");
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 });

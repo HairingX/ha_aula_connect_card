@@ -17,6 +17,7 @@ import {
   VACATIONS,
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE, packChange, packItem } from "../fixtures/week.ts";
 import { root, settled, tap, type } from "./family-helpers.ts";
@@ -107,6 +108,42 @@ const SHEET_DELETE: Opened = {
       ["dialog .kg-delete-open"],
       ["dialog .kg-delete"],
     ),
+  buttons: ["dialog .kg-check-delete"],
+};
+
+/** The sheet of Tider with a series delete not confirmed for each of two children. */
+const SHEET_DELETES: Opened = {
+  name: "the sheet of Tider, two series deletes not confirmed",
+  open: async () => {
+    const mounted = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) =>
+          plansOf({ ...message, child_id: IDA.child_id }),
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+      }),
+    });
+    const { card } = mounted;
+    const last = async (selector: string): Promise<void> => {
+      const button = all(card, selector).at(-1);
+      if (button instanceof HTMLElement) button.click();
+      await settled(card);
+    };
+    await tap(card, row(IDA.child_id, TODAY));
+    for (const selector of ["dialog .kg-scope-open", "dialog .kg-delete-open", "dialog .kg-delete"])
+      await last(selector);
+    await last("dialog .kg-head .detail-close");
+    await tap(card, "dialog .kg-for .choice", "Oskar");
+    for (const selector of [
+      "dialog .kg-scope-open",
+      "dialog .kg-delete-open",
+      "dialog .kg-delete",
+      "dialog .kg-head .detail-close",
+    ])
+      await last(selector);
+    return mounted;
+  },
   buttons: ["dialog .kg-check-delete"],
 };
 
@@ -443,6 +480,7 @@ const WINDOWS: readonly Opened[] = [
   },
   SHEET_SAVE,
   SHEET_DELETE,
+  SHEET_DELETES,
 ];
 
 /**
@@ -478,7 +516,35 @@ describe("every window that can send a change, the connection down while it is o
   });
 });
 
+/** Opens `window` and returns each id given to more than one element of the card. */
+async function twice(window: Opened): Promise<string[]> {
+  const { card } = await window.open();
+  const ids = [...root(card).querySelectorAll("[id]")].map((element) => element.id);
+  unmountAll();
+  history.replaceState(null, "", location.pathname);
+  return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))].map(
+    (id) => `${window.name}: ${id}`,
+  );
+}
+
+describe("every window that can send a change", () => {
+  it("gives no id to more than one element, as a note is found by its id", async () => {
+    const found: string[] = [];
+    for (const window of WINDOWS) found.push(...(await twice(window)));
+    expect(found).toEqual([]);
+  });
+});
+
 describe("the sheet of Tider, the connection down", () => {
+  it("describes each child's Tjek igen of a series delete by a note of its own", async () => {
+    const { card } = await SHEET_DELETES.open();
+    const notes = all(card, "dialog .kg-check-delete").map((button) =>
+      button.getAttribute("aria-describedby"),
+    );
+    expect(notes).toHaveLength(2);
+    expect(new Set(notes).size).toBe(2);
+  });
+
   it("turns Tjek igen of a save not confirmed off, described by why it waits", async () => {
     expect(await waiting(SHEET_SAVE)).toEqual([]);
   });

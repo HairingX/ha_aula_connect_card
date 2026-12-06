@@ -828,7 +828,7 @@ class Sheet {
     const weekday = formatWeekdayShortDate(this.#day, ctx.language);
     const short = formatWeekday(this.#day, ctx.language);
     const scope = kid.scope === "series" ? "series" : "day";
-    const pending = this.#deletePending(kid, plan, ctx);
+    const pending = this.#deletePending(kid, plan, ctx, "scope");
     const open = this.#scopeOpen.has(id) || scope === "series" || pending !== undefined;
     const series = seriesText(plan, this.#day, ctx);
     if (!open)
@@ -1998,7 +1998,7 @@ class Sheet {
     }
     const deletes = kids.flatMap((kid) => {
       const plan = kid.on?.day.plan ?? null;
-      const pending = inSeries(plan) ? this.#deletePending(kid, plan, ctx) : undefined;
+      const pending = inSeries(plan) ? this.#deletePending(kid, plan, ctx, "results") : undefined;
       return pending === undefined
         ? []
         : [html`<div class="kg-result kg-delete-result">${pending}</div>`];
@@ -2466,8 +2466,14 @@ class Sheet {
     this.#settle();
   }
 
-  // A delete on its way or not confirmed, in place of the button that sends it.
-  #deletePending(kid: Kid, plan: Plan & { readonly id: number }, ctx: ViewContext): unknown {
+  // A delete on its way or not confirmed, in place of the button that sends it. `place` tells
+  // apart the places one child's is shown in at once, as it names the note its button is read by.
+  #deletePending(
+    kid: Kid,
+    plan: Plan & { readonly id: number },
+    ctx: ViewContext,
+    place: string,
+  ): unknown {
     const pending = this.#host.records.deleting(kid.child, plan.id);
     if (!pending) return undefined;
     const { t } = ctx;
@@ -2476,6 +2482,7 @@ class Sheet {
       return html`<p class="window-note">${t("kgDeletingNow", { name })}</p>`;
     const online = this.#host.online();
     const ready = online && pending.status === "unknown";
+    const help = `kg-check-delete-help-${place}-${String(kid.child.child_id)}`;
     return html`<p class="kg-error">
         ${icon("mdi:alert-circle")}<span>${t(unsureDelete(pending), { name })}</span>
       </p>
@@ -2483,14 +2490,14 @@ class Sheet {
         class="text-button kg-check-delete"
         type="button"
         aria-disabled=${ready ? "false" : "true"}
-        aria-describedby="kg-check-delete-help"
+        aria-describedby=${help}
         @click=${() => {
           void this.#checkDelete(kid, pending, ctx);
         }}
       >
         ${t("kgCheck")}
       </button>
-      <p class="field-help" id="kg-check-delete-help">
+      <p class="field-help" id=${help}>
         ${online ? t("kgCheckDaysHelp", { name }) : t("kgWaitCheck")}
       </p>`;
   }
@@ -2507,7 +2514,7 @@ class Sheet {
       this.#update();
       this.#focusLater(".kg-delete-open, .kg-check-delete, .kg-scope-open");
     };
-    const pending = this.#deletePending(kid, plan, ctx);
+    const pending = this.#deletePending(kid, plan, ctx, "step");
     const error = status === "ready" ? undefined : t(DELETE_FAILED[status], { name });
     const { records } = this.#host;
     const blocker = pending
