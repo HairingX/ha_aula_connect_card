@@ -331,12 +331,36 @@ const MAKE: Readonly<Record<string, Make>> = {
 };
 
 // The entry a ledger holds of a listed change: on its way, or not confirmed, or read back now.
+// The names of the children a listed change is for, as its arguments name them, else as the
+// change made of it does; none for a change of the login's own.
+function namesFor(listed: UnsettledChange, childId: number, about: ListedAbout): string {
+  const args = listed.arguments;
+  const named = [
+    ...numbers(args.child_ids),
+    ...(args.child_id === undefined ? [] : [num(args.child_id)]),
+  ];
+  const ids = named.length > 0 ? named : [childId];
+  return about.children
+    .filter(
+      (child, at, all) =>
+        ids.includes(child.child_id) &&
+        all.findIndex((each) => each.child_id === child.child_id) === at,
+    )
+    .map(about.name)
+    .join(", ");
+}
+
 function pendingOf<C extends Keyed>(
   listed: UnsettledChange,
   change: C,
   sent: ChangeMessage,
+  about: ListedAbout,
 ): Pending<C> {
-  const keyed = { ...change, unsettledId: listed.id };
+  const keyed = {
+    ...change,
+    unsettledId: listed.id,
+    listedFor: namesFor(listed, change.childId, about),
+  };
   return listed.status === "sending"
     ? { ...keyed, status: "sending", sent: undefined }
     : {
@@ -356,7 +380,7 @@ export function listedAula(
     const made = MAKE[each.change]?.(each, about);
     if (made === undefined) return [];
     const sent = listedMessage(each);
-    return [pendingOf(each, { ...made, message: sent, same: sameKey(sent, made.on) }, sent)];
+    return [pendingOf(each, { ...made, message: sent, same: sameKey(sent, made.on) }, sent, about)];
   });
 }
 
@@ -411,7 +435,7 @@ export function listedPlans(listed: readonly UnsettledChange[], about: ListedAbo
   return listed.flatMap((each) => {
     const sent = listedMessage(each);
     return planChanges(each, about).map((change) =>
-      pendingOf(each, { ...change, same: sameKey(sent) }, sent),
+      pendingOf(each, { ...change, same: sameKey(sent) }, sent, about),
     );
   });
 }

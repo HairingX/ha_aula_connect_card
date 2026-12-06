@@ -106,7 +106,25 @@ describe("the changes Aula Connect lists as not settled", () => {
     expect(sentOf(hass, "check")).toEqual([
       { type: "aula_connect/check", entry_id: IDA.entry_id, unsettled_id: "u-7" },
     ]);
+    // Aula Connect's list decides when it is settled: a login with some of its children reads
+    // back only theirs.
+    expect(texts(card, `${ROW} .family-sub`)).toEqual(["Fundet gennemført for Ida."]);
+    expect(texts(card, ".aula-pending-check")).toEqual(["Tjek igen"]);
+    await pushListed(card, hass, []);
     expect(texts(card, `${ROW} .family-sub`)).toEqual(["Ændringen gik igennem."]);
+    expect(texts(card, ".aula-pending-check")).toEqual([]);
+  });
+
+  it("hold one read back from here while Aula Connect still lists it, saying what was found for the login's children", async () => {
+    const { card, hass } = await overview("not_done");
+    await tap(card, ".aula-pending-check");
+    expect(texts(card, `${ROW} .family-sub`)).toEqual(["Fundet ikke gennemført for Ida."]);
+    await tap(card, `${ROW} .family-open`);
+    const page = await pageOf(hass, PRESENCE, { sick_write: false });
+    await tap(page, "dialog .face-choice", "Ida");
+    expect(windowText(page)).toContain("Fundet ikke gennemført for Ida.");
+    expect(texts(page, CHECK)).toEqual(["Tjek igen"]);
+    expect(find(page, PRIMARY, "Meld syg i dag").disabled).toBe(true);
   });
 
   it("say one read back from here is read back, never offered again, until its answer comes", async () => {
@@ -127,6 +145,7 @@ describe("the changes Aula Connect lists as not settled", () => {
   it("leave a window opened after the overview found one done showing it done", async () => {
     const { card, hass } = await overview("done");
     await tap(card, ".aula-pending-check");
+    await pushListed(card, hass, []);
     await tap(card, `${ROW} .family-open`);
     const page = await pageOf(hass, PRESENCE, { sick_write: false });
     await tap(page, "dialog .face-choice", "Ida");
@@ -138,6 +157,7 @@ describe("the changes Aula Connect lists as not settled", () => {
   it("leave a window opened after the overview found one not done offering it again", async () => {
     const { card, hass } = await overview("not_done");
     await tap(card, ".aula-pending-check");
+    await pushListed(card, hass, []);
     await tap(card, `${ROW} .family-open`);
     const page = await pageOf(hass, PRESENCE, { sick_write: false });
     await tap(page, "dialog .face-choice", "Ida");
@@ -234,6 +254,24 @@ describe("the changes Aula Connect lists as not settled", () => {
     expect(sentOf(hass, "sick/report")).toHaveLength(1);
   });
 
+  it("hold nothing of a change whose login was gone as it was made ready, and offer it again", async () => {
+    let at = 0;
+    const { card, hass } = await fravaer({
+      "aula_connect/sick/report": () => {
+        at += 1;
+        if (at === 1) throw wsError("not_found", "The Aula Connect entry is not loaded");
+        return null;
+      },
+    });
+    await tap(card, '[data-detail="sick"]');
+    await tap(card, "dialog .face-choice", "Ida");
+    await tap(card, PRIMARY, "Meld syg i dag");
+    expect(recordsFor(hass.connection).aula.entries()).toEqual([]);
+    expect(texts(card, CHECK)).toEqual([]);
+    await tap(card, PRIMARY, "Meld syg i dag");
+    expect(sentOf(hass, "sick/report")).toHaveLength(2);
+  });
+
   it("are left to the card's own memory by an Aula Connect that lists none", async () => {
     const { card, hass } = await fravaer(
       { "aula_connect/sick/report": outcomes(["lost"]) },
@@ -278,6 +316,27 @@ describe("the changes Aula Connect lists as not settled", () => {
     expect(sentOf(hass, "check")).toEqual([
       { type: "aula_connect/check", entry_id: IDA.entry_id, unsettled_id: "u-9" },
     ]);
+  });
+
+  it("hold a name who collects read back here while Aula Connect still lists it, saying what was found for the login's children", async () => {
+    const add: UnsettledChange = {
+      ...SICK,
+      id: "u-9",
+      change: "pickup/add",
+      arguments: { entry_id: IDA.entry_id, child_ids: [IDA.child_id], name: "Faster Ruth" },
+    };
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [IDA.child_id] },
+      commands: commands({ "aula_connect/check": checks(["not_done"]) }),
+      setup: listing([add]),
+    });
+    await tap(card, ".pickup-held .kg-check-held");
+    expect(texts(card, ".pickup-held .kg-error")).toEqual([
+      "Fundet ikke gennemført for Ida. Det kan ikke ses, om Faster Ruth blev tilføjet.",
+    ]);
+    await pushListed(card, hass, []);
+    expect(texts(card, ".pickup-held .kg-error")).toEqual([]);
   });
 
   it("hold a name deleted on Henteansvarlige, named by the list of who collects", async () => {

@@ -393,6 +393,7 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
   };
   // As Aula Connect lists it: its arguments, then the command.
   const SICK = { entry_id: "entry-a", child_id: CHILD.child_id, type: "aula_connect/sick/report" };
+  const THREAD_READ = { entry_id: "entry-a", thread_id: 7, type: "aula_connect/thread/read" };
 
   function listed(
     id: string,
@@ -520,6 +521,9 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     ledger.listing("entry-a", [...read("u-2", 7), ...read("u-3", 8), ...sick()]);
     ledger.settled(SICK);
     expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2", "u-3"]);
+    const { ledger: empty, changed } = ledgerOf();
+    empty.settled(SICK);
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it("does not hold a listing read back again while Aula Connect still lists it", () => {
@@ -528,6 +532,41 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     ledger.settled(SICK);
     ledger.listing("entry-a", [...read("u-2", 7), ...sick()]);
     expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2"]);
+  });
+
+  it("holds a listed change read back here until Aula Connect lists it no more, saying what was found for the login's children", () => {
+    const { ledger } = ledgerOf();
+    ledger.listing("entry-a", [...sick(), ...read("u-2", 7)]);
+    ledger.checking(SICK);
+    ledger.checked(SICK, "done");
+    const held = (): unknown[] =>
+      ledger.unsettled().map((entry) => [entry.unsettledId, entry.status, entry.partly ?? null]);
+    expect(held()).toEqual([
+      ["u-1", "unknown", { result: "done", names: CHILD.first_name }],
+      ["u-2", "unknown", null],
+    ]);
+    ledger.checked(SICK, "not_done");
+    expect(held()[0]).toEqual(["u-1", "unknown", { result: "not_done", names: CHILD.first_name }]);
+    ledger.checked(THREAD_READ, "done");
+    expect(held()[1]).toEqual(["u-2", "unknown", { result: "done", names: "" }]);
+    ledger.listing("entry-a", read("u-2", 7));
+    expect(held()).toEqual([["u-2", "unknown", { result: "done", names: "" }]]);
+  });
+
+  it("says a listed change found not done once Aula Connect lists it no more, so that it is offered again", () => {
+    vi.useFakeTimers();
+    try {
+      const { ledger } = ledgerOf();
+      ledger.listing("entry-a", sick());
+      ledger.checked(SICK, "not_done");
+      ledger.listing("entry-a", undefined);
+      expect(ledger.entries()).toEqual([]);
+      expect(ledger.said().map((found) => [found.entry.unsettledId, found.result])).toEqual([
+        ["u-1", "not_done"],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says what reading a change back found for a while, the last found for each change", () => {

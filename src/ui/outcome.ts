@@ -28,6 +28,7 @@ import {
   type AulaChange,
   type Found,
   type Ledger,
+  type Partly,
   type Pending,
   type Unsettled,
 } from "./ledger.ts";
@@ -137,6 +138,8 @@ export interface Step {
   waited?: Pending<AulaChange> | undefined;
   /** What reading back a change of its own, from elsewhere, found, once it is taken in. */
   told?: Found<AulaChange> | undefined;
+  /** Its own change, read back while Aula Connect still lists it, with what was found of it. */
+  partly?: Unsettled<AulaChange> | undefined;
 }
 
 /** What a step does besides being done, where its change fails. */
@@ -202,6 +205,7 @@ export function heldBy(
   found?: (entry: Unsettled<AulaChange>) => void,
 ): Pending<AulaChange> | undefined {
   step.blocked = undefined;
+  step.partly = undefined;
   if (step.done) return undefined;
   const own = state.changes
     .entries()
@@ -244,6 +248,7 @@ export function heldBy(
     };
   step.error = own.error;
   step.checking = own.status === "checking";
+  if (own.partly) step.partly = own;
   return own;
 }
 
@@ -259,6 +264,17 @@ export function foundText(result: CheckResult, t: Translate): string {
 }
 
 /**
+ * Says what reading back a change Aula Connect still lists found of the children of the login it
+ * was read through; of a change of the login's own, as any change found.
+ */
+export function partlyText(partly: Partly, t: Translate): string {
+  if (!partly.names) return foundText(partly.result, t);
+  return t(partly.result === "done" ? "kgFoundDoneFor" : "kgFoundNotDoneFor", {
+    names: partly.names,
+  });
+}
+
+/**
  * Reads back the change `entry` holds, whichever window sent it, settling the card's ledger by
  * what it found, which the ledger tells for a while and the live region says, and draws the card
  * again. `quote` tells whether the change's text may be said.
@@ -269,18 +285,17 @@ export async function checkEntry(
   ctx: ViewContext,
   quote = true,
 ): Promise<CheckResult> {
-  let result: CheckResult = "done";
-  await recheck(
+  const result = await recheck(
     state.callWS,
     entry.error,
     () => undefined,
-    (error) => {
-      result = errorCode(error) === "not_done" ? "not_done" : "unknown";
-    },
+    () => undefined,
     state.changes,
   );
   state.changes.found(entry, result);
-  state.say(joinSentences([entry.words(ctx, quote), foundText(result, ctx.t)]));
+  const still = state.changes.of(entry.sent).find((each) => each.partly !== undefined)?.partly;
+  const said = still ? partlyText(still, ctx.t) : foundText(result, ctx.t);
+  state.say(joinSentences([entry.words(ctx, quote), said]));
   state.requestUpdate();
   return result;
 }
@@ -420,7 +435,7 @@ export function runEach<T>(
  * Reads back once whether the change `error` failed with was done, sending nothing to Aula but a
  * read: `done` where it was, else `failed` with what to say now, that it was not done, or still
  * that it cannot be seen. The ledger `changes`, where given, holds it as read back meanwhile, and
- * is settled by what was found.
+ * is settled by what was found. Returns what was found.
  */
 export async function recheck(
   callWS: CallWS,
@@ -428,16 +443,20 @@ export async function recheck(
   done: () => void,
   failed: (error: unknown) => void,
   changes?: Ledger<AulaChange>,
-): Promise<void> {
+): Promise<CheckResult> {
   if (!(error instanceof ChangeFailed)) {
     failed(error);
-    return;
+    return "unknown";
   }
   changes?.checking(error.sent);
   const result = await checkChange(callWS, error.sent, changes?.listedId(error.sent));
   changes?.checked(error.sent, result);
-  if (result === "done") done();
-  else failed(error.withCode(result));
+  // While Aula Connect still lists it, its list decides: what was found is only of the children
+  // of the login it was read through.
+  const held = changes !== undefined && changes.of(error.sent).length > 0;
+  if (result === "done" && !held) done();
+  else failed(error.withCode(held ? "unknown" : result));
+  return result;
 }
 
 /** Reads back the change `step` failed with, settles the card's ledger by it, and shows what it found. */
@@ -506,6 +525,7 @@ export function stepFailure(
   const said = waited && state.changes.said().find((found) => found.entry.same === waited.same);
   const note = said ? alert("info", foundText(said.result, t)) : nothing;
   if (blocked) return html`${note}${heldNote(state, blocked, ctx)}`;
+  if (step.partly) return heldNote(state, step.partly, ctx);
   if (said) return note;
   return changeFailure(
     step.error,
@@ -535,7 +555,10 @@ export function heldNote(
   if (entry.status === "sending") return alert("info", t("kgHeldAway", { what }));
   const go = whileOnline(state, WINDOW_WAIT);
   const checking = entry.status === "checking";
-  return html`${alert("info", `${t("kgHeldUnsure", { what })} ${t("kgHeldWait")}`)}
+  const said = entry.partly
+    ? `${partlyText(entry.partly, t)} ${t("kgHeldPartly", { what })}`
+    : t("kgHeldUnsure", { what });
+  return html`${alert("info", `${said} ${t("kgHeldWait")}`)}
     <div class="window-actions check-again">
       <button
         class="text-button"

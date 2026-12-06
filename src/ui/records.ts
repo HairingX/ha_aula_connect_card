@@ -654,7 +654,7 @@ export class PlanRecords {
     this.#reading.delete(message);
     // Settled meanwhile, as the plans showed it done: the late answer changes and says nothing.
     if (meanwhile === true) return "done";
-    if (result === "done") this.#found(sent);
+    if (result === "done") this.#found(sent, true);
     else this.ledger.checked(sent, result);
     // Found done, an add is settled with its entries; not done, it is settled here; and not
     // confirmed, the ledger tells it so, now with no lost connection to say.
@@ -679,15 +679,17 @@ export class PlanRecords {
   }
 
   // Settles the change `sent` as done, whole, sending nothing: what it did is remembered for every
-  // child it was sent for, its entries are forgotten, and an add of it kept is done.
-  #found(sent: ChangeMessage): void {
+  // child it was sent for, its entries are forgotten, and an add of it kept is done. Found by
+  // reading it back, a listing of it is held until Aula Connect lists it no more.
+  #found(sent: ChangeMessage, read = false): void {
     const message = JSON.stringify(sent);
     if (this.#reading.has(message)) this.#reading.set(message, true);
     for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
     for (const add of this.#adds.values())
       if (JSON.stringify(add.sent) === message && add.outcome === undefined)
         this.#adds.set(add.id, { ...add, outcome: "done", lost: false });
-    this.ledger.settled(sent);
+    if (read) this.ledger.checked(sent, "done");
+    else this.ledger.settled(sent);
   }
 
   #done(entry: Pending, sent: ChangeMessage): void {

@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { ChangeFailed } from "../../src/core/api.ts";
 import type { Child, PlanDay, UnsettledChange } from "../../src/core/types.ts";
-import { sickChange, threadMarkChange, threadReplyChange } from "../../src/ui/aula-changes.ts";
+import {
+  sickChange,
+  threadMarkChange,
+  threadReplyChange,
+  vacationAddChange,
+} from "../../src/ui/aula-changes.ts";
 import { listedAula, listedMessage, listedPlans, type ListedAbout } from "../../src/ui/listed.ts";
-import type { AulaChange, Change, Pending } from "../../src/ui/ledger.ts";
+import { sameInAula, type AulaChange, type Change, type Pending } from "../../src/ui/ledger.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { VACATIONS } from "../fixtures/family.ts";
@@ -152,6 +157,15 @@ describe("a change Aula Connect lists as not settled, as the ledger holds it", (
     expect(aula("thread/read", { thread_id: 601 }).same).toBe(
       threadMarkChange("thread/read", IDA, thread).same,
     );
+  });
+
+  it("is never the same as a vacation sent from here where Aula Connect does not tell its comment, but clashes with it", () => {
+    const days = { child_ids: [OSKAR.child_id], start: "2026-11-02", end: "2026-11-04" };
+    const own = vacationAddChange(IDA, [OSKAR.child_id], { ...days, comment: "", names: "Oskar" });
+    const untold = aula("vacation/add", { ...days, comment: null });
+    expect(untold.same).not.toBe(own.same);
+    expect(sameInAula(untold, own)).toBe(true);
+    expect(aula("vacation/add", { ...days, comment: "" }).same).toBe(own.same);
   });
 
   it("is said without a guardian where made through a login the user is listed no children of", () => {

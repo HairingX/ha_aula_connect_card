@@ -218,56 +218,121 @@ describe("what a change does in Aula, by its command", () => {
     expect(same(post, message("album/seen", { ...A, album_id: 8 }))).toBe(false);
   });
 
-  it("any other: the command and its own arguments, through the same login, without a page, a time's seconds or what is given empty", () => {
+  it("plan/save: the child, the day and every field of the plan, through any login", () => {
     const save = message("plan/save", {
       ...A,
       child_id: 1002,
       date: "2026-11-02",
+      exit_type: "send_home",
       entry: "08:00",
       exit: "15:00",
-      comment: "",
+      comment: " Tidlig fri ",
+      repeat: "never",
       repeat_to: null,
-      spare_time: { start: "14:00", end: null },
+      spare_time: { start: "14:00", end: null, comment: "" },
     });
     expect(
       same(
         save,
         message("plan/save", {
-          ...A,
+          ...B,
           exit: "15:00:00",
           entry: "08:00:00",
+          exit_type: "send_home",
           date: "2026-11-02",
           child_id: 1002,
-          spare_time: { start: "14:00:00" },
-          page: 1,
+          comment: "Tidlig fri",
+          spare_time: { start: "14:00:00", comment: " " },
         }),
+      ),
+    ).toBe(true);
+    const other = (fields: Record<string, unknown>): boolean =>
+      same(
+        save,
+        message("plan/save", {
+          ...A,
+          child_id: 1002,
+          date: "2026-11-02",
+          exit_type: "send_home",
+          entry: "08:00",
+          exit: "15:00",
+          comment: "Tidlig fri",
+          spare_time: { start: "14:00" },
+          ...fields,
+        }),
+      );
+    expect(other({})).toBe(true);
+    expect(other({ child_id: 1001 })).toBe(false);
+    expect(other({ entry: "08:30" })).toBe(false);
+    expect(other({ comment: "" })).toBe(false);
+    expect(other({ spare_time: { start: "14:00", comment: "Fodbold" } })).toBe(false);
+    expect(other({ repeat: "weekly" })).toBe(false);
+    expect(other({ exit_type: "picked_up_by" })).toBe(false);
+  });
+
+  it("plan/delete_repeat: the child, the series and the day, through any login", () => {
+    const remove = message("plan/delete_repeat", {
+      ...A,
+      child_id: 1002,
+      plan_id: 7,
+      date: "2026-11-02",
+    });
+    expect(
+      same(
+        remove,
+        message("plan/delete_repeat", { ...B, child_id: 1002, plan_id: 7, date: "2026-11-02" }),
       ),
     ).toBe(true);
     expect(
       same(
-        save,
-        message("plan/save", {
-          ...B,
-          child_id: 1002,
-          date: "2026-11-02",
-          entry: "08:00",
-          exit: "15:00",
-          spare_time: { start: "14:00" },
-        }),
+        remove,
+        message("plan/delete_repeat", { ...A, child_id: 1002, plan_id: 7, date: "2026-11-09" }),
       ),
     ).toBe(false);
+  });
+
+  it("pickup/add: the children in any order and the name, its spacing aside, through any login", () => {
+    const add = message("pickup/add", { ...A, child_ids: [1001, 1002], name: "Moster  Anne" });
+    expect(
+      same(add, message("pickup/add", { ...B, child_ids: [1002, 1001], name: " Moster Anne " })),
+    ).toBe(true);
+    expect(same(add, message("pickup/add", { ...A, child_ids: [1001], name: "Moster Anne" }))).toBe(
+      false,
+    );
+    expect(
+      same(add, message("pickup/add", { ...A, child_ids: [1001, 1002], name: "Moster Anna" })),
+    ).toBe(false);
+  });
+
+  it("pickup/add: a name not told is the same as none", () => {
+    expect(same(message("pickup/add", { ...A }), message("pickup/add", { ...B, name: "" }))).toBe(
+      true,
+    );
+  });
+
+  it("pickup/delete: the name, through any login", () => {
+    const remove = message("pickup/delete", { ...A, pickup_id: 41 });
+    expect(same(remove, message("pickup/delete", { ...B, pickup_id: 41 }))).toBe(true);
+    expect(same(remove, message("pickup/delete", { ...A, pickup_id: 42 }))).toBe(false);
+  });
+
+  it("vacation/add: a comment Aula Connect did not tell is never the same as one told", () => {
+    const told = { ...A, child_ids: [1002], start: "2026-11-02", end: "2026-11-04" };
+    const untold = message("vacation/add", { ...told, comment: null });
+    expect(same(untold, message("vacation/add", { ...told, comment: "" }))).toBe(false);
+    expect(same(untold, message("vacation/add", told))).toBe(false);
+  });
+
+  it("any other: the command and its own arguments, through the same login, without a page or what is given empty", () => {
+    const opened = message("album/opened", { ...A, album_id: 12, page: 1, note: "" });
+    expect(same(opened, message("album/opened", { ...A, album_id: 12 }))).toBe(true);
+    expect(same(opened, message("album/opened", { ...B, album_id: 12 }))).toBe(false);
+    expect(same(opened, message("media/shown", { ...A, album_id: 12 }))).toBe(false);
     expect(
       same(
-        save,
-        message("plan/save", {
-          ...A,
-          child_id: 1002,
-          date: "2026-11-02",
-          entry: "08:30",
-          exit: "15:00",
-          spare_time: { start: "14:00" },
-        }),
+        message("media/shown", { ...A, at: "09:00:00" }),
+        message("media/shown", { ...A, at: "09:00" }),
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 });

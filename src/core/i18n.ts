@@ -1567,6 +1567,12 @@ const TEXTS = {
     "It still cannot be seen whether the change went through.",
     "Det kan stadig ikke ses, om ændringen gik igennem.",
   ],
+  kgFoundDoneFor: ["Found done for {names}.", "Fundet gennemført for {names}."],
+  kgFoundNotDoneFor: ["Found not done for {names}.", "Fundet ikke gennemført for {names}."],
+  kgHeldPartly: [
+    "Whether it went through for every child cannot be seen yet: {what}.",
+    "Det kan endnu ikke ses, om dette gik igennem for alle børn: {what}.",
+  ],
   kgHeldBusy: [
     "Another change of {name} days is on its way. Wait until it is done.",
     "En anden ændring af {name} dage er på vej. Vent, til den er gjort.",

@@ -21,7 +21,8 @@ import { formatWeekdayShortDate } from "../core/dates.ts";
 import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
 import type { Action, Unsettled } from "./ledger.ts";
 import { seriesCovers } from "../model/presence.ts";
-import { dayWord, possessive } from "./plan-lines.ts";
+import { partlyText } from "./outcome.ts";
+import { dayWord, joinSentences, possessive } from "./plan-lines.ts";
 import { listOf } from "./primitives.ts";
 import {
   addUnsure,
@@ -258,12 +259,16 @@ export function itemText(
   const { holder, touch } = item;
   if (holder.kind === "delete")
     return t(unsureDelete(holder.delete), { name: possessive(name(holder.delete.child), ctx) });
-  if (holder.kind === "entry")
-    return touch.kind === "name"
-      ? t(item.action === "pickup/add" ? "kgNameAddUnknown" : "kgNameDeleteUnknown", {
-          who: touch.name,
-        })
-      : t("kgChangeUnknown");
+  if (holder.kind === "entry") {
+    const said =
+      touch.kind === "name"
+        ? t(item.action === "pickup/add" ? "kgNameAddUnknown" : "kgNameDeleteUnknown", {
+            who: touch.name,
+          })
+        : t("kgChangeUnknown");
+    const { partly } = holder.entry;
+    return partly ? joinSentences([partlyText(partly, t), said]) : said;
+  }
   if (holder.kind === "add") return nameAddText(holder.add, name, ctx);
   const { record } = holder;
   const shown = name(record.child);

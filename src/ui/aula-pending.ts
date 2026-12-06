@@ -15,7 +15,7 @@ import type { Change as Right, Child } from "../core/types.ts";
 import { formatAddress, WINDOW_PARAM } from "./address.ts";
 import type { CardState } from "./card.ts";
 import type { AulaAction, AulaChange, Pending } from "./ledger.ts";
-import { checkEntry, foundText, waitNote, whileOnline } from "./outcome.ts";
+import { checkEntry, foundText, partlyText, waitNote, whileOnline } from "./outcome.ts";
 import { icon } from "./primitives.ts";
 
 /** The right each change in Aula outside Komme/gå takes. */
@@ -124,9 +124,11 @@ export function aulaPending(
         const found = said.find((each) => each.entry.same === entry.same);
         const sub = checking
           ? t("checking")
-          : found
-            ? foundText(found.result, t)
-            : t("kgHeldNotSeen");
+          : entry.partly
+            ? partlyText(entry.partly, t)
+            : found
+              ? foundText(found.result, t)
+              : t("kgHeldNotSeen");
         return row(
           entry,
           sub,

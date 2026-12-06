@@ -5,9 +5,10 @@
  * changes apart by the same table, so that what the cards hold and what it refuses as `unsettled`
  * agree.
  *
- * A change of the child's in Aula - its presence, its vacations, its time in a meeting, a vacation
- * request's answer for it - is the same whichever login sends it; one of the login's own - its
- * threads, its notifications, the guardian's answer to an invitation - only through that login.
+ * A change of the child's in Aula - its presence, its plans and who collects it, its vacations, its
+ * time in a meeting, a vacation request's answer for it - is the same whichever login sends it; one
+ * of the login's own - its threads, its notifications, the guardian's answer to an invitation -
+ * only through that login.
  *
  * @packageDocumentation
  */
@@ -23,6 +24,18 @@ const NOT_ARGUMENTS = new Set(["id", "type", "entry_id", "config_entry_id", "cha
 function trimmed(text: unknown): string {
   return typeof text === "string" ? text.trim() : "";
 }
+
+// Aula Connect lists a comment as null where it may not tell it to the login listing it: one not
+// told is never the same as any comment written.
+function told(text: unknown): string | null {
+  return text === null ? null : trimmed(text);
+}
+
+function sorted(ids: unknown): unknown[] {
+  return Array.isArray(ids) ? [...(ids as number[])].sort() : [];
+}
+
+const PLAN = ["exit_type", "entry", "exit", "exit_with", "self_decider_start", "self_decider_end"];
 
 // A value as it is compared: a time with its seconds as one without, an object by its keys in
 // order without those given empty, as Aula Connect keeps what it was sent as validated.
@@ -59,18 +72,40 @@ const SAME: Readonly<Record<string, Same>> = {
   "sick/undo": (command, fields, day) => [command, fields.child_id, day],
   "vacation/add": (command, fields) => [
     command,
-    Array.isArray(fields.child_ids) ? [...(fields.child_ids as number[])].sort() : [],
+    sorted(fields.child_ids),
     fields.start,
     fields.end,
-    trimmed(fields.comment),
+    told(fields.comment),
   ],
   "vacation/delete": (command, fields) => [command, fields.vacation_id],
   "vacation_request/answer": (command, fields) => [
     command,
     fields.request_id,
     fields.child_id,
-    [fields.days, trimmed(fields.comment)],
+    [fields.days, told(fields.comment)],
   ],
+  "plan/save": (command, fields) => [
+    command,
+    fields.child_id,
+    fields.date,
+    PLAN.map((name) => fields[name]),
+    trimmed(fields.comment),
+    spare(fields.spare_time),
+    fields.repeat ?? "never",
+    fields.repeat_to,
+  ],
+  "plan/delete_repeat": (command, fields) => [
+    command,
+    fields.child_id,
+    fields.plan_id,
+    fields.date,
+  ],
+  "pickup/add": (command, fields) => [
+    command,
+    sorted(fields.child_ids),
+    typeof fields.name === "string" ? fields.name.split(/\s+/).filter(Boolean).join(" ") : "",
+  ],
+  "pickup/delete": (command, fields) => [command, fields.pickup_id],
   "event/answer": (command, fields) => [
     command,
     fields.entry_id,
@@ -87,6 +122,12 @@ const SAME: Readonly<Record<string, Same>> = {
   "post/seen": seen,
   "album/seen": seen,
 };
+
+function spare(value: unknown): unknown {
+  return typeof value === "object" && value !== null
+    ? { ...value, comment: trimmed((value as Fields).comment) }
+    : null;
+}
 
 function meeting(command: string, fields: Fields): readonly unknown[] {
   return [command, fields.event_id, fields.child_id, fields.slot_id, fields.index];
