@@ -348,6 +348,9 @@ export const base = css`
     align-items: flex-start;
     gap: var(--aula-space-1);
   }
+  .facts > li:has(> .opens) {
+    position: relative;
+  }
   /* Its target reaches past its line, which keeps the height of the lines around it. */
   .facts .more {
     margin-block: calc(-1 * var(--aula-space-3));
@@ -1204,6 +1207,19 @@ export const details = css`
   }
   .detail-close ha-icon {
     color: var(--aula-text);
+  }
+  /* Tilbage leads the head, back to the window this one was opened from. */
+  .detail-head > .detail-back {
+    flex: none;
+    margin-inline-start: calc(-1 * var(--aula-space-3));
+    padding-inline: var(--aula-space-2) var(--aula-space-3);
+  }
+  .child-times {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    --mdc-icon-size: 1.15em;
   }
   @media (hover: hover) {
     .detail-close:hover {
@@ -2626,6 +2642,35 @@ export const family = css`
   }
   .look-rows .ov-status > .ov-hours {
     order: 3;
+  }
+  /* What the overview shows opens its window at a tap, looking as the text it is. */
+  :is(.ov-who, .ov-school, .ov-sick, .ov-plan-open) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--aula-radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: hover) {
+    :is(.ov-who, .ov-school, .ov-plan-open):hover :is(.ov-name, span) {
+      text-decoration: underline;
+    }
+  }
+  .ov-school {
+    font-variant-numeric: tabular-nums;
+  }
+  .ov-plan-open {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-width: 0;
+    min-height: 32px;
   }
   .ov-who {
     display: flex;
@@ -4900,6 +4945,12 @@ export const presence = css`
   }
   .kg-who {
     position: relative;
+  }
+  /* Under who collects, where its name is added, set in at the field's edge as its words are. */
+  .kg-add-name {
+    justify-self: start;
+    align-self: flex-start;
+    margin-inline-start: calc(-1 * var(--aula-space-4));
   }
   .kg-who-hint,
   .kg-status {

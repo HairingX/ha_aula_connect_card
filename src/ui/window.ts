@@ -75,8 +75,22 @@ export function section(
 }
 
 /**
- * Shows a window's head: its title over a line of what it is, the button that closes it, and the
- * marks under it; `face` stands before the title, as a child's.
+ * Shows **Tilbage** where the window was opened from another window, which goes back to that one;
+ * nothing for a window opened from the card.
+ */
+export function backButton(ctx: ViewContext): unknown {
+  const { stacked } = ctx;
+  return stacked
+    ? html`<button class="detail-back text-button" type="button" @click=${stacked.back}>
+        ${icon("mdi:arrow-left")}<span>${ctx.t("kgBack")}</span>
+      </button>`
+    : nothing;
+}
+
+/**
+ * Shows a window's head: **Tilbage** where it was opened from another window, its title over a
+ * line of what it is, the button that closes it - and every window under it - and the marks under
+ * it; `face` stands before the title, as a child's.
  */
 export function head(
   title: unknown,
@@ -87,12 +101,17 @@ export function head(
   face: unknown = nothing,
 ): TemplateResult {
   return html`<header class="detail-head">
-      ${face}
+      ${backButton(ctx)}${face}
       <div class="detail-titles">
         <h2 id="detail-title" class="detail-title" tabindex="-1">${title}</h2>
         ${meta.length > 0 ? segments(meta, "detail-meta") : nothing}
       </div>
-      <button class="detail-close" type="button" aria-label=${ctx.t("close")} @click=${close}>
+      <button
+        class="detail-close"
+        type="button"
+        aria-label=${ctx.t("close")}
+        @click=${ctx.stacked?.closeAll ?? close}
+      >
         ${icon("mdi:close")}
       </button>
     </header>

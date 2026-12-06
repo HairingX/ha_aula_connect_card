@@ -224,6 +224,11 @@ const TEXTS = {
   presenceCame: ["came {time}", "kom {time}"],
   presenceLeft: ["left {time}", "gik {time}"],
   presenceNote: ["From the check-in in Aula.", "Fra komme/gå i Aula."],
+  childTimesOn: ["Times {day}", "Tider {day}"],
+  pillOpenSheet: ["{state} – change today's times", "{state} – ret tider i dag"],
+  pillOpenChild: ["{state} – open {name} today", "{state} – åbn {name} i dag"],
+  hoursOpenLabel: ["{hours} – opening hours", "{hours} – åbningstider"],
+  sickPlanComing: ["Change times for the coming days", "Ret tider for de kommende dage"],
   notesFor: [
     { one: "{n} note for {when}", other: "{n} notes for {when}" },
     { one: "{n} note til {when}", other: "{n} noter til {when}" },
@@ -1087,6 +1092,11 @@ const TEXTS = {
     "Tider kan planlægges op til et år frem, så der er ingen uge {n} at vise.",
   ],
   kgOverviewEdit: ["{name}, {day}: {line} – change", "{name}, {day}: {line} – ret"],
+  timesOpenSheet: ["{name}, {day}: {line} – change times", "{name}, {day}: {line} – ret tider"],
+  timesOpenChild: [
+    "{name}, {day}: {line} – open {name} today",
+    "{name}, {day}: {line} – åbn {name} i dag",
+  ],
   kgOverviewCheck: ["{name}, {day}: {line} – check again", "{name}, {day}: {line} – tjek igen"],
   // The snackbar
   kgNamedDay: ["{name} {day}", "{name} {day}"],

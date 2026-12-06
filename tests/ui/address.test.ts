@@ -224,17 +224,29 @@ describe("a window opened by a tap", () => {
     expect(marked()).toBe(false);
   });
 
-  it("hands its step to a window opened from it, which its X takes away", async () => {
+  it("keeps its step under a window opened over it, whose X takes both away", async () => {
     at("/aula");
     const card = await mountOn("overview");
     await tap(card, ".presence", "I skole");
     expect(location.search).toBe("?aula=fremmoede-1001");
     await tap(card, "dialog .filled-button");
     expect(windowText(card)).toContain("Hvem er syg?");
-    expect(location.search).toBe("");
+    expect(location.search).toBe("?aula=fremmoede-1001");
     expect(marked()).toBe(true);
     await tap(card, "dialog .detail-close");
     expect(marked()).toBe(false);
+    expect(open(card)).toBe(false);
+  });
+
+  it("closes every window when the back button leaves the address of the one under them", async () => {
+    at("/aula");
+    const card = await mountOn("overview");
+    await tap(card, ".presence", "I skole");
+    await tap(card, "dialog .filled-button");
+    expect(windowText(card)).toContain("Hvem er syg?");
+    history.back();
+    await vi.advanceTimersByTimeAsync(0);
+    await settled(card);
     expect(open(card)).toBe(false);
   });
 

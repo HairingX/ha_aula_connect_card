@@ -62,6 +62,7 @@ describe("a window over another", () => {
       cut: vi.fn(() => false),
       showDetail: vi.fn(),
       openModal: vi.fn(),
+      stack: vi.fn(),
       renew: vi.fn(),
       readdress: vi.fn(),
       stepBack: vi.fn(),
@@ -86,6 +87,10 @@ describe("a window over another", () => {
     nested.showDetail({ kind: "event" } as never, "key");
     nested.openModal("k", render, undefined, undefined, closed);
     nested.renew("k", render);
+    const opened = vi.fn();
+    nested.stack(opened);
+    expect(opened).toHaveBeenCalledOnce();
+    expect(state.stack).not.toHaveBeenCalled();
     nested.readdress({ kind: "sygemeld" } as never);
     nested.stepBack({ kind: "sygemeld" } as never);
     nested.requestUpdate();

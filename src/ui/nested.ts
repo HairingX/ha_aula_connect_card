@@ -16,8 +16,9 @@ export interface NestedWindows {
 }
 
 /**
- * Returns the card's `state` for a window over another: its windows open in `windows`, a lesson's
- * or an event's window and the page's address are left alone, and the rest is the card's.
+ * Returns the card's `state` for a window over another: its windows open in `windows`, in place of
+ * one opened there before, a lesson's or an event's window and the page's address are left alone,
+ * and the rest is the card's.
  */
 export function nestedState(state: CardState, windows: NestedWindows): CardState {
   return {
@@ -30,6 +31,9 @@ export function nestedState(state: CardState, windows: NestedWindows): CardState
     showDetail: () => undefined,
     openModal: (key, render, _address, _follows, closed) => {
       windows.open(key, render, closed);
+    },
+    stack: (open) => {
+      open();
     },
     renew: (key, render) => {
       windows.renew(key, render);

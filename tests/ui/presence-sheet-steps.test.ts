@@ -521,7 +521,7 @@ describe("the sheet's children who may not be planned", () => {
 });
 
 describe("windows over the sheet", () => {
-  it("open one at a time, an older one closing none, and wait for the connection", async () => {
+  it("open one at a time, an older one closing none, go back to the sheet by Tilbage, and wait for the connection", async () => {
     const { card, hass } = await presence({
       today: (child) => {
         const day = todayOf(child);
@@ -537,13 +537,13 @@ describe("windows over the sheet", () => {
     cancel.click();
     await settled(card);
     expect(all(card, "dialog dialog")).toHaveLength(1);
-    await tap(card, "dialog dialog .detail-close");
+    await tap(card, "dialog dialog .detail-back");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.classList.contains("kg-sick-button")).toBe(true);
     await tap(card, "dialog .kg-sick-button");
     await tap(card, "dialog .kg-sick .text-button");
     expect(texts(card, "dialog dialog .detail-title")).toEqual(["Fortryd sygemeldingen"]);
-    await tap(card, "dialog dialog .detail-close");
+    await tap(card, "dialog dialog .detail-back");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.textContent.trim()).toBe("Fortryd");
     await offline(card, hass);

@@ -41,7 +41,12 @@ function todayLine(span: HoursSpan | undefined, ctx: ViewContext): TemplateResul
   </p>`;
 }
 
-function week(title: string, spans: readonly HoursSpan[], ctx: ViewContext): TemplateResult {
+function week(
+  title: string,
+  spans: readonly HoursSpan[],
+  ctx: ViewContext,
+  day: string | undefined,
+): TemplateResult {
   return html`<div class="hours-week">
     <h4 class="hours-week-head">${title}</h4>
     ${
@@ -52,6 +57,7 @@ function week(title: string, spans: readonly HoursSpan[], ctx: ViewContext): Tem
               (span) =>
                 html`<li
                   class=${[span.closed ? "is-closed" : "", span.today ? "is-today" : ""].join(" ")}
+                  aria-current=${day !== undefined && span.first <= day && day <= span.last ? "date" : nothing}
                 >
                   <span class="hours-when">${days(span, ctx)}</span>
                   <span class="hours-time tabular"
@@ -82,7 +88,13 @@ function closedRow(period: ClosedDays, ctx: ViewContext): TemplateResult {
   </li>`;
 }
 
-function place(item: Place, ctx: ViewContext, state: CardState, many: boolean): TemplateResult {
+function place(
+  item: Place,
+  ctx: ViewContext,
+  state: CardState,
+  many: boolean,
+  day?: string,
+): TemplateResult {
   const { t } = ctx;
   const shown = item.closed.slice(0, CLOSED_SHOWN);
   const folded = item.closed.slice(CLOSED_SHOWN);
@@ -103,7 +115,8 @@ function place(item: Place, ctx: ViewContext, state: CardState, many: boolean): 
     }
     ${todayLine(item.today, ctx)}
     <div class="hours-weeks">
-      ${week(t("thisWeek"), item.thisWeek, ctx)} ${week(t("nextWeek"), item.nextWeek, ctx)}
+      ${week(t("thisWeek"), item.thisWeek, ctx, day)}
+      ${week(t("nextWeek"), item.nextWeek, ctx, day)}
     </div>
     <h4 class="family-head">${t("closedDays")}</h4>
     ${
@@ -144,9 +157,16 @@ export function renderHours(view: HoursView, ctx: ViewContext, state: CardState)
 
 /**
  * Opens the window that shows a child's institution's hours this week and next, and the days it
- * is closed ahead; `key` is the opening button's `data-detail`.
+ * is closed ahead, `day` marked where it is among them; `key` is the opening button's
+ * `data-detail`.
  */
-export function openHours(state: CardState, child: Child, data: OpeningHours, key: string): void {
+export function openHours(
+  state: CardState,
+  child: Child,
+  data: OpeningHours,
+  key: string,
+  day?: string,
+): void {
   state.openModal(
     key,
     (ctx, close) => {
@@ -154,7 +174,7 @@ export function openHours(state: CardState, child: Child, data: OpeningHours, ke
       const { places } = hoursView([{ child, data }], ctx.today);
       return modal(
         html`${head(t("hoursTitle"), [child.institution_name], [], ctx, close)}
-        ${places.map((item) => place(item, ctx, state, false))}`,
+        ${places.map((item) => place(item, ctx, state, false, day))}`,
         close,
       );
     },

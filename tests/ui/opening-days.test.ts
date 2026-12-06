@@ -91,18 +91,21 @@ describe("what an institution tells of a day", () => {
     ).toMatchObject({ close: null, early: false });
   });
 
-  it("lists the closures beginning within the days asked, each once with its children", () => {
+  it("lists the closures beginning within the days asked, each once with its children and the first's hours", () => {
     const planning = { name: "Planlægningsdag", start: "2026-11-02", end: "2026-11-02" };
+    const idas = { closed_days: [planning, CHRISTMAS], days: [] };
     const found = closedBetween(
       [
-        { child: IDA, data: { closed_days: [planning, CHRISTMAS], days: [] } },
+        { child: IDA, data: idas },
         { child: OSKAR, data: { closed_days: [TODAY_CLOSED, planning], days: [] } },
         { child: { ...OSKAR, child_id: 3 }, data: undefined },
       ],
       TODAY,
       "2026-11-04",
     );
-    expect(found).toEqual([{ period: planning, children: [IDA, OSKAR] }]);
+    expect(found).toEqual([
+      { period: planning, children: [IDA, OSKAR], hours: { child: IDA, data: idas } },
+    ]);
     expect(
       closedBetween(
         [

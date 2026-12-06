@@ -1173,17 +1173,54 @@ function goesHome(plan: Plan | null, data: PlansData, ctx: ViewContext): string 
   );
 }
 
+/** A child's coming and going on a day, as a window says it. */
+export interface DayTimes {
+  /** How the child comes and goes, as the overview's line says it; undefined without a plan. */
+  readonly line: string | undefined;
+  /**
+   * Why the day cannot be planned, in Tider's words; undefined where it can, and where only the
+   * user's rights keep it from being planned, which is not said.
+   */
+  readonly why: string | undefined;
+  /** Whether Tider's sheet opens for it: it may be planned, and no change of it is on its way. */
+  readonly opens: boolean;
+}
+
 /**
- * Renders the overview's line of a child's coming and going on the day it shows, with **Ret**,
- * which opens the sheet for that day with the child chosen, where its day may be planned; with
- * what was not saved beside what Aula has, where a save went wrong, and **Tjek igen** in place of
- * **Ret** where it is not confirmed. Nothing for a day with neither.
+ * Returns a child's coming and going on its row's day, as a window says it; undefined until it
+ * has come.
+ */
+export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
+  const { on, record } = row;
+  if (!on) return undefined;
+  const { t } = ctx;
+  const item = record ? row.pending : undefined;
+  const { locked } = on.day;
+  return {
+    line: goesHome(on.day.plan, on.data, ctx),
+    why:
+      locked !== null
+        ? joinSentences([t(LOCKS[locked]), t("kgCannotPlan")])
+        : on.data.custody
+          ? undefined
+          : t("planNoCustody"),
+    opens: plannable(row) && record?.status !== "saving" && !(item !== undefined && checksOf(item)),
+  };
+}
+
+/**
+ * Renders the overview's line of a child's coming and going on the day it shows, itself a button:
+ * it opens the sheet for that day with the child chosen, where its day may be planned and the
+ * connection is up, else `show`, the child's window, which says why. Beside it **Ret**, which opens
+ * the sheet too; what was not saved beside what Aula has, where a save went wrong, and **Tjek
+ * igen** in place of **Ret** where it is not confirmed. Nothing for a day with neither.
  */
 export function overviewTimes(
   row: DayRow,
   day: Day,
   ctx: ViewContext,
   actions: Pick<RowActions, "online" | "open" | "check" | "state">,
+  show: (key: string) => void,
 ): unknown {
   const { t } = ctx;
   const { on, record } = row;
@@ -1217,9 +1254,27 @@ export function overviewTimes(
   // A day read back keeps its button, unavailable meanwhile, so that the focus stays on it.
   const can = checks || (plannable(row) && record?.status !== "saving");
   const disabled = !actions.online || item?.status === "checking";
+  const opens = can && !checks && actions.online;
+  const lineKey = `times|${String(child.child_id)}|${day}`;
   return html`<p class="ov-plan">
-    ${record ? icon("mdi:alert-circle", "kg-row-mark") : icon("mdi:human-male-child")}
-    ${shown ? html`<span class="kg-lines">${shown.line}</span>` : html`<span>${now}</span>`}
+    <button
+      class="ov-plan-open"
+      type="button"
+      aria-haspopup="dialog"
+      aria-label=${t(opens ? "timesOpenSheet" : "timesOpenChild", {
+        name,
+        day: dayWord(day, ctx),
+        line,
+      })}
+      data-detail=${lineKey}
+      @click=${() => {
+        if (opens) actions.open(day, [child.child_id], lineKey);
+        else show(lineKey);
+      }}
+    >
+      ${record ? icon("mdi:alert-circle", "kg-row-mark") : icon("mdi:human-male-child")}
+      ${shown ? html`<span class="kg-lines">${shown.line}</span>` : html`<span>${now}</span>`}
+    </button>
     ${
       can
         ? html`<button

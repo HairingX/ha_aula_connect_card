@@ -294,10 +294,9 @@ rather than that nothing is coming, and they are read again a few minutes after 
 Assistant or the connection failed, and once the connection is back. Where a list of days - Det sker, the important notes' window, the news -
 goes into another week, a thin line with the new week's number marks it.
 
-The overview is a snapshot of the day that matters; **Uge** is for browsing. A tap on a
-lesson or an event in a child's bar opens [its window](#a-lesson-or-an-event-in-full). A tap on the presence opens the day's times, and reports
-the child sick from there, where Aula Connect's options allow it; a tap on a request answers it.
-On a screen wide enough, the tiles and **Det sker** stand in a column at the right, apart from the
+The overview is a snapshot of the day that matters; **Uge** is for browsing. Everything on it
+that has a window of its own opens it in one tap, as [What each tap opens](#what-each-tap-opens)
+lists. On a screen wide enough, the tiles and **Det sker** stand in a column at the right, apart from the
 children.
 
 ![What waits for the family, on a wide screen](docs/overview-thu-1000-1920-light-blue-da-2child-attention.png)
@@ -359,6 +358,46 @@ grey.
 Under it, the plan's other notes of the day shown are a line saying how many - **2 noter til i
 morgen** - left out where there are none; a tap unfolds them where they are, each whole with its
 subject and its text, and they fold again after ten minutes without a touch.
+
+#### What each tap opens
+
+Each tap below opens its window and sends nothing: what is sent to Aula is sent only from a
+window's own button. Every one is a button named for what it opens; the window's title
+takes the focus, and closing it gives the focus back to what was tapped.
+
+| On the overview                                                             | Opens                                                                                                                                                                                            |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The child's face or name                                                    | The child's window, **Ida i dag**: its presence today, its times, the times of the day that matters, and the windows of what can be done about it.                                               |
+| The presence (**I skole**, **Kommer 08.00**)                                | [Tider](#tider)'s sheet for the child and today, where today can be planned; else the child's window, which says why in Tider's words ("Lukket. Kan ikke planlægges.").                          |
+| A vacation in place of the presence, and **Syg**                            | The child's window.                                                                                                                                                                              |
+| The day's times (**Hentes 15.30 af Mor**)                                   | Tider's sheet for the child and that day, where it can be planned; else the child's window. **Ret** beside it opens the same sheet, and **Tjek igen** reads back a change whose answer was lost. |
+| The school hours (**08.00–12.55**) and **Åbent til 16.00**                  | The institution's hours this week and next, that day marked.                                                                                                                                     |
+| The clock on the board                                                      | The clock, large.                                                                                                                                                                                |
+| A lesson or an event in a child's bar, a subject on the board               | [Its window](#a-lesson-or-an-event-in-full).                                                                                                                                                     |
+| An event of the whole day under the bar (**Skolefoto**)                     | Its window.                                                                                                                                                                                      |
+| A thing to bring                                                            | [Its window](#things-to-bring), with what it holds for the child.                                                                                                                                |
+| What is important                                                           | All of it from today on, day by day.                                                                                                                                                             |
+| The other notes (**2 noter til i morgen**)                                  | Nothing: they unfold where they are.                                                                                                                                                             |
+| A vacation request                                                          | Its answer.                                                                                                                                                                                      |
+| A row of **Mangler jer**                                                    | The request's, the invitation's, the meeting's or the thread's window; a count, its area of [Notifikationer](#notifikationer).                                                                   |
+| A tile                                                                      | Its page.                                                                                                                                                                                        |
+| An event in **Det sker**                                                    | Its window.                                                                                                                                                                                      |
+| A day an institution is closed in **Det sker**                              | The institution's hours, that day marked.                                                                                                                                                        |
+| A vacation or a birthday in **Det sker**, the day's title, the shared title | Nothing: they have no window of their own. The vacations are in [Fravær](#fravær).                                                                                                               |
+
+From the child's window, each in one tap, where the child's logins allow it: **Ret tider**, Tider's
+sheet for the day that matters; **Tilføj henteansvarlig**; **Meld ferie/fri**; and **Meld syg**, or
+**Skriv en besked** once the child is reported. From Tider's sheet: **Meld syg** for today, and
+**Tilføj henteansvarlig** beside who collects: once the name is added, it is offered among the
+names, and chosen only by a tap. Once a child is reported sick, the sick window offers **Ret tider
+for de kommende dage**, the sheet of the next school day. A change not allowed is not offered.
+
+A window opened from another stands over it, with **Tilbage** at the top left: it, **Luk**,
+**Færdig** and Escape go back to the window under it as it was left, the focus on the button that
+opened the one going, and **X** closes them all. The sheet asks first where something written
+would be lost, as it does when it closes. A window over another keeps the address of the one
+under it. Opening one never sends anything and never lets go of a change held for its answer;
+without a connection the windows open all the same, and their buttons that send wait for it.
 
 ### Vigtigt
 
@@ -952,22 +991,24 @@ its page, `?aula=<kind>-<ids>`, so that a notification can open exactly that, fo
 `/aula/uge?aula=begivenhed-4711`. The address names no login: the window reads it through the
 login it reads that kind through, your own first.
 
-| Window                             | Page           | Address                                                                           |
-| ---------------------------------- | -------------- | --------------------------------------------------------------------------------- |
-| A post                             | Nyheder        | `?aula=opslag-<post>`                                                             |
-| An album, a picture in it          | Billeder       | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
-| A thread                           | Beskeder       | `?aula=traad-<thread>`                                                            |
-| An event or a lesson               | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week; one time of a series `-<day>` too |
-| A vacation request                 | Komme/gå       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
-| Reporting sick, Ferie/fri          | Komme/gå       | `?aula=sygemeld`, `?aula=ferie`                                                   |
-| What is important, hours, presence | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
-| A contact                          | Kontakter      | `?aula=kontakt-<group>-<contact>`                                                 |
-| An area of what is unread          | Notifikationer | `?omraade=<area>`, such as `?omraade=galleri`, written in place                   |
+| Window                            | Page           | Address                                                                           |
+| --------------------------------- | -------------- | --------------------------------------------------------------------------------- |
+| A post                            | Nyheder        | `?aula=opslag-<post>`                                                             |
+| An album, a picture in it         | Billeder       | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
+| A thread                          | Beskeder       | `?aula=traad-<thread>`                                                            |
+| An event or a lesson              | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week; one time of a series `-<day>` too |
+| A vacation request                | Komme/gå       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
+| Reporting sick, Ferie/fri         | Komme/gå       | `?aula=sygemeld`, `?aula=ferie`                                                   |
+| What is important, hours, a child | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
+| A contact                         | Kontakter      | `?aula=kontakt-<group>-<contact>`                                                 |
+| An area of what is unread         | Notifikationer | `?omraade=<area>`, such as `?omraade=galleri`, written in place                   |
 
 - A window opened by a tap adds one step to the browser's history, marked as the cards', so that
   the phone's back button closes it and stays on the page. Its **X** closes it and takes that step
   away again: whenever the step it stands on carries the mark, also after a reload of the page
   or the back and forward buttons.
+- A window opened over another adds no step of its own: the back button closes them all, as
+  their **X** does.
 - A picture opened by a tap in an album's window adds a step of its own: the back button closes the
   picture first, then the album.
 - A window opened from an address, as from a notification, adds no step: **X** closes it and stays

@@ -114,6 +114,12 @@ export interface CardState {
     closed?: () => void,
   ): void;
   /**
+   * Opens the window `open` opens over the open window, which waits under it as it was left and
+   * comes back by **Tilbage**; the page's address goes on naming the window under it. Without an
+   * open window, it opens as any other.
+   */
+  stack(open: () => void): void;
+  /**
    * Gives the open window `render` in place of its own where the button `key` opened it, so that
    * it shows what the card shows now; any other window is left as it is.
    */
@@ -212,6 +218,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   readonly #opened = new Map<string, boolean>();
   readonly #cut = new Map<string, boolean>();
   #modal: Modal | undefined;
+  /** The windows under the open one, each opened from the one before, the first from the card. */
+  readonly #behind: Modal[] = [];
+  /** Whether a window is being opened over the open one. */
+  #stacking = false;
+  /** Whether the open window's title is to have the focus once it is rendered. */
+  #focusTitle = false;
   #faces = "";
   #unwatchSelection: (() => void) | undefined;
   #lastSize: number | undefined;
@@ -348,7 +360,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       !address ||
       !this.windows.includes(address.kind) ||
       this.#closing !== undefined ||
-      sameAddress(this.#modal?.address, address)
+      sameAddress(this.#base?.address, address)
     ) {
       return;
     }
@@ -580,11 +592,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #leavePage(): void {
     if (location.pathname === this.#path) return;
     // A window the address named goes with it, whether the card or the new page took it out.
-    const opened = this.#modal;
+    const opened = this.#base;
     if (opened?.address) {
       if (sameAddress(opened.address, currentAddress())) dropAddress();
-      this.#modal = undefined;
-      this.#gone(opened);
+      this.#goneAll();
     }
     if (this.#week !== undefined && currentWeekText() === this.#week) writeWeek(undefined);
     this.leftPage();
@@ -613,14 +624,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     this.#closing = undefined;
     this.#mendWeek();
     this.aula.configChanged();
-    const opened = this.#modal;
+    const opened = this.#base;
     const address = currentAddress();
     if (opened?.address && !sameAddress(opened.address, address)) {
       if (address && opened.follows?.(address) === true) opened.address = address;
-      else {
-        this.#modal = undefined;
-        this.#gone(opened);
-      }
+      else this.#goneAll();
     }
     this.requestUpdate();
   };
@@ -763,19 +771,78 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     closed?: () => void,
   ): void {
     this.#lastInteraction = Date.now();
+    const below = this.#stacking ? this.#modal : undefined;
+    if (below) {
+      // A window over another leaves the page's address naming the one under it.
+      this.#behind.push(below);
+      this.#modal = { key, render, address: undefined, follows, closed };
+      this.#focusTitle = true;
+      this.requestUpdate();
+      return;
+    }
     const named =
       address !== undefined && this.windows.includes(address.kind) ? address : undefined;
     if (named && !this.#fromAddress)
       writeAddress(named, !(this.#modal !== undefined && onMarkedStep()));
     else if (!named) dropAddress();
-    if (this.#modal) this.#gone(this.#modal);
+    this.#goneAll();
     this.#modal = { key, render, address: named, follows, closed };
     this.requestUpdate();
   }
 
-  /** Gives the open window `render` in place of its own where the button `key` opened it. */
+  /**
+   * Opens the window `open` opens over the open window, which waits under it as it was left and
+   * comes back by **Tilbage**; the page's address goes on naming the window under it.
+   */
+  stack(open: () => void): void {
+    this.#stacking = true;
+    try {
+      open();
+    } finally {
+      this.#stacking = false;
+    }
+  }
+
+  /** The window opened from the card, under any opened from it. */
+  get #base(): Modal | undefined {
+    return this.#behind[0] ?? this.#modal;
+  }
+
+  // Every window goes, the open one first.
+  #goneAll(): void {
+    const windows = [...this.#behind, ...(this.#modal ? [this.#modal] : [])].reverse();
+    this.#behind.length = 0;
+    this.#modal = undefined;
+    for (const opened of windows) this.#gone(opened);
+  }
+
+  /** Gives the window the button `key` opened `render` in place of its own, open or under another. */
   renew(key: string, render: ModalRender): void {
-    if (this.#modal?.key === key) this.#modal.render = render;
+    for (const opened of [...this.#behind, this.#modal])
+      if (opened?.key === key) opened.render = render;
+  }
+
+  // The window under the open one comes back as it was left, the focus on the button that opened
+  // the one going.
+  readonly #back = (): void => {
+    const opened = this.#modal;
+    const below = this.#behind.pop();
+    if (!opened || !below) return;
+    this.#lastInteraction = Date.now();
+    this.#modal = below;
+    this.#gone(opened);
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      this.#focusOn(opened.key);
+    });
+  };
+
+  // The button `key` names has the focus: the one in the open window, else the card's.
+  #focusOn(key: string): void {
+    const buttons = [...this.renderRoot.querySelectorAll<HTMLElement>("[data-detail]")].filter(
+      (button) => button.dataset.detail === key,
+    );
+    (buttons.find((button) => button.closest("dialog")) ?? buttons[0])?.focus();
   }
 
   /**
@@ -820,10 +887,9 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   // The card takes the window away rather than closing it, which leaves the focus nowhere: the
   // button that opened it has it again, as after a dialog the browser closes itself.
   readonly #closeModal = (): void => {
-    const opened = this.#modal;
+    const opened = this.#base;
     if (!opened) return;
-    this.#modal = undefined;
-    this.#gone(opened);
+    this.#goneAll();
     // The step a window is on is taken away by its mark, whoever added it: a reload, the forward
     // button or another card handing it over leave no memory of who did. A browser leaves the
     // step only after this task, so its address still names the window until then.
@@ -833,9 +899,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     } else if (opened.address) dropAddress();
     this.requestUpdate();
     void this.updateComplete.then(() => {
-      [...this.renderRoot.querySelectorAll<HTMLElement>("[data-detail]")]
-        .find((button) => button.dataset.detail === opened.key)
-        ?.focus();
+      this.#focusOn(opened.key);
     });
   };
 
@@ -868,6 +932,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
         if (each === dialog) this.#openedAt = undefined;
       }
       if (dialog) this.#openAt(dialog);
+      // A window opened from another has its title focused, as the button that opened it is gone.
+      if (this.#focusTitle) {
+        this.#focusTitle = false;
+        dialog?.querySelector<HTMLElement>(".detail-title[tabindex], #kg-title")?.focus();
+      }
       this.#holdPage(dialog !== undefined);
       this.#measure();
       this.rendered();
@@ -959,9 +1028,21 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return html`<ha-card>
       <div class="aula" lang=${ctx.lang}>
         <div class="body">${this.#body(this.aula.snapshot, config, ctx)}</div>
-        ${this.#modal ? this.#modal.render(ctx, this.#closeModal) : nothing}
+        ${this.#window(ctx)}
       </div>
     </ha-card>`;
+  }
+
+  // A window opened from another goes back to it, by **Tilbage** and as it closes by itself; its
+  // close button closes every window.
+  #window(ctx: ViewContext): unknown {
+    const opened = this.#modal;
+    if (!opened) return nothing;
+    if (this.#behind.length === 0) return opened.render(ctx, this.#closeModal);
+    return opened.render(
+      { ...ctx, stacked: { back: this.#back, closeAll: this.#closeModal } },
+      this.#back,
+    );
   }
 
   #body(snapshot: StoreSnapshot | undefined, config: Config, ctx: ViewContext): unknown {

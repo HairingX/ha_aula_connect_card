@@ -38,16 +38,22 @@ import { aulaPending } from "../ui/aula-pending.ts";
 import { openEventById } from "../ui/event-window.ts";
 import { openHours } from "../ui/hours.ts";
 import {
+  openChild,
   openImportant,
-  openPresence,
   renderOverview,
   type AbsenceView,
+  type ChildLinks,
   type OverviewOptions,
 } from "../ui/overview.ts";
+import type { OverviewChild } from "../model/overview.ts";
+import { plansFor } from "../model/plans.ts";
+import { changesPickup, openAddPickup } from "../ui/pickup.ts";
+import { openAddVacation } from "../ui/vacation.ts";
 import {
   applyTheme,
   marksOf,
   elsewhereLine,
+  dayTimes,
   openDay,
   overviewTimes,
   RecordsLink,
@@ -80,6 +86,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
   readonly #hours = this.loads<OpeningHours>();
   readonly #calendar = this.loads<NotificationItems>();
+  // Each child the overview showed last, with what it was shown with, for the child's window.
+  readonly #shown = new Map<number, { item: OverviewChild; options: OverviewOptions }>();
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -132,7 +140,25 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const posts = reading("news") ? unreadPosts(this.#unread(view, "news")) : 0;
     const pictures = reading("gallery") ? unseenPictures(this.#unread(view, "gallery")) : 0;
     const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
-    const absence = this.#absence(view, config, ctx);
+    const { absence, vacation } = this.#absence(view, config, ctx);
+    const { plan, elsewhere, times, open } = this.#presence(view, config, ctx);
+    const records = this.#link.of(this.connection);
+    const snapshot = this.aula.snapshot;
+    const links: ChildLinks = {
+      current: (id) => this.#shown.get(id),
+      times,
+      plan: open,
+      // A name is added through the entry the child's day is read through, as Komme/gå adds it.
+      pickup: (child) => {
+        const item = { child, entry: child, data: snapshot && plansFor(snapshot, child)?.data };
+        return changesPickup(item)
+          ? (key) => {
+              openAddPickup(this, [item], key, records);
+            }
+          : undefined;
+      },
+      vacation,
+    };
     const options: OverviewOptions = {
       look: selection().look,
       paths,
@@ -161,12 +187,16 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         changed: absence.answered,
       },
       contacts: reading("contacts"),
-      ...this.#presence(view, config, ctx),
+      plan,
+      elsewhere,
+      links,
       looks: { rows: config.rows, columns: config.columns, board: config.board },
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
       hoursFailed: hours.some(({ data, error }) => data === undefined && error !== undefined),
     };
+    this.#shown.clear();
+    for (const item of view.children) this.#shown.set(item.child.child_id, { item, options });
     this.#follow(
       view,
       ctx,
@@ -198,16 +228,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         };
       }
       if (address.kind === "fremmoede") {
-        const { presence } = item;
-        if (presence) {
+        if (item.today) {
           return () => {
-            openPresence(item, presence, this, options, `presence|${String(id)}`);
+            openChild(item, this, options, `child|${String(id)}`);
           };
         }
-        if (this.aula.snapshot?.today.get(childKey(item.child))?.error !== undefined) {
-          return "addressUnavailable";
-        }
-        return item.today ? "addressNoPresence" : "wait";
+        return this.aula.snapshot?.today.get(childKey(item.child))?.error === undefined
+          ? "wait"
+          : "addressUnavailable";
       }
       const data = options.hours.get(item.child.child_id);
       if (data) {
@@ -225,7 +253,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     view: OverviewView,
     config: OverviewConfig,
     ctx: ViewContext,
-  ): Pick<OverviewOptions, "plan" | "elsewhere"> {
+  ): Pick<OverviewOptions, "plan" | "elsewhere"> &
+    Pick<ChildLinks, "times"> & { readonly open: ChildLinks["plan"] } {
     const records = this.#link.of(this.connection);
     this.#sheetItems = view.children.map((item) => ({
       family: {
@@ -286,14 +315,20 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         !mark.record || day !== mark.day || !rows(day).some((each) => each.pending?.id === mark.id)
       );
     });
+    const rowOf = (child: Child, day: string) =>
+      rows(day).filter((each) => each.item.family.child.child_id === child.child_id);
     return {
-      plan: (child) => {
+      times: (child, day) => rowOf(child, day).map((row) => dayTimes(row, ctx))[0],
+      open: (child, day, key) => {
+        openDay(host, day, [child.child_id], key);
+      },
+      plan: (child, show) => {
         const day = days.get(child.child_id);
         const row =
           day === undefined
             ? undefined
             : rows(day).find((each) => each.item.family.child.child_id === child.child_id);
-        return day && row ? overviewTimes(row, day, ctx, actions) : undefined;
+        return day && row ? overviewTimes(row, day, ctx, actions, show) : undefined;
       },
       elsewhere: html`${
         away.length > 0 && away.every((record) => record.hidden)
@@ -411,8 +446,13 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     });
   }
 
-  // The days an answer says a child does not come are its vacation as much as one registered.
-  #absence(view: OverviewView, config: OverviewConfig, ctx: ViewContext): AbsenceView {
+  // The days an answer says a child does not come are its vacation as much as one registered. A
+  // child's vacation is registered through the entry Fravær registers it through.
+  #absence(
+    view: OverviewView,
+    config: OverviewConfig,
+    ctx: ViewContext,
+  ): { absence: AbsenceView; vacation: ChildLinks["vacation"] } {
     const { children, parts } = this.#absenceReads.read(
       view.children,
       config.sender,
@@ -428,7 +468,23 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       return { child: family.child, entry, data: away };
     });
     const last = addDays(ctx.today, AHEAD_DAYS - 1);
-    return {
+    const vacation: ChildLinks["vacation"] = (child) => {
+      const allowed = children.filter(
+        (item) =>
+          item.family.child.child_id === child.child_id && item.entry.allowed.includes("vacations"),
+      );
+      return allowed.length === 0
+        ? undefined
+        : (key) => {
+            openAddVacation(
+              this,
+              allowed.map((item) => ({ ...item, family: { ...item.family, error: undefined } })),
+              key,
+              parts.changed,
+            );
+          };
+    };
+    const absence = {
       requests: parts.requests.filter((group) => group.missing),
       requestsFailed: children.some(
         ({ family, requests }) =>
@@ -445,6 +501,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       ),
       answered: parts.answered,
     };
+    return { absence, vacation };
   }
 
   protected override emptySize(): number {

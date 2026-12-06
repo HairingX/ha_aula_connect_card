@@ -722,7 +722,7 @@ describe("the sheet's children", () => {
 });
 
 describe("the sheet and sickness", () => {
-  it("reports a child sick in a window over the sheet, and undoes a report", async () => {
+  it("reports a child sick in a window over the sheet, goes back to it by Tilbage, and undoes a report", async () => {
     const { card, hass } = await presence({
       today: (child) => {
         const day = todayOf(child);
@@ -737,7 +737,7 @@ describe("the sheet and sickness", () => {
     await tap(card, "dialog .kg-sick-button");
     expect(all(card, "dialog dialog")).toHaveLength(1);
     expect(windowText(card)).toContain("Ret tider");
-    await tap(card, "dialog dialog .detail-close");
+    await tap(card, "dialog dialog .detail-back");
     await settled(card);
     expect(all(card, "dialog dialog")).toHaveLength(0);
     await tap(card, "dialog .kg-sick .text-button");

@@ -189,6 +189,8 @@ export interface ClosedFor {
   readonly period: ClosedDays;
   /** The children whose institution it is. */
   readonly children: readonly Child[];
+  /** The first of them, with its institution's hours, which list the period. */
+  readonly hours: { readonly child: Child; readonly data: OpeningHours };
 }
 
 /**
@@ -200,9 +202,10 @@ export function closedBetween(
   from: Day,
   to: Day,
 ): ClosedFor[] {
-  const found: { period: ClosedDays; children: Child[] }[] = [];
+  const found: (ClosedFor & { children: Child[] })[] = [];
   for (const { child, data } of loads) {
-    for (const period of data?.closed_days ?? []) {
+    if (data === undefined) continue;
+    for (const period of data.closed_days) {
       if (period.start <= from || period.start > to) continue;
       const known = found.find(
         (item) =>
@@ -211,7 +214,7 @@ export function closedBetween(
           item.period.name === period.name,
       );
       if (known) known.children.push(child);
-      else found.push({ period, children: [child] });
+      else found.push({ period, children: [child], hours: { child, data } });
     }
   }
   return found.sort((a, b) => a.period.start.localeCompare(b.period.start));

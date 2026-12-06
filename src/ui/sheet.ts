@@ -19,7 +19,7 @@ import {
   fetchPlanOverlap,
   savePlan,
 } from "../core/api.ts";
-import type { ViewContext } from "../core/context.ts";
+import type { Stacked, ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
   capitalize,
@@ -128,6 +128,7 @@ import {
   TYPES,
 } from "./plan-lines.ts";
 import { nestedState } from "./nested.ts";
+import { openAddPickup } from "./pickup.ts";
 import { faceImage, icon, listOf } from "./primitives.ts";
 import { reportable, SickWindow, undoable, type SickTarget } from "./sick.ts";
 
@@ -265,6 +266,10 @@ class Sheet {
   #saving = false;
   #open = true;
   #close: (() => void) | undefined;
+  /** The ways out of the sheet where it was opened from another window. */
+  #stacked: Stacked | undefined;
+  /** How the sheet goes once the question whether to discard is answered, where not by `#close`. */
+  #leaving: (() => void) | undefined;
   #confirm: { readonly kids: readonly number[]; readonly discard: boolean } | undefined;
   #deleting: Deleting | undefined;
   #last: readonly Kid[] = [];
@@ -424,6 +429,7 @@ class Sheet {
   /** Renders the sheet. */
   render(ctx: ViewContext, close: () => void): TemplateResult {
     this.#close = close;
+    this.#stacked = ctx.stacked;
     this.#drawn.clear();
     const kids = this.#kids(ctx);
     this.#last = kids;
@@ -465,18 +471,38 @@ class Sheet {
     </dialog>`;
   }
 
+  // A window over the sheet goes back to it, by Tilbage and as it closes by itself; its close
+  // button closes the sheet as well, as the sheet's own does.
   #innerWindow(inner: Inner, ctx: ViewContext): unknown {
     const sick = this.#host.sick();
     if (this.#sickWindow && sick) this.#sickWindow.show(sick);
-    return inner.render(ctx, () => {
+    const back = (): void => {
       if (this.#inner !== inner) return;
       this.#inner = undefined;
       inner.closed?.();
       this.#host.records.leave(this.#host.root());
       this.#update();
       const undo = inner.key.startsWith(UNDO) ? [`[data-undo="${inner.key}"]`] : [];
-      this.#focusLater(...undo, ".kg-sick-button", "#kg-title");
-    });
+      this.#focusLater(
+        ...undo,
+        `.kg-sheet [data-detail="${inner.key}"]`,
+        ".kg-sick-button",
+        "#kg-title",
+      );
+    };
+    return inner.render(
+      {
+        ...ctx,
+        stacked: {
+          back,
+          closeAll: () => {
+            back();
+            this.#ask(this.#last, true);
+          },
+        },
+      },
+      back,
+    );
   }
 
   // A window over the sheet opens and closes inside it, leaving the sheet as it is.
@@ -509,18 +535,19 @@ class Sheet {
   }
 
   // Closing keeps what was written for each child with a record in it; what no save has tried is
-  // discarded only once the user says so.
-  #ask(kids: readonly Kid[]): void {
+  // discarded only once the user says so. With `all`, every window goes with the sheet.
+  #ask(kids: readonly Kid[], all = false): void {
     if (this.#inner || this.#confirm) {
       this.#update();
       return;
     }
+    this.#leaving = all ? this.#stacked?.closeAll : undefined;
     const untried = this.#saving
       ? []
       : kids.filter((kid) => ready(kid) && kid.changed && !kid.record);
     if (untried.length === 0) {
       this.#keep(kids);
-      this.#close?.();
+      this.#finish();
       return;
     }
     this.#askConfirm({ kids: untried.map((kid) => kid.child.child_id), discard: false });
@@ -535,7 +562,15 @@ class Sheet {
     this.#update();
   }
 
+  // The sheet goes as it was asked to: with every window, or back to the one it was opened from.
+  #finish(): void {
+    const leave = this.#leaving ?? this.#close;
+    this.#leaving = undefined;
+    leave?.();
+  }
+
   #answered(): void {
+    this.#leaving = undefined;
     this.#confirm = undefined;
     this.#update();
     const back = this.#returnTo;
@@ -621,11 +656,11 @@ class Sheet {
                 }
                 if (kids.some((kid) => kid.chosen && !confirm.kids.includes(kid.child.child_id)))
                   this.#answered();
-                else this.#close?.();
+                else this.#finish();
                 return;
               }
               this.#keep(kids);
-              this.#close?.();
+              this.#finish();
             }}
           >
             ${t("kgDiscard")}
@@ -690,12 +725,25 @@ class Sheet {
     const sick = today ? this.#host.sick()?.filter(reportable) : undefined;
     const online = this.#host.online();
     return html`<header class="detail-head kg-head">
+        ${
+          this.#stacked
+            ? html`<button
+                class="detail-back text-button"
+                type="button"
+                @click=${() => {
+                  this.#ask(kids);
+                }}
+              >
+                ${icon("mdi:arrow-left")}<span>${t("kgBack")}</span>
+              </button>`
+            : nothing
+        }
         <button
           class="detail-close"
           type="button"
           aria-label=${t("close")}
           @click=${() => {
-            this.#ask(kids);
+            this.#ask(kids, true);
           }}
         >
           ${icon("mdi:close")}
@@ -1029,7 +1077,7 @@ class Sheet {
               <p class="field-help">${t("kgSelfHelp", { names, n: chosen.length })}</p>`
           : nothing
     }
-    ${type === "picked_up_by" ? this.#who(chosen, shown("who"), ctx) : nothing}
+    ${type === "picked_up_by" ? html`${this.#who(chosen, shown("who"), ctx)}${this.#addName(chosen, ctx)}` : nothing}
     ${type === "go_home_with" ? chosen.map((kid) => this.#with(kid, shown, ctx)) : nothing}
     ${this.#time("entry", t("planEntry"), chosen, shown, ctx, exits || type === "self_decider" ? undefined : hours)}
     ${this.#more(chosen, shown, ctx)}`;
@@ -1202,6 +1250,31 @@ class Sheet {
       },
       ctx,
     });
+  }
+
+  // A name not yet among those who may collect is added in its own window over the sheet; once
+  // added, it is offered among the names, and chosen only by a tap. A child chosen here may be
+  // planned for, which is the right to change who collects it too.
+  #addName(chosen: readonly Ready[], ctx: ViewContext): unknown {
+    const items = chosen.map((kid) => ({
+      child: kid.child,
+      entry: kid.item.entry,
+      data: kid.on.data,
+    }));
+    // Offline, the sheet's banner says why it waits.
+    return html`<button
+      class="text-button kg-add-name"
+      type="button"
+      aria-haspopup="dialog"
+      data-detail="kg-pickup"
+      aria-disabled=${this.#host.online() ? "false" : "true"}
+      @click=${() => {
+        if (this.#host.online())
+          openAddPickup(this.#nested(), items, "kg-pickup", this.#host.records);
+      }}
+    >
+      ${icon("mdi:plus")}<span>${ctx.t("pickupAdd")}</span>
+    </button>`;
   }
 
   // Whom a child goes home with is chosen of its own list in Aula, one field for each child.

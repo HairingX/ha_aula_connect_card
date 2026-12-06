@@ -131,6 +131,7 @@ describe("the snackbar", () => {
 describe("the overview's times", () => {
   const state = { face: (child: Child) => ({ name: child.first_name }) } as unknown as CardState;
   const open = vi.fn();
+  const show = vi.fn();
   const actions = (online: boolean): RowActions => ({
     records: new PlanRecords(),
     online,
@@ -157,34 +158,54 @@ describe("the overview's times", () => {
 
   it("says when a child comes where it says not how it goes, and nothing where it says neither", () => {
     expect(
-      plain(shown(overviewTimes(row({ type: null, exit: null }), TODAY, CTX, actions(true)))),
+      plain(shown(overviewTimes(row({ type: null, exit: null }), TODAY, CTX, actions(true), show))),
     ).toBe("Kommer 08.00 Ret");
     expect(
       plain(
         shown(
-          overviewTimes(row({ type: null, exit: null, entry: null }), TODAY, CTX, actions(true)),
+          overviewTimes(
+            row({ type: null, exit: null, entry: null }),
+            TODAY,
+            CTX,
+            actions(true),
+            show,
+          ),
         ),
       ),
     ).toBe("");
-    expect(plain(shown(overviewTimes(row(null), TODAY, CTX, actions(true))))).toBe("");
+    expect(plain(shown(overviewTimes(row(null), TODAY, CTX, actions(true), show)))).toBe("");
     expect(
-      plain(shown(overviewTimes({ ...row(null), on: undefined }, TODAY, CTX, actions(true)))),
+      plain(shown(overviewTimes({ ...row(null), on: undefined }, TODAY, CTX, actions(true), show))),
     ).toBe("");
   });
 
   it("says no times beside a record where Aula has none or the record says none", () => {
     const written = record(IDA, TODAY, { values: valuesOf(null) });
     expect(
-      plain(shown(overviewTimes(row(null, { record: written }), TODAY, CTX, actions(true)))),
+      plain(shown(overviewTimes(row(null, { record: written }), TODAY, CTX, actions(true), show))),
     ).toBe("I Aula nu: Ingen tider Ikke gemt: Ingen tider Ret");
   });
 
   it("opens the sheet only while connected", () => {
-    const box = shown(overviewTimes(row({}), TODAY, CTX, actions(false)));
+    const box = shown(overviewTimes(row({}), TODAY, CTX, actions(false), show));
     const button = present(box.querySelector<HTMLButtonElement>(".pack-edit"));
     expect(button.getAttribute("aria-disabled")).toBe("true");
     button.click();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it("opens the child's window from its line while not connected, and the sheet while connected", () => {
+    const offline = shown(overviewTimes(row({}), TODAY, CTX, actions(false), show));
+    present(offline.querySelector<HTMLButtonElement>(".ov-plan-open")).click();
+    expect(show).toHaveBeenCalledWith(`times|${String(IDA.child_id)}|${TODAY}`);
+    expect(open).not.toHaveBeenCalled();
+    const online = shown(overviewTimes(row({}), TODAY, CTX, actions(true), show));
+    present(online.querySelector<HTMLButtonElement>(".ov-plan-open")).click();
+    expect(open).toHaveBeenCalledWith(
+      TODAY,
+      [IDA.child_id],
+      `times|${String(IDA.child_id)}|${TODAY}`,
+    );
   });
 
   it("finds no day where the store holds no plans", () => {

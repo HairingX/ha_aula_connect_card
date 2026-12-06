@@ -90,6 +90,11 @@ export function sickOptions(config: ActionConfig): SickOptions {
 export interface SickTarget extends SickOptions {
   /** The child, with its entries and day. */
   readonly family: FamilyChild;
+  /**
+   * Opens the child's times of the coming days over the window, given the opening button's
+   * `data-detail`, where they may be changed now; undefined where they may not, or not from here.
+   */
+  readonly times?: () => ((key: string) => void) | undefined;
 }
 
 /** What one child of the window holds: its report, its message, and how they went. */
@@ -929,7 +934,7 @@ function doneWindow(
             >
               ${busy ? t("sending") : t("sendAgain")}
             </button>`
-          : html`${
+          : html`${sickToday ? comingTimes(target, ctx) : nothing}${
                 sickToday && !sentIn && may(target.family, "messages")
                   ? html`<button
                       class="text-button"
@@ -945,6 +950,24 @@ function doneWindow(
               } <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>`
       }
     </div>`;
+}
+
+// A child reported sick may have its times of the coming days changed, as it stays home.
+function comingTimes(target: SickTarget, ctx: ViewContext): unknown {
+  const open = target.times?.();
+  if (!open) return nothing;
+  const key = `sick-times|${String(target.family.child.child_id)}`;
+  return html`<button
+    class="text-button"
+    type="button"
+    aria-haspopup="dialog"
+    data-detail=${key}
+    @click=${() => {
+      open(key);
+    }}
+  >
+    ${ctx.t("sickPlanComing")}
+  </button>`;
 }
 
 /**

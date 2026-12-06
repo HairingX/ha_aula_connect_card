@@ -27,6 +27,19 @@ export interface ViewContext {
   readonly today: Day;
   /** The minutes since `today`'s midnight on the clock. */
   readonly minute: number;
+  /**
+   * Where the window shown was opened from another window: going back to that one, as it was
+   * left, and closing every window. Undefined for a window opened from the card itself.
+   */
+  readonly stacked?: Stacked;
+}
+
+/** The ways out of a window opened from another window. */
+export interface Stacked {
+  /** Goes back to the window it was opened from. */
+  readonly back: () => void;
+  /** Closes it and every window under it. */
+  readonly closeAll: () => void;
 }
 
 // Home Assistant leaves the locale's language empty until the user's profile has loaded.

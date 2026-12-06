@@ -28,6 +28,7 @@ import { glue } from "../core/text.ts";
 import type { Child, Day } from "../core/types.ts";
 import type { Fact, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
+import { eventKey } from "../model/days.ts";
 import type { CardState, Face } from "./card.ts";
 
 /** Shows an mdi icon, hidden from screen readers. */
@@ -230,7 +231,7 @@ export function eventIcon(type: string): string {
 
 /**
  * Shows a fact of a day's header in words, with its icon: a whole-day event, with its place,
- * or a birthday, spoken in full. Text, not a chip: nothing on the card can be tapped. `after`
+ * or a birthday, spoken in full. Text, not a chip. `after`
  * follows in the same run of text, such as the days the fact is on.
  */
 export function fact(item: Fact, ctx: ViewContext, after: unknown = nothing): TemplateResult {
@@ -265,14 +266,42 @@ export function counted(name: string, text: string): TemplateResult {
   return html`<span class="fact">${icon(name)}<span>${text}</span></span>`;
 }
 
-/** Shows a day's whole-day events a line each, and its birthdays as one line. */
-export function factStack(items: readonly Fact[], ctx: ViewContext): unknown {
+/** Where a stack of facts opens an event's window: on the card, for the child. */
+export interface FactOpener {
+  /** The card. */
+  readonly state: CardState;
+  /** The child whose day it is. */
+  readonly child: Child;
+}
+
+/**
+ * Shows a day's whole-day events a line each, and its birthdays as one line; with `opens`, each
+ * event is a button that opens its window.
+ */
+export function factStack(items: readonly Fact[], ctx: ViewContext, opens?: FactOpener): unknown {
   const events = items.filter((item) => item.kind === "event");
   const people = items.flatMap((item) => (item.kind === "birthday" ? [item.birthday.name] : []));
   return items.length === 0
     ? nothing
     : html`<ul class="facts">
-        ${events.map((item) => html`<li>${fact(item, ctx)}</li>`)}
+        ${events.map((item) => {
+          if (!opens) return html`<li>${fact(item, ctx)}</li>`;
+          const { event } = item;
+          const key = `fact|${String(opens.child.child_id)}|${eventKey(event)}`;
+          return html`<li>
+            <button
+              class="opens fact-open"
+              type="button"
+              aria-haspopup="dialog"
+              data-detail=${key}
+              @click=${() => {
+                opens.state.showDetail({ kind: "event", event, child: opens.child }, key);
+              }}
+            >
+              ${fact(item, ctx)}
+            </button>
+          </li>`;
+        })}
         ${
           people.length > 0
             ? html`<li>${counted("mdi:cake-variant-outline", birthdays(people, ctx))}</li>`
