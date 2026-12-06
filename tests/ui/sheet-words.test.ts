@@ -71,6 +71,7 @@ describe("a window over another", () => {
       callWS: vi.fn(),
       online: vi.fn(() => false),
       changes: new Ledger(() => undefined, sameInAula),
+      keep: vi.fn(),
     };
     const windows = { open: vi.fn(), renew: vi.fn() };
     const nested = nestedState(state, windows);
@@ -93,6 +94,8 @@ describe("a window over another", () => {
     expect(nested.callWS).toBe(state.callWS);
     expect(nested.online()).toBe(false);
     expect(nested.changes).toBe(state.changes);
+    nested.keep();
+    expect(state.keep).toHaveBeenCalled();
     expect(state.toggled).toHaveBeenCalledWith("a", false);
     expect(state.toggle).toHaveBeenCalledWith("a", false);
     expect(windows.open).toHaveBeenCalledWith("k", render, closed);

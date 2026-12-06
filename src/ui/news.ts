@@ -9,6 +9,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
+import type { Child } from "../core/types.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
 import { safeLink } from "../core/rich.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
@@ -27,7 +28,8 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { inAula, type AulaChange } from "./ledger.ts";
+import { postSeenChange } from "./aula-changes.ts";
+import type { AulaChange } from "./ledger.ts";
 import {
   held,
   heldBy,
@@ -103,11 +105,20 @@ function seenPart(
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("news_seen"));
   if (logins.length === 0) return nothing;
-  const changeOf = (entry: { readonly entry_id: string }): AulaChange =>
-    inAula("post/seen", entry.entry_id, `post|${String(item.post.id)}`);
-  heldBy(state, step, logins.map(changeOf), changed);
+  const changeOf = (entry: Child): AulaChange =>
+    postSeenChange(entry, item.post.id, item.post.title);
+  heldBy(
+    state,
+    step,
+    logins.filter((entry) => !step.marked.has(entry.entry_id)).map(changeOf),
+    (entry) => {
+      step.marked.add(entry.entryId);
+      step.done = logins.every((login) => step.marked.has(login.entry_id));
+      changed();
+    },
+  );
   const go = whileOnline(state, WINDOW_WAIT);
-  return html`${stepFailure(state, step, t)} ${windowWait(state, t, step)}
+  return html`${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
         class="filled-button"

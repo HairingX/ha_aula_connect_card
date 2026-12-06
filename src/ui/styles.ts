@@ -1755,6 +1755,17 @@ export const familyRows = css`
   .chevron-end {
     margin-inline-start: auto;
   }
+  .family-open {
+    display: flex;
+    flex: 1 1 9em;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
   .answered-mark {
     color: var(--success-color, #43a047);
   }

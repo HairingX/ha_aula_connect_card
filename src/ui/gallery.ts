@@ -43,7 +43,8 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { inAula, type AulaChange } from "./ledger.ts";
+import { albumSeenChange } from "./aula-changes.ts";
+import type { AulaChange } from "./ledger.ts";
 import {
   held,
   heldBy,
@@ -300,15 +301,24 @@ function seenPart(
   const logins = item.from.filter((entry) => entry.allowed.includes("gallery_seen"));
   if (logins.length === 0) return nothing;
   const changeOf = (entry: Child): AulaChange =>
-    inAula("album/seen", entry.entry_id, `album|${String(item.album.id)}`);
+    albumSeenChange(entry, item.album.id, item.album.title);
   // Its pictures read say they are unseen: they are read again when it is opened.
   const seen = (): void => {
     read.delete(readKey(item));
     changed();
   };
-  heldBy(state, step, logins.map(changeOf), seen);
+  heldBy(
+    state,
+    step,
+    logins.filter((entry) => !open.marked.has(entry.entry_id)).map(changeOf),
+    (entry) => {
+      open.marked.add(entry.entryId);
+      step.done = logins.every((login) => open.marked.has(login.entry_id));
+      seen();
+    },
+  );
   const go = whileOnline(state, WINDOW_WAIT);
-  return html`${stepFailure(state, step, t)} ${windowWait(state, t, step)}
+  return html`${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
         class="filled-button"

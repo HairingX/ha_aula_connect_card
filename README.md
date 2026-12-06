@@ -882,25 +882,45 @@ Connect found:
   and then what reading it back found.
 
 Every change sent to Aula is held, not only while its window is open: the dashboard keeps it, for
-every card on the same connection, by what it changes, from the moment it is sent until it is
-done, found not done, or read back. Closing the window, by its X or after ten minutes without a
-touch, forgets nothing: opened again for the same change, the window says that it cannot be seen
-whether it went, with its **Tjek igen**, and does not offer it, nor another change of the same,
-until it is settled. While it is still on its way, the window opened again waits for it. What
-counts as the same:
+every card on the same connection, from the moment it is sent until it is done, found not done, or
+read back. A window asks two questions of what is held.
 
-| Change                                                | Held by                              |
-| ----------------------------------------------------- | ------------------------------------ |
-| A sick report, and taking it back                     | The child, its login and the day     |
-| A reply in a thread, from the sick window or Beskeder | The thread and the login             |
-| Marking a thread read or unread                       | The thread and the login             |
-| Registering a vacation                                | Each child, its login and the days   |
-| Deleting a vacation                                   | The vacation and the login           |
-| Answering a vacation request                          | The request, the child and its login |
-| Answering an invitation                               | The event and the login              |
-| Booking, moving or declining a meeting's time         | The event, the child and the login   |
-| Marking a post or an album seen                       | The post or the album, and the login |
-| Clearing notifications                                | The login, every part alike          |
+- **Is it this window's own change?** Only the same change is: the same command with the same
+  arguments - the same child, login, days, answer, time, thread and text - that the window would
+  send now. Then the window shows that change: on its way, or that it cannot be seen whether it
+  went, with its **Tjek igen**; found done there, the window says what it did, and found not done,
+  it offers it again.
+- **Does it clash with a change held?** A different change clashes where Aula would not take both
+  while the other may have gone. The window's button is then off, and the window says which change
+  it waits for, in that change's own words ("Det kan ikke ses, om dette gik igennem: Sygemelding af
+  Ida i dag, sendt som Lise Testesen."), with that change's **Tjek igen**. Once that change is
+  settled, the window reads its own state again; it never says its own change was done because the
+  other one was.
+
+What clashes:
+
+| Change                                        | Clashes with a change of                               |
+| --------------------------------------------- | ------------------------------------------------------ |
+| A sick report, and taking it back             | The child's sick day, through any login and sender     |
+| A message about a sick child, a reply         | The same text in the same thread, through the login    |
+| Registering or deleting a vacation            | The same child, where the days overlap                 |
+| Answering a vacation request                  | The request, for the same child                        |
+| Answering an invitation                       | The event, the whole or the same time of it, the login |
+| Booking, moving or declining a meeting's time | The event and the child                                |
+| Marking a thread read or unread               | The thread's read mark, through the login              |
+| Marking a post or an album seen               | The post or the album, through the login               |
+| Clearing notifications                        | The same part of Aula, or every part, the login        |
+
+Two different replies in a thread do not clash. Nothing typed or chosen in a window lets go of what
+is held, and what is filled in stays editable meanwhile. A window whose own change is on its way,
+cannot be seen to have gone, or is being read back stays open after ten minutes without a touch;
+closed by its X, it forgets nothing, and opened again for the same change it shows it again.
+
+The overview shows, under **Venter på Aula**, every change sent to Aula that cannot be seen to have
+gone, in its own words, each with its **Tjek igen**, which reads it back and sends nothing. A tap on
+one opens its window on its page, filled with that change: the children, the days, the comment, the
+sender, the thread and the text. A change whose page the dashboard leaves out is listed without
+opening.
 
 A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
 again, as an add carries its window's `request` and is kept once, and deleting a change no longer

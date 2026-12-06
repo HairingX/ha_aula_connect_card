@@ -58,7 +58,7 @@ import type { AulaChange, Ledger } from "./ledger.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
-import { recordsFor } from "./records.ts";
+import { recordsFor, type PlanRecords } from "./records.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -143,6 +143,11 @@ export interface CardState {
    * which every card of the connection shares.
    */
   readonly changes: Ledger<AulaChange>;
+  /**
+   * Keeps the open window open after a while without a touch, as it shows its own change in Aula
+   * on its way, or not settled; asked at every render of it.
+   */
+  keep(): void;
 }
 
 /**
@@ -457,9 +462,31 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return this.#hassValue?.connection;
   }
 
-  /** The changes in Aula outside Komme/gå sent through the card's connection that are not settled. */
+  #listened: { readonly records: PlanRecords; readonly unlisten: () => void } | undefined;
+
+  /**
+   * The changes in Aula outside Komme/gå sent through the card's connection that are not settled;
+   * the card is drawn again at every change of them, whichever card made it.
+   */
   get changes(): Ledger<AulaChange> {
-    return recordsFor(this.connection).aula;
+    const records = recordsFor(this.connection);
+    if (this.#listened?.records !== records) {
+      this.#listened?.unlisten();
+      this.#listened = {
+        records,
+        unlisten: records.onChange(() => {
+          this.requestUpdate();
+        }),
+      };
+    }
+    return records.aula;
+  }
+
+  #kept = false;
+
+  /** Keeps the open window open after a while without a touch, until it renders without asking. */
+  keep(): void {
+    this.#kept = true;
   }
 
   /** Tells whether the connection to Home Assistant is up, as the store last heard. */
@@ -604,6 +631,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Stops watching, and tracking touches and sizes. */
   disconnectedCallback(): void {
     this.#connected = false;
+    this.#listened?.unlisten();
+    this.#listened = undefined;
     this.#watchReady();
     this.#offPage = true;
     this.#leavePage();
@@ -639,7 +668,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   // On a shared screen, what someone opened closes again after ten minutes without a touch.
   #tick(now: Date): void {
-    if (now.getTime() - this.#lastInteraction >= IDLE_RESET_MS) this.idle();
+    if (now.getTime() - this.#lastInteraction >= IDLE_RESET_MS && !this.#kept) this.idle();
   }
 
   /** Tells whether a disclosure is open: as the user left it, else `fallback`. */
@@ -926,6 +955,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const hass = this.#hassValue;
     if (!config || !hass) return nothing;
     const ctx = viewContext(hass, new Date());
+    this.#kept = false;
     return html`<ha-card>
       <div class="aula" lang=${ctx.lang}>
         <div class="body">${this.#body(this.aula.snapshot, config, ctx)}</div>

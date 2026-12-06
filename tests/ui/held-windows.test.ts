@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
-import { sickChange } from "../../src/ui/ledger.ts";
+import { sickChange } from "../../src/ui/aula-changes.ts";
+import type { AulaChange } from "../../src/ui/ledger.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import type { FakeHass } from "../fake-hass.ts";
 import {
@@ -85,6 +86,8 @@ interface Held {
   readonly send: Tap;
   /** The change's command, without `aula_connect/`. */
   readonly command: string;
+  /** Fills in other inputs after the change is sent, and whether what they send clashes with it. */
+  readonly differ?: { readonly fill: (card: Card) => Promise<void>; readonly clashes: boolean };
 }
 
 function absence(change: string, config: Record<string, unknown> = {}, today = sickToday()) {
@@ -164,6 +167,10 @@ const WINDOWS: readonly Held[] = [
     fill: (card) => type(card, 'dialog input[type="date"]', "2026-11-02"),
     send: [PRIMARY, "Meld ferie/fri"],
     command: "vacation/add",
+    differ: {
+      fill: (card) => type(card, 'dialog input[type="date"]', "2026-11-09"),
+      clashes: false,
+    },
   },
   {
     name: "the window that deletes a vacation",
@@ -183,6 +190,14 @@ const WINDOWS: readonly Held[] = [
     },
     send: [PRIMARY, "Send svar"],
     command: "vacation_request/answer",
+    differ: {
+      fill: async (card) => {
+        for (const day of all(card, "dialog .answer-day .choice:nth-child(1)"))
+          if (day instanceof HTMLButtonElement) day.click();
+        await settled(card);
+      },
+      clashes: true,
+    },
   },
   {
     name: "the window that answers an invitation",
@@ -192,6 +207,10 @@ const WINDOWS: readonly Held[] = [
     choose: [['[aria-labelledby="answer-choice"] .choice', "Deltager ikke"]],
     send: ["dialog .event-act .window-actions .filled-button"],
     command: "event/answer",
+    differ: {
+      fill: (card) => tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager"),
+      clashes: true,
+    },
   },
   {
     name: "the window that moves a meeting's time",
@@ -204,6 +223,10 @@ const WINDOWS: readonly Held[] = [
     ],
     send: ["dialog .event-act .window-actions .filled-button"],
     command: "meeting/move",
+    differ: {
+      fill: (card) => tap(card, '[aria-labelledby="meeting-times"] .choice:last-child'),
+      clashes: true,
+    },
   },
   {
     name: "the window that declines a meeting",
@@ -225,6 +248,10 @@ const WINDOWS: readonly Held[] = [
     },
     send: ["dialog .window-actions .filled-button", "Send svar til alle"],
     command: "thread/reply",
+    differ: {
+      fill: (card) => type(card, "dialog .msg-input", "Og hun har regntøj med."),
+      clashes: false,
+    },
   },
   {
     name: "a thread's window, its read mark",
@@ -285,8 +312,9 @@ const WINDOWS: readonly Held[] = [
 ];
 
 /**
- * Sends `window`'s change, its answer lost, closes the window as `close` does, opens it again and
- * taps every button there that sends; returns what went otherwise than the change held.
+ * Sends `window`'s change, its answer lost, closes the window by its X and opens it again, or
+ * leaves it ten minutes without a touch, and taps every button there that sends; returns what
+ * went otherwise than the change held.
  */
 async function heldAfter(window: Held, close: "x" | "idle"): Promise<string[]> {
   const wrong: string[] = [];
@@ -300,16 +328,17 @@ async function heldAfter(window: Held, close: "x" | "idle"): Promise<string[]> {
   await tap(card, ...window.send);
   if (sentOf(hass, window.command).length !== 1) say("not sent once");
   if (!texts(card, CHECK).includes("Tjek igen")) say("no Tjek igen once sent");
-  if (close === "x") await tap(card, "dialog .detail-close");
-  else {
+  if (close === "x") {
+    await tap(card, "dialog .detail-close");
+    if (windowText(card) !== "") say("not closed");
+    for (const [selector, text] of window.again ?? window.open) await tap(card, selector, text);
+    await window.fill?.(card);
+  } else {
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
     await settled(card);
+    if (windowText(card) === "") say("closed while its change may have gone");
   }
-  if (windowText(card) !== "") say("not closed");
-  for (const [selector, text] of close === "x" ? (window.again ?? window.open) : window.open)
-    await tap(card, selector, text);
-  await window.fill?.(card);
-  if (!texts(card, CHECK).includes("Tjek igen")) say("no Tjek igen opened anew");
+  if (!texts(card, CHECK).includes("Tjek igen")) say("no Tjek igen afterwards");
   for (const button of all(card, window.send[0]))
     if (button instanceof HTMLButtonElement && !button.disabled) button.click();
   await settled(card);
@@ -319,7 +348,7 @@ async function heldAfter(window: Held, close: "x" | "idle"): Promise<string[]> {
 
 describe("every window that sends a change in Aula, its answer lost, opened anew", () => {
   it.each(WINDOWS.map((window) => [window.name, window] as const))(
-    "%s: holds the change, with Tjek igen, after its X and after ten minutes without a touch",
+    "%s: holds the change, with Tjek igen, opened anew after its X and open after ten minutes without a touch",
     async (_name, window) => {
       const wrong = await heldAfter(window, "x");
       unmountAll();
@@ -356,6 +385,120 @@ describe("Tjek igen of every window that sends a change in Aula, opened anew", (
         if (button instanceof HTMLButtonElement && !button.disabled) button.click();
       await settled(card);
       expect(sentOf(hass, window.command)).toHaveLength(1);
+    },
+  );
+});
+
+/** Sends `window`'s change, its answer lost, and returns it as the ledger holds it. */
+async function ownChange(window: Held): Promise<AulaChange> {
+  const { card, hass } = await window.mount("unknown");
+  for (const [selector, text] of window.open) await tap(card, selector, text);
+  await window.fill?.(card);
+  for (const [selector, text] of window.choose ?? []) await tap(card, selector, text);
+  await tap(card, ...window.send);
+  const [own] = recordsFor(hass.connection).aula.entries();
+  unmountAll();
+  history.replaceState(null, "", location.pathname);
+  if (own === undefined) throw new Error(`${window.name} held nothing`);
+  return own;
+}
+
+const OTHER = "En anden ændring i Aula";
+
+/**
+ * Another change than `own`, sent with other arguments: one that changes the same in Aula where
+ * `clashes`, else one that changes something else.
+ */
+function another(own: AulaChange, clashes: boolean): AulaChange {
+  return {
+    action: own.action,
+    entryId: own.entryId,
+    childId: own.childId,
+    message: { ...own.message, other: true },
+    clash: clashes
+      ? own.clash
+      : own.clash.map((clash) => ({ ...clash, key: `${clash.key}|other` })),
+    words: () => OTHER,
+    opens: own.opens,
+  };
+}
+
+/** Mounts `window`'s card with `other` held, its answer lost, and opens the window. */
+async function besideHeld(
+  window: Held,
+  other: AulaChange,
+): Promise<{ card: Card; hass: FakeHass }> {
+  const mounted = await window.mount("done");
+  const { card, hass } = mounted;
+  const { aula } = recordsFor(hass.connection);
+  aula.settle(aula.begin([other]), unconfirmed(other.message));
+  for (const [selector, text] of window.open) await tap(card, selector, text);
+  await window.fill?.(card);
+  for (const [selector, text] of window.choose ?? []) await tap(card, selector, text);
+  return mounted;
+}
+
+function sendOn(card: Card, window: Held): boolean {
+  return all(card, window.send[0]).some(
+    (button) =>
+      button instanceof HTMLButtonElement &&
+      !button.disabled &&
+      (window.send[1] === undefined || button.textContent.includes(window.send[1])),
+  );
+}
+
+describe("every window that sends a change in Aula, beside another change held", () => {
+  it.each(WINDOWS.map((window) => [window.name, window] as const))(
+    "%s: is held back by a change that clashes, named in its words, and is not done when that is found done",
+    async (_name, window) => {
+      const other = another(await ownChange(window), true);
+      const { card, hass } = await besideHeld(window, other);
+      expect(windowText(card)).toContain(OTHER);
+      expect(sendOn(card, window)).toBe(false);
+      await tap(card, CHECK);
+      expect(sentOf(hass, "check")).toMatchObject([{ other: true }]);
+      expect(recordsFor(hass.connection).aula.entries()).toEqual([]);
+      expect(windowText(card)).not.toContain(OTHER);
+      expect(sendOn(card, window)).toBe(true);
+      expect(sentOf(hass, window.command)).toEqual([]);
+    },
+  );
+
+  it.each(WINDOWS.map((window) => [window.name, window] as const))(
+    "%s: is free beside a change that changes something else",
+    async (_name, window) => {
+      const other = another(await ownChange(window), false);
+      const { card, hass } = await besideHeld(window, other);
+      expect(windowText(card)).not.toContain(OTHER);
+      expect(texts(card, CHECK)).toEqual([]);
+      await tap(card, ...window.send);
+      expect(sentOf(hass, window.command)).toHaveLength(1);
+    },
+  );
+});
+
+describe("every window with inputs, its change's answer lost and other inputs filled in", () => {
+  const differing = WINDOWS.flatMap((window) =>
+    window.differ === undefined ? [] : [[window.name, window, window.differ] as const],
+  );
+  it.each(differing)(
+    "%s: holds back what clashes with the change sent, and sends what does not",
+    async (_name, window, differ) => {
+      const { card, hass } = await window.mount("unknown");
+      for (const [selector, text] of window.open) await tap(card, selector, text);
+      await window.fill?.(card);
+      for (const [selector, text] of window.choose ?? []) await tap(card, selector, text);
+      await tap(card, ...window.send);
+      await differ.fill(card);
+      if (differ.clashes) {
+        expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
+        expect(windowText(card)).toContain("Det kan ikke ses, om dette gik igennem");
+        expect(sendOn(card, window)).toBe(false);
+      } else {
+        expect(texts(card, CHECK)).toEqual([]);
+        await tap(card, ...window.send);
+        expect(sentOf(hass, window.command)).toHaveLength(2);
+      }
     },
   );
 });
@@ -431,7 +574,7 @@ describe("a change in Aula that may have gone outlives its window", () => {
     expect(sentOf(hass, "vacation/add")).toHaveLength(1);
   });
 
-  it("keeps the Tjek igen of a sick message after ten minutes without a touch close its window", async () => {
+  it("keeps the window of a sick message that may have gone open after ten minutes without a touch", async () => {
     const { card, hass } = await fravaer(
       { "aula_connect/message/reply": outcomes(["unknown"]) },
       { vacation: false },
@@ -442,9 +585,6 @@ describe("a change in Aula that may have gone outlives its window", () => {
     await pushToday(card, hass, IDA, true);
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
     await settled(card);
-    expect(windowText(card)).toBe("");
-    await tap(card, '[data-detail="sick"]');
-    await tap(card, "dialog .face-choice", "Ida");
     expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
     await tap(card, CHECK);
     expect(sentOf(hass, "check")).toMatchObject([
@@ -530,7 +670,7 @@ describe("a change in Aula held by the ledger", () => {
     const { aula } = recordsFor(hass.connection);
     const entry = EVERY.find((child) => child.child_id === OSKAR.child_id) ?? OSKAR;
     aula.settle(
-      aula.begin([sickChange("sick/report", entry, "2026-10-29")]),
+      aula.begin([sickChange("sick/report", entry, "2026-10-29", "Oskar")]),
       unconfirmed({ type: "aula_connect/sick/report", entry_id: entry.entry_id, child_id: 1002 }),
     );
     await tap(card, ".family-row .text-button", "Fortryd");

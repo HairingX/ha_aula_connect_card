@@ -937,6 +937,46 @@ describe("a vacation change Aula answered with an error", () => {
     expect(windowText(card)).toContain("Ferien er slettet");
   });
 
+  it("reads a deleted vacation back from its window opened anew, and deletes the rest on a tap", async () => {
+    rememberSender(1002, "entry-b");
+    const shared = { vacations: [present(VACATIONS.vacations[0])] };
+    const { card, hass } = await mountVacation("thu-1000", {
+      children: [...CHILDREN, ...SECOND_ENTRY],
+      commands: commands({
+        "aula_connect/vacations": () => shared,
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/delete": forA(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .filled-button", "Slet");
+    await tap(card, "dialog .detail-close");
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(windowText(card)).not.toContain("Ferien er slettet");
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(sent(hass.callWS.mock, "vacation/delete").map((message) => message.entry_id)).toEqual([
+      "entry-a",
+      "entry-b",
+    ]);
+    expect(windowText(card)).toContain("Ferien er slettet");
+  });
+
+  it("registers a vacation for the children chosen alone", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      commands: commands({ "aula_connect/vacation_requests": () => ({ requests: [] }) }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .face-choice", "Oskar");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.child_ids)).toEqual([
+      [1001],
+    ]);
+    expect(windowText(card)).toContain("Ferien er meldt");
+  });
+
   it("says a vacation was deleted though Aula answered with an error", async () => {
     const { card } = await mountVacation("thu-1000", {
       commands: commands({ "aula_connect/vacation/delete": outcomes(["after"]) }),

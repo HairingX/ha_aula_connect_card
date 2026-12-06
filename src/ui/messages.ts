@@ -37,7 +37,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { threadChange } from "./ledger.ts";
+import { threadMarkChange, threadReplyChange, type ThreadAsked } from "./aula-changes.ts";
 import {
   held,
   heldBy,
@@ -213,6 +213,15 @@ function done(text: string): TemplateResult {
   </p>`;
 }
 
+// The thread as a change in it names it.
+function threadOf(item: MessagesItem): ThreadAsked {
+  return {
+    id: item.thread.id,
+    subject: item.thread.subject,
+    ...(item.page === undefined ? {} : { page: item.page }),
+  };
+}
+
 function replyPart(
   item: MessagesItem,
   open: ThreadWindow,
@@ -228,7 +237,8 @@ function replyPart(
     load(item, open, state);
     changed(item.thread.id, !open.unread);
   };
-  const changes = [threadChange("thread/reply", item.entry.entry_id, item.thread.id)];
+  const text = open.text.trim();
+  const changes = text === "" ? [] : [threadReplyChange(item.entry, threadOf(item), text)];
   heldBy(state, step, changes, replied);
   const go = whileOnline(state, WINDOW_WAIT);
   if (step.done) {
@@ -259,7 +269,7 @@ function replyPart(
           state.requestUpdate();
         }}
       ></textarea>
-      ${stepFailure(state, step, t)}`,
+      ${stepFailure(state, step, ctx)}`,
     action: html`<button
       class="filled-button"
       type="button"
@@ -267,7 +277,6 @@ function replyPart(
       aria-disabled=${go.disabled}
       aria-describedby=${go.describedBy}
       @click=${go.click(() => {
-        const text = open.text.trim();
         run(
           state,
           step,
@@ -312,43 +321,49 @@ function readPart(
       action: done(t("markedUnread")),
     };
   const unread = open.unread;
-  if (!item.entry.allowed.includes("read_messages") || (!unread && !open.told)) return DONE;
+  if (!item.entry.allowed.includes("read_messages")) return DONE;
   const step = unread ? open.read : open.unmark;
   const marked = (): void => {
     open.unread = !unread;
     changed(item.thread.id, !open.unread);
   };
   const changes = [
-    threadChange(unread ? "thread/read" : "thread/unread", item.entry.entry_id, item.thread.id),
+    threadMarkChange(unread ? "thread/read" : "thread/unread", item.entry, threadOf(item)),
   ];
   heldBy(state, step, changes, marked);
+  // A read thread offers to be marked unread only once marked read here; a read mark not settled
+  // is said all the same.
+  const offered = unread || open.told;
+  if (!offered && !held(step)) return DONE;
   const go = whileOnline(state, WINDOW_WAIT);
   return {
-    above: stepFailure(state, step, t),
-    action: html`<button
-      class="filled-button tonal"
-      type="button"
-      ?disabled=${held(step) || open.messages === undefined}
-      aria-disabled=${go.disabled}
-      aria-describedby=${go.describedBy}
-      @click=${go.click(() => {
-        run(
-          state,
-          step,
-          ledgered(state, changes, () => {
-            const { entry, thread, page } = item;
-            return unread
-              ? markThreadRead(state.callWS, entry.entry_id, thread.id, page)
-              : markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
-          }),
-          marked,
-        );
-      })}
-    >
-      ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
-        >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
-      >
-    </button>`,
+    above: stepFailure(state, step, ctx),
+    action: !offered
+      ? nothing
+      : html`<button
+          class="filled-button tonal"
+          type="button"
+          ?disabled=${held(step) || open.messages === undefined}
+          aria-disabled=${go.disabled}
+          aria-describedby=${go.describedBy}
+          @click=${go.click(() => {
+            run(
+              state,
+              step,
+              ledgered(state, changes, () => {
+                const { entry, thread, page } = item;
+                return unread
+                  ? markThreadRead(state.callWS, entry.entry_id, thread.id, page)
+                  : markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
+              }),
+              marked,
+            );
+          })}
+        >
+          ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
+            >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
+          >
+        </button>`,
   };
 }
 
@@ -455,6 +470,11 @@ function openWindow(
   changed: Changed,
 ): void {
   if (!open.item.thread.sensitive) load(open.item, open, state);
+  // Opened from a reply that may have gone, the window is filled with it.
+  const asked = state.changes.take(
+    (entry) => entry.action === "thread/reply" && entry.message.thread_id === open.item.thread.id,
+  )?.message.text;
+  if (typeof asked === "string") open.text = asked;
   const address: Address = { kind: "traad", ids: [String(open.item.thread.id)] };
   state.openModal(
     key,

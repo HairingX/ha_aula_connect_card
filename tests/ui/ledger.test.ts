@@ -4,7 +4,6 @@ import { ChangeFailed } from "../../src/core/api.ts";
 import {
   Blocked,
   conflicts,
-  inAula,
   Ledger,
   nameChange,
   pastBy,
@@ -13,7 +12,23 @@ import {
   type Change,
   type Touch,
 } from "../../src/ui/ledger.ts";
+import {
+  albumSeenChange,
+  clearChange,
+  eventAnswerChange,
+  meetingChange,
+  postSeenChange,
+  requestAnswerChange,
+  sickChange,
+  sickMessageChange,
+  threadMarkChange,
+  threadReplyChange,
+  vacationAddChange,
+  vacationDeleteChange,
+} from "../../src/ui/aula-changes.ts";
 import { wsError } from "../fake-hass.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { contextOf } from "../fixtures/snapshot.ts";
 import { unconfirmed } from "./outcome-helpers.ts";
 
 function change(touch: Touch, childId = 1001, entryId = "entry-a"): Change {
@@ -181,28 +196,168 @@ describe("the ledger", () => {
 });
 
 describe("the ledger of the changes in Aula outside Komme/gå", () => {
-  it("tells two changes apart by what they change, through which entry, of which child", () => {
-    const report = inAula("sick/report", "entry-a", "sick|2026-10-29", 1001);
-    expect(sameInAula(report, inAula("sick/undo", "entry-a", "sick|2026-10-29", 1001))).toBe(true);
-    expect(sameInAula(report, inAula("sick/report", "entry-b", "sick|2026-10-29", 1001))).toBe(
-      false,
-    );
-    expect(sameInAula(report, inAula("sick/report", "entry-a", "sick|2026-10-29", 1002))).toBe(
-      false,
-    );
-    expect(sameInAula(report, inAula("sick/report", "entry-a", "sick|2026-10-30", 1001))).toBe(
-      false,
-    );
-    expect(inAula("notifications/clear", "entry-a", "notifications")).toMatchObject({ childId: 0 });
+  const IDA = { entry_id: "entry-a", child_id: 1001, guardian: "Lise Testesen" };
+  const PETER = { ...IDA, entry_id: "entry-b", guardian: "Peter Testesen" };
+  const THREAD = { id: 7, subject: "Ida" };
+
+  it("tells a change by what it sends, and a clash by what it changes in Aula", () => {
+    const report = sickChange("sick/report", IDA, "2026-10-29", "Ida");
+    expect(sameInAula(report, sickChange("sick/report", IDA, "2026-10-29", "Ida"))).toBe(true);
+    // Another guardian's report, and taking it back, change the same sick day.
+    expect(sameInAula(report, sickChange("sick/report", PETER, "2026-10-29", "Ida"))).toBe(true);
+    expect(sameInAula(report, sickChange("sick/undo", IDA, "2026-10-29", "Ida"))).toBe(true);
+    expect(sameInAula(report, sickChange("sick/report", IDA, "2026-10-30", "Ida"))).toBe(false);
+    expect(
+      sameInAula(report, sickChange("sick/report", { ...IDA, child_id: 1002 }, "2026-10-29", "")),
+    ).toBe(false);
+  });
+
+  it("clashes a child's vacations where their days overlap, and no others", () => {
+    const vacation = (start: string, end: string, ids = [1001]) =>
+      vacationAddChange(IDA, ids, { start, end, comment: "", names: "Ida" });
+    const added = vacation("2026-11-02", "2026-11-04");
+    expect(sameInAula(added, vacation("2026-11-04", "2026-11-06"))).toBe(true);
+    expect(sameInAula(added, vacation("2026-11-05", "2026-11-06"))).toBe(false);
+    expect(sameInAula(added, vacation("2026-11-02", "2026-11-04", [1002]))).toBe(false);
+    expect(
+      sameInAula(
+        added,
+        vacationDeleteChange(PETER, 9, [1001], {
+          start: "2026-11-01",
+          end: "2026-11-02",
+          names: "",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("clashes replies of the same text alone, and a read mark with an unread one", () => {
+    const reply = threadReplyChange(IDA, THREAD, "Tak");
+    expect(sameInAula(reply, threadReplyChange(IDA, THREAD, "Tak for i dag"))).toBe(false);
+    expect(sameInAula(reply, sickMessageChange(IDA, 7, " Tak ", "Ida"))).toBe(true);
+    expect(
+      sameInAula(
+        threadMarkChange("thread/read", IDA, THREAD),
+        threadMarkChange("thread/unread", IDA, THREAD),
+      ),
+    ).toBe(true);
+    expect(
+      sameInAula(
+        threadMarkChange("thread/read", IDA, THREAD),
+        threadMarkChange("thread/read", PETER, THREAD),
+      ),
+    ).toBe(false);
+  });
+
+  it("clashes clearing every part of Aula with clearing any part, and two parts not", () => {
+    const all = clearChange(IDA, undefined);
+    expect(sameInAula(all, clearChange(IDA, "pictures"))).toBe(true);
+    expect(sameInAula(clearChange(IDA, "posts"), clearChange(IDA, "file_scanning"))).toBe(true);
+    expect(sameInAula(clearChange(IDA, "posts"), clearChange(IDA, "pictures"))).toBe(false);
+    expect(sameInAula(all, clearChange(PETER, undefined))).toBe(false);
+  });
+
+  it("clashes an answer to the whole of an invitation with an answer to a time of it", () => {
+    const event = { id: 4712, title: "Forældremøde", occurrence: null };
+    const answer = (occurrence: string | null) =>
+      eventAnswerChange(IDA, event, {
+        answer: "accepted",
+        occurrence,
+        adults: null,
+        children: null,
+      });
+    expect(sameInAula(answer(null), answer("2026-11-03"))).toBe(true);
+    expect(sameInAula(answer("2026-11-10"), answer("2026-11-03"))).toBe(false);
   });
 
   it("keeps a change that may have gone with the error it failed with, and holds back the same", async () => {
     const ledger = new Ledger(() => undefined, sameInAula);
-    const change = inAula("thread/reply", "entry-a", "thread|7");
+    const change = threadMarkChange("thread/read", IDA, THREAD);
     const lost = new ChangeFailed({ code: "unknown", message: "No answer" }, SENT);
     await expect(sendOnce(ledger, [change], () => Promise.reject(lost))).rejects.toBe(lost);
     expect(ledger.unsettled()).toMatchObject([{ status: "unknown", error: lost, sent: SENT }]);
-    expect(() => ledger.begin([inAula("thread/read", "entry-a", "thread|7")])).toThrow(Blocked);
-    expect(ledger.begin([inAula("thread/read", "entry-a", "thread|8")])).toHaveLength(1);
+    expect(() => ledger.begin([threadMarkChange("thread/unread", IDA, THREAD)])).toThrow(Blocked);
+    expect(ledger.begin([threadMarkChange("thread/read", IDA, { ...THREAD, id: 8 })])).toHaveLength(
+      1,
+    );
+  });
+
+  it("says every change in its own words, as the guardian it is sent as where there is one", () => {
+    const ctx = contextOf(scenarioNamed("thu-1000"));
+    const NOBODY = { ...IDA, guardian: "" };
+    const event = { id: 4712, title: "Forældremøde", occurrence: "2026-11-03" };
+    const said = [
+      sickChange("sick/undo", NOBODY, "2026-10-29", "Ida"),
+      sickMessageChange(IDA, 7, "Ida har feber og bliver hjemme i dag og i morgen.", "Ida"),
+      vacationAddChange(IDA, [1001], {
+        start: "2026-11-02",
+        end: "2026-11-04",
+        comment: "",
+        names: "Ida",
+      }),
+      vacationDeleteChange(IDA, 9, [1001], {
+        start: "2026-11-02",
+        end: "2026-11-02",
+        names: "Ida",
+      }),
+      requestAnswerChange(IDA, { id: 91, title: "Juleferie" }, { days: [], comment: "" }, "Ida"),
+      eventAnswerChange(IDA, event, {
+        answer: "accepted",
+        occurrence: null,
+        adults: null,
+        children: null,
+      }),
+      meetingChange("book", IDA, event, { slot_id: 301, index: 0 }, "Ida"),
+      meetingChange("move", IDA, event, { slot_id: 301, index: 1 }, "Ida"),
+      meetingChange("decline", IDA, event, { slot_id: 301, index: 1 }, "Ida"),
+      threadMarkChange("thread/unread", IDA, { ...THREAD, page: 2 }),
+      postSeenChange(NOBODY, 9001, "Høstfest"),
+      albumSeenChange(NOBODY, 701, "Skovtur"),
+      clearChange(NOBODY, undefined),
+    ];
+    // A day range is held together by word joiners and spaces that do not break.
+    const plain = (text: string): string => text.replace(/\u2060/g, "").replace(/\s/g, " ");
+    expect(said.map((change) => plain(change.words(ctx)))).toEqual([
+      "Tilbagetrækning af sygemeldingen af Ida i dag",
+      "Besked om Ida: “Ida har feber og bliver hjemme i dag og…”, sendt som Lise Testesen",
+      "Ferie/fri for Ida, 2.–4. november, sendt som Lise Testesen",
+      "Sletning af ferien/fri for Ida, 2. november, sendt som Lise Testesen",
+      "Svar på “Juleferie” for Ida, sendt som Lise Testesen",
+      "Svar på “Forældremøde”, sendt som Lise Testesen",
+      "Tid booket til Ida i “Forældremøde”, sendt som Lise Testesen",
+      "Tid flyttet for Ida i “Forældremøde”, sendt som Lise Testesen",
+      "“Forældremøde” afslået for Ida, sendt som Lise Testesen",
+      "“Ida” markeret som ulæst, sendt som Lise Testesen",
+      "“Høstfest” markeret som set",
+      "“Skovtur” markeret som set",
+      "Rydning af alle notifikationer",
+    ]);
+    expect(said.map((change) => change.opens)).toMatchObject([
+      { page: "absence" },
+      { page: "absence", address: { kind: "sygemeld" } },
+      { page: "absence", address: { kind: "ferie" } },
+      { page: "absence" },
+      { page: "absence", address: { kind: "anmodning", ids: ["91"] } },
+      { page: "week", address: { kind: "begivenhed", ids: ["4712", "2026-11-03"] } },
+      {},
+      {},
+      {},
+      { page: "messages" },
+      { page: "news", address: { kind: "opslag", ids: ["9001"] } },
+      { page: "gallery", address: { kind: "album", ids: ["701"] } },
+      { page: "notifications" },
+    ]);
+  });
+
+  it("hands the change asked to be filled in to the window that takes it, once", () => {
+    const ledger = new Ledger(() => undefined, sameInAula);
+    const change = threadMarkChange("thread/read", IDA, THREAD);
+    ledger.begin([change]);
+    const [entry] = ledger.entries();
+    expect(ledger.take(() => true)).toBeUndefined();
+    if (entry) ledger.ask(entry);
+    expect(ledger.take(() => false)).toBeUndefined();
+    expect(ledger.take(() => true)).toBe(entry);
+    expect(ledger.take(() => true)).toBeUndefined();
   });
 });

@@ -9,10 +9,19 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { actionErrorText, ChangeFailed, checkChange, errorCode, type Sent } from "../core/api.ts";
+import type { ViewContext } from "../core/context.ts";
 import type { Translate } from "../core/i18n.ts";
 import type { CallWS } from "../core/types.ts";
 import type { CardState } from "./card.ts";
-import { sendOnce, type AulaChange, type Ledger, type Pending, type Unsettled } from "./ledger.ts";
+import {
+  sameChange,
+  sameMessage,
+  sendOnce,
+  type AulaChange,
+  type Ledger,
+  type Pending,
+  type Unsettled,
+} from "./ledger.ts";
 import { alert, icon } from "./primitives.ts";
 
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
@@ -110,6 +119,8 @@ export interface Step {
   checking?: boolean;
   /** Whether the same change is on its way from a window closed since. */
   away?: boolean;
+  /** Another change in Aula, not settled, that the step's change clashes with. */
+  blocked?: Pending<AulaChange> | undefined;
   /** What is done where reading back finds the change that failed done after all. */
   found?: () => void;
 }
@@ -139,7 +150,13 @@ export function unsure(error: unknown): boolean {
  * back, and while it cannot be seen whether it was done.
  */
 export function held(step: Step): boolean {
-  return step.busy || step.away === true || step.checking === true || unsure(step.error);
+  return (
+    step.busy ||
+    step.away === true ||
+    step.blocked !== undefined ||
+    step.checking === true ||
+    unsure(step.error)
+  );
 }
 
 /**
@@ -156,36 +173,61 @@ export function ledgered<T>(
 }
 
 /**
- * Holds `step` by what the card's ledger keeps of `changes` now, whichever window sent it: on its
- * way, or that it cannot be seen whether it was done, read back or not, with its error, so that
- * the window offers **Tjek igen** in place of the change. Where reading it back finds it done, the
- * step is done and `found` is called with the entry, unless the window's own send says otherwise. A step the
- * ledger no longer holds is not held for what may have gone. Returns the entry that holds it.
+ * Holds `step` by what the card's ledger keeps now of the changes it would send, `changes`. Its
+ * own change is the entry that sends the same: while it is on its way, or it cannot be seen whether
+ * it was done, read back or not, the step shows it with its error and **Tjek igen** in place of the
+ * change, and reading it back that finds it done makes the step done and calls `found` with it; the
+ * open window is then kept open. A different change it clashes with blocks it, as `blocked`, and
+ * never makes it done. Without either, it is not held for what may have gone. Returns the entry
+ * that holds it.
  */
 export function heldBy(
-  state: Pick<CardState, "changes">,
+  state: Pick<CardState, "changes" | "keep">,
   step: Step,
   changes: readonly AulaChange[],
   found?: (entry: Unsettled<AulaChange>) => void,
 ): Pending<AulaChange> | undefined {
-  if (step.busy || step.done) return undefined;
-  const entry = changes
-    .map((change) => state.changes.blocking(change))
-    .find((holds) => holds !== undefined);
-  step.away = entry?.status === "sending";
-  if (entry === undefined || entry.status === "sending") {
+  step.blocked = undefined;
+  if (step.done) return undefined;
+  const own = state.changes
+    .entries()
+    .find((entry) => changes.some((change) => sameChange(change, entry)));
+  if (own !== undefined || step.busy) state.keep();
+  if (step.busy) return own;
+  step.away = own?.status === "sending";
+  if (own === undefined || own.status === "sending") {
     if (unsure(step.error)) step.error = undefined;
     step.checking = false;
-    return entry;
+    step.blocked =
+      own ??
+      changes.map((change) => state.changes.blocking(change)).find((entry) => entry !== undefined);
+    if (step.blocked === own) step.blocked = undefined;
+    return own ?? step.blocked;
   }
-  step.error = entry.error;
-  step.checking = entry.status === "checking";
-  step.found ??= () => {
-    step.done = true;
-    step.afterError = answeredWithError(entry.error);
-    found?.(entry);
+  // The step's own failure knows best what is done where it is found done.
+  if (!(step.error instanceof ChangeFailed && sameMessage(step.error.sent, own.sent)))
+    step.found = () => {
+      step.done = true;
+      step.afterError = answeredWithError(own.error);
+      found?.(own);
+    };
+  step.error = own.error;
+  step.checking = own.status === "checking";
+  return own;
+}
+
+/**
+ * Reads back the change `entry` holds, whichever window sent it, settling the card's ledger by
+ * what it found, and draws the card again.
+ */
+export function checkEntry(
+  state: Pick<CardState, "callWS" | "changes" | "requestUpdate">,
+  entry: Unsettled<AulaChange>,
+): Promise<void> {
+  const update = (): void => {
+    state.requestUpdate();
   };
-  return entry;
+  return recheck(state.callWS, entry.error, update, update, state.changes);
 }
 
 /**
@@ -398,10 +440,13 @@ export function changeFailure(
 export function stepFailure(
   state: CardState,
   step: Step,
-  t: Translate,
+  ctx: ViewContext,
   text?: string,
 ): TemplateResult | typeof nothing {
+  const { t } = ctx;
   forgetUnsent(state, step);
+  const { blocked } = step;
+  if (blocked) return heldNote(state, blocked, ctx);
   return changeFailure(
     step.error,
     t,
@@ -414,6 +459,37 @@ export function stepFailure(
     },
     text,
   );
+}
+
+/**
+ * Shows the change in Aula, not settled, that a window's change waits for, in its own words, with
+ * **Tjek igen** where it cannot be seen whether it was done.
+ */
+export function heldNote(
+  state: CardState,
+  entry: Pending<AulaChange>,
+  ctx: ViewContext,
+): TemplateResult {
+  const { t } = ctx;
+  const what = entry.words(ctx);
+  if (entry.status === "sending") return alert("info", t("kgHeldAway", { what }));
+  const go = whileOnline(state, WINDOW_WAIT);
+  const checking = entry.status === "checking";
+  return html`${alert("info", `${t("kgHeldUnsure", { what })} ${t("kgHeldWait")}`)}
+    <div class="window-actions check-again">
+      <button
+        class="text-button"
+        type="button"
+        ?disabled=${checking}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(() => {
+          void checkEntry(state, entry);
+        })}
+      >
+        ${checking ? t("checking") : t("checkAgain")}
+      </button>
+    </div>`;
 }
 
 /** Shows that Aula answered with an error, but the change was done: `what` says it was. */

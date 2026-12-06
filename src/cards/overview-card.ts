@@ -34,6 +34,7 @@ import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
 import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
+import { aulaPending } from "../ui/aula-pending.ts";
 import { openEventById } from "../ui/event-window.ts";
 import { openHours } from "../ui/hours.ts";
 import {
@@ -172,7 +173,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       options,
       new Set(hours.flatMap(({ child, error }) => (error === undefined ? [] : [child.child_id]))),
     );
-    return renderOverview(view, ctx, this, options);
+    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options)}`;
   }
 
   // A child's important notes, its institution's hours or its presence the page's address names

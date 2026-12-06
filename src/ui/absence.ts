@@ -16,7 +16,7 @@ import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import { apiErrors, icon, label, loading, minis } from "./primitives.ts";
-import { sickChange } from "./ledger.ts";
+import { sickChange } from "./aula-changes.ts";
 import { undoable, type SickOptions, type SickWindow } from "./sick.ts";
 import {
   held,
@@ -50,10 +50,10 @@ export function openUndoSick(
   const entry = senderOf(family, sender, "sick_reports");
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
-    const changes = [sickChange("sick/undo", entry, ctx.today)];
+    const name = state.face(family.child).name;
+    const changes = [sickChange("sick/undo", entry, ctx.today, name)];
     heldBy(state, step, changes);
     const go = whileOnline(state, WINDOW_WAIT);
-    const name = state.face(family.child).name;
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
     const top = head(t("undoReport"), [name, day], [], ctx, close);
     if (step.done)
@@ -71,7 +71,7 @@ export function openUndoSick(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:thermometer")}<span>${t("sickDone", { name })}</span></p>
-        ${stepFailure(state, step, t)} ${windowWait(state, t, step)}
+        ${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button

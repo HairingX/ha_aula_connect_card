@@ -4,15 +4,19 @@
  * was done, and while that is read back. A ledger's rule tells whether a new change touches what
  * an entry touches - {@link conflicts} for Komme/gå's, {@link sameInAula} for every other change
  * in Aula; it is asked right before every send and by every window that offers one, so that
- * nothing is sent twice, nor beside a change not settled.
+ * nothing is sent twice, nor beside a change not settled. A change in Aula is told from another
+ * by what it sends, and clashes with another by what it changes there.
  *
  * @packageDocumentation
  */
 
+import type { Paths } from "../config/family.ts";
 import { ChangeFailed, type ChangeMessage, type CheckResult } from "../core/api.ts";
+import type { ViewContext } from "../core/context.ts";
 import { addDays, daysBetween } from "../core/dates.ts";
-import type { Child, Day, Plan, PlanRepeat, PlanRequest } from "../core/types.ts";
+import type { Day, Plan, PlanRepeat, PlanRequest } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
+import type { Address } from "./address.ts";
 
 /**
  * What a change touches of a child: one day, of the series `planId` where it is one of its days;
@@ -70,44 +74,76 @@ export type AulaAction =
   | "album/seen"
   | "notifications/clear";
 
-/** A change in Aula outside Komme/gå, which changes `what` of the entry's guardian or child. */
-export interface AulaChange extends Keyed {
-  /** What it does. */
-  readonly action: AulaAction;
-  /** What it changes, as a key: the same for every change of the same thing. */
-  readonly what: string;
+/**
+ * What a change in Aula changes, which another change clashes with: `key` names the thing, `part`
+ * a part of it (none for the whole), and `from` and `to` the days of it, both included (none for
+ * a thing with no days).
+ */
+export interface Clash {
+  /** The thing changed. */
+  readonly key: string;
+  /** The part of it changed; the whole where undefined. */
+  readonly part?: string;
+  /** The first day of it changed. */
+  readonly from?: Day;
+  /** The last day of it changed. */
+  readonly to?: Day;
 }
 
-/** Returns the change `action` of `what`, through the entry `entryId`, of the child `childId`. */
-export function inAula(action: AulaAction, entryId: string, what: string, childId = 0): AulaChange {
-  return { action, entryId, childId, what };
-}
-
-/** Returns a child's sick report of `day`, or taking it back, through the entry `entry`. */
-export function sickChange(
-  action: "sick/report" | "sick/undo",
-  entry: Pick<Child, "entry_id" | "child_id">,
-  day: Day,
-): AulaChange {
-  return inAula(action, entry.entry_id, `sick|${day}`, entry.child_id);
+/** What a page shows a change in Aula in: its window, where one has an address, on a page. */
+export interface Opens {
+  /** The page. */
+  readonly page: keyof Paths;
+  /** The window's address on it, where it has one. */
+  readonly address?: Address;
+  /** The rest of the page's address, such as the area of Aula it shows. */
+  readonly query?: string;
 }
 
 /**
- * Returns a reply in the thread `threadId`, or a read mark of it, through the entry `entryId`: two
- * replies change the same, as do two read marks.
+ * A change in Aula outside Komme/gå: the change as it is sent, which is what it is, what it
+ * changes in Aula, which a different change clashes with, how it is said, and where it is shown.
  */
-export function threadChange(
-  action: "message/reply" | "thread/reply" | "thread/read" | "thread/unread",
-  entryId: string,
-  threadId: string | number,
-): AulaChange {
-  const what = action === "thread/read" || action === "thread/unread" ? "thread-read" : "thread";
-  return inAula(action, entryId, `${what}|${String(threadId)}`);
+export interface AulaChange extends Keyed {
+  /** What it does. */
+  readonly action: AulaAction;
+  /** The change as it is sent: the same change has the same command and the same arguments. */
+  readonly message: ChangeMessage;
+  /** The day it is for, where its command does not say it, as a sick report is for its own day. */
+  readonly on?: Day;
+  /** What it changes in Aula. */
+  readonly clash: readonly Clash[];
+  /** Says it, as a heading would. */
+  readonly words: (ctx: ViewContext) => string;
+  /** Where its window is opened. */
+  readonly opens: Opens;
 }
 
-/** Tells whether two changes in Aula change the same thing of the same child, through the same entry. */
+/** Tells whether two messages are the same: the same command, with the same arguments. */
+export function sameMessage(a: ChangeMessage | undefined, b: ChangeMessage): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Tells whether two changes are the same change: the same message, for the same day. */
+export function sameChange(a: AulaChange, b: AulaChange): boolean {
+  return sameMessage(a.message, b.message) && a.on === b.on;
+}
+
+function collide(a: Clash, b: Clash): boolean {
+  if (a.key !== b.key) return false;
+  if (a.part !== undefined && b.part !== undefined && a.part !== b.part) return false;
+  if (a.from === undefined || a.to === undefined || b.from === undefined || b.to === undefined)
+    return true;
+  return a.from <= b.to && b.from <= a.to;
+}
+
+/**
+ * Tells whether two changes in Aula may not both be sent while one may have gone: the same
+ * change, or two that change the same in Aula - the same thing, or a part of it, on days that
+ * overlap.
+ */
 export function sameInAula(a: AulaChange, b: AulaChange): boolean {
-  return a.entryId === b.entryId && a.childId === b.childId && a.what === b.what;
+  return sameChange(a, b) || a.clash.some((x) => b.clash.some((y) => collide(x, y)));
 }
 
 /** An entry on its way. */
@@ -242,6 +278,21 @@ export class Ledger<C extends Keyed = Change> {
   constructor(changed: () => void, clash: (a: C, b: C) => boolean) {
     this.#changed = changed;
     this.#clash = clash;
+  }
+
+  #asked: Pending<C> | undefined;
+
+  /** Asks the window `entry` is shown in to be opened next with it filled in. */
+  ask(entry: Pending<C>): void {
+    this.#asked = entry;
+  }
+
+  /** Returns the entry asked to be filled in where `test` takes it, which forgets it. */
+  take(test: (entry: Pending<C>) => boolean): Pending<C> | undefined {
+    const asked = this.#asked;
+    if (asked === undefined || !test(asked)) return undefined;
+    this.#asked = undefined;
+    return asked;
   }
 
   /** Returns every entry, the first entered first. */

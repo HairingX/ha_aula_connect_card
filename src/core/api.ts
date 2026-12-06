@@ -426,7 +426,15 @@ export async function checkSick(callWS: CallWS, child: Child): Promise<SickCheck
  * @throws The websocket error: `not_supported` for a route not supported yet.
  */
 export async function reportSick(callWS: CallWS, child: Child): Promise<Sent> {
-  return sent(await sendChange(callWS, about(child, "sick/report")));
+  return sent(await sendChange(callWS, sickMessage("sick/report", child)));
+}
+
+/** Returns the report of a child's sickness today, or taking it back, as it is sent. */
+export function sickMessage(
+  action: "sick/report" | "sick/undo",
+  child: Pick<Child, "entry_id" | "child_id">,
+): ChangeMessage {
+  return { type: `aula_connect/${action}`, entry_id: child.entry_id, child_id: child.child_id };
 }
 
 /**
@@ -435,7 +443,7 @@ export async function reportSick(callWS: CallWS, child: Child): Promise<Sent> {
  * @throws The websocket error.
  */
 export async function undoSick(callWS: CallWS, child: Child): Promise<Sent> {
-  return sent(await sendChange(callWS, about(child, "sick/undo")));
+  return sent(await sendChange(callWS, sickMessage("sick/undo", child)));
 }
 
 function thread(item: Fields): Thread | undefined {
@@ -481,13 +489,22 @@ export async function replyMessage(
   threadId: string | number,
   message: string,
 ): Promise<Sent> {
-  return sent(
-    await sendChange(callWS, {
-      ...about(child, "message/reply"),
-      thread_id: threadId,
-      text: message,
-    }),
-  );
+  return sent(await sendChange(callWS, sickReplyMessage(child, threadId, message)));
+}
+
+/** Returns a message written in a thread about a child, as it is sent. */
+export function sickReplyMessage(
+  child: Pick<Child, "entry_id" | "child_id">,
+  threadId: string | number,
+  message: string,
+): ChangeMessage {
+  return {
+    type: "aula_connect/message/reply",
+    entry_id: child.entry_id,
+    child_id: child.child_id,
+    thread_id: threadId,
+    text: message,
+  };
 }
 
 function vacation(item: Fields): Vacation | undefined {
@@ -523,16 +540,25 @@ export async function addVacation(
   end: string,
   comment: string,
 ): Promise<Sent> {
-  return sent(
-    await sendChange(callWS, {
-      type: "aula_connect/vacation/add",
-      entry_id: entryId,
-      child_ids: childIds,
-      start,
-      end,
-      comment,
-    }),
-  );
+  return sent(await sendChange(callWS, vacationAddMessage(entryId, childIds, start, end, comment)));
+}
+
+/** Returns the vacation registered for children of one entry, as it is sent. */
+export function vacationAddMessage(
+  entryId: string,
+  childIds: readonly number[],
+  start: string,
+  end: string,
+  comment: string,
+): ChangeMessage {
+  return {
+    type: "aula_connect/vacation/add",
+    entry_id: entryId,
+    child_ids: childIds,
+    start,
+    end,
+    comment,
+  };
 }
 
 /**
@@ -585,13 +611,12 @@ export async function markPostSeen(
   entryId: string,
   postId: number,
 ): Promise<Marked> {
-  return marked(
-    await sendChange(callWS, {
-      type: "aula_connect/post/seen",
-      entry_id: entryId,
-      post_id: postId,
-    }),
-  );
+  return marked(await sendChange(callWS, postSeenMessage(entryId, postId)));
+}
+
+/** Returns telling Aula a post was seen, as it is sent. */
+export function postSeenMessage(entryId: string, postId: number): ChangeMessage {
+  return { type: "aula_connect/post/seen", entry_id: entryId, post_id: postId };
 }
 
 /**
@@ -604,14 +629,13 @@ export async function deleteVacation(
   entryId: string,
   id: string | number,
 ): Promise<Sent> {
+  return sent(await sendChange(callWS, vacationDeleteMessage(entryId, id)));
+}
+
+/** Returns deleting a registered vacation, as it is sent. */
+export function vacationDeleteMessage(entryId: string, id: string | number): ChangeMessage {
   // A message's own `id` is the websocket's: the vacation is named apart.
-  return sent(
-    await sendChange(callWS, {
-      type: "aula_connect/vacation/delete",
-      entry_id: entryId,
-      vacation_id: id,
-    }),
-  );
+  return { type: "aula_connect/vacation/delete", entry_id: entryId, vacation_id: id };
 }
 
 function vacationDay(item: Fields): VacationDay | undefined {
@@ -664,8 +688,20 @@ export async function answerVacationRequest(
   days: readonly VacationDay[],
   comment: string,
 ): Promise<Sent> {
-  const message = {
-    ...about(child, "vacation_request/answer"),
+  return sent(await sendChange(callWS, requestAnswerMessage(child, id, days, comment)));
+}
+
+/** Returns the answer of a vacation request, as it is sent. */
+export function requestAnswerMessage(
+  child: Pick<Child, "entry_id" | "child_id">,
+  id: string | number,
+  days: readonly VacationDay[],
+  comment: string,
+): ChangeMessage {
+  return {
+    type: "aula_connect/vacation_request/answer",
+    entry_id: child.entry_id,
+    child_id: child.child_id,
     request_id: id,
     days: days.map((day) => ({
       date: day.date,
@@ -675,7 +711,6 @@ export async function answerVacationRequest(
     })),
     ...(comment.trim() === "" ? {} : { comment: comment.trim() }),
   };
-  return sent(await sendChange(callWS, message));
 }
 
 // A day as Aula Connect writes it; null for none, or one it does not.
@@ -848,17 +883,24 @@ export async function answerEvent(
   eventId: number,
   request: EventAnswerRequest,
 ): Promise<Sent> {
-  return sent(
-    await sendChange(callWS, {
-      type: "aula_connect/event/answer",
-      entry_id: entryId,
-      event_id: eventId,
-      answer: request.answer,
-      occurrence: request.occurrence,
-      adults: request.adults,
-      children: request.children,
-    }),
-  );
+  return sent(await sendChange(callWS, eventAnswerMessage(entryId, eventId, request)));
+}
+
+/** Returns the answer of an invitation, as it is sent. */
+export function eventAnswerMessage(
+  entryId: string,
+  eventId: number,
+  request: EventAnswerRequest,
+): ChangeMessage {
+  return {
+    type: "aula_connect/event/answer",
+    entry_id: entryId,
+    event_id: eventId,
+    answer: request.answer,
+    occurrence: request.occurrence,
+    adults: request.adults,
+    children: request.children,
+  };
 }
 
 /** What is done with a meeting's time for a child. */
@@ -877,16 +919,24 @@ export async function changeMeeting(
   eventId: number,
   time: Pick<MeetingTime, "slot_id" | "index">,
 ): Promise<Sent> {
-  return sent(
-    await sendChange(callWS, {
-      type: `aula_connect/meeting/${change}`,
-      entry_id: child.entry_id,
-      event_id: eventId,
-      child_id: child.child_id,
-      slot_id: time.slot_id,
-      index: time.index,
-    }),
-  );
+  return sent(await sendChange(callWS, meetingMessage(change, child, eventId, time)));
+}
+
+/** Returns a change of a child's time in a meeting, as it is sent. */
+export function meetingMessage(
+  change: MeetingChange,
+  child: Pick<Child, "entry_id" | "child_id">,
+  eventId: number,
+  time: Pick<MeetingTime, "slot_id" | "index">,
+): ChangeMessage {
+  return {
+    type: `aula_connect/meeting/${change}`,
+    entry_id: child.entry_id,
+    event_id: eventId,
+    child_id: child.child_id,
+    slot_id: time.slot_id,
+    index: time.index,
+  };
 }
 
 // An event as `aula_connect/event` answers of its id alone.
@@ -1252,13 +1302,12 @@ export async function markAlbumSeen(
   entryId: string,
   albumId: number,
 ): Promise<Marked> {
-  return marked(
-    await sendChange(callWS, {
-      type: "aula_connect/album/seen",
-      entry_id: entryId,
-      album_id: albumId,
-    }),
-  );
+  return marked(await sendChange(callWS, albumSeenMessage(entryId, albumId)));
+}
+
+/** Returns telling Aula an album's unseen pictures were seen, as it is sent. */
+export function albumSeenMessage(entryId: string, albumId: number): ChangeMessage {
+  return { type: "aula_connect/album/seen", entry_id: entryId, album_id: albumId };
 }
 
 /**
@@ -1426,12 +1475,10 @@ export async function markThreadRead(
   threadId: number,
   page?: number,
 ): Promise<Sent & { readonly marked: boolean }> {
-  const { answer, afterError } = await sendChange(callWS, {
-    type: "aula_connect/thread/read",
-    entry_id: entryId,
-    thread_id: threadId,
-    ...listedOn(page),
-  });
+  const { answer, afterError } = await sendChange(
+    callWS,
+    threadMarkMessage("thread/read", entryId, threadId, page),
+  );
   return { marked: answer.marked === true, afterError };
 }
 
@@ -1446,13 +1493,26 @@ export async function markThreadUnread(
   threadId: number,
   page?: number,
 ): Promise<Sent & { readonly marked: boolean }> {
-  const { answer, afterError } = await sendChange(callWS, {
-    type: "aula_connect/thread/unread",
+  const { answer, afterError } = await sendChange(
+    callWS,
+    threadMarkMessage("thread/unread", entryId, threadId, page),
+  );
+  return { marked: answer.marked === true, afterError };
+}
+
+/** Returns telling Aula a thread was read, or not, as it is sent. */
+export function threadMarkMessage(
+  action: "thread/read" | "thread/unread",
+  entryId: string,
+  threadId: number,
+  page?: number,
+): ChangeMessage {
+  return {
+    type: `aula_connect/${action}`,
     entry_id: entryId,
     thread_id: threadId,
     ...listedOn(page),
-  });
-  return { marked: answer.marked === true, afterError };
+  };
 }
 
 /**
@@ -1469,14 +1529,27 @@ export async function replyAll(
   text: string,
   page?: number,
 ): Promise<Sent & { readonly read: boolean }> {
-  const { answer, afterError } = await sendChange(callWS, {
+  const { answer, afterError } = await sendChange(
+    callWS,
+    threadReplyMessage(entryId, threadId, text, page),
+  );
+  return { read: answer.read === true, afterError };
+}
+
+/** Returns a reply to everyone in a thread, as it is sent. */
+export function threadReplyMessage(
+  entryId: string,
+  threadId: number,
+  text: string,
+  page?: number,
+): ChangeMessage {
+  return {
     type: "aula_connect/thread/reply",
     entry_id: entryId,
     thread_id: threadId,
     text,
     ...listedOn(page),
-  });
-  return { read: answer.read === true, afterError };
+  };
 }
 
 function closedDays(item: Fields): ClosedDays | undefined {
@@ -1671,16 +1744,21 @@ export async function clearNotifications(
   entryId: string,
   kind?: UnreadKind,
 ): Promise<Cleared & Sent> {
-  const { answer, afterError } = await sendChange(callWS, {
-    type: "aula_connect/notifications/clear",
-    entry_id: entryId,
-    ...(kind === undefined ? {} : { kind }),
-  });
+  const { answer, afterError } = await sendChange(callWS, clearMessage(entryId, kind));
   const cleared = fields(answer.cleared) ?? {};
   return {
     cleared: UNREAD_KINDS.reduce((sum, each) => sum + count(cleared[each]), 0),
     threads_unread: typeof answer.threads_unread === "number" ? count(answer.threads_unread) : null,
     afterError,
+  };
+}
+
+/** Returns clearing the guardian's notifications of a kind's part of Aula, or of every part, as it is sent. */
+export function clearMessage(entryId: string, kind?: UnreadKind): ChangeMessage {
+  return {
+    type: "aula_connect/notifications/clear",
+    entry_id: entryId,
+    ...(kind === undefined ? {} : { kind }),
   };
 }
 

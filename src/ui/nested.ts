@@ -48,5 +48,8 @@ export function nestedState(state: CardState, windows: NestedWindows): CardState
     get changes() {
       return state.changes;
     },
+    keep: () => {
+      state.keep();
+    },
   };
 }

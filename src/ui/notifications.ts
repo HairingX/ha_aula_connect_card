@@ -42,7 +42,7 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { inAula } from "./ledger.ts";
+import { clearChange } from "./aula-changes.ts";
 import {
   held,
   heldBy,
@@ -322,8 +322,7 @@ export function openClear(
       parts.map((part) => t(PARTS[part])),
       ctx,
     );
-    // Clearing one part and clearing them all clear the same notifications.
-    const changes = [inAula("notifications/clear", entry.entry_id, "notifications")];
+    const changes = [clearChange(entry, kind)];
     // Until it is known how many are unread, nothing is offered to be held back.
     if (count !== undefined)
       heldBy(state, open.step, changes, () => {
@@ -349,7 +348,7 @@ export function openClear(
                 ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
-        ${stepFailure(state, step, t)} ${cleared ? nothing : windowWait(state, t, step)}
+        ${stepFailure(state, step, ctx)} ${cleared ? nothing : windowWait(state, t, step)}
         ${
           cleared
             ? html`<p class="done-line done-action">

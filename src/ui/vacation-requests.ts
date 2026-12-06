@@ -21,7 +21,8 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { inAula, type AulaChange } from "./ledger.ts";
+import { requestAnswerChange } from "./aula-changes.ts";
+import type { AulaChange } from "./ledger.ts";
 import {
   attempt,
   doneAfterError,
@@ -112,16 +113,6 @@ function stepOf(answer: Answer, item: RequestFor): Step {
   return step;
 }
 
-// What answering a child's request changes.
-function changeOf(item: RequestFor): AulaChange {
-  return inAula(
-    "vacation_request/answer",
-    item.entry.entry_id,
-    `request|${String(item.request.id)}`,
-    item.entry.child_id,
-  );
-}
-
 function daysFor(answer: Answer, item: RequestFor): VacationDay[] {
   return answer.days.flatMap((day) =>
     (day.split
@@ -143,6 +134,14 @@ export function openRequestGroup(
 ): void {
   const items = group.items.filter((item) => item.entry.allowed.includes("vacation_requests"));
   const answer = answerOf(items.length > 0 ? items : group.items);
+  // A child's answer, as it is sent: its days from `today` on.
+  const changeOf = (item: RequestFor, today: Day): AulaChange =>
+    requestAnswerChange(
+      item.entry,
+      item.request,
+      { days: answerableDays(daysFor(answer, item), today), comment: answer.comment },
+      state.face(item.child).name,
+    );
   const remember = (item: RequestFor): void => {
     rememberSender(item.entry.child_id, item.entry.entry_id);
   };
@@ -156,7 +155,7 @@ export function openRequestGroup(
         if (step.done) continue;
         await attempt(
           step,
-          ledgered(state, [changeOf(item)], () =>
+          ledgered(state, [changeOf(item, today)], () =>
             answerVacationRequest(
               state.callWS,
               item.entry,
@@ -185,7 +184,11 @@ export function openRequestGroup(
   state.openModal(
     key,
     (ctx, close) => {
-      for (const item of items) heldBy(state, stepOf(answer, item), [changeOf(item)], answered);
+      for (const item of items)
+        heldBy(state, stepOf(answer, item), [changeOf(item, ctx.today)], () => {
+          remember(item);
+          answered();
+        });
       return modal(requestWindow(answer, group, items, ctx, close, state, send), close);
     },
     { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
@@ -425,7 +428,7 @@ function requestWindow(
       return stepFailure(
         state,
         step,
-        t,
+        ctx,
         t("answerFailedFor", { name: nameOf(item), error: actionErrorText(step.error, t) }),
       );
     })}

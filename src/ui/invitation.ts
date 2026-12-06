@@ -20,7 +20,9 @@ import { capitalize, formatDay } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type {
   Child,
+  Day,
   EventAnswer,
+  EventAnswerRequest,
   EventDetails,
   EventParticipants,
   Meeting,
@@ -42,7 +44,8 @@ import {
 } from "../model/invitation.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
-import { inAula, type AulaChange } from "./ledger.ts";
+import { eventAnswerChange, meetingChange, type EventAsked } from "./aula-changes.ts";
+import type { AulaAction, AulaChange } from "./ledger.ts";
 import {
   held,
   heldBy,
@@ -77,7 +80,7 @@ const AFTER: Readonly<Record<MeetingChange, TextKey>> = {
 /** What an event's window acts on: the event as read, the entry it was read through, and the child. */
 export interface EventActTarget {
   /** The entry the event was read through, which every change is made through. */
-  readonly entry: Pick<Child, "entry_id" | "allowed">;
+  readonly entry: Pick<Child, "entry_id" | "allowed" | "guardian">;
   /** The child the meeting's times were read for; undefined where none was. */
   readonly child: Child | undefined;
   /** Aula's id of the event. */
@@ -141,20 +144,38 @@ export interface EventActs {
   readonly meeting: unknown;
 }
 
-// What answering the event changes: the guardian's answer.
-function answerChange(target: EventActTarget): AulaChange {
-  return inAula("event/answer", target.entry.entry_id, `event|${String(target.id)}`);
+// The event as a change in it names it.
+function asked(target: EventActTarget, occurrence: Day | null): EventAsked {
+  return { id: target.id, title: target.details.title, occurrence };
 }
 
-// What a change of the child's time in the meeting changes.
-function meetingChange(target: EventActTarget, child: Child, change: MeetingChange): AulaChange {
-  return inAula(
-    `meeting/${change}` as const,
-    target.entry.entry_id,
-    `event|${String(target.id)}`,
-    child.child_id,
+// The guardian's answer to the event, as it is sent.
+function answerOf(target: EventActTarget, request: EventAnswerRequest): AulaChange {
+  return eventAnswerChange(target.entry, asked(target, request.occurrence), request);
+}
+
+// A change of the child's time in the meeting, as it is sent.
+function timeChange(
+  target: EventActTarget & { readonly child: Child },
+  change: MeetingChange,
+  time: MeetingTime,
+  state: CardState,
+): AulaChange {
+  const { child } = target;
+  return meetingChange(
+    change,
+    { ...child, entry_id: target.entry.entry_id, guardian: target.entry.guardian },
+    asked(target, target.details.series?.occurrence ?? null),
+    time,
+    state.face(child).name,
   );
 }
+
+const DID: Readonly<Partial<Record<AulaAction, MeetingChange>>> = {
+  "meeting/book": "book",
+  "meeting/move": "move",
+  "meeting/decline": "decline",
+};
 
 function doneLine(text: string): TemplateResult {
   return html`<p class="done-line" role="status">
@@ -309,9 +330,11 @@ function answerPart(
   const update = (): void => {
     state.requestUpdate();
   };
-  // An answer that may have gone holds the form open, to say so and read it back.
+  // The answer the form would send holds it open where it may have gone, as another answer it
+  // clashes with does, to say so and read it back.
+  const would = answerRequest(details, step.draft ?? answerDraft(details));
   if (
-    heldBy(state, step, [answerChange(target)], () => {
+    heldBy(state, step, [answerOf(target, would)], () => {
       step.open = false;
       changed();
     })
@@ -344,11 +367,12 @@ function answerPart(
   const { busy } = step;
   const participants = asksNumbers(details, draft) ? details.participants : null;
   const send = (): void => {
+    const request = answerRequest(details, draft);
     run(
       state,
       step,
-      ledgered(state, [answerChange(target)], () =>
-        answerEvent(state.callWS, target.entry.entry_id, target.id, answerRequest(details, draft)),
+      ledgered(state, [answerOf(target, request)], () =>
+        answerEvent(state.callWS, target.entry.entry_id, target.id, request),
       ),
       () => {
         step.open = false;
@@ -391,7 +415,7 @@ function answerPart(
         : nothing
     }
     ${problemLine(details, draft, ctx)}
-    ${stepFailure(state, step, t, eventChangeErrorText(step.error, t))}
+    ${stepFailure(state, step, ctx, eventChangeErrorText(step.error, t))}
     ${windowWait(state, t, step)}
     <div class="window-actions">
       ${
@@ -482,7 +506,7 @@ function declineStep(
   const go = whileOnline(state, WINDOW_WAIT);
   return html`<div class="event-act">
     ${alert("warning", t("meetingDeclineSays"))}
-    ${stepFailure(state, step, t, eventChangeErrorText(step.error, t))}
+    ${stepFailure(state, step, ctx, eventChangeErrorText(step.error, t))}
     ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
@@ -506,7 +530,7 @@ function declineStep(
           run(
             state,
             step,
-            ledgered(state, [meetingChange(target, child, "decline")], () =>
+            ledgered(state, [timeChange(target, "decline", own, state)], () =>
               changeMeeting(
                 state.callWS,
                 "decline",
@@ -562,23 +586,32 @@ function meetingTimes(
     state.requestUpdate();
   };
   const own = ownTime(meeting);
-  // A change of the time that may have gone is shown where it was made, to say so and read it back.
+  const free = freeTimes(meeting);
+  const chosen = free.find((time) => timeKey(time) === step.chosen);
+  const change: MeetingChange = own ? "move" : "book";
+  // The changes the window would send are held where they may have gone, and blocked by another
+  // change of the child's time; each is shown where it is made, to say so and read it back.
   const holding = heldBy(
     state,
     step,
-    [meetingChange(target, child, own ? "move" : "book")],
+    [
+      ...(own ? [timeChange(target, "decline", own, state)] : []),
+      ...(chosen ? [timeChange(target, change, chosen, state)] : []),
+    ],
     (entry) => {
-      const did = entry.action.replace("meeting/", "") as MeetingChange;
-      Object.assign(step, { did, moving: false, declining: false });
+      Object.assign(step, { did: DID[entry.action], moving: false, declining: false });
       changed();
     },
   );
-  if (holding?.action === "meeting/decline") step.declining = true;
-  if (holding?.action === "meeting/move") step.moving = true;
+  // The window's own change opens the step it was sent from; another change only blocks it.
+  if (holding !== step.blocked) {
+    if (holding?.action === "meeting/decline") step.declining = true;
+    else if (holding && own) step.moving = true;
+  }
   if (own && step.declining) return declineStep(target, own, step, state, ctx, changed);
   if (own && !step.moving) {
     return html`<div class="event-act">
-      ${did}
+      ${did} ${step.blocked ? stepFailure(state, step, ctx) : nothing}
       <div class="window-actions">
         <button
           class="text-button danger"
@@ -611,15 +644,12 @@ function meetingTimes(
     </div>`;
   }
   const name = state.face(child).name;
-  const free = freeTimes(meeting);
-  const chosen = free.find((time) => timeKey(time) === step.chosen);
-  const change: MeetingChange = own ? "move" : "book";
   const send = (time: MeetingTime): void => {
     step.taken = false;
     run(
       state,
       step,
-      ledgered(state, [meetingChange(target, child, change)], () =>
+      ledgered(state, [timeChange(target, change, time, state)], () =>
         changeMeeting(
           state.callWS,
           change,
@@ -641,7 +671,7 @@ function meetingTimes(
       },
     );
   };
-  const failed = step.error !== undefined && !step.taken;
+  const failed = (step.error !== undefined && !step.taken) || step.blocked !== undefined;
   const go = whileOnline(state, WINDOW_WAIT);
   return html`<div class="event-act">
     ${did} ${step.taken ? alert("warning", t("meetingTaken")) : nothing}
@@ -652,7 +682,7 @@ function meetingTimes(
           </p>`
         : timesField(free, step, details, name, ctx, update)
     }
-    ${failed ? stepFailure(state, step, t, eventChangeErrorText(step.error, t)) : nothing}
+    ${failed ? stepFailure(state, step, ctx, eventChangeErrorText(step.error, t)) : nothing}
     ${windowWait(state, t, step)}
     <div class="window-actions">
       ${
