@@ -36,7 +36,6 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     status: "notSent",
     sent: undefined,
     pickup: undefined,
-    pickupFor: undefined,
     progress: undefined,
     hidden: false,
     checked: undefined,

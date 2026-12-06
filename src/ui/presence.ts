@@ -26,6 +26,7 @@ import {
 } from "../core/dates.ts";
 import {
   changeGroup,
+  heldByName,
   recordKey,
   recordsFor,
   type PendingItem,
@@ -182,6 +183,11 @@ function recordsOf(item: PendingItem): PlanRecord[] {
   return item.holder.kind === "record" ? [item.holder.record] : [];
 }
 
+/** Returns the record of a change that is one child's own times, where it is one. */
+function ownTimes(item: PendingItem): PlanRecord[] {
+  return recordsOf(item).filter((record) => !heldByName(record));
+}
+
 /** What a page that shows the snackbar does with it. */
 export interface SnackbarActions {
   /** Brings a child's day into sight with the focus; undefined where no page shows it. */
@@ -240,7 +246,9 @@ export function snackbar(
   const changes = oneEach(open);
   const unknown = changes.filter((item) => item.status !== "failed");
   const flash = records.flash(Date.now());
-  const shown = changes.flatMap(recordsOf);
+  // A child's day is said by its name only for a change that is that child's own times.
+  const shown = changes.flatMap(ownTimes);
+  const ownOnly = shown.length === changes.length;
   const named = (record: PlanRecord): string =>
     t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
   const [lead = changes[0]] = unknown;
@@ -248,7 +256,7 @@ export function snackbar(
   if (changes.length === 1 && lead) text = itemText(lead, ctx, actions.name);
   // Two days are said by name, where they are two: a day may hold its own record and a series'.
   else if (
-    shown.length === 2 &&
+    ownOnly &&
     changes.length === 2 &&
     unknown.length < 2 &&
     new Set(shown.map((record) => recordKey(record.child, record.day))).size === 2
@@ -263,9 +271,17 @@ export function snackbar(
           : "",
       ].filter(Boolean),
     );
-  } else if (changes.length >= 2 && lead)
+  }
+  // Two changes, one of them a name's, are each said in their own words, the one not confirmed
+  // first.
+  else if (!ownOnly && changes.length === 2 && unknown.length < 2 && lead)
+    text = joinSentences([
+      itemText(lead, ctx, actions.name),
+      ...changes.filter((item) => item !== lead).map((item) => itemText(item, ctx, actions.name)),
+    ]);
+  else if (changes.length >= 2 && lead)
     text =
-      unknown.length === 0
+      unknown.length === 0 && ownOnly
         ? t("kgSnackMany", { n: changes.length })
         : joinSentences([
             itemText(lead, ctx, actions.name),

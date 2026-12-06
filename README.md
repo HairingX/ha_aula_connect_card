@@ -545,13 +545,14 @@ without custody - saying both, and reads the change back on a tap. Closing the s
 asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards what
 was kept.
 
-A snackbar, on every tab and on the overview, says what is not saved or not confirmed, by child
-and day, and a name who collects whose add or delete is not confirmed: one change in its own
-words, or the first not confirmed with how many more there are ("Og 1 ændring mere."), a change
-not confirmed for several children, as a name added for siblings, said and counted once, each add
-apart from another, so that
-it never counts without its **Tjek igen**, and once the name is found added, each child's times
-said as not saved; with **Vis**, which brings the first such day into sight
+A snackbar, on every tab and on the overview, says what is not saved or not confirmed: a child's
+own times by child and day, and a change of a name who collects - its add or delete not confirmed,
+or the times it holds back - in its own words, naming the children who still lack the name: one
+change in its own words, or the first not confirmed with how many more there are ("Og 1 ændring
+mere."), a change for several children, as a name added for siblings, said and counted once, even
+when its days part at midnight, and each add apart from another, even of the same name for the
+same child on the same day, so that it never counts without its **Tjek igen**, and once the name
+is found added, each child's times said as not saved; with **Vis**, which brings the first such day into sight
 on Tider, and **Luk**, which closes the snackbar alone. What it said stays where it is shown: the
 row of its day, and on Henteansvarlige a line for each name not confirmed, of a child the
 children's bar hides as well, with its **Tjek igen**; times held back by such a name are said as

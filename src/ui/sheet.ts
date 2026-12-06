@@ -1902,6 +1902,7 @@ class Sheet {
     for (const added of this.#added)
       lines.push(t("kgPickupAdded", { name: added.name, names: listOf(added.names, ctx) }));
     const checks: TemplateResult[] = [];
+    const faceName = (child: Child): string => this.#host.state.face(child).name;
     // One change held by several children's records, as a name added for them, is said once.
     const firstOf = (kid: Kid, record: PlanRecord): boolean => {
       const group = changeGroup(record);
@@ -1949,14 +1950,14 @@ class Sheet {
           break;
         case "pickupNotSent":
           if (!firstOf(kid, record)) break;
-          lines.push(pickupNotSentText(record, name, t));
+          lines.push(pickupNotSentText(record, faceName, ctx));
           break;
         default: {
           if (!firstOf(kid, record)) break;
           const pickup = record.status === "pickupUnknown";
           lines.push(
             pickup
-              ? pickupUnknownText(record, name, t)
+              ? pickupUnknownText(record, faceName, ctx)
               : record.checked === "unknown"
                 ? t("kgStillUnknown", { name: owner })
                 : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),
@@ -2127,7 +2128,6 @@ class Sheet {
       status,
       sent: undefined,
       pickup: undefined,
-      pickupFor: undefined,
       progress: undefined,
       hidden: false,
       checked: undefined,
@@ -2166,10 +2166,11 @@ class Sheet {
         more: Partial<PlanRecord>,
         others: Partial<PlanRecord>,
       ): void => {
+        const add = records.newAdd();
         for (const kid of targets)
           records.set(
             kids.includes(kid)
-              ? recordOf(kid, status, { pickup: name, pickupFor, ...more })
+              ? recordOf(kid, status, { pickup: name, add, ...more })
               : recordOf(kid, "notSent", others),
           );
       };

@@ -73,8 +73,16 @@ export interface PlanRecord {
   readonly reason?: FailReason | undefined;
   /** The name who collects that was to be added first; undefined where none was. */
   readonly pickup: string | undefined;
-  /** Whose name could not be added, by the first name; undefined where all was. */
-  readonly pickupFor: string | undefined;
+  /**
+   * The one add of a name that holds its times back, the same for every child of it; undefined
+   * where no name holds them back.
+   */
+  readonly add?: number | undefined;
+  /**
+   * The children of its add whose times the name holds back, as they stand when it is read:
+   * those that still lack the name. Never kept.
+   */
+  readonly heldFor?: readonly Child[] | undefined;
   /** How far the save is, while it is on its way: this child's place among those saved. */
   readonly progress: { readonly index: number; readonly total: number } | undefined;
   /** Whether the user hid it from the snackbar, which leaves its marks. */
@@ -196,14 +204,23 @@ export const SEARCHING_MS = 1_000;
 /**
  * Returns what the records of one change share, by which it is said once for all the children it
  * holds: the change as it was sent, while it is not confirmed; for times held back by a name not
- * added, what its one add made alike for every child of it. Undefined for a record that is a
- * change of its own.
+ * added, its one add, whatever day each record is on. Undefined for a record that is a change of
+ * its own.
  */
 export function changeGroup(record: PlanRecord): string | undefined {
   if (record.sent !== undefined) return `sent|${JSON.stringify(record.sent)}`;
-  if (record.status !== "pickupNotSent") return undefined;
-  const { pickup, pickupFor, reason, waits, lost, day } = record;
-  return `held|${JSON.stringify([pickup, pickupFor, reason, waits, lost, day])}`;
+  return record.status === "pickupNotSent" && record.add !== undefined
+    ? `add|${String(record.add)}`
+    : undefined;
+}
+
+/** Tells whether a record is held by a name's add rather than being a child's own times. */
+export function heldByName(record: PlanRecord): boolean {
+  return (
+    record.status === "pickupNotSent" ||
+    record.status === "pickupUnknown" ||
+    record.sent?.type === "aula_connect/pickup/add"
+  );
 }
 
 /** Returns the key of a child's day. */
@@ -251,8 +268,8 @@ function storeKey(record: PlanRecord): string {
 // back by the name, which they are again should the child lose it.
 function stored(record: PlanRecord): PlanRecord {
   return record.status === "notSent" && record.reason === "nameAdded"
-    ? { ...record, status: "pickupNotSent" }
-    : record;
+    ? { ...record, status: "pickupNotSent", heldFor: undefined }
+    : { ...record, heldFor: undefined };
 }
 
 function isSeries(record: PlanRecord): boolean {
@@ -286,6 +303,7 @@ export class PlanRecords {
   readonly #added = new Map<string, PickupName>();
   readonly #deletedNames = new Set<string>();
   readonly #listeners = new Set<() => void>();
+  #adds = 0;
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
   readonly ledger = new Ledger(() => {
     this.#changed();
@@ -538,10 +556,34 @@ export class PlanRecords {
   // added here, by another guardian, or found added. It is worked out at each read and never
   // kept, so that the name gone again holds them back again.
   #current(record: PlanRecord): PlanRecord {
-    return record.status === "pickupNotSent" &&
-      hasName(this.names(record.entry.entry_id, record.child.child_id), record.pickup ?? "")
-      ? { ...record, status: "notSent", reason: "nameAdded" }
+    if (this.#named(record)) return { ...record, status: "notSent", reason: "nameAdded" };
+    return record.status === "pickupNotSent" || record.status === "pickupUnknown"
+      ? { ...record, heldFor: this.#heldFor(record) }
       : record;
+  }
+
+  #named(record: PlanRecord): boolean {
+    return (
+      record.status === "pickupNotSent" &&
+      hasName(this.names(record.entry.entry_id, record.child.child_id), record.pickup ?? "")
+    );
+  }
+
+  // The children of a record's add, whichever day each is on, that the name still holds back.
+  #heldFor(record: PlanRecord): Child[] {
+    const group = changeGroup(record);
+    if (group === undefined) return [record.child];
+    const children = new Map<number, Child>();
+    for (const other of this.#records.values())
+      if (changeGroup(other) === group && !this.#named(other))
+        children.set(other.child.child_id, other.child);
+    return [...children.values()];
+  }
+
+  /** Returns a new id for one add of a name, to stamp on every record it holds back. */
+  newAdd(): number {
+    this.#adds += 1;
+    return this.#adds;
   }
 
   /**

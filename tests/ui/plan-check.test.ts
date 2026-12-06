@@ -39,7 +39,6 @@ function record(changes: Partial<PlanRecord>): PlanRecord {
     status: "pickupUnknown",
     sent: SENT,
     pickup: "Ruth",
-    pickupFor: "Ida og Oskar",
     progress: undefined,
     hidden: false,
     checked: undefined,
@@ -411,9 +410,13 @@ describe("a change that failed", () => {
     expect(failedStatus(lost)).toBe("unknown");
   });
 
-  it("names its name who collects, and for whom, the child where not told", () => {
-    expect(pickupWords(record({}), "Ida")).toEqual({ who: "Ruth", names: "Ida og Oskar" });
-    expect(pickupWords(record({ pickup: undefined, pickupFor: undefined }), "Ida")).toEqual({
+  it("names its name who collects, and the children it holds back, the record's own where not told", () => {
+    const first = (child: Child): string => child.first_name;
+    expect(pickupWords(record({ heldFor: [IDA, OSKAR] }), first, CTX)).toEqual({
+      who: "Ruth",
+      names: "Ida og Oskar",
+    });
+    expect(pickupWords(record({ pickup: undefined }), first, CTX)).toEqual({
       who: "",
       names: "Ida",
     });

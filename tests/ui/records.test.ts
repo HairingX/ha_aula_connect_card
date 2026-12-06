@@ -26,7 +26,6 @@ function record(day: string, child: Child = IDA): PlanRecord {
     status: "notSent",
     sent: undefined,
     pickup: undefined,
-    pickupFor: undefined,
     progress: undefined,
     hidden: false,
     checked: undefined,

@@ -7,12 +7,13 @@
 
 import { ChangeFailed, errorCode, type ChangeMessage, type CheckResult } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { TextKey, Translate } from "../core/i18n.ts";
+import type { TextKey } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
 import type { Action, Unsettled } from "./ledger.ts";
 import { seriesCovers } from "../model/presence.ts";
 import { dayWord, possessive } from "./plan-lines.ts";
+import { listOf } from "./primitives.ts";
 import {
   recordKey,
   type DeleteRecord,
@@ -75,17 +76,33 @@ export function failedStatus(failure: Failure): RecordStatus {
     : "refused";
 }
 
-/** Returns who a record's name who collects is and whom for, the child's `name` where not told. */
-export function pickupWords(record: PlanRecord, name: string): { who: string; names: string } {
-  return { who: record.pickup ?? "", names: record.pickupFor ?? name };
+/** Returns who a record's name who collects is; empty where it names none. */
+export function whoOf(record: PlanRecord): string {
+  return record.pickup ?? "";
+}
+
+/**
+ * Returns who a record's name who collects is and the children it holds back now, each named by
+ * `name`: those of its add that still lack it, or the record's own child where that is not told.
+ */
+export function pickupWords(
+  record: PlanRecord,
+  name: (child: Child) => string,
+  ctx: ViewContext,
+): { who: string; names: string } {
+  return { who: whoOf(record), names: listOf((record.heldFor ?? [record.child]).map(name), ctx) };
 }
 
 /**
  * Says why a record's times were not sent: the name who collects them was not added, or, added
  * once, is no longer one who collects the children.
  */
-export function pickupNotSentText(record: PlanRecord, name: string, t: Translate): string {
-  return t(
+export function pickupNotSentText(
+  record: PlanRecord,
+  name: (child: Child) => string,
+  ctx: ViewContext,
+): string {
+  return ctx.t(
     record.waits
       ? "kgPickupWaits"
       : record.lost
@@ -95,7 +112,7 @@ export function pickupNotSentText(record: PlanRecord, name: string, t: Translate
           : record.reason === "nameAdded"
             ? "kgPickupGone"
             : "kgPickupNotSent",
-    pickupWords(record, name),
+    pickupWords(record, name, ctx),
   );
 }
 
@@ -108,7 +125,7 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
   const owner = possessive(name, ctx);
   if (record.reason === "notDone") return t("kgCheckedNotDone", { name: owner });
   if (record.reason === "nameAdded")
-    return t("kgNameAddedNotSent", { name, owner, who: pickupWords(record, name).who });
+    return t("kgNameAddedNotSent", { name, owner, who: whoOf(record) });
   if (record.reason === "stopped") return t("kgTimesNotSent", { name, owner });
   if (record.reason === "moved")
     return t("kgMovedNotSent", {
@@ -123,8 +140,12 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
 }
 
 /** Says that it cannot be seen whether the name who collects a record's times was added. */
-export function pickupUnknownText(record: PlanRecord, name: string, t: Translate): string {
-  return t(record.lost ? "kgPickupLost" : "kgPickupUnknown", pickupWords(record, name));
+export function pickupUnknownText(
+  record: PlanRecord,
+  name: (child: Child) => string,
+  ctx: ViewContext,
+): string {
+  return ctx.t(record.lost ? "kgPickupLost" : "kgPickupUnknown", pickupWords(record, name, ctx));
 }
 
 const NAME_FOUND = {
@@ -153,7 +174,7 @@ export async function checkRecord(
   if (record.status === "pickupUnknown") {
     records.say(
       t(result === "done" ? "kgPickupChecked" : NAME_FOUND[result], {
-        who: pickupWords(record, shown).who,
+        who: whoOf(record),
       }),
     );
     return result;
@@ -250,8 +271,8 @@ export function itemText(
   const { record } = holder;
   const shown = name(record.child);
   // Times held back by a name who collects them are said as the name's add, which they wait for.
-  if (record.status === "pickupNotSent") return pickupNotSentText(record, shown, t);
-  if (record.status === "pickupUnknown") return pickupUnknownText(record, shown, t);
+  if (record.status === "pickupNotSent") return pickupNotSentText(record, name, ctx);
+  if (record.status === "pickupUnknown") return pickupUnknownText(record, name, ctx);
   if (!unsure(record))
     return t("kgSnackNotSaved", {
       what: t("kgNamedDay", { name: shown, day: dayWord(record.day, ctx) }),

@@ -43,7 +43,6 @@ function pickedUpBy(child: Child, who: string): PlanRecord {
     status: "notSent",
     sent: undefined,
     pickup: undefined,
-    pickupFor: undefined,
     progress: undefined,
     hidden: true,
     checked: undefined,
