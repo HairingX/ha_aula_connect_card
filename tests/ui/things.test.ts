@@ -177,7 +177,7 @@ describe("a thing's window", () => {
     expect(texts(card, "dialog .pack-change-title")).toEqual(["Også Idrætstaske til Idræt"]);
   });
 
-  it("says a delete failed, and offers it again", async () => {
+  it("says a delete answered not found does not know the login or the child, and offers it again", async () => {
     let fails = true;
     const remove = vi.fn(() => {
       if (fails) throw wsError("not_found", "gone");
@@ -191,12 +191,43 @@ describe("a thing's window", () => {
     await tap(card, ".ov-pack button.pack-item");
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")).toEqual([
-      "Aula Connect har ikke længere denne ændring. Genindlæs, og prøv igen.",
+      "Aula Connect kender ikke dette login eller barn lige nu. Genindlæs siden, og prøv igen.",
     ]);
     fails = false;
     await tap(card, "dialog .pack-delete");
     expect(remove).toHaveBeenCalledTimes(2);
     expect(texts(card, "dialog .pack-change-title")).toEqual(["Også Idrætstaske til Idræt"]);
+  });
+
+  it("says a delete that failed could not be deleted", async () => {
+    const remove = vi.fn(() => {
+      throw wsError("home_assistant_error", "x");
+    });
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/delete": remove } }),
+    );
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-delete");
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([
+      "Aula Connect kunne ikke slette det lige nu. Prøv igen.",
+    ]);
+  });
+
+  it("forgets a delete refused as the connection went, once the connection is back", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, ".ov-pack button.pack-item");
+    hass.connection.connected = false;
+    await tap(card, "dialog .pack-delete");
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([
+      "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
+    ]);
+    hass.connection.emit("disconnected");
+    await settled(card);
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([]);
   });
 
   it("shows what Aula Connect sends now while it is open", async () => {

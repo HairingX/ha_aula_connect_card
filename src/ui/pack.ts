@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { addPackChange, deletePackChange, packErrorText } from "../core/api.ts";
+import { addPackChange, ChangeFailed, deletePackChange, packErrorText } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
 import type {
@@ -31,7 +31,9 @@ import { packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
 import {
+  forgetUnsent,
   run,
+  unsure,
   waitNote,
   whileOnline,
   windowWait,
@@ -121,6 +123,7 @@ function changeRow(
 ): TemplateResult {
   const { t } = ctx;
   const step = deleteStep(state, child, change);
+  forgetUnsent(state, step);
   const text = changeText(change, namer, ctx);
   return html`<li class="pack-change">
     <span class="pack-change-text">
@@ -211,6 +214,8 @@ interface Draft extends PackDraft, Step {
   chosen: Set<number>;
   /** The entries it is saved through already, where a save failed part-way. */
   saved: Set<string>;
+  /** Whether a save may have been kept, so that the change is no longer changed but sent again. */
+  fixed: boolean;
 }
 
 // From Husk, the first subject that brings something, else the day.
@@ -240,6 +245,7 @@ export function openPackChange(scope: PackScope, given: PackWhere | undefined, k
     date: "",
     chosen: new Set([scope.child.child_id]),
     saved: new Set(),
+    fixed: false,
     busy: false,
     error: undefined,
     done: false,
@@ -305,6 +311,11 @@ function save(scope: PackScope, draft: Draft, request: PackChangeRequest): void 
       }
     },
     () => undefined,
+    {
+      failed: (error) => {
+        if (unsure(error)) draft.fixed = true;
+      },
+    },
   );
 }
 
@@ -354,12 +365,15 @@ function changeWindow(
   const update = (): void => {
     state.requestUpdate();
   };
-  const busy = draft.busy;
+  forgetUnsent(state, draft);
+  // Once a save may have been kept, the window sends that same change again, to the rest alone,
+  // as Aula Connect keeps a change only once.
+  const busy = draft.busy || draft.fixed || draft.saved.size > 0;
   const place = draft.where.name ?? "";
   const present = presentAt(draft.where, content.view.pack, namer);
   const request = packRequest(draft, from);
   const chosen = children.filter((child) => draft.chosen.has(child.child_id));
-  const ready = chosen.length > 0 && !busy ? request : undefined;
+  const ready = chosen.length > 0 && !draft.busy ? request : undefined;
   const go = whileOnline(state, WINDOW_WAIT);
   const thingChoice = (
     name: string,
@@ -385,7 +399,7 @@ function changeWindow(
               const face = state.face(child);
               return choice(
                 draft.chosen.has(child.child_id),
-                busy || draft.saved.has(child.entry_id),
+                busy,
                 html`${faceImage(face, "mini")}<span>${face.name}</span>`,
                 () => {
                   if (!draft.chosen.delete(child.child_id)) draft.chosen.add(child.child_id);
@@ -515,7 +529,16 @@ function changeWindow(
         ? doneSoFar(t("packSavedFor", { names: names((child) => draft.saved.has(child.entry_id)) }))
         : nothing
     }
-    ${draft.error === undefined ? nothing : alert("error", packErrorText(draft.error, t))}
+    ${
+      draft.error === undefined
+        ? nothing
+        : alert(
+            "error",
+            draft.error instanceof ChangeFailed && draft.error.unsent && draft.saved.size > 0
+              ? t("packNotSentFor", { names: names((child) => !draft.saved.has(child.entry_id)) })
+              : packErrorText(draft.error, t),
+          )
+    }
     ${windowWait(state, t)}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
@@ -533,7 +556,7 @@ function changeWindow(
               })
         }
       >
-        ${busy ? t("packSaving") : t("packSave")}
+        ${draft.busy ? t("packSaving") : t("packSave")}
       </button>
     </div>`;
 }

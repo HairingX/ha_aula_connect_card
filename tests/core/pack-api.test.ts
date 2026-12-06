@@ -198,6 +198,15 @@ describe("the commands that change what is packed", () => {
     ]);
   });
 
+  it("say a delete that failed could not be deleted", async () => {
+    const failing = vi.fn<CallWS>(() => Promise.reject(wsError("home_assistant_error", "x")));
+    const error = await deletePackChange(failing, "entry-a", "01J").then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+    expect(packErrorText(error, t)).toBe("Aula Connect could not delete it just now. Try again.");
+  });
+
   it("say nothing was sent where the connection went before the change could be", async () => {
     const down = vi.fn<CallWS>(() => Promise.reject(new NotConnected()));
     const error = await deletePackChange(down, "entry-a", "01J").then(
@@ -221,7 +230,7 @@ describe("the commands that change what is packed", () => {
     );
     expect(packErrorText({ code: "invalid_format" }, t)).toBe("Aula Connect could not read it: ");
     expect(packErrorText(wsError("not_found", "x"), t)).toBe(
-      "Aula Connect no longer has this change. Reload, and try again.",
+      "Aula Connect does not know this login or child just now. Reload the page, and try again.",
     );
     expect(packErrorText(new Error("down"), t)).toBe(
       "Aula Connect could not save it just now. Try again.",

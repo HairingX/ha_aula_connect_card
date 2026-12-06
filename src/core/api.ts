@@ -1108,7 +1108,11 @@ export function packErrorText(error: unknown, t: Translate): string {
     case "invalid_format":
       return t("actionInvalid", { message: errorField(error, "message") ?? "" });
     default:
-      return t("packFailed");
+      return t(
+        error instanceof ChangeFailed && error.sent.type === "aula_connect/pack/change/delete"
+          ? "packDeleteFailed"
+          : "packFailed",
+      );
   }
 }
 

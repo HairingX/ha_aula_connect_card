@@ -574,12 +574,20 @@ const TEXTS = {
   packAutomatic: ["Automatic", "Automatisk"],
   packDelete: ["Delete", "Slet"],
   packNotFound: [
-    "Aula Connect no longer has this change. Reload, and try again.",
-    "Aula Connect har ikke længere denne ændring. Genindlæs, og prøv igen.",
+    "Aula Connect does not know this login or child just now. Reload the page, and try again.",
+    "Aula Connect kender ikke dette login eller barn lige nu. Genindlæs siden, og prøv igen.",
   ],
   packFailed: [
     "Aula Connect could not save it just now. Try again.",
     "Aula Connect kunne ikke gemme det lige nu. Prøv igen.",
+  ],
+  packDeleteFailed: [
+    "Aula Connect could not delete it just now. Try again.",
+    "Aula Connect kunne ikke slette det lige nu. Prøv igen.",
+  ],
+  packNotSentFor: [
+    "Not saved for {names}: the connection to Home Assistant is down, so it was not sent.",
+    "Ikke gemt for {names}: forbindelsen til Home Assistant er afbrudt, så den blev ikke sendt.",
   ],
   packNoAnswerSave: [
     "The answer did not come back. You can safely save again: a change is kept only once.",

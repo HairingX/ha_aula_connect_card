@@ -535,6 +535,21 @@ describe("every window that can send a change", () => {
   });
 });
 
+describe("Uge with a change of what is brought listed under this week and next", () => {
+  it("gives no id to more than one element, the connection down", async () => {
+    const lasting = packChange("c-open", { from: "2026-10-29", to: null });
+    const { card, hass } = await mount("aula-connect-week-card", "thu-1010", {
+      config: { children: [IDA.child_id] },
+      week: (child) => ({ ...scenarioNamed("thu-1010").data(child), changes: [lasting] }),
+    });
+    hass.connection.emit("disconnected");
+    await settled(card);
+    expect(all(card, ".week-changes")).toHaveLength(2);
+    const ids = [...root(card).querySelectorAll("[id]")].map((element) => element.id);
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  });
+});
+
 describe("the sheet of Tider, the connection down", () => {
   it("describes each child's Tjek igen of a series delete by a note of its own", async () => {
     const { card } = await SHEET_DELETES.open();

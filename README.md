@@ -128,12 +128,19 @@ its subjects and the day itself - and in a thing's window for what the thing hol
 - **Fra** the day shown, **Til** the same day, **Indtil videre**, or a date.
 
 **Gem ændring** sends it once, on the tap; where it fails, the window says why and offers it
-again, and a change saved for some children before it failed is not sent for them again. Where
+again, and a change saved for some children before it failed is not sent for them again: the
+window says whom it was saved for, and, where the connection went before the rest was sent,
+"Ikke gemt for Oskar: forbindelsen til Home Assistant er afbrudt, så den blev ikke sendt." Where
 the connection was lost before Aula Connect answered, or the answer could not tell, the window
 says "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.", and
-**Gem ændring** sends it again on a tap: Aula Connect keeps the same change only once. A **Slet**
-whose answer was lost the same way says so, and deletes it again on a tap, as deleting a change
-already deleted does nothing more. Without a connection, both wait for it.
+**Gem ændring** sends it again on a tap: Aula Connect keeps the same change only once. Once a
+change is saved for some children, or its answer did not come, its choices are locked, so that
+**Gem ændring** sends that same change again, to the rest alone; **Annullér** still closes it. A
+**Slet** whose answer was lost the same way says so, and deletes it again on a tap, as deleting a
+change already deleted does nothing more; one that failed says it could not be deleted. Where
+Aula Connect does not know the login or the child, as before a reload, the window says so and to
+reload the page. Without a connection, both wait for it, and "Intet blev sendt" goes once it is
+back.
 
 A list shows only what is brought, with every change applied. A thing's window, and under each
 week on the Uge page **Ændringer i ugen**, list the changes, each with its days - "Kun fredag 11.

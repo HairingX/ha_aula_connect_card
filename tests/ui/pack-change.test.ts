@@ -447,3 +447,104 @@ describe("a change of what is brought, its answer lost with the connection", () 
     expect(windowText(card)).toContain("Ændringen er gemt.");
   });
 });
+
+describe("a change of what is brought, once it may have been kept", () => {
+  /** The change's own fields, as Gem sends them. */
+  const change = (message: Record<string, unknown>): string =>
+    JSON.stringify([
+      message.from,
+      message.to,
+      message.kind,
+      message.where,
+      message.thing,
+      message.replaces,
+    ]);
+  const TWO = (): Child[] => [
+    present(CHILDREN[0]),
+    { ...present(CHILDREN[1]), entry_id: "entry-b" },
+  ];
+
+  it("saved for Ida and refused for Oskar, keeps its choices and sends the same change for Oskar", async () => {
+    let refused = false;
+    const add = vi.fn((message: Record<string, unknown>) => {
+      if (message.entry_id !== "entry-b" || refused) return { id: "new" };
+      refused = true;
+      throw wsError("home_assistant_error", "busy");
+    });
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ children: TWO(), commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await tap(card, "dialog .filled-button");
+    expect(
+      all(card, "dialog .choice, dialog .pack-name").every(
+        (element) => (element as HTMLButtonElement).disabled,
+      ),
+    ).toBe(true);
+    await tap(card, "dialog .filled-button");
+    const [ida, oskar, again] = sent(hass.callWS.mock) as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+    expect([oskar.entry_id, again.entry_id]).toEqual(["entry-b", "entry-b"]);
+    expect(change(again)).toBe(change(ida));
+    expect(windowText(card)).toContain("Ændringen er gemt.");
+  });
+
+  it("its answer lost, keeps its choices and sends the same change again", async () => {
+    const add = lostOnce();
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    expect(find(card, '[aria-labelledby="pack-in"] .choice').disabled).toBe(true);
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Idrætstaske");
+    await tap(card, "dialog .filled-button");
+    const [first, again] = sent(hass.callWS.mock) as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+    expect(again).toEqual(first);
+  });
+
+  it("saved for Ida as the connection went before Oskar's, says it was saved for Ida and not sent for Oskar", async () => {
+    const add = vi.fn(() => {
+      hass.connection.connected = false;
+      return { id: "new" };
+    });
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ children: TWO(), commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .info-line")).toContain("Gemt for Ida.");
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Ikke gemt for Oskar: forbindelsen til Home Assistant er afbrudt, så den blev ikke sendt.",
+    ]);
+  });
+
+  it("forgets a save refused as the connection went, once the connection is back", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await replaceBadetoj(card);
+    hass.connection.connected = false;
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
+    ]);
+    hass.connection.emit("disconnected");
+    await settled(card);
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([]);
+  });
+});

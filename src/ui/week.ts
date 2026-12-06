@@ -463,7 +463,14 @@ function weekChanges(
   ctx: ViewContext,
   state: CardState,
 ): unknown {
-  const list = changeList(section.changes, child, section.namer, ctx, state, "week");
+  const list = changeList(
+    section.changes,
+    child,
+    section.namer,
+    ctx,
+    state,
+    `week-${section.start}`,
+  );
   return list === nothing
     ? nothing
     : html`<div class="week-changes">
