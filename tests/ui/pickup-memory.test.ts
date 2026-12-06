@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+
+import "../../src/index.ts";
+import { toggleChild } from "../../src/core/selection.ts";
+import { present, type FakeHass } from "../fake-hass.ts";
+import { all, type Card } from "../fixtures/mount.ts";
+import { IDA_PICKUP, plansOf } from "../fixtures/plans.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { checks, outcomes } from "./outcome-helpers.ts";
+import {
+  commands,
+  presence,
+  row,
+  sent,
+  snack,
+  TODAY,
+  usePresenceTests,
+  type Commands,
+} from "./presence-helpers.ts";
+
+usePresenceTests();
+
+const RUTH = "Faster Ruth";
+
+async function closeWindow(card: Card): Promise<void> {
+  find(card, "dialog", undefined, HTMLElement).dispatchEvent(new Event("close"));
+  await settled(card);
+}
+
+async function addName(card: Card, name: string): Promise<void> {
+  await tap(card, '[data-detail="pickup-add"]');
+  await type(card, "dialog .pickup-name", name);
+  await tap(card, "dialog .window-actions .filled-button");
+  await settled(card);
+}
+
+/** Ida's plans listing `others()` as the names the family added, sent again by `push`. */
+function idaListing(others: () => { id: number; name: string }[]): {
+  plans: Commands[string];
+  push: (hass: FakeHass) => void;
+} {
+  const plans: Commands[string] = (message) => {
+    const found = plansOf(message);
+    return message.child_id === 1001
+      ? { ...found, pickup: { ...IDA_PICKUP, others: others() } }
+      : found;
+  };
+  return {
+    plans,
+    push: (hass) => {
+      for (const subscription of hass.connection.subscriptions)
+        if (subscription.message.type === "aula_connect/plans/subscribe")
+          subscription.callback(plans(subscription.message));
+    },
+  };
+}
+
+async function pickName(card: Card, name: string): Promise<void> {
+  const who = find(card, "#kg-who", undefined, HTMLInputElement);
+  who.dispatchEvent(new Event("focus"));
+  who.value = name;
+  who.dispatchEvent(new Event("input"));
+  await settled(card);
+  who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await settled(card);
+}
+
+describe("a name added, listed by the plans, then deleted in Aula", () => {
+  async function listedThenGone(): Promise<{ card: Card; hass: FakeHass }> {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/plans/subscribe": listing.plans }),
+    });
+    await addName(card, RUTH);
+    await closeWindow(card);
+    others = [...IDA_PICKUP.others, { id: 777, name: RUTH }];
+    listing.push(hass);
+    await settled(card);
+    others = IDA_PICKUP.others;
+    listing.push(hass);
+    await settled(card);
+    return { card, hass };
+  }
+
+  it("is sent again when it is added again", async () => {
+    const { card, hass } = await listedThenGone();
+    await addName(card, RUTH);
+    expect(windowText(card)).toContain(`${RUTH} er tilføjet.`);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+  });
+
+  it("is added again before the times naming it are saved", async () => {
+    const { card, hass } = await listedThenGone();
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    await pickName(card, RUTH);
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+  });
+});
+
+describe("a name deleted, no longer listed, then added again in Aula", () => {
+  it("can be deleted again, by its new id", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/delete": () => ({ deleted: true }),
+      }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    await closeWindow(card);
+    // Tider is shown meanwhile: the plans are followed all the same.
+    await tap(card, "#kg-tab-times");
+    others = [];
+    listing.push(hass);
+    await settled(card);
+    others = [{ id: 909, name: "Mormor Grethe" }];
+    listing.push(hass);
+    await settled(card);
+    await tap(card, "#kg-tab-pickup");
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([501, 909]);
+  });
+});
+
+describe("a name added from the sheet, not confirmed", () => {
+  for (const [language, said] of [
+    ["da", "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt."],
+    ["en", "It cannot be seen whether Faster Ruth was added for Ida. No times are sent."],
+  ] as const)
+    it(`is said as the name's add, not as the child's times (${language})`, async () => {
+      const { card } = await presence({
+        language,
+        config: { children: [1001, 1002] },
+        commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
+      });
+      await tap(card, row(1001, TODAY));
+      await pickName(card, RUTH);
+      await tap(card, "dialog .kg-save");
+      await settled(card);
+      await settled(card);
+      await closeWindow(card);
+      expect(snack(card)).toBe(said);
+      await tap(card, "#kg-tab-pickup");
+      await tap(card, '[data-detail="pickup-add"]');
+      await type(card, "dialog .pickup-name", RUTH);
+      expect(texts(card, "dialog .kg-error")).toEqual([said]);
+    });
+});
+
+describe("a name not confirmed for a child the children's bar hides", () => {
+  it("keeps its Tjek igen on Henteansvarlige after Luk", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001, 1002] },
+      children: [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }],
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, '[data-detail="pickup-add"]');
+    // Ida is chosen from the start: only Oskar is left.
+    const [ida] = all(card, "dialog .face-choice");
+    if (!(ida instanceof HTMLElement)) throw new Error("no face to choose");
+    ida.click();
+    await settled(card);
+    await type(card, "dialog .pickup-name", RUTH);
+    await tap(card, "dialog .window-actions .filled-button");
+    await settled(card);
+    await closeWindow(card);
+    toggleChild(1002, [1001, 1002]);
+    await settled(card);
+    await tap(card, ".kg-snack-close");
+    await settled(card);
+    expect(texts(card, ".pickup-held .kg-error")).toEqual([
+      "Det kan ikke ses, om Faster Ruth blev tilføjet.",
+    ]);
+    await tap(card, ".pickup-held .kg-check-held");
+    await settled(card);
+    expect(sent(hass, "check")).toEqual([
+      expect.objectContaining({ change: "pickup/add", entry_id: "entry-b", child_ids: [1002] }),
+    ]);
+    expect(root(card).querySelector(".pickup-held")).toBeNull();
+  });
+});

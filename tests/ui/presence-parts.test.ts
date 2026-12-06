@@ -152,6 +152,7 @@ describe("the overview's times", () => {
       },
       record: undefined,
       change: undefined,
+      pending: undefined,
       ...changes,
     };
   }

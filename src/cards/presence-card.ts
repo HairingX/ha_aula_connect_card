@@ -23,7 +23,7 @@ import { currentAddress, type WindowKind } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
 import { renderPickup } from "../ui/pickup.ts";
 import { padForSnackbar, placeRegion, settleFocus } from "../ui/presence-dom.ts";
-import { checkRecord } from "../ui/plan-check.ts";
+import { checkItem } from "../ui/plan-check.ts";
 import {
   applyTheme,
   hoursAround,
@@ -66,7 +66,8 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   // The day chosen with the switch, and the date it was chosen on: a choice of another date goes.
   #chosen: { readonly day: Day; readonly on: Day } | undefined;
   #weeks = 1;
-  #first: Day | undefined;
+  // The first day Tider shows, and the day it was shown on, from which nothing is gone by.
+  #first: { readonly day: Day; readonly today: Day } | undefined;
   // The children Tider shows, whose days alone bring a week beyond the next into sight.
   #own = new Set<number>();
   // The focus **Vis** asked for, once taken; and whether its row is still to come.
@@ -90,9 +91,9 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     if (!range || this.#first === undefined) return [];
     return shownWeeks(
       range,
-      this.#first,
+      this.#first.day,
       this.#weeks,
-      marksOf(this.#link.of(this.connection), range.start, this.#own),
+      marksOf(this.#link.of(this.connection), this.#first.today, this.#own),
     );
   };
 
@@ -101,7 +102,13 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   }
 
   protected override view(snapshot: StoreSnapshot, config: PresenceConfig): FamilyView {
-    return familyView(snapshot, config.children);
+    const view = familyView(snapshot, config.children);
+    // The names remembered follow the plans as they come, for the children hidden as well.
+    this.#link.of(this.connection).plansCame(
+      snapshot,
+      view.children.map((item) => item.child),
+    );
+    return view;
   }
 
   protected override idle(): void {
@@ -143,7 +150,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       this.#tab === "absence"
         ? this.#absenceTab(view, shown, config, ctx)
         : this.#tab === "pickup"
-          ? this.#pickupTab(shown, ctx)
+          ? this.#pickupTab(view, shown, ctx)
           : this.#timesTab(view, config, ctx, records);
     const select = (tab: Tab, focus: boolean): void => {
       this.#tab = tab;
@@ -341,12 +348,20 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       open: (day, ids, key) => {
         openDay(host, day, ids, key);
       },
-      check: (record) => {
-        void checkRecord(records, record, this.callWS, ctx, (child) => this.face(child).name);
+      check: (item) => {
+        void checkItem(records, item, this.callWS, ctx, (child) => this.face(child).name).then(
+          () => {
+            // A row read back may be a line now, on a day that cannot be planned.
+            settleFocus(this.renderRoot, [
+              `[data-row="${String(item.childId)}|${String(item.day)}"]`,
+              `#kg-tab-${this.#tab}`,
+            ]);
+          },
+        );
       },
       state: this,
     });
-    this.#first = nextSchoolDay(tiderShownDay(tider, ctx));
+    this.#first = { day: nextSchoolDay(tiderShownDay(tider, ctx)), today: ctx.today };
     this.#syncDays();
     return result;
   }
@@ -389,7 +404,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       : renderVacations(children, ctx, this, parts);
   }
 
-  #pickupTab(shown: FamilyView["children"], ctx: ViewContext): TemplateResult {
+  #pickupTab(view: FamilyView, shown: FamilyView["children"], ctx: ViewContext): TemplateResult {
     const snapshot = this.aula.snapshot;
     const states = shown.map((item) => snapshot && plansFor(snapshot, item.child));
     // A name is changed through the entry it is read through, whose ids and custody it has.
@@ -401,7 +416,14 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const errors = states.flatMap((state) =>
       state?.error === undefined || state.data !== undefined ? [] : [state.error],
     );
-    return renderPickup(children, errors, ctx, this, this.#link.of(this.connection));
+    return renderPickup(
+      children,
+      view.children.map((item) => item.child),
+      errors,
+      ctx,
+      this,
+      this.#link.of(this.connection),
+    );
   }
 
   protected override rendered(): void {

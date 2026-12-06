@@ -11,6 +11,8 @@
 
 import { checkChange, type ChangeMessage, type CheckResult } from "../core/api.ts";
 import type { CallWS, Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
+import type { StoreSnapshot } from "../core/store.ts";
+import { plansFor } from "../model/plans.ts";
 import { seriesCovers, type PlanScope, type PlanValues } from "../model/presence.ts";
 import {
   firstDay,
@@ -181,6 +183,10 @@ function nameKey(entryId: string, childId: number, name: string): string {
   return `${entryId}|${String(childId)}|${name.trim().toLocaleLowerCase()}`;
 }
 
+function idKey(entryId: string, childId: number, pickupId: number | ""): string {
+  return `${entryId}|${String(childId)}|${String(pickupId)}`;
+}
+
 const HIDDEN_STYLE =
   "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;" +
   "clip-path:inset(50%);white-space:nowrap;border:0";
@@ -215,25 +221,36 @@ export class PlanRecords {
   }
 
   /**
-   * Returns the records of the days from `today` on, the soonest day first, and of a series not
-   * confirmed from a day gone by that has days left; the rest go, with the ledger's entries and
-   * the series deletes every day of which is gone by.
+   * Returns the records of the days from `today` on, the soonest day first. Every day gone by is
+   * settled here first, and nowhere else: the ledger's entries, the records and the series
+   * deletes every day of which is gone by are forgotten, and a series not confirmed that has days
+   * left, saved or deleted, is moved to the first day from `today` it covers, as it is, so that
+   * nothing is kept on a day gone by.
    */
   all(today: Day): PlanRecord[] {
     this.ledger.forgetPast(today);
-    for (const [key, record] of this.#records)
-      if (record.day < today && !this.#lives(record)) this.#records.delete(key);
-    for (const [key, each] of this.#deletes)
+    for (const [key, record] of [...this.#records]) {
+      if (record.day >= today) continue;
+      this.#records.delete(key);
+      const series = this.#series(record);
+      if (series) {
+        const day = firstDay(series, today);
+        this.#records.set(recordKey(record.child, day), { ...record, day });
+      }
+    }
+    for (const [key, each] of [...this.#deletes])
       if (pastBy(seriesOf(each), today)) this.#deletes.delete(key);
+      else if (each.day < today)
+        this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
     return [...this.#records.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
 
   // A save of a series not confirmed stays while the ledger keeps it, which is while it has days.
-  #lives(record: PlanRecord): boolean {
-    return (
-      record.sent !== undefined &&
-      this.ledger.of(record.sent).some((entry) => entry.touch.kind === "series")
-    );
+  #series(record: PlanRecord): DayTouch | undefined {
+    const [entry] = this.ledger
+      .of(record.sent ?? { type: "" })
+      .filter((each) => each.touch.kind === "series");
+    return entry?.touch.kind === "series" ? entry.touch : undefined;
   }
 
   /**
@@ -255,7 +272,7 @@ export class PlanRecords {
         childId: record.child.child_id,
         touch,
         status: RECORD_STATUS[record.status],
-        day: touch.kind === "name" ? record.day : firstDay(touch, today),
+        day: record.day,
         hidden: record.hidden,
         sent: record.sent,
         holder: { kind: "record", record },
@@ -270,7 +287,7 @@ export class PlanRecords {
         childId: each.child.child_id,
         touch,
         status: DELETE_STATUS[each.status],
-        day: firstDay(touch, today),
+        day: each.day,
         hidden: each.hidden,
         sent: each.sent,
         holder: { kind: "delete", delete: each },
@@ -314,7 +331,7 @@ export class PlanRecords {
     for (const each of deletes)
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
     const result = await checkChange(callWS, sent);
-    if (result === "done") for (const entry of this.ledger.of(sent)) this.#done(entry);
+    if (result === "done") for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
     this.ledger.checked(sent, result);
     for (const record of records) this.#settleRecord(record, result);
     for (const each of deletes)
@@ -328,11 +345,11 @@ export class PlanRecords {
     return result;
   }
 
-  #done(entry: Pending): void {
+  #done(entry: Pending, sent: ChangeMessage): void {
     const { touch, entryId, childId } = entry;
     if (touch.kind === "name") {
       if (entry.action === "pickup/add") this.addName(entryId, [childId], touch.name);
-      else this.nameDeleted(entryId, childId, touch.name);
+      else this.nameDeleted(entryId, childId, Number(sent.pickup_id));
     } else if (touch.kind === "series")
       this.#forgetCovered(childId, touch.day, (day) =>
         seriesCovers(touch.repeat, touch.to, touch.day, day),
@@ -410,18 +427,12 @@ export class PlanRecords {
     this.#changed();
   }
 
-  /**
-   * Remembers that `name` was added as one who may collect the children `childIds` of an entry,
-   * which a delete of it remembered no more holds.
-   */
+  /** Remembers that `name` was added as one who may collect the children `childIds` of an entry. */
   addName(entryId: string, childIds: readonly number[], name: string): void {
-    for (const childId of childIds) {
-      this.#names.add(nameKey(entryId, childId, name));
-      this.#deletedNames.delete(nameKey(entryId, childId, name));
-    }
+    for (const childId of childIds) this.#names.add(nameKey(entryId, childId, name));
   }
 
-  /** Tells whether `name` was added for a child of an entry, as far as this connection added it. */
+  /** Tells whether `name` was added for a child of an entry, and its plans do not list it yet. */
   hasName(entryId: string, childId: number, name: string): boolean {
     return this.#names.has(nameKey(entryId, childId, name));
   }
@@ -431,26 +442,42 @@ export class PlanRecords {
     this.#names.delete(nameKey(entryId, childId, name));
   }
 
-  /** Remembers that `name` was deleted as one who may collect a child of an entry. */
-  nameDeleted(entryId: string, childId: number, name: string): void {
-    this.forgetName(entryId, childId, name);
-    this.#deletedNames.add(nameKey(entryId, childId, name));
+  /** Remembers that the name `pickupId` was deleted as one who may collect a child of an entry. */
+  nameDeleted(entryId: string, childId: number, pickupId: number): void {
+    this.#deletedNames.add(idKey(entryId, childId, pickupId));
   }
 
-  /** Tells whether `name` was deleted for a child of an entry, as far as this connection knows. */
-  isDeleted(entryId: string, childId: number, name: string): boolean {
-    return this.#deletedNames.has(nameKey(entryId, childId, name));
+  /** Tells whether the name `pickupId` was deleted for a child of an entry, and is still listed. */
+  isDeleted(entryId: string, childId: number, pickupId: number | null): boolean {
+    return pickupId !== null && this.#deletedNames.has(idKey(entryId, childId, pickupId));
   }
 
   /**
-   * Forgets the names deleted for a child of an entry that its plans no longer list, `listed`
-   * being those they list: a delete is remembered only while the plans lag behind it.
+   * Brings what is remembered of the names up to the plans the store holds of `children`, hidden
+   * ones as well, so that nothing is remembered against what Aula lists.
    */
-  listed(entryId: string, childId: number, listed: readonly string[]): void {
-    const shown = new Set(listed.map((name) => nameKey(entryId, childId, name)));
-    const prefix = nameKey(entryId, childId, "");
+  plansCame(snapshot: StoreSnapshot, children: readonly Child[]): void {
+    for (const child of children) {
+      const data = plansFor(snapshot, child)?.data;
+      if (data) this.listed(child.entry_id, child.child_id, data.pickup.others);
+    }
+  }
+
+  /**
+   * Brings what is remembered of the names of a child of an entry up to its plans, as they come:
+   * a name added is forgotten once they list it, and a name deleted once they no longer list its
+   * id, `others` being the names the family added that they list.
+   */
+  listed(
+    entryId: string,
+    childId: number,
+    others: readonly { readonly id: number; readonly name: string }[],
+  ): void {
+    for (const other of others) this.forgetName(entryId, childId, other.name);
+    const ids = new Set(others.map((other) => idKey(entryId, childId, other.id)));
+    const prefix = idKey(entryId, childId, "");
     for (const key of [...this.#deletedNames])
-      if (key.startsWith(prefix) && !shown.has(key)) this.#deletedNames.delete(key);
+      if (key.startsWith(prefix) && !ids.has(key)) this.#deletedNames.delete(key);
   }
 
   /** Hides changes from the snackbar, leaving them where they are shown. */

@@ -374,7 +374,7 @@ export function openDeletePickup(
   };
   // A name found deleted, here or elsewhere, is not offered to be deleted again.
   const gone = (item: (typeof items)[number]): boolean =>
-    records.isDeleted(item.entry.entry_id, item.entry.child_id, group.name);
+    records.isDeleted(item.entry.entry_id, item.entry.child_id, item.id);
   const changeOf = (entryId: string, childId: number): Change => ({
     action: "pickup/delete",
     entryId,
@@ -400,7 +400,7 @@ export function openDeletePickup(
             [changeOf(name.entryId, name.childId)],
             () => deletePickup(state.callWS, name.entryId, name.id),
           );
-          records.nameDeleted(name.entryId, name.childId, group.name);
+          records.nameDeleted(name.entryId, name.childId, name.id);
           return answer;
         },
         sent: deleted,
@@ -553,16 +553,16 @@ function pickupRow(
 }
 
 /**
- * Renders a line for each change of a name of the children not confirmed, with its **Tjek igen**,
+ * Renders a line for each change of a name of `every` child not confirmed, with its **Tjek igen**,
  * where it stays until it is settled.
  */
 function heldNames(
-  children: readonly ChildPickup[],
+  every: readonly Child[],
   ctx: ViewContext,
   state: CardState,
   records: PlanRecords,
 ): unknown {
-  const entries = new Set(children.map((item) => item.entry.entry_id));
+  const entries = new Set(every.map((child) => child.entry_id));
   const held = records
     .pending(ctx.today)
     .flatMap((item) =>
@@ -592,11 +592,12 @@ function heldNames(
 /**
  * Renders the Henteansvarlige card: who may collect the children, the parents first, a name the
  * family added with the button that deletes it, each change of a name not confirmed with its
- * **Tjek igen**, and the button that adds one, where allowed. A name remembered deleted is
- * forgotten once the plans no longer list it.
+ * **Tjek igen**, and the button that adds one, where allowed. The changes not confirmed are those
+ * of `every` child, a child the children's bar hides as well, so that each stays reachable.
  */
 export function renderPickup(
   children: readonly ChildPickup[],
+  every: readonly Child[],
   errors: readonly unknown[],
   ctx: ViewContext,
   state: CardState,
@@ -609,13 +610,6 @@ export function renderPickup(
   const parents = groups.filter((group) => group.relation !== null);
   const others = groups.filter((group) => group.relation === null);
   const waiting = children.some((item) => item.data === undefined) && errors.length === 0;
-  for (const { entry, data } of children)
-    if (data)
-      records.listed(
-        entry.entry_id,
-        entry.child_id,
-        data.pickup.others.map((other) => other.name),
-      );
   return html`<section class="family-card" aria-label=${t("pickupTitle")}>
     <h2 class="block-head">${icon("mdi:account-child-outline")}<span>${t("pickupTitle")}</span></h2>
     ${errors.map((error) => apiError(error, t))}
@@ -642,7 +636,7 @@ export function renderPickup(
                   </p>`
             }`
     }
-    ${heldNames(children, ctx, state, records)}
+    ${heldNames(every, ctx, state, records)}
     ${
       changing.length === 0
         ? nothing

@@ -39,7 +39,8 @@ import {
   failureOf,
   lockOf,
   pendingText,
-  pickupWords,
+  pickupNotSentText,
+  pickupUnknownText,
   unsure,
   unsureDelete,
 } from "./plan-check.ts";
@@ -1945,19 +1946,14 @@ class Sheet {
         case "pickupNotSent":
           // One name not added holds back every child of the save, and is said once.
           if (kid !== kids.find((each) => each.record?.status === "pickupNotSent")) break;
-          lines.push(
-            t(
-              record.waits ? "kgPickupWaits" : record.lost ? "kgPickupOffline" : "kgPickupNotSent",
-              pickupWords(record, name),
-            ),
-          );
+          lines.push(pickupNotSentText(record, name, t));
           break;
         default: {
           const pickup = record.status === "pickupUnknown";
           if (pickup && kid !== kids.find((each) => each.record?.status === "pickupUnknown")) break;
           lines.push(
             pickup
-              ? t(record.lost ? "kgPickupLost" : "kgPickupUnknown", pickupWords(record, name))
+              ? pickupUnknownText(record, name, t)
               : record.checked === "unknown"
                 ? t("kgStillUnknown", { name: owner })
                 : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),

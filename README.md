@@ -531,7 +531,10 @@ change went through, the row and the sheet offer **Tjek igen**, which only reads
 sends nothing; the change is not offered again meanwhile, nor another that touches the same day,
 series or name: the sheet or the window that would send it says why, with that change's own
 **Tjek igen**. A change is marked on the one day it touches, or for a series, saved or deleted,
-on the first day from today the series covers, as long as a day of it is left. Closing the sheet
+on the first day from today the series covers, as long as a day of it is left: at midnight it
+moves on to the next, with what was found of it, and a series found not saved is sent from there.
+A row with such a change stays in sight on a day that cannot be planned - closed, a vacation, or
+without custody - saying both, and reads the change back on a tap. Closing the sheet
 asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards what
 was kept.
 
@@ -540,9 +543,12 @@ and day, and a name who collects whose add or delete is not confirmed: one chang
 words, or the first not confirmed with how many more there are ("Og 1 ændring mere."), so that it
 never counts without its **Tjek igen**; with **Vis**, which brings the first such day into sight
 on Tider, and **Luk**, which closes the snackbar alone. What it said stays where it is shown: the
-row of its day, and on Henteansvarlige a line for each name not confirmed, with its **Tjek igen**.
+row of its day, and on Henteansvarlige a line for each name not confirmed, of a child the
+children's bar hides as well, with its **Tjek igen**; times held back by such a name are said as
+its add.
 Once the snackbar is closed, the overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider
-at it. A name found deleted is not offered to be deleted again. What is saved is said for a moment, and every outcome is read by a screen
+at it. A name found deleted is not offered to be deleted again while the plans still list it,
+and one added is added again once the plans no longer list it. What is saved is said for a moment, and every outcome is read by a screen
 reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet
 keeps what is written, and nothing is sent or checked until the connection is back.
 

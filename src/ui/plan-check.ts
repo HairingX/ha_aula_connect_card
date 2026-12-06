@@ -7,10 +7,10 @@
 
 import { ChangeFailed, errorCode, type ChangeMessage, type CheckResult } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { TextKey } from "../core/i18n.ts";
+import type { TextKey, Translate } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
-import { firstDay, type Action, type Unsettled } from "./ledger.ts";
+import type { Action, Unsettled } from "./ledger.ts";
 import { seriesCovers } from "../model/presence.ts";
 import { dayWord, possessive } from "./plan-lines.ts";
 import {
@@ -78,6 +78,19 @@ export function failedStatus(failure: Failure): RecordStatus {
 /** Returns who a record's name who collects is and whom for, the child's `name` where not told. */
 export function pickupWords(record: PlanRecord, name: string): { who: string; names: string } {
   return { who: record.pickup ?? "", names: record.pickupFor ?? name };
+}
+
+/** Says why a record's times were not sent: the name who collects them was not added. */
+export function pickupNotSentText(record: PlanRecord, name: string, t: Translate): string {
+  return t(
+    record.waits ? "kgPickupWaits" : record.lost ? "kgPickupOffline" : "kgPickupNotSent",
+    pickupWords(record, name),
+  );
+}
+
+/** Says that it cannot be seen whether the name who collects a record's times was added. */
+export function pickupUnknownText(record: PlanRecord, name: string, t: Translate): string {
+  return t(record.lost ? "kgPickupLost" : "kgPickupUnknown", pickupWords(record, name));
 }
 
 const NAME_FOUND = {
@@ -202,6 +215,9 @@ export function itemText(
       : t("kgChangeUnknown");
   const { record } = holder;
   const shown = name(record.child);
+  // Times held back by a name who collects them are said as the name's add, which they wait for.
+  if (record.status === "pickupNotSent") return pickupNotSentText(record, shown, t);
+  if (record.status === "pickupUnknown") return pickupUnknownText(record, shown, t);
   if (!unsure(record))
     return t("kgSnackNotSaved", {
       what: t("kgNamedDay", { name: shown, day: dayWord(record.day, ctx) }),
@@ -209,7 +225,7 @@ export function itemText(
   return touch.kind === "series"
     ? t("kgSeriesUnknown", {
         name: possessive(shown, ctx),
-        day: formatWeekdayShortDate(firstDay(touch, ctx.today), ctx.language),
+        day: formatWeekdayShortDate(record.day, ctx.language),
       })
     : t("kgSnackUnknown", { name: possessive(shown, ctx), day: dayWord(record.day, ctx) });
 }

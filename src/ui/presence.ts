@@ -316,6 +316,8 @@ export interface DayRow {
    * whose record is gone; else undefined.
    */
   readonly change: PendingItem | undefined;
+  /** The change shown on the day that its row reads back: the record's, else `change`. */
+  readonly pending: PendingItem | undefined;
 }
 
 /** A child's row of a day whose coming and going has come. */
@@ -412,11 +414,15 @@ function rowText(
   const { t } = ctx;
   const { on, record } = row;
   const now = dayLine(on.day.plan, on.data, day, ctx);
+  const offline = online ? "" : t("kgSuffixOffline");
   if (on.day.locked !== null) {
     const locked = t(LOCKS[on.day.locked]);
-    return { line: locked, label: locked, note: t("kgCannotPlan") };
+    if (!row.pending) return { line: locked, label: locked, note: t("kgCannotPlan") };
+    // A change not settled stays in sight on a day it cannot be planned, and is read back there.
+    const said = pendingSaid(row.pending, ctx, name);
+    const hint = online && checksOf(row.pending) ? ` ${t("kgTapCheck")}` : "";
+    return { line: locked, label: joinSentences([locked, `${said}${hint}${offline}`]), note: said };
   }
-  const offline = online ? "" : t("kgSuffixOffline");
   if (record) {
     const { line, label } = recordLine(record, now, writtenLine(record, on, day, ctx), ctx);
     if (record.status === "saving")
@@ -440,10 +446,7 @@ function rowText(
     };
   }
   if (row.change) {
-    const said =
-      row.change.status === "busy"
-        ? t("kgDeletingNow", { name: possessive(name, ctx) })
-        : itemText(row.change, ctx, () => name);
+    const said = pendingSaid(row.change, ctx, name);
     return { line: glue(now), label: joinSentences([now, `${said}${offline}`]), note: said };
   }
   return {
@@ -451,6 +454,18 @@ function rowText(
     label: `${now}${offline}`,
     note: on.data.custody ? undefined : t("planNoCustody"),
   };
+}
+
+/** Says a change shown on a row: being deleted now, else as the list of changes says it. */
+function pendingSaid(item: PendingItem, ctx: ViewContext, name: string): string {
+  return item.status === "busy"
+    ? ctx.t("kgDeletingNow", { name: possessive(name, ctx) })
+    : itemText(item, ctx, () => name);
+}
+
+/** Tells whether a change may have been done, and is read back rather than made again. */
+function checksOf(item: PendingItem): boolean {
+  return item.status === "unknown" || item.status === "checking";
 }
 
 /** What the rows of a day open. */
@@ -463,8 +478,8 @@ export interface RowActions {
   readonly flash: ReadonlySet<string>;
   /** Opens the sheet for a child's day; `key` is the row's `data-detail`. */
   readonly open: (day: Day, ids: readonly number[], key: string) => void;
-  /** Reads back a day that could not be confirmed. */
-  readonly check: (record: PlanRecord) => void;
+  /** Reads back a change that could not be confirmed. */
+  readonly check: (item: PendingItem) => void;
   /** The card. */
   readonly state: CardState;
 }
@@ -474,13 +489,16 @@ function rowKey(child: Child, day: Day): string {
   return `kg|${String(child.child_id)}|${day}`;
 }
 
-/** Renders a child's row of a day: a button where its day may be planned, else a line. */
+/**
+ * Renders a child's row of a day: a button where its day may be planned or a change is shown on
+ * it, which reads a change not confirmed back where its day cannot be opened; else a line.
+ */
 function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions): TemplateResult {
   const { child } = row.item.family;
   const face = actions.state.face(child);
   const { line, label, note } = rowText(row, day, ctx, actions.online, face.name);
   const key = rowKey(child, day);
-  const { record, change } = row;
+  const { record, change, pending } = row;
   const waits =
     record?.status === "saving" ||
     record?.status === "checking" ||
@@ -498,9 +516,12 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
     </span>
     ${record || change ? icon(waits ? "mdi:progress-clock" : "mdi:alert-circle", "kg-row-mark") : nothing}`;
   const cls = `kg-row${marked ? " marked" : ""}${lit ? " lit" : ""}`;
-  if (!plannable(row) && !record) return html`<li class=${cls}>${content}</li>`;
+  if (!plannable(row) && !pending) return html`<li class=${cls}>${content}</li>`;
   const disabled = !actions.online || waits;
-  const checks = record !== undefined && unsure(record);
+  // A record is read back on its row; another change where its day cannot be opened.
+  const checked =
+    pending !== undefined && (record !== undefined || !plannable(row)) ? pending : undefined;
+  const checks = checked !== undefined && checksOf(checked);
   return html`<li>
     <button
       class=${cls}
@@ -512,7 +533,7 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
       data-row=${recordKey(child, day)}
       @click=${() => {
         if (disabled) return;
-        if (checks) actions.check(record);
+        if (checks) actions.check(checked);
         else actions.open(day, [child.child_id], key);
       }}
     >
@@ -870,7 +891,8 @@ function comingDay(
       <p class="window-note">${t("kgLoading")}</p>
     </div>`;
   const [first] = rows;
-  if (first && rows.every((row) => row.on?.day.locked === "closed")) {
+  // A closed day is said once, but where a change not settled keeps a row in sight.
+  if (first && rows.every((row) => row.on?.day.locked === "closed" && !row.pending)) {
     const name =
       view
         .hours(first.item.family.child, day)
@@ -919,8 +941,9 @@ export function rowsFor(
       const own = shown.filter((each) => each.childId === child.child_id);
       const [record] = own.flatMap(recordsOf);
       const change = own.find((each) => each.holder.kind !== "record");
-      if (item.hidden && own.length === 0) return [];
-      return [{ item, on: planOn(snapshot, child, day), record, change }];
+      const [pending] = own;
+      if (!pending && item.hidden) return [];
+      return [{ item, on: planOn(snapshot, child, day), record, change, pending }];
     });
   };
 }
@@ -1096,7 +1119,8 @@ export function overviewTimes(
   const name = actions.state.face(child).name;
   const waits = record?.status === "saving" || record?.status === "checking";
   const key = `plan|${String(child.child_id)}|${day}`;
-  const checks = record !== undefined && unsure(record) && !waits;
+  const item = record ? row.pending : undefined;
+  const checks = item !== undefined && checksOf(item) && !waits;
   const can = (plannable(row) || checks) && !waits;
   return html`<p class="ov-plan">
     ${record ? icon("mdi:alert-circle", "kg-row-mark") : icon("mdi:human-male-child")}
@@ -1116,7 +1140,7 @@ export function overviewTimes(
             data-detail=${key}
             @click=${() => {
               if (!actions.online) return;
-              if (checks) actions.check(record);
+              if (checks) actions.check(item);
               else actions.open(day, [child.child_id], key);
             }}
           >

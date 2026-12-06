@@ -55,9 +55,9 @@ import {
   snackbar,
   type DayOf,
 } from "../ui/presence.ts";
-import type { PlanRecord, PlanRecords } from "../ui/records.ts";
+import type { PendingItem, PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
-import { checkRecord } from "../ui/plan-check.ts";
+import { checkItem } from "../ui/plan-check.ts";
 import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -97,7 +97,13 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
     hold: Hold,
   ): OverviewView {
-    return overviewView(snapshot, config, ctx, hold);
+    const view = overviewView(snapshot, config, ctx, hold);
+    // The names remembered follow the plans as they come, for the children hidden as well.
+    this.#link.of(this.connection).plansCame(
+      snapshot,
+      view.children.map((item) => item.child),
+    );
+    return view;
   }
 
   protected override content(
@@ -259,8 +265,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       open: (day: string, ids: readonly number[], key: string) => {
         openDay(host, day, ids, key);
       },
-      check: (record: PlanRecord) => {
-        void checkRecord(records, record, this.callWS, ctx, (child) => this.face(child).name);
+      check: (item: PendingItem) => {
+        void checkItem(records, item, this.callWS, ctx, (child) => this.face(child).name);
       },
       state: this,
     };

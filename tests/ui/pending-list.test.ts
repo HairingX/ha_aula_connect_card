@@ -124,7 +124,7 @@ describe("a name's delete found done", () => {
     expect(sent(hass, "pickup/delete")).toHaveLength(1);
   });
 
-  it("is forgotten once the plans no longer list the name, and after it is added again", async () => {
+  it("is remembered by the name's id, and forgotten once the plans no longer list that id", async () => {
     let listed = true;
     const plans: Commands[string] = (message) => {
       const found = plansOf(message);
@@ -133,20 +133,15 @@ describe("a name's delete found done", () => {
     const { card, hass } = await pickupCard({ "aula_connect/plans/subscribe": plans });
     const records = recordsFor(hass.connection);
     await deleteGrethe(card);
-    expect(records.isDeleted("entry-a", 1001, GRETHE)).toBe(true);
-    await tap(card, '[data-detail="pickup-add"]');
-    await type(card, "dialog .pickup-name", GRETHE);
-    await tap(card, "dialog .window-actions .filled-button");
-    await settled(card);
-    await closeWindow(card);
-    expect(records.isDeleted("entry-a", 1001, GRETHE)).toBe(false);
-    records.nameDeleted("entry-a", 1001, GRETHE);
+    expect(records.isDeleted("entry-a", 1001, 501)).toBe(true);
+    expect(records.isDeleted("entry-a", 1001, 502)).toBe(false);
+    expect(records.isDeleted("entry-a", 1001, null)).toBe(false);
     listed = false;
     for (const subscription of hass.connection.subscriptions)
       if (subscription.message.type === "aula_connect/plans/subscribe")
         subscription.callback(plans(subscription.message));
     await settled(card);
-    expect(records.isDeleted("entry-a", 1001, GRETHE)).toBe(false);
+    expect(records.isDeleted("entry-a", 1001, 501)).toBe(false);
   });
 });
 
