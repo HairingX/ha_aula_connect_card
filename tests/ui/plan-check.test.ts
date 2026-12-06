@@ -10,7 +10,7 @@ import {
   lockOf,
   pickupWords,
 } from "../../src/ui/plan-check.ts";
-import { PlanRecords, type PlanRecord } from "../../src/ui/records.ts";
+import { PlanRecords, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -45,6 +45,11 @@ function record(changes: Partial<PlanRecord>): PlanRecord {
   };
 }
 
+async function spoken(records: PlanRecords): Promise<string> {
+  await new Promise((resolve) => setTimeout(resolve, SAY_MS));
+  return records.region.textContent;
+}
+
 function answering(result: string): CallWS {
   return vi.fn(() => Promise.resolve({ result }));
 }
@@ -62,7 +67,7 @@ describe("reading back a name who collects", () => {
       const first = present(records.get(IDA, CTX.today));
       await checkRecord(records, first, answering(result), CTX);
       expect(records.all(CTX.today).map((each) => each.status)).toEqual([status, status]);
-      expect(records.region.textContent).toContain("Ruth");
+      expect(await spoken(records)).toContain("Ruth");
     }
   });
 
@@ -75,16 +80,20 @@ describe("reading back a name who collects", () => {
     records.forgetName("entry-a", 1001, "Ruth");
     expect(records.hasName("entry-a", 1001, "Ruth")).toBe(false);
     const other = new PlanRecords();
-    other.set(record({ sent: { type: "aula_connect/pickup/add", child_ids: "1001" } }));
+    other.set(record({ sent: { ...SENT, child_ids: "1001" } }));
     await checkRecord(other, present(other.get(IDA, CTX.today)), answering("done"), CTX);
     expect(other.hasName("entry-a", 1001, "Ruth")).toBe(false);
+    const nameless = new PlanRecords();
+    nameless.set(record({ sent: { type: "aula_connect/pickup/add", child_ids: [1001] } }));
+    await checkRecord(nameless, present(nameless.get(IDA, CTX.today)), answering("done"), CTX);
+    expect(nameless.hasName("entry-a", 1001, "Ruth")).toBe(false);
   });
 
   it("says a name not told where the record has none, and reads nothing without a change sent", async () => {
     const records = new PlanRecords();
     records.set(record({ pickup: undefined }));
     await checkRecord(records, present(records.get(IDA, CTX.today)), answering("not_done"), CTX);
-    expect(records.region.textContent).not.toContain("Ruth");
+    expect(await spoken(records)).not.toContain("Ruth");
     const callWS = answering("done");
     expect(await checkRecord(records, record({ sent: undefined }), callWS, CTX)).toBeUndefined();
     expect(callWS).not.toHaveBeenCalled();

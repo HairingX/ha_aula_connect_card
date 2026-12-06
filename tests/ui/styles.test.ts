@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +9,7 @@ import {
   blocks,
   details,
   hoursStyles,
+  presence,
   weekStyles,
 } from "../../src/ui/styles.ts";
 
@@ -370,5 +373,31 @@ describe("a child's face in a chip", () => {
     expect(declared(family, ".kid-face")).toEqual(
       expect.arrayContaining(["--aula-face: 40px", "min-height: var(--aula-target)"]),
     );
+  });
+});
+
+describe("Komme/gå's delete button", () => {
+  it("writes its text in the colour worked out to be read on the error colour", () => {
+    expect(declared(presence, ".kg-sheet .filled-button.danger")).toEqual([
+      "background: var(--error-color, #db4437)",
+      "color: var(--kg-on-error, #000)",
+    ]);
+  });
+});
+
+describe("Komme/gå's stylesheet", () => {
+  it("styles only classes the code uses", () => {
+    const sheet = presence.replace(/\/\*[\s\S]*?\*\//g, "");
+    const classes = new Set(
+      [...sheet.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name]) => String(name)),
+    );
+    const code = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((path) => path.endsWith(".ts") && !path.endsWith("styles.ts"))
+      .map((path) => readFileSync(`src/${path}`, "utf8"))
+      .join("\n");
+    expect(classes.size).toBeGreaterThan(50);
+    expect(
+      [...classes].filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code)),
+    ).toEqual([]);
   });
 });

@@ -35,6 +35,13 @@ describe("Komme/gå's tabs", () => {
       "false",
       "false",
     ]);
+    for (const tab of all(card, '[role="tab"]')) {
+      const panel = tab.getAttribute("aria-controls");
+      if (panel !== null) expect(root(card).querySelector(`#${panel}`)).not.toBeNull();
+    }
+    expect(find(card, '[role="tab"][aria-selected="true"]').getAttribute("aria-controls")).toBe(
+      "kg-panel-times",
+    );
     const key = async (name: string): Promise<void> => {
       const selected = find(card, '[role="tab"][aria-selected="true"]');
       selected.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
@@ -307,13 +314,13 @@ describe("the sheet", () => {
       "Før: Ida – Hentes af · Oskar – ingen. Intet valgt: hver beholder sin.",
     ]);
     expect(texts(card, "#kg-entry-notes")).toEqual([
-      "Før: Ida – 08.00 · Oskar – ingen Tomt felt: hver beholder sin. Åbent 06.30–17.00",
+      "Før: Ida – 08.00 · Oskar – ingen. Tomt felt: hver beholder sin. Åbent 06.30–17.00",
     ]);
     expect(find(card, "#kg-entry", undefined, HTMLInputElement).placeholder).toBe("Hver sin");
     await choose(card, "Hentes af");
     expect(texts(card, "dialog label[for=kg-exit]")).toEqual(["Hentes kl. kun Ida"]);
     expect(texts(card, "#kg-exit-notes")).toEqual([
-      "Åbent 06.30–17.00 Oskars institution sætter selv, hvornår barnet går.",
+      "Åbent 06.30–17.00. Oskars institution sætter selv, hvornår barnet går.",
     ]);
     await tap(card, "dialog .kg-option", "Mormor Grethe");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Mormor Grethe");
@@ -418,7 +425,7 @@ describe("a day not saved", () => {
       "Kassér det, du skrev for Ida?",
     ]);
     expect(texts(card, "#kg-confirm-text")).toEqual([
-      "Idas i dag beholder det, Aula har: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17. dec.",
+      "Idas tider i dag beholder det, Aula har: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17. dec.",
     ]);
     await tap(card, "dialog .kg-keep");
     expect(all(card, "dialog .kg-confirm")).toHaveLength(0);

@@ -91,6 +91,12 @@ export const FLASH_MS = 6_000;
 /** How long typing must pause before the live region says how a search went. */
 export const STATUS_PAUSE_MS = 500;
 
+/**
+ * How long after a result the live region says it: a region just made, or moved as a sheet
+ * closes, is in its place by then, which a screen reader needs to hear it change.
+ */
+export const SAY_MS = 50;
+
 /** How long a search must take before the live region says that it is searching. */
 export const SEARCHING_MS = 1_000;
 
@@ -232,18 +238,15 @@ export class PlanRecords {
    * from a screen reader; with none, back on the page from wherever in `root` it was.
    */
   place(place: Element | undefined, root?: Node): void {
-    const region = this.#region;
-    if (!region) return;
+    const { region } = this;
     if (place) {
       if (region.parentElement !== place) place.append(region);
     } else if (root === undefined || region.getRootNode() === root) document.body.append(region);
   }
 
-  /** Says a result at once, in place of a status not yet said. */
+  /** Says a result in a moment, in place of a status not yet said. */
   say(text: string): void {
-    clearTimeout(this.#status);
-    this.#status = undefined;
-    this.region.textContent = text;
+    this.status(text, SAY_MS);
   }
 
   /** Says a status once nothing newer has come for `delay` milliseconds. */

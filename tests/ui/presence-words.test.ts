@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+
+import "../../src/index.ts";
+import { find, settled, tap, texts } from "./family-helpers.ts";
+import {
+  choose,
+  lines,
+  presence,
+  row,
+  TODAY,
+  usePresenceTests,
+  write,
+} from "./presence-helpers.ts";
+
+usePresenceTests();
+
+function plain(list: readonly string[]): string[] {
+  return list.map((text) => text.replace(/\u2060/g, "").replace(/\u00a0/g, " "));
+}
+
+describe("the sheet in English", () => {
+  it("keeps the date in its head capitalised", async () => {
+    const { card } = await presence({ language: "en" });
+    await tap(card, row(1001, TODAY));
+    expect(plain(texts(card, "dialog .kg-head .detail-meta"))).toEqual([
+      "Today, Thursday, October 29",
+    ]);
+  });
+
+  it("names its back arrow Back on the delete step", async () => {
+    const { card } = await presence({ language: "en" });
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    expect(find(card, "dialog .detail-close").getAttribute("aria-label")).toBe("Back");
+  });
+
+  it("says a verb that agrees with the children it names", async () => {
+    const { card } = await presence({ language: "en" });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Decides");
+    expect(texts(card, "dialog .field-help")).toContain(
+      "Ida goes home alone between the two times.",
+    );
+  });
+
+  it("quotes as English does, and says the verb of the children left alone", async () => {
+    const { card } = await presence({ language: "en" });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    expect(plain(texts(card, "dialog .field-help"))).toEqual(
+      expect.arrayContaining(["Applies only to Oskar. Ida is saved for Thursday, Oct 29 alone."]),
+    );
+    expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
+      "Remarks: Ida – “Tager cyklen med” · Oskar – none",
+    );
+  });
+
+  it("ends each sentence of a field's help with a full stop", async () => {
+    const { card } = await presence({ language: "en" });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await write(card, "#kg-entry", "");
+    await settled(card);
+    expect(texts(card, "#kg-entry-notes")).toEqual([
+      "Before: Ida – 08:00 · Oskar – none. Empty field: each keeps their own. Open 06:30–17:00",
+    ]);
+  });
+});
+
+describe("Komme/gå in English", () => {
+  it("writes every time of day as its fields do, in 24 hours", async () => {
+    const { card, hass } = await presence({ language: "en" });
+    expect(lines(card)[0]).toBe("Comes 08:00 · Collected 15:30 by Mor · every week until Dec 17");
+    hass.connection.emit("disconnected");
+    await settled(card);
+    expect(texts(card, ".kg-banner")).toEqual([
+      "The connection to Home Assistant is lost. Showing the times from 10:00.",
+    ]);
+  });
+});

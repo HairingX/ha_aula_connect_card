@@ -81,11 +81,6 @@ export function readableOn(color: Rgb, surface: Rgb): Rgb {
   return toward;
 }
 
-/** Returns the error colour's text on `surface`: 80% toward black on light, 60% toward white on dark. */
-export function errorOn(error: Rgb, surface: Rgb): Rgb {
-  return isDark(surface) ? mix(error, WHITE, 0.6) : mix(error, BLACK, 0.8);
-}
-
 /** The colours derived from a theme, as CSS custom properties. */
 export function themeColors(
   primary: Rgb,
@@ -96,6 +91,6 @@ export function themeColors(
     "--kg-on-primary": css(onFill(primary)),
     "--kg-on-error": css(onFill(error)),
     "--kg-accent": css(readableOn(primary, surface)),
-    "--kg-error": css(errorOn(error, surface)),
+    "--kg-error": css(readableOn(error, surface)),
   };
 }

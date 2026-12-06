@@ -234,7 +234,8 @@ export function minutesOf(clock: string): number {
 
 /**
  * Returns the day that matters for Tider: today until the last of the children shown has left,
- * then the next school day. A weekend is Monday's.
+ * each at the time its plan says it goes or else when its institution closes, then the next school
+ * day. A weekend is Monday's.
  *
  * @param ends - when each child shown leaves today, "HH:MM", as `childEnds` gives them
  */

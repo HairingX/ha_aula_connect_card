@@ -55,6 +55,7 @@ import {
 } from "../ui/presence.ts";
 import type { PlanRecord, PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
+import { checkRecord } from "../ui/plan-check.ts";
 import { placeRegion, padForSnackbar } from "../ui/presence-dom.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -251,6 +252,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       online,
       open: (day: string, ids: readonly number[], key: string) => {
         openDay(host, day, ids, key);
+      },
+      check: (record: PlanRecord) => {
+        void checkRecord(records, record, this.callWS, ctx);
       },
       state: this,
     };

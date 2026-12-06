@@ -65,3 +65,53 @@ describe("the texts", () => {
     expect(keys.filter((key) => !new RegExp(`["'\`]${key}["'\`]`).test(code))).toEqual([]);
   });
 });
+
+describe("the sheet's texts", () => {
+  const en = translator("en");
+  const da = translator("da");
+
+  it("agree in English with several children", () => {
+    const names = "Ida and Oskar";
+    expect(en("kgHidden", { names, n: 2 })).toBe(
+      "Ida and Oskar are hidden in the children's bar and are not chosen.",
+    );
+    expect(en("kgSelfHelp", { names, n: 2 })).toBe(
+      "Ida and Oskar go home alone between the two times.",
+    );
+    expect(en("kgRepeatOnly", { names: "Alma", others: names, day: "Friday", n: 2 })).toBe(
+      "Applies only to Alma. Ida and Oskar are saved for Friday alone.",
+    );
+    expect(en("kgUnchanged", { names, n: 2 })).toBe(
+      "Ida and Oskar are unchanged and are not sent.",
+    );
+    expect(da("kgUnchanged", { names: "Ida og Oskar", n: 2 })).toBe(
+      "Ida og Oskar er uændrede og sendes ikke.",
+    );
+  });
+
+  it("name Komme/gå by the page's own name", () => {
+    expect(en("kgOverviewNotSaved", { n: 2, page: en("navPresence") })).toBe(
+      `2 days not saved in ${en("navPresence")}`,
+    );
+    expect(en("kgOverviewUnsure", { n: 1, page: en("navPresence") })).toBe(
+      `1 day not confirmed in ${en("navPresence")}`,
+    );
+  });
+
+  it("say whose times a day keeps, and quote in each language's marks", () => {
+    expect(da("kgRepeatOff", { names: "Idas", day: "i dag" })).toBe(
+      "Tilbydes ikke, når kun Idas tider i dag gemmes.",
+    );
+    expect(da("kgDiscardKeeps", { name: "Idas", day: "i dag", line: "Kommer 08.00" })).toBe(
+      "Idas tider i dag beholder det, Aula har: Kommer 08.00.",
+    );
+    expect(da("kgWaitSaving", { name: "Idas" })).toBe("Idas dag kan rettes, når den er gemt.");
+    expect(en("kgQuoted", { text: "Bike" })).toBe("“Bike”");
+    expect(da("kgQuoted", { text: "Cykel" })).toBe("”Cykel”");
+  });
+
+  it("call the people who collect one thing in English", () => {
+    expect(en("kgTabPickup")).toBe("Pickup people");
+    expect(en("kgOthers")).toBe("Other pickup people");
+  });
+});

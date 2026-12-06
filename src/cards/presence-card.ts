@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 
-import { html, type TemplateResult } from "lit/html.js";
+import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import { selection } from "../core/selection.ts";
@@ -154,7 +154,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
               role="tab"
               type="button"
               aria-selected=${tab === this.#tab ? "true" : "false"}
-              aria-controls=${`kg-panel-${tab}`}
+              aria-controls=${tab === this.#tab ? `kg-panel-${tab}` : nothing}
               tabindex=${tab === this.#tab ? "0" : "-1"}
               @click=${() => {
                 select(tab, false);
@@ -282,12 +282,9 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const states = shown.map((item) => snapshot && plansFor(snapshot, item.family.child));
     const failed = states.some((state) => state?.error !== undefined && state.data === undefined);
     const { focus } = records;
+    // A day's rows are drawn once every child's times of it have come.
     this.#focusWaits =
-      focus !== undefined &&
-      !failed &&
-      rows(focus.day).some(
-        (row) => row.item.family.child.child_id === focus.childId && row.on === undefined,
-      );
+      focus !== undefined && !failed && rows(focus.day).some((row) => row.on === undefined);
     if (shown.length === 0 && !marked) return html`<p class="window-note">${t("allHidden")}</p>`;
     const received = states.reduce<number | undefined>(
       (oldest, state) =>

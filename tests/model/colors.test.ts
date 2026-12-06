@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   contrast,
   css,
-  errorOn,
   isDark,
   mix,
   onFill,
@@ -50,8 +49,6 @@ describe("Komme/gå's colours", () => {
     expect(contrast(onDark, dark)).toBeGreaterThanOrEqual(READABLE);
     // On a surface halfway between black and white, only white itself is read on it.
     expect(readableOn([0, 0, 0], [114, 114, 114])).toEqual([255, 255, 255]);
-    expect(errorOn([219, 68, 55], light)).toEqual([44, 14, 11]);
-    expect(errorOn([219, 68, 55], dark)).toEqual([241, 180, 175]);
   });
 
   it("are set as custom properties", () => {
@@ -59,7 +56,18 @@ describe("Komme/gå's colours", () => {
       "--kg-on-primary": "rgb(0, 0, 0)",
       "--kg-on-error": "rgb(0, 0, 0)",
       "--kg-accent": css(readableOn([3, 169, 244], [255, 255, 255])),
-      "--kg-error": "rgb(44, 14, 11)",
+      "--kg-error": css(readableOn([219, 68, 55], [255, 255, 255])),
     });
+  });
+
+  it("keep the error red where it is darkened until it can be read", () => {
+    for (const surface of [
+      [255, 255, 255],
+      [28, 28, 28],
+    ] as const) {
+      const [red, green, blue] = readableOn([219, 68, 55], surface);
+      expect(contrast([red, green, blue], surface)).toBeGreaterThanOrEqual(READABLE);
+      expect(red).toBeGreaterThan(2 * Math.max(green, blue));
+    }
   });
 });

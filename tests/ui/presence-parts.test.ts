@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { render } from "lit/html.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -184,3 +186,34 @@ function snapshotWith(data: PlansData): Parameters<typeof planOn>[0] {
     plans: new Map([[`${childKey(IDA)}#plans|${RANGE.start}`, { data, error: undefined }]]),
   } as unknown as Parameters<typeof planOn>[0];
 }
+
+describe("Komme/gå's modules", () => {
+  const MODULES = [
+    "src/ui/presence.ts",
+    "src/ui/combobox.ts",
+    "src/ui/sheet.ts",
+    "src/ui/records.ts",
+    "src/ui/plan-check.ts",
+    "src/ui/plan-lines.ts",
+    "src/model/presence.ts",
+    "src/model/colors.ts",
+  ];
+
+  it("document each property of the interfaces they export", () => {
+    const missing: string[] = [];
+    for (const path of MODULES) {
+      const source = readFileSync(path, "utf8");
+      for (const [, name, body] of source.matchAll(
+        /^export interface (\w+)[^{]*\{\n([\s\S]*?)^\}/gm,
+      )) {
+        const lines = String(body).split("\n");
+        lines.forEach((line, index) => {
+          const property = /^ {2}(?:readonly )?(\w+)\??:/.exec(line)?.[1];
+          if (property && !(lines[index - 1] ?? "").trim().endsWith("*/"))
+            missing.push(`${String(name)}.${property}`);
+        });
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

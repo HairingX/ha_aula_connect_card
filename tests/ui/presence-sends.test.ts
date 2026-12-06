@@ -205,6 +205,36 @@ describe("a save Aula Connect refused", () => {
     await save(card);
     expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
   });
+
+  it("says a time outside the hours as a refusal where the hours are not known", async () => {
+    const { card } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/opening_hours": () => new Promise(() => undefined),
+        "aula_connect/plan/save": () => {
+          throw wsError(
+            "invalid_format",
+            "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
+          );
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "1510");
+    await save(card);
+    expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
+  });
+
+  it("says a day locked for a reason not kept as a refusal", async () => {
+    const { card, hass } = await presence({ config: { children: [1001] } });
+    recordsFor(hass.connection).set({
+      ...pickedUpBy(IDA, "Mormor Grethe"),
+      status: "locked",
+      hidden: false,
+    });
+    await tap(card, row(1001, TODAY));
+    expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
+  });
 });
 
 describe("a name who collects", () => {
@@ -309,6 +339,63 @@ describe("a name who collects", () => {
   });
 });
 
+describe("a name who collects as the connection drops", () => {
+  it("is not sent after the connection went, nor the times", async () => {
+    const link: { hass?: FakeHass } = {};
+    const oskar = { ...OSKAR, entry_id: "entry-b" };
+    const { card, hass } = await presence({
+      children: [IDA, oskar],
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          present(link.hass).connection.emit("disconnected");
+          return { added: true };
+        },
+      }),
+    });
+    link.hass = hass;
+    const records = recordsFor(hass.connection);
+    records.set(pickedUpBy(IDA, "Faster Ruth"));
+    records.set(pickedUpBy(oskar, "Onkel Bo"));
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await save(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toEqual([]);
+    expect(status(hass, OSKAR)).toBe("pickupNotSent");
+    expect(result(card)).toBe(
+      "Faster Ruth er tilføjet som henteansvarlig for Ida. " +
+        "Onkel Bo blev ikke tilføjet for Oskar: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+    );
+  });
+
+  it("says whether it may have gone, as the connection was lost or was already down", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          throw lost();
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Faster Ruth");
+    await save(card);
+    expect(status(hass, IDA)).toBe("pickupUnknown");
+    expect(result(card)).toBe(
+      "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt.",
+    );
+    recordsFor(hass.connection).delete(IDA, TODAY);
+    await settled(card);
+    hass.connection.connected = false;
+    await pickName(card, "Faster Ruth");
+    await save(card);
+    expect(status(hass, IDA)).toBe("pickupNotSent");
+    expect(result(card)).toBe(
+      "Faster Ruth blev ikke tilføjet for Ida: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+    );
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+  });
+});
+
 async function openDelete(card: Card): Promise<void> {
   await tap(card, row(1001, TODAY));
   await tap(card, "dialog .kg-scope-open");
@@ -376,6 +463,47 @@ describe("a series delete not confirmed", () => {
     expect(texts(card, "dialog .kg-scope .kg-error")).toEqual([
       "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om Idas gentagelse blev slettet.",
     ]);
+    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+  });
+
+  it("says it was not deleted where Aula Connect found it not done, or the connection was down", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("not_done", "Not done");
+        },
+      }),
+    });
+    await openDelete(card);
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    expect(texts(card, "dialog .kg-error")).toEqual(["Gentagelsen blev ikke slettet."]);
+    hass.connection.connected = false;
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    expect(texts(card, "dialog .kg-error")).toEqual([
+      "Gentagelsen blev ikke slettet: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+    ]);
+    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+  });
+
+  it("deleted after its step was left closes the sheet all the same", async () => {
+    let release: (answer: unknown) => void = () => undefined;
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      }),
+    });
+    await openDelete(card);
+    await tap(card, "dialog .kg-delete");
+    await tap(card, "dialog .detail-close");
+    expect(texts(card, "dialog .kg-scope .window-note")).toEqual(["Sletter Idas gentagelse …"]);
+    release({ deleted: true });
+    await settled(card);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
   });
 
@@ -455,6 +583,38 @@ describe("Fravær and Henteansvarlige while the connection is down", () => {
     ]);
     const send = find(card, "dialog .window-actions .filled-button");
     expect(send.getAttribute("aria-describedby")).toBe("wait-connection-window");
+    for (const answer of all(card, "dialog .answer-day .choice:nth-child(2)") as HTMLElement[])
+      answer.click();
+    await settled(card);
+    const ready = find(card, "dialog .window-actions .filled-button", undefined, HTMLButtonElement);
+    expect(ready.disabled).toBe(false);
+    ready.click();
+    await settled(card);
+    expect(sent(hass, "vacation_request/answer")).toEqual([]);
+  });
+
+  it("waits with sickness alone, and with vacations alone", async () => {
+    for (const config of [{ vacation: false }, { sick: false }]) {
+      const { card, hass } = await presence({ tab: "absence", config });
+      hass.connection.emit("disconnected");
+      await settled(card);
+      expect(texts(card, "#wait-connection")).toEqual(["Kan ændres, når forbindelsen er tilbage."]);
+      const acting = all(card, ".window-actions button") as HTMLElement[];
+      expect(acting.length).toBeGreaterThan(0);
+      for (const button of acting) {
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.getAttribute("aria-describedby")).toBe("wait-connection");
+        button.click();
+      }
+      await settled(card);
+      expect(all(card, "dialog[open]")).toHaveLength(0);
+      hass.connection.emit("ready");
+      await settled(card);
+      for (const button of all(card, ".window-actions button")) {
+        expect(button.hasAttribute("aria-disabled")).toBe(false);
+        expect(button.hasAttribute("aria-describedby")).toBe(false);
+      }
+    }
   });
 
   it("Henteansvarlige waits too", async () => {

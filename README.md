@@ -474,8 +474,8 @@ reader reads it as "Ida, i dag: Hentes 15.30 af Mor – ret".
 
 ![Tider](docs/presence-thu-1000-380-light-blue-da-2child.png)
 
-**Tider** shows the day that matters - today until the last child has gone home, then the next
-school day - with a switch between **I dag** and **I morgen** (or the next school day's name), the
+**Tider** shows the day that matters - today until the last child shown has left, each at the
+time its plan says it goes or else when its institution closes, then the next school day - with a switch between **I dag** and **I morgen** (or the next school day's name), the
 institution's hours, and a row for each child the children's bar shows: "Kommer 08.00 · Hentes
 15.30 af Mor · hver uge til 17. dec.", or **Ingen tider**. A day that cannot be planned says why:
 **Overstået**, **Weekend**, **Ferie/fri**, **Lukket**, **Mere end et år frem**, or **Ingen
@@ -513,8 +513,8 @@ reported sick today is listed with **Fortryd**.
 ![A repeat that overwrites times saved before](docs/presence-thu-1000-380-light-blue-da-2child-overlap.png)
 
 A day of a series is changed for that day alone, "Du retter kun denne torsdag", until **Skift**
-chooses the whole series from it; there, **Slet gentagelse** deletes the series from that day on,
-in a step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
+chooses the whole series from it; there, **Slet Idas gentagelse fra torsdag** deletes the series
+from that day on, in a step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
 repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
 so before the tap: "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra torsdag 12.
 nov. til torsdag 17. dec. Gemmer du, overskrives de." Its one button says what it does: **Gem i
@@ -919,13 +919,16 @@ login it reads that kind through, your own first.
   back whether the change was done, and sends nothing to Aula. A change answers `after_error: true`
   where Aula answered with an error and it was found done, and fails with `not_done` or `unknown`.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
-  the days asked, both included, by the overview and **Uge** once a day.
+  the days asked, both included, by the overview and **Uge** once a day, and by **Tider** and its
+  sheet 62 days at a time from today, once a day and again after Aula refused a save for the
+  institution's hours or a closed day.
 - `aula_connect/plans/subscribe`, with a child's `entry_id` and `child_id` and the days from the
-  Monday of this week to the end of the next, for the overview and **Tider**; browsed to
-  other weeks, **Tider** subscribes for that week too, for as long as it shows it and a minute
-  after. An Aula Connect without it leaves the times out.
+  Monday of this week to the end of the next, for the overview and **Tider**; each week further on
+  that **Kommende dage** unfolds, or that holds a day not saved, **Tider** subscribes for apart,
+  for as long as it shows it and a minute after. An Aula Connect without it leaves the times out.
 - `aula_connect/plan/overlap` with a child's `entry_id` and `child_id`, the `date`, the `repeat`
-  and its `repeat_to`, when a repeat or its end is changed in a day's window; it only reads.
+  and its `repeat_to`, for each child a day's window would save with a repeat or an end other than
+  the day's own, the save button waiting for it; it only reads.
 - `aula_connect/plan/save` with a child's `entry_id` and `child_id`, the `date`, `exit_type`,
   `entry`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `comment`,
   `spare_time`, `repeat` and `repeat_to`, and `aula_connect/plan/delete_repeat` with a `plan_id`

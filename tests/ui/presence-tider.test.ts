@@ -7,6 +7,7 @@ import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
 import { all } from "../fixtures/mount.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { toggleChild } from "../../src/core/selection.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
@@ -136,6 +137,11 @@ describe("Vis on a day not saved", () => {
     await settled(card);
     expect(find(card, ".kg-segment[aria-pressed='true']").textContent).toContain("I morgen");
     expect(root(card).activeElement).toBe(find(card, row(1001, FRIDAY)));
+    records.focus = { childId: 1001, day: "2026-11-19" };
+    card.setConfig({ type: "custom:aula-connect-presence-card" });
+    await settled(card);
+    expect(find(card, ".kg-coming", undefined, HTMLDetailsElement).open).toBe(true);
+    expect(root(card).activeElement).toBe(find(card, row(1001, "2026-11-19")));
     const coming = find(card, ".kg-coming", undefined, HTMLDetailsElement);
     coming.open = false;
     coming.dispatchEvent(new Event("toggle"));
@@ -144,6 +150,40 @@ describe("Vis on a day not saved", () => {
     card.setConfig({ type: "custom:aula-connect-presence-card" });
     await settled(card);
     expect(find(card, ".kg-coming", undefined, HTMLDetailsElement).open).toBe(true);
+    expect(root(card).activeElement).toBe(find(card, row(1001, "2026-11-19")));
+  });
+});
+
+describe("Vis on a week still to come", () => {
+  it("waits for every child's times of the week, then focuses the row", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) =>
+          message.start === "2026-11-16" ? undefined : plansOf(message),
+      }),
+    });
+    const records = recordsFor(hass.connection);
+    remember(hass, record(IDA, "2026-11-19", { hidden: true }));
+    records.focus = { childId: 1001, day: "2026-11-19" };
+    card.setConfig({ type: "custom:aula-connect-presence-card" });
+    await settled(card);
+    expect(records.focus).toEqual({ childId: 1001, day: "2026-11-19" });
+    const answer = async (childId: number): Promise<void> => {
+      const week = present(
+        hass.connection.active.find(
+          (item) =>
+            item.message.type === "aula_connect/plans/subscribe" &&
+            item.message.start === "2026-11-16" &&
+            item.message.child_id === childId,
+        ),
+      );
+      week.callback(plansOf(week.message));
+      await settled(card);
+    };
+    await answer(1001);
+    expect(records.focus).toEqual({ childId: 1001, day: "2026-11-19" });
+    await answer(1002);
+    expect(records.focus).toBeUndefined();
     expect(root(card).activeElement).toBe(find(card, row(1001, "2026-11-19")));
   });
 });
@@ -237,5 +277,14 @@ describe("Komme/gå left alone", () => {
     history.replaceState(null, "", "/aula/fravaer?aula=sygemeld");
     const { card } = await presence({ config: { sick: false } });
     expect(texts(card, "dialog .window-note")).toContain("Det er slået fra på dette dashboard.");
+  });
+});
+
+describe("Komme/gå's folds", () => {
+  it("each show a chevron that turns as it opens", async () => {
+    const { card } = await presence();
+    expect(all(card, ".kg-coming > summary .chevron")).toHaveLength(1);
+    await tap(card, row(1001, TODAY));
+    expect(all(card, "dialog .kg-more > summary .chevron")).toHaveLength(1);
   });
 });

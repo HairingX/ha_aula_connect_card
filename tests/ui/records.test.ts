@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { padForSnackbar } from "../../src/ui/presence-dom.ts";
-import { PlanRecords, recordsFor, type PlanRecord } from "../../src/ui/records.ts";
+import { PlanRecords, recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { FakeConnection, present } from "../fake-hass.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
@@ -64,7 +64,7 @@ describe("Komme/gå's memory", () => {
   it("speaks through one live region, moved into a sheet and back to the page", () => {
     const records = new PlanRecords();
     records.place(undefined);
-    expect(document.querySelectorAll(".aula-live")).toHaveLength(0);
+    expect(document.querySelectorAll(".aula-live")).toHaveLength(1);
     records.status("Søger…", 500);
     records.status("Ingen fundet", 500);
     vi.advanceTimersByTime(500);
@@ -83,6 +83,8 @@ describe("Komme/gå's memory", () => {
     records.place(undefined, shadow);
     expect(region.parentElement).toBe(document.body);
     records.say("Gemt");
+    expect(region.textContent).toBe("Ingen fundet");
+    vi.advanceTimersByTime(SAY_MS);
     expect(region.textContent).toBe("Gemt");
     host.remove();
     region.remove();

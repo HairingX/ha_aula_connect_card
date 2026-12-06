@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
+import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { valuesOf } from "../../src/model/presence.ts";
-import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
+import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { CONTACT_GROUPS, CONTACTS, todayOf } from "../fixtures/family.ts";
 import { all, type Card } from "../fixtures/mount.ts";
@@ -153,7 +154,44 @@ describe("deleting a repeat", () => {
   });
 });
 
+describe("the live region", () => {
+  it("is on the page from the first render, and says a save once the sheet is gone", async () => {
+    const { card, hass } = await presence({ config: { children: [1001] } });
+    const region = recordsFor(hass.connection).region;
+    expect(region.isConnected).toBe(true);
+    await tap(card, row(1001, TODAY));
+    expect(region.closest("dialog.kg-sheet")).not.toBeNull();
+    await write(card, "#kg-exit", "1510");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(region.parentElement).toBe(document.body);
+    expect(region.textContent).not.toBe("Gemt for Ida i dag");
+    await vi.advanceTimersByTimeAsync(SAY_MS);
+    expect(region.textContent).toBe("Gemt for Ida i dag");
+  });
+});
+
 describe("closing the sheet", () => {
+  it("keeps what was written for a day not saved where the card takes the sheet away", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("home_assistant_error", "Down");
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "1510");
+    await save(card);
+    await write(card, "#kg-exit", "1520");
+    await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
+    await settled(card);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)?.values.exit).toBe("15:20");
+  });
+
   it("by a tap beside it, by its close event, or not while a window is over it", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
@@ -469,6 +507,8 @@ describe("windows over the sheet", () => {
     await tap(card, "dialog .kg-sick .text-button");
     expect(texts(card, "dialog dialog .detail-title")).toEqual(["Fortryd sygemeldingen"]);
     await tap(card, "dialog dialog .detail-close");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.textContent.trim()).toBe("Fortryd");
     await offline(card, hass);
     await tap(card, "dialog .kg-sick .text-button");
     expect(all(card, "dialog dialog")).toHaveLength(0);
@@ -605,5 +645,53 @@ describe("the sheets of other pages", () => {
     await tap(card, "dialog .detail-close");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.classList.contains("kg-delete-open")).toBe(true);
+  });
+});
+
+describe("an error of the sheet", () => {
+  function spoken(card: Card, element: Element | null | undefined): string[] {
+    const ids = (element?.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
+    return ids.flatMap((id) => {
+      const found = root(card).querySelector(`#${id}`);
+      return found ? [found.textContent.trim()] : [];
+    });
+  }
+
+  it("is spoken with the field focus moves to", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await write(card, "#kg-entry", "");
+    await tap(card, "dialog .face-choice", "Ida");
+    await write(card, "#kg-entry", "8");
+    await tap(card, "dialog .kg-save");
+    await vi.advanceTimersByTimeAsync(0);
+    const type = root(card).activeElement;
+    expect(type?.getAttribute("name")).toBe("kg-type");
+    expect(spoken(card, type)).toEqual(texts(card, "#kg-type .kg-error"));
+    expect(spoken(card, type)).toHaveLength(1);
+  });
+
+  it("is spoken with the children chosen and the activity's remark", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-entry", "99");
+    await tap(card, "dialog .face-choice", "Ida");
+    expect(spoken(card, root(card).querySelector("#kg-for"))).toEqual(["Vælg mindst ét barn."]);
+    await tap(card, "dialog .face-choice", "Ida");
+    await write(card, "#kg-entry", "8");
+    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
+    more.open = true;
+    more.dispatchEvent(new Event("toggle"));
+    await settled(card);
+    const spare = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
+    spare.checked = true;
+    spare.dispatchEvent(new Event("change"));
+    await settled(card);
+    await write(card, "#kg-spareStart", "13");
+    await write(card, "#kg-spareEnd", "14");
+    await write(card, "#kg-spareComment", "x".repeat(251));
+    await tap(card, "dialog .kg-save");
+    const remark = spoken(card, root(card).querySelector("#kg-spareComment"));
+    expect(remark).toEqual(["1 tegn for meget."]);
   });
 });

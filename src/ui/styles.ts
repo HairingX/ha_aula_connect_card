@@ -4673,7 +4673,7 @@ export const presence = css`
     opacity: 0.45;
     cursor: default;
   }
-  .kg-confirm .filled-button.danger {
+  .kg-sheet .filled-button.danger {
     background: var(--error-color, #db4437);
     color: var(--kg-on-error, #000);
   }
@@ -4684,12 +4684,18 @@ export const presence = css`
   .kg-coming > summary,
   .kg-more > summary {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    gap: var(--aula-space-2);
     min-height: var(--aula-target);
-    justify-content: center;
     cursor: pointer;
     list-style: none;
+  }
+  .kg-more-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
   .kg-coming > summary::-webkit-details-marker,
   .kg-more > summary::-webkit-details-marker {
@@ -4880,11 +4886,6 @@ export const presence = css`
   .kg-time {
     max-width: 10em;
   }
-  .kg-time-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--aula-space-3);
-  }
   .kg-who {
     position: relative;
   }
@@ -4931,16 +4932,6 @@ export const presence = css`
   .kg-more[open] > summary {
     margin-bottom: var(--aula-space-3);
   }
-  .kg-more-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-4);
-  }
-  .kg-end {
-    display: flex;
-    gap: var(--aula-space-2);
-    align-items: center;
-  }
   .kg-date {
     display: flex;
     align-items: center;
@@ -4950,22 +4941,20 @@ export const presence = css`
     flex: 1;
     min-width: 0;
   }
-  /* The picker shows only its calendar: the date is written in the field beside it. */
-  .kg-picker::-webkit-datetime-edit {
-    display: none;
-  }
-  .kg-picker::-webkit-calendar-picker-indicator {
-    margin: auto;
-    cursor: pointer;
+  /* The date input is not shown: its button opens its picker, which the browser places by it. */
+  .kg-pick-wrap {
+    position: relative;
+    flex: none;
   }
   .kg-picker {
-    flex: none;
-    width: var(--aula-target);
-    min-height: var(--aula-target);
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     padding: 0;
     border: 0;
-    background: none;
-    color: var(--aula-text);
+    opacity: 0;
+    pointer-events: none;
     color-scheme: light dark;
   }
   .kg-foot {

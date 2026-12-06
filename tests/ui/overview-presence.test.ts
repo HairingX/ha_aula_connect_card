@@ -9,6 +9,7 @@ import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts } from "./family-helpers.ts";
 import {
+  allowing,
   choose,
   commands,
   FRIDAY,
@@ -114,5 +115,45 @@ describe("the overview's times", () => {
     expect(all(card, ".ov-plan .pack-edit")).toHaveLength(0);
     hass.connection.emit("disconnected");
     await settled(card);
+  });
+
+  it("reads back a day not confirmed where the day may no longer be planned", async () => {
+    const { card, hass } = await overview({
+      children: allowing(["sick_reports"]),
+      commands: commands({ "aula_connect/check": () => ({ result: "not_done" }) }),
+    });
+    expect(all(card, ".ov-plan .pack-edit")).toHaveLength(0);
+    await remember(
+      hass,
+      record(IDA, TODAY, {
+        status: "unknown",
+        hidden: true,
+        sent: { type: "aula_connect/plan/save", child_id: 1001 },
+      }),
+    );
+    await settled(card);
+    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Tjek igen"]);
+  });
+
+  it("reads back a day not confirmed on a tap, as Tider does, sending nothing", async () => {
+    const { card, hass } = await overview({
+      commands: commands({ "aula_connect/check": () => ({ result: "not_done" }) }),
+    });
+    await remember(
+      hass,
+      record(IDA, TODAY, {
+        status: "unknown",
+        hidden: true,
+        sent: { type: "aula_connect/plan/save", child_id: 1001 },
+      }),
+    );
+    await settled(card);
+    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Tjek igen"]);
+    await tap(card, ".ov-plan .pack-edit");
+    await settled(card);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(hass.callWS.mock.calls.filter(([m]) => m.type === "aula_connect/check")).toHaveLength(1);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)?.status).toBe("notSent");
+    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Ret"]);
   });
 });

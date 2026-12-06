@@ -52,13 +52,14 @@ import type { Load, Loads } from "./loads.ts";
 import {
   dayLine,
   dayWord,
+  fieldClock,
   hoursLine,
   joinSentences,
   leaveText,
   LOCKS,
   possessive,
 } from "./plan-lines.ts";
-import { clockText, faceImage, icon, listOf } from "./primitives.ts";
+import { faceImage, icon, listOf } from "./primitives.ts";
 import {
   openSheet,
   type ContactSource,
@@ -577,7 +578,7 @@ export function renderTider(
               >${
                 received
                   ? t("kgOffline", {
-                      time: formatTime(received, ctx.language, ctx.zone, ctx.amPm),
+                      time: formatTime(received, ctx.language, ctx.zone, false),
                     })
                   : t("kgOfflineNoTimes")
               }</span
@@ -726,7 +727,10 @@ function coming(
     @toggle=${actions.state.toggled("kg-coming", later.length > 0)}
   >
     <summary>
-      <span class="kg-more-title">${t("kgComing")}</span><span class="kg-more-sum">${sum}</span>
+      <span class="kg-more-text"
+        ><span class="kg-more-title">${t("kgComing")}</span
+        ><span class="kg-more-sum">${sum}</span></span
+      >${icon("mdi:chevron-down", "chevron")}
     </summary>
     ${parts}
   </details>`;
@@ -819,6 +823,17 @@ const PRIMARY: Rgb = [3, 169, 244];
 const ERROR: Rgb = [219, 68, 55];
 const SURFACE: Rgb = [255, 255, 255];
 
+// A theme may write a colour any way CSS takes; the browser gives a colour's computed value as rgb().
+function resolved(host: HTMLElement, value: string): Rgb | undefined {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  if (probe.style.color === "") return undefined;
+  (host.shadowRoot ?? host).append(probe);
+  const color = parseColor(getComputedStyle(probe).color);
+  probe.remove();
+  return color;
+}
+
 /**
  * Sets Komme/gå's colours on `host` from Home Assistant's theme as it is on it: the text on a
  * filled button, the accent and focus ring, and the error, each readable on the card. Returns
@@ -826,7 +841,10 @@ const SURFACE: Rgb = [255, 255, 255];
  */
 export function applyTheme(host: HTMLElement, last: string): string {
   const style = getComputedStyle(host);
-  const read = (name: string): Rgb | undefined => parseColor(style.getPropertyValue(name));
+  const read = (name: string): Rgb | undefined => {
+    const value = style.getPropertyValue(name).trim();
+    return value === "" ? undefined : (parseColor(value) ?? resolved(host, value));
+  };
   const colors = themeColors(
     read("--primary-color") ?? PRIMARY,
     read("--error-color") ?? ERROR,
@@ -840,15 +858,25 @@ export function applyTheme(host: HTMLElement, last: string): string {
 
 /** What a card gives the sheet it opens. */
 export interface HostParts {
+  /** The card. */
   readonly state: CardState;
+  /** Komme/gå's memory of the connection. */
   readonly records: PlanRecords;
+  /** The store's data as it is now; undefined before it has any. */
   readonly snapshot: () => StoreSnapshot | undefined;
+  /** The family's children, in the children's bar's order. */
   readonly children: () => readonly SheetChild[];
+  /** The institutions' hours, read by the period asked. */
   readonly hours: Loads<OpeningHours>;
+  /** Where the contact lists come from; undefined where the user may read none. */
   readonly contacts: () => ContactSource | undefined;
+  /** Who is offered in the sick window, where sickness is reported from the card. */
   readonly sick: () => readonly SickTarget[] | undefined;
+  /** The guardian a sick report is undone as. */
   readonly sender: string | undefined;
-  readonly root: () => ParentNode;
+  /** The card's shadow root, where the sheet is rendered, to find its fields in. */
+  readonly root: () => ShadowRoot;
+  /** The day that is today, by the card's clock. */
   readonly today: () => Day;
 }
 
@@ -911,21 +939,21 @@ function goesHome(plan: Plan | null, data: PlansData, ctx: ViewContext): string 
   if (!plan) return undefined;
   return (
     leaveText(plan, data, ctx) ??
-    (plan.entry === null ? undefined : ctx.t("planComes", { time: clockText(plan.entry, ctx) }))
+    (plan.entry === null ? undefined : ctx.t("planComes", { time: fieldClock(plan.entry, ctx) }))
   );
 }
 
 /**
  * Renders the overview's line of a child's coming and going on the day it shows, with **Ret**,
  * which opens the sheet for that day with the child chosen, where its day may be planned; with
- * what was not saved beside what Aula has, where a save went wrong. Nothing for a day with
- * neither.
+ * what was not saved beside what Aula has, where a save went wrong, and **Tjek igen** in place of
+ * **Ret** where it is not confirmed. Nothing for a day with neither.
  */
 export function overviewTimes(
   row: DayRow,
   day: Day,
   ctx: ViewContext,
-  actions: Pick<RowActions, "online" | "open" | "state">,
+  actions: Pick<RowActions, "online" | "open" | "check" | "state">,
 ): unknown {
   const { t } = ctx;
   const { on, record } = row;
@@ -945,7 +973,8 @@ export function overviewTimes(
   const name = actions.state.face(child).name;
   const waits = record?.status === "saving" || record?.status === "checking";
   const key = `plan|${String(child.child_id)}|${day}`;
-  const can = plannable(row) && !waits;
+  const checks = record !== undefined && unsure(record) && !waits;
+  const can = (plannable(row) || checks) && !waits;
   return html`<p class="ov-plan">
     ${record ? icon("mdi:alert-circle", "kg-row-mark") : icon("mdi:human-male-child")}
     ${shown ? html`<span class="kg-lines">${shown.line}</span>` : html`<span>${now}</span>`}
@@ -954,19 +983,23 @@ export function overviewTimes(
         ? html`<button
             class="pack-edit"
             type="button"
-            aria-haspopup="dialog"
+            aria-haspopup=${checks ? nothing : "dialog"}
             aria-disabled=${actions.online ? "false" : "true"}
-            aria-label=${t("kgOverviewEdit", {
+            aria-label=${t(checks ? "kgOverviewCheck" : "kgOverviewEdit", {
               name,
               day: dayWord(day, ctx),
               line,
             })}
             data-detail=${key}
             @click=${() => {
-              if (actions.online) actions.open(day, [child.child_id], key);
+              if (!actions.online) return;
+              if (checks) actions.check(record);
+              else actions.open(day, [child.child_id], key);
             }}
           >
-            ${icon("mdi:pencil-outline")}<span>${t("packEdit")}</span>
+            ${icon(checks ? "mdi:refresh" : "mdi:pencil-outline")}<span
+              >${t(checks ? "kgCheck" : "packEdit")}</span
+            >
           </button>`
         : nothing
     }
@@ -993,7 +1026,10 @@ export function elsewhereLine(
     }}
   >
     ${icon("mdi:alert-circle")}<span
-      >${ctx.t(records.some(unsure) ? "kgOverviewUnsure" : "kgOverviewNotSaved", { n })}</span
+      >${ctx.t(records.some(unsure) ? "kgOverviewUnsure" : "kgOverviewNotSaved", {
+        n,
+        page: ctx.t("navPresence"),
+      })}</span
     >
   </button>`;
 }

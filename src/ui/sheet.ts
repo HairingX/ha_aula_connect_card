@@ -83,6 +83,7 @@ import {
   hoursLine,
   LOCKS,
   planLine,
+  joinSentences,
   possessive,
   seriesText,
   TYPES,
@@ -141,8 +142,8 @@ export interface SheetHost {
   sick(): readonly SickTarget[] | undefined;
   /** The guardian a sick report is undone as. */
   readonly sender: string | undefined;
-  /** Where the sheet is rendered, to find its fields in. */
-  root(): ParentNode;
+  /** The card's shadow root, where the sheet is rendered, to find its fields in. */
+  root(): ShadowRoot;
 }
 
 /** A child of the sheet, as it stands at a render. */
@@ -184,6 +185,9 @@ type Ready = Kid & { readonly on: PlanOn };
 
 const ready = (kid: Kid): kid is Ready => kid.chosen && kid.on !== undefined;
 
+// The key of a child's undo-sick window, which is also its button's, so that closing it focuses it.
+const UNDO = "undo|";
+
 /** Opens the sheet of `day` for the children `chosen`; `key` is the opening button's `data-detail`. */
 export function openSheet(host: SheetHost, day: Day, chosen: readonly number[], key: string): void {
   const sheet = new Sheet(host, day, chosen);
@@ -216,6 +220,8 @@ class Sheet {
   #close: (() => void) | undefined;
   #confirm: { readonly kids: readonly number[]; readonly discard: boolean } | undefined;
   #deleting: Deleting | undefined;
+  #last: readonly Kid[] = [];
+  #returnTo: HTMLElement | undefined;
   #inner: Inner | undefined;
   #sickWindow: SickWindow | undefined;
   #added: { readonly name: string; readonly names: readonly string[] }[] = [];
@@ -238,6 +244,7 @@ class Sheet {
 
   /** Keeps what was written for a child with a record in its record, as the sheet goes. */
   closed(): void {
+    this.#keep(this.#last);
     this.#open = false;
     this.#inner?.closed?.();
     this.#inner = undefined;
@@ -362,6 +369,7 @@ class Sheet {
   render(ctx: ViewContext, close: () => void): TemplateResult {
     this.#close = close;
     const kids = this.#kids(ctx);
+    this.#last = kids;
     const chosen = kids.filter(ready);
     const targets = chosen.filter((kid) => kid.changed);
     const problems = [...this.#formats(), ...targets.flatMap((kid) => this.#problems(kid, ctx))];
@@ -393,7 +401,9 @@ class Sheet {
       this.#inner = undefined;
       inner.closed?.();
       this.#update();
-      this.#focusLater(".kg-sick-button");
+      this.#focusLater(
+        inner.key.startsWith(UNDO) ? `[data-undo="${inner.key}"]` : ".kg-sick-button",
+      );
     });
   }
 
@@ -431,8 +441,27 @@ class Sheet {
       this.#close?.();
       return;
     }
-    this.#confirm = { kids: untried.map((kid) => kid.child.child_id), discard: false };
+    this.#askConfirm({ kids: untried.map((kid) => kid.child.child_id), discard: false });
+  }
+
+  // The question is asked over the sheet; once answered with the sheet left open, the focus goes
+  // back where it was, or to the sheet's title where that is gone.
+  #askConfirm(confirm: { readonly kids: readonly number[]; readonly discard: boolean }): void {
+    const active = this.#host.root().activeElement;
+    this.#returnTo = active instanceof HTMLElement ? active : undefined;
+    this.#confirm = confirm;
     this.#update();
+  }
+
+  #answered(): void {
+    this.#confirm = undefined;
+    this.#update();
+    const back = this.#returnTo;
+    this.#returnTo = undefined;
+    setTimeout(() => {
+      if (back?.isConnected) back.focus();
+      else this.#host.root().querySelector<HTMLElement>("#kg-title")?.focus();
+    }, 0);
   }
 
   #keep(kids: readonly Kid[]): void {
@@ -456,8 +485,7 @@ class Sheet {
       (kid) => kid.chosen && kid.record !== undefined && !confirm.kids.includes(kid.child.child_id),
     );
     const keep = (): void => {
-      this.#confirm = undefined;
-      this.#update();
+      this.#answered();
     };
     const title = confirm.discard
       ? t("kgDiscardFor", { names })
@@ -505,7 +533,7 @@ class Sheet {
                   this.#chosen.delete(kid.child.child_id);
                 }
                 if (kids.some((kid) => kid.chosen && !confirm.kids.includes(kid.child.child_id)))
-                  this.#update();
+                  this.#answered();
                 else this.#close?.();
                 return;
               }
@@ -569,7 +597,9 @@ class Sheet {
     const { t } = ctx;
     const today = this.#day === ctx.today;
     const date = capitalize(formatDay(this.#day, ctx.language), ctx.language);
-    const meta = today ? t("kgTodayDate", { day: date.toLocaleLowerCase(ctx.language) }) : date;
+    const meta = today
+      ? t("kgTodayDate", { day: ctx.lang === "da" ? date.toLocaleLowerCase(ctx.language) : date })
+      : date;
     const sick = today ? this.#host.sick()?.filter(reportable) : undefined;
     const online = this.#host.online();
     return html`<header class="detail-head kg-head">
@@ -584,7 +614,7 @@ class Sheet {
           ${icon("mdi:close")}
         </button>
         <div class="detail-titles">
-          <h2 id="kg-title" class="detail-title">${t("kgEditTitle")}</h2>
+          <h2 id="kg-title" class="detail-title" tabindex="-1">${t("kgEditTitle")}</h2>
           <p class="detail-meta">${meta}</p>
         </div>
         ${
@@ -630,13 +660,14 @@ class Sheet {
                 ? html`<button
                     class="text-button"
                     type="button"
+                    data-undo=${`${UNDO}${String(kid.child.child_id)}`}
                     aria-disabled=${online ? "false" : "true"}
                     @click=${() => {
                       if (!this.#host.online()) return;
                       openUndoSick(
                         this.#nested(),
                         kid.item.family,
-                        `undo|${String(kid.child.child_id)}`,
+                        `${UNDO}${String(kid.child.child_id)}`,
                         this.#host.sender,
                       );
                     }}
@@ -655,7 +686,12 @@ class Sheet {
     const none = kids.every((kid) => !kid.chosen);
     const hidden = kids.filter((kid) => kid.item.hidden && !kid.chosen);
     const error = none && (this.#tried || problems.length > 0) ? t("kgChooseOne") : undefined;
-    return html`<fieldset class="kg-field kg-for" id="kg-for" tabindex="-1">
+    return html`<fieldset
+      class="kg-field kg-for"
+      id="kg-for"
+      tabindex="-1"
+      aria-describedby=${error ? "kg-for-error" : nothing}
+    >
       <legend class="field-label">${t("pickupFor")}</legend>
       <div class="choices">
         ${kids.map((kid) => {
@@ -687,6 +723,7 @@ class Sheet {
                   hidden.map((kid) => kid.name),
                   ctx,
                 ),
+                n: hidden.length,
               })}
             </p>`
           : nothing
@@ -842,9 +879,15 @@ class Sheet {
       chosen.flatMap((kid) => (kid.hours ? [{ name: kid.name, ...kid.hours }] : [])),
       ctx,
     );
+    const typeError = shown("type").length > 0 ? "kg-type-error" : nothing;
     return html`${
       types.length > 0
-        ? html`<fieldset class="kg-field kg-types" id="kg-type" tabindex="-1">
+        ? html`<fieldset
+            class="kg-field kg-types"
+            id="kg-type"
+            tabindex="-1"
+            aria-describedby=${typeError}
+          >
             <legend class="field-label">
               ${several ? t("kgHowTheyGo") : t("kgHowGoes", { name: names })}
             </legend>
@@ -854,6 +897,7 @@ class Sheet {
                 <input
                   type="radio"
                   name="kg-type"
+                  aria-describedby=${typeError}
                   .checked=${type === value}
                   ?disabled=${lacking.length > 0 || this.#saving}
                   @change=${() => {
@@ -877,7 +921,7 @@ class Sheet {
               </label>`;
             })}
             ${typeLine ? html`<p class="field-help">${glue(typeLine)}</p>` : nothing}
-            ${this.#errors(shown("type"), ctx)}
+            ${this.#errors(shown("type"), ctx, "kg-type-error")}
           </fieldset>`
         : nothing
     }
@@ -893,7 +937,7 @@ class Sheet {
                 ctx,
                 hours,
               )}
-              <p class="field-help">${t("kgSelfHelp", { names })}</p>`
+              <p class="field-help">${t("kgSelfHelp", { names, n: chosen.length })}</p>`
           : nothing
     }
     ${type === "picked_up_by" ? this.#who(chosen, shown("who"), ctx) : nothing}
@@ -902,11 +946,11 @@ class Sheet {
     ${this.#more(chosen, shown, ctx)}`;
   }
 
-  #errors(found: readonly Problem[], ctx: ViewContext, id = ""): unknown {
+  #errors(found: readonly Problem[], ctx: ViewContext, id: string): unknown {
     const texts = [...new Set(found.map((problem) => problemText(problem, this.#day, ctx)))];
     return texts.length === 0
       ? nothing
-      : html`<p class="kg-error" id=${id || nothing}>
+      : html`<p class="kg-error" id=${id}>
           ${icon("mdi:alert-circle")}<span>${texts.join(" ")}</span>
         </p>`;
   }
@@ -996,7 +1040,7 @@ class Sheet {
           this.#update();
         }}
       />
-      <p class="field-help" id=${`${id}-notes`}>${glue(notes.join(" "))}</p>
+      <p class="field-help" id=${`${id}-notes`}>${glue(joinSentences(notes))}</p>
       ${this.#errors(errors, ctx, `${id}-error`)}
     </div>`;
   }
@@ -1150,7 +1194,7 @@ class Sheet {
             list: chosen
               .map(
                 (kid) =>
-                  `${kid.name} – ${kid.values.comment.trim() ? `”${kid.values.comment.trim()}”` : t("kgNone")}`,
+                  `${kid.name} – ${kid.values.comment.trim() ? t("kgQuoted", { text: kid.values.comment.trim() }) : t("kgNone")}`,
               )
               .join(" · "),
           }),
@@ -1199,8 +1243,10 @@ class Sheet {
       @toggle=${this.#host.state.toggled("kg-more", false)}
     >
       <summary>
-        <span class="kg-more-title">${t("kgMore")}</span
-        ><span class="kg-more-sum">${glue(summary)}</span>
+        <span class="kg-more-text"
+          ><span class="kg-more-title">${t("kgMore")}</span
+          ><span class="kg-more-sum">${glue(summary)}</span></span
+        >${icon("mdi:chevron-down", "chevron")}
       </summary>
       <div class="kg-field">
         <label class="field-label" for="kg-comment">${t("planComment")}</label>
@@ -1279,6 +1325,7 @@ class Sheet {
                             ctx,
                           ),
                           day,
+                          n: alone.length,
                         })
                       : t("kgRepeatFor", {
                           names: listOf(
@@ -1359,6 +1406,7 @@ class Sheet {
                 <textarea
                   id="kg-spareComment"
                   class="text-input"
+                  aria-describedby="kg-spareComment-error"
                   rows="2"
                   .value=${common(
                     spare.map((kid) => kid.values.spareComment),
@@ -1373,7 +1421,7 @@ class Sheet {
                     this.#update();
                   }}
                 ></textarea>
-                ${this.#errors(shown("spareComment"), ctx)}
+                ${this.#errors(shown("spareComment"), ctx, "kg-spareComment-error")}
               </div>`
           : nothing
       }
@@ -1400,6 +1448,9 @@ class Sheet {
         month: "short",
         year: "numeric",
       }).format(new Date(`${day}T12:00:00Z`));
+    // Browsers draw a date input each their own way, so it is hidden and a button opens its picker;
+    // without showPicker() the date is only written.
+    const picking = "showPicker" in HTMLInputElement.prototype;
     return html`<p class="field-help">
         ${t(repeat === "weekly" ? "planRepeatsWeekly" : week % 2 === 0 ? "planRepeatsEven" : "planRepeatsOdd", { n: week })}
       </p>
@@ -1421,24 +1472,44 @@ class Sheet {
               this.#update();
             }}
           />
-          <input
-            class="kg-picker"
-            type="date"
-            aria-label=${t("kgPickDate")}
-            min=${this.#day}
-            max=${last}
-            .value=${value}
-            ?disabled=${this.#saving}
-            @change=${(event: Event) => {
-              const day = (event.target as HTMLInputElement).value;
-              this.#raw.delete("repeatTo");
-              this.#touched = { ...this.#touched, repeatTo: day };
-              this.#update();
-            }}
-          />
+          ${
+            picking
+              ? html`<span class="kg-pick-wrap">
+                  <button
+                    class="icon-button kg-pick"
+                    type="button"
+                    aria-label=${t("kgPickDate")}
+                    ?disabled=${this.#saving}
+                    @click=${() => {
+                      this.#host.root().querySelector<HTMLInputElement>(".kg-picker")?.showPicker();
+                    }}
+                  >
+                    ${icon("mdi:calendar")}
+                  </button>
+                  <input
+                    class="kg-picker"
+                    type="date"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    min=${this.#day}
+                    max=${last}
+                    .value=${value}
+                    @change=${(event: Event) => {
+                      const day = (event.target as HTMLInputElement).value;
+                      this.#raw.delete("repeatTo");
+                      this.#touched = { ...this.#touched, repeatTo: day };
+                      this.#update();
+                    }}
+                  />
+                </span>`
+              : nothing
+          }
         </div>
         <p class="field-help" id="kg-repeatTo-help">
-          ${value === "" ? t("planRepeatToHelp") : shownDate(value)} ${t("kgEndHelp")}
+          ${joinSentences([
+            value === "" ? t("planRepeatToHelp") : shownDate(value),
+            t(picking ? "kgEndHelp" : "kgEndHelpWrite"),
+          ])}
         </p>
         ${
           value !== ""
@@ -1576,6 +1647,7 @@ class Sheet {
                   unchanged.map((kid) => kid.name),
                   ctx,
                 ),
+                n: unchanged.length,
               })}
             </p>`
           : nothing
@@ -1649,11 +1721,10 @@ class Sheet {
                 class="text-button kg-discard-open"
                 type="button"
                 @click=${() => {
-                  this.#confirm = {
+                  this.#askConfirm({
                     kids: discardable.map((kid) => kid.child.child_id),
                     discard: true,
-                  };
-                  this.#update();
+                  });
                 }}
               >
                 ${t("kgDiscardWritten", {
@@ -1725,11 +1796,13 @@ class Sheet {
           break;
         case "locked":
           lines.push(
-            t(LOCKED_TEXTS[record.lock ?? "past"], {
-              name,
-              owner,
-              day: formatWeekdayShortDate(this.#day, ctx.language),
-            }),
+            record.lock
+              ? t(LOCKED_TEXTS[record.lock], {
+                  name,
+                  owner,
+                  day: formatWeekdayShortDate(this.#day, ctx.language),
+                })
+              : t("kgRefusedFor", { name: owner }),
           );
           break;
         case "outside":
@@ -1749,6 +1822,8 @@ class Sheet {
           lines.push(t("kgRefusedFor", { name: owner }));
           break;
         case "pickupNotSent":
+          // One name not added holds back every child of the save, and is said once.
+          if (kid !== kids.find((each) => each.record?.status === "pickupNotSent")) break;
           lines.push(
             t(record.lost ? "kgPickupOffline" : "kgPickupNotSent", pickupWords(record, name)),
           );

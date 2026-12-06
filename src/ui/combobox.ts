@@ -13,7 +13,7 @@ import type { ViewContext } from "../core/context.ts";
 import { SEARCHING_MS, STATUS_PAUSE_MS } from "./records.ts";
 import type { Contact, PlansData } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
-import { possessive, whoText } from "./plan-lines.ts";
+import { joinSentences, possessive, whoText } from "./plan-lines.ts";
 import { icon, listOf } from "./primitives.ts";
 
 /** What the combobox holds while the sheet is open. */
@@ -40,7 +40,9 @@ export interface ComboKid {
 
 /** What the combobox is given at each render. */
 export interface ComboOptions {
+  /** What the combobox holds while the sheet is open, changed as the user types and moves. */
   readonly combo: Combo;
+  /** The children chosen. */
   readonly kids: readonly ComboKid[];
   /** The name every child chosen has; empty where they differ. */
   readonly value: string;
@@ -54,12 +56,19 @@ export interface ComboOptions {
         readonly list: readonly Contact[];
       }
     | undefined;
+  /** The errors of the field, each a sentence. */
   readonly errors: readonly string[];
+  /** Whether the sheet is saving, which disables the field. */
   readonly busy: boolean;
+  /** Takes the name chosen as who collects. */
   readonly choose: (value: string) => void;
+  /** Reads the contact lists again. */
   readonly retry: () => void;
+  /** Renders the sheet again after `combo` changed. */
   readonly changed: () => void;
+  /** Gives the live region a status, after `delay` milliseconds. */
   readonly say: (text: string, delay: number) => void;
+  /** The user's settings and the time now. */
   readonly ctx: ViewContext;
 }
 
@@ -144,7 +153,10 @@ export function comboField(options: ComboOptions): TemplateResult {
         kind: "other" as const,
         value: item.label,
         label: item.label,
-        hint: [can(item.kids), lacking.length > 0 ? t("kgAddedFor", { names: names(lacking) }) : ""]
+        hint: [
+          can(item.kids),
+          lacking.length > 0 ? t("kgAddedForHint", { names: names(lacking) }) : "",
+        ]
           .filter(Boolean)
           .join(" · "),
       };
@@ -256,7 +268,7 @@ export function comboField(options: ComboOptions): TemplateResult {
       role="combobox"
       autocomplete="off"
       aria-autocomplete="list"
-      aria-expanded=${open ? "true" : "false"}
+      aria-expanded=${open && all.length > 0 ? "true" : "false"}
       aria-controls="kg-who-list"
       aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
       aria-describedby="kg-who-help kg-who-error"
@@ -281,6 +293,9 @@ export function comboField(options: ComboOptions): TemplateResult {
           const step = event.key === "ArrowDown" ? 1 : -1;
           combo.active = all.length === 0 ? -1 : (combo.active + step + all.length) % all.length;
           options.changed();
+          const input = event.target as HTMLElement;
+          const root = input.getRootNode() as ParentNode;
+          root.querySelector(`#${id(combo.active)}`)?.scrollIntoView({ block: "nearest" });
         } else if (event.key === "Enter") {
           event.preventDefault();
           const chosen = all[combo.active] ?? extra.find((option) => option.kind === "add");
@@ -299,23 +314,25 @@ export function comboField(options: ComboOptions): TemplateResult {
     />
     ${parentOf ? html`<span class="kg-who-hint">${parentOf.relation}</span>` : nothing}
     <p class="field-help" id="kg-who-help">
-      ${[
-        mixed
-          ? t("kgBefore", {
-              list: kids
-                .map((kid) => `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`)
-                .join(" · "),
-            })
-          : "",
-        contacts ? t("kgSearchContacts") : "",
-        adding.length > 0 && options.value !== ""
-          ? kids.length === adding.length
-            ? t("kgNewNameAll", { names: names(adding) })
-            : `${t("kgAddedFor", { names: names(adding) })}.`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      ${joinSentences(
+        [
+          mixed
+            ? t("kgBefore", {
+                list: kids
+                  .map(
+                    (kid) => `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`,
+                  )
+                  .join(" · "),
+              })
+            : "",
+          contacts ? t("kgSearchContacts") : "",
+          adding.length > 0 && options.value !== ""
+            ? kids.length === adding.length
+              ? t("kgNewNameAll", { names: names(adding) })
+              : t("kgAddedFor", { names: names(adding) })
+            : "",
+        ].filter(Boolean),
+      )}
     </p>
     ${open && status !== "" ? html`<p class="kg-status">${status}</p>` : nothing}
     <div

@@ -911,7 +911,7 @@ const TEXTS = {
   // Komme/gå
   kgTabTimes: ["Times", "Tider"],
   kgTabAbsence: ["Absence", "Fravær"],
-  kgTabPickup: ["Pickup persons", "Henteansvarlige"],
+  kgTabPickup: ["Pickup people", "Henteansvarlige"],
   kgToday: ["today", "i dag"],
   kgTodayWord: ["Today", "I dag"],
   kgTomorrow: ["Tomorrow", "I morgen"],
@@ -953,8 +953,8 @@ const TEXTS = {
     " – kan rettes, når forbindelsen er tilbage",
   ],
   kgWaitSaving: [
-    "{name} can be changed when the save is done.",
-    "{name} kan rettes, når gemningen er færdig.",
+    "{name} day can be changed when it is saved.",
+    "{name} dag kan rettes, når den er gemt.",
   ],
   kgWaitChecking: [
     "{name} can be changed when the day is checked.",
@@ -1003,12 +1003,12 @@ const TEXTS = {
     { one: "{n} dag ikke bekræftet", other: "{n} dage ikke bekræftet" },
   ],
   kgOverviewNotSaved: [
-    { one: "{n} day not saved in Komme/gå", other: "{n} days not saved in Komme/gå" },
-    { one: "{n} dag ikke gemt i Komme/gå", other: "{n} dage ikke gemt i Komme/gå" },
+    { one: "{n} day not saved in {page}", other: "{n} days not saved in {page}" },
+    { one: "{n} dag ikke gemt i {page}", other: "{n} dage ikke gemt i {page}" },
   ],
   kgOverviewUnsure: [
-    { one: "{n} day not confirmed in Komme/gå", other: "{n} days not confirmed in Komme/gå" },
-    { one: "{n} dag ikke bekræftet i Komme/gå", other: "{n} dage ikke bekræftet i Komme/gå" },
+    { one: "{n} day not confirmed in {page}", other: "{n} days not confirmed in {page}" },
+    { one: "{n} dag ikke bekræftet i {page}", other: "{n} dage ikke bekræftet i {page}" },
   ],
   kgShowWeeks: ["Show week {weeks}", "Vis uge {weeks}"],
   kgNoMoreWeeks: [
@@ -1016,6 +1016,7 @@ const TEXTS = {
     "Tider kan planlægges op til et år frem, så der er ingen uge {n} at vise.",
   ],
   kgOverviewEdit: ["{name}, {day}: {line} – change", "{name}, {day}: {line} – ret"],
+  kgOverviewCheck: ["{name}, {day}: {line} – check again", "{name}, {day}: {line} – tjek igen"],
   // The snackbar
   kgNamedDay: ["{name} {day}", "{name} {day}"],
   kgSnackNotSaved: ["Not saved for {what}", "Ikke gemt for {what}"],
@@ -1042,7 +1043,10 @@ const TEXTS = {
   kgEditTitle: ["Change times", "Ret tider"],
   kgSavedMark: ["Saved", "Gemt"],
   kgHidden: [
-    "{names} is hidden in the children's bar and is not chosen.",
+    {
+      one: "{names} is hidden in the children's bar and is not chosen.",
+      other: "{names} are hidden in the children's bar and are not chosen.",
+    },
     "{names} er skjult i børnebjælken og er ikke valgt.",
   ],
   kgChooseOne: ["Choose at least one child.", "Vælg mindst ét barn."],
@@ -1084,13 +1088,16 @@ const TEXTS = {
   kgFrom: ["From", "Fra kl."],
   kgTo: ["Until", "Til kl."],
   kgSelfHelp: [
-    "{names} goes home alone between the two times.",
+    {
+      one: "{names} goes home alone between the two times.",
+      other: "{names} go home alone between the two times.",
+    },
     "{names} går selv hjem mellem de to tider.",
   ],
-  kgBefore: ["Before: {list}", "Før: {list}"],
+  kgBefore: ["Before: {list}.", "Før: {list}."],
   kgEmptyKeeps: ["Empty field: each keeps their own.", "Tomt felt: hver beholder sin."],
   kgEach: ["Each their own", "Hver sin"],
-  kgSameFor: ["The same for {names}", "Samme for {names}"],
+  kgSameFor: ["The same for {names}.", "Samme for {names}."],
   kgOnly: ["only {names}", "kun {names}"],
   kgSetsEntry: [
     "{name} institution sets the time the child comes.",
@@ -1103,7 +1110,8 @@ const TEXTS = {
   kgNone: ["none", "ingen"],
   kgWho: ["Who collects", "Hvem henter"],
   kgCanCollect: ["Can collect {names}", "Kan hente {names}"],
-  kgAddedFor: ["Added for {names} when you save", "Tilføjes for {names}, når du gemmer"],
+  kgAddedFor: ["Added for {names} when you save.", "Tilføjes for {names}, når du gemmer."],
+  kgAddedForHint: ["added for {names} when you save", "tilføjes for {names}, når du gemmer"],
   kgRelationTo: ["{relation} of {name}", "{relation} til {name}"],
   kgFamily: ["{owner} family", "{owner} familie"],
   kgNoSaved: ["No pickup person is called “{name}”.", "Ingen henteansvarlige hedder ”{name}”."],
@@ -1128,7 +1136,7 @@ const TEXTS = {
     "New pickup person: added in Aula for {names} when you save.",
     "Ny henteansvarlig: tilføjes i Aula for {names}, når du gemmer.",
   ],
-  kgOthers: ["Other pickup persons", "Andre henteansvarlige"],
+  kgOthers: ["Other pickup people", "Andre henteansvarlige"],
   kgFromContacts: [
     "From the classes' contact lists · added in Aula when you save",
     "Fra klassernes kontaktlister · tilføjes i Aula, når du gemmer",
@@ -1151,6 +1159,7 @@ const TEXTS = {
   kgNoComment: ["No remarks", "Ingen bemærkninger"],
   kgCommentIs: ["Remarks: “{text}”", "Bemærkninger: ”{text}”"],
   kgComments: ["Remarks: {list}", "Bemærkninger: {list}"],
+  kgQuoted: ["“{text}”", "”{text}”"],
   kgSpareIs: ["Activity: {list}", "Fritidsaktivitet: {list}"],
   kgNoSpare: ["No activity", "Ingen fritidsaktivitet"],
   kgNoRepeat: ["Not repeated", "Gentages ikke"],
@@ -1164,11 +1173,14 @@ const TEXTS = {
     "{name} institution tilbyder det ikke.",
   ],
   kgRepeatOff: [
-    "Not offered when only {names} {day} is saved.",
-    "Tilbydes ikke, når kun {names} {day} gemmes.",
+    "Not offered when only {names} times {day} are saved.",
+    "Tilbydes ikke, når kun {names} tider {day} gemmes.",
   ],
   kgRepeatOnly: [
-    "Applies only to {names}. {others} is saved for {day} alone.",
+    {
+      one: "Applies only to {names}. {others} is saved for {day} alone.",
+      other: "Applies only to {names}. {others} are saved for {day} alone.",
+    },
     "Gælder kun {names}. {others} gemmes kun for {day}.",
   ],
   kgRepeatFor: ["Applies to {names}.", "Gælder {names}."],
@@ -1177,6 +1189,10 @@ const TEXTS = {
     "Skriv fx 18.12 eller 18.12.2026, eller vælg i kalenderen. Højst et år frem.",
   ],
   kgNoEnd: ["No end date", "Ingen slutdato"],
+  kgEndHelpWrite: [
+    "Write e.g. 18.12 or 18.12.2026. At most a year ahead.",
+    "Skriv fx 18.12 eller 18.12.2026. Højst et år frem.",
+  ],
   kgPickDate: ["Choose the end date in the calendar", "Vælg slutdatoen i kalenderen"],
   // Problems
   kgNeedType: ["Choose how {name} gets home.", "Vælg, hvordan {name} kommer hjem."],
@@ -1226,7 +1242,13 @@ const TEXTS = {
     { one: "{n} fejl mere.", other: "{n} fejl mere." },
   ],
   // Saving
-  kgUnchanged: ["{names} is unchanged and is not sent.", "{names} er uændret og sendes ikke."],
+  kgUnchanged: [
+    {
+      one: "{names} is unchanged and is not sent.",
+      other: "{names} are unchanged and are not sent.",
+    },
+    { one: "{names} er uændret og sendes ikke.", other: "{names} er uændrede og sendes ikke." },
+  ],
   kgNewName: [
     "Added in Aula for {names} when you save.",
     "Tilføjes i Aula for {names}, når du gemmer.",
@@ -1359,7 +1381,7 @@ const TEXTS = {
     "Tjek igen læser kun {name} dag i Aula og sender intet.",
   ],
   kgCheckPickupHelp: [
-    "Check again only reads {name} pickup persons in Aula and sends nothing.",
+    "Check again only reads {name} pickup people in Aula and sends nothing.",
     "Tjek igen læser kun {name} henteansvarlige i Aula og sender intet.",
   ],
   // Closing
@@ -1367,8 +1389,8 @@ const TEXTS = {
   kgDiscardQuestionFor: ["Discard changes for {names}?", "Kassér ændringer for {names}?"],
   kgDiscardFor: ["Discard what you wrote for {names}?", "Kassér det, du skrev for {names}?"],
   kgDiscardKeeps: [
-    "{name} {day} keeps what Aula has: {line}",
-    "{name} {day} beholder det, Aula har: {line}",
+    "{name} times {day} keep what Aula has: {line}.",
+    "{name} tider {day} beholder det, Aula har: {line}.",
   ],
   kgNotSaved: [
     "Your changes for {names} {day} are not saved.",

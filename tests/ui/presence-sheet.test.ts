@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import "../../src/index.ts";
 import { toggleChild } from "../../src/core/selection.ts";
@@ -8,7 +8,7 @@ import { CONTACT_GROUPS, CONTACTS, todayOf } from "../fixtures/family.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
 import {
   choose,
   commands,
@@ -29,6 +29,19 @@ const READING_CONTACTS: Child[] = CHILDREN.map((child) => ({
   ...child,
   reads: [...child.reads, "contacts"],
 }));
+
+/** Gives the browser a date picker that `showPicker()` opens, for this test alone. */
+function withPicker(): ReturnType<typeof vi.fn> {
+  const showPicker = vi.fn();
+  Object.defineProperty(HTMLInputElement.prototype, "showPicker", {
+    value: showPicker,
+    configurable: true,
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(HTMLInputElement.prototype, "showPicker");
+  });
+  return showPicker;
+}
 
 function who(card: Card): HTMLInputElement {
   return find(card, "#kg-who", undefined, HTMLInputElement);
@@ -94,6 +107,36 @@ describe("who collects", () => {
     expect(who(card).getAttribute("aria-expanded")).toBe("false");
     await save(card);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
+  });
+
+  it("keeps the name the arrow keys are on in view", async () => {
+    const scrolled = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    await key(card, "ArrowDown");
+    await key(card, "ArrowDown");
+    expect(scrolled.mock.contexts.at(-1)).toBe(root(card).querySelector("#kg-who-1"));
+    expect(scrolled.mock.calls.at(-1)).toEqual([{ block: "nearest" }]);
+  });
+
+  it("is expanded only while it lists a name", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) => ({
+          ...plansOf(message),
+          pickup: { parents: [], others: [] },
+        }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    expect(all(card, "dialog .kg-option")).toHaveLength(0);
+    expect(who(card).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("searches the contact lists from two letters, and adds a name not saved before saving", async () => {
@@ -320,6 +363,7 @@ describe("more about the day", () => {
   });
 
   it("repeats a day from it, to an end written, picked or none", async () => {
+    const showPicker = withPicker();
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/overlap": (message) =>
@@ -338,7 +382,13 @@ describe("more about the day", () => {
     expect(texts(card, "#kg-repeatTo-error")).toHaveLength(1);
     await write(card, "#kg-repeatTo", "18.12.2026");
     expect(texts(card, "#kg-repeatTo-help")[0]).toContain("18. dec. 2026");
+    expect(texts(card, "#kg-repeatTo-help")[0]).toContain("vælg i kalenderen");
+    const pick = find(card, "dialog .kg-pick");
+    expect(pick.getAttribute("aria-label")).toBe("Vælg slutdatoen i kalenderen");
     const picker = find(card, "dialog .kg-picker", undefined, HTMLInputElement);
+    expect(picker.tabIndex).toBe(-1);
+    await tap(card, "dialog .kg-pick");
+    expect(showPicker.mock.contexts).toEqual([picker]);
     picker.value = "2026-12-11";
     picker.dispatchEvent(new Event("change"));
     await settled(card);
@@ -357,6 +407,18 @@ describe("more about the day", () => {
     await save(card);
     expect(sent(hass, "plan/overlap").length).toBeGreaterThan(0);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ entry: "08:30", repeat: "never" });
+  });
+
+  it("asks the end date written alone where the browser has no date picker", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await openMore(card);
+    await choose(card, "Hver uge");
+    expect(all(card, "dialog .kg-pick, dialog .kg-picker")).toHaveLength(0);
+    expect(texts(card, "#kg-repeatTo-help")[0]).toContain(
+      "Skriv fx 18.12 eller 18.12.2026. Højst et år frem.",
+    );
   });
 
   it("waits for the overlap, and asks again where it could not be read", async () => {
@@ -463,6 +525,15 @@ describe("a repeat", () => {
   });
 });
 
+// Focuses a button and taps it, as a keyboard does, and lets the focus go where it is sent.
+async function press(card: Card, selector: string): Promise<void> {
+  const button = find(card, selector, undefined, HTMLElement);
+  button.focus();
+  button.click();
+  await settled(card);
+  await vi.advanceTimersByTimeAsync(0);
+}
+
 describe("the sheet's children", () => {
   it("offers a child the bar hides without choosing it, and asks for one", async () => {
     toggleChild(1002, [1001, 1002]);
@@ -499,6 +570,35 @@ describe("the sheet's children", () => {
     await tap(card, "dialog .kg-discard");
     expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(snack(card)).toBe("Ikke gemt for Ida i dag");
+  });
+
+  it("gives the focus back where it was once the question is answered and the sheet stays", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("home_assistant_error", "Down");
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "1510");
+    await save(card);
+    await tap(card, "dialog .face-choice", "Oskar");
+    await write(card, "#kg-entry", "9");
+    const close = find(card, "dialog .detail-close", undefined, HTMLElement);
+    close.focus();
+    close.click();
+    await settled(card);
+    expect(all(card, "dialog .kg-confirm")).toHaveLength(1);
+    await press(card, "dialog .kg-keep");
+    expect(root(card).activeElement).toBe(close);
+    const discard = find(card, "dialog .kg-discard-open", undefined, HTMLElement);
+    discard.focus();
+    discard.click();
+    await settled(card);
+    await press(card, "dialog .kg-discard");
+    expect(all(card, "dialog[open]")).toHaveLength(1);
+    expect(root(card).activeElement?.id).toBe("kg-title");
   });
 
   it("saves one child after the other, saying how far it is", async () => {
