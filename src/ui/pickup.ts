@@ -47,7 +47,7 @@ import { heldButton, heldCheck, settleWindow, shownName } from "./held.ts";
 import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./ledger.ts";
 import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
 import { settleFocus } from "./presence-dom.ts";
-import type { PlanRecords } from "./records.ts";
+import { hasName, type PlanRecords } from "./records.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -141,7 +141,8 @@ export function openAddPickup(
   const waiting = (name: string): ChildPickup[] =>
     chosenOf().filter(
       ({ entry }) =>
-        !draft.saved.has(entry.entry_id) && !records.hasName(entry.entry_id, entry.child_id, name),
+        !draft.saved.has(entry.entry_id) &&
+        !hasName(records.names(entry.entry_id, entry.child_id), name),
     );
   const finish = (): void => {
     for (const { entry } of chosenOf()) rememberSender(entry.child_id, entry.entry_id);
@@ -374,7 +375,7 @@ export function openDeletePickup(
   };
   // A name found deleted, here or elsewhere, is not offered to be deleted again.
   const gone = (item: (typeof items)[number]): boolean =>
-    records.isDeleted(item.entry.entry_id, item.entry.child_id, item.id);
+    !records.names(item.entry.entry_id, item.entry.child_id).some((name) => name.id === item.id);
   const changeOf = (entryId: string, childId: number): Change => ({
     action: "pickup/delete",
     entryId,
@@ -400,7 +401,7 @@ export function openDeletePickup(
             [changeOf(name.entryId, name.childId)],
             () => deletePickup(state.callWS, name.entryId, name.id),
           );
-          records.nameDeleted(name.entryId, name.childId, name.id);
+          records.nameDeleted(name.entryId, name.childId, name.id, group.name);
           return answer;
         },
         sent: deleted,

@@ -339,7 +339,11 @@ async function pickInSheet(card: Awaited<ReturnType<typeof mount>>["card"], name
   who.value = name;
   who.dispatchEvent(new Event("input"));
   await settled(card);
-  who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  const offered = all(card, "dialog .kg-option").find(
+    (option) => option.querySelector(".kg-option-label")?.textContent.trim() === name,
+  );
+  if (offered instanceof HTMLElement) offered.click();
+  else who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await settled(card);
 }
 

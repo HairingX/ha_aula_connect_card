@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { all, type Card } from "../fixtures/mount.ts";
+import { wsError } from "../fake-hass.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { root, settled, tap, texts } from "./family-helpers.ts";
 import { checks, outcomes } from "./outcome-helpers.ts";
@@ -295,32 +296,108 @@ describe("a series not saved at midnight", () => {
     ).toEqual([["2026-11-05", "pickupUnknown", "Faster Ruth"]]);
   });
 
-  it("moved onto a day with its own record keeps that record, and is shown by its change", async () => {
-    const { card, hass } = await presence({
+  for (const [series, check] of [
+    ["not_done", undefined],
+    ["unknown", "not_done"],
+  ] as const)
+    it(`moved onto a day with its own record keeps both, the series' found not done too (${series})`, async () => {
+      const { card, hass } = await presence({
+        config: { children: [1002] },
+        clock: "2026-10-29T23:40:00+01:00",
+        commands: commands({
+          "aula_connect/plan/save": outcomes(["not_done", series]),
+          "aula_connect/check": checks([check ?? "done"]),
+        }),
+      });
+      const records = recordsFor(hass.connection);
+      await tap(card, ".kg-more-weeks");
+      await tap(card, row(1002, "2026-11-05"));
+      await choose(card, "Send hjem");
+      await write(card, "#kg-entry", "0915");
+      await tap(card, "dialog .kg-save");
+      await settled(card);
+      await settled(card);
+      await closeSheet(card);
+      await saveSeries(card, 1);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      await settled(card);
+      const kept = (): (string | undefined)[][] =>
+        records
+          .all("2026-10-30")
+          .map((record) => [record.day, record.status, record.values.entry, record.touch?.kind]);
+      expect(kept()).toEqual([
+        ["2026-11-05", "notSent", "09:15", "day"],
+        ["2026-11-05", series === "unknown" ? "unknown" : "notSent", "08:00", "series"],
+      ]);
+      if (check) {
+        await tap(card, ".kg-snack-check");
+        await settled(card);
+        expect(kept()).toEqual([
+          ["2026-11-05", "notSent", "09:15", "day"],
+          ["2026-11-05", "notSent", "08:00", "series"],
+        ]);
+      }
+      expect(snack(card)).toBe("2 ændringer blev ikke gemt");
+    });
+});
+
+/** Chooses the `index`th repeat option in the open sheet. */
+async function repeatOption(card: Card, index: number): Promise<void> {
+  const option = all(card, 'dialog input[name="kg-repeat"]')[index];
+  if (!(option instanceof HTMLInputElement)) throw new Error("no repeat option");
+  option.checked = true;
+  option.dispatchEvent(new Event("change"));
+  await settled(card);
+}
+
+describe("a series not saved, its repeat changed after and kept", () => {
+  for (const [repeat, index, days] of [
+    ["never", 0, []],
+    ["every two weeks", 2, ["2026-11-12"]],
+  ] as const)
+    it(`moves at midnight by the repeat written now (${repeat})`, async () => {
+      const { card, hass } = await presence({
+        config: { children: [1002] },
+        clock: "2026-10-29T23:40:00+01:00",
+        commands: commands({ "aula_connect/plan/save": outcomes(["not_done"]) }),
+      });
+      await tap(card, ".kg-segment", "I dag");
+      await tap(card, row(1002, TODAY));
+      await choose(card, "Send hjem");
+      await write(card, "#kg-entry", "0800");
+      await repeatOption(card, 1);
+      await tap(card, "dialog .kg-save");
+      await settled(card);
+      await repeatOption(card, index);
+      await closeSheet(card);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      await settled(card);
+      expect(
+        recordsFor(hass.connection)
+          .all("2026-10-30")
+          .map((record) => record.day),
+      ).toEqual(days);
+    });
+});
+
+describe("a series refused as its first day had passed, moved at midnight", () => {
+  it("is not said to be on a day gone by where it moved to, and can be saved from there", async () => {
+    const { card } = await presence({
       config: { children: [1002] },
       clock: "2026-10-29T23:40:00+01:00",
-      commands: commands({ "aula_connect/plan/save": outcomes(["not_done", "unknown"]) }),
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("invalid_format", "The day cannot be planned (past)");
+        },
+      }),
     });
-    const records = recordsFor(hass.connection);
-    await tap(card, ".kg-more-weeks");
-    await tap(card, row(1002, "2026-11-05"));
-    await choose(card, "Send hjem");
-    await write(card, "#kg-entry", "0915");
-    await tap(card, "dialog .kg-save");
-    await settled(card);
-    await settled(card);
-    await closeSheet(card);
     await saveSeries(card, 1);
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     await settled(card);
-    expect(
-      records.all("2026-10-30").map((record) => [record.day, record.status, record.values.entry]),
-    ).toEqual([["2026-11-05", "notSent", "09:15"]]);
-    expect(
-      records.pending("2026-10-30").map((item) => [item.day, item.status, item.holder.kind]),
-    ).toEqual([
-      ["2026-11-05", "failed", "record"],
-      ["2026-11-05", "unknown", "entry"],
-    ]);
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1002, "2026-11-05"));
+    expect(texts(card, "dialog .kg-result").join(" ")).not.toContain("er gået");
+    const save = root(card).querySelector("dialog .kg-save");
+    expect(save instanceof HTMLButtonElement && !save.disabled).toBe(true);
   });
 });

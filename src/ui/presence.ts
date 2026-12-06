@@ -195,17 +195,30 @@ export interface SnackbarActions {
 }
 
 /**
- * Returns the changes of `items` each once: one change sent for several children, as a name added
- * for siblings, is held by each child's record, and is said and counted once.
+ * Returns the changes of `items` each once: one change that may have been done for several
+ * children, or one name that holds back several children's times, is held by each child's record,
+ * and is said and counted once. Every other record is a change of its own.
  */
 function oneEach(items: readonly PendingItem[]): PendingItem[] {
   const seen = new Set<string>();
   return items.filter((item) => {
-    const key = item.sent === undefined ? item.id : JSON.stringify(item.sent);
+    const key = sharedKey(item);
+    if (key === undefined) return true;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+
+const HELD_BY_NAME: ReadonlySet<string> = new Set(["pickupNotSent", "pickupUnknown"]);
+
+// What several children's records of one change share: the name that holds back their times, or
+// the change that may have been done.
+function sharedKey(item: PendingItem): string | undefined {
+  const { holder } = item;
+  if (holder.kind === "record" && HELD_BY_NAME.has(holder.record.status))
+    return `name|${String(holder.record.pickup)}|${holder.record.day}`;
+  return checksOf(item) ? JSON.stringify(item.sent) : undefined;
 }
 
 /**
@@ -232,7 +245,13 @@ export function snackbar(
   const [lead = changes[0]] = unknown;
   let text: string | undefined;
   if (changes.length === 1 && lead) text = itemText(lead, ctx, actions.name);
-  else if (shown.length === 2 && changes.length === 2 && unknown.length < 2) {
+  // Two days are said by name, where they are two: a day may hold its own record and a series'.
+  else if (
+    shown.length === 2 &&
+    changes.length === 2 &&
+    unknown.length < 2 &&
+    new Set(shown.map((record) => recordKey(record.child, record.day))).size === 2
+  ) {
     const failed = shown.filter((record) => !unsure(record));
     const unsureOnes = shown.filter(unsure);
     text = joinSentences(

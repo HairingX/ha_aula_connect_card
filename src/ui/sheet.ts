@@ -45,8 +45,10 @@ import {
   unsureDelete,
 } from "./plan-check.ts";
 import {
+  hasName,
   recordKey,
   type DeleteRecord,
+  type PickupName,
   type PlanRecord,
   type PlanRecords,
   type RecordStatus,
@@ -59,6 +61,7 @@ import {
   planTouch,
   sendOnce,
   type Change,
+  type DayTouch,
   type Pending,
   type Touch,
   type Unsettled,
@@ -374,28 +377,16 @@ class Sheet {
       : undefined;
   }
 
-  // A name the family writes is added for each child it collects that has it not, once: one
-  // added here is not added again while the child's plans have not come with it, and one the
-  // plans still list after it was deleted is added again.
+  // A name the family writes is added for each child it collects that has it not, once.
   #needsName(kid: Ready): boolean {
     const name = writtenName(kid);
     if (name === "") return false;
-    const { parents, others } = kid.on.data.pickup;
-    const { records } = this.#host;
-    const entry = kid.item.entry.entry_id;
-    const id = kid.child.child_id;
-    if (
-      parents.some((parent) => parentValue(parent) === name) ||
-      others.some(
-        (other) =>
-          other.name.toLocaleLowerCase() === name.toLocaleLowerCase() &&
-          !records.isDeleted(entry, id, other.id),
-      )
-    ) {
-      records.forgetName(entry, id, name);
-      return false;
-    }
-    return !records.hasName(entry, id, name);
+    if (kid.on.data.pickup.parents.some((parent) => parentValue(parent) === name)) return false;
+    return !hasName(this.#namesOf(kid), name);
+  }
+
+  #namesOf(kid: Ready): readonly PickupName[] {
+    return this.#host.records.names(kid.item.entry.entry_id, kid.child.child_id);
   }
 
   #problems(kid: Ready, ctx: ViewContext): Problem[] {
@@ -550,10 +541,15 @@ class Sheet {
     }, 0);
   }
 
+  // What is kept is kept for what it would now save: the day, or the series from it.
   #keep(kids: readonly Kid[]): void {
     for (const kid of kids)
-      if (kid.chosen && kid.record && kid.record.status !== "saving")
-        this.#host.records.update(kid.child, this.#day, { values: kid.values, scope: kid.scope });
+      if (ready(kid) && kid.record && kid.record.status !== "saving")
+        this.#host.records.update(kid.child, this.#day, {
+          values: kid.values,
+          scope: kid.scope,
+          touch: touchOf(kid, this.#day),
+        });
   }
 
   #confirmWindow(kids: readonly Kid[], ctx: ViewContext): unknown {
@@ -1153,6 +1149,7 @@ class Sheet {
       name: kid.name,
       own: kid.own.who,
       data: kid.on.data,
+      others: this.#namesOf(kid),
       needs: this.#needsName(kid),
     }));
     // The contact lists are read only once a search is typed, as most choose a name saved.
@@ -2134,18 +2131,18 @@ class Sheet {
       checked: undefined,
       lost: false,
       lock: undefined,
-      touch: planTouch(
-        requestOf(kid.values, kid.on.data, this.#day, kid.scope, kid.on.day.plan),
-        kid.on.day.plan,
-      ),
+      touch: touchOf(kid, this.#day),
       ...more,
     });
     const stop = (): void => {
       this.#saving = false;
       this.#update();
     };
-    for (const kid of targets)
+    // What a child's day had kept gives way to what is saved now, of the day or of a series.
+    for (const kid of targets) {
+      if (kid.record) records.forget(kid.record);
       records.set(recordOf(kid, "saving", { progress: { index: 0, total } }));
+    }
     const names = new Map<string, { entry: string; name: string; kids: Ready[] }>();
     for (const kid of targets.filter((each) => this.#needsName(each))) {
       const name = kid.values.who.trim();
@@ -2222,7 +2219,7 @@ class Sheet {
         }
         break;
       }
-      records.update(kid.child, this.#day, { progress: { index: index + 1, total } });
+      records.set(recordOf(kid, "saving", { progress: { index: index + 1, total } }));
       this.#update();
       const plan = kid.on.day.plan;
       const request = requestOf(kid.values, kid.on.data, this.#day, kid.scope, plan);
@@ -2238,7 +2235,7 @@ class Sheet {
         );
         answeredWithError ||= afterError;
         rememberSender(kid.child.child_id, kid.item.entry.entry_id);
-        records.delete(kid.child, this.#day);
+        records.forget(recordOf(kid, "saving"));
         if (request.repeat !== "never")
           records.deleteCovered(kid.child, this.#day, (other) =>
             seriesCovers(request.repeat, request.repeat_to, this.#day, other),
@@ -2520,6 +2517,12 @@ class Sheet {
           </div>`
       }`;
   }
+}
+
+// What a save of what is written for a child touches: the day, or the series from it.
+function touchOf(kid: Ready, day: Day): DayTouch {
+  const plan = kid.on.day.plan;
+  return planTouch(requestOf(kid.values, kid.on.data, day, kid.scope, plan), plan);
 }
 
 // The name written as the one who collects a child, or "" where none is.

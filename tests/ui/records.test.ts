@@ -108,8 +108,8 @@ describe("Komme/gå's memory", () => {
     // The save's answer, come after midnight, is kept for the day it was made on.
     records.set({ ...record("2026-10-29", OSKAR), status: "unknown", touch: weekly });
     expect(records.all("2026-10-30").map((each) => [each.child.child_id, each.status])).toEqual([
-      [1001, "notSent"],
       [1002, "unknown"],
+      [1001, "notSent"],
     ]);
   });
 

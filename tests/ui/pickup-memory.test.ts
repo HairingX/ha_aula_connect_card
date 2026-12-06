@@ -13,6 +13,7 @@ import {
   commands,
   presence,
   row,
+  FRIDAY,
   sent,
   snack,
   TODAY,
@@ -263,7 +264,70 @@ describe("a plan naming a name whose delete is not settled or found done", () =>
   });
 });
 
+describe("a name deleted, then added again from a day's sheet while the plans still list it", () => {
+  for (const how of ["done at once", "found done by Tjek igen"] as const)
+    it(`is added once, and not again for the next day it names (${how})`, async () => {
+      const { card, hass } = await presence({
+        tab: "pickup",
+        config: { children: [1001] },
+        commands: commands({
+          "aula_connect/pickup/delete":
+            how === "done at once" ? () => ({ deleted: true }) : outcomes(["unknown"]),
+          "aula_connect/check": checks(["done"]),
+        }),
+      });
+      await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+      await tap(card, "dialog .filled-button.danger");
+      await settled(card);
+      if (how !== "done at once") {
+        await tap(card, "dialog button", "Tjek igen");
+        await settled(card);
+      }
+      await closeWindow(card);
+      await tap(card, "#kg-tab-times");
+      for (const [day, exit] of [
+        [TODAY, "1530"],
+        [FRIDAY, "1545"],
+      ] as const) {
+        await tap(card, row(1001, day));
+        await choose(card, "Hentes af");
+        await pickName(card, "Mormor Grethe");
+        await write(card, "#kg-exit", exit);
+        await tap(card, "dialog .kg-save");
+        await settled(card);
+        await settled(card);
+        expect(root(card).querySelector("dialog.kg-sheet")).toBeNull();
+      }
+      expect(sent(hass, "pickup/add")).toHaveLength(1);
+      expect(sent(hass, "plan/save")).toHaveLength(2);
+    });
+});
+
 describe("one name added for two siblings, not confirmed", () => {
+  it("found added by Tjek igen leaves each child's times not saved, said for both", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await tap(card, ".kg-edit-all");
+    await choose(card, "Hentes af");
+    await pickName(card, RUTH);
+    await write(card, "#kg-exit", "1500");
+    await write(card, "#kg-entry", "0800");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    await closeWindow(card);
+    await tap(card, ".kg-snack-check");
+    await settled(card);
+    await settled(card);
+    expect(sent(hass, "plan/save")).toEqual([]);
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag og Oskar i dag");
+  });
+
   for (const [language, today, collected, said] of [
     [
       "da",

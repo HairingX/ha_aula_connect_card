@@ -75,8 +75,9 @@ export interface PlanRecord {
   /** Whether it was not sent as another change it touches was not settled. */
   readonly waits?: boolean;
   /**
-   * What the save that made it touches: its day, or the series from it, which it is kept for as
-   * long as a day of it is left; undefined where it was made otherwise, for its day alone.
+   * What a save of what is written for it touches: its day, or the series from it, which it is
+   * kept for, apart from the day's own record, as long as a day of it is left; undefined where it
+   * was made otherwise, for its day alone.
    */
   readonly touch?: DayTouch;
 }
@@ -184,12 +185,59 @@ export function recordKey(child: Child, day: Day): string {
   return `${String(child.child_id)}|${day}`;
 }
 
-function nameKey(entryId: string, childId: number, name: string): string {
-  return `${entryId}|${String(childId)}|${name.trim().toLocaleLowerCase()}`;
+/** A name who may collect a child, as far as the card knows Aula has it. */
+export interface PickupName {
+  /** Aula's id of it, or null for one added that the plans do not list yet. */
+  readonly id: number | null;
+  /** The name. */
+  readonly name: string;
 }
 
-function idKey(entryId: string, childId: number, pickupId: number | ""): string {
-  return `${entryId}|${String(childId)}|${String(pickupId)}`;
+/** Tells whether `names` has `name`, whatever its case. */
+export function hasName(names: readonly PickupName[], name: string): boolean {
+  const wanted = name.trim().toLocaleLowerCase();
+  return names.some((item) => item.name.trim().toLocaleLowerCase() === wanted);
+}
+
+interface Listed {
+  readonly id: number;
+  readonly name: string;
+}
+
+function childKey(entryId: string, childId: number): string {
+  return `${entryId}|${String(childId)}`;
+}
+
+function nameKey(entryId: string, childId: number, name: string): string {
+  return `${childKey(entryId, childId)}|${name.trim().toLocaleLowerCase()}`;
+}
+
+// A series' record is kept by the series it saves, which a day passing does not change, apart from
+// the record of the day it is shown on.
+function storeKey(record: PlanRecord): string {
+  const { touch } = record;
+  return touch?.kind === "series"
+    ? `${recordKey(record.child, touch.day)}|${String(touch.planId)}|${touch.repeat}|${String(touch.to)}`
+    : recordKey(record.child, record.day);
+}
+
+function isSeries(record: PlanRecord): boolean {
+  return record.touch?.kind === "series";
+}
+
+// What was said of the day a record was on is not said of the day it moves to: a lock, or the
+// institution's hours or Aula refusing that day, leaves it not sent.
+const OF_THE_DAY: ReadonlySet<RecordStatus> = new Set(["locked", "outside", "refused"]);
+
+function moved(record: PlanRecord, touch: DayTouch, today: Day): PlanRecord {
+  const day = firstDay(touch, today);
+  return OF_THE_DAY.has(record.status)
+    ? { ...record, day, status: "notSent", lock: undefined, checked: undefined }
+    : { ...record, day };
+}
+
+function idKey(entryId: string, childId: number, pickupId: number): string {
+  return `${childKey(entryId, childId)}|${String(pickupId)}`;
 }
 
 const HIDDEN_STYLE =
@@ -200,7 +248,8 @@ const HIDDEN_STYLE =
 export class PlanRecords {
   readonly #records = new Map<string, PlanRecord>();
   readonly #deletes = new Map<string, DeleteRecord>();
-  readonly #names = new Set<string>();
+  readonly #listed = new Map<string, readonly Listed[]>();
+  readonly #added = new Map<string, PickupName>();
   readonly #deletedNames = new Set<string>();
   readonly #listeners = new Set<() => void>();
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
@@ -229,27 +278,25 @@ export class PlanRecords {
    * Returns the records of the days from `today` on, the soonest day first. Every day gone by is
    * settled here first, and nowhere else: the ledger's entries, the records and the series
    * deletes every day of which is gone by are forgotten, and a series saved or deleted that has
-   * days left is moved to the first day from `today` it covers, as it is, so that nothing is kept
-   * on a day gone by. A move never takes the place of a record kept on that day: the series'
-   * change not confirmed is then shown by the ledger alone.
+   * days left is moved to the first day from `today` it covers, so that nothing is kept on a day
+   * gone by. A series' record is kept apart from the day's own, which comes first: a move takes
+   * the place of none, and leaves behind what was said of the day it was on.
    */
   all(today: Day): PlanRecord[] {
     this.ledger.forgetPast(today);
     for (const [key, record] of [...this.#records]) {
       if (record.day >= today) continue;
-      this.#records.delete(key);
       const { touch } = record;
-      if (touch && !pastBy(touch, today)) {
-        const day = firstDay(touch, today);
-        const moved = recordKey(record.child, day);
-        if (!this.#records.has(moved)) this.#records.set(moved, { ...record, day });
-      }
+      if (touch && !pastBy(touch, today)) this.#records.set(key, moved(record, touch, today));
+      else this.#records.delete(key);
     }
     for (const [key, each] of [...this.#deletes])
       if (pastBy(seriesOf(each), today)) this.#deletes.delete(key);
       else if (each.day < today)
         this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
-    return [...this.#records.values()].sort((a, b) => a.day.localeCompare(b.day));
+    return [...this.#records.values()].sort(
+      (a, b) => a.day.localeCompare(b.day) || Number(isSeries(a)) - Number(isSeries(b)),
+    );
   }
 
   /**
@@ -266,7 +313,7 @@ export class PlanRecords {
       const [entry] = record.sent ? this.ledger.of(record.sent) : [];
       const touch = entry?.touch ?? { kind: "day", day: record.day, planId: null };
       items.push({
-        id: `record|${recordKey(record.child, record.day)}`,
+        id: `record|${storeKey(record)}`,
         action: entry?.action ?? "plan/save",
         childId: record.child.child_id,
         touch,
@@ -352,7 +399,7 @@ export class PlanRecords {
     const { touch, entryId, childId } = entry;
     if (touch.kind === "name") {
       if (entry.action === "pickup/add") this.addName(entryId, [childId], touch.name);
-      else this.nameDeleted(entryId, childId, Number(sent.pickup_id));
+      else this.nameDeleted(entryId, childId, Number(sent.pickup_id), touch.name);
     } else if (touch.kind === "series")
       this.#forgetCovered(childId, touch.day, (day) =>
         seriesCovers(touch.repeat, touch.to, touch.day, day),
@@ -361,15 +408,17 @@ export class PlanRecords {
 
   #settleRecord(record: PlanRecord, result: CheckResult, name: boolean): void {
     const checked = result === "done" ? undefined : result;
-    if (name)
+    // A name found added leaves each child's times not sent, a change of their own.
+    if (name && result === "done")
+      this.set({ ...record, status: "notSent", sent: undefined, checked, lost: false });
+    else if (name)
       this.set({
         ...record,
-        status:
-          result === "done" ? "notSent" : result === "not_done" ? "pickupNotSent" : "pickupUnknown",
+        status: result === "not_done" ? "pickupNotSent" : "pickupUnknown",
         checked,
         lost: false,
       });
-    else if (result === "done") this.delete(record.child, record.day);
+    else if (result === "done") this.forget(record);
     else
       this.set({
         ...record,
@@ -379,34 +428,41 @@ export class PlanRecords {
       });
   }
 
-  /** Returns a child's record of a day. */
+  /** Returns a child's record of a day: the day's own, else a series' shown on it. */
   get(child: Child, day: Day): PlanRecord | undefined {
-    return this.#records.get(recordKey(child, day));
+    const shown = [...this.#records.values()].filter(
+      (record) => record.child.child_id === child.child_id && record.day === day,
+    );
+    return shown.find((record) => !isSeries(record)) ?? shown[0];
   }
 
   /**
-   * Keeps a child's record of a day, in place of the child's record of the same save that a day
-   * passing moved to another day.
+   * Keeps a child's record: of its day, or of the series it saves, in place of the record of the
+   * same series wherever a day passing moved it.
    */
   set(record: PlanRecord): void {
-    const touch = JSON.stringify(record.touch);
-    if (record.touch)
-      for (const [key, other] of [...this.#records])
-        if (other.child.child_id === record.child.child_id && JSON.stringify(other.touch) === touch)
-          this.#records.delete(key);
-    this.#records.set(recordKey(record.child, record.day), record);
+    this.#records.set(storeKey(record), record);
     this.#changed();
   }
 
-  /** Changes a child's record of a day, where it has one. */
+  /** Changes a child's record of a day, where it has one, kept anew by what it then touches. */
   update(child: Child, day: Day, change: Partial<PlanRecord>): void {
     const record = this.get(child, day);
-    if (record) this.set({ ...record, ...change });
+    if (!record) return;
+    this.#records.delete(storeKey(record));
+    this.set({ ...record, ...change });
   }
 
   /** Forgets a child's record of a day. */
   delete(child: Child, day: Day): void {
-    if (this.#records.delete(recordKey(child, day))) this.#changed();
+    const record = this.get(child, day);
+    if (record) this.forget(record);
+  }
+
+  /** Forgets a record: of its day, or of the series it saves, wherever it was moved. */
+  forget(record: PlanRecord): void {
+    this.#records.delete(storeKey(record));
+    this.#changed();
   }
 
   /** Forgets a child's records of `from` and the days after it that `covers` tells it covers. */
@@ -415,9 +471,9 @@ export class PlanRecords {
   }
 
   #forgetCovered(childId: number, from: Day, covers: (day: Day) => boolean): void {
-    for (const record of [...this.#records.values()])
+    for (const [key, record] of [...this.#records])
       if (record.child.child_id === childId && record.day >= from && covers(record.day))
-        this.#records.delete(recordKey(record.child, record.day));
+        this.#records.delete(key);
     this.#changed();
   }
 
@@ -441,27 +497,33 @@ export class PlanRecords {
 
   /** Remembers that `name` was added as one who may collect the children `childIds` of an entry. */
   addName(entryId: string, childIds: readonly number[], name: string): void {
-    for (const childId of childIds) this.#names.add(nameKey(entryId, childId, name));
+    for (const childId of childIds)
+      this.#added.set(nameKey(entryId, childId, name), { id: null, name: name.trim() });
   }
 
-  /** Tells whether `name` was added for a child of an entry, and its plans do not list it yet. */
-  hasName(entryId: string, childId: number, name: string): boolean {
-    return this.#names.has(nameKey(entryId, childId, name));
-  }
-
-  /** Forgets that `name` was added for a child of an entry, once its plans list the name. */
-  forgetName(entryId: string, childId: number, name: string): void {
-    this.#names.delete(nameKey(entryId, childId, name));
-  }
-
-  /** Remembers that the name `pickupId` was deleted as one who may collect a child of an entry. */
-  nameDeleted(entryId: string, childId: number, pickupId: number): void {
+  /**
+   * Remembers that `name`, Aula's `pickupId`, was deleted as one who may collect a child of an
+   * entry, which takes back an add of it sent before.
+   */
+  nameDeleted(entryId: string, childId: number, pickupId: number, name: string): void {
     this.#deletedNames.add(idKey(entryId, childId, pickupId));
+    this.#added.delete(nameKey(entryId, childId, name));
   }
 
-  /** Tells whether the name `pickupId` was deleted for a child of an entry, and is still listed. */
-  isDeleted(entryId: string, childId: number, pickupId: number | null): boolean {
-    return pickupId !== null && this.#deletedNames.has(idKey(entryId, childId, pickupId));
+  /**
+   * Returns the names the family added who may collect a child of an entry, as far as the card
+   * knows Aula has them: those its plans list but for the ones deleted since, and those added
+   * since that the plans do not list yet.
+   */
+  names(entryId: string, childId: number): readonly PickupName[] {
+    const kept = (this.#listed.get(childKey(entryId, childId)) ?? []).filter(
+      (item) => !this.#deletedNames.has(idKey(entryId, childId, item.id)),
+    );
+    const prefix = `${childKey(entryId, childId)}|`;
+    const added = [...this.#added]
+      .filter(([key, item]) => key.startsWith(prefix) && !hasName(kept, item.name))
+      .map(([, item]) => item);
+    return [...kept, ...added];
   }
 
   /**
@@ -476,27 +538,27 @@ export class PlanRecords {
   }
 
   /**
-   * Brings what is remembered of the names of a child of an entry up to its plans, as they come:
-   * a name added is forgotten once they list it, and a name deleted once they no longer list its
-   * id, `others` being the names the family added that they list.
+   * Takes the names the plans of a child of an entry list, `others`, as they come: a name deleted
+   * is forgotten once they no longer list its id, and a name added once they list it under an id
+   * not deleted.
    */
-  listed(
-    entryId: string,
-    childId: number,
-    others: readonly { readonly id: number; readonly name: string }[],
-  ): void {
-    for (const other of others) this.forgetName(entryId, childId, other.name);
+  listed(entryId: string, childId: number, others: readonly Listed[]): void {
+    this.#listed.set(childKey(entryId, childId), others);
     const ids = new Set(others.map((other) => idKey(entryId, childId, other.id)));
-    const prefix = idKey(entryId, childId, "");
+    const prefix = `${childKey(entryId, childId)}|`;
     for (const key of [...this.#deletedNames])
       if (key.startsWith(prefix) && !ids.has(key)) this.#deletedNames.delete(key);
+    const kept = others.filter(
+      (other) => !this.#deletedNames.has(idKey(entryId, childId, other.id)),
+    );
+    for (const [key, item] of [...this.#added])
+      if (key.startsWith(prefix) && hasName(kept, item.name)) this.#added.delete(key);
   }
 
   /** Hides changes from the snackbar, leaving them where they are shown. */
   hide(items: readonly PendingItem[]): void {
     for (const { holder } of items)
-      if (holder.kind === "record")
-        this.update(holder.record.child, holder.record.day, { hidden: true });
+      if (holder.kind === "record") this.set({ ...holder.record, hidden: true });
       else if (holder.kind === "delete")
         this.setDeleting(holder.delete.child, holder.delete.planId, {
           ...holder.delete,

@@ -5,7 +5,7 @@ import { all, unmountAll, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, plansOf } from "../fixtures/plans.ts";
 import type { FakeHass } from "../fake-hass.ts";
 import { nameChange } from "../../src/ui/ledger.ts";
-import { recordsFor } from "../../src/ui/records.ts";
+import { hasName, recordsFor } from "../../src/ui/records.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes } from "./outcome-helpers.ts";
 import {
@@ -97,7 +97,7 @@ describe("a name's delete not confirmed", () => {
     expect(windowText(card)).toContain("Faster Ruth er slettet.");
     expect(windowText(card)).not.toContain("tilføjet");
     expect(await said(hass)).toBe("Faster Ruth er slettet.");
-    expect(records.hasName("entry-a", 1001, RUTH)).toBe(false);
+    expect(hasName(records.names("entry-a", 1001), RUTH)).toBe(false);
     expect(sent(hass, "pickup/add")).toEqual([]);
     expect(find(card, "dialog .window-actions .filled-button").disabled).toBe(false);
   });

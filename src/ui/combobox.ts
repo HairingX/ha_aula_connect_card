@@ -10,7 +10,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import { SEARCHING_MS, STATUS_PAUSE_MS } from "./records.ts";
+import { SEARCHING_MS, STATUS_PAUSE_MS, type PickupName } from "./records.ts";
 import type { Contact, PlansData } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
 import { joinSentences, possessive, whoText } from "./plan-lines.ts";
@@ -34,6 +34,8 @@ export interface ComboKid {
   readonly own: string;
   /** Its coming and going, with who may collect it. */
   readonly data: PlansData;
+  /** The names the family added who may collect it, as far as Aula has them. */
+  readonly others: readonly PickupName[];
   /** Whether the name chosen is added for it when the sheet saves. */
   readonly needs: boolean;
 }
@@ -132,7 +134,7 @@ export function comboField(options: ComboOptions): TemplateResult {
       found.kids.push(kid);
       parents.set(parentValue(parent), found);
     }
-    for (const other of kid.data.pickup.others) {
+    for (const other of kid.others) {
       const key = other.name.toLocaleLowerCase();
       const found = others.get(key) ?? { label: other.name, kids: [] };
       found.kids.push(kid);

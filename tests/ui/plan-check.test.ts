@@ -14,7 +14,7 @@ import {
   pickupWords,
 } from "../../src/ui/plan-check.ts";
 import { nameChange, type Change, type Unsettled } from "../../src/ui/ledger.ts";
-import { PlanRecords, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
+import { hasName, PlanRecords, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -135,10 +135,10 @@ describe("reading back a name who collects", () => {
     records.set(record({}));
     records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
     await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
-    expect(records.hasName("entry-a", 1001, " ruth ")).toBe(true);
-    expect(records.hasName("entry-a", 1002, "Ruth")).toBe(false);
-    records.forgetName("entry-a", 1001, "Ruth");
-    expect(records.hasName("entry-a", 1001, "Ruth")).toBe(false);
+    expect(hasName(records.names("entry-a", 1001), " ruth ")).toBe(true);
+    expect(hasName(records.names("entry-a", 1002), "Ruth")).toBe(false);
+    records.listed("entry-a", 1001, [{ id: 7, name: "RUTH" }]);
+    expect(records.names("entry-a", 1001)).toEqual([{ id: 7, name: "RUTH" }]);
   });
 
   it("says a name not told where the record has none, and reads nothing without a change sent", async () => {

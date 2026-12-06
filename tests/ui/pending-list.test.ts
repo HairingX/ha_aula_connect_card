@@ -133,15 +133,19 @@ describe("a name's delete found done", () => {
     const { card, hass } = await pickupCard({ "aula_connect/plans/subscribe": plans });
     const records = recordsFor(hass.connection);
     await deleteGrethe(card);
-    expect(records.isDeleted("entry-a", 1001, 501)).toBe(true);
-    expect(records.isDeleted("entry-a", 1001, 502)).toBe(false);
-    expect(records.isDeleted("entry-a", 1001, null)).toBe(false);
+    const ids = (): (number | null)[] => records.names("entry-a", 1001).map((name) => name.id);
+    expect(ids()).not.toContain(501);
+    const push = async (): Promise<void> => {
+      for (const subscription of hass.connection.subscriptions)
+        if (subscription.message.type === "aula_connect/plans/subscribe")
+          subscription.callback(plans(subscription.message));
+      await settled(card);
+    };
     listed = false;
-    for (const subscription of hass.connection.subscriptions)
-      if (subscription.message.type === "aula_connect/plans/subscribe")
-        subscription.callback(plans(subscription.message));
-    await settled(card);
-    expect(records.isDeleted("entry-a", 1001, 501)).toBe(false);
+    await push();
+    listed = true;
+    await push();
+    expect(ids()).toContain(501);
   });
 });
 
