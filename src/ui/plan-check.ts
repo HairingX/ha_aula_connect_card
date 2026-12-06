@@ -80,7 +80,10 @@ export function pickupWords(record: PlanRecord, name: string): { who: string; na
   return { who: record.pickup ?? "", names: record.pickupFor ?? name };
 }
 
-/** Says why a record's times were not sent: the name who collects them was not added. */
+/**
+ * Says why a record's times were not sent: the name who collects them was not added, or, added
+ * once, is no longer one who collects the children.
+ */
 export function pickupNotSentText(record: PlanRecord, name: string, t: Translate): string {
   return t(
     record.waits
@@ -89,7 +92,9 @@ export function pickupNotSentText(record: PlanRecord, name: string, t: Translate
         ? "kgPickupOffline"
         : record.reason === "notDone"
           ? "kgPickupNotDone"
-          : "kgPickupNotSent",
+          : record.reason === "nameAdded"
+            ? "kgPickupGone"
+            : "kgPickupNotSent",
     pickupWords(record, name),
   );
 }

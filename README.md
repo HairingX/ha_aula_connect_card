@@ -548,7 +548,8 @@ was kept.
 A snackbar, on every tab and on the overview, says what is not saved or not confirmed, by child
 and day, and a name who collects whose add or delete is not confirmed: one change in its own
 words, or the first not confirmed with how many more there are ("Og 1 ændring mere."), a change
-not confirmed for several children, as a name added for siblings, said and counted once, so that
+not confirmed for several children, as a name added for siblings, said and counted once, each add
+apart from another, so that
 it never counts without its **Tjek igen**, and once the name is found added, each child's times
 said as not saved; with **Vis**, which brings the first such day into sight
 on Tider, and **Luk**, which closes the snackbar alone. What it said stays where it is shown: the
@@ -562,8 +563,8 @@ which is not offered to be deleted again, and with one added that they do not li
 sheet offers. A save naming a name Aula does not have adds it first, once: the next save naming it
 does not add it again, even while the plans still list it under the id deleted, and one the plans
 no longer list is added again. Where the add fails, only the times of the children who needed the name wait for it, and once a
-child has the name, however it came, its times are said only not sent; the other children's times
-are said not sent. A save naming a name whose add or delete is not confirmed waits
+child has the name, however it came, its times are said only not sent, and held back again should
+it lose the name; the other children's times are said not sent. A save naming a name whose add or delete is not confirmed waits
 for that change's **Tjek igen**, whether the plans list it or not. What is saved is said for a moment, and every outcome is read by a screen
 reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet
 keeps what is written, and nothing is sent or checked until the connection is back.

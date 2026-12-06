@@ -1369,6 +1369,10 @@ const TEXTS = {
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
   ],
+  kgPickupGone: [
+    "{who} does not collect {names}. No times were sent.",
+    "{who} er ikke henteansvarlig for {names}. Ingen tider er sendt.",
+  ],
   kgPickupNotDone: [
     "{who} was not added for {names}. No times are sent.",
     "{who} blev ikke tilføjet for {names}. Ingen tider er sendt.",

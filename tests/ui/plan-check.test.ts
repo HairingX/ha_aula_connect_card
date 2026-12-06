@@ -93,6 +93,13 @@ describe("reading back a name who collects", () => {
       const records = new PlanRecords();
       records.set(record({}));
       records.set(record({ child: OSKAR, entry: OSKAR }));
+      records.ledger.settle(
+        records.ledger.begin([
+          nameChange("entry-a", 1001, "Ruth"),
+          nameChange("entry-a", 1002, "Ruth"),
+        ]),
+        SENT,
+      );
       const first = present(records.get(IDA, CTX.today));
       await checkRecord(records, first, answering(result), CTX, face);
       expect(records.all(CTX.today).map((each) => each.status)).toEqual([status, status]);
@@ -126,6 +133,7 @@ describe("reading back a name who collects", () => {
     records.set(record({}));
     const other = { ...SENT, child_ids: [1002], name: "Bent" };
     records.set(record({ child: OSKAR, entry: OSKAR, sent: other, pickup: "Bent" }));
+    records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
     await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
     expect(records.all(CTX.today).map((each) => each.status)).toEqual(["notSent", "pickupUnknown"]);
   });

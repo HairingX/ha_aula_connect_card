@@ -25,6 +25,7 @@ import {
   weekNumber,
 } from "../core/dates.ts";
 import {
+  changeGroup,
   recordKey,
   recordsFor,
   type PendingItem,
@@ -214,15 +215,11 @@ function oneEach(items: readonly PendingItem[]): PendingItem[] {
   });
 }
 
-const HELD_BY_NAME: ReadonlySet<string> = new Set(["pickupNotSent", "pickupUnknown"]);
-
-// What several children's records of one change share: the name that holds back their times, or
-// the change that may have been done.
+// What several children's records of one change share; a series delete, or a change the ledger
+// alone holds, is listed once already.
 function sharedKey(item: PendingItem): string | undefined {
   const { holder } = item;
-  if (holder.kind === "record" && HELD_BY_NAME.has(holder.record.status))
-    return `name|${String(holder.record.pickup)}|${holder.record.day}`;
-  return checksOf(item) ? JSON.stringify(item.sent) : undefined;
+  return holder.kind === "record" ? changeGroup(holder.record) : undefined;
 }
 
 /**

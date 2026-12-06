@@ -497,3 +497,143 @@ describe("a name not added, then listed by the plans", () => {
     ]);
   });
 });
+
+/** Saves a child's times today from its row, collected by `name`. */
+async function saveFor(
+  card: Card,
+  child: number,
+  name: string,
+  collected = "Hentes af",
+): Promise<void> {
+  await tap(card, row(child, TODAY));
+  await choose(card, collected);
+  await pickName(card, name);
+  // Whether a child's day asks for a time to be collected depends on its plan.
+  if (root(card).querySelector("dialog #kg-exit")) await write(card, "#kg-exit", "1500");
+  await write(card, "#kg-entry", "0800");
+  await tap(card, "dialog .kg-save");
+  await settled(card);
+  await settled(card);
+  await closeWindow(card);
+}
+
+describe("names not added, from two saves of the same day", () => {
+  it("says an add not confirmed apart from one not done, with its own Tjek igen", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["not_done", "unknown"]) }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await saveFor(card, 1001, RUTH);
+    await saveFor(card, 1002, RUTH);
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag. Ikke bekræftet for Oskar i dag");
+    expect(all(card, ".kg-snack-check")).toHaveLength(1);
+  });
+
+  it("says each add not done in the sheet", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["not_done", "not_done"]) }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await saveFor(card, 1001, RUTH);
+    await saveFor(card, 1002, "Moster Ane");
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Faster Ruth blev ikke tilføjet for Ida. Ingen tider er sendt. " +
+        "Moster Ane blev ikke tilføjet for Oskar. Ingen tider er sendt.",
+    ]);
+  });
+});
+
+describe("a name the child had, then lost again", () => {
+  const RUTH_LISTED = { id: 777, name: RUTH };
+
+  it("holds the times back again once the plans no longer list it", async () => {
+    let others = [...IDA_PICKUP.others];
+    const { plans, push } = idaListing(() => others);
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": plans,
+        "aula_connect/pickup/add": outcomes(["not_done"]),
+      }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await saveFor(card, 1001, RUTH);
+    others = [...IDA_PICKUP.others, RUTH_LISTED];
+    push(hass);
+    await settled(card);
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag");
+    others = [...IDA_PICKUP.others];
+    push(hass);
+    await settled(card);
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Faster Ruth blev ikke tilføjet for Ida. Ingen tider er sendt.",
+    ]);
+  });
+
+  it("holds the times back again once it is deleted in Henteansvarlige", async () => {
+    let others = [...IDA_PICKUP.others];
+    const { plans, push } = idaListing(() => others);
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": plans,
+        "aula_connect/pickup/add": outcomes(["not_done"]),
+        "aula_connect/pickup/delete": () => ({ deleted: true }),
+      }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await saveFor(card, 1001, RUTH);
+    others = [...IDA_PICKUP.others, RUTH_LISTED];
+    push(hass);
+    await settled(card);
+    await tap(card, "#kg-tab-pickup");
+    await tap(card, `[data-detail="pickup|${RUTH}"]`);
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    await closeWindow(card);
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Faster Ruth blev ikke tilføjet for Ida. Ingen tider er sendt.",
+    ]);
+  });
+
+  for (const [language, today, collected, said] of [
+    [
+      "da",
+      "I dag",
+      "Hentes af",
+      "Faster Ruth er ikke henteansvarlig for Ida. Ingen tider er sendt.",
+    ],
+    ["en", "Today", "Collected by", "Faster Ruth does not collect Ida. No times were sent."],
+  ] as const)
+    it(`found added, then deleted, is said no longer to collect the child (${language})`, async () => {
+      let others = [...IDA_PICKUP.others];
+      const { plans, push } = idaListing(() => others);
+      const { card, hass } = await presence({
+        language,
+        config: { children: [1001] },
+        commands: commands({
+          "aula_connect/plans/subscribe": plans,
+          "aula_connect/pickup/add": outcomes(["unknown"]),
+          "aula_connect/check": checks(["done"]),
+          "aula_connect/pickup/delete": () => ({ deleted: true }),
+        }),
+      });
+      await tap(card, ".kg-segment", today);
+      await saveFor(card, 1001, RUTH, collected);
+      await tap(card, ".kg-snack-check");
+      await settled(card);
+      others = [...IDA_PICKUP.others, RUTH_LISTED];
+      push(hass);
+      await settled(card);
+      await tap(card, "#kg-tab-pickup");
+      await tap(card, `[data-detail="pickup|${RUTH}"]`);
+      await tap(card, "dialog .filled-button.danger");
+      await settled(card);
+      await closeWindow(card);
+      expect(snack(card)).toBe(said);
+    });
+});

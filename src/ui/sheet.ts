@@ -46,6 +46,7 @@ import {
   unsureDelete,
 } from "./plan-check.ts";
 import {
+  changeGroup,
   hasName,
   recordKey,
   type DeleteRecord,
@@ -1901,6 +1902,14 @@ class Sheet {
     for (const added of this.#added)
       lines.push(t("kgPickupAdded", { name: added.name, names: listOf(added.names, ctx) }));
     const checks: TemplateResult[] = [];
+    // One change held by several children's records, as a name added for them, is said once.
+    const firstOf = (kid: Kid, record: PlanRecord): boolean => {
+      const group = changeGroup(record);
+      return (
+        group === undefined ||
+        kid === kids.find((each) => each.record && changeGroup(each.record) === group)
+      );
+    };
     for (const kid of kids) {
       const record = kid.record;
       if (!record || record.status === "saving") continue;
@@ -1939,13 +1948,12 @@ class Sheet {
           lines.push(t("kgRefusedFor", { name: owner }));
           break;
         case "pickupNotSent":
-          // One name not added holds back every child of the save, and is said once.
-          if (kid !== kids.find((each) => each.record?.status === "pickupNotSent")) break;
+          if (!firstOf(kid, record)) break;
           lines.push(pickupNotSentText(record, name, t));
           break;
         default: {
+          if (!firstOf(kid, record)) break;
           const pickup = record.status === "pickupUnknown";
-          if (pickup && kid !== kids.find((each) => each.record?.status === "pickupUnknown")) break;
           lines.push(
             pickup
               ? pickupUnknownText(record, name, t)

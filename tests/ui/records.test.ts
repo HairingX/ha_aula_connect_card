@@ -74,6 +74,19 @@ afterEach(() => {
 });
 
 describe("Komme/gå's memory", () => {
+  it("keeps times held back by a name as such while the child has the name, hidden or changed", () => {
+    const records = new PlanRecords();
+    records.set({ ...record("2026-10-30"), status: "pickupNotSent", pickup: "Faster Ruth" });
+    records.listed(IDA.entry_id, IDA.child_id, [{ id: 7, name: "Faster Ruth" }]);
+    const shown = (): unknown[][] =>
+      records.all("2026-10-29").map((each) => [each.status, each.reason, each.hidden]);
+    expect(shown()).toEqual([["notSent", "nameAdded", false]]);
+    records.hide(records.pending("2026-10-29"));
+    expect(shown()).toEqual([["notSent", "nameAdded", true]]);
+    records.listed(IDA.entry_id, IDA.child_id, []);
+    expect(shown()).toEqual([["pickupNotSent", "nameAdded", true]]);
+  });
+
   it("turns only the times held back by a name now added into times not sent for that reason", () => {
     const records = new PlanRecords();
     const held = (child: Child, pickup: string | undefined): PlanRecord => ({

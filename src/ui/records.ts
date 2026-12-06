@@ -193,6 +193,19 @@ export const SAY_MS = 50;
 /** How long a search must take before the live region says that it is searching. */
 export const SEARCHING_MS = 1_000;
 
+/**
+ * Returns what the records of one change share, by which it is said once for all the children it
+ * holds: the change as it was sent, while it is not confirmed; for times held back by a name not
+ * added, what its one add made alike for every child of it. Undefined for a record that is a
+ * change of its own.
+ */
+export function changeGroup(record: PlanRecord): string | undefined {
+  if (record.sent !== undefined) return `sent|${JSON.stringify(record.sent)}`;
+  if (record.status !== "pickupNotSent") return undefined;
+  const { pickup, pickupFor, reason, waits, lost, day } = record;
+  return `held|${JSON.stringify([pickup, pickupFor, reason, waits, lost, day])}`;
+}
+
 /** Returns the key of a child's day. */
 export function recordKey(child: Child, day: Day): string {
   return `${String(child.child_id)}|${day}`;
@@ -232,6 +245,14 @@ function storeKey(record: PlanRecord): string {
   return touch?.kind === "series"
     ? `${recordKey(record.child, touch.day)}|${String(touch.planId)}|${touch.repeat}|${String(touch.to)}`
     : recordKey(record.child, record.day);
+}
+
+// A record is kept as it was made: times only not sent as their name was added are kept held
+// back by the name, which they are again should the child lose it.
+function stored(record: PlanRecord): PlanRecord {
+  return record.status === "notSent" && record.reason === "nameAdded"
+    ? { ...record, status: "pickupNotSent" }
+    : record;
 }
 
 function isSeries(record: PlanRecord): boolean {
@@ -428,12 +449,12 @@ export class PlanRecords {
     const settled = { checked: result === "done" ? undefined : result, lost: false } as const;
     if (result === "unknown")
       this.set({ ...record, ...settled, status: name ? "pickupUnknown" : "unknown" });
-    // A name found added leaves each child's times not sent, a change of their own.
+    // A name found added holds back the times no longer, while the child has it.
     else
       this.set({
         ...record,
         ...settled,
-        status: name && result === "not_done" ? "pickupNotSent" : "notSent",
+        status: name ? "pickupNotSent" : "notSent",
         reason: result === "done" ? "nameAdded" : "notDone",
         sent: undefined,
       });
@@ -453,7 +474,7 @@ export class PlanRecords {
    * same series wherever a day passing moved it.
    */
   set(record: PlanRecord): void {
-    this.#records.set(storeKey(record), record);
+    this.#records.set(storeKey(record), stored(record));
     this.#changed();
   }
 
@@ -513,17 +534,14 @@ export class PlanRecords {
       this.#added.set(nameKey(entryId, childId, name), { id: null, name: name.trim() });
   }
 
-  // Times held back as their name was not added are only not sent once the child has the name,
-  // however it came: added here, by another guardian, or found added.
+  // Times held back by a name are only not sent while the child has the name, however it came:
+  // added here, by another guardian, or found added. It is worked out at each read and never
+  // kept, so that the name gone again holds them back again.
   #current(record: PlanRecord): PlanRecord {
-    if (
-      record.status !== "pickupNotSent" ||
-      !hasName(this.names(record.entry.entry_id, record.child.child_id), record.pickup ?? "")
-    )
-      return record;
-    const now: PlanRecord = { ...record, status: "notSent", reason: "nameAdded" };
-    this.#records.set(storeKey(record), now);
-    return now;
+    return record.status === "pickupNotSent" &&
+      hasName(this.names(record.entry.entry_id, record.child.child_id), record.pickup ?? "")
+      ? { ...record, status: "notSent", reason: "nameAdded" }
+      : record;
   }
 
   /**
