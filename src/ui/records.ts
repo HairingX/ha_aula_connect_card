@@ -9,10 +9,10 @@
  * @packageDocumentation
  */
 
-import type { ChangeMessage, CheckResult } from "../core/api.ts";
-import type { Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
-import type { PlanScope, PlanValues } from "../model/presence.ts";
-import { Ledger } from "./ledger.ts";
+import { checkChange, type ChangeMessage, type CheckResult } from "../core/api.ts";
+import type { CallWS, Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
+import { seriesCovers, type PlanScope, type PlanValues } from "../model/presence.ts";
+import { Ledger, pastBy, type Touch, type Unsettled } from "./ledger.ts";
 
 /**
  * Where a child's day stands: its save on its way or read back; not sent, or found not done;
@@ -153,14 +153,110 @@ export class PlanRecords {
     for (const listener of [...this.#listeners]) listener();
   }
 
-  /** Returns the records of the days from `today` on, the soonest day first; past ones go. */
+  /**
+   * Returns the records of the days from `today` on, the soonest day first, and of a series not
+   * confirmed from a day gone by that has days left; the rest go, with the ledger's entries and
+   * the series deletes every day of which is gone by.
+   */
   all(today: Day): PlanRecord[] {
+    this.ledger.forgetPast(today);
     for (const [key, record] of this.#records)
-      if (record.day < today) {
-        this.#records.delete(key);
-        this.ledger.forgetDay(record.child.child_id, record.day);
-      }
+      if (record.day < today && !this.#lives(record)) this.#records.delete(key);
+    for (const [key, each] of this.#deletes)
+      if (pastBy(seriesOf(each), today)) this.#deletes.delete(key);
     return [...this.#records.values()].sort((a, b) => a.day.localeCompare(b.day));
+  }
+
+  // A save of a series not confirmed stays while the ledger keeps it, which is while it has days.
+  #lives(record: PlanRecord): boolean {
+    return (
+      record.sent !== undefined &&
+      this.ledger.of(record.sent).some((entry) => entry.touch.kind === "series")
+    );
+  }
+
+  /** Returns a child's record kept from a day before `today`, where there is one. */
+  carried(child: Child, today: Day): PlanRecord | undefined {
+    return this.all(today).find(
+      (record) => record.child.child_id === child.child_id && record.day < today,
+    );
+  }
+
+  /**
+   * Returns the ledger's entries not confirmed that no record and no series delete holds, one for
+   * each change sent.
+   */
+  loose(today: Day): Unsettled[] {
+    const held = new Set(
+      [...this.all(today), ...this.deletes()].map((each) => JSON.stringify(each.sent)),
+    );
+    const found = new Map<string, Unsettled>();
+    for (const entry of this.ledger.unsettled()) {
+      const message = JSON.stringify(entry.sent);
+      if (!held.has(message) && !found.has(message)) found.set(message, entry);
+    }
+    return [...found.values()];
+  }
+
+  /**
+   * Reads back the change `sent`, sending nothing, and settles everything that holds it by what
+   * it does: found done, a name added is remembered, a name deleted is forgotten, and a day saved
+   * or a series saved or deleted is forgotten with the days of it kept; found not done, it may be
+   * sent again; else it stays not confirmed.
+   */
+  async readBack(sent: ChangeMessage, callWS: CallWS): Promise<CheckResult> {
+    const message = JSON.stringify(sent);
+    const holds = (each: { readonly sent: ChangeMessage | undefined }): boolean =>
+      JSON.stringify(each.sent) === message;
+    const records = [...this.#records.values()].filter(holds);
+    const deletes = [...this.#deletes.values()].filter(holds);
+    this.ledger.checking(sent);
+    for (const record of records) this.update(record.child, record.day, { status: "checking" });
+    for (const each of deletes)
+      this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
+    const result = await checkChange(callWS, sent);
+    if (result === "done") for (const entry of this.ledger.of(sent)) this.#done(entry);
+    this.ledger.checked(sent, result);
+    for (const record of records) this.#settleRecord(record, result);
+    for (const each of deletes)
+      this.setDeleting(
+        each.child,
+        each.planId,
+        result === "unknown"
+          ? { ...each, status: "unknown", lost: false, checked: true }
+          : undefined,
+      );
+    return result;
+  }
+
+  #done(entry: Unsettled): void {
+    const { touch, entryId, childId } = entry;
+    if (touch.kind === "name") {
+      if (entry.action === "pickup/add") this.addName(entryId, [childId], touch.name);
+      else this.forgetName(entryId, childId, touch.name);
+    } else if (touch.kind === "series")
+      this.#forgetCovered(childId, touch.day, (day) =>
+        seriesCovers(touch.repeat, touch.to, touch.day, day),
+      );
+  }
+
+  #settleRecord(record: PlanRecord, result: CheckResult): void {
+    const { child, day } = record;
+    const checked = result === "done" ? undefined : result;
+    if (record.status === "pickupUnknown")
+      this.update(child, day, {
+        status:
+          result === "done" ? "notSent" : result === "not_done" ? "pickupNotSent" : "pickupUnknown",
+        checked,
+        lost: false,
+      });
+    else if (result === "done") this.delete(child, day);
+    else
+      this.update(child, day, {
+        status: result === "not_done" ? "notSent" : "unknown",
+        checked,
+        lost: false,
+      });
   }
 
   /** Returns a child's record of a day. */
@@ -187,8 +283,12 @@ export class PlanRecords {
 
   /** Forgets a child's records of `from` and the days after it that `covers` tells it covers. */
   deleteCovered(child: Child, from: Day, covers: (day: Day) => boolean): void {
+    this.#forgetCovered(child.child_id, from, covers);
+  }
+
+  #forgetCovered(childId: number, from: Day, covers: (day: Day) => boolean): void {
     for (const record of [...this.#records.values()])
-      if (record.child.child_id === child.child_id && record.day >= from && covers(record.day))
+      if (record.child.child_id === childId && record.day >= from && covers(record.day))
         this.#records.delete(recordKey(record.child, record.day));
     this.#changed();
   }
@@ -226,11 +326,16 @@ export class PlanRecords {
     this.#names.delete(nameKey(entryId, childId, name));
   }
 
-  /** Hides records and series deletes from the snackbar, keeping their marks. */
-  hide(records: readonly PlanRecord[], deletes: readonly DeleteRecord[] = []): void {
+  /** Hides records, series deletes and changes not confirmed from the snackbar, keeping their marks. */
+  hide(
+    records: readonly PlanRecord[],
+    deletes: readonly DeleteRecord[] = [],
+    loose: readonly Unsettled[] = [],
+  ): void {
     for (const record of records) this.update(record.child, record.day, { hidden: true });
     for (const each of deletes)
       this.setDeleting(each.child, each.planId, { ...each, hidden: true });
+    for (const entry of loose) this.ledger.hide(entry.sent);
   }
 
   /** The days lit up and the snackbar's line saying they were saved, until it goes. */
@@ -292,6 +397,18 @@ export class PlanRecords {
       this.region.textContent = text;
     }, delay);
   }
+}
+
+// What a series delete touches: its series from the day it is deleted from.
+function seriesOf(each: DeleteRecord): Touch {
+  const { plan } = each;
+  return {
+    kind: "series",
+    day: each.day,
+    planId: each.planId,
+    repeat: plan.repeat,
+    to: plan.repeat_to,
+  };
 }
 
 const memory = new WeakMap<HassConnection, PlanRecords>();

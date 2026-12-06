@@ -5,17 +5,12 @@
  * @packageDocumentation
  */
 
-import {
-  ChangeFailed,
-  checkChange,
-  errorCode,
-  type ChangeMessage,
-  type CheckResult,
-} from "../core/api.ts";
+import { ChangeFailed, errorCode, type ChangeMessage, type CheckResult } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
-import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
+import { PLAN_LOCKS, type CallWS, type Child, type Day, type PlanLock } from "../core/types.ts";
+import type { Action, Unsettled } from "./ledger.ts";
 import { seriesCovers } from "../model/presence.ts";
 import { dayWord, possessive } from "./plan-lines.ts";
 import {
@@ -91,9 +86,9 @@ const NAME_FOUND = {
 } as const;
 
 /**
- * Reads back a record's change, sending nothing: a time saved after all is settled; one not
- * saved can be sent again; a name who collects found added lets the times be sent of every child
- * it was added for. `name` names a child as it is shown.
+ * Reads back a record's change, sending nothing, and says what it found: a time saved after all
+ * is settled and lit up; one not saved can be sent again; a name who collects found added lets the
+ * times be sent of every child it was added for. `name` names a child as it is shown.
  */
 export async function checkRecord(
   records: PlanRecords,
@@ -105,31 +100,9 @@ export async function checkRecord(
   const { sent } = record;
   if (!sent) return undefined;
   const { t } = ctx;
-  const pickup = record.status === "pickupUnknown";
-  const message = JSON.stringify(sent);
-  const round = pickup
-    ? records
-        .all(ctx.today)
-        .filter(
-          (each) =>
-            each.day === record.day &&
-            each.status === "pickupUnknown" &&
-            JSON.stringify(each.sent) === message,
-        )
-    : [record];
-  for (const each of round) records.update(each.child, each.day, { status: "checking" });
-  const result = await readBack(records, sent, callWS);
+  const result = await records.readBack(sent, callWS);
   const shown = name(record.child);
-  const owner = possessive(shown, ctx);
-  if (pickup) {
-    if (result === "done") addedName(records, sent);
-    for (const each of round)
-      records.update(each.child, each.day, {
-        status:
-          result === "done" ? "notSent" : result === "not_done" ? "pickupNotSent" : "pickupUnknown",
-        checked: result === "done" ? undefined : result,
-        lost: false,
-      });
+  if (record.status === "pickupUnknown") {
     records.say(
       t(result === "done" ? "kgPickupChecked" : NAME_FOUND[result], {
         who: pickupWords(record, shown).who,
@@ -138,26 +111,16 @@ export async function checkRecord(
     return result;
   }
   if (result === "done") {
-    records.delete(record.child, record.day);
-    const { repeat, repeat_to: to } = sent;
-    if (
-      (repeat === "weekly" || repeat === "every_2_weeks") &&
-      (typeof to === "string" || to === null)
-    )
-      records.deleteCovered(record.child, record.day, (day) =>
-        seriesCovers(repeat, to, record.day, day),
-      );
     const text = t("kgSavedFor", { names: shown, day: dayWord(record.day, ctx) });
     records.saved(new Set([recordKey(record.child, record.day)]), text);
     records.say(text);
     return result;
   }
-  records.update(record.child, record.day, {
-    status: result === "not_done" ? "notSent" : "unknown",
-    checked: result,
-    lost: false,
-  });
-  records.say(t(result === "not_done" ? "kgCheckedNotDone" : "kgStillUnknown", { name: owner }));
+  records.say(
+    t(result === "not_done" ? "kgCheckedNotDone" : "kgStillUnknown", {
+      name: possessive(shown, ctx),
+    }),
+  );
   return result;
 }
 
@@ -205,63 +168,103 @@ export async function checkDelete(
   name: (child: Child) => string,
 ): Promise<CheckResult | undefined> {
   if (pending.status !== "unknown" || !pending.sent) return undefined;
-  const { child, planId } = pending;
-  records.setDeleting(child, planId, { ...pending, status: "checking" });
-  const result = await readBack(records, pending.sent, callWS);
-  if (result === "done") {
-    deletedSeries(records, pending, false, ctx, name);
-    return result;
-  }
-  if (result === "not_done") {
-    records.setDeleting(child, planId, undefined);
-    records.say(ctx.t("kgDeleteNotDone"));
-  } else {
-    const still = { ...pending, status: "unknown", lost: false, checked: true } as const;
-    records.setDeleting(child, planId, still);
-    records.say(ctx.t(unsureDelete(still), { name: possessive(name(child), ctx) }));
-  }
+  const result = await records.readBack(pending.sent, callWS);
+  if (result === "done") deletedSeries(records, pending, false, ctx, name);
+  else
+    records.say(
+      result === "not_done"
+        ? ctx.t("kgDeleteNotDone")
+        : ctx.t("kgDeleteStillUnknown", { name: possessive(name(pending.child), ctx) }),
+    );
   return result;
 }
 
-/** Reads back the change `sent`, sending nothing; its entries in the ledger are settled by it. */
-export async function readBack(
+/** Returns the record or the series delete that holds a change not confirmed, where one does. */
+function holderOf(
   records: PlanRecords,
-  sent: ChangeMessage,
-  callWS: CallWS,
-): Promise<CheckResult> {
-  records.ledger.checking(sent);
-  const result = await checkChange(callWS, sent);
-  records.ledger.checked(sent, result);
-  return result;
-}
-
-// Remembers the name an add found done added, where the change says the entry and the name.
-function addedName(records: PlanRecords, sent: ChangeMessage): void {
-  const { entry_id: entryId, name } = sent;
-  if (typeof entryId === "string" && typeof name === "string")
-    records.addName(entryId, numbers(sent.child_ids), name);
+  entry: Unsettled,
+  today: Day,
+): PlanRecord | DeleteRecord | undefined {
+  const message = JSON.stringify(entry.sent);
+  return [...records.all(today), ...records.deletes()].find(
+    (each) => JSON.stringify(each.sent) === message,
+  );
 }
 
 /**
- * Reads back the add of a name who collects, `sent`, not known to have gone, sending nothing,
- * and says what it found: added; not added, so that it may be sent again; or still not known.
+ * Returns what is said of a change not confirmed, by what it does: of a name, by the name; of a
+ * child's days, by the record or the series delete that holds it. `name` names a child as it is
+ * shown.
  */
-export async function checkName(
+export function pendingText(
   records: PlanRecords,
-  sent: ChangeMessage,
-  callWS: CallWS,
+  entry: Unsettled,
   ctx: ViewContext,
-): Promise<CheckResult> {
-  const result = await readBack(records, sent, callWS);
-  if (result === "done") addedName(records, sent);
-  records.say(ctx.t(NAME_FOUND[result], { who: String(sent.name) }));
-  return result;
+  name: (child: Child) => string,
+): string {
+  const { t } = ctx;
+  const { touch } = entry;
+  if (touch.kind === "name")
+    return t(entry.action === "pickup/add" ? "kgNameAddUnknown" : "kgNameDeleteUnknown", {
+      who: touch.name,
+    });
+  const holder = holderOf(records, entry, ctx.today);
+  if (!holder) return t("kgChangeUnknown");
+  const owner = possessive(name(holder.child), ctx);
+  if ("planId" in holder) return t(unsureDelete(holder), { name: owner });
+  return touch.kind === "series"
+    ? t("kgSeriesUnknown", { name: owner, day: formatWeekdayShortDate(touch.day, ctx.language) })
+    : t("kgSnackUnknown", { name: owner, day: dayWord(touch.day, ctx) });
 }
 
-function numbers(value: unknown): number[] {
-  return Array.isArray(value)
-    ? value.filter((each): each is number => typeof each === "number")
-    : [];
+const FOUND: Readonly<Record<Action, Readonly<Record<CheckResult, TextKey>>>> = {
+  "pickup/add": NAME_FOUND,
+  "pickup/delete": {
+    done: "kgNameDeleted",
+    not_done: "kgNameNotDeleted",
+    unknown: "kgNameStillDeleteUnknown",
+  },
+  "plan/save": {
+    done: "kgChangeDone",
+    not_done: "kgChangeNotDone",
+    unknown: "kgChangeStillUnknown",
+  },
+  "plan/delete_repeat": {
+    done: "kgChangeDone",
+    not_done: "kgChangeNotDone",
+    unknown: "kgChangeStillUnknown",
+  },
+};
+
+/** Returns what is said of what reading back a change found, in the change's own words. */
+export function foundText(entry: Unsettled, result: CheckResult, ctx: ViewContext): string {
+  const { touch } = entry;
+  return ctx.t(FOUND[entry.action][result], { who: touch.kind === "name" ? touch.name : "" });
+}
+
+/**
+ * Reads back a change not confirmed, sending nothing, wherever it was made, and says what it found
+ * in its own words: a day's or a series delete's as the record or the delete that holds it says
+ * it, a name's by the name. Reads nothing where it is read back now, or settled. `name` names a child as it
+ * is shown.
+ */
+export async function checkPending(
+  records: PlanRecords,
+  entry: Unsettled,
+  callWS: CallWS,
+  ctx: ViewContext,
+  name: (child: Child) => string,
+): Promise<CheckResult | undefined> {
+  // A second tap before the first is drawn finds it read back already.
+  if (!records.ledger.of(entry.sent).some((each) => each.status === "unknown")) return undefined;
+  const holder = entry.touch.kind === "name" ? undefined : holderOf(records, entry, ctx.today);
+  if (holder)
+    return "planId" in holder
+      ? checkDelete(records, holder, callWS, ctx, name)
+      : checkRecord(records, holder, callWS, ctx, name);
+  const result = await records.readBack(entry.sent, callWS);
+  records.say(foundText(entry, result, ctx));
+  return result;
 }
 
 /** Returns what is said of a series delete not confirmed: lost, still unknown once read back, or unknown. */

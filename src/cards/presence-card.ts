@@ -211,7 +211,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       name: (child) => this.face(child).name,
       settle: (at) => {
         settleFocus(this.renderRoot, [
-          `[data-row="${recordKey(at.child, at.day)}"]`,
+          ...(at ? [`[data-row="${recordKey(at.child, at.day)}"]`] : []),
           `#kg-tab-${this.#tab}`,
         ]);
       },

@@ -9,7 +9,14 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchOpeningHours } from "../core/api.ts";
-import { checkDelete, checkRecord, unsure, unsureDelete } from "./plan-check.ts";
+import {
+  checkDelete,
+  checkPending,
+  checkRecord,
+  pendingText,
+  unsure,
+  unsureDelete,
+} from "./plan-check.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
@@ -158,14 +165,14 @@ export function shownDay(day: Day, today: Day): Day {
 
 /**
  * Returns the days Komme/gå marks from `today` on, the soonest first: its records and its series
- * deletes not known to be done, a delete from a day gone by on today, of the children `own` where
+ * deletes not known to be done, one from a day gone by on today, of the children `own` where
  * given.
  */
 export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<number>): Mark[] {
   const marks: Mark[] = [
     ...records.all(today).map((record) => ({
       child: record.child,
-      day: record.day,
+      day: shownDay(record.day, today),
       unsure: unsure(record),
       busy: record.status === "saving",
       hidden: record.hidden,
@@ -195,14 +202,18 @@ export interface SnackbarActions {
   readonly online: boolean;
   /** Names a child as it is shown. */
   readonly name: (child: Child) => string;
-  /** Gives the focus a place where a button of the snackbar that had it is gone with a day. */
-  readonly settle: (at: DayOf) => void;
+  /**
+   * Gives the focus a place where a button of the snackbar that had it is gone, by the day it
+   * showed where it showed one.
+   */
+  readonly settle: (at: DayOf | undefined) => void;
 }
 
 /**
- * Renders the snackbar: how far a save is, the days not saved or not confirmed and the series
- * deletes not confirmed, counted by child and day, with **Vis** and **Luk**, and **Tjek igen** for
- * one not confirmed; else, for a while, what was saved. Nothing where there is nothing to say.
+ * Renders the snackbar: how far a save is, the days not saved or not confirmed, the series
+ * deletes not confirmed and every other change not confirmed, such as a name's, counted, with
+ * **Vis** for a day, **Luk**, and **Tjek igen** for one not confirmed; else, for a while, what was
+ * saved. Nothing where there is nothing to say.
  */
 export function snackbar(
   records: PlanRecords,
@@ -214,12 +225,14 @@ export function snackbar(
   const saving = all.filter((record) => record.status === "saving");
   const shown = all.filter((record) => record.status !== "saving" && !record.hidden);
   const deletes = records.deletes().filter((each) => each.status !== "sending" && !each.hidden);
-  const total = shown.length + deletes.length;
+  const loose = records.loose(ctx.today).filter((entry) => entry.hidden !== true);
+  const total = shown.length + deletes.length + loose.length;
   const flash = records.flash(Date.now());
   const named = (record: PlanRecord): string =>
     t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
   const [first] = shown;
   const [deleting] = deletes;
+  const [change] = loose;
   let text: string | undefined;
   if (deleting && total === 1) {
     text = t(unsureDelete(deleting), {
@@ -233,6 +246,8 @@ export function snackbar(
           day: dayWord(record.day, ctx),
         })
       : t("kgSnackNotSaved", { what: named(record) });
+  } else if (change && total === 1) {
+    text = pendingText(records, change, ctx, actions.name);
   } else if (shown.length === 2 && total === 2) {
     const failed = shown.filter((record) => !unsure(record));
     const open = shown.filter(unsure);
@@ -243,7 +258,7 @@ export function snackbar(
       ].filter(Boolean),
     );
   } else if (total >= 2) {
-    text = t(shown.some(unsure) || deletes.length > 0 ? "kgSnackManyUnsure" : "kgSnackMany", {
+    text = t(shown.some(unsure) || shown.length < total ? "kgSnackManyUnsure" : "kgSnackMany", {
       n: total,
     });
   }
@@ -264,7 +279,9 @@ export function snackbar(
   if (lines.length === 0) return nothing;
   const single = first && total === 1 && unsure(first) ? first : undefined;
   const lone = deleting && total === 1 ? deleting : undefined;
-  const checking = single?.status === "checking" || lone?.status === "checking";
+  const other = change && total === 1 ? change : undefined;
+  const checking =
+    single?.status === "checking" || lone?.status === "checking" || other?.status === "checking";
   const check = single
     ? (): void => {
         void checkRecord(records, single, actions.callWS, ctx, actions.name).then(() => {
@@ -277,12 +294,16 @@ export function snackbar(
             actions.settle(lone);
           });
         }
-      : undefined;
+      : other
+        ? (): void => {
+            void checkPending(records, other, actions.callWS, ctx, actions.name).then(() => {
+              actions.settle(undefined);
+            });
+          }
+        : undefined;
   const { show } = actions;
-  const at: DayOf | undefined = [
-    first,
-    deleting && { child: deleting.child, day: shownDay(deleting.day, ctx.today) },
-  ]
+  const at: DayOf | undefined = [first, deleting]
+    .map((each) => each && { child: each.child, day: shownDay(each.day, ctx.today) })
     .filter((each): each is DayOf => each !== undefined)
     .sort((a, b) => a.day.localeCompare(b.day))[0];
   return html`<div class="kg-snackbar">
@@ -310,12 +331,12 @@ export function snackbar(
         : nothing
     }
     ${
-      at
+      total > 0
         ? html`<button
             class="text-button kg-snack-close"
             type="button"
             @click=${() => {
-              records.hide(shown, deletes);
+              records.hide(shown, deletes, loose);
               actions.settle(at);
             }}
           >
@@ -936,7 +957,9 @@ export function rowsFor(
   return (day) =>
     items.flatMap((item) => {
       const { child } = item.family;
-      const record = records.get(child, day);
+      // A series not confirmed from a day gone by is shown on today, as no day before it is.
+      const record =
+        records.get(child, day) ?? (day === today ? records.carried(child, today) : undefined);
       const on = planOn(snapshot, child, day);
       const plan = on?.day.plan ?? null;
       const deleting = inSeries(plan) ? records.deleting(child, plan.id) : undefined;

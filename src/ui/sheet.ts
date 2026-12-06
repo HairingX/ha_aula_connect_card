@@ -17,7 +17,6 @@ import {
   fetchGoHomeWith,
   fetchPlanOverlap,
   savePlan,
-  type ChangeMessage,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
@@ -33,12 +32,13 @@ import { rememberSender } from "../core/selection.ts";
 import { settleFocus } from "./presence-dom.ts";
 import {
   checkDelete,
-  checkName,
+  checkPending,
   checkRecord,
   deletedSeries,
   failedStatus,
   failureOf,
   lockOf,
+  pendingText,
   pickupWords,
   unsure,
   unsureDelete,
@@ -50,7 +50,18 @@ import {
   type PlanRecords,
   type RecordStatus,
 } from "./records.ts";
-import { Blocked, deleteTouch, nameChange, planTouch, sendOnce, type Pending } from "./ledger.ts";
+import { heldCheck, shownName } from "./held.ts";
+import {
+  Blocked,
+  deleteTouch,
+  nameChange,
+  planTouch,
+  sendOnce,
+  type Change,
+  type Pending,
+  type Touch,
+  type Unsettled,
+} from "./ledger.ts";
 import {
   PLAN_REPEATS,
   PLAN_TYPES,
@@ -174,6 +185,10 @@ interface Kid {
   readonly record: PlanRecord | undefined;
   /** Why it cannot be chosen; undefined where it can. */
   readonly lock: string | undefined;
+  /** The change not settled that locks it, as it touches what its day as saved touches. */
+  readonly blocker: Pending | undefined;
+  /** The change not settled that what is written for it touches, which holds back Save. */
+  readonly held: Pending | undefined;
   readonly chosen: boolean;
   readonly own: PlanValues;
   readonly scope: PlanScope | undefined;
@@ -299,15 +314,15 @@ class Sheet {
           ? effective(own, this.#touched, on.data, this.#withs.get(child.child_id))
           : own;
         const request = on && requestOf(values, on.data, this.#day, scope, plan);
-        // A change that touches what one not settled touches is not offered meanwhile.
-        const blocker =
-          request &&
-          records.ledger.blocking({
-            action: "plan/save",
-            entryId: item.entry.entry_id,
-            childId: child.child_id,
-            touch: planTouch(request, plan),
-          });
+        const change = (touch: Touch): Change => ({
+          action: "plan/save",
+          entryId: item.entry.entry_id,
+          childId: child.child_id,
+          touch,
+        });
+        // A child whose day as saved a change not settled touches is locked meanwhile; one that
+        // only what is written touches keeps its form, so that it can be written otherwise.
+        const blocker = records.ledger.blocking(change(savedTouch(plan, this.#day)));
         const lock =
           on === undefined
             ? undefined
@@ -320,6 +335,10 @@ class Sheet {
                   : blocker
                     ? ctx.t(pendingLock(blocker))
                     : undefined;
+        const held =
+          lock === undefined && request
+            ? records.ledger.blocking(change(planTouch(request, plan)))
+            : undefined;
         const chosen = lock === undefined && on !== undefined && this.#chosen.has(child.child_id);
         const changed =
           on !== undefined &&
@@ -335,6 +354,8 @@ class Sheet {
           on,
           record,
           lock,
+          blocker,
+          held,
           chosen,
           own,
           scope,
@@ -1657,6 +1678,9 @@ class Sheet {
     );
     const pickupUnknown = kids.find((kid) => kid.chosen && kid.record?.status === "pickupUnknown");
     const heldName = pickupUnknown ? undefined : this.#heldName(targets);
+    const [heldKid] = targets.flatMap((kid) =>
+      kid.held ? [{ name: kid.name, by: kid.held }] : [],
+    );
     // A text that cannot be read changes nothing yet, but Save shows where it is.
     const [unreadable] = problems.flatMap((problem) => {
       const label =
@@ -1706,21 +1730,25 @@ class Sheet {
               ? t(heldName.by.status === "sending" ? "kgNameBusy" : "kgNameCheckFirst", {
                   who: heldName.who,
                 })
-              : held.length > 0
-                ? t("kgFixToSave", {
-                    name: possessive(
-                      listOf(
-                        held.map((kid) => kid.name),
+              : heldKid
+                ? t(heldKid.by.status === "sending" ? "kgHeldBusy" : "kgHeldEdit", {
+                    name: possessive(heldKid.name, ctx),
+                  })
+                : held.length > 0
+                  ? t("kgFixToSave", {
+                      name: possessive(
+                        listOf(
+                          held.map((kid) => kid.name),
+                          ctx,
+                        ),
                         ctx,
                       ),
-                      ctx,
-                    ),
-                  })
-                : asking.length > 0
-                  ? t("kgOverlapWait")
-                  : failed.length > 0
-                    ? t("kgOverlapFailedWait")
-                    : undefined;
+                    })
+                  : asking.length > 0
+                    ? t("kgOverlapWait")
+                    : failed.length > 0
+                      ? t("kgOverlapFailedWait")
+                      : undefined;
     const first = problems[0];
     const records = kids.flatMap((kid) => (kid.record ? [kid] : []));
     const saving = records.find((kid) => kid.record?.status === "saving");
@@ -1729,7 +1757,7 @@ class Sheet {
       (kid) => kid.chosen && kid.record?.status !== "saving" && !(kid.record && unsure(kid.record)),
     );
     return html`<div class="kg-foot">
-      ${this.#results(kids, ctx)}
+      ${this.#results(kids, ctx)}${this.#heldChecks(kids, targets, heldName?.by, ctx)}
       ${
         unchanged.length > 0 && targets.length > 0
           ? html`<p class="field-help">
@@ -1804,22 +1832,6 @@ class Sheet {
           : nothing
       }
       ${reason ? html`<p class="window-note" id="kg-save-note">${reason}</p>` : nothing}
-      ${
-        heldName && heldName.by.status !== "sending"
-          ? html`<button
-              class="text-button kg-check-name"
-              type="button"
-              aria-disabled=${online && heldName.by.status === "unknown" ? "false" : "true"}
-              @click=${() => {
-                const { by } = heldName;
-                if (this.#host.online() && by.status === "unknown")
-                  void this.#checkName(by.sent, ctx);
-              }}
-            >
-              ${t("kgCheck")}
-            </button>`
-          : nothing
-      }
       <div class="window-actions">
         ${
           discardable.length > 0 && !this.#saving
@@ -2022,8 +2034,44 @@ class Sheet {
     return undefined;
   }
 
-  async #checkName(sent: ChangeMessage, ctx: ViewContext): Promise<void> {
-    await checkName(this.#host.records, sent, this.#host.state.callWS, ctx);
+  // The changes not settled that lock a child or hold back Save, each once with its Tjek igen,
+  // but for those the sheet says with the day's own record or the series delete.
+  #heldChecks(
+    kids: readonly Kid[],
+    targets: readonly Ready[],
+    name: Pending | undefined,
+    ctx: ViewContext,
+  ): unknown {
+    const { records } = this.#host;
+    const said = new Set<string>();
+    for (const kid of kids) {
+      const plan = kid.on?.day.plan ?? null;
+      const pending = inSeries(plan) ? records.deleting(kid.child, plan.id) : undefined;
+      for (const sent of [kid.record?.sent, pending?.sent]) said.add(JSON.stringify(sent));
+    }
+    const found = new Map<string, Unsettled>();
+    for (const entry of [
+      ...kids.map((kid) => kid.blocker),
+      ...targets.map((kid) => kid.held),
+      name,
+    ]) {
+      if (entry === undefined || entry.status === "sending") continue;
+      const message = JSON.stringify(entry.sent);
+      if (!said.has(message)) found.set(message, entry);
+    }
+    if (found.size === 0) return nothing;
+    const online = this.#host.online();
+    return html`<div class="kg-result kg-held">
+      ${[...found.values()].map((entry) =>
+        heldCheck(entry, pendingText(records, entry, ctx, this.#named()), ctx, online, () => {
+          void this.#checkHeld(entry, ctx);
+        }),
+      )}
+    </div>`;
+  }
+
+  async #checkHeld(entry: Unsettled, ctx: ViewContext): Promise<void> {
+    await checkPending(this.#host.records, entry, this.#host.state.callWS, ctx, this.#named());
     this.#update();
     this.#settle();
   }
@@ -2034,7 +2082,7 @@ class Sheet {
       settleFocus(this.#host.root(), [
         ".kg-check-delete",
         ".kg-check",
-        ".kg-check-name",
+        ".kg-check-held",
         ".kg-save",
         "#kg-title",
       ]);
@@ -2266,7 +2314,7 @@ class Sheet {
   }
 
   #named(): (child: Child) => string {
-    return (child) => this.#host.state.face(child).name;
+    return shownName(this.#host.state);
   }
 
   // A series deleted is settled wherever the sheet is; the sheet closes only where that loses
@@ -2293,7 +2341,6 @@ class Sheet {
   async #sendDelete(kid: Ready, deleting: Deleting, ctx: ViewContext): Promise<void> {
     const { records } = this.#host;
     const { plan } = deleting;
-    if (!this.#host.online()) return;
     const name = possessive(kid.name, ctx);
     const pending = {
       child: kid.child,
@@ -2410,6 +2457,20 @@ class Sheet {
     };
     const pending = this.#deletePending(kid, plan, ctx);
     const error = status === "ready" ? undefined : t(DELETE_FAILED[status], { name });
+    const { records } = this.#host;
+    const blocker = pending
+      ? undefined
+      : records.ledger.blocking({
+          action: "plan/delete_repeat",
+          entryId: kid.item.entry.entry_id,
+          childId: kid.child.child_id,
+          touch: deleteTouch(plan, this.#day),
+        });
+    const note = !online
+      ? t("kgWaitDelete")
+      : blocker
+        ? t(blocker.status === "sending" ? "kgHeldBusy" : "kgHeldCheck", { name })
+        : undefined;
     return html`<header class="detail-head kg-head">
         <button class="detail-close" type="button" aria-label=${t("kgBack")} @click=${back}>
           ${icon("mdi:arrow-left")}
@@ -2424,16 +2485,29 @@ class Sheet {
       ${error ? html`<p class="kg-error">${icon("mdi:alert-circle")}<span>${error}</span></p>` : nothing}
       ${
         pending ??
-        html`${online ? nothing : html`<p class="window-note" id="kg-delete-note">${t("kgWaitDelete")}</p>`}
+        html`${note ? html`<p class="window-note" id="kg-delete-note">${note}</p>` : nothing}
+          ${
+            blocker && blocker.status !== "sending"
+              ? heldCheck(
+                  blocker,
+                  pendingText(records, blocker, ctx, this.#named()),
+                  ctx,
+                  online,
+                  () => {
+                    void this.#checkHeld(blocker, ctx);
+                  },
+                )
+              : nothing
+          }
           <div class="window-actions">
             <button class="text-button" type="button" @click=${back}>${t("cancel")}</button>
             <button
               class="filled-button danger kg-delete"
               type="button"
-              aria-disabled=${online ? "false" : "true"}
-              aria-describedby=${online ? nothing : "kg-delete-note"}
+              aria-disabled=${note ? "true" : "false"}
+              aria-describedby=${note ? "kg-delete-note" : nothing}
               @click=${() => {
-                void this.#sendDelete(kid, deleting, ctx);
+                if (!note) void this.#sendDelete(kid, deleting, ctx);
               }}
             >
               ${t("kgDeleteFrom", { day })}
@@ -2441,6 +2515,11 @@ class Sheet {
           </div>`
       }`;
   }
+}
+
+// What a child's day as saved touches: the day, and its series from it where it has one.
+function savedTouch(plan: Plan | null, day: Day): Touch {
+  return inSeries(plan) ? deleteTouch(plan, day) : { kind: "day", day, planId: plan?.id ?? null };
 }
 
 // What a day says while a change that touches it is not settled.

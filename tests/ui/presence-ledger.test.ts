@@ -78,7 +78,7 @@ describe("a name on its way", () => {
     expect(texts(card, "#kg-save-note")).toEqual([
       "En ændring af Faster Ruth er på vej. Vent, til den er gjort.",
     ]);
-    expect(all(card, "dialog .kg-check-name")).toHaveLength(0);
+    expect(all(card, "dialog .kg-check-held")).toHaveLength(0);
     await tap(card, "dialog .kg-save");
     await closeSheet(card);
     await tap(card, "#kg-tab-pickup");

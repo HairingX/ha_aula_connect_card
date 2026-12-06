@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { addPickup, ChangeFailed, deletePickup, type ChangeMessage } from "../core/api.ts";
+import { addPickup, ChangeFailed, deletePickup } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { rememberSender } from "../core/selection.ts";
 import { glue } from "../core/text.ts";
@@ -43,8 +43,9 @@ import {
   waitNote,
   type Step,
 } from "./outcome.ts";
-import { Blocked, nameChange, sendOnce, type Change } from "./ledger.ts";
-import { checkName, readBack } from "./plan-check.ts";
+import { heldButton, heldCheck, shownName } from "./held.ts";
+import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./ledger.ts";
+import { checkPending, foundText, pendingText } from "./plan-check.ts";
 import type { PlanRecords } from "./records.ts";
 import { head, modal } from "./window.ts";
 
@@ -103,6 +104,13 @@ interface Draft extends Step {
   saved: Set<string>;
   /** Whether reading back found that the name was not added. */
   notAdded: boolean;
+  /** What reading back another change of the name found, in its own words. */
+  heard: string | undefined;
+}
+
+// Whether `entry` is the change a window's step sent and failed with.
+function ownChange(error: unknown, entry: Unsettled): boolean {
+  return error instanceof ChangeFailed && JSON.stringify(error.sent) === JSON.stringify(entry.sent);
 }
 
 /**
@@ -121,6 +129,7 @@ export function openAddPickup(
     chosen: new Set(children.map((item) => item.child.child_id)),
     saved: new Set(),
     notAdded: false,
+    heard: undefined,
     busy: false,
     error: undefined,
     done: false,
@@ -163,9 +172,17 @@ export function openAddPickup(
       finish,
     );
   };
-  const read = async (ctx: ViewContext, sent: ChangeMessage): Promise<void> => {
+  // The window's own add found done is its own done; another change of the name read back is
+  // said in its own words, and offers the add again.
+  const read = async (ctx: ViewContext, entry: Unsettled): Promise<void> => {
     const name = draft.name.trim();
-    const result = await checkName(records, sent, state.callWS, ctx);
+    const own = ownChange(draft.error, entry);
+    const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
+    if (!own) {
+      if (result) draft.heard = foundText(entry, result, ctx);
+      state.requestUpdate();
+      return;
+    }
     if (result !== "unknown") draft.error = undefined;
     draft.notAdded = result === "not_done";
     if (result === "done") {
@@ -252,7 +269,10 @@ export function openAddPickup(
             @input=${(event: Event) => {
               const input = event.target as HTMLInputElement;
               if (locked) input.value = draft.name;
-              else draft.name = input.value;
+              else {
+                draft.name = input.value;
+                draft.heard = undefined;
+              }
               state.requestUpdate();
             }}
         /></label>
@@ -273,26 +293,26 @@ export function openAddPickup(
             : nothing
         }
         ${
+          draft.heard
+            ? html`<p class="info-line">
+                ${icon("mdi:information-outline")}<span>${draft.heard}</span>
+              </p>`
+            : nothing
+        }
+        ${
           blocker && blocker.status !== "sending"
-            ? html`${
-                  draft.error instanceof ChangeFailed
-                    ? changeFailure(draft.error, t)
-                    : html`<p class="kg-error">
-                        ${icon("mdi:alert-circle")}<span
-                          >${t("kgNameCheckFirst", { who: name })}</span
-                        >
-                      </p>`
-                }
-                <div class="window-actions check-again">
-                  <button
-                    class="text-button kg-check-name"
-                    type="button"
-                    ?disabled=${blocker.status === "checking" || !state.online()}
-                    @click=${() => void read(ctx, blocker.sent)}
-                  >
-                    ${blocker.status === "checking" ? t("checking") : t("checkAgain")}
-                  </button>
-                </div>`
+            ? draft.error instanceof ChangeFailed && ownChange(draft.error, blocker)
+              ? html`${changeFailure(draft.error, t)}
+                  <div class="window-actions check-again">
+                    ${heldButton(blocker, ctx, state.online(), () => void read(ctx, blocker))}
+                  </div>`
+              : heldCheck(
+                  blocker,
+                  pendingText(records, blocker, ctx, shownName(state)),
+                  ctx,
+                  state.online(),
+                  () => void read(ctx, blocker),
+                )
             : blocker && !draft.busy
               ? html`<p class="window-note">
                   ${icon("mdi:information-outline")}<span>${t("kgNameBusy", { who: name })}</span>
@@ -342,6 +362,13 @@ export function openDeletePickup(
   const chosen = new Set(items.map((item) => item.child.child_id));
   const step: Step = { busy: false, error: undefined, done: false };
   const deleted = new Set<string>();
+  // What reading back another change of the name found, in its own words.
+  let found: string | undefined;
+  const read = async (ctx: ViewContext, entry: Unsettled): Promise<void> => {
+    const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
+    if (result) found = foundText(entry, result, ctx);
+    state.requestUpdate();
+  };
   const changeOf = (entryId: string, childId: number): Change => ({
     action: "pickup/delete",
     entryId,
@@ -433,18 +460,26 @@ export function openDeletePickup(
             : nothing
         }
         ${
-          blocker
-            ? alert(
-                "error",
-                t(blocker.status === "sending" ? "kgNameBusy" : "kgNamePending", {
-                  who: group.name,
-                }),
-              )
-            : step.error instanceof Blocked
-              ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
-              : stepFailure(state, step, t, undefined, (sent) =>
-                  readBack(records, sent, state.callWS),
+          found
+            ? html`<p class="info-line">${icon("mdi:information-outline")}<span>${found}</span></p>`
+            : nothing
+        }
+        ${
+          blocker?.status === "sending"
+            ? alert("error", t("kgNameBusy", { who: group.name }))
+            : blocker
+              ? heldCheck(
+                  blocker,
+                  pendingText(records, blocker, ctx, shownName(state)),
+                  ctx,
+                  state.online(),
+                  () => void read(ctx, blocker),
                 )
+              : step.error instanceof Blocked
+                ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
+                : stepFailure(state, step, t, undefined, (sent) =>
+                    records.readBack(sent, state.callWS),
+                  )
         }
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>

@@ -374,14 +374,14 @@ describe("a name not confirmed added", () => {
     expect(sent(hass, "plan/save")).toEqual([]);
     hass.connection.emit("disconnected");
     await settled(card);
-    expect(find(card, "dialog .kg-check-name").getAttribute("aria-disabled")).toBe("true");
-    await tap(card, "dialog .kg-check-name");
+    expect(find(card, "dialog .kg-check-held").getAttribute("aria-disabled")).toBe("true");
+    await tap(card, "dialog .kg-check-held");
     expect(sent(hass, "check")).toEqual([]);
     hass.connection.emit("ready");
     await settled(card);
-    await tap(card, "dialog .kg-check-name");
-    expect(find(card, "dialog .kg-check-name").getAttribute("aria-disabled")).toBe("true");
-    await tap(card, "dialog .kg-check-name");
+    await tap(card, "dialog .kg-check-held");
+    expect(find(card, "dialog .kg-check-held").getAttribute("aria-disabled")).toBe("true");
+    await tap(card, "dialog .kg-check-held");
     release({ result: "done" });
     await settled(card);
     expect(sent(hass, "check")).toEqual([
@@ -393,7 +393,7 @@ describe("a name not confirmed added", () => {
         name: "Faster Ruth",
       },
     ]);
-    expect(all(card, "dialog .kg-check-name")).toHaveLength(0);
+    expect(all(card, "dialog .kg-check-held")).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(SAY_MS);
     expect(recordsFor(hass.connection).region.textContent).toBe("Faster Ruth er tilføjet.");
     await save(card);

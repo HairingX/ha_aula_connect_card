@@ -9,6 +9,7 @@
  */
 
 import { ChangeFailed, type ChangeMessage, type CheckResult } from "../core/api.ts";
+import { addDays, daysBetween } from "../core/dates.ts";
 import type { Day, Plan, PlanRepeat, PlanRequest } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
 
@@ -45,13 +46,20 @@ export interface Change {
 
 /**
  * A change entered in the ledger: on its way; or not confirmed, or read back now, with the change
- * as it was sent.
+ * as it was sent and whether the user hid it from the snackbar.
  */
 export type Pending = Change &
   (
     | { readonly status: "sending"; readonly sent: undefined }
-    | { readonly status: "unknown" | "checking"; readonly sent: ChangeMessage }
+    | {
+        readonly status: "unknown" | "checking";
+        readonly sent: ChangeMessage;
+        readonly hidden?: boolean;
+      }
   );
+
+/** An entry not confirmed, or read back now. */
+export type Unsettled = Exclude<Pending, { status: "sending" }>;
 
 /** The error a change is refused with, unsent, as `by` touches what it touches. */
 export class Blocked extends Error {
@@ -78,7 +86,7 @@ function covers(series: Extract<Touch, { kind: "series" }>, day: Day): boolean {
 /**
  * Tells whether two changes of the same child touch the same: a name and the same name through
  * the same entry; the same day; a series and a day it covers or another day of it; two series
- * where either covers the other's first day.
+ * that cover a day alike.
  */
 export function conflicts(a: Change, b: Change): boolean {
   if (a.childId !== b.childId) return false;
@@ -89,12 +97,36 @@ export function conflicts(a: Change, b: Change): boolean {
     );
   if (x.kind === "day" && y.kind === "day") return x.day === y.day;
   if (x.planId !== null && x.planId === y.planId) return true;
+  if (x.kind === "series" && y.kind === "series") return shareDay(x, y);
   return reaches(x, y) || reaches(y, x);
+}
+
+// Every day of a series falls on its first day's weekday, a week or two apart: two series share a
+// day where they share the later first day or the week after it.
+function shareDay(
+  a: Extract<Touch, { kind: "series" }>,
+  b: Extract<Touch, { kind: "series" }>,
+): boolean {
+  const first = a.day > b.day ? a.day : b.day;
+  return [first, addDays(first, 7)].some((day) => covers(a, day) && covers(b, day));
 }
 
 // Whether `a`, where it is a series, covers the first day of `b`.
 function reaches(a: DayTouch, b: DayTouch): boolean {
   return a.kind === "series" && covers(a, b.day);
+}
+
+/**
+ * Tells whether every day a change touches is gone by `today`: a day before it, or a series with
+ * no day from it on. A name is never gone by.
+ */
+export function pastBy(touch: Touch, today: Day): boolean {
+  if (touch.kind === "name") return false;
+  if (touch.day >= today) return false;
+  if (touch.kind === "day" || touch.repeat === "never") return true;
+  const step = touch.repeat === "weekly" ? 7 : 14;
+  const next = addDays(touch.day, Math.ceil(daysBetween(touch.day, today) / step) * step);
+  return touch.to !== null && next > touch.to;
 }
 
 /** Returns what a save of a day touches, `plan` being the day's plan before it. */
@@ -166,16 +198,31 @@ export class Ledger {
     for (const id of ids) {
       const entry = this.#entries.get(id);
       if (!entry) continue;
-      if (unsure) this.#entries.set(id, { ...entry, status: "unknown", sent: unsure });
+      if (unsure)
+        this.#entries.set(id, { ...entry, status: "unknown", sent: unsure, hidden: false });
       else this.#entries.delete(id);
     }
     this.#changed();
   }
 
   /** Returns the entries not confirmed of the change `sent`. */
-  of(sent: ChangeMessage): Pending[] {
+  of(sent: ChangeMessage): Unsettled[] {
     const message = JSON.stringify(sent);
-    return this.entries().filter((entry) => JSON.stringify(entry.sent) === message);
+    return this.unsettled().filter((entry) => JSON.stringify(entry.sent) === message);
+  }
+
+  /** Returns the entries not confirmed, or read back now, the first entered first. */
+  unsettled(): Unsettled[] {
+    return this.entries().filter((entry): entry is Unsettled => entry.status !== "sending");
+  }
+
+  /** Hides the entries of the change `sent` from the snackbar. */
+  hide(sent: ChangeMessage): void {
+    const message = JSON.stringify(sent);
+    for (const [id, entry] of this.#entries)
+      if (entry.status !== "sending" && JSON.stringify(entry.sent) === message)
+        this.#entries.set(id, { ...entry, hidden: true });
+    this.#changed();
   }
 
   /** Marks the entries of the change `sent` read back now. */
@@ -197,11 +244,10 @@ export class Ledger {
     this.#changed();
   }
 
-  /** Forgets the entries of a child's day that is gone by: nothing can be changed of it now. */
-  forgetDay(childId: number, day: Day): void {
+  /** Forgets the entries every day of which is gone by `today`: nothing can be changed of it now. */
+  forgetPast(today: Day): void {
     for (const [id, entry] of this.#entries)
-      if (entry.childId === childId && entry.touch.kind === "day" && entry.touch.day === day)
-        this.#entries.delete(id);
+      if (pastBy(entry.touch, today)) this.#entries.delete(id);
   }
 
   #mark(sent: ChangeMessage, status: "unknown" | "checking"): void {

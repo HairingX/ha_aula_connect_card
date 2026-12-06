@@ -5,13 +5,15 @@ import { valuesOf } from "../../src/model/presence.ts";
 import { ChangeFailed, NotConnected } from "../../src/core/api.ts";
 import {
   checkDelete,
+  checkPending,
   checkRecord,
   failedStatus,
   failureOf,
   lockOf,
+  pendingText,
   pickupWords,
 } from "../../src/ui/plan-check.ts";
-import { nameChange } from "../../src/ui/ledger.ts";
+import { nameChange, type Change, type Unsettled } from "../../src/ui/ledger.ts";
 import { PlanRecords, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -128,28 +130,15 @@ describe("reading back a name who collects", () => {
     expect(records.all(CTX.today).map((each) => each.status)).toEqual(["notSent", "pickupUnknown"]);
   });
 
-  it("remembers a name found added for the children it was sent for, and no name not told", async () => {
+  it("remembers a name found added for the children it was sent for, and no other", async () => {
     const records = new PlanRecords();
     records.set(record({}));
+    records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
     await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
     expect(records.hasName("entry-a", 1001, " ruth ")).toBe(true);
     expect(records.hasName("entry-a", 1002, "Ruth")).toBe(false);
     records.forgetName("entry-a", 1001, "Ruth");
     expect(records.hasName("entry-a", 1001, "Ruth")).toBe(false);
-    const other = new PlanRecords();
-    other.set(record({ sent: { ...SENT, child_ids: "1001" } }));
-    await checkRecord(other, present(other.get(IDA, CTX.today)), answering("done"), CTX, face);
-    expect(other.hasName("entry-a", 1001, "Ruth")).toBe(false);
-    const nameless = new PlanRecords();
-    nameless.set(record({ sent: { type: "aula_connect/pickup/add", child_ids: [1001] } }));
-    await checkRecord(
-      nameless,
-      present(nameless.get(IDA, CTX.today)),
-      answering("done"),
-      CTX,
-      face,
-    );
-    expect(nameless.hasName("entry-a", 1001, "Ruth")).toBe(false);
   });
 
   it("says a name not told where the record has none, and reads nothing without a change sent", async () => {
@@ -177,10 +166,17 @@ describe("reading back a series saved", () => {
       ["weekly", null, ["2026-11-06"]],
       ["weekly", "2026-11-01", ["2026-11-05", "2026-11-06"]],
       ["never", null, ["2026-11-05", "2026-11-06"]],
-      ["weekly", 7, ["2026-11-05", "2026-11-06"]],
     ] as const) {
       const records = new PlanRecords();
       const save = { type: "aula_connect/plan/save", repeat, repeat_to: to };
+      const touch =
+        repeat === "never"
+          ? ({ kind: "day", day: CTX.today, planId: null } as const)
+          : ({ kind: "series", day: CTX.today, planId: null, repeat, to } as const);
+      records.ledger.settle(
+        records.ledger.begin([{ action: "plan/save", entryId: "entry-a", childId: 1001, touch }]),
+        save,
+      );
       records.set(record({ status: "unknown", sent: save }));
       for (const day of ["2026-11-05", "2026-11-06"]) records.set(record({ day }));
       await checkRecord(
@@ -192,6 +188,7 @@ describe("reading back a series saved", () => {
       );
       expect(records.all(CTX.today).map((each) => each.day)).toEqual(left);
       expect(await spoken(records)).toBe("Gemt for Mus i dag.");
+      expect(records.ledger.entries()).toEqual([]);
     }
   });
 });
@@ -215,6 +212,134 @@ describe("reading back a series delete", () => {
     const unsent = { ...pending, status: "unknown" as const, sent: undefined };
     expect(await checkDelete(records, unsent, callWS, CTX, face)).toBeUndefined();
     expect(callWS).not.toHaveBeenCalled();
+  });
+});
+
+// Enters `change` in the ledger of `records`, not confirmed as `sent`, and returns its entry.
+function unconfirmed(records: PlanRecords, change: Change, sent: Record<string, unknown>) {
+  records.ledger.settle(records.ledger.begin([change]), { type: "aula_connect/x", ...sent });
+  const [entry] = records.ledger.unsettled().slice(-1);
+  if (!entry) throw new Error("not entered");
+  return entry;
+}
+
+const DAY_SAVE: Change = {
+  action: "plan/save",
+  entryId: "entry-a",
+  childId: 1001,
+  touch: { kind: "day", day: CTX.today, planId: null },
+};
+
+describe("a change not confirmed", () => {
+  it("is said by what it does, and by what holds it", () => {
+    const records = new PlanRecords();
+    const said = (entry: Unsettled): string =>
+      pendingText(records, entry, CTX, face).replace(/\s/g, " ");
+    const name = unconfirmed(records, nameChange("entry-a", 1001, "Ruth"), { n: 1 });
+    expect(said(name)).toBe("Det kan ikke ses, om Ruth blev tilføjet.");
+    const deleted = unconfirmed(
+      records,
+      { ...nameChange("entry-a", 1002, "Ruth"), action: "pickup/delete" },
+      { n: 2 },
+    );
+    expect(said(deleted)).toBe("Det kan ikke ses, om Ruth blev slettet.");
+    const loose = unconfirmed(records, DAY_SAVE, { n: 3 });
+    expect(said(loose)).toBe("Det kan ikke ses, om en ændring af tiderne gik igennem.");
+    records.set(record({ status: "unknown", sent: loose.sent }));
+    expect(said(loose)).toBe("Det kan ikke ses, om Mus' tider i dag blev gemt.");
+    const series = unconfirmed(
+      records,
+      {
+        ...DAY_SAVE,
+        touch: { kind: "series", day: "2026-11-05", planId: null, repeat: "weekly", to: null },
+      },
+      { n: 4 },
+    );
+    records.set(record({ day: "2026-11-05", status: "unknown", sent: series.sent }));
+    expect(said(series)).toBe(
+      "Det kan ikke ses, om Mus' gentagelse fra torsdag 5. nov. blev gemt.",
+    );
+    const removal = unconfirmed(
+      records,
+      {
+        ...DAY_SAVE,
+        childId: 1002,
+        action: "plan/delete_repeat",
+        touch: { kind: "series", day: CTX.today, planId: 11, repeat: "weekly", to: null },
+      },
+      { n: 5 },
+    );
+    records.setDeleting(IDA, 11, {
+      child: IDA,
+      planId: 11,
+      plan: { ...seriesPlan(), id: 11 },
+      day: CTX.today,
+      status: "unknown",
+      sent: removal.sent,
+      lost: false,
+      checked: false,
+      hidden: false,
+    });
+    expect(said(removal)).toBe(
+      "Det kan ikke ses, om Mus' gentagelse blev slettet. Aula svarede ikke.",
+    );
+  });
+
+  it("is read back as what holds it reads it back, else in its own words, and once settled never", async () => {
+    const records = new PlanRecords();
+    const loose = unconfirmed(records, DAY_SAVE, { n: 1 });
+    await checkPending(records, loose, answering("done"), CTX, face);
+    expect(await spoken(records)).toBe("Ændringen gik igennem.");
+    const held = unconfirmed(records, DAY_SAVE, { n: 2 });
+    records.set(record({ status: "unknown", sent: held.sent }));
+    await checkPending(records, held, answering("not_done"), CTX, face);
+    expect(await spoken(records)).toBe("Mus' tider er ikke gemt. Aula har dagen, som den var.");
+    const removal = unconfirmed(
+      records,
+      {
+        ...DAY_SAVE,
+        action: "plan/delete_repeat",
+        touch: { kind: "series", day: CTX.today, planId: 11, repeat: "weekly", to: null },
+      },
+      { n: 3 },
+    );
+    records.setDeleting(IDA, 11, {
+      child: IDA,
+      planId: 11,
+      plan: { ...seriesPlan(), id: 11 },
+      day: CTX.today,
+      status: "unknown",
+      sent: removal.sent,
+      lost: false,
+      checked: false,
+      hidden: false,
+    });
+    await checkPending(records, removal, answering("maybe"), CTX, face);
+    expect(await spoken(records)).toContain("Det kan stadig ikke ses, om Mus' gentagelse");
+    const callWS = answering("done");
+    expect(await checkPending(records, loose, callWS, CTX, face)).toBeUndefined();
+    expect(callWS).not.toHaveBeenCalled();
+  });
+
+  it("forgets a series delete every day of which is gone by", () => {
+    const records = new PlanRecords();
+    const kept = (to: string | null): boolean => {
+      records.setDeleting(IDA, 11, {
+        child: IDA,
+        planId: 11,
+        plan: { ...seriesPlan(), id: 11, repeat_to: to },
+        day: "2026-10-15",
+        status: "unknown",
+        sent: { type: "aula_connect/plan/delete_repeat" },
+        lost: false,
+        checked: false,
+        hidden: false,
+      });
+      records.all(CTX.today);
+      return records.deletes().length > 0;
+    };
+    expect(kept(CTX.today)).toBe(true);
+    expect(kept("2026-10-28")).toBe(false);
   });
 });
 

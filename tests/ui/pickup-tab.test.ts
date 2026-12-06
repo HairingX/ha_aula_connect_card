@@ -287,16 +287,16 @@ describe("a name not confirmed added", () => {
     await tap(card, ".window-actions .filled-button");
     await type(card, "dialog .pickup-name", "moster ane");
     expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan ikke ses, om moster ane blev tilføjet. Tjek først, før moster ane tilføjes igen.",
+      "Det kan ikke ses, om Moster Ane blev tilføjet.",
     ]);
     expect(find(card, SAVE).disabled).toBe(true);
-    await tap(card, "dialog .kg-check-name");
+    await tap(card, "dialog .kg-check-held");
     await settled(card);
     expect(find(card, SAVE).disabled).toBe(true);
-    await tap(card, "dialog .kg-check-name");
+    await tap(card, "dialog .kg-check-held");
     await settled(card);
-    expect(all(card, "dialog .kg-check-name")).toHaveLength(0);
-    expect(windowText(card)).toContain("moster ane blev ikke tilføjet og kan tilføjes igen.");
+    expect(all(card, "dialog .kg-check-held")).toHaveLength(0);
+    expect(windowText(card)).toContain("Moster Ane blev ikke tilføjet og kan tilføjes igen.");
     expect(find(card, SAVE).disabled).toBe(false);
     await tap(card, SAVE);
     expect(sent(hass, "pickup/add")).toHaveLength(2);
@@ -362,7 +362,7 @@ describe("a name in Komme/gå's ledger", () => {
     await tap(card, "dialog .detail-close");
     await open("Oskar");
     expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan ikke ses, om Moster Ane blev tilføjet. Tjek først, før Moster Ane tilføjes igen.",
+      "Det kan ikke ses, om Moster Ane blev tilføjet.",
     ]);
     expect(find(card, SAVE).disabled).toBe(true);
     await tap(card, SAVE);

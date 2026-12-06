@@ -1390,10 +1390,6 @@ const TEXTS = {
     "A change of {who} is on its way. Wait until it is done.",
     "En ændring af {who} er på vej. Vent, til den er gjort.",
   ],
-  kgNamePending: [
-    "It cannot be seen whether a change of {who} went through. Check it first where it was made.",
-    "Det kan ikke ses, om en ændring af {who} gik igennem. Tjek den først der, hvor den blev lavet.",
-  ],
   kgPickupDeleteWaits: [
     "{who} was not deleted: another change of {who} was not settled, so nothing was sent.",
     "{who} blev ikke slettet: en anden ændring af {who} var ikke afklaret, så intet blev sendt.",
@@ -1405,6 +1401,52 @@ const TEXTS = {
   kgNotConfirmed: [
     "It still cannot be seen whether {who} was added.",
     "Det kan stadig ikke ses, om {who} blev tilføjet.",
+  ],
+  kgNameAddUnknown: [
+    "It cannot be seen whether {who} was added.",
+    "Det kan ikke ses, om {who} blev tilføjet.",
+  ],
+  kgNameDeleteUnknown: [
+    "It cannot be seen whether {who} was deleted.",
+    "Det kan ikke ses, om {who} blev slettet.",
+  ],
+  kgNameDeleted: ["{who} is deleted.", "{who} er slettet."],
+  kgNameNotDeleted: [
+    "{who} was not deleted, and can be deleted again.",
+    "{who} blev ikke slettet og kan slettes igen.",
+  ],
+  kgNameStillDeleteUnknown: [
+    "It still cannot be seen whether {who} was deleted.",
+    "Det kan stadig ikke ses, om {who} blev slettet.",
+  ],
+  kgSeriesUnknown: [
+    "It cannot be seen whether {name} repeat from {day} was saved.",
+    "Det kan ikke ses, om {name} gentagelse fra {day} blev gemt.",
+  ],
+  kgChangeUnknown: [
+    "It cannot be seen whether a change of the times went through.",
+    "Det kan ikke ses, om en ændring af tiderne gik igennem.",
+  ],
+  kgChangeDone: ["The change went through.", "Ændringen gik igennem."],
+  kgChangeNotDone: [
+    "The change did not go through, and can be made again.",
+    "Ændringen gik ikke igennem og kan laves igen.",
+  ],
+  kgChangeStillUnknown: [
+    "It still cannot be seen whether the change went through.",
+    "Det kan stadig ikke ses, om ændringen gik igennem.",
+  ],
+  kgHeldBusy: [
+    "Another change of {name} days is on its way. Wait until it is done.",
+    "En anden ændring af {name} dage er på vej. Vent, til den er gjort.",
+  ],
+  kgHeldCheck: [
+    "Another change of {name} days is not settled yet. Check it first.",
+    "En anden ændring af {name} dage er ikke afklaret endnu. Tjek den først.",
+  ],
+  kgHeldEdit: [
+    "Another change of {name} days is not settled yet. Check it first, or change what you wrote.",
+    "En anden ændring af {name} dage er ikke afklaret endnu. Tjek den først, eller ret det, du skrev.",
   ],
   kgCheckHelp: [
     "Check again only reads {name} day in Aula and sends nothing.",

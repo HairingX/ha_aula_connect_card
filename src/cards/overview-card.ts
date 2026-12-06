@@ -290,7 +290,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         name: (child) => this.face(child).name,
         settle: (at) => {
           settleFocus(this.renderRoot, [
-            `[data-detail="plan|${String(at.child.child_id)}|${at.day}"]`,
+            ...(at ? [`[data-detail="plan|${String(at.child.child_id)}|${at.day}"]`] : []),
             ".kg-elsewhere",
           ]);
         },

@@ -111,9 +111,10 @@ describe("a change of a name begun elsewhere", () => {
     ]);
     ledger.settle(ids, { type: "aula_connect/pickup/add", entry_id: "entry-a" });
     await settled(card);
-    expect(texts(card, "dialog .alert")).toEqual([
-      "Det kan ikke ses, om en ændring af Mormor Grethe gik igennem. Tjek den først der, hvor den blev lavet.",
+    expect(texts(card, "dialog .kg-error")).toEqual([
+      "Det kan ikke ses, om Mormor Grethe blev tilføjet.",
     ]);
+    expect(texts(card, "dialog .kg-check-held")).toEqual(["Tjek igen"]);
     expect(find(card, SAVE).disabled).toBe(true);
     ledger.checked({ type: "aula_connect/pickup/add", entry_id: "entry-a" }, "not_done");
     await settled(card);

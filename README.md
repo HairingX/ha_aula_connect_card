@@ -528,11 +528,14 @@ closed or not: its row says what Aula has now and what was not saved ("I Aula nu
 Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written. Where Aula refused
 it, or the institution's hours changed, the sheet says so. Where it cannot be seen whether a
 change went through, the row and the sheet offer **Tjek igen**, which only reads it back and
-sends nothing; the change is not offered again meanwhile. Closing the sheet asks before
+sends nothing; the change is not offered again meanwhile, nor another that touches the same day,
+series or name: the sheet or the window that would send it says why, with that change's own
+**Tjek igen**. A series whose save is not confirmed is kept from a day gone by, on today, as long
+as a day of it is left. Closing the sheet asks before
 discarding what no save has tried, and **Kassér det, du skrev for …** discards what was kept.
 
 A snackbar, on every tab and on the overview, says what is not saved or not confirmed, by child
-and day, with **Vis**, which brings the first such day into sight on Tider, **Tjek igen** for one
+and day, and a name who collects whose add or delete is not confirmed, with **Vis**, which brings the first such day into sight on Tider, **Tjek igen** for one
 not confirmed, and **Luk**; once it is closed, the overview says "1 dag ikke gemt i Komme/gå", a
 tap opening Tider at it. What is saved is said for a moment, and every outcome is read by a screen
 reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet

@@ -6,6 +6,7 @@ import {
   conflicts,
   Ledger,
   nameChange,
+  pastBy,
   sendOnce,
   type Change,
   type Touch,
@@ -22,6 +23,13 @@ const weekly = (from: string, planId: number | null = null, to: string | null = 
   day: from,
   planId,
   repeat: "weekly",
+  to,
+});
+const fortnightly = (from: string, to: string | null = null): Touch => ({
+  kind: "series",
+  day: from,
+  planId: null,
+  repeat: "every_2_weeks",
   to,
 });
 const SENT = { type: "aula_connect/plan/save", child_id: 1001 };
@@ -52,6 +60,52 @@ describe("what one change touches of another", () => {
       conflicts(change(weekly("2026-10-29", null, "2026-10-29")), change(weekly("2026-11-05"))),
     ).toBe(false);
     expect(conflicts(change(weekly("2026-10-30")), change(weekly("2026-10-29")))).toBe(false);
+  });
+
+  it("is two series of a child that share a day, whichever begins first and however each ends", () => {
+    const share = (a: Touch, b: Touch): boolean[] => [
+      conflicts(change(a), change(b)),
+      conflicts(change(b), change(a)),
+    ];
+    // Both cover 12 November, the week after the later first day.
+    expect(share(weekly("2026-11-05"), fortnightly("2026-10-29"))).toEqual([true, true]);
+    expect(share(fortnightly("2026-11-12"), weekly("2026-10-29"))).toEqual([true, true]);
+    expect(share(fortnightly("2026-11-12"), fortnightly("2026-10-29"))).toEqual([true, true]);
+    // Every other week on the other weeks never meets.
+    expect(share(fortnightly("2026-11-05"), fortnightly("2026-10-29"))).toEqual([false, false]);
+    // An end before the day they would share.
+    expect(share(weekly("2026-11-05"), fortnightly("2026-10-29", "2026-11-05"))).toEqual([
+      false,
+      false,
+    ]);
+    expect(share(weekly("2026-11-05", null, "2026-11-11"), fortnightly("2026-10-29"))).toEqual([
+      false,
+      false,
+    ]);
+    expect(share(weekly("2026-11-05", null, "2026-11-12"), fortnightly("2026-10-29"))).toEqual([
+      true,
+      true,
+    ]);
+    // Another weekday.
+    expect(share(weekly("2026-11-06"), weekly("2026-10-29"))).toEqual([false, false]);
+  });
+});
+
+describe("a change gone by", () => {
+  it("is a day before today, or a series with no day from today on; never a name", () => {
+    const today = "2026-11-03";
+    expect(pastBy(day("2026-11-02"), today)).toBe(true);
+    expect(pastBy(day("2026-11-03"), today)).toBe(false);
+    expect(pastBy(weekly("2026-10-27"), today)).toBe(false);
+    expect(pastBy(weekly("2026-10-27", null, "2026-11-02"), today)).toBe(true);
+    expect(pastBy(weekly("2026-10-27", null, "2026-11-03"), today)).toBe(false);
+    expect(pastBy(fortnightly("2026-10-27", "2026-11-09"), today)).toBe(true);
+    expect(pastBy(fortnightly("2026-10-27", "2026-11-10"), today)).toBe(false);
+    expect(pastBy(fortnightly("2026-11-03", "2026-11-03"), today)).toBe(false);
+    expect(
+      pastBy({ kind: "series", day: "2026-10-27", planId: 1, repeat: "never", to: null }, today),
+    ).toBe(true);
+    expect(pastBy({ kind: "name", name: "Ruth" }, today)).toBe(false);
   });
 });
 
@@ -93,19 +147,32 @@ describe("the ledger", () => {
     expect(ledger.entries()).toEqual([]);
   });
 
-  it("forgets a child's day gone by, and nothing else", () => {
+  it("forgets the changes every day of which is gone by, and nothing else", () => {
     const ledger = new Ledger(() => undefined);
     ledger.begin([
       change(day("2026-10-28")),
       change(day("2026-10-29")),
-      change(day("2026-10-28"), 1002),
-      change(weekly("2026-10-28")),
+      change(weekly("2026-10-21", null, "2026-10-28"), 1002),
+      change(weekly("2026-10-22"), 1003),
+      nameChange("entry-a", 1001, "Ruth"),
     ]);
-    ledger.forgetDay(1001, "2026-10-28");
+    ledger.forgetPast("2026-10-29");
     expect(ledger.entries().map((entry) => [entry.childId, entry.touch.kind])).toEqual([
       [1001, "day"],
-      [1002, "day"],
-      [1001, "series"],
+      [1003, "series"],
+      [1001, "name"],
     ]);
+  });
+
+  it("hides the entries of a change from the snackbar, and none on their way", () => {
+    const ledger = new Ledger(() => undefined);
+    ledger.settle(ledger.begin([change(day("2026-10-29"))]), SENT);
+    ledger.begin([change(day("2026-10-30"))]);
+    ledger.hide(SENT);
+    expect(ledger.entries().map((entry) => entry.status !== "sending" && entry.hidden)).toEqual([
+      true,
+      false,
+    ]);
+    expect(ledger.unsettled()).toHaveLength(1);
   });
 });
