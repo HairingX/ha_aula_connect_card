@@ -590,8 +590,8 @@ const TEXTS = {
     "Ikke gemt for {names}: forbindelsen til Home Assistant er afbrudt, så den blev ikke sendt.",
   ],
   packNoAnswerSave: [
-    "The answer did not come back. You can safely save again: a change is kept only once.",
-    "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.",
+    "The answer did not come back. You can safely save again here: the change is kept only once.",
+    "Svaret kom ikke tilbage. Du kan roligt gemme igen her: ændringen gemmes kun én gang.",
   ],
   packNoAnswerDelete: [
     "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",

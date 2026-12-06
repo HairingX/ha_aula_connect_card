@@ -216,6 +216,16 @@ interface Draft extends PackDraft, Step {
   saved: Set<string>;
   /** Whether a save may have been kept, so that the change is no longer changed but sent again. */
   fixed: boolean;
+  /** The key every save of the window is sent with, so that Aula Connect keeps it only once. */
+  readonly requestKey: string;
+}
+
+// A random key of 32 hex digits. `crypto.randomUUID` needs a secure context, and Home Assistant
+// may be served over plain http.
+function newRequestKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 // From Husk, the first subject that brings something, else the day.
@@ -246,6 +256,7 @@ export function openPackChange(scope: PackScope, given: PackWhere | undefined, k
     chosen: new Set([scope.child.child_id]),
     saved: new Set(),
     fixed: false,
+    requestKey: newRequestKey(),
     busy: false,
     error: undefined,
     done: false,
@@ -306,7 +317,7 @@ function save(scope: PackScope, draft: Draft, request: PackChangeRequest): void 
     draft,
     async () => {
       for (const [entryId, ids] of byEntry) {
-        await addPackChange(state.callWS, entryId, ids, request);
+        await addPackChange(state.callWS, entryId, ids, request, draft.requestKey);
         draft.saved.add(entryId);
       }
     },

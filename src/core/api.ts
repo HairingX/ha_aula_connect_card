@@ -537,6 +537,7 @@ export async function addVacation(
 
 /**
  * Keeps a change to what children of one entry bring, as the connection's user, sent once.
+ * `request` names the decision: sent again with the same one, the change is kept only once.
  *
  * @throws ChangeFailed for any error, with the change as it was sent.
  */
@@ -545,12 +546,14 @@ export async function addPackChange(
   entryId: string,
   childIds: readonly number[],
   change: PackChangeRequest,
+  request: string,
 ): Promise<void> {
   await sendChange(callWS, {
     type: "aula_connect/pack/change/add",
     entry_id: entryId,
     child_ids: childIds,
     ...change,
+    request,
   });
 }
 

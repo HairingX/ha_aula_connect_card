@@ -132,8 +132,10 @@ again, and a change saved for some children before it failed is not sent for the
 window says whom it was saved for, and, where the connection went before the rest was sent,
 "Ikke gemt for Oskar: forbindelsen til Home Assistant er afbrudt, så den blev ikke sendt." Where
 the connection was lost before Aula Connect answered, or the answer could not tell, the window
-says "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.", and
-**Gem ændring** sends it again on a tap: Aula Connect keeps the same change only once. Once a
+says "Svaret kom ikke tilbage. Du kan roligt gemme igen her: ændringen gemmes kun én gang.",
+and **Gem ændring** sends it again on a tap. Each window makes a key of its own when it opens, and
+every save from it carries that key, so that Aula Connect keeps the change only once however many
+times it is sent; a window opened anew is a new change. Once a
 change is saved for some children, or its answer did not come, its choices are locked, so that
 **Gem ændring** sends that same change again, to the rest alone; **Annullér** still closes it. A
 **Slet** whose answer was lost the same way says so, and deletes it again on a tap, as deleting a
@@ -1031,9 +1033,11 @@ login it reads that kind through, your own first.
   chosen.
 - `aula_connect/pack/change/add` with an `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
   `thing` and `replaces`, and `aula_connect/pack/change/delete` with an `entry_id` and a
-  `change_id`, on a tap. Nothing of them goes to Aula: Aula Connect keeps the changes. An add of a
-  change Aula Connect keeps already is answered with that change and adds nothing, and a delete of
-  a change it does not keep is done, so that one whose answer was lost is sent again safely.
+  `change_id`, on a tap. Nothing of them goes to Aula: Aula Connect keeps the changes. An add
+  carries `request`, a random key the change's window makes when it opens and sends with each of
+  its saves, to every entry: an add whose `request` is that of a change kept is answered with that
+  change and adds nothing, and any other add is kept, the same as one kept or not. A delete of a
+  change Aula Connect does not keep is done. So one whose answer was lost is sent again safely.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
   while some await an answer - and
   `aula_connect/vacation_request/answer` with a `request_id`, the `days` and a `comment`, on a tap.

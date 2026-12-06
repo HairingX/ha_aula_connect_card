@@ -122,6 +122,8 @@ describe("Ret at Husk", () => {
       "Svømmebriller i stedet for Badetøj til Idræt · Ida",
     ]);
     await tap(card, "dialog .filled-button");
+    const [saved] = sent(hass.callWS.mock);
+    expect(saved?.request).toMatch(/^[0-9a-f]{32}$/);
     expect(sent(hass.callWS.mock)).toEqual([
       {
         type: "aula_connect/pack/change/add",
@@ -133,6 +135,7 @@ describe("Ret at Husk", () => {
         where: { kind: "subject", name: "IDR" },
         thing: "Svømmebriller",
         replaces: "Badetøj",
+        request: saved?.request,
       },
     ]);
     expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
@@ -307,7 +310,7 @@ describe("Ret in a thing's window", () => {
 });
 
 const NO_ANSWER_SAVE =
-  "Svaret kom ikke tilbage. Du kan roligt gemme igen: en ændring gemmes kun én gang.";
+  "Svaret kom ikke tilbage. Du kan roligt gemme igen her: ændringen gemmes kun én gang.";
 
 /** An add whose first answer the lost connection keeps away, and which is kept after that. */
 function lostOnce(): ReturnType<typeof vi.fn<(message: Record<string, unknown>) => unknown>> {
@@ -546,5 +549,69 @@ describe("a change of what is brought, once it may have been kept", () => {
     hass.connection.emit("ready");
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([]);
+  });
+});
+
+describe("the request a window of what is brought sends with each save", () => {
+  /** The request each add was sent with. */
+  const requests = (hass: { callWS: { calls: readonly (readonly unknown[])[] } }): unknown[] =>
+    sent(hass.callWS).map((message) => message.request);
+  const KEY = /^[0-9a-f]{32}$/;
+
+  it("is the same on a save sent again after its answer was lost", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": lostOnce() } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    await tap(card, "dialog .filled-button");
+    const [first, again] = requests({ callWS: hass.callWS.mock });
+    expect(first).toMatch(KEY);
+    expect(again).toBe(first);
+  });
+
+  it("is the same for every entry the change is saved through", async () => {
+    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ children }));
+    await replaceBadetoj(card);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await tap(card, "dialog .filled-button");
+    const [ida, oskar] = requests({ callWS: hass.callWS.mock });
+    expect(ida).toMatch(KEY);
+    expect(oskar).toBe(ida);
+  });
+
+  it("is new in a window opened anew", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": lostOnce() } }),
+    );
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    await tap(card, "dialog .text-button", "Annullér");
+    await replaceBadetoj(card);
+    await tap(card, "dialog .filled-button");
+    const [first, anew] = requests({ callWS: hass.callWS.mock });
+    expect([first, anew]).toEqual([expect.stringMatching(KEY), expect.stringMatching(KEY)]);
+    expect(anew).not.toBe(first);
+  });
+
+  it("is never one two windows share, and needs no secure context's randomUUID", async () => {
+    vi.spyOn(crypto, "randomUUID").mockImplementation(() => {
+      throw new Error("Only in a secure context");
+    });
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    for (let window = 0; window < 20; window += 1) {
+      await replaceBadetoj(card);
+      await tap(card, "dialog .filled-button");
+      await tap(card, "dialog .filled-button", "Færdig");
+    }
+    const made = requests({ callWS: hass.callWS.mock });
+    expect(made).toHaveLength(20);
+    expect(made.every((request) => typeof request === "string" && KEY.test(request))).toBe(true);
+    expect(new Set(made).size).toBe(20);
   });
 });

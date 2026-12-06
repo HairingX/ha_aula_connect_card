@@ -138,16 +138,22 @@ describe("what a child brings, as the week sends it", () => {
 });
 
 describe("the commands that change what is packed", () => {
-  it("keep a change for children of one entry, and delete one", async () => {
+  it("keep a change for children of one entry under the window's request, and delete one", async () => {
     const callWS = answering({ change: CHANGE });
-    await addPackChange(callWS, "entry-a", [1001, 1002], {
-      from: "2026-10-29",
-      to: null,
-      kind: "replace",
-      where: { kind: "subject", name: "IDR" },
-      thing: "Indesko",
-      replaces: "Sko",
-    });
+    await addPackChange(
+      callWS,
+      "entry-a",
+      [1001, 1002],
+      {
+        from: "2026-10-29",
+        to: null,
+        kind: "replace",
+        where: { kind: "subject", name: "IDR" },
+        thing: "Indesko",
+        replaces: "Sko",
+      },
+      "5f0c",
+    );
     await deletePackChange(callWS, "entry-a", "01J");
     expect(callWS.mock.calls).toEqual([
       [
@@ -161,6 +167,7 @@ describe("the commands that change what is packed", () => {
           where: { kind: "subject", name: "IDR" },
           thing: "Indesko",
           replaces: "Sko",
+          request: "5f0c",
         },
       ],
       [{ type: "aula_connect/pack/change/delete", entry_id: "entry-a", change_id: "01J" }],
@@ -182,18 +189,24 @@ describe("the commands that change what is packed", () => {
         (error: unknown) => error,
       );
     const saved = await failure(
-      addPackChange(unknown, "entry-a", [1001], {
-        from: "2026-10-29",
-        to: null,
-        kind: "add",
-        where: { kind: "day", name: "" },
-        thing: "Indesko",
-        replaces: null,
-      }),
+      addPackChange(
+        unknown,
+        "entry-a",
+        [1001],
+        {
+          from: "2026-10-29",
+          to: null,
+          kind: "add",
+          where: { kind: "day", name: "" },
+          thing: "Indesko",
+          replaces: null,
+        },
+        "5f0c",
+      ),
     );
     const deleted = await failure(deletePackChange(unknown, "entry-a", "01J"));
     expect([packErrorText(saved, t), packErrorText(deleted, t)]).toEqual([
-      "The answer did not come back. You can safely save again: a change is kept only once.",
+      "The answer did not come back. You can safely save again here: the change is kept only once.",
       "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",
     ]);
   });
