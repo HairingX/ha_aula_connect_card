@@ -1491,3 +1491,78 @@ describe("Henteansvarlige's window, left open while the plans settle its change 
     expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([501, 601]);
   });
 });
+
+describe("a name's add from a day's sheet not confirmed, found not added by Tjek igen", () => {
+  it("lets the day be opened again, with Gem offered to add it again", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": checks(["not_done"]),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    await tap(card, ".kg-snack-check");
+    await settled(card);
+    await settled(card);
+    expect(find(card, row(1001, TODAY)).getAttribute("aria-disabled")).toBe("false");
+    await tap(card, row(1001, TODAY));
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).not.toBe("true");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+  });
+});
+
+describe("a name's add from a day's sheet not confirmed, listed by the plans, then deleted", () => {
+  it("leaves the child's day open to change", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/pickup/delete": () => ({ deleted: true }),
+      }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await tap(card, row(1001, TODAY));
+    await saveRuth(card);
+    others = [...IDA_PICKUP.others, { id: 777, name: RUTH }];
+    listing.push(hass);
+    await settled(card);
+    await tap(card, "#kg-tab-pickup");
+    await tap(card, `[data-detail="pickup|${RUTH}"]`);
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    await closeWindow(card);
+    others = IDA_PICKUP.others;
+    listing.push(hass);
+    await settled(card);
+    await tap(card, "#kg-tab-times");
+    expect(find(card, row(1001, TODAY)).getAttribute("aria-disabled")).toBe("false");
+    expect(sent(hass, "pickup/delete")).toHaveLength(1);
+  });
+});
+
+describe("Henteansvarlige's delete window, its delete not confirmed, without a connection", () => {
+  it("turns its Tjek igen off and says the change waits for the connection", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/delete": outcomes(["unknown"]) }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    hass.connection.connected = false;
+    hass.connection.emit("disconnected");
+    await settled(card);
+    await tap(card, "dialog button", "Tjek igen");
+    expect(find(card, "dialog .kg-check-held").getAttribute("aria-disabled")).toBe("true");
+    expect(windowText(card)).toContain("Kan ændres, når forbindelsen er tilbage.");
+    expect(sent(hass, "check")).toEqual([]);
+  });
+});

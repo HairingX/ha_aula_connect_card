@@ -9,7 +9,14 @@
 
 import { html, nothing, render as renderTemplate, type TemplateResult } from "lit/html.js";
 
-import { eventId, fetchEvent, NotConnected, refreshKind, type RefreshKind } from "../core/api.ts";
+import {
+  eventId,
+  fetchEvent,
+  NotConnected,
+  refreshKind,
+  sendThrough,
+  type RefreshKind,
+} from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
 import { addDays } from "../core/dates.ts";
 import type { FeedKind } from "../core/feeds.ts";
@@ -459,7 +466,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     // reconnect, or throws one it cannot send as if it were lost on its way: either would make a
     // change in Aula that cannot be told apart from one sent.
     if (hass.connection.connected === false) return Promise.reject(new NotConnected());
-    return hass.callWS(message);
+    return sendThrough(hass)(message);
   };
 
   // The entities a card shows faces of: each child's picture, and the people standing in for them.

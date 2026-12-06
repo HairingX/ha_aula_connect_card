@@ -8,7 +8,14 @@
  * @packageDocumentation
  */
 
-import { errorCode, fetchChildren, subscribePlans, subscribeToday, subscribeWeek } from "./api.ts";
+import {
+  errorCode,
+  fetchChildren,
+  sendThrough,
+  subscribePlans,
+  subscribeToday,
+  subscribeWeek,
+} from "./api.ts";
 import { selectChildren } from "./children.ts";
 import { addDays, localTime, startOfWeek, timeZone } from "./dates.ts";
 import { entriesCollection, type Entries } from "./feeds.ts";
@@ -755,7 +762,7 @@ const stores = new WeakMap<HassConnection, AulaStore>();
  * `callWS` and the time zone the user sees times in.
  */
 export function storeFor(hass: HomeAssistant): AulaStore {
-  const callWS: CallWS = (message) => hass.callWS(message);
+  const callWS = sendThrough(hass);
   const zone = timeZone(hass);
   let store = stores.get(hass.connection);
   if (store) store.configure(callWS, zone);

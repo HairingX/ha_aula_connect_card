@@ -179,7 +179,7 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
   connection.entries = [...new Set((options.children ?? []).map((child) => child.entry_id))].map(
     (id) => ({ entry_id: id }),
   );
-  const callWS = vi.fn((message: Record<string, unknown>): Promise<unknown> => {
+  const answer = vi.fn((message: Record<string, unknown>): Promise<unknown> => {
     if (message.type === "aula_connect/event") {
       const event = options.events?.[Number(message.event_id)];
       return event === undefined
@@ -203,6 +203,17 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
       return Promise.reject(options.childrenError);
     }
     return Promise.resolve({ children: options.children ?? [] });
+  });
+  // Home Assistant's connection writes the command's id into the very message it is handed; the
+  // mock records, and answers, the message as it was handed.
+  let commandId = 0;
+  const callWS = new Proxy(answer, {
+    apply(target, self, [message]: [Record<string, unknown>]) {
+      const handed = { ...message };
+      commandId += 1;
+      message.id = commandId;
+      return Reflect.apply(target, self, [handed]);
+    },
   });
   return {
     language,

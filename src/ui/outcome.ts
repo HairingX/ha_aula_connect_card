@@ -8,15 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import {
-  actionErrorText,
-  ChangeFailed,
-  checkChange,
-  errorCode,
-  type ChangeMessage,
-  type CheckResult,
-  type Sent,
-} from "../core/api.ts";
+import { actionErrorText, ChangeFailed, checkChange, errorCode, type Sent } from "../core/api.ts";
 import type { Translate } from "../core/i18n.ts";
 import type { CallWS } from "../core/types.ts";
 import type { CardState } from "./card.ts";
@@ -217,25 +209,18 @@ export async function recheck(
   error: unknown,
   done: () => void,
   failed: (error: unknown) => void,
-  read: (sent: ChangeMessage) => Promise<CheckResult> = (sent) => checkChange(callWS, sent),
 ): Promise<void> {
   if (!(error instanceof ChangeFailed)) {
     failed(error);
     return;
   }
-  const result = await read(error.sent);
+  const result = await checkChange(callWS, error.sent);
   if (result === "done") done();
   else failed(result === "not_done" ? error.withCode("not_done") : error);
 }
 
-/**
- * Reads back the change `step` failed with, by `read` where given, and shows what it found.
- */
-export function checkStep(
-  state: CardState,
-  step: Step,
-  read?: (sent: ChangeMessage) => Promise<CheckResult>,
-): void {
+/** Reads back the change `step` failed with, and shows what it found. */
+export function checkStep(state: CardState, step: Step): void {
   step.checking = true;
   state.requestUpdate();
   void recheck(
@@ -252,7 +237,6 @@ export function checkStep(
       step.error = error;
       state.requestUpdate();
     },
-    read,
   );
 }
 
@@ -278,16 +262,12 @@ export function changeFailure(
   }`;
 }
 
-/**
- * Shows why `step`'s change failed, with the button that reads it back where it is unsure, by
- * `read` where given.
- */
+/** Shows why `step`'s change failed, with the button that reads it back where it is unsure. */
 export function stepFailure(
   state: CardState,
   step: Step,
   t: Translate,
   text?: string,
-  read?: (sent: ChangeMessage) => Promise<CheckResult>,
 ): TemplateResult | typeof nothing {
   return changeFailure(
     step.error,
@@ -295,7 +275,7 @@ export function stepFailure(
     {
       checking: step.checking === true,
       run: () => {
-        checkStep(state, step, read);
+        checkStep(state, step);
       },
     },
     text,

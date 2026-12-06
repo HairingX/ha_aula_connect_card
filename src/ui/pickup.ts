@@ -37,7 +37,6 @@ import {
   runEach,
   changeFailure,
   stepAfterError,
-  stepFailure,
   unsure,
   WAIT_NOTE,
   waitNote,
@@ -120,7 +119,6 @@ function followLedger(
   if (
     !(error instanceof ChangeFailed) ||
     !unsure(error) ||
-    step.checking === true ||
     records.ledger.of(error.sent).length > 0
   )
     return;
@@ -361,6 +359,7 @@ export function openAddPickup(
                     : changeFailure(draft.error, t)
                 }`
         }
+        ${waitNote(state, t, "wait-connection-window")}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
@@ -395,8 +394,10 @@ export function openDeletePickup(
   // What reading back another change of the name found, in its own words.
   let found: string | undefined;
   const read = async (ctx: ViewContext, entry: Unsettled, root: ShadowRoot): Promise<void> => {
+    const own = ownChange(step.error, entry);
     const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
-    if (result) found = foundText(entry, result, ctx);
+    // The window's own delete is said by its step, as the ledger settles it.
+    if (result && !own) found = foundText(entry, result, ctx);
     settleWindow(root);
     state.requestUpdate();
   };
@@ -464,6 +465,8 @@ export function openDeletePickup(
         ),
         close,
       );
+    const [mine] =
+      step.error instanceof ChangeFailed ? records.ledger.of(step.error.sent) : [undefined];
     const blocker = held(step)
       ? undefined
       : shown
@@ -514,12 +517,16 @@ export function openDeletePickup(
                   state.online(),
                   (root) => void read(ctx, blocker, root),
                 )
-              : step.error instanceof Blocked
-                ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
-                : stepFailure(state, step, t, undefined, (sent) =>
-                    records.readBack(sent, state.callWS),
-                  )
+              : mine
+                ? html`${changeFailure(step.error, t)}
+                    <div class="window-actions check-again">
+                      ${heldButton(mine, ctx, state.online(), (root) => void read(ctx, mine, root))}
+                    </div>`
+                : step.error instanceof Blocked
+                  ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
+                  : changeFailure(step.error, t)
         }
+        ${waitNote(state, t, "wait-connection-window")}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button

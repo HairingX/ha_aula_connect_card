@@ -7,7 +7,7 @@
 
 import { dashboardForm } from "../config/dashboard.ts";
 import type { ConfigForm } from "../config/form.ts";
-import { fetchChildren, fetchThreads } from "../core/api.ts";
+import { fetchChildren, fetchThreads, sendThrough } from "../core/api.ts";
 import { rememberChildren, rememberLanguage, rememberThreads } from "../core/memory.ts";
 import type { Child, HomeAssistant } from "../core/types.ts";
 
@@ -53,7 +53,7 @@ export class AulaConnectDashboardEditor extends HTMLElement {
     if (!this.#listing) {
       this.#listing = true;
       rememberLanguage(hass.language);
-      void fetchChildren(hass.callWS)
+      void fetchChildren(sendThrough(hass))
         .then(
           async (children) => {
             rememberChildren(children);
@@ -74,7 +74,7 @@ export class AulaConnectDashboardEditor extends HTMLElement {
     const once = new Map(children.map((child) => [child.child_id, child]));
     await Promise.all(
       [...once.values()].map((child) =>
-        fetchThreads(hass.callWS, child).then(
+        fetchThreads(sendThrough(hass), child).then(
           (list) => {
             rememberThreads(child.child_id, list.threads);
           },

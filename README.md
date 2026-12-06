@@ -684,8 +684,8 @@ the trash can by one of the others deletes it, for the children chosen of those 
 Each is sent once, through each guardian's login once, and where one fails, the window says what
 Aula Connect found reading it back and offers again only what is left. A window left open follows
 the plans: where they settle its change not confirmed, it says the name added or deleted, or offers
-what is left, and its **Tjek igen** reads back through Komme/gå, as every other, turned off without
-a connection. A parent is never deleted here.
+what is left, and its **Tjek igen** reads back through Komme/gå, as every other. Without a
+connection, it says that the change waits for it, and its **Tjek igen** is turned off. A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
 a child Aula lets the guardian plan for.
 

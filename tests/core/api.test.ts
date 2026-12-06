@@ -7,6 +7,7 @@ import {
   fetchChildren,
   fetchEvent,
   fetchEventById,
+  sendThrough,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
@@ -16,6 +17,16 @@ import { fakeHass, FakeConnection, present, wsError } from "../fake-hass.ts";
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
+
+describe("sendThrough", () => {
+  it("hands Home Assistant a copy, so that the message sent stays as it was", async () => {
+    const hass = fakeHass({ children: CHILDREN });
+    const message = { type: "aula_connect/children" };
+    await sendThrough(hass)(message);
+    expect(message).toEqual({ type: "aula_connect/children" });
+    expect(hass.callWS).toHaveBeenCalledWith({ type: "aula_connect/children" });
+  });
+});
 
 describe("fetchChildren", () => {
   it("lists the children with aula_connect/children", async () => {

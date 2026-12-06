@@ -14,6 +14,7 @@ import {
   type Birthday,
   type CalendarEvent,
   type CallWS,
+  type HomeAssistant,
   type Contact,
   type ContactGroup,
   type Child,
@@ -244,6 +245,15 @@ function child(value: unknown): Child | undefined {
       item.reads === undefined ? READS : READS.filter((read) => list(item.reads).includes(read)),
     allowed: CHANGES.filter((change) => list(item.allowed).includes(change)),
   };
+}
+
+/**
+ * Returns how commands are sent through `hass`: each as a copy of the message, so that sending
+ * never changes a message the card keeps.
+ */
+export function sendThrough(hass: Pick<HomeAssistant, "callWS">): CallWS {
+  // Home Assistant's connection writes the command's id into the very message it is handed.
+  return (message) => hass.callWS({ ...message });
 }
 
 /**
