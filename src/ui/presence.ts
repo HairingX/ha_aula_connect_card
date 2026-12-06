@@ -144,11 +144,22 @@ export interface Mark extends DayOf {
   readonly busy: boolean;
   /** Whether the user hid it from the snackbar. */
   readonly hidden: boolean;
+  /** Whether it is a series delete, rather than a day's times. */
+  readonly series: boolean;
+}
+
+/**
+ * Returns the day a series delete is shown on: its own, or today where that is gone by, as no day
+ * before today is drawn.
+ */
+export function shownDay(day: Day, today: Day): Day {
+  return day < today ? today : day;
 }
 
 /**
  * Returns the days Komme/gå marks from `today` on, the soonest first: its records and its series
- * deletes not known to be done, of the children `own` where given.
+ * deletes not known to be done, a delete from a day gone by on today, of the children `own` where
+ * given.
  */
 export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<number>): Mark[] {
   const marks: Mark[] = [
@@ -158,13 +169,15 @@ export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<numb
       unsure: unsure(record),
       busy: record.status === "saving",
       hidden: record.hidden,
+      series: false,
     })),
     ...records.deletes().map((each) => ({
       child: each.child,
-      day: each.day,
+      day: shownDay(each.day, today),
       unsure: true,
       busy: each.status === "sending",
       hidden: each.hidden,
+      series: true,
     })),
   ];
   return marks
@@ -266,8 +279,11 @@ export function snackbar(
         }
       : undefined;
   const { show } = actions;
-  const at: DayOf | undefined = [first, deleting]
-    .filter((each): each is PlanRecord | DeleteRecord => each !== undefined)
+  const at: DayOf | undefined = [
+    first,
+    deleting && { child: deleting.child, day: shownDay(deleting.day, ctx.today) },
+  ]
+    .filter((each): each is DayOf => each !== undefined)
     .sort((a, b) => a.day.localeCompare(b.day))[0];
   return html`<div class="kg-snackbar">
     <p class="kg-snack-text">${lines.join(" ")}</p>
@@ -915,6 +931,7 @@ export function rowsFor(
   items: readonly SheetChild[],
   snapshot: StoreSnapshot | undefined,
   records: PlanRecords,
+  today: Day,
 ): (day: Day) => DayRow[] {
   return (day) =>
     items.flatMap((item) => {
@@ -924,7 +941,8 @@ export function rowsFor(
       const plan = on?.day.plan ?? null;
       const deleting = inSeries(plan) ? records.deleting(child, plan.id) : undefined;
       // A child hidden is shown on the day its series delete is from, every day of it locked.
-      if (item.hidden && !record && deleting?.day !== day) return [];
+      const shown = deleting && shownDay(deleting.day, today);
+      if (item.hidden && !record && shown !== day) return [];
       return [{ item, on, record, deleting }];
     });
 }

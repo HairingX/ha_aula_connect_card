@@ -294,7 +294,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const host = this.#sheetHost(view, config, records, ctx.today);
     const items = this.#items(view);
     const shown = items.filter((item) => !item.hidden);
-    const rows = rowsFor(items, this.aula.snapshot, records);
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today);
     this.#own = new Set(items.map((item) => item.family.child.child_id));
     const marked = marksOf(records, ctx.today, this.#own).length > 0;
     const snapshot = this.aula.snapshot;

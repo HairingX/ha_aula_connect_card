@@ -24,7 +24,6 @@ import {
   type PlanRecord,
   type PlanRecords,
   type RecordStatus,
-  type UnsureName,
 } from "./records.ts";
 
 /** How a change of Komme/gå's failed. */
@@ -119,12 +118,11 @@ export async function checkRecord(
         )
     : [record];
   for (const each of round) records.update(each.child, each.day, { status: "checking" });
-  const result = await checkChange(callWS, sent);
+  const result = await readBack(records, sent, callWS);
   const shown = name(record.child);
   const owner = possessive(shown, ctx);
   if (pickup) {
-    const added = nameOf(sent);
-    if (added) settleName(records, added, result);
+    if (result === "done") addedName(records, sent);
     for (const each of round)
       records.update(each.child, each.day, {
         status:
@@ -209,7 +207,7 @@ export async function checkDelete(
   if (pending.status !== "unknown" || !pending.sent) return undefined;
   const { child, planId } = pending;
   records.setDeleting(child, planId, { ...pending, status: "checking" });
-  const result = await checkChange(callWS, pending.sent);
+  const result = await readBack(records, pending.sent, callWS);
   if (result === "done") {
     deletedSeries(records, pending, false, ctx, name);
     return result;
@@ -225,34 +223,38 @@ export async function checkDelete(
   return result;
 }
 
-// The add of a name, as the change that sent it says, where it says the entry and the name.
-function nameOf(sent: ChangeMessage): UnsureName | undefined {
-  const { entry_id: entryId, name } = sent;
-  return typeof entryId === "string" && typeof name === "string"
-    ? { entryId, childIds: numbers(sent.child_ids), name, sent }
-    : undefined;
+/** Reads back the change `sent`, sending nothing; its entries in the ledger are settled by it. */
+export async function readBack(
+  records: PlanRecords,
+  sent: ChangeMessage,
+  callWS: CallWS,
+): Promise<CheckResult> {
+  records.ledger.checking(sent);
+  const result = await checkChange(callWS, sent);
+  records.ledger.checked(sent, result);
+  return result;
 }
 
-// A name found added is known added; found or not, it is no longer unsure.
-function settleName(records: PlanRecords, added: UnsureName, result: CheckResult): void {
-  if (result === "unknown") return;
-  if (result === "done") records.addName(added.entryId, added.childIds, added.name);
-  records.forgetUnsureName(added.entryId, added.name);
+// Remembers the name an add found done added, where the change says the entry and the name.
+function addedName(records: PlanRecords, sent: ChangeMessage): void {
+  const { entry_id: entryId, name } = sent;
+  if (typeof entryId === "string" && typeof name === "string")
+    records.addName(entryId, numbers(sent.child_ids), name);
 }
 
 /**
- * Reads back the add of a name who collects not known to have gone, sending nothing, and says
- * what it found: added; not added, so that it may be sent again; or still not known.
+ * Reads back the add of a name who collects, `sent`, not known to have gone, sending nothing,
+ * and says what it found: added; not added, so that it may be sent again; or still not known.
  */
 export async function checkName(
   records: PlanRecords,
-  added: UnsureName,
+  sent: ChangeMessage,
   callWS: CallWS,
   ctx: ViewContext,
 ): Promise<CheckResult> {
-  const result = await checkChange(callWS, added.sent);
-  settleName(records, added, result);
-  records.say(ctx.t(NAME_FOUND[result], { who: added.name }));
+  const result = await readBack(records, sent, callWS);
+  if (result === "done") addedName(records, sent);
+  records.say(ctx.t(NAME_FOUND[result], { who: String(sent.name) }));
   return result;
 }
 

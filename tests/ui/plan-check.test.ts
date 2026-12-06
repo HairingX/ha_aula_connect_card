@@ -11,6 +11,7 @@ import {
   lockOf,
   pickupWords,
 } from "../../src/ui/plan-check.ts";
+import { nameChange } from "../../src/ui/ledger.ts";
 import { PlanRecords, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -105,7 +106,7 @@ describe("reading back a name who collects", () => {
     ] as const) {
       const records = new PlanRecords();
       records.set(record({}));
-      records.setUnsureName({ entryId: "entry-a", childIds: [1001], name: "Ruth", sent: SENT });
+      records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
       await checkRecord(
         records,
         present(records.get(IDA, CTX.today)),
@@ -114,7 +115,7 @@ describe("reading back a name who collects", () => {
         face,
       );
       expect(await spoken(records)).toContain(said);
-      expect(records.unsureName("entry-a", 1001, "ruth") !== undefined).toBe(held);
+      expect(records.ledger.blocking(nameChange("entry-a", 1001, "ruth")) !== undefined).toBe(held);
     }
   });
 

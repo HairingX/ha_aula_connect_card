@@ -2,7 +2,8 @@
  * What Komme/gå remembers of the times it saved, for every card of one connection: a child's day
  * whose save is on its way, failed or could not be confirmed, with what was written for it, until
  * a save of the day succeeds, reading it back finds it saved, it is discarded or the day passes;
- * and the one polite live region the cards speak through. It is kept in memory alone, never in
+ * the ledger of the changes sent that are not settled, which every change is checked against
+ * before it is sent; and the one polite live region the cards speak through. It is kept in memory alone, never in
  * the browser's storage, as it is a child's data, and is gone at a reload.
  *
  * @packageDocumentation
@@ -11,6 +12,7 @@
 import type { ChangeMessage, CheckResult } from "../core/api.ts";
 import type { Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
 import type { PlanScope, PlanValues } from "../model/presence.ts";
+import { Ledger } from "./ledger.ts";
 
 /**
  * Where a child's day stands: its save on its way or read back; not sent, or found not done;
@@ -59,6 +61,8 @@ export interface PlanRecord {
   readonly lost: boolean;
   /** Why Aula Connect said the day cannot be planned, for a day `locked`; else undefined. */
   readonly lock: PlanLock | undefined;
+  /** Whether it was not sent as another change it touches was not settled. */
+  readonly waits?: boolean;
 }
 
 /** A series delete on its way, or whose result is not known, with the change as it was sent. */
@@ -81,18 +85,6 @@ export interface DeleteRecord {
   readonly checked: boolean;
   /** Whether the user hid it from the snackbar, which leaves its marks. */
   readonly hidden: boolean;
-}
-
-/** A name who collects whose add was sent without a good answer, with the change as it was sent. */
-export interface UnsureName {
-  /** The entry it was added through. */
-  readonly entryId: string;
-  /** The children it was added for. */
-  readonly childIds: readonly number[];
-  /** The name. */
-  readonly name: string;
-  /** The change, read back by **Tjek igen**. */
-  readonly sent: ChangeMessage;
 }
 
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */
@@ -138,8 +130,11 @@ export class PlanRecords {
   readonly #records = new Map<string, PlanRecord>();
   readonly #deletes = new Map<string, DeleteRecord>();
   readonly #names = new Set<string>();
-  readonly #unsureNames = new Map<string, UnsureName>();
   readonly #listeners = new Set<() => void>();
+  /** The changes sent that are not settled, which every change is checked against before it is sent. */
+  readonly ledger = new Ledger(() => {
+    this.#changed();
+  });
   #flash: Flash | undefined;
   #region: HTMLElement | undefined;
   #status: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +155,11 @@ export class PlanRecords {
 
   /** Returns the records of the days from `today` on, the soonest day first; past ones go. */
   all(today: Day): PlanRecord[] {
-    for (const [key, record] of this.#records) if (record.day < today) this.#records.delete(key);
+    for (const [key, record] of this.#records)
+      if (record.day < today) {
+        this.#records.delete(key);
+        this.ledger.forgetDay(record.child.child_id, record.day);
+      }
     return [...this.#records.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
 
@@ -225,23 +224,6 @@ export class PlanRecords {
   /** Forgets that `name` was added for a child of an entry, once its plans list the name. */
   forgetName(entryId: string, childId: number, name: string): void {
     this.#names.delete(nameKey(entryId, childId, name));
-  }
-
-  /** Returns the add of `name` for a child of an entry not known to have gone, where there is one. */
-  unsureName(entryId: string, childId: number, name: string): UnsureName | undefined {
-    const found = this.#unsureNames.get(nameKey(entryId, 0, name));
-    return found?.childIds.includes(childId) ? found : undefined;
-  }
-
-  /** Keeps an add of a name not known to have gone, until it is read back. */
-  setUnsureName(added: UnsureName): void {
-    this.#unsureNames.set(nameKey(added.entryId, 0, added.name), added);
-    this.#changed();
-  }
-
-  /** Forgets an add of a name not known to have gone, once reading it back told. */
-  forgetUnsureName(entryId: string, name: string): void {
-    if (this.#unsureNames.delete(nameKey(entryId, 0, name))) this.#changed();
   }
 
   /** Hides records and series deletes from the snackbar, keeping their marks. */

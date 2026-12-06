@@ -186,7 +186,14 @@ describe("the overview's times", () => {
 describe("the overview's days elsewhere", () => {
   it("is nothing without a day, or without a page to show it on", () => {
     expect(plain(shown(elsewhereLine([], CTX, vi.fn())))).toBe("");
-    const mark = { child: IDA, day: TODAY, unsure: false, busy: false, hidden: true };
+    const mark = {
+      child: IDA,
+      day: TODAY,
+      unsure: false,
+      busy: false,
+      hidden: true,
+      series: false,
+    };
     expect(plain(shown(elsewhereLine([mark], CTX, undefined)))).toBe("");
   });
 });

@@ -252,7 +252,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       root: () => this.renderRoot,
       today: () => ctx.today,
     });
-    const rows = rowsFor(items, this.aula.snapshot, records);
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today);
     const online = this.aula.snapshot?.online !== false;
     const actions = {
       online,
@@ -266,8 +266,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     };
     const days = new Map(view.children.map(({ child, focus }) => [child.child_id, focus.day]));
     const show = this.#showIn(records, config.paths.absence);
+    // The overview's times show no series delete: one is said elsewhere, even on the day shown.
     const away = marksOf(records, ctx.today).filter(
-      (mark) => days.get(mark.child.child_id) !== mark.day,
+      (mark) => mark.series || days.get(mark.child.child_id) !== mark.day,
     );
     return {
       plan: (child) => {

@@ -366,7 +366,7 @@ describe("a name not confirmed added", () => {
     await pickName(card, "faster ruth");
     await write(card, "#kg-exit", "1500");
     const held =
-      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek først, før Faster Ruth tilføjes igen.";
+      "Det kan ikke ses, om faster ruth blev tilføjet. Tjek først, før faster ruth tilføjes igen.";
     expect(texts(card, "#kg-save-note")).toEqual([held]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
     await save(card);

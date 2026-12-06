@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { addPickup, deletePickup } from "../core/api.ts";
+import { addPickup, ChangeFailed, deletePickup, type ChangeMessage } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { rememberSender } from "../core/selection.ts";
 import { glue } from "../core/text.ts";
@@ -22,19 +22,30 @@ import {
 } from "../model/plans.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
-import { apiError, doneSoFar, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
+import {
+  alert,
+  apiError,
+  doneSoFar,
+  faceImage,
+  icon,
+  listOf,
+  loading,
+  minis,
+} from "./primitives.ts";
 import {
   held,
   runEach,
   changeFailure,
   stepAfterError,
   stepFailure,
+  unsure,
   WAIT_NOTE,
   waitNote,
   type Step,
 } from "./outcome.ts";
-import { checkName, failureOf } from "./plan-check.ts";
-import type { PlanRecords, UnsureName } from "./records.ts";
+import { Blocked, nameChange, sendOnce, type Change } from "./ledger.ts";
+import { checkName, readBack } from "./plan-check.ts";
+import type { PlanRecords } from "./records.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -90,16 +101,14 @@ interface Draft extends Step {
   chosen: Set<number>;
   /** The entries the name is saved through already, where a save failed part-way. */
   saved: Set<string>;
-  /** Whether a name whose add could not be confirmed is being read back. */
-  reading: boolean;
   /** Whether reading back found that the name was not added. */
   notAdded: boolean;
 }
 
 /**
  * Opens the window that adds a name who may collect the children chosen, all of them at first;
- * `key` is the opening button's `data-detail`. A name whose add could not be confirmed, here or
- * in a day's sheet, is kept in `records` and read back before it can be sent again.
+ * `key` is the opening button's `data-detail`. The add is entered in `records`' ledger, and is not
+ * offered while a change of the same name for a child chosen is not settled.
  */
 export function openAddPickup(
   state: CardState,
@@ -111,7 +120,6 @@ export function openAddPickup(
     name: "",
     chosen: new Set(children.map((item) => item.child.child_id)),
     saved: new Set(),
-    reading: false,
     notAdded: false,
     busy: false,
     error: undefined,
@@ -141,23 +149,23 @@ export function openAddPickup(
       [...byEntry],
       {
         key: ([entryId]) => entryId,
-        send: ([entryId, ids]) =>
-          addPickup(state.callWS, entryId, ids, name).catch((error: unknown) => {
-            const { unsure } = failureOf(error);
-            if (unsure) records.setUnsureName({ entryId, childIds: ids, name, sent: unsure });
-            throw error;
-          }),
+        send: async ([entryId, ids]) => {
+          const answer = await sendOnce(
+            records.ledger,
+            ids.map((id) => nameChange(entryId, id, name)),
+            () => addPickup(state.callWS, entryId, ids, name),
+          );
+          records.addName(entryId, ids, name);
+          return answer;
+        },
         sent: draft.saved,
       },
       finish,
     );
   };
-  const read = async (ctx: ViewContext, added: UnsureName): Promise<void> => {
-    const name = added.name;
-    draft.reading = true;
-    state.requestUpdate();
-    const result = await checkName(records, added, state.callWS, ctx);
-    draft.reading = false;
+  const read = async (ctx: ViewContext, sent: ChangeMessage): Promise<void> => {
+    const name = draft.name.trim();
+    const result = await checkName(records, sent, state.callWS, ctx);
     if (result !== "unknown") draft.error = undefined;
     draft.notAdded = result === "not_done";
     if (result === "done") {
@@ -197,9 +205,16 @@ export function openAddPickup(
         close,
       );
     const chosen = chosenOf();
-    const unsureOf = chosen
-      .map(({ entry }) => records.unsureName(entry.entry_id, entry.child_id, name))
-      .find((found) => found !== undefined);
+    const blocker =
+      name === ""
+        ? undefined
+        : chosen
+            .map(({ entry }) =>
+              records.ledger.blocking(nameChange(entry.entry_id, entry.child_id, name)),
+            )
+            .find((found) => found !== undefined);
+    // What was sent is read back as it was sent: the name and the children wait for it.
+    const locked = draft.busy || draft.saved.size > 0 || unsure(draft.error);
     const valid = name.length >= PICKUP_NAME_MIN && name.length <= PICKUP_NAME_MAX;
     const names = (only: (item: ChildPickup) => boolean): string =>
       listOf(
@@ -216,7 +231,7 @@ export function openAddPickup(
                 children.map((item) => item.child),
                 draft.chosen,
                 (child) =>
-                  draft.busy ||
+                  locked ||
                   children.some(
                     (item) =>
                       item.child.child_id === child.child_id &&
@@ -233,9 +248,11 @@ export function openAddPickup(
             type="text"
             maxlength=${PICKUP_NAME_MAX}
             .value=${draft.name}
-            ?disabled=${draft.busy || draft.saved.size > 0}
+            ?disabled=${locked}
             @input=${(event: Event) => {
-              draft.name = (event.target as HTMLInputElement).value;
+              const input = event.target as HTMLInputElement;
+              if (locked) input.value = draft.name;
+              else draft.name = input.value;
               state.requestUpdate();
             }}
         /></label>
@@ -256,42 +273,50 @@ export function openAddPickup(
             : nothing
         }
         ${
-          unsureOf
+          blocker && blocker.status !== "sending"
             ? html`${
-                  draft.error === undefined
-                    ? html`<p class="kg-error">
+                  draft.error instanceof ChangeFailed
+                    ? changeFailure(draft.error, t)
+                    : html`<p class="kg-error">
                         ${icon("mdi:alert-circle")}<span
                           >${t("kgNameCheckFirst", { who: name })}</span
                         >
                       </p>`
-                    : changeFailure(draft.error, t)
                 }
                 <div class="window-actions check-again">
                   <button
                     class="text-button kg-check-name"
                     type="button"
-                    ?disabled=${draft.reading || !state.online()}
-                    @click=${() => void read(ctx, unsureOf)}
+                    ?disabled=${blocker.status === "checking" || !state.online()}
+                    @click=${() => void read(ctx, blocker.sent)}
                   >
-                    ${draft.reading ? t("checking") : t("checkAgain")}
+                    ${blocker.status === "checking" ? t("checking") : t("checkAgain")}
                   </button>
                 </div>`
-            : html`${
-                draft.notAdded
-                  ? html`<p class="info-line">
-                      ${icon("mdi:information-outline")}<span
-                        >${t("kgNameNotAdded", { who: name })}</span
-                      >
-                    </p>`
-                  : nothing
-              }${stepFailure(state, draft, t)}`
+            : blocker && !draft.busy
+              ? html`<p class="window-note">
+                  ${icon("mdi:information-outline")}<span>${t("kgNameBusy", { who: name })}</span>
+                </p>`
+              : html`${
+                  draft.notAdded
+                    ? html`<p class="info-line">
+                        ${icon("mdi:information-outline")}<span
+                          >${t("kgNameNotAdded", { who: name })}</span
+                        >
+                      </p>`
+                    : nothing
+                }${
+                  draft.error instanceof Blocked
+                    ? alert("error", t("kgPickupWaits", { who: name, names: names(() => true) }))
+                    : stepFailure(state, draft, t)
+                }`
         }
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
-            ?disabled=${!valid || chosen.length === 0 || held(draft) || unsureOf !== undefined}
+            ?disabled=${!valid || chosen.length === 0 || held(draft) || blocker !== undefined}
             @click=${add}
           >
             ${draft.busy ? t("sending") : t("pickupAdd")}
@@ -311,17 +336,24 @@ export function openDeletePickup(
   group: PickupGroup,
   changeable: ReadonlySet<string>,
   key: string,
+  records: PlanRecords,
 ): void {
   const items = group.items.filter((item) => changeable.has(item.entry.entry_id));
   const chosen = new Set(items.map((item) => item.child.child_id));
   const step: Step = { busy: false, error: undefined, done: false };
   const deleted = new Set<string>();
+  const changeOf = (entryId: string, childId: number): Change => ({
+    action: "pickup/delete",
+    entryId,
+    childId,
+    touch: { kind: "name", name: group.name },
+  });
   const remove = (): void => {
     // Each child's name has an id of its own: each is deleted once.
-    const names: { readonly entryId: string; readonly id: number }[] = [];
+    const names: { readonly entryId: string; readonly childId: number; readonly id: number }[] = [];
     for (const item of items) {
       if (chosen.has(item.child.child_id) && item.id !== null)
-        names.push({ entryId: item.entry.entry_id, id: item.id });
+        names.push({ entryId: item.entry.entry_id, childId: item.entry.child_id, id: item.id });
     }
     runEach(
       state,
@@ -329,7 +361,15 @@ export function openDeletePickup(
       names,
       {
         key: (name) => `${name.entryId}|${String(name.id)}`,
-        send: (name) => deletePickup(state.callWS, name.entryId, name.id),
+        send: async (name) => {
+          const answer = await sendOnce(
+            records.ledger,
+            [changeOf(name.entryId, name.childId)],
+            () => deletePickup(state.callWS, name.entryId, name.id),
+          );
+          records.forgetName(name.entryId, name.childId, group.name);
+          return answer;
+        },
         sent: deleted,
       },
       () => undefined,
@@ -358,6 +398,11 @@ export function openDeletePickup(
         close,
       );
     const shown = items.filter((item) => chosen.has(item.child.child_id));
+    const blocker = held(step)
+      ? undefined
+      : shown
+          .map(({ entry }) => records.ledger.blocking(changeOf(entry.entry_id, entry.child_id)))
+          .find((found) => found !== undefined);
     return modal(
       html`${top}
         ${
@@ -387,13 +432,26 @@ export function openDeletePickup(
               </p>`
             : nothing
         }
-        ${stepFailure(state, step, t)}
+        ${
+          blocker
+            ? alert(
+                "error",
+                t(blocker.status === "sending" ? "kgNameBusy" : "kgNamePending", {
+                  who: group.name,
+                }),
+              )
+            : step.error instanceof Blocked
+              ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
+              : stepFailure(state, step, t, undefined, (sent) =>
+                  readBack(records, sent, state.callWS),
+                )
+        }
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button danger"
             type="button"
-            ?disabled=${held(step) || chosen.size === 0}
+            ?disabled=${held(step) || chosen.size === 0 || blocker !== undefined}
             @click=${remove}
           >
             ${step.busy ? t("sending") : t("pickupDelete")}
@@ -409,6 +467,7 @@ function pickupRow(
   changeable: ReadonlySet<string>,
   ctx: ViewContext,
   state: CardState,
+  records: PlanRecords,
 ): TemplateResult {
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
@@ -442,7 +501,7 @@ function pickupRow(
             aria-disabled=${state.online() ? nothing : "true"}
             aria-describedby=${state.online() ? nothing : WAIT_NOTE}
             @click=${() => {
-              if (state.online()) openDeletePickup(state, group, changeable, key);
+              if (state.online()) openDeletePickup(state, group, changeable, key, records);
             }}
           >
             ${icon("mdi:delete-outline")}
@@ -481,7 +540,7 @@ export function renderPickup(
               parents.length > 0
                 ? html`<h3 class="family-head">${t("planParents")}</h3>
                     <ul class="family-rows">
-                      ${parents.map((group) => pickupRow(group, changeable, ctx, state))}
+                      ${parents.map((group) => pickupRow(group, changeable, ctx, state, records))}
                     </ul>`
                 : nothing
             }
@@ -489,7 +548,7 @@ export function renderPickup(
             ${
               others.length > 0
                 ? html`<ul class="family-rows">
-                    ${others.map((group) => pickupRow(group, changeable, ctx, state))}
+                    ${others.map((group) => pickupRow(group, changeable, ctx, state, records))}
                   </ul>`
                 : html`<p class="empty-line">
                     ${icon("mdi:account-outline")}<span>${t("pickupNone")}</span>

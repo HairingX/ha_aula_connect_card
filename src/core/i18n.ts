@@ -1304,6 +1304,10 @@ const TEXTS = {
     "{name} is added as a pickup person for {names}.",
     "{name} er tilføjet som henteansvarlig for {names}.",
   ],
+  kgWaitsFor: [
+    "Not saved for {name}: another change of {owner} days is not settled yet, so {owner} times were not sent.",
+    "Ikke gemt for {name}: en anden ændring af {owner} dage er ikke afklaret endnu, så {owner} tider blev ikke sendt.",
+  ],
   kgNotSentFor: [
     "Not saved for {name}: Aula could not be reached, so {owner} times were not sent.",
     "Ikke gemt for {name}: Aula kunne ikke nås, så {owner} tider blev ikke sendt.",
@@ -1382,6 +1386,22 @@ const TEXTS = {
     "It cannot be seen whether {who} was added. Check first, before {who} is added again.",
     "Det kan ikke ses, om {who} blev tilføjet. Tjek først, før {who} tilføjes igen.",
   ],
+  kgNameBusy: [
+    "A change of {who} is on its way. Wait until it is done.",
+    "En ændring af {who} er på vej. Vent, til den er gjort.",
+  ],
+  kgNamePending: [
+    "It cannot be seen whether a change of {who} went through. Check it first where it was made.",
+    "Det kan ikke ses, om en ændring af {who} gik igennem. Tjek den først der, hvor den blev lavet.",
+  ],
+  kgPickupDeleteWaits: [
+    "{who} was not deleted: another change of {who} was not settled, so nothing was sent.",
+    "{who} blev ikke slettet: en anden ændring af {who} var ikke afklaret, så intet blev sendt.",
+  ],
+  kgPickupWaits: [
+    "{who} was not added for {names}: another change of {who} is not settled yet, so nothing was sent.",
+    "{who} blev ikke tilføjet for {names}: en anden ændring af {who} er ikke afklaret endnu, så intet blev sendt.",
+  ],
   kgNotConfirmed: [
     "It still cannot be seen whether {who} was added.",
     "Det kan stadig ikke ses, om {who} blev tilføjet.",
@@ -1423,6 +1443,10 @@ const TEXTS = {
   kgCannotUndo: ["Cannot be undone in Aula.", "Kan ikke fortrydes i Aula."],
   kgDeleteFrom: ["Delete the repeat from {day}", "Slet gentagelsen fra {day}"],
   kgDeleted: ["{name} repeat is deleted from {day}.", "{name} gentagelse er slettet fra {day}."],
+  kgDeleteWaits: [
+    "{name} repeat was not deleted: another change of it is not settled yet, so nothing was sent.",
+    "{name} gentagelse blev ikke slettet: en anden ændring af den er ikke afklaret endnu, så intet blev sendt.",
+  ],
   kgDeleteNotSent: [
     "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
     "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
