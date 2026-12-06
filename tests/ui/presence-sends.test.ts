@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
-import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
+import { recordsFor, SAY_MS, type AddStatus, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
@@ -42,7 +42,6 @@ function pickedUpBy(child: Child, who: string): PlanRecord {
     scope: undefined,
     status: "notSent",
     sent: undefined,
-    pickup: undefined,
     progress: undefined,
     hidden: true,
     checked: undefined,
@@ -74,6 +73,11 @@ function result(card: Card): string {
 
 function status(hass: FakeHass, child: Child): PlanRecord["status"] | undefined {
   return recordsFor(hass.connection).get(child, TODAY)?.status;
+}
+
+/** The status of the add that holds a child's times today back, if one does. */
+function heldStatus(hass: FakeHass, child: Child): AddStatus | undefined {
+  return recordsFor(hass.connection).get(child, TODAY)?.heldBy?.status;
 }
 
 describe("a save as the connection drops", () => {
@@ -335,7 +339,7 @@ describe("a name who collects", () => {
     await tap(card, row(1001, TODAY));
     await pickName(card, "Faster Ruth");
     await save(card);
-    expect(status(hass, IDA)).toBe("pickupUnknown");
+    expect(heldStatus(hass, IDA)).toBe("unknown");
     expect(all(card, "dialog .kg-discard-open")).toHaveLength(0);
   });
 });
@@ -358,7 +362,7 @@ describe("a name not confirmed added", () => {
     await tap(card, row(1001, TODAY));
     await pickName(card, "Faster Ruth");
     await save(card);
-    expect(status(hass, IDA)).toBe("pickupUnknown");
+    expect(heldStatus(hass, IDA)).toBe("unknown");
     await tap(card, "dialog .detail-close");
     await tap(card, row(1001, FRIDAY));
     await choose(card, "Hentes af");
@@ -422,7 +426,7 @@ describe("a name who collects as the connection drops", () => {
     await save(card);
     expect(sent(hass, "pickup/add")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toEqual([]);
-    expect(status(hass, OSKAR)).toBe("pickupNotSent");
+    expect(heldStatus(hass, OSKAR)).toBe("notSent");
     expect(status(hass, IDA)).toBe("notSent");
     expect(result(card)).toBe(
       "Faster Ruth er tilføjet som henteansvarlig for Ida. " +
@@ -443,7 +447,7 @@ describe("a name who collects as the connection drops", () => {
     await tap(card, row(1001, TODAY));
     await pickName(card, "Faster Ruth");
     await save(card);
-    expect(status(hass, IDA)).toBe("pickupUnknown");
+    expect(heldStatus(hass, IDA)).toBe("unknown");
     expect(result(card)).toBe(
       "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt.",
     );
@@ -452,7 +456,7 @@ describe("a name who collects as the connection drops", () => {
     hass.connection.connected = false;
     await pickName(card, "Moster Ane");
     await save(card);
-    expect(status(hass, IDA)).toBe("pickupNotSent");
+    expect(heldStatus(hass, IDA)).toBe("notSent");
     expect(result(card)).toBe(
       "Moster Ane blev ikke tilføjet for Ida: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
     );

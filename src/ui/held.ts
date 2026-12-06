@@ -10,7 +10,7 @@ import { html, type TemplateResult } from "lit/html.js";
 import type { ViewContext } from "../core/context.ts";
 import type { Child } from "../core/types.ts";
 import type { CardState } from "./card.ts";
-import type { Unsettled } from "./ledger.ts";
+import type { PendingStatus } from "./records.ts";
 import { settleFocus } from "./presence-dom.ts";
 import { icon } from "./primitives.ts";
 
@@ -24,12 +24,12 @@ export function shownName(state: Pick<CardState, "face">): (child: Child) => str
  * in while `online` and the change is not read back now.
  */
 export function heldButton(
-  entry: Unsettled,
+  change: { readonly status: PendingStatus },
   ctx: ViewContext,
   online: boolean,
   check: (root: ShadowRoot) => void,
 ): TemplateResult {
-  const ready = online && entry.status === "unknown";
+  const ready = online && change.status === "unknown";
   return html`<button
     class="text-button kg-check-held"
     type="button"
@@ -38,20 +38,20 @@ export function heldButton(
       if (ready) check((event.currentTarget as HTMLElement).getRootNode() as ShadowRoot);
     }}
   >
-    ${entry.status === "checking" ? ctx.t("checking") : ctx.t("kgCheck")}
+    ${change.status === "checking" ? ctx.t("checking") : ctx.t("kgCheck")}
   </button>`;
 }
 
 /** Renders a change not confirmed, said by `text`, with its **Tjek igen**. */
 export function heldCheck(
-  entry: Unsettled,
+  change: { readonly status: PendingStatus },
   text: string,
   ctx: ViewContext,
   online: boolean,
   check: (root: ShadowRoot) => void,
 ): TemplateResult {
   return html`<p class="kg-error">${icon("mdi:alert-circle")}<span>${text}</span></p>
-    ${heldButton(entry, ctx, online, check)}`;
+    ${heldButton(change, ctx, online, check)}`;
 }
 
 /**

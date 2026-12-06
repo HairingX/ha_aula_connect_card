@@ -948,6 +948,7 @@ const TEXTS = {
   ],
   kgSavingLine: ["Saving: {line}", "Gemmer: {line}"],
   kgCheckingLine: ["Checking {name} day in Aula…", "Tjekker {name} dag i Aula…"],
+  kgCheckingNames: ["Checking the pickup people in Aula…", "Tjekker henteansvarlige i Aula…"],
   kgTapOpen: ["– tap to open", "– tryk for at åbne"],
   kgTapCheck: ["– tap to check", "– tryk for at tjekke"],
   kgSuffixSaving: [" – saving", " – gemmer"],

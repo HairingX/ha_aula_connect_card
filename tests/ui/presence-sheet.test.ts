@@ -220,7 +220,10 @@ describe("who collects", () => {
     expect(sent(hass, "plan/save")).toEqual([]);
     addCode = "unknown";
     await save(card);
-    expect(all(card, "dialog .kg-save")).toHaveLength(0);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
+    expect(texts(card, "#kg-save-note")).toEqual([
+      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek først, før Faster Ruth tilføjes igen.",
+    ]);
     expect(texts(card, "dialog .kg-result .field-help")).toEqual([
       "Tjek igen læser kun Idas henteansvarlige i Aula og sender intet.",
     ]);

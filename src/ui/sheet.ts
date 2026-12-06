@@ -40,17 +40,17 @@ import {
   lockOf,
   notSentText,
   pendingText,
-  pickupNotSentText,
-  pickupWords,
-  pickupUnknownText,
+  checkAdd,
+  nameAddText,
   unsure,
   unsureDelete,
 } from "./plan-check.ts";
 import {
-  changeGroup,
+  addUnsure,
   hasName,
-  heldByName,
   recordKey,
+  type NameAdd,
+  type NewAdd,
   type DeleteRecord,
   type PickupName,
   type PlanRecord,
@@ -1682,8 +1682,7 @@ class Sheet {
           kid.record?.status === "locked") &&
         JSON.stringify(kid.values) === JSON.stringify(kid.record.values),
     );
-    const pickupUnknown = kids.find((kid) => kid.chosen && kid.record?.status === "pickupUnknown");
-    const heldName = pickupUnknown ? undefined : this.#heldName(targets);
+    const heldName = this.#heldName(targets);
     const [heldKid] = targets.flatMap((kid) =>
       kid.held ? [{ name: kid.name, by: kid.held }] : [],
     );
@@ -1760,7 +1759,13 @@ class Sheet {
     const saving = records.find((kid) => kid.record?.status === "saving");
     // A day not confirmed is read back before anything is done with it.
     const discardable = records.filter(
-      (kid) => kid.chosen && kid.record?.status !== "saving" && !(kid.record && unsure(kid.record)),
+      (kid) =>
+        kid.chosen &&
+        kid.record?.status !== "saving" &&
+        !(
+          kid.record &&
+          (unsure(kid.record) || (kid.record.heldBy && addUnsure(kid.record.heldBy)))
+        ),
     );
     return html`<div class="kg-foot">
       ${this.#results(kids, ctx)}${this.#heldChecks(kids, targets, heldName?.by, ctx)}
@@ -1860,28 +1865,24 @@ class Sheet {
               </button>`
             : nothing
         }
-        ${
-          pickupUnknown
-            ? nothing
-            : html`<button
-                class="filled-button kg-save"
-                type="button"
-                aria-disabled=${(reason !== undefined && !fixFirst) || this.#saving ? "true" : "false"}
-                aria-describedby=${reason ? "kg-save-note" : nothing}
-                @click=${() => {
-                  if ((reason !== undefined && !fixFirst) || this.#saving) return;
-                  if (first) {
-                    this.#tried = true;
-                    this.#update();
-                    this.#focusLater(focusOf(first.field));
-                    return;
-                  }
-                  void this.#save(targets, ctx);
-                }}
-              >
-                ${label}
-              </button>`
-        }
+        <button
+          class="filled-button kg-save"
+          type="button"
+          aria-disabled=${(reason !== undefined && !fixFirst) || this.#saving ? "true" : "false"}
+          aria-describedby=${reason ? "kg-save-note" : nothing}
+          @click=${() => {
+            if ((reason !== undefined && !fixFirst) || this.#saving) return;
+            if (first) {
+              this.#tried = true;
+              this.#update();
+              this.#focusLater(focusOf(first.field));
+              return;
+            }
+            void this.#save(targets, ctx);
+          }}
+        >
+          ${label}
+        </button>
       </div>
     </div>`;
   }
@@ -1905,44 +1906,42 @@ class Sheet {
       lines.push(t("kgPickupAdded", { name: added.name, names: listOf(added.names, ctx) }));
     const checks: TemplateResult[] = [];
     const faceName = (child: Child): string => this.#host.state.face(child).name;
-    // One change held by several children's records, as a name added for them, is said once.
-    const firstOf = (kid: Kid, record: PlanRecord): boolean => {
-      const group = changeGroup(record);
-      return (
-        group === undefined ||
-        kid === kids.find((each) => each.record && changeGroup(each.record) === group)
-      );
-    };
-    // Tjek igen of a record not confirmed, with what it reads back.
-    const check = (kid: Kid, record: PlanRecord, help: string): TemplateResult =>
+    // Tjek igen of a change not confirmed, with what it reads back.
+    const check = (checking: boolean, read: () => void, help: string): TemplateResult =>
       html`<button
           class="text-button kg-check"
           type="button"
-          aria-disabled=${online && record.status !== "checking" ? "false" : "true"}
+          aria-disabled=${online && !checking ? "false" : "true"}
           @click=${() => {
-            if (this.#host.online() && record.status !== "checking")
-              void this.#check(kid, record, ctx);
+            if (this.#host.online() && !checking) read();
           }}
         >
           ${t("kgCheck")}
         </button>
         <p class="field-help">${online ? help : t("kgWaitCheck")}</p>`;
+    const adds = new Set<number>();
     for (const kid of kids) {
       const record = kid.record;
       if (!record || record.status === "saving") continue;
       const name = kid.name;
       const owner = possessive(name, ctx);
       const day = dayWord(this.#day, ctx);
-      // A name's change is said once for every child of it, whatever its status, as the name's.
-      if (heldByName(record)) {
-        if (!firstOf(kid, record)) continue;
-        if (!unsure(record)) {
-          lines.push(pickupNotSentText(record, faceName, ctx));
-          continue;
-        }
-        lines.push(pickupUnknownText(record, faceName, ctx));
-        const held = pickupWords(record, faceName, ctx).names;
-        checks.push(check(kid, record, t("kgCheckPickupHelp", { name: possessive(held, ctx) })));
+      // Times held back by a name's add say the add, once for every child of it.
+      const add = record.heldBy;
+      if (add) {
+        if (adds.has(add.id)) continue;
+        adds.add(add.id);
+        lines.push(nameAddText(add, faceName, ctx));
+        if (addUnsure(add))
+          checks.push(
+            check(
+              add.status === "checking",
+              () => void this.#checkAdd(add, ctx),
+              t("kgCheckPickupHelp", {
+                name: possessive(listOf(add.children.map(faceName), ctx), ctx),
+              }),
+            ),
+          );
         continue;
       }
       switch (record.status) {
@@ -1983,7 +1982,13 @@ class Sheet {
               ? t("kgStillUnknown", { name: owner })
               : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),
           );
-          checks.push(check(kid, record, t("kgCheckHelp", { name: owner })));
+          checks.push(
+            check(
+              record.status === "checking",
+              () => void this.#check(kid, record, ctx),
+              t("kgCheckHelp", { name: owner }),
+            ),
+          );
         }
       }
     }
@@ -2006,7 +2011,7 @@ class Sheet {
   async #check(kid: Kid, record: PlanRecord, ctx: ViewContext): Promise<void> {
     const { records } = this.#host;
     const result = await checkRecord(records, record, this.#host.state.callWS, ctx, this.#named());
-    if (result === "done" && record.status !== "pickupUnknown") {
+    if (result === "done") {
       this.#saved.add(kid.child.child_id);
       if (
         this.#open &&
@@ -2020,6 +2025,12 @@ class Sheet {
       }
       this.#update();
     }
+    this.#settle();
+  }
+
+  async #checkAdd(add: NameAdd, ctx: ViewContext): Promise<void> {
+    await checkAdd(this.#host.records, add, this.#host.state.callWS, ctx);
+    this.#update();
     this.#settle();
   }
 
@@ -2050,7 +2061,8 @@ class Sheet {
     for (const kid of kids) {
       const plan = kid.on?.day.plan ?? null;
       const pending = inSeries(plan) ? records.deleting(kid.child, plan.id) : undefined;
-      for (const sent of [kid.record?.sent, pending?.sent]) said.add(JSON.stringify(sent));
+      for (const sent of [kid.record?.sent, kid.record?.heldBy?.sent, pending?.sent])
+        said.add(JSON.stringify(sent));
     }
     const found = new Map<string, Unsettled>();
     for (const entry of [
@@ -2129,7 +2141,6 @@ class Sheet {
       scope: kid.scope,
       status,
       sent: undefined,
-      pickup: undefined,
       progress: undefined,
       hidden: false,
       checked: undefined,
@@ -2147,37 +2158,43 @@ class Sheet {
       if (kid.record) records.forget(kid.record);
       records.set(recordOf(kid, "saving", { progress: { index: 0, total } }));
     }
-    const names = new Map<string, { entry: string; name: string; kids: Ready[] }>();
+    const names = new Map<string, { entry: string; name: string; kids: [Ready, ...Ready[]] }>();
     for (const kid of targets.filter((each) => this.#needsName(each))) {
       const name = kid.values.who.trim();
       const entry = kid.item.entry.entry_id;
       const key = `${entry}|${name.toLocaleLowerCase()}`;
-      const found = names.get(key) ?? { entry, name, kids: [] };
-      found.kids.push(kid);
-      names.set(key, found);
+      const found = names.get(key);
+      if (found) found.kids.push(kid);
+      else names.set(key, { entry, name, kids: [kid] });
     }
     for (const { entry, name, kids } of names.values()) {
       const pickupFor = listOf(
         kids.map((kid) => kid.name),
         ctx,
       );
-      // The name holds back the times of the children that needed it; the others' times are only
-      // not sent, as the save stopped.
-      const hold = (
-        status: "pickupNotSent" | "pickupUnknown",
-        more: Partial<PlanRecord>,
-        others: Partial<PlanRecord>,
-      ): void => {
-        const add = records.newAdd();
+      const [first, ...rest] = kids;
+      // The add is a change of its own; the times of the children that needed the name point to
+      // it, and the others' times are only not sent, as the save stopped.
+      const hold = (add: NewAdd, others: Partial<PlanRecord>): void => {
+        const id = records.newAdd(add);
+        // The add is kept only while times point to it, so theirs are set first.
+        for (const kid of kids)
+          records.set(recordOf(kid, "notSent", { reason: "stopped", add: id, lost: add.lost }));
         for (const kid of targets)
-          records.set(
-            kids.includes(kid)
-              ? recordOf(kid, status, { pickup: name, add, ...more })
-              : recordOf(kid, "notSent", others),
-          );
+          if (!kids.includes(kid)) records.set(recordOf(kid, "notSent", others));
       };
+      const unsent = {
+        entryId: entry,
+        name,
+        children: [first.child, ...rest.map((kid) => kid.child)],
+        status: "notSent",
+        sent: undefined,
+        notDone: false,
+        lost: false,
+        waits: false,
+      } as const;
       if (!this.#host.online()) {
-        hold("pickupNotSent", { lost: true }, { lost: true });
+        hold({ ...unsent, lost: true }, { lost: true });
         records.say(t("kgPickupOffline", { who: name, names: pickupFor }));
         stop();
         return;
@@ -2193,7 +2210,7 @@ class Sheet {
         this.#added.push({ name, names: kids.map((kid) => kid.name) });
       } catch (error: unknown) {
         if (error instanceof Blocked) {
-          hold("pickupNotSent", { waits: true }, { reason: "stopped" });
+          hold({ ...unsent, waits: true }, { reason: "stopped" });
           records.say(t("kgPickupWaits", { who: name, names: pickupFor }));
           stop();
           return;
@@ -2202,8 +2219,9 @@ class Sheet {
         const unknown = failure.unsure !== undefined;
         const notDone = failure.code === "not_done";
         hold(
-          unknown ? "pickupUnknown" : "pickupNotSent",
-          { sent: failure.unsure, lost: failure.lost, reason: notDone ? "notDone" : undefined },
+          failure.unsure
+            ? { ...unsent, status: "unknown", sent: failure.unsure, lost: failure.lost }
+            : { ...unsent, lost: failure.lost, notDone },
           { reason: "stopped" },
         );
         records.say(

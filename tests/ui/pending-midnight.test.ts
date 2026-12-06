@@ -292,8 +292,10 @@ describe("a series not saved at midnight", () => {
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     await settled(card);
     expect(
-      records.all("2026-10-30").map((record) => [record.day, record.status, record.values.who]),
-    ).toEqual([["2026-11-05", "pickupUnknown", "Faster Ruth"]]);
+      records
+        .all("2026-10-30")
+        .map((record) => [record.day, record.heldBy?.status, record.values.who]),
+    ).toEqual([["2026-11-05", "unknown", "Faster Ruth"]]);
   });
 
   for (const [series, check] of [

@@ -43,7 +43,6 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     scope: undefined,
     status: "notSent",
     sent: undefined,
-    pickup: undefined,
     progress: undefined,
     hidden: false,
     checked: undefined,

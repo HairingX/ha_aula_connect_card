@@ -28,19 +28,62 @@ import {
 /**
  * Where a child's day stands: its save on its way or read back; not sent, or found not done;
  * refused by Aula, or by Aula Connect for a time outside the institution's hours or a day that
- * cannot be planned; or unknown, as no answer came. A name who collects that could not be added,
- * or not confirmed, holds back the times of every child of the save.
+ * cannot be planned; or unknown, as no answer came.
  */
 export type RecordStatus =
-  | "saving"
-  | "checking"
-  | "notSent"
-  | "refused"
-  | "outside"
-  | "locked"
-  | "unknown"
-  | "pickupNotSent"
-  | "pickupUnknown";
+  "saving" | "checking" | "notSent" | "refused" | "outside" | "locked" | "unknown";
+
+/**
+ * One add of a name who collects, sent once for the children whose times needed it, as it is
+ * kept: a change of its own, which the times it holds back only point to.
+ */
+export type KeptAdd = {
+  /** Tells it from every other add. */
+  readonly id: number;
+  /** The entry it is sent through. */
+  readonly entryId: string;
+  /** The name. */
+  readonly name: string;
+  /** The children it was sent for, in the children's bar's order. */
+  readonly children: readonly [Child, ...Child[]];
+  /** Whether Aula answered, or was found, not to have done it. */
+  readonly notDone: boolean;
+  /** Whether the connection to Home Assistant was down or lost, rather than Aula not reached. */
+  readonly lost: boolean;
+  /** Whether it was not sent as another change of the name was not settled. */
+  readonly waits: boolean;
+} & (
+  | {
+      /** Not confirmed, or read back now. */
+      readonly status: "unknown" | "checking";
+      /** The change as it was sent. */
+      readonly sent: ChangeMessage;
+    }
+  | {
+      /** Not sent or found not done, or done. */
+      readonly status: "notSent" | "done";
+      /** Nothing to read back. */
+      readonly sent: undefined;
+    }
+);
+
+/** Where a name's add stands. */
+export type AddStatus = KeptAdd["status"];
+
+/** A name's add before it is kept, with no id yet. */
+export type NewAdd = KeptAdd extends infer Each
+  ? Each extends unknown
+    ? Omit<Each, "id">
+    : never
+  : never;
+
+/** A name's add as it stands when it is read. */
+export type NameAdd = KeptAdd & {
+  /** Whether the user hid it from the snackbar. */
+  readonly hidden: boolean;
+  /** The children whose times it holds back now, in the order of `children`. */
+  readonly held: readonly Child[];
+};
 
 /**
  * Why a change was not done where Aula was reached: Aula answered, or was found, not to have done
@@ -71,18 +114,14 @@ export interface PlanRecord {
   readonly sent: ChangeMessage | undefined;
   /** Why it was not done, where it was not; undefined where Aula was not reached. */
   readonly reason?: FailReason | undefined;
-  /** The name who collects that was to be added first; undefined where none was. */
-  readonly pickup: string | undefined;
-  /**
-   * The one add of a name that holds its times back, the same for every child of it; undefined
-   * where no name holds them back.
-   */
+  /** The id of the name's add its times waited for; undefined where they waited for none. */
   readonly add?: number | undefined;
   /**
-   * The children of its add whose times the name holds back, as they stand when it is read:
-   * those that still lack the name. Never kept.
+   * The name's add that holds its times back now: while they still name it and the child lacks
+   * the name, whether the add was never done or the name was lost since. Worked out at each read,
+   * never kept.
    */
-  readonly heldFor?: readonly Child[] | undefined;
+  readonly heldBy?: NameAdd | undefined;
   /** How far the save is, while it is on its way: this child's place among those saved. */
   readonly progress: { readonly index: number; readonly total: number } | undefined;
   /** Whether the user hid it from the snackbar, which leaves its marks. */
@@ -128,9 +167,13 @@ export interface DeleteRecord {
 /** Where a change shown stands: on its way, not confirmed, read back now, or not done. */
 export type PendingStatus = "busy" | "unknown" | "checking" | "failed";
 
-/** What holds a change shown: a child's record of a day, a series delete, or the ledger alone. */
+/**
+ * What holds a change shown: a child's record of a day, a name's add, shown on the record of the
+ * times it holds back where it holds any, a series delete, or the ledger alone.
+ */
 export type Holder =
   | { readonly kind: "record"; readonly record: PlanRecord }
+  | { readonly kind: "add"; readonly add: NameAdd; readonly record: PlanRecord | undefined }
   | { readonly kind: "delete"; readonly delete: DeleteRecord }
   | { readonly kind: "entry"; readonly entry: Unsettled };
 
@@ -166,13 +209,23 @@ const RECORD_STATUS: Readonly<Record<RecordStatus, PendingStatus>> = {
   saving: "busy",
   checking: "checking",
   unknown: "unknown",
-  pickupUnknown: "unknown",
   notSent: "failed",
   refused: "failed",
   outside: "failed",
   locked: "failed",
-  pickupNotSent: "failed",
 };
+
+const ADD_STATUS: Readonly<Record<AddStatus, PendingStatus>> = {
+  notSent: "failed",
+  unknown: "unknown",
+  checking: "checking",
+  done: "failed",
+};
+
+/** Tells whether a name's add may have been done, and is read back rather than sent again. */
+export function addUnsure(add: Pick<NameAdd, "status">): boolean {
+  return add.status === "unknown" || add.status === "checking";
+}
 
 const DELETE_STATUS = { sending: "busy", unknown: "unknown", checking: "checking" } as const;
 
@@ -202,28 +255,26 @@ export const SAY_MS = 50;
 export const SEARCHING_MS = 1_000;
 
 /**
- * Returns what the records of one change share, by which it is said once for all the children it
- * holds: the change as it was sent, while it is not confirmed; for times held back by a name not
- * added, its one add, whatever day each record is on. Undefined for a record that is a change of
- * its own.
+ * Returns the change an item is: a name's add, the same for every record of the times it holds
+ * back, whatever day each is on; else the item itself.
  */
-export function changeGroup(record: PlanRecord): string | undefined {
-  if (record.sent !== undefined) return `sent|${JSON.stringify(record.sent)}`;
-  return record.status === "pickupNotSent" && record.add !== undefined
-    ? `add|${String(record.add)}`
-    : undefined;
+export function changeKey(item: PendingItem): string {
+  return item.holder.kind === "add" ? `add|${String(item.holder.add.id)}` : item.id;
 }
 
-/**
- * Tells whether a record is a name's change rather than a child's own times, by what it is,
- * whatever its status: times held back by a name not added, or the add it sent.
- */
-export function heldByName(record: PlanRecord): boolean {
-  return (
-    record.status === "pickupNotSent" ||
-    record.status === "pickupUnknown" ||
-    record.sent?.type === "aula_connect/pickup/add"
-  );
+/** Returns the record of a child's times an item is shown on, where it is shown on one. */
+export function shownRecord(item: PendingItem): PlanRecord | undefined {
+  const { holder } = item;
+  return holder.kind === "record" || holder.kind === "add" ? holder.record : undefined;
+}
+
+// Whether what is written for a child still has `name` collect it.
+function namesIt(values: PlanValues, name: string): boolean {
+  return values.type === "picked_up_by" && sameName(values.who, name);
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 }
 
 /** Returns the key of a child's day. */
@@ -241,8 +292,7 @@ export interface PickupName {
 
 /** Tells whether `names` has `name`, whatever its case. */
 export function hasName(names: readonly PickupName[], name: string): boolean {
-  const wanted = name.trim().toLocaleLowerCase();
-  return names.some((item) => item.name.trim().toLocaleLowerCase() === wanted);
+  return names.some((item) => sameName(item.name, name));
 }
 
 interface Listed {
@@ -267,12 +317,14 @@ function storeKey(record: PlanRecord): string {
     : recordKey(record.child, record.day);
 }
 
-// A record is kept as it was made: times only not sent as their name was added are kept held
-// back by the name, which they are again should the child lose it.
+// A record is kept as it was made, pointing to the add its times waited for: whether the add
+// holds them back, or the child has the name, is worked out at each read.
 function stored(record: PlanRecord): PlanRecord {
-  return record.status === "notSent" && record.reason === "nameAdded"
-    ? { ...record, status: "pickupNotSent", heldFor: undefined }
-    : { ...record, heldFor: undefined };
+  return {
+    ...record,
+    heldBy: undefined,
+    reason: record.reason === "nameAdded" ? "stopped" : record.reason,
+  };
 }
 
 function isSeries(record: PlanRecord): boolean {
@@ -306,7 +358,9 @@ export class PlanRecords {
   readonly #added = new Map<string, PickupName>();
   readonly #deletedNames = new Set<string>();
   readonly #listeners = new Set<() => void>();
-  #adds = 0;
+  readonly #adds = new Map<number, KeptAdd>();
+  readonly #hiddenAdds = new Set<number>();
+  #lastAdd = 0;
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
   readonly ledger = new Ledger(() => {
     this.#changed();
@@ -349,21 +403,33 @@ export class PlanRecords {
       if (pastBy(seriesOf(each), today)) this.#deletes.delete(key);
       else if (each.day < today)
         this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
+    // An add is kept while it may have been done, or while times point to it.
+    const pointed = new Set([...this.#records.values()].map((record) => record.add));
+    for (const [id, add] of [...this.#adds])
+      if (!addUnsure(add) && !pointed.has(id)) this.#adds.delete(id);
     return [...this.#records.values()]
       .map((record) => this.#current(record))
       .sort((a, b) => a.day.localeCompare(b.day) || Number(isSeries(a)) - Number(isSeries(b)));
   }
 
   /**
-   * Returns every change not settled and every record of a day not done, each once, the soonest
-   * day first and the names last: a record of a day, a series delete, or else the ledger's entry
-   * not confirmed, one for each change sent. A change on its way is told by the record or the
-   * delete that holds it; a name's only by the window that sends it.
+   * Returns every change not settled and every record of a day not done, the soonest day first
+   * and the names last: a record of a day; a name's add, on each record of the times it holds
+   * back, or alone where it holds none and may have been done; a series delete; or else the
+   * ledger's entry not confirmed, one for each change sent. A change on its way is told by the
+   * record or the delete that holds it; a name's only by the window that sends it.
    */
   pending(today: Day): PendingItem[] {
     const items: PendingItem[] = [];
     const held = new Set<string>();
+    const shown = new Set<number>();
     for (const record of this.all(today)) {
+      const add = record.heldBy;
+      if (add) {
+        shown.add(add.id);
+        items.push(addItem(add, record));
+        continue;
+      }
       // A change settled holds nothing: the same change sent again is told by itself.
       if (RECORD_STATUS[record.status] !== "failed") held.add(JSON.stringify(record.sent));
       const [entry] = record.sent ? this.ledger.of(record.sent) : [];
@@ -379,6 +445,11 @@ export class PlanRecords {
         sent: record.sent,
         holder: { kind: "record", record },
       });
+    }
+    for (const add of this.#adds.values()) {
+      if (!addUnsure(add)) continue;
+      held.add(JSON.stringify(add.sent));
+      if (!shown.has(add.id)) items.push(addItem(this.#withHeld(add), undefined));
     }
     for (const each of this.deletes()) {
       held.add(JSON.stringify(each.sent));
@@ -430,16 +501,29 @@ export class PlanRecords {
     // and move a series to another day.
     const records = (): PlanRecord[] => [...this.#records.values()].filter(holds);
     const deletes = (): DeleteRecord[] => [...this.#deletes.values()].filter(holds);
+    const adds = (): KeptAdd[] => [...this.#adds.values()].filter(holds);
     this.ledger.checking(sent);
+    for (const add of adds()) this.#adds.set(add.id, { ...add, status: "checking", sent });
     for (const record of records()) this.set({ ...record, status: "checking" });
     for (const each of deletes())
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
     const result = await checkChange(callWS, sent);
     if (result === "done") for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
     this.ledger.checked(sent, result);
-    // A record holding a name's add, read back now, holds back its times by that name.
-    const name = sent.type === "aula_connect/pickup/add";
-    for (const record of records()) this.#settleRecord(record, result, name);
+    for (const add of adds())
+      this.#adds.set(
+        add.id,
+        result === "unknown"
+          ? { ...add, status: "unknown", sent, lost: false }
+          : {
+              ...add,
+              status: result === "done" ? "done" : "notSent",
+              notDone: result === "not_done",
+              lost: false,
+              sent: undefined,
+            },
+      );
+    for (const record of records()) this.#settleRecord(record, result);
     for (const each of deletes())
       this.setDeleting(
         each.child,
@@ -462,23 +546,14 @@ export class PlanRecords {
       );
   }
 
-  #settleRecord(record: PlanRecord, result: CheckResult, name: boolean): void {
-    if (!name && result === "done") {
+  #settleRecord(record: PlanRecord, result: CheckResult): void {
+    if (result === "done") {
       this.forget(record);
       return;
     }
-    const settled = { checked: result === "done" ? undefined : result, lost: false } as const;
-    if (result === "unknown")
-      this.set({ ...record, ...settled, status: name ? "pickupUnknown" : "unknown" });
-    // A name found added holds back the times no longer, while the child has it.
-    else
-      this.set({
-        ...record,
-        ...settled,
-        status: name ? "pickupNotSent" : "notSent",
-        reason: result === "done" ? "nameAdded" : "notDone",
-        sent: undefined,
-      });
+    const settled = { checked: result, lost: false } as const;
+    if (result === "unknown") this.set({ ...record, ...settled, status: "unknown" });
+    else this.set({ ...record, ...settled, status: "notSent", reason: "notDone", sent: undefined });
   }
 
   /** Returns a child's record of a day: the day's own, else a series' shown on it. */
@@ -555,36 +630,43 @@ export class PlanRecords {
       this.#added.set(nameKey(entryId, childId, name), { id: null, name: name.trim() });
   }
 
-  // Times held back by a name are only not sent while the child has the name, however it came:
-  // added here, by another guardian, or found added. It is worked out at each read and never
-  // kept, so that the name gone again holds them back again.
+  // Times that waited for a name are held back by its add while they still name it and the child
+  // lacks it, however that came: never added, or deleted since; once the child has it, however it
+  // came, they are only not sent. It is worked out at each read and never kept.
   #current(record: PlanRecord): PlanRecord {
-    if (this.#named(record)) return { ...record, status: "notSent", reason: "nameAdded" };
-    return heldByName(record) ? { ...record, heldFor: this.#heldFor(record) } : record;
+    const add = record.add === undefined ? undefined : this.#adds.get(record.add);
+    if (!add || !namesIt(record.values, add.name)) return record;
+    if (this.#holds(record, add)) return { ...record, heldBy: this.#withHeld(add) };
+    return { ...record, reason: "nameAdded" };
   }
 
-  #named(record: PlanRecord): boolean {
+  #holds(record: PlanRecord, add: KeptAdd): boolean {
     return (
-      record.status === "pickupNotSent" &&
-      hasName(this.names(record.entry.entry_id, record.child.child_id), record.pickup ?? "")
+      record.add === add.id &&
+      namesIt(record.values, add.name) &&
+      !hasName(this.names(add.entryId, record.child.child_id), add.name)
     );
   }
 
-  // The children of a record's add, whichever day each is on, that the name still holds back.
-  #heldFor(record: PlanRecord): Child[] {
-    const group = changeGroup(record);
-    if (group === undefined) return [record.child];
-    const children = new Map<number, Child>();
-    for (const other of this.#records.values())
-      if (changeGroup(other) === group && !this.#named(other))
-        children.set(other.child.child_id, other.child);
-    return [...children.values()];
+  // The children of an add whose times, on whatever day, it holds back now.
+  #withHeld(add: KeptAdd): NameAdd {
+    const records = [...this.#records.values()];
+    const held = add.children.filter((child) =>
+      records.some(
+        (record) => record.child.child_id === child.child_id && this.#holds(record, add),
+      ),
+    );
+    return { ...add, held, hidden: this.#hiddenAdds.has(add.id) };
   }
 
-  /** Returns a new id for one add of a name, to stamp on every record it holds back. */
-  newAdd(): number {
-    this.#adds += 1;
-    return this.#adds;
+  /**
+   * Keeps a new add of a name, sent for `children` in the children's bar's order, and returns its
+   * id, for the times that wait for it to point to. It is kept only once they do, at the next change.
+   */
+  newAdd(add: NewAdd): number {
+    this.#lastAdd += 1;
+    this.#adds.set(this.#lastAdd, { ...add, id: this.#lastAdd });
+    return this.#lastAdd;
   }
 
   /**
@@ -645,7 +727,10 @@ export class PlanRecords {
   hide(items: readonly PendingItem[]): void {
     for (const { holder } of items)
       if (holder.kind === "record") this.set({ ...holder.record, hidden: true });
-      else if (holder.kind === "delete")
+      else if (holder.kind === "add") {
+        this.#hiddenAdds.add(holder.add.id);
+        this.#changed();
+      } else if (holder.kind === "delete")
         this.setDeleting(holder.delete.child, holder.delete.planId, {
           ...holder.delete,
           hidden: true,
@@ -712,6 +797,21 @@ export class PlanRecords {
       this.region.textContent = text;
     }, delay);
   }
+}
+
+// A name's add as an item, shown on `record`, the times it holds back, where it holds any.
+function addItem(add: NameAdd, record: PlanRecord | undefined): PendingItem {
+  return {
+    id: `add|${String(add.id)}|${record ? storeKey(record) : ""}`,
+    action: "pickup/add",
+    childId: (record?.child ?? add.children[0]).child_id,
+    touch: { kind: "name", name: add.name },
+    status: ADD_STATUS[add.status],
+    day: record?.day,
+    hidden: add.hidden,
+    sent: add.sent,
+    holder: { kind: "add", add, record },
+  };
 }
 
 // What a series delete touches: its series from the day it is deleted from.

@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchOpeningHours } from "../core/api.ts";
-import { checkItem, itemText, unsure } from "./plan-check.ts";
+import { checkItem, itemText, nameAddText, unsure } from "./plan-check.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
@@ -25,10 +25,11 @@ import {
   weekNumber,
 } from "../core/dates.ts";
 import {
-  changeGroup,
-  heldByName,
+  addUnsure,
+  changeKey,
   recordKey,
   recordsFor,
+  shownRecord,
   type PendingItem,
   type PendingStatus,
   type PlanRecord,
@@ -173,19 +174,15 @@ export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<numb
         unsure: item.status === "unknown" || item.status === "checking",
         busy: item.status === "busy",
         hidden: item.hidden,
-        record: item.holder.kind === "record",
+        record: shownRecord(item) !== undefined,
       })),
     );
 }
 
 /** Returns the record of a day's times that holds a change shown, where one does. */
-function recordsOf(item: PendingItem): PlanRecord[] {
-  return item.holder.kind === "record" ? [item.holder.record] : [];
-}
-
 /** Returns the record of a change that is one child's own times, where it is one. */
 function ownTimes(item: PendingItem): PlanRecord[] {
-  return recordsOf(item).filter((record) => !heldByName(record));
+  return item.holder.kind === "record" ? [item.holder.record] : [];
 }
 
 /** What a page that shows the snackbar does with it. */
@@ -206,26 +203,17 @@ export interface SnackbarActions {
 }
 
 /**
- * Returns the changes of `items` each once: one change that may have been done for several
- * children, or one name that holds back several children's times, is held by each child's record,
- * and is said and counted once. Every other record is a change of its own.
+ * Returns the changes of `items` each once: a name's add, shown on each record of the times it
+ * holds back, is said and counted once.
  */
 function oneEach(items: readonly PendingItem[]): PendingItem[] {
   const seen = new Set<string>();
   return items.filter((item) => {
-    const key = sharedKey(item);
-    if (key === undefined) return true;
+    const key = changeKey(item);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-}
-
-// What several children's records of one change share; a series delete, or a change the ledger
-// alone holds, is listed once already.
-function sharedKey(item: PendingItem): string | undefined {
-  const { holder } = item;
-  return holder.kind === "record" ? changeGroup(holder.record) : undefined;
 }
 
 /**
@@ -287,7 +275,7 @@ export function snackbar(
             t("kgSnackMore", { n: changes.length - 1 }),
           ]);
   const saving = items
-    .flatMap(recordsOf)
+    .flatMap(ownTimes)
     .find((record) => record.status === "saving" && (record.progress?.index ?? 0) > 0);
   const lines = [
     saving?.progress
@@ -474,11 +462,33 @@ function rowText(
     if (!row.pending) return { line: locked, label: locked, note: t("kgCannotPlan") };
     // A change not settled stays in sight on a day it cannot be planned, and is read back there.
     const said = pendingSaid(row.pending, ctx, names, name);
-    const hint = online && checksOf(row.pending) ? ` ${t("kgTapCheck")}` : "";
+    const hint =
+      row.pending.status === "checking"
+        ? t("kgSuffixChecking")
+        : online && row.pending.status === "unknown"
+          ? ` ${t("kgTapCheck")}`
+          : "";
     return { line: locked, label: joinSentences([locked, `${said}${hint}${offline}`]), note: said };
   }
   if (record) {
     const { line, label } = recordLine(record, now, writtenLine(record, on, day, ctx), ctx);
+    // Times held back by a name's add were surely not sent: the row says the add, and reads it back.
+    const add = record.heldBy;
+    if (add) {
+      const said = nameAddText(add, names, ctx);
+      if (add.status === "checking")
+        return {
+          line: html`${line} <span class="kg-hint">${t("kgCheckingNames")}</span>`,
+          label: joinSentences([label, `${said}${t("kgSuffixChecking")}`]),
+          note: said,
+        };
+      const hint = online ? ` ${t(addUnsure(add) ? "kgTapCheck" : "kgTapOpen")}` : "";
+      return {
+        line: html`${line}${hint ? html` <span class="kg-hint">${hint.trim()}</span>` : nothing}`,
+        label: joinSentences([label, `${said}${hint}${offline}`]),
+        note: said,
+      };
+    }
     if (record.status === "saving")
       return {
         line,
@@ -567,11 +577,7 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
   );
   const key = rowKey(child, day);
   const { record, change, pending } = row;
-  const waits =
-    record?.status === "saving" ||
-    record?.status === "checking" ||
-    change?.status === "busy" ||
-    change?.status === "checking";
+  const waits = pending?.status === "busy" || pending?.status === "checking";
   const marked =
     (record !== undefined && record.status !== "saving") ||
     (change !== undefined && change.status !== "busy");
@@ -620,7 +626,7 @@ function editable(rows: readonly DayRow[]): DayRow[] {
       !row.item.hidden &&
       plannable(row) &&
       !row.change &&
-      !(row.record && (unsure(row.record) || row.record.status === "saving")),
+      (row.pending === undefined || row.pending.status === "failed"),
   );
 }
 
@@ -1020,7 +1026,7 @@ export function rowsFor(
       // A row is one change: what it says, and what a tap on it does, are that change's.
       const [pending] = own;
       if (!pending && item.hidden) return [];
-      const [record] = pending ? recordsOf(pending) : [];
+      const record = pending && shownRecord(pending);
       const change = record ? undefined : pending;
       return [{ item, on: planOn(snapshot, child, day), record, change, pending }];
     });
@@ -1184,7 +1190,9 @@ export function overviewTimes(
   const { on, record } = row;
   if (!on) return nothing;
   const now = goesHome(on.day.plan, on.data, ctx);
-  const shown = record
+  const { child } = row.item.family;
+  const names = (each: Child): string => actions.state.face(each).name;
+  const written = record
     ? recordLine(
         record,
         now ?? t("planNone"),
@@ -1192,10 +1200,18 @@ export function overviewTimes(
         ctx,
       )
     : undefined;
+  // Times held back by a name's add say the add beside them.
+  const said = record?.heldBy && nameAddText(record.heldBy, names, ctx);
+  const shown =
+    written && said
+      ? {
+          line: html`${written.line} <span class="kg-written">${said}</span>`,
+          label: joinSentences([written.label, said]),
+        }
+      : written;
   const line = shown?.label ?? now;
   if (line === undefined) return nothing;
-  const { child } = row.item.family;
-  const name = actions.state.face(child).name;
+  const name = names(child);
   const key = `plan|${String(child.child_id)}|${day}`;
   const item = record ? row.pending : undefined;
   const checks = item !== undefined && checksOf(item);

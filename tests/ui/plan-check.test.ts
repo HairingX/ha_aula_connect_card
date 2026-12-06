@@ -4,17 +4,24 @@ import type { CallWS, Child, Plan } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { ChangeFailed, NotConnected } from "../../src/core/api.ts";
 import {
+  checkAdd,
   checkDelete,
   checkPending,
   checkRecord,
   failedStatus,
   failureOf,
   lockOf,
+  nameAddText,
   pendingText,
-  pickupWords,
 } from "../../src/ui/plan-check.ts";
 import { nameChange, type Change, type Unsettled } from "../../src/ui/ledger.ts";
-import { hasName, PlanRecords, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
+import {
+  hasName,
+  PlanRecords,
+  SAY_MS,
+  type NameAdd,
+  type PlanRecord,
+} from "../../src/ui/records.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -36,9 +43,8 @@ function record(changes: Partial<PlanRecord>): PlanRecord {
     day: CTX.today,
     values: valuesOf(null),
     scope: undefined,
-    status: "pickupUnknown",
+    status: "unknown",
     sent: SENT,
-    pickup: "Ruth",
     progress: undefined,
     hidden: false,
     checked: undefined,
@@ -46,6 +52,44 @@ function record(changes: Partial<PlanRecord>): PlanRecord {
     lock: undefined,
     ...changes,
   };
+}
+
+const RUTH_TIMES = { ...valuesOf(null), type: "picked_up_by" as const, who: "Ruth" };
+
+/** Keeps an add of `name` not confirmed for `children`, with each child's times today held by it. */
+function adding(
+  records: PlanRecords,
+  children: readonly [Child, ...Child[]],
+  name = "Ruth",
+  sent = SENT,
+): number {
+  const add = records.newAdd({
+    entryId: "entry-a",
+    name,
+    children,
+    status: "unknown",
+    sent,
+    notDone: false,
+    lost: false,
+    waits: false,
+  });
+  for (const child of children)
+    records.set(
+      record({
+        child,
+        entry: child,
+        status: "notSent",
+        sent: undefined,
+        reason: "stopped",
+        add,
+        values: { ...RUTH_TIMES, who: name },
+      }),
+    );
+  return add;
+}
+
+function heldBy(records: PlanRecords, child: Child): NameAdd {
+  return present(records.get(child, CTX.today)?.heldBy);
 }
 
 async function spoken(records: PlanRecords): Promise<string> {
@@ -85,13 +129,12 @@ function answering(result: string): CallWS {
 describe("reading back a name who collects", () => {
   it("holds back every child's times of the save until it is found added", async () => {
     for (const [result, status] of [
-      ["not_done", "pickupNotSent"],
-      ["maybe", "pickupUnknown"],
-      ["done", "notSent"],
+      ["not_done", "notSent"],
+      ["maybe", "unknown"],
+      ["done", undefined],
     ] as const) {
       const records = new PlanRecords();
-      records.set(record({}));
-      records.set(record({ child: OSKAR, entry: OSKAR }));
+      adding(records, [IDA, OSKAR]);
       records.ledger.settle(
         records.ledger.begin([
           nameChange("entry-a", 1001, "Ruth"),
@@ -99,9 +142,8 @@ describe("reading back a name who collects", () => {
         ]),
         SENT,
       );
-      const first = present(records.get(IDA, CTX.today));
-      await checkRecord(records, first, answering(result), CTX, face);
-      expect(records.all(CTX.today).map((each) => each.status)).toEqual([status, status]);
+      await checkAdd(records, heldBy(records, IDA), answering(result), CTX);
+      expect(records.all(CTX.today).map((each) => each.heldBy?.status)).toEqual([status, status]);
       expect(await spoken(records)).toContain("Ruth");
     }
   });
@@ -113,55 +155,57 @@ describe("reading back a name who collects", () => {
       ["maybe", "Det kan stadig ikke ses", true],
     ] as const) {
       const records = new PlanRecords();
-      records.set(record({}));
+      adding(records, [IDA]);
       records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
-      await checkRecord(
-        records,
-        present(records.get(IDA, CTX.today)),
-        answering(result),
-        CTX,
-        face,
-      );
+      await checkAdd(records, heldBy(records, IDA), answering(result), CTX);
       expect(await spoken(records)).toContain(said);
       expect(records.ledger.blocking(nameChange("entry-a", 1001, "ruth")) !== undefined).toBe(held);
     }
   });
 
-  it("settles only the days of the same name who collects", async () => {
+  it("settles only the times of the same add", async () => {
     const records = new PlanRecords();
-    records.set(record({}));
-    const other = { ...SENT, child_ids: [1002], name: "Bent" };
-    records.set(record({ child: OSKAR, entry: OSKAR, sent: other, pickup: "Bent" }));
+    adding(records, [IDA]);
+    adding(records, [OSKAR], "Bent", { ...SENT, child_ids: [1002], name: "Bent" });
     records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
-    await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
-    expect(records.all(CTX.today).map((each) => each.status)).toEqual(["notSent", "pickupUnknown"]);
+    await checkAdd(records, heldBy(records, IDA), answering("done"), CTX);
+    expect(records.all(CTX.today).map((each) => each.heldBy?.status)).toEqual([
+      undefined,
+      "unknown",
+    ]);
   });
 
   it("remembers a name found added for the children it was sent for, and no other", async () => {
     const records = new PlanRecords();
-    records.set(record({}));
+    adding(records, [IDA]);
     records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
-    await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
+    await checkAdd(records, heldBy(records, IDA), answering("done"), CTX);
     expect(hasName(records.names("entry-a", 1001), " ruth ")).toBe(true);
     expect(hasName(records.names("entry-a", 1002), "Ruth")).toBe(false);
     records.listed("entry-a", 1001, [{ id: 7, name: "RUTH" }]);
     expect(records.names("entry-a", 1001)).toEqual([{ id: 7, name: "RUTH" }]);
   });
 
-  it("says a name not told where the record has none, and reads nothing without a change sent", async () => {
+  it("reads nothing for times with no change sent", async () => {
     const records = new PlanRecords();
-    records.set(record({ pickup: undefined }));
-    await checkRecord(
-      records,
-      present(records.get(IDA, CTX.today)),
-      answering("not_done"),
-      CTX,
-      face,
-    );
-    expect(await spoken(records)).not.toContain("Ruth");
     const callWS = answering("done");
     expect(
       await checkRecord(records, record({ sent: undefined }), callWS, CTX, face),
+    ).toBeUndefined();
+    expect(callWS).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing for an add that is not unknown", async () => {
+    const records = new PlanRecords();
+    adding(records, [IDA]);
+    const callWS = answering("done");
+    expect(
+      await checkAdd(
+        records,
+        { ...heldBy(records, IDA), status: "checking", sent: SENT },
+        callWS,
+        CTX,
+      ),
     ).toBeUndefined();
     expect(callWS).not.toHaveBeenCalled();
   });
@@ -410,15 +454,26 @@ describe("a change that failed", () => {
     expect(failedStatus(lost)).toBe("unknown");
   });
 
-  it("names its name who collects, and the children it holds back, the record's own where not told", () => {
+  it("names every child an unsure add was sent for, and the children a sure failure holds back", () => {
     const first = (child: Child): string => child.first_name;
-    expect(pickupWords(record({ heldFor: [IDA, OSKAR] }), first, CTX)).toEqual({
-      who: "Ruth",
-      names: "Ida og Oskar",
-    });
-    expect(pickupWords(record({ pickup: undefined }), first, CTX)).toEqual({
-      who: "",
-      names: "Ida",
-    });
+    const base = {
+      id: 1,
+      entryId: "entry-a",
+      name: "Ruth",
+      children: [IDA, OSKAR],
+      notDone: true,
+      lost: false,
+      waits: false,
+      hidden: false,
+      held: [OSKAR],
+    } as const;
+    const unsure: NameAdd = { ...base, status: "unknown", sent: SENT };
+    const failed: NameAdd = { ...base, status: "notSent", sent: undefined };
+    expect(nameAddText(unsure, first, CTX)).toBe(
+      "Det kan ikke ses, om Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.",
+    );
+    expect(nameAddText(failed, first, CTX)).toBe(
+      "Ruth blev ikke tilføjet for Oskar. Ingen tider er sendt.",
+    );
   });
 });

@@ -47,7 +47,7 @@ import { heldButton, heldCheck, settleWindow, shownName } from "./held.ts";
 import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./ledger.ts";
 import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
 import { settleFocus } from "./presence-dom.ts";
-import { hasName, type PlanRecords } from "./records.ts";
+import { changeKey, hasName, type PlanRecords } from "./records.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -554,8 +554,9 @@ function pickupRow(
 }
 
 /**
- * Renders a line for each change of a name of `every` child not confirmed, with its **Tjek igen**,
- * where it stays until it is settled.
+ * Renders a line for each change of a name of `every` child not settled, each once, however it
+ * was sent: from here, or as the add a day's times wait for. One not confirmed has its **Tjek
+ * igen**, where it stays until it is settled; an add not done stays while times wait for it.
  */
 function heldNames(
   every: readonly Child[],
@@ -564,29 +565,37 @@ function heldNames(
   records: PlanRecords,
 ): unknown {
   const entries = new Set(every.map((child) => child.entry_id));
-  const held = records
-    .pending(ctx.today)
-    .flatMap((item) =>
-      item.holder.kind === "entry" &&
-      item.touch.kind === "name" &&
-      entries.has(item.holder.entry.entryId)
-        ? [{ item, entry: item.holder.entry }]
-        : [],
-    );
+  const seen = new Set<string>();
+  const held = records.pending(ctx.today).filter((item) => {
+    const { holder } = item;
+    const entry =
+      holder.kind === "add"
+        ? holder.add.entryId
+        : holder.kind === "entry" && item.touch.kind === "name"
+          ? holder.entry.entryId
+          : undefined;
+    const key = changeKey(item);
+    if (entry === undefined || !entries.has(entry) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (held.length === 0) return nothing;
   const name = shownName(state);
   return html`<div class="kg-result kg-held pickup-held">
-    ${held.map(({ item, entry }) =>
-      heldCheck(entry, itemText(item, ctx, name), ctx, state.online(), (root) => {
-        void checkItem(records, item, state.callWS, ctx, name).then(() => {
-          settleFocus(root, [
-            ".pickup-held .kg-check-held",
-            '[data-detail="pickup-add"]',
-            ".family-card .block-head",
-          ]);
-        });
-      }),
-    )}
+    ${held.map((item) => {
+      const text = itemText(item, ctx, name);
+      return item.status === "failed"
+        ? html`<p class="kg-error">${icon("mdi:alert-circle")}<span>${text}</span></p>`
+        : heldCheck(item, text, ctx, state.online(), (root) => {
+            void checkItem(records, item, state.callWS, ctx, name).then(() => {
+              settleFocus(root, [
+                ".pickup-held .kg-check-held",
+                '[data-detail="pickup-add"]',
+                ".family-card .block-head",
+              ]);
+            });
+          });
+    })}
   </div>`;
 }
 

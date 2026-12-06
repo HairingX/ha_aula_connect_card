@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { toggleChild } from "../../src/core/selection.ts";
-import { changeGroup, recordsFor } from "../../src/ui/records.ts";
+import { changeKey, recordsFor, shownRecord } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
@@ -413,7 +413,8 @@ describe("a name found not added, then added from Henteansvarlige without an ans
     await addName(card, RUTH);
     await closeWindow(card);
     expect(texts(card, ".pickup-held")).toEqual([
-      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek igen",
+      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek igen " +
+        "Faster Ruth blev ikke tilføjet for Ida og Oskar. Ingen tider er sendt.",
     ]);
     await tap(card, '[data-detail="pickup-add"]');
     await type(card, "dialog .pickup-name", RUTH);
@@ -852,14 +853,12 @@ describe("two adds of one name for one child, both not done, on one day after mi
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     await settled(card);
     expect(sent(hass, "pickup/add")).toHaveLength(2);
-    const kept = records
-      .pending("2026-10-30")
-      .flatMap(({ holder }) => (holder.kind === "record" ? [holder.record] : []));
-    expect(kept.map((record) => [record.day, record.touch?.kind])).toEqual([
+    const items = records.pending("2026-10-30");
+    expect(items.map((item) => [item.day, shownRecord(item)?.touch?.kind])).toEqual([
       ["2026-11-05", "day"],
       ["2026-11-05", "series"],
     ]);
-    expect(new Set(kept.map(changeGroup)).size).toBe(2);
+    expect(new Set(items.map(changeKey)).size).toBe(2);
     expect(records.ledger.unsettled()).toEqual([]);
     const once = "Faster Ruth blev ikke tilføjet for Ida. Ingen tider er sendt.";
     expect(snack(card)).toBe(once);
@@ -933,5 +932,195 @@ describe("one name not confirmed for two siblings, read back", () => {
     expect(texts(card, "dialog .kg-result .field-help")).toEqual([
       "Tjek igen læser kun Ida og Oskars henteansvarlige i Aula og sender intet.",
     ]);
+  });
+});
+
+/** The accessible name of `selector`, with the word joiners and no-break spaces made plain. */
+function labelOf(card: Card, selector: string): string {
+  return (find(card, selector).getAttribute("aria-label") ?? "")
+    .replace(/\u2060/g, "")
+    .replace(/\u00a0/g, " ");
+}
+
+/** Pushes the plans `plans` makes to every plans subscription. */
+async function pushPlans(card: Card, hass: FakeHass, plans: Commands[string]): Promise<void> {
+  for (const subscription of hass.connection.subscriptions)
+    if (subscription.message.type === "aula_connect/plans/subscribe")
+      subscription.callback(plans(subscription.message));
+  await settled(card);
+}
+
+/** A check of a change that answers only once `answer` is called. */
+function slowCheck(): { command: Commands[string]; answer: (result: string) => void } {
+  let answer: (result: string) => void = () => undefined;
+  return {
+    command: () =>
+      new Promise((resolve) => {
+        answer = (result) => {
+          resolve({ result });
+        };
+      }),
+    answer: (result) => {
+      answer(result);
+    },
+  };
+}
+
+describe("one name's add not confirmed for two siblings, on every surface", () => {
+  const said =
+    "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.";
+
+  it("is said on a row as the add, and read back by a tap that says the pickup people are read", async () => {
+    const check = slowCheck();
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": check.command,
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    expect(texts(card, `${row(1002, TODAY)} .kg-row-note`)).toEqual([said]);
+    expect(labelOf(card, row(1002, TODAY))).toBe(
+      `Oskar: I Aula nu: Ingen tider. Ikke gemt: Kommer 08.00 · Hentes af Faster Ruth. ${said} – tryk for at tjekke`,
+    );
+    await tap(card, row(1002, TODAY));
+    expect(sent(hass, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "pickup/add",
+        entry_id: "entry-a",
+        child_ids: [1001, 1002],
+        name: RUTH,
+      },
+    ]);
+    expect(texts(card, `${row(1002, TODAY)} .kg-hint`)).toEqual([
+      "Tjekker henteansvarlige i Aula…",
+    ]);
+    expect(labelOf(card, row(1002, TODAY))).toBe(
+      `Oskar: I Aula nu: Ingen tider. Ikke gemt: Kommer 08.00 · Hentes af Faster Ruth. ${said} – tjekker`,
+    );
+    check.answer("unknown");
+    await settled(card);
+  });
+
+  it("is said on a locked row as checked while it is read back, with no tap offered", async () => {
+    let locked = false;
+    const plans: Commands[string] = (message) => {
+      const found = plansOf(message);
+      if (!locked || message.child_id !== 1001) return found;
+      const days = found.days as { date: string }[];
+      return {
+        ...found,
+        days: days.map((day) => (day.date === TODAY ? { ...day, locked: "vacation" } : day)),
+      };
+    };
+    const check = slowCheck();
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": check.command,
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    locked = true;
+    await pushPlans(card, hass, plans);
+    expect(labelOf(card, row(1001, TODAY))).toBe(`Ida: Ferie/fri. ${said} – tryk for at tjekke`);
+    await tap(card, ".kg-snack-check");
+    expect(labelOf(card, row(1001, TODAY))).toBe(`Ida: Ferie/fri. ${said} – tjekker`);
+    check.answer("unknown");
+    await settled(card);
+  });
+
+  it("has a line on Henteansvarlige with its Tjek igen, though it was sent from a day's window", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": checks(["unknown"]),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    await tap(card, "#kg-tab-pickup");
+    expect(texts(card, ".pickup-held")).toEqual([`${said} Tjek igen`]);
+    await tap(card, ".pickup-held button", "Tjek igen");
+    await settled(card);
+    expect(sent(hass, "check")).toEqual([
+      {
+        type: "aula_connect/check",
+        change: "pickup/add",
+        entry_id: "entry-a",
+        child_ids: [1001, 1002],
+        name: RUTH,
+      },
+    ]);
+  });
+
+  it("names both children once a day has passed and one child's series has moved on", async () => {
+    const { card } = await presence({
+      clock: "2026-10-29T23:50:00+01:00",
+      commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
+    });
+    await openForBoth(card);
+    await wholeSeries(card, 1001);
+    await saveRuth(card);
+    expect(snack(card)).toBe(said);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    await settled(card);
+    expect(snack(card)).toBe(said);
+  });
+});
+
+describe("one name's add not confirmed for a child, in the overview", () => {
+  it("is said as the add, not as times that may have been saved", async () => {
+    const { card } = await presence({
+      tag: "aula-connect-overview-card",
+      commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
+    });
+    await tap(card, ".ov-plan .pack-edit");
+    await choose(card, "Hentes af");
+    await pickName(card, RUTH);
+    await write(card, "#kg-exit", "1500");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    await closeWindow(card);
+    const said = "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt.";
+    expect(texts(card, ".ov-plan .kg-written").at(-1)).toBe(said);
+    expect(labelOf(card, ".ov-plan .pack-edit")).toBe(
+      `Ida, i dag: I Aula nu: Hentes 15.30 af Mor. Ikke gemt: Hentes 15.00 af Faster Ruth. ${said} – tjek igen`,
+    );
+  });
+});
+
+describe("one name not added for two siblings, one sibling's times then written otherwise", () => {
+  it("no longer holds that sibling's times, nor names that sibling", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["not_done"]) }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "1500");
+    await closeWindow(card);
+    expect(snack(card)).toBe(
+      "Faster Ruth blev ikke tilføjet for Oskar. Ingen tider er sendt. Ikke gemt for Ida i dag",
+    );
+  });
+
+  it("names the children in the bar's order, whichever window was opened since", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["not_done"]) }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    const said = "Faster Ruth blev ikke tilføjet for Ida og Oskar. Ingen tider er sendt.";
+    expect(snack(card)).toBe(said);
+    await tap(card, row(1001, TODAY));
+    await closeWindow(card);
+    expect(snack(card)).toBe(said);
   });
 });

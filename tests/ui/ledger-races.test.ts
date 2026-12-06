@@ -47,7 +47,10 @@ describe("a change begun as another was tapped", () => {
     await settled(card);
     expect(sent(hass, "pickup/add")).toEqual([]);
     expect(sent(hass, "plan/save")).toEqual([]);
-    expect(recordsFor(hass.connection).get(IDA, TODAY)?.status).toBe("pickupNotSent");
+    expect(recordsFor(hass.connection).get(IDA, TODAY)?.heldBy).toMatchObject({
+      status: "notSent",
+      waits: true,
+    });
     expect(texts(card, "dialog .kg-result > p:first-child")).toEqual([
       "Faster Ruth blev ikke tilføjet for Ida: en anden ændring af Faster Ruth er ikke afklaret endnu, så intet blev sendt.",
     ]);

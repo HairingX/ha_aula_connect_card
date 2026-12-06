@@ -15,9 +15,10 @@ import { seriesCovers } from "../model/presence.ts";
 import { dayWord, possessive } from "./plan-lines.ts";
 import { listOf } from "./primitives.ts";
 import {
-  heldByName,
+  addUnsure,
   recordKey,
   type DeleteRecord,
+  type NameAdd,
   type PlanRecord,
   type PendingItem,
   type PlanRecords,
@@ -77,43 +78,33 @@ export function failedStatus(failure: Failure): RecordStatus {
     : "refused";
 }
 
-/** Returns who a record's name who collects is; empty where it names none. */
-export function whoOf(record: PlanRecord): string {
-  return record.pickup ?? "";
-}
-
 /**
- * Returns who a record's name who collects is and the children it holds back now, each named by
- * `name`: those of its add that still lack it, or the record's own child where that is not told.
+ * Says a name's add, the same wherever it is shown, each child named by `name`: one that may have
+ * been done for every child it was sent for; one not done, or done and deleted since, for the
+ * children whose times it holds back now.
  */
-export function pickupWords(
-  record: PlanRecord,
-  name: (child: Child) => string,
-  ctx: ViewContext,
-): { who: string; names: string } {
-  return { who: whoOf(record), names: listOf((record.heldFor ?? [record.child]).map(name), ctx) };
-}
-
-/**
- * Says why a record's times were not sent: the name who collects them was not added, or, added
- * once, is no longer one who collects the children.
- */
-export function pickupNotSentText(
-  record: PlanRecord,
+export function nameAddText(
+  add: NameAdd,
   name: (child: Child) => string,
   ctx: ViewContext,
 ): string {
+  const unsure = addUnsure(add);
+  const words = {
+    who: add.name,
+    names: listOf((unsure ? add.children : add.held).map(name), ctx),
+  };
+  if (unsure) return ctx.t(add.lost ? "kgPickupLost" : "kgPickupUnknown", words);
   return ctx.t(
-    record.waits
-      ? "kgPickupWaits"
-      : record.lost
-        ? "kgPickupOffline"
-        : record.reason === "notDone"
-          ? "kgPickupNotDone"
-          : record.reason === "nameAdded"
-            ? "kgPickupGone"
+    add.status === "done"
+      ? "kgPickupGone"
+      : add.waits
+        ? "kgPickupWaits"
+        : add.lost
+          ? "kgPickupOffline"
+          : add.notDone
+            ? "kgPickupNotDone"
             : "kgPickupNotSent",
-    pickupWords(record, name, ctx),
+    words,
   );
 }
 
@@ -126,7 +117,7 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
   const owner = possessive(name, ctx);
   if (record.reason === "notDone") return t("kgCheckedNotDone", { name: owner });
   if (record.reason === "nameAdded")
-    return t("kgNameAddedNotSent", { name, owner, who: whoOf(record) });
+    return t("kgNameAddedNotSent", { name, owner, who: record.values.who.trim() });
   if (record.reason === "stopped") return t("kgTimesNotSent", { name, owner });
   if (record.reason === "moved")
     return t("kgMovedNotSent", {
@@ -138,15 +129,6 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
     name,
     owner,
   });
-}
-
-/** Says that it cannot be seen whether the name who collects a record's times was added. */
-export function pickupUnknownText(
-  record: PlanRecord,
-  name: (child: Child) => string,
-  ctx: ViewContext,
-): string {
-  return ctx.t(record.lost ? "kgPickupLost" : "kgPickupUnknown", pickupWords(record, name, ctx));
 }
 
 const NAME_FOUND = {
@@ -172,14 +154,6 @@ export async function checkRecord(
   const { t } = ctx;
   const result = await records.readBack(sent, callWS);
   const shown = name(record.child);
-  if (record.status === "pickupUnknown") {
-    records.say(
-      t(result === "done" ? "kgPickupChecked" : NAME_FOUND[result], {
-        who: whoOf(record),
-      }),
-    );
-    return result;
-  }
   if (result === "done") {
     const text = t("kgSavedFor", { names: shown, day: dayWord(record.day, ctx) });
     records.saved(new Set([recordKey(record.child, record.day)]), text);
@@ -269,13 +243,9 @@ export function itemText(
           who: touch.name,
         })
       : t("kgChangeUnknown");
+  if (holder.kind === "add") return nameAddText(holder.add, name, ctx);
   const { record } = holder;
   const shown = name(record.child);
-  // Times held back by a name who collects them are said as the name's add, which they wait for.
-  if (heldByName(record))
-    return unsure(record)
-      ? pickupUnknownText(record, name, ctx)
-      : pickupNotSentText(record, name, ctx);
   if (!unsure(record))
     return t("kgSnackNotSaved", {
       what: t("kgNamedDay", { name: shown, day: dayWord(record.day, ctx) }),
@@ -344,8 +314,25 @@ export async function checkItem(
 ): Promise<CheckResult | undefined> {
   const { holder } = item;
   if (holder.kind === "record") return checkRecord(records, holder.record, callWS, ctx, name);
+  if (holder.kind === "add") return checkAdd(records, holder.add, callWS, ctx);
   if (holder.kind === "delete") return checkDelete(records, holder.delete, callWS, ctx, name);
   return readChange(records, holder.entry, callWS, ctx);
+}
+
+/**
+ * Reads back a name's add not confirmed, sending nothing, and says what it found: found added, the
+ * times it held back may be sent. Reads nothing where it is read back now, or settled.
+ */
+export async function checkAdd(
+  records: PlanRecords,
+  add: NameAdd,
+  callWS: CallWS,
+  ctx: ViewContext,
+): Promise<CheckResult | undefined> {
+  if (add.status !== "unknown") return undefined;
+  const result = await records.readBack(add.sent, callWS);
+  records.say(ctx.t(result === "done" ? "kgPickupChecked" : NAME_FOUND[result], { who: add.name }));
+  return result;
 }
 
 // Reads back a change by what it does alone, and says what it found.
@@ -389,7 +376,7 @@ export function unsureDelete(record: Pick<DeleteRecord, "lost" | "checked">): Te
   return record.checked ? "kgDeleteStillUnknown" : "kgDeleteUnknown";
 }
 
-const UNSURE = new Set(["unknown", "checking", "pickupUnknown"]);
+const UNSURE = new Set(["unknown", "checking"]);
 
 /** Tells whether a record is not confirmed rather than not saved. */
 export function unsure(record: PlanRecord): boolean {

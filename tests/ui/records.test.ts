@@ -25,12 +25,36 @@ function record(day: string, child: Child = IDA): PlanRecord {
     scope: undefined,
     status: "notSent",
     sent: undefined,
-    pickup: undefined,
     progress: undefined,
     hidden: false,
     checked: undefined,
     lost: false,
     lock: undefined,
+  };
+}
+
+/** Keeps a failed add of `name` for `children`, and returns the first child's times it holds. */
+function held(
+  records: PlanRecords,
+  day: string,
+  children: readonly [Child, ...Child[]],
+  name: string,
+): PlanRecord {
+  const add = records.newAdd({
+    entryId: IDA.entry_id,
+    name,
+    children,
+    status: "notSent",
+    sent: undefined,
+    notDone: true,
+    lost: false,
+    waits: false,
+  });
+  return {
+    ...record(day, children[0]),
+    reason: "stopped",
+    add,
+    values: { ...valuesOf(null), type: "picked_up_by", who: name },
   };
 }
 
@@ -75,34 +99,54 @@ afterEach(() => {
 describe("Komme/gå's memory", () => {
   it("keeps times held back by a name as such while the child has the name, hidden or changed", () => {
     const records = new PlanRecords();
-    records.set({ ...record("2026-10-30"), status: "pickupNotSent", pickup: "Faster Ruth" });
+    records.set(held(records, "2026-10-30", [IDA], "Faster Ruth"));
     records.listed(IDA.entry_id, IDA.child_id, [{ id: 7, name: "Faster Ruth" }]);
     const shown = (): unknown[][] =>
-      records.all("2026-10-29").map((each) => [each.status, each.reason, each.hidden]);
-    expect(shown()).toEqual([["notSent", "nameAdded", false]]);
+      records
+        .all("2026-10-29")
+        .map((each) => [each.status, each.reason, each.hidden, each.heldBy?.name]);
+    expect(shown()).toEqual([["notSent", "nameAdded", false, undefined]]);
     records.hide(records.pending("2026-10-29"));
-    expect(shown()).toEqual([["notSent", "nameAdded", true]]);
+    expect(shown()).toEqual([["notSent", "nameAdded", true, undefined]]);
     records.listed(IDA.entry_id, IDA.child_id, []);
-    expect(shown()).toEqual([["pickupNotSent", "nameAdded", true]]);
+    expect(shown()).toEqual([["notSent", "stopped", true, "Faster Ruth"]]);
   });
 
   it("turns only the times held back by a name now added into times not sent for that reason", () => {
     const records = new PlanRecords();
-    const held = (child: Child, pickup: string | undefined): PlanRecord => ({
-      ...record("2026-10-30", child),
-      status: "pickupNotSent",
-      pickup,
-    });
-    records.set(held(IDA, "Faster Ruth"));
-    records.set(held(OSKAR, undefined));
-    records.set({ ...held(IDA, "Mormor Grethe"), day: "2026-11-02" });
+    records.set(held(records, "2026-10-30", [IDA, OSKAR], "Faster Ruth"));
+    records.set({ ...record("2026-10-30", OSKAR), reason: "stopped" });
+    records.set(held(records, "2026-11-02", [IDA], "Mormor Grethe"));
     records.addName(IDA.entry_id, [IDA.child_id, OSKAR.child_id], " faster ruth ");
     expect(
-      records.all("2026-10-29").map((each) => [each.child.child_id, each.status, each.reason]),
+      records
+        .all("2026-10-29")
+        .map((each) => [each.child.child_id, each.reason, each.heldBy?.name]),
     ).toEqual([
-      [1001, "notSent", "nameAdded"],
-      [1002, "pickupNotSent", undefined],
-      [1001, "pickupNotSent", undefined],
+      [1001, "nameAdded", undefined],
+      [1002, "stopped", undefined],
+      [1001, "stopped", "Mormor Grethe"],
+    ]);
+  });
+
+  it("hides a name's add from the snackbar with every time it holds, and keeps it hidden", () => {
+    const records = new PlanRecords();
+    records.set(held(records, "2026-10-30", [IDA], "Faster Ruth"));
+    records.set(held(records, "2026-11-02", [IDA], "Mormor Grethe"));
+    const [first] = records.pending("2026-10-29");
+    records.hide([present(first)]);
+    expect(records.pending("2026-10-29").map((item) => [item.day, item.hidden])).toEqual([
+      ["2026-10-30", true],
+      ["2026-11-02", false],
+    ]);
+  });
+
+  it("no longer holds times edited away from the name, nor says them added", () => {
+    const records = new PlanRecords();
+    const kept = held(records, "2026-10-30", [IDA], "Faster Ruth");
+    records.set({ ...kept, values: { ...kept.values, who: "Mormor Grethe" } });
+    expect(records.all("2026-10-29").map((each) => [each.reason, each.heldBy?.name])).toEqual([
+      ["stopped", undefined],
     ]);
   });
 
