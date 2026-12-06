@@ -9,7 +9,7 @@ import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts"
 import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
@@ -230,6 +230,42 @@ describe("Henteansvarlige", () => {
     });
     expect(all(refused, ".alert")).toHaveLength(2);
     expect(texts(refused, ".empty-line")).toEqual(["Ingen andre er tilføjet."]);
+  });
+});
+
+describe("a name whose answer a lost connection kept away", () => {
+  it("reads a name added back, never adding it again on a tap", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["lost"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(windowText(card)).toContain("Moster Ane er tilføjet.");
+  });
+
+  it("reads a name deleted back, never deleting it again on a tap", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      commands: commands({
+        "aula_connect/pickup/delete": outcomes(["lost"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .face-choice", "Oskar");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass, "pickup/delete")).toHaveLength(1);
+    expect(windowText(card)).toContain("Mormor Grethe er slettet");
   });
 });
 

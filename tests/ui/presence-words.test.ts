@@ -48,7 +48,9 @@ describe("the sheet in English", () => {
     const { card } = await presence({ language: "en" });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     expect(plain(texts(card, "dialog .field-help"))).toEqual(
-      expect.arrayContaining(["Applies only to Oskar. Ida is saved for Thursday, Oct 29 alone."]),
+      expect.arrayContaining([
+        "Applies only to Oskar. Ida's times are saved for Thursday, Oct 29 alone.",
+      ]),
     );
     expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
       "Remarks: Ida – “Tager cyklen med” · Oskar – none",
@@ -61,7 +63,7 @@ describe("the sheet in English", () => {
     await write(card, "#kg-entry", "");
     await settled(card);
     expect(texts(card, "#kg-entry-notes")).toEqual([
-      "Before: Ida – 08:00 · Oskar – none. Empty field: each keeps their own. Open 06:30–17:00",
+      "Before: Ida – 08:00 · Oskar – none. Empty field: each keeps their own. Open 06:30–17:00.",
     ]);
   });
 });

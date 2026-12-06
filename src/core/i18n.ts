@@ -620,9 +620,9 @@ const TEXTS = {
   planRepeatNever: ["Never", "Aldrig"],
   planRepeatWeekly: ["Every week", "Hver uge"],
   planRepeatEvery2Weeks: ["Every other week", "Hver anden uge"],
-  planRepeatsWeekly: ["Repeats every week from week {n}", "Gentages ugentligt fra uge {n}"],
-  planRepeatsEven: ["Repeats in even weeks from week {n}", "Gentages i lige uger fra uge {n}"],
-  planRepeatsOdd: ["Repeats in odd weeks from week {n}", "Gentages i ulige uger fra uge {n}"],
+  planRepeatsWeekly: ["Repeats every week from week {n}.", "Gentages ugentligt fra uge {n}."],
+  planRepeatsEven: ["Repeats in even weeks from week {n}.", "Gentages i lige uger fra uge {n}."],
+  planRepeatsOdd: ["Repeats in odd weeks from week {n}.", "Gentages i ulige uger fra uge {n}."],
   planRepeatTo: ["End date of the repeat", "Slutdato for gentagelse"],
   planRepeatToHelp: [
     "Without one it repeats until it is changed.",
@@ -649,6 +649,10 @@ const TEXTS = {
   actionFailed: [
     "It could not be done in Aula just now. Try again later.",
     "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
+  ],
+  changeLost: [
+    "The connection to Home Assistant was lost, so we cannot see whether it went through.",
+    "Forbindelsen til Home Assistant blev afbrudt, så vi kan ikke se, om det gik igennem.",
   ],
   changeNotDone: [
     "Aula answered with an error, and it was not done.",
@@ -957,8 +961,8 @@ const TEXTS = {
     "{name} dag kan rettes, når den er gemt.",
   ],
   kgWaitChecking: [
-    "{name} can be changed when the day is checked.",
-    "{name} kan rettes, når dagen er tjekket.",
+    "{name} day can be changed when it is checked.",
+    "{name} dag kan rettes, når den er tjekket.",
   ],
   waitConnection: [
     "Can be changed when the connection is back.",
@@ -1053,6 +1057,7 @@ const TEXTS = {
   kgNoCustody: ["No custody", "Ingen forældremyndighed"],
   kgCheckFirst: ["Check first", "Tjek først"],
   kgSavingShort: ["Saving", "Gemmer"],
+  kgDeletingShort: ["Deleting", "Sletter"],
   kgReopened: [
     "{names} times {day} are not saved. The sheet shows what you wrote. {others}",
     "{names} tider {day} er ikke gemt. Arket viser det, du skrev. {others}",
@@ -1074,7 +1079,7 @@ const TEXTS = {
   kgEvery: ["every {day}", "hver {day}"],
   kgEveryOther: ["every other {day}", "hver anden {day}"],
   kgEveryOtherWeek: ["every other week", "hver anden uge"],
-  kgRepeatsNot: ["not", "ikke"],
+  kgRepeatsNot: ["never", "aldrig"],
   kgHowGoes: ["How {name} gets home", "Sådan kommer {name} hjem"],
   kgHowTheyGo: ["How they get home", "Sådan kommer de hjem"],
   kgNotOffered: ["Not offered for {names}", "Tilbydes ikke for {names}"],
@@ -1177,11 +1182,8 @@ const TEXTS = {
     "Tilbydes ikke, når kun {names} tider {day} gemmes.",
   ],
   kgRepeatOnly: [
-    {
-      one: "Applies only to {names}. {others} is saved for {day} alone.",
-      other: "Applies only to {names}. {others} are saved for {day} alone.",
-    },
-    "Gælder kun {names}. {others} gemmes kun for {day}.",
+    "Applies only to {names}. {others} times are saved for {day} alone.",
+    "Gælder kun {names}. {others} tider gemmes kun for {day}.",
   ],
   kgRepeatFor: ["Applies to {names}.", "Gælder {names}."],
   kgEndHelp: [
@@ -1243,11 +1245,8 @@ const TEXTS = {
   ],
   // Saving
   kgUnchanged: [
-    {
-      one: "{names} is unchanged and is not sent.",
-      other: "{names} are unchanged and are not sent.",
-    },
-    { one: "{names} er uændret og sendes ikke.", other: "{names} er uændrede og sendes ikke." },
+    "{names} times are unchanged and are not sent.",
+    "{names} tider er uændrede og sendes ikke.",
   ],
   kgNewName: [
     "Added in Aula for {names} when you save.",
@@ -1275,6 +1274,7 @@ const TEXTS = {
     "Gem venter, til det kan ses, om noget overskrives.",
   ],
   kgNothingChanged: ["Nothing is changed yet.", "Intet er ændret endnu."],
+  kgCannotRead: ["The field {field} cannot be read.", "Feltet {field} kan ikke læses."],
   kgFixToSave: ["Change {name} times to save again.", "Ret {name} tider for at gemme igen."],
   kgDiscardWritten: ["Discard what you wrote for {names}", "Kassér det, du skrev for {names}"],
   kgSaveOver: [
@@ -1296,9 +1296,10 @@ const TEXTS = {
     "Du kan lukke arket. Det gemmes færdigt, og du får besked.",
   ],
   kgSavingFor: ["Saving for {names} {day}…", "Gemmer for {names} {day}…"],
-  kgSavedFor: ["Saved for {names} {day}", "Gemt for {names} {day}"],
+  kgSavedFor: ["Saved for {names} {day}.", "Gemt for {names} {day}."],
   kgSavedForShort: ["Saved for {names}.", "Gemt for {names}."],
   kgNotSavedSay: ["Not saved for {names} {day}.", "Ikke gemt for {names} {day}."],
+  kgNotConfirmedSay: ["Not confirmed for {names} {day}.", "Ikke bekræftet for {names} {day}."],
   kgPickupAdded: [
     "{name} is added as a pickup person for {names}.",
     "{name} er tilføjet som henteansvarlig for {names}.",

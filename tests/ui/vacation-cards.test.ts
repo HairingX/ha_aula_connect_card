@@ -13,7 +13,7 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 
@@ -433,9 +433,9 @@ describe("a request's state", () => {
         ),
         ctx,
       ).replace(/\u2060/g, "");
-    expect(line({})).toBe("21.–23. dec. · Svar senest 20. nov.");
-    expect(line({ deadline: null })).toBe("21.–23. dec.");
-    expect(line({ missing_answer: false })).toBe("21.–23. dec.");
+    expect(line({})).toBe("21.–23.\u00a0dec. · Svar senest 20.\u00a0nov.");
+    expect(line({ deadline: null })).toBe("21.–23.\u00a0dec.");
+    expect(line({ missing_answer: false })).toBe("21.–23.\u00a0dec.");
   });
 });
 
@@ -803,6 +803,63 @@ describe("a vacation change Aula answered with an error", () => {
     ]);
     expect(windowText(card)).toContain("Ferien er meldt");
     expect(texts(card, "dialog .after-error")).toEqual([after("ferien er meldt")]);
+  });
+
+  it("reads back a vacation registered as the connection was lost, never registering it again on a tap", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      commands: commands({
+        "aula_connect/vacation/add": outcomes(["lost"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, "dialog .filled-button", "Meld ferie/fri").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock, "vacation/add")).toHaveLength(1);
+    expect(windowText(card)).toContain("Ferien er meldt");
+  });
+
+  it("reads back a vacation deleted as the connection was lost, never deleting it again on a tap", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      commands: commands({
+        "aula_connect/vacation/delete": outcomes(["lost"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, "dialog .filled-button", "Slet");
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, "dialog .filled-button", "Slet").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock, "vacation/delete")).toHaveLength(1);
+    expect(windowText(card)).toContain("Ferien er slettet");
+  });
+
+  it("reads back a request answered as the connection was lost, never answering it again on a tap", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": (message) =>
+          message.child_id === IDA.child_id ? outcomes(["lost"])() : null,
+        "aula_connect/check": checks(["unknown"]),
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${LOST}`]);
+    expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${LOST}`]);
+    expect(
+      sent(hass.callWS.mock, "vacation_request/answer").filter(
+        (message) => message.child_id === IDA.child_id,
+      ),
+    ).toHaveLength(1);
   });
 
   it("registers a vacation found not registered on reading back again on a tap, saying it was done after an error", async () => {

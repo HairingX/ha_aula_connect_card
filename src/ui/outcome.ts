@@ -60,11 +60,12 @@ export interface Outcomes {
 }
 
 /**
- * Tells whether it cannot be seen whether a change was done: it is then read back, never sent
- * again by a tap.
+ * Tells whether it cannot be seen whether a change was done, as Aula Connect could not read it
+ * back or the connection was lost after it was sent: it is then read back, never sent again by a
+ * tap.
  */
 export function unsure(error: unknown): boolean {
-  return errorCode(error) === "unknown";
+  return errorCode(error) === "unknown" || (error instanceof ChangeFailed && error.lost);
 }
 
 /**

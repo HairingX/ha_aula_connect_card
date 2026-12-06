@@ -504,7 +504,7 @@ left empty, each keeps its own:
 - **Går hjem med**: the children each child may go home with, asked of Aula only once it is chosen.
 - **Flere valg**: **Bemærkninger**, up to 250 characters, **Skal sendes til fritidsaktivitet** with
   its times and a comment where the institution has it, and **Gentag**: **Aldrig**, **Hver uge**
-  or **Hver anden uge** - "Gentages i lige uger fra uge 44" - with a **Slutdato for gentagelse**,
+  or **Hver anden uge** - "Gentages i lige uger fra uge 44." - with a **Slutdato for gentagelse**,
   written or picked, or **Ingen slutdato**.
 
 **Meld syg** in the sheet's head opens the [sick window](#reporting-sick) over it, and a child
@@ -513,8 +513,8 @@ reported sick today is listed with **Fortryd**.
 ![A repeat that overwrites times saved before](docs/presence-thu-1000-380-light-blue-da-2child-overlap.png)
 
 A day of a series is changed for that day alone, "Du retter kun denne torsdag", until **Skift**
-chooses the whole series from it; there, **Slet Idas gentagelse fra torsdag** deletes the series
-from that day on, in a step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
+chooses the whole series from it; there, **Slet Idas gentagelse fra torsdag 29. okt.** deletes the
+series from that day on, in a step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
 repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
 so before the tap: "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra torsdag 12.
 nov. til torsdag 17. dec. Gemmer du, overskrives de." Its one button says what it does: **Gem i

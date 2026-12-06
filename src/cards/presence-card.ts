@@ -36,8 +36,9 @@ import {
   snackbar,
   tiderShownDay,
   type TiderView,
+  type DayOf,
 } from "../ui/presence.ts";
-import type { PlanRecord, PlanRecords } from "../ui/records.ts";
+import type { PlanRecords } from "../ui/records.ts";
 import type { SheetChild, SheetHost } from "../ui/sheet.ts";
 import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -65,6 +66,8 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   #chosen: { readonly day: Day; readonly on: Day } | undefined;
   #weeks = 1;
   #first: Day | undefined;
+  // The children Tider shows, whose days alone bring a week beyond the next into sight.
+  #own = new Set<number>();
   // The focus **Vis** asked for, once taken; and whether its row is still to come.
   #taken: PlanRecords["focus"];
   #focusWaits = false;
@@ -88,7 +91,10 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       range,
       this.#first,
       this.#weeks,
-      this.#link.of(this.connection).all(range.start),
+      this.#link
+        .of(this.connection)
+        .all(range.start)
+        .filter((record) => this.#own.has(record.child.child_id)),
     );
   };
 
@@ -199,11 +205,12 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       show: (record) => {
         this.#show(records, record);
       },
+      name: (child) => this.face(child).name,
     });
   }
 
   // **Vis** brings the first day not saved into sight on Tider.
-  #show(records: PlanRecords, record: PlanRecord): void {
+  #show(records: PlanRecords, record: DayOf): void {
     records.focus = { childId: record.child.child_id, day: record.day };
     this.requestUpdate();
   }
@@ -229,20 +236,24 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     }));
   }
 
+  // An open sheet reads the children as the card last rendered them, so that it shows a child's
+  // day as it is now, such as a sick report taken back.
+  #sheetItems: SheetChild[] = [];
+
   #sheetHost(
     view: FamilyView,
     config: PresenceConfig,
     records: PlanRecords,
     today: Day,
   ): SheetHost {
-    const items = this.#items(view);
+    this.#sheetItems = this.#items(view);
     const contacts = sourceOf(view.children, "contacts");
     const sick = sickOptions(config);
     return sheetHost({
       state: this,
       records,
       snapshot: () => this.aula.snapshot,
-      children: () => items,
+      children: () => this.#sheetItems,
       hours: this.#hours,
       contacts: () =>
         contacts && {
@@ -254,7 +265,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
         },
       sick: () =>
         config.sick
-          ? items
+          ? this.#sheetItems
               .filter((item) => !item.hidden)
               .map(({ family: child }) => ({ family: child, ...sick }))
           : undefined,
@@ -275,6 +286,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const items = this.#items(view);
     const shown = items.filter((item) => !item.hidden);
     const rows = rowsFor(items, this.aula.snapshot, records);
+    this.#own = new Set(items.map((item) => item.family.child.child_id));
     const marked = records
       .all(ctx.today)
       .some((record) => items.some((item) => item.family.child.child_id === record.child.child_id));
@@ -322,7 +334,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
         openDay(host, day, ids, key);
       },
       check: (record) => {
-        void checkRecord(records, record, this.callWS, ctx);
+        void checkRecord(records, record, this.callWS, ctx, (child) => this.face(child).name);
       },
       state: this,
     });

@@ -26,6 +26,22 @@ function format(
   return result;
 }
 
+// A day of month and its month are one unit, as "17. dec.": a line never breaks between them.
+function joined(parts: readonly Intl.DateTimeFormatPart[]): string {
+  return parts
+    .map((part, index) => {
+      const around = [parts[index - 1]?.type, parts[index + 1]?.type];
+      return part.type === "literal" && around.includes("day") && around.includes("month")
+        ? part.value.replace(/ /g, "\u00a0")
+        : part.value;
+    })
+    .join("");
+}
+
+function dayWithMonth(formatter: Intl.DateTimeFormat, day: Day): string {
+  return joined(formatter.formatToParts(utc(day)));
+}
+
 function utc(day: Day): Date {
   return new Date(`${day}T00:00:00Z`);
 }
@@ -134,12 +150,10 @@ export function capitalize(text: string, language: string): string {
 
 /** Formats a day as its weekday, day of month and month, such as "torsdag 29. oktober". */
 export function formatDay(day: Day, language: string): string {
-  return format(language, {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(utc(day));
+  return dayWithMonth(
+    format(language, { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }),
+    day,
+  );
 }
 
 /** Formats a day's weekday, such as "mandag" or "Monday". */
@@ -156,32 +170,28 @@ export function formatWeekdayShort(day: Day, language: string): string {
 
 /** Formats a day as its day of month and month, such as "2. november" or "November 2". */
 export function formatDayMonth(day: Day, language: string): string {
-  return format(language, { timeZone: "UTC", day: "numeric", month: "long" }).format(utc(day));
+  return dayWithMonth(format(language, { timeZone: "UTC", day: "numeric", month: "long" }), day);
 }
 
 /** Formats a day as its day of month, month and year, such as "28. oktober 2026". */
 export function formatDate(day: Day, language: string): string {
-  return format(language, {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(utc(day));
+  return dayWithMonth(
+    format(language, { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }),
+    day,
+  );
 }
 
 /** Formats a day with the month abbreviated, such as "30. okt." or "Oct 30". */
 export function formatShortDate(day: Day, language: string): string {
-  return format(language, { timeZone: "UTC", day: "numeric", month: "short" }).format(utc(day));
+  return dayWithMonth(format(language, { timeZone: "UTC", day: "numeric", month: "short" }), day);
 }
 
 /** Formats a day as its weekday and short date, such as "fredag 30. okt." or "Friday, Oct 30". */
 export function formatWeekdayShortDate(day: Day, language: string): string {
-  return format(language, {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-  }).format(utc(day));
+  return dayWithMonth(
+    format(language, { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }),
+    day,
+  );
 }
 
 /** Formats a day's day of month alone, such as "29", without the dot Danish dates put after it. */
@@ -200,7 +210,13 @@ export function formatDayRange(
   month: "long" | "short",
 ): string {
   const days = format(language, { timeZone: "UTC", day: "numeric", month });
-  return glue(first === last ? days.format(utc(first)) : days.formatRange(utc(first), utc(last)));
+  return glue(
+    joined(
+      first === last
+        ? days.formatToParts(utc(first))
+        : days.formatRangeToParts(utc(first), utc(last)),
+    ),
+  );
 }
 
 const relative = new Map<string, Intl.RelativeTimeFormat>();

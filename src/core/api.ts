@@ -1034,6 +1034,7 @@ export function errorText(error: unknown, t: Translate): string {
 export function actionErrorText(error: unknown, t: Translate): string {
   if (error instanceof NotConnected || (error instanceof ChangeFailed && error.unsent))
     return t("actionOffline");
+  if (error instanceof ChangeFailed && error.lost) return t("changeLost");
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");

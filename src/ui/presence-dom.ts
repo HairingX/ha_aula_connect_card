@@ -8,16 +8,19 @@
 import type { PlanRecords } from "./records.ts";
 
 /**
- * Puts the live region in the open sheet of `root`, as a modal dialog hides the page from a screen
- * reader, else back on the page.
+ * Puts the live region in the topmost open dialog of `root`, as a modal dialog hides everything
+ * behind it from a screen reader, else back on the page; and keeps a field the focus goes to in
+ * the open sheet clear of its sticky head and foot.
  */
 export function placeRegion(records: PlanRecords, root: ShadowRoot): void {
-  const sheet = root.querySelector("dialog.kg-sheet[open]") ?? undefined;
-  records.place(sheet, root);
-  // The sheet's foot stays in sight; a field the focus goes to is scrolled clear of it.
-  const foot = sheet?.querySelector<HTMLElement>(".kg-foot");
-  if (sheet instanceof HTMLElement && foot)
-    sheet.style.scrollPaddingBottom = `${String(foot.offsetHeight + 16)}px`;
+  const open = [...root.querySelectorAll("dialog[open]")];
+  records.place(open.at(-1), root);
+  const sheet = root.querySelector<HTMLElement>("dialog.kg-sheet[open]");
+  if (!sheet) return;
+  const head = sheet.querySelector<HTMLElement>(".kg-head");
+  const foot = sheet.querySelector<HTMLElement>(".kg-foot");
+  sheet.style.scrollPaddingTop = head ? `${String(head.offsetHeight + 16)}px` : "";
+  sheet.style.scrollPaddingBottom = foot ? `${String(foot.offsetHeight + 16)}px` : "";
 }
 
 /** Gives the page room under the snackbar, so that nothing with the focus lies under it. */

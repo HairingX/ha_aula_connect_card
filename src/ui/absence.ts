@@ -6,6 +6,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
+import { ref } from "lit/directives/ref.js";
 
 import { undoSick } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
@@ -30,6 +31,16 @@ import type { ChildVacations } from "./vacation.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
+// The button that took the report back is gone with its step, which leaves the focus nowhere; the
+// one that closes the window has it once it is on the page. One function for every render, so that
+// it is called only when the button is new.
+function focusDone(button: Element | undefined): void {
+  if (!(button instanceof HTMLElement)) return;
+  setTimeout(() => {
+    button.focus();
+  }, 0);
+}
+
 /**
  * Opens the window that takes a child's sick report of today back, with its one button; `key` is
  * the opening button's `data-detail`.
@@ -53,7 +64,9 @@ export function openUndoSick(
           <p class="done-line">${icon("mdi:check-circle-outline")}<span>${t("undone")}</span></p>
           ${stepAfterError(step, t("afterSickUndone"), t)}
           <div class="window-actions">
-            <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>
+            <button class="filled-button" type="button" @click=${close} ${ref(focusDone)}>
+              ${t("close2")}
+            </button>
           </div>`,
         close,
       );

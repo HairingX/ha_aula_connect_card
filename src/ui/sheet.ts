@@ -12,7 +12,6 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
   addPickup,
-  checkChange,
   deletePlanRepeat,
   fetchContacts,
   fetchGoHomeWith,
@@ -30,8 +29,23 @@ import {
 } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { rememberSender } from "../core/selection.ts";
-import { checkRecord, failedStatus, failureOf, lockOf, pickupWords, unsure } from "./plan-check.ts";
-import { recordKey, type PlanRecord, type PlanRecords, type RecordStatus } from "./records.ts";
+import {
+  checkDelete,
+  checkRecord,
+  deletedSeries,
+  failedStatus,
+  failureOf,
+  lockOf,
+  pickupWords,
+  unsure,
+} from "./plan-check.ts";
+import {
+  recordKey,
+  type DeleteRecord,
+  type PlanRecord,
+  type PlanRecords,
+  type RecordStatus,
+} from "./records.ts";
 import {
   PLAN_REPEATS,
   PLAN_TYPES,
@@ -213,6 +227,8 @@ class Sheet {
   readonly #scopes = new Map<number, PlanScope>();
   readonly #scopeOpen = new Set<number>();
   readonly #visited = new Set<string>();
+  // Each field's label as the last render showed it, to name a field whose text cannot be read.
+  readonly #labels = new Map<string, string>();
   readonly #saved = new Set<number>();
   #tried = false;
   #saving = false;
@@ -222,6 +238,7 @@ class Sheet {
   #deleting: Deleting | undefined;
   #last: readonly Kid[] = [];
   #returnTo: HTMLElement | undefined;
+  #lastFocus: HTMLElement | undefined;
   #inner: Inner | undefined;
   #sickWindow: SickWindow | undefined;
   #added: { readonly name: string; readonly names: readonly string[] }[] = [];
@@ -271,6 +288,8 @@ class Sheet {
           ? (this.#scopes.get(child.child_id) ?? record?.scope ?? "day")
           : undefined;
         const own = record?.values ?? valuesOf(plan);
+        // A series whose delete is on its way or not confirmed is not changed meanwhile.
+        const deleting = series ? records.deletingOn(child, plan.id, this.#day) : undefined;
         const lock =
           on === undefined
             ? undefined
@@ -282,7 +301,9 @@ class Sheet {
                   ? ctx.t("kgCheckFirst")
                   : record?.status === "saving"
                     ? ctx.t("kgSavingShort")
-                    : undefined;
+                    : deleting
+                      ? ctx.t(deleting.status === "sending" ? "kgDeletingShort" : "kgCheckFirst")
+                      : undefined;
         const chosen = lock === undefined && on !== undefined && this.#chosen.has(child.child_id);
         const values = on
           ? effective(own, this.#touched, on.data, this.#withs.get(child.child_id))
@@ -373,7 +394,10 @@ class Sheet {
     const chosen = kids.filter(ready);
     const targets = chosen.filter((kid) => kid.changed);
     const problems = [...this.#formats(), ...targets.flatMap((kid) => this.#problems(kid, ctx))];
-    const deleting = chosen.find((kid) => kid.child.child_id === this.#deleting?.id);
+    // The step stays with its child while its delete is on its way, which keeps the child.
+    const deleting = kids.find(
+      (kid): kid is Ready => kid.on !== undefined && kid.child.child_id === this.#deleting?.id,
+    );
     const content =
       deleting && this.#deleting
         ? this.#deleteStep(deleting, this.#deleting, ctx)
@@ -386,6 +410,11 @@ class Sheet {
       }}
       @click=${(tap: Event) => {
         if (tap.target === tap.currentTarget) this.#ask(kids);
+      }}
+      @focusin=${(event: FocusEvent) => {
+        const { target } = event;
+        if (target instanceof HTMLElement && !target.closest(".kg-confirm"))
+          this.#lastFocus = target;
       }}
     >
       <div class="detail-body kg-body">${content}</div>
@@ -401,9 +430,8 @@ class Sheet {
       this.#inner = undefined;
       inner.closed?.();
       this.#update();
-      this.#focusLater(
-        inner.key.startsWith(UNDO) ? `[data-undo="${inner.key}"]` : ".kg-sick-button",
-      );
+      const undo = inner.key.startsWith(UNDO) ? [`[data-undo="${inner.key}"]`] : [];
+      this.#focusLater(...undo, ".kg-sick-button", "#kg-title");
     });
   }
 
@@ -420,9 +448,18 @@ class Sheet {
     });
   }
 
-  #focusLater(selector: string): void {
+  // The first of `selectors` on the page has the focus: a button may be gone, as Fortryd once the
+  // report is taken back.
+  #focusLater(...selectors: string[]): void {
     setTimeout(() => {
-      this.#host.root().querySelector<HTMLElement>(selector)?.focus();
+      const root = this.#host.root();
+      for (const selector of selectors) {
+        const found = root.querySelector<HTMLElement>(selector);
+        if (found) {
+          found.focus();
+          return;
+        }
+      }
     }, 0);
   }
 
@@ -445,10 +482,10 @@ class Sheet {
   }
 
   // The question is asked over the sheet; once answered with the sheet left open, the focus goes
-  // back where it was, or to the sheet's title where that is gone.
+  // back where it last was in the sheet, or to the sheet's title where that is gone. Escape closes
+  // the dialog before the question is asked, which has moved the focus out of it by then.
   #askConfirm(confirm: { readonly kids: readonly number[]; readonly discard: boolean }): void {
-    const active = this.#host.root().activeElement;
-    this.#returnTo = active instanceof HTMLElement ? active : undefined;
+    this.#returnTo = this.#lastFocus;
     this.#confirm = confirm;
     this.#update();
   }
@@ -875,10 +912,12 @@ class Sheet {
           })
         : undefined;
     const exits = type !== null && type !== "self_decider";
-    const hours = hoursLine(
+    const open = hoursLine(
       chosen.flatMap((kid) => (kid.hours ? [{ name: kid.name, ...kid.hours }] : [])),
       ctx,
     );
+    // A field's help is whole sentences; the hours alone stand as a line of their own elsewhere.
+    const hours = open === undefined ? undefined : `${open}.`;
     const typeError = shown("type").length > 0 ? "kg-type-error" : nothing;
     return html`${
       types.length > 0
@@ -981,6 +1020,7 @@ class Sheet {
     const raw = this.#raw.get(field);
     const id = `kg-${field}`;
     const errors = shown(field);
+    this.#labels.set(field, label);
     const notes = [
       mixed
         ? t("kgBefore", {
@@ -1255,6 +1295,7 @@ class Sheet {
           class="text-input"
           rows="2"
           aria-describedby="kg-comment-help kg-comment-error"
+          aria-invalid=${shown("comment").length > 0 ? "true" : "false"}
           .value=${comment}
           ?disabled=${this.#saving}
           @input=${(event: Event) => {
@@ -1321,11 +1362,10 @@ class Sheet {
                             ctx,
                           ),
                           others: listOf(
-                            alone.map((kid) => kid.name),
+                            alone.map((kid) => possessive(kid.name, ctx)),
                             ctx,
                           ),
                           day,
-                          n: alone.length,
                         })
                       : t("kgRepeatFor", {
                           names: listOf(
@@ -1407,6 +1447,7 @@ class Sheet {
                   id="kg-spareComment"
                   class="text-input"
                   aria-describedby="kg-spareComment-error"
+                  aria-invalid=${shown("spareComment").length > 0 ? "true" : "false"}
                   rows="2"
                   .value=${common(
                     spare.map((kid) => kid.values.spareComment),
@@ -1451,6 +1492,7 @@ class Sheet {
     // Browsers draw a date input each their own way, so it is hidden and a button opens its picker;
     // without showPicker() the date is only written.
     const picking = "showPicker" in HTMLInputElement.prototype;
+    this.#labels.set("repeatTo", t("planRepeatTo"));
     return html`<p class="field-help">
         ${t(repeat === "weekly" ? "planRepeatsWeekly" : week % 2 === 0 ? "planRepeatsEven" : "planRepeatsOdd", { n: week })}
       </p>
@@ -1462,6 +1504,7 @@ class Sheet {
             class="text-input"
             autocomplete="off"
             aria-describedby="kg-repeatTo-help kg-repeatTo-error"
+            aria-invalid=${shown("repeatTo").length > 0 ? "true" : "false"}
             .value=${raw ?? (value === "" ? "" : `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}`)}
             ?disabled=${this.#saving}
             @input=${(event: Event) => {
@@ -1506,10 +1549,17 @@ class Sheet {
           }
         </div>
         <p class="field-help" id="kg-repeatTo-help">
-          ${joinSentences([
-            value === "" ? t("planRepeatToHelp") : shownDate(value),
-            t(picking ? "kgEndHelp" : "kgEndHelpWrite"),
-          ])}
+          ${joinSentences(
+            [
+              // While its text is not a date, the field says no date the help could repeat.
+              raw !== undefined && parseDay(raw, this.#day) === undefined
+                ? ""
+                : value === ""
+                  ? t("planRepeatToHelp")
+                  : shownDate(value),
+              t(picking ? "kgEndHelp" : "kgEndHelpWrite"),
+            ].filter(Boolean),
+          )}
         </p>
         ${
           value !== ""
@@ -1581,6 +1631,15 @@ class Sheet {
         JSON.stringify(kid.values) === JSON.stringify(kid.record.values),
     );
     const pickupUnknown = kids.find((kid) => kid.chosen && kid.record?.status === "pickupUnknown");
+    // A text that cannot be read changes nothing yet, but Save shows where it is.
+    const [unreadable] = problems.flatMap((problem) => {
+      const label =
+        problem.key === "kgTimeFormat" || problem.key === "kgDateFormat"
+          ? this.#labels.get(problem.field)
+          : undefined;
+      return label === undefined ? [] : [{ problem, label }];
+    });
+    const fixFirst = targets.length === 0 && unreadable !== undefined;
     const unchanged = chosen.filter((kid) => !kid.changed);
     const family = kids.length === 1;
     const names = listOf(
@@ -1614,7 +1673,9 @@ class Sheet {
         : chosen.length === 0
           ? t("kgChooseOne")
           : targets.length === 0
-            ? t("kgNothingChanged")
+            ? unreadable
+              ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
+              : t("kgNothingChanged")
             : held.length > 0
               ? t("kgFixToSave", {
                   name: possessive(
@@ -1644,10 +1705,9 @@ class Sheet {
           ? html`<p class="field-help">
               ${t("kgUnchanged", {
                 names: listOf(
-                  unchanged.map((kid) => kid.name),
+                  unchanged.map((kid) => possessive(kid.name, ctx)),
                   ctx,
                 ),
-                n: unchanged.length,
               })}
             </p>`
           : nothing
@@ -1742,10 +1802,10 @@ class Sheet {
             : html`<button
                 class="filled-button kg-save"
                 type="button"
-                aria-disabled=${reason !== undefined || this.#saving ? "true" : "false"}
+                aria-disabled=${(reason !== undefined && !fixFirst) || this.#saving ? "true" : "false"}
                 aria-describedby=${reason ? "kg-save-note" : nothing}
                 @click=${() => {
-                  if (reason !== undefined || this.#saving) return;
+                  if ((reason !== undefined && !fixFirst) || this.#saving) return;
                   if (first) {
                     this.#tried = true;
                     this.#update();
@@ -1861,26 +1921,41 @@ class Sheet {
         }
       }
     }
+    const deletes = kids.flatMap((kid) => {
+      const plan = kid.on?.day.plan ?? null;
+      const pending = inSeries(plan) ? this.#deletePending(kid, plan, ctx) : undefined;
+      return pending === undefined
+        ? []
+        : [html`<div class="kg-result kg-delete-result">${pending}</div>`];
+    });
     // A check is offered only with the line saying why.
-    if (lines.length === 0) return nothing;
+    if (lines.length === 0) return deletes;
     return html`<div class="kg-result">
-      <p>${lines.join(" ")}</p>
-      ${checks}
-    </div>`;
+        <p>${lines.join(" ")}</p>
+        ${checks}
+      </div>
+      ${deletes}`;
   }
 
   async #check(kid: Kid, record: PlanRecord, ctx: ViewContext): Promise<void> {
     const { records } = this.#host;
-    const result = await checkRecord(records, record, this.#host.state.callWS, ctx);
+    const result = await checkRecord(records, record, this.#host.state.callWS, ctx, this.#named());
     if (result !== "done" || record.status === "pickupUnknown") return;
     this.#saved.add(kid.child.child_id);
     if (
       this.#open &&
+      this.#nothingUntried(ctx) &&
       !records
         .all(ctx.today)
         .some((each) => each.day === this.#day && this.#chosen.has(each.child.child_id))
     )
       this.#close?.();
+    else this.#update();
+  }
+
+  // A result that comes while the sheet is open closes it only where that loses nothing written.
+  #nothingUntried(ctx: ViewContext): boolean {
+    return !this.#kids(ctx).some((kid) => ready(kid) && kid.changed && !kid.record);
   }
 
   // Each child is sent once, one after the other, a new name who collects first; how each went
@@ -2043,16 +2118,30 @@ class Sheet {
       .join(" ");
     if (saved.length > 0)
       records.saved(new Set(saved.map((kid) => recordKey(kid.child, this.#day))), savedText);
-    records.say(
-      failed.length === 0
-        ? savedText
-        : t("kgNotSavedSay", {
+    // A day that may have been saved is said apart from one surely not saved.
+    const open = failed.filter((kid) => {
+      const record = records.get(kid.child, this.#day);
+      return record !== undefined && unsure(record);
+    });
+    const notSaved = failed.filter((kid) => !open.includes(kid));
+    const said = (key: "kgNotSavedSay" | "kgNotConfirmedSay", kids: readonly Ready[]): string =>
+      kids.length === 0
+        ? ""
+        : t(key, {
             names: listOf(
-              failed.map((kid) => kid.name),
+              kids.map((kid) => kid.name),
               ctx,
             ),
             day,
-          }),
+          });
+    records.say(
+      [
+        saved.length > 0 ? savedText : "",
+        said("kgNotSavedSay", notSaved),
+        said("kgNotConfirmedSay", open),
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
     if (failed.length === 0 && this.#open) {
       this.#close?.();
@@ -2064,42 +2153,47 @@ class Sheet {
     this.#update();
   }
 
-  // A series deleted is forgotten with the days of it Komme/gå kept, wherever the sheet is.
+  #named(): (child: Child) => string {
+    return (child) => this.#host.state.face(child).name;
+  }
+
+  // A series deleted is settled wherever the sheet is; the sheet closes only where that loses
+  // nothing written.
   #deleted(
-    kid: Ready,
-    plan: Plan & { readonly id: number },
+    kid: Kid,
+    deleted: Pick<DeleteRecord, "planId" | "plan" | "day">,
     afterError: boolean,
     ctx: ViewContext,
   ): void {
-    const { t } = ctx;
-    const { records } = this.#host;
-    const day = this.#day;
-    records.setDeleting(kid.child, plan.id, undefined);
-    records.deleteCovered(kid.child, day, (other) =>
-      seriesCovers(plan.repeat, plan.repeat_to, day, other),
+    deletedSeries(
+      this.#host.records,
+      { ...deleted, child: kid.child },
+      afterError,
+      ctx,
+      this.#named(),
     );
-    const text = [
-      t("kgDeleted", {
-        name: possessive(kid.name, ctx),
-        day: formatWeekdayShortDate(day, ctx.language),
-      }),
-      afterError ? t("doneAfterError", { what: t("afterRepeatDeleted") }) : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-    records.saved(new Set([recordKey(kid.child, day)]), text);
-    records.say(text);
     if (this.#deleting?.id === kid.child.child_id) this.#deleting = undefined;
-    if (this.#open) this.#close?.();
+    if (this.#open && this.#nothingUntried(ctx)) this.#close?.();
+    else this.#update();
   }
 
   // Sends the delete once; how it went is kept with the series, past the step and the sheet.
   async #sendDelete(kid: Ready, deleting: Deleting, ctx: ViewContext): Promise<void> {
     const { records } = this.#host;
     const { plan } = deleting;
-    if (!this.#host.online() || records.deleting(kid.child, plan.id)) return;
+    const before = records.deleting(kid.child, plan.id);
+    // A delete from an earlier day covers one not confirmed from a later day, never the reverse.
+    if (!this.#host.online() || (before && before.day <= this.#day)) return;
     const name = possessive(kid.name, ctx);
-    const pending = { child: kid.child, planId: plan.id, sent: undefined, lost: false };
+    const pending = {
+      child: kid.child,
+      planId: plan.id,
+      plan,
+      day: this.#day,
+      sent: undefined,
+      lost: false,
+      hidden: false,
+    };
     records.setDeleting(kid.child, plan.id, { ...pending, status: "sending" });
     deleting.status = "ready";
     this.#update();
@@ -2110,7 +2204,7 @@ class Sheet {
         plan.id,
         this.#day,
       );
-      this.#deleted(kid, plan, afterError, ctx);
+      this.#deleted(kid, pending, afterError, ctx);
     } catch (error: unknown) {
       const failure = failureOf(error);
       const sent = failure.unsure;
@@ -2133,36 +2227,28 @@ class Sheet {
   }
 
   // Reads back a delete not confirmed, sending nothing; found not done, it may be sent again.
-  async #checkDelete(
-    kid: Ready,
-    plan: Plan & { readonly id: number },
-    ctx: ViewContext,
-  ): Promise<void> {
-    const { records } = this.#host;
-    const pending = records.deleting(kid.child, plan.id);
-    if (!this.#host.online() || pending?.status !== "unknown" || !pending.sent) return;
-    records.setDeleting(kid.child, plan.id, { ...pending, status: "checking" });
-    const result = await checkChange(this.#host.state.callWS, pending.sent);
+  async #checkDelete(kid: Kid, pending: DeleteRecord, ctx: ViewContext): Promise<void> {
+    if (!this.#host.online()) return;
+    const result = await checkDelete(
+      this.#host.records,
+      pending,
+      this.#host.state.callWS,
+      ctx,
+      this.#named(),
+    );
     if (result === "done") {
-      this.#deleted(kid, plan, false, ctx);
-      return;
-    }
-    const name = possessive(kid.name, ctx);
-    if (result === "not_done") {
+      if (this.#deleting?.id === kid.child.child_id) this.#deleting = undefined;
+      if (this.#open && this.#nothingUntried(ctx)) this.#close?.();
+    } else if (result === "not_done") {
       this.#scopeOpen.add(kid.child.child_id);
-      records.setDeleting(kid.child, plan.id, undefined);
       if (this.#deleting) this.#deleting.status = "notDone";
-      records.say(ctx.t("kgDeleteNotDone"));
-    } else {
-      records.setDeleting(kid.child, plan.id, { ...pending, status: "unknown", lost: false });
-      records.say(ctx.t("kgDeleteUnknown", { name }));
     }
     this.#update();
   }
 
   // A delete on its way or not confirmed, in place of the button that sends it.
-  #deletePending(kid: Ready, plan: Plan & { readonly id: number }, ctx: ViewContext): unknown {
-    const pending = this.#host.records.deleting(kid.child, plan.id);
+  #deletePending(kid: Kid, plan: Plan & { readonly id: number }, ctx: ViewContext): unknown {
+    const pending = this.#host.records.deletingOn(kid.child, plan.id, this.#day);
     if (!pending) return undefined;
     const { t } = ctx;
     const name = possessive(kid.name, ctx);
@@ -2180,7 +2266,7 @@ class Sheet {
         type="button"
         aria-disabled=${ready ? "false" : "true"}
         @click=${() => {
-          void this.#checkDelete(kid, plan, ctx);
+          void this.#checkDelete(kid, pending, ctx);
         }}
       >
         ${t("kgCheck")}

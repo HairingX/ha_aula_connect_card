@@ -4,8 +4,13 @@ import {
   addDays,
   dayOf,
   daysBetween,
+  formatDate,
   formatDay,
+  formatDayMonth,
+  formatDayRange,
+  formatShortDate,
   formatTimeParts,
+  formatWeekdayShortDate,
   isDay,
   isWeekend,
   startOfWeek,
@@ -137,8 +142,20 @@ describe("calendar arithmetic", () => {
 
 describe("formatting", () => {
   it("formats a day in the language", () => {
-    expect(formatDay("2026-10-29", "da")).toBe("torsdag 29. oktober");
-    expect(formatDay("2026-10-29", "en")).toBe("Thursday, October 29");
+    expect(formatDay("2026-10-29", "da")).toBe("torsdag 29.\u00a0oktober");
+    expect(formatDay("2026-10-29", "en")).toBe("Thursday, October\u00a029");
+  });
+
+  it("never breaks a line between a day of month and its month", () => {
+    expect(formatShortDate("2026-12-17", "da")).toBe("17.\u00a0dec.");
+    expect(formatShortDate("2026-12-17", "en")).toBe("Dec\u00a017");
+    expect(formatWeekdayShortDate("2026-12-17", "da")).toBe("torsdag 17.\u00a0dec.");
+    expect(formatDayMonth("2026-12-17", "da")).toBe("17.\u00a0december");
+    expect(formatDate("2026-12-17", "da")).toBe("17.\u00a0december 2026");
+    expect(formatDayRange("2026-12-21", "2026-12-23", "da", "short").replace(/\u2060/g, "")).toBe(
+      "21.–23.\u00a0dec.",
+    );
+    expect(formatDayRange("2026-12-21", "2026-12-21", "da", "short")).toBe("21.\u00a0dec.");
   });
 
   it("formats a time in the time zone, in 24 or 12 hours", () => {

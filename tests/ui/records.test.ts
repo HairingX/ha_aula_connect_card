@@ -2,12 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
-import { padForSnackbar } from "../../src/ui/presence-dom.ts";
-import { PlanRecords, recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
+import { padForSnackbar, placeRegion } from "../../src/ui/presence-dom.ts";
+import {
+  PlanRecords,
+  recordsFor,
+  SAY_MS,
+  type DeleteRecord,
+  type PlanRecord,
+} from "../../src/ui/records.ts";
 import { FakeConnection, present } from "../fake-hass.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 const IDA = present(CHILDREN[0]);
+const OSKAR = present(CHILDREN[1]);
 
 function record(day: string, child: Child = IDA): PlanRecord {
   return {
@@ -25,6 +32,35 @@ function record(day: string, child: Child = IDA): PlanRecord {
     checked: undefined,
     lost: false,
     lock: undefined,
+  };
+}
+
+function deleting(day: string, child: Child = IDA): DeleteRecord {
+  return {
+    child,
+    planId: child.child_id,
+    plan: {
+      id: child.child_id,
+      type: null,
+      entry: null,
+      exit: null,
+      exit_with: null,
+      self_decider_start: null,
+      self_decider_end: null,
+      comment: null,
+      spare_time: null,
+      repeat: "weekly",
+      repeat_from: null,
+      repeat_to: null,
+      default_entry: false,
+      default_exit: false,
+      outside_opening_hours: false,
+    },
+    day,
+    status: "unknown",
+    sent: { type: "aula_connect/plan/delete_repeat" },
+    lost: false,
+    hidden: false,
   };
 }
 
@@ -51,6 +87,19 @@ describe("Komme/gå's memory", () => {
     stop();
     records.delete(IDA, "2026-10-30");
     expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the series deletes not confirmed by the day, covering the day and those after", () => {
+    const records = new PlanRecords();
+    records.setDeleting(OSKAR, OSKAR.child_id, deleting("2026-11-05", OSKAR));
+    records.setDeleting(IDA, IDA.child_id, deleting("2026-10-29"));
+    expect(records.deletes().map((each) => each.day)).toEqual(["2026-10-29", "2026-11-05"]);
+    expect(records.deletingOn(OSKAR, OSKAR.child_id, "2026-10-29")).toBeUndefined();
+    expect(records.deletingOn(OSKAR, OSKAR.child_id, "2026-11-05")).toBeDefined();
+    records.set(record("2026-10-30"));
+    records.hide(records.all("2026-10-29"), records.deletes());
+    expect(records.deletes().map((each) => each.hidden)).toEqual([true, true]);
+    expect(records.all("2026-10-29").map((each) => each.hidden)).toEqual([true]);
   });
 
   it("is one for each connection", () => {
@@ -101,5 +150,41 @@ describe("Komme/gå's memory", () => {
     shadow.append(body);
     padForSnackbar(shadow);
     expect(body.style.paddingBottom).toBe("");
+  });
+
+  it("speaks from the topmost open dialog, and keeps the sheet's fields clear of its head and foot", () => {
+    const records = new PlanRecords();
+    const host = document.createElement("div");
+    const shadow = host.attachShadow({ mode: "open" });
+    document.body.append(host);
+    shadow.innerHTML = `<dialog class="detail kg-sheet" open>
+        <header class="kg-head"></header><div class="kg-foot"></div>
+        <dialog class="kg-confirm" open></dialog>
+      </dialog>
+      <dialog class="detail other"></dialog>`;
+    const sheet = shadow.querySelector<HTMLElement>("dialog.kg-sheet");
+    const head = shadow.querySelector<HTMLElement>(".kg-head");
+    const foot = shadow.querySelector<HTMLElement>(".kg-foot");
+    Object.defineProperty(head, "offsetHeight", { value: 64 });
+    Object.defineProperty(foot, "offsetHeight", { value: 80 });
+    placeRegion(records, shadow);
+    expect(records.region.parentElement).toBe(shadow.querySelector(".kg-confirm"));
+    expect(sheet?.style.scrollPaddingTop).toBe("80px");
+    expect(sheet?.style.scrollPaddingBottom).toBe("96px");
+    shadow.querySelector(".kg-confirm")?.removeAttribute("open");
+    shadow.querySelector(".other")?.setAttribute("open", "");
+    placeRegion(records, shadow);
+    expect(records.region.parentElement).toBe(shadow.querySelector(".other"));
+    head?.remove();
+    foot?.remove();
+    placeRegion(records, shadow);
+    expect(sheet?.style.scrollPaddingTop).toBe("");
+    expect(sheet?.style.scrollPaddingBottom).toBe("");
+    shadow.querySelectorAll("dialog").forEach((dialog) => {
+      dialog.removeAttribute("open");
+    });
+    placeRegion(records, shadow);
+    expect(records.region.parentElement).toBe(document.body);
+    host.remove();
   });
 });

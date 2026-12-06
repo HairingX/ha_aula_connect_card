@@ -17,6 +17,8 @@ import {
   row,
   save,
   sent,
+  snack,
+  FRIDAY,
   TODAY,
   usePresenceTests,
   write,
@@ -423,7 +425,7 @@ describe("a series delete not confirmed", () => {
     await settled(card);
     await tap(card, "dialog .detail-close");
     expect(all(card, "dialog .kg-delete-open")).toHaveLength(0);
-    expect(texts(card, "dialog .kg-scope .kg-error")).toEqual([
+    expect(texts(card, "dialog .kg-delete-result .kg-error")).toEqual([
       "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
     ]);
     await closeSheet(card);
@@ -434,7 +436,7 @@ describe("a series delete not confirmed", () => {
     expect(all(card, "dialog .kg-delete-open")).toHaveLength(0);
     await tap(card, "dialog .kg-check-delete");
     await settled(card);
-    expect(texts(card, "dialog .kg-scope .kg-error")).toEqual([]);
+    expect(texts(card, "dialog .kg-delete-result .kg-error")).toEqual([]);
     expect(all(card, "dialog .kg-delete-open")).toHaveLength(1);
     expect(sent(hass, "check")).toHaveLength(2);
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
@@ -453,14 +455,12 @@ describe("a series delete not confirmed", () => {
     await openDelete(card);
     await tap(card, "dialog .kg-delete");
     await closeSheet(card);
-    await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-scope .window-note")).toEqual(["Sletter Idas gentagelse …"]);
-    expect(all(card, "dialog .kg-delete-open")).toHaveLength(0);
-    await closeSheet(card);
+    expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual(["Sletter Idas gentagelse …"]);
+    expect(find(card, row(1001, TODAY)).getAttribute("aria-disabled")).toBe("true");
     fail(lost());
     await settled(card);
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-scope .kg-error")).toEqual([
+    expect(texts(card, "dialog .kg-delete-result .kg-error")).toEqual([
       "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om Idas gentagelse blev slettet.",
     ]);
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
@@ -500,11 +500,109 @@ describe("a series delete not confirmed", () => {
     await openDelete(card);
     await tap(card, "dialog .kg-delete");
     await tap(card, "dialog .detail-close");
-    expect(texts(card, "dialog .kg-scope .window-note")).toEqual(["Sletter Idas gentagelse …"]);
+    expect(texts(card, "dialog .kg-delete-result .window-note")).toEqual([
+      "Sletter Idas gentagelse …",
+    ]);
     release({ deleted: true });
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+  });
+
+  it("found deleted on another day of the series says and forgets it from its own day", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    const records = recordsFor(hass.connection);
+    records.set({ ...pickedUpBy(IDA, "Mormor Grethe"), day: "2026-11-12" });
+    await openDelete(card);
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await closeSheet(card);
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1001, "2026-11-05"));
+    await tap(card, "dialog .kg-check-delete");
+    await settled(card);
+    expect(snack(card)).toBe("Idas gentagelse er slettet fra torsdag 29. okt.");
+    expect(records.all(TODAY)).toEqual([]);
+  });
+
+  it("not confirmed from a later day leaves an earlier day's delete to be sent, once", async () => {
+    let first = true;
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          if (first) {
+            first = false;
+            throw wsError("unknown", "No answer");
+          }
+          return { deleted: true };
+        },
+      }),
+    });
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1001, "2026-11-05"));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await closeSheet(card);
+    await openDelete(card);
+    const button = find(card, "dialog .kg-delete", undefined, HTMLElement);
+    button.click();
+    button.click();
+    await settled(card);
+    expect(sent(hass, "plan/delete_repeat").map((message) => message.date)).toEqual([
+      "2026-11-05",
+      TODAY,
+    ]);
+    expect(recordsFor(hass.connection).deletes()).toEqual([]);
+  });
+
+  it("found deleted by Tjek igen in its step closes the sheet", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    await openDelete(card);
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await tap(card, "dialog .kg-check-delete");
+    await settled(card);
+    expect(all(card, "dialog.kg-sheet[open]")).toHaveLength(0);
+    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+  });
+
+  it("not confirmed is shown on its own day and after, never before", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+      }),
+    });
+    await tap(card, ".kg-more-weeks");
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1001, "2026-11-05"));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await closeSheet(card);
+    await tap(card, row(1001, TODAY));
+    expect(all(card, "dialog .kg-check-delete")).toHaveLength(0);
+    await closeSheet(card);
+    await tap(card, row(1001, "2026-11-12"));
+    expect(all(card, "dialog .kg-check-delete")).toHaveLength(1);
   });
 
   it("deleted forgets only the later days of the series", async () => {
@@ -516,6 +614,142 @@ describe("a series delete not confirmed", () => {
     await tap(card, "dialog .kg-delete");
     await settled(card);
     expect(records.all(TODAY).map((each) => each.day)).toEqual(["2026-11-06"]);
+  });
+});
+
+describe("a series delete not confirmed, outside its step", () => {
+  it("locks the child, marks its days from the delete's on, and is read back from the snackbar", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1001, "2026-11-05"));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await tap(card, "dialog .detail-close");
+    expect(texts(card, "dialog .kg-for .face-choice > span:nth-child(2)")).toEqual([
+      "Ida · Tjek først",
+      "Oskar",
+    ]);
+    await closeSheet(card);
+    const said = "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.";
+    expect(texts(card, `${row(1001, "2026-11-05")} .kg-row-note`)).toEqual([said]);
+    expect(find(card, row(1001, "2026-11-05")).classList.contains("marked")).toBe(true);
+    expect(find(card, row(1001, TODAY)).classList.contains("marked")).toBe(false);
+    expect(snack(card)).toBe(said);
+    expect(texts(card, ".kg-snackbar button")).toEqual(["Tjek igen", "Vis", "Luk"]);
+    await tap(card, ".kg-snack-check");
+    await settled(card);
+    expect(sent(hass, "check")).toEqual([
+      expect.objectContaining({ change: "plan/delete_repeat", plan_id: 11, date: "2026-11-05" }),
+    ]);
+    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+    expect(snack(card)).toBe("Idas gentagelse er slettet fra torsdag 5. nov.");
+  });
+
+  it("is counted with the days not confirmed, and hidden with them", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+      }),
+    });
+    recordsFor(hass.connection).set({
+      ...pickedUpBy(OSKAR, "Mormor Grethe"),
+      day: FRIDAY,
+      status: "unknown",
+      hidden: false,
+    });
+    await openDelete(card);
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await closeSheet(card);
+    expect(snack(card)).toBe("2 ændringer er ikke bekræftet");
+    expect(texts(card, ".kg-snackbar button")).toEqual(["Vis", "Luk"]);
+    await tap(card, ".kg-snack-close");
+    expect(all(card, ".kg-snackbar")).toHaveLength(0);
+    expect(find(card, row(1001, TODAY)).classList.contains("marked")).toBe(true);
+  });
+});
+
+describe("a sheet with something written that no save has tried", () => {
+  it("stays open when a day read back is found saved", async () => {
+    let first = true;
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": (message) => {
+          if (message.child_id === 1001 && first) {
+            first = false;
+            throw wsError("unknown", "No answer");
+          }
+          return { saved: true };
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    await sendHomeForAll(card);
+    await save(card);
+    expect(status(hass, IDA)).toBe("unknown");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-entry", "0900");
+    await tap(card, "dialog .kg-check");
+    await settled(card);
+    expect(status(hass, IDA)).toBeUndefined();
+    expect(all(card, "dialog.kg-sheet[open]")).toHaveLength(1);
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida og Oskar i dag"]);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+
+  it("stays open when a series delete read back is found done", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () => {
+          throw wsError("unknown", "No answer");
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await tap(card, "dialog .detail-close");
+    await write(card, "#kg-entry", "0900");
+    await tap(card, "dialog .kg-check-delete");
+    await settled(card);
+    expect(all(card, "dialog.kg-sheet[open]")).toHaveLength(1);
+    expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("09.00");
+  });
+
+  it("stays open when a series delete left on its way is done", async () => {
+    let release: (answer: unknown) => void = () => undefined;
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/delete_repeat": () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await tap(card, "dialog .detail-close");
+    await write(card, "#kg-entry", "0900");
+    release({ deleted: true });
+    await settled(card);
+    expect(all(card, "dialog.kg-sheet[open]")).toHaveLength(1);
+    expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("09.00");
   });
 });
 

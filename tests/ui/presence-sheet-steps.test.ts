@@ -166,9 +166,46 @@ describe("the live region", () => {
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(region.parentElement).toBe(document.body);
-    expect(region.textContent).not.toBe("Gemt for Ida i dag");
+    expect(region.textContent).not.toBe("Gemt for Ida i dag.");
     await vi.advanceTimersByTimeAsync(SAY_MS);
-    expect(region.textContent).toBe("Gemt for Ida i dag");
+    expect(region.textContent).toBe("Gemt for Ida i dag.");
+  });
+});
+
+describe("the live region after a save that failed", () => {
+  async function saveBoth(answers: Record<number, () => unknown>): Promise<string> {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": (message) =>
+          answers[Number(message.child_id)]?.() ?? { saved: true },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "1500");
+    await write(card, "#kg-entry", "8");
+    await save(card);
+    await vi.advanceTimersByTimeAsync(SAY_MS);
+    return recordsFor(hass.connection).region.textContent;
+  }
+
+  const unknown = (): never => {
+    throw wsError("unknown", "No answer");
+  };
+  const notDone = (): never => {
+    throw wsError("not_done", "Not done");
+  };
+
+  it("says a day not confirmed apart from one not saved, and one saved too", async () => {
+    expect(await saveBoth({ 1001: unknown, 1002: unknown })).toBe(
+      "Ikke bekræftet for Ida og Oskar i dag.",
+    );
+    expect(await saveBoth({ 1001: unknown, 1002: notDone })).toBe(
+      "Ikke gemt for Oskar i dag. Ikke bekræftet for Ida i dag.",
+    );
+    expect(await saveBoth({ 1001: unknown })).toBe(
+      "Gemt for Oskar i dag. Ikke bekræftet for Ida i dag.",
+    );
   });
 });
 
@@ -236,7 +273,7 @@ describe("closing the sheet", () => {
     release({ saved: true });
     await settled(card);
     await settled(card);
-    expect(snack(card)).toBe("Gemt for Ida i dag");
+    expect(snack(card)).toBe("Gemt for Ida i dag.");
     expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 
@@ -336,7 +373,7 @@ describe("the sheet's checks", () => {
     await tap(card, "dialog .kg-check");
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(snack(card)).toBe("Gemt for Ida i dag");
+    expect(snack(card)).toBe("Gemt for Ida i dag.");
   });
 
   it("says a day refused where the hours are not known, and that Aula still cannot tell", async () => {
@@ -409,7 +446,9 @@ describe("the sheet's fields", () => {
     await settled(card);
     await choose(card, "Hver anden uge");
     await settled(card);
-    expect(texts(card, "dialog .kg-repeat .field-help")[1]).toBe("Gentages i lige uger fra uge 44");
+    expect(texts(card, "dialog .kg-repeat .field-help")[1]).toBe(
+      "Gentages i lige uger fra uge 44.",
+    );
     expect(texts(card, "dialog .kg-warning")[0]).toBe(
       "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra fredag 30. okt. til fredag 27. nov. Gemmer du, overskrives de.",
     );
@@ -535,7 +574,7 @@ describe("the sheet's saves", () => {
     await choose(card, "Hver uge");
     await settled(card);
     await save(card);
-    expect(snack(card)).toBe("Gemt for Ida fredag Aula svarede med en fejl, men tiderne er gemt.");
+    expect(snack(card)).toBe("Gemt for Ida fredag. Aula svarede med en fejl, men tiderne er gemt.");
     expect(records.all(TODAY).map((each) => each.day)).toEqual(["2026-11-05"]);
   });
 
@@ -604,7 +643,7 @@ describe("the sheet's saves", () => {
     await settled(card);
     await choose(card, "Hver anden uge");
     expect(texts(card, "dialog .kg-repeat .field-help")[1]).toBe(
-      "Gentages i ulige uger fra uge 45",
+      "Gentages i ulige uger fra uge 45.",
     );
   });
 });
@@ -693,5 +732,8 @@ describe("an error of the sheet", () => {
     await tap(card, "dialog .kg-save");
     const remark = spoken(card, root(card).querySelector("#kg-spareComment"));
     expect(remark).toEqual(["1 tegn for meget."]);
+    expect(
+      find(card, "#kg-spareComment", undefined, HTMLElement).getAttribute("aria-invalid"),
+    ).toBe("true");
   });
 });

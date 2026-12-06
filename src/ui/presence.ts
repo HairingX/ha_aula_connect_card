@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchOpeningHours } from "../core/api.ts";
-import { checkRecord, unsure } from "./plan-check.ts";
+import { checkDelete, checkRecord, unsure } from "./plan-check.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
@@ -24,7 +24,13 @@ import {
   startOfWeek,
   weekNumber,
 } from "../core/dates.ts";
-import { recordKey, recordsFor, type PlanRecord, type PlanRecords } from "./records.ts";
+import {
+  recordKey,
+  recordsFor,
+  type DeleteRecord,
+  type PlanRecord,
+  type PlanRecords,
+} from "./records.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
@@ -38,7 +44,7 @@ import {
   type PlansData,
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
-import { PLAN_AHEAD_WEEKS } from "../model/plans.ts";
+import { inSeries, PLAN_AHEAD_WEEKS } from "../model/plans.ts";
 import {
   childEnds,
   effective,
@@ -122,20 +128,30 @@ export function shownWeeks(
     .map((monday) => ({ start: monday, end: addDays(monday, 7) }));
 }
 
+/** A child's day. */
+export interface DayOf {
+  /** The child. */
+  readonly child: Child;
+  /** The day. */
+  readonly day: Day;
+}
+
 /** What a page that shows the snackbar does with it. */
 export interface SnackbarActions {
-  /** Brings the first record's day into sight with the focus; undefined where no page shows it. */
-  readonly show: ((record: PlanRecord) => void) | undefined;
+  /** Brings a child's day into sight with the focus; undefined where no page shows it. */
+  readonly show: ((at: DayOf) => void) | undefined;
   /** Sends what Aula Connect needs to read a record back. */
   readonly callWS: CallWS;
   /** Whether the connection is up. */
   readonly online: boolean;
+  /** Names a child as it is shown. */
+  readonly name: (child: Child) => string;
 }
 
 /**
- * Renders the snackbar: how far a save is, the days not saved or not confirmed, counted by child
- * and day, with **Vis** and **Luk**, and **Tjek igen** for one not confirmed; else, for a while,
- * what was saved. Nothing where there is nothing to say.
+ * Renders the snackbar: how far a save is, the days not saved or not confirmed and the series
+ * deletes not confirmed, counted by child and day, with **Vis** and **Luk**, and **Tjek igen** for
+ * one not confirmed; else, for a while, what was saved. Nothing where there is nothing to say.
  */
 export function snackbar(
   records: PlanRecords,
@@ -146,20 +162,27 @@ export function snackbar(
   const all = records.all(ctx.today);
   const saving = all.filter((record) => record.status === "saving");
   const shown = all.filter((record) => record.status !== "saving" && !record.hidden);
+  const deletes = records.deletes().filter((each) => each.status !== "sending" && !each.hidden);
+  const total = shown.length + deletes.length;
   const flash = records.flash(Date.now());
   const named = (record: PlanRecord): string =>
-    t("kgNamedDay", { name: record.child.first_name, day: dayWord(record.day, ctx) });
+    t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
   const [first] = shown;
+  const [deleting] = deletes;
   let text: string | undefined;
-  if (first && shown.length === 1) {
+  if (deleting && total === 1) {
+    text = t(deleting.lost ? "kgDeleteLost" : "kgDeleteUnknown", {
+      name: possessive(actions.name(deleting.child), ctx),
+    });
+  } else if (first && total === 1) {
     const record = first;
     text = unsure(record)
       ? t("kgSnackUnknown", {
-          name: possessive(record.child.first_name, ctx),
+          name: possessive(actions.name(record.child), ctx),
           day: dayWord(record.day, ctx),
         })
       : t("kgSnackNotSaved", { what: named(record) });
-  } else if (shown.length === 2) {
+  } else if (shown.length === 2 && total === 2) {
     const failed = shown.filter((record) => !unsure(record));
     const open = shown.filter(unsure);
     text = joinSentences(
@@ -168,8 +191,10 @@ export function snackbar(
         open.length > 0 ? t("kgSnackNotConfirmed", { what: listOf(open.map(named), ctx) }) : "",
       ].filter(Boolean),
     );
-  } else if (shown.length > 2) {
-    text = t(shown.some(unsure) ? "kgSnackManyUnsure" : "kgSnackMany", { n: shown.length });
+  } else if (total >= 2) {
+    text = t(shown.some(unsure) || deletes.length > 0 ? "kgSnackManyUnsure" : "kgSnackMany", {
+      n: total,
+    });
   }
   const progress = saving.find(
     (record) => record.progress !== undefined && record.progress.index > 0,
@@ -177,7 +202,7 @@ export function snackbar(
   const lines = [
     progress?.progress
       ? t("kgStillSaving", {
-          name: progress.child.first_name,
+          name: actions.name(progress.child),
           index: progress.progress.index,
           total: progress.progress.total,
         })
@@ -186,32 +211,40 @@ export function snackbar(
     text === undefined && progress === undefined ? flash?.text : undefined,
   ].filter((line): line is string => line !== undefined);
   if (lines.length === 0) return nothing;
-  const single = first && shown.length === 1 && unsure(first) ? first : undefined;
+  const single = first && total === 1 && unsure(first) ? first : undefined;
+  const lone = deleting && total === 1 ? deleting : undefined;
+  const checking = single?.status === "checking" || lone?.status === "checking";
+  const check = single
+    ? (): void => {
+        void checkRecord(records, single, actions.callWS, ctx, actions.name);
+      }
+    : lone
+      ? (): void => {
+          void checkDelete(records, lone, actions.callWS, ctx, actions.name);
+        }
+      : undefined;
   const { show } = actions;
+  const at: DayOf | undefined = [first, deleting]
+    .filter((each): each is PlanRecord | DeleteRecord => each !== undefined)
+    .sort((a, b) => a.day.localeCompare(b.day))[0];
   return html`<div class="kg-snackbar">
     <p class="kg-snack-text">${lines.join(" ")}</p>
     ${
-      single && actions.online && single.status !== "checking"
-        ? html`<button
-            class="text-button kg-snack-check"
-            type="button"
-            @click=${() => {
-              void checkRecord(records, single, actions.callWS, ctx);
-            }}
-          >
+      check && actions.online && !checking
+        ? html`<button class="text-button kg-snack-check" type="button" @click=${check}>
             ${t("kgCheck")}
           </button>`
-        : single && !actions.online
+        : check && !actions.online
           ? html`<p class="kg-snack-note">${t("kgWaitCheck")}</p>`
           : nothing
     }
     ${
-      first && show
+      at && show
         ? html`<button
             class="text-button kg-snack-show"
             type="button"
             @click=${() => {
-              show(first);
+              show(at);
             }}
           >
             ${t("kgShow")}
@@ -219,12 +252,12 @@ export function snackbar(
         : nothing
     }
     ${
-      shown.length > 0
+      total > 0
         ? html`<button
             class="text-button kg-snack-close"
             type="button"
             @click=${() => {
-              records.hide(shown);
+              records.hide(shown, deletes);
             }}
           >
             ${t("close")}
@@ -242,6 +275,8 @@ export interface DayRow {
   readonly on: PlanOn | undefined;
   /** Its record of the day. */
   readonly record: PlanRecord | undefined;
+  /** The delete of its series on its way or not confirmed that covers the day; else undefined. */
+  readonly deleting: DeleteRecord | undefined;
 }
 
 /** A child's row of a day whose coming and going has come. */
@@ -328,11 +363,16 @@ function recordLine(
   };
 }
 
-function rowText(row: LoadedRow, day: Day, ctx: ViewContext, online: boolean): RowText {
+function rowText(
+  row: LoadedRow,
+  day: Day,
+  ctx: ViewContext,
+  online: boolean,
+  name: string,
+): RowText {
   const { t } = ctx;
   const { on, record } = row;
   const now = dayLine(on.day.plan, on.data, day, ctx);
-  const name = row.item.family.child.first_name;
   if (on.day.locked !== null) {
     const locked = t(LOCKS[on.day.locked]);
     return { line: locked, label: locked, note: t("kgCannotPlan") };
@@ -341,13 +381,17 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, online: boolean): R
   if (record) {
     const { line, label } = recordLine(record, now, writtenLine(record, on, day, ctx), ctx);
     if (record.status === "saving")
-      return { line, label: `${label}${t("kgSuffixSaving")}`, note: t("kgWaitSaving", { name }) };
+      return {
+        line,
+        label: `${label}${t("kgSuffixSaving")}`,
+        note: t("kgWaitSaving", { name: possessive(name, ctx) }),
+      };
     if (record.status === "checking")
       return {
         line: html`${line}
           <span class="kg-hint">${t("kgCheckingLine", { name: possessive(name, ctx) })}</span>`,
         label: `${label}${t("kgSuffixChecking")}`,
-        note: t("kgWaitChecking", { name }),
+        note: t("kgWaitChecking", { name: possessive(name, ctx) }),
       };
     const hint = online ? ` ${t(unsure(record) ? "kgTapCheck" : "kgTapOpen")}` : "";
     return {
@@ -355,6 +399,14 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, online: boolean): R
       label: `${label}${hint}${offline}`,
       note: undefined,
     };
+  }
+  if (row.deleting) {
+    const { status, lost } = row.deleting;
+    const said = t(
+      status === "sending" ? "kgDeletingNow" : lost ? "kgDeleteLost" : "kgDeleteUnknown",
+      { name: possessive(name, ctx) },
+    );
+    return { line: glue(now), label: joinSentences([now, `${said}${offline}`]), note: said };
   }
   return {
     line: glue(now),
@@ -388,11 +440,17 @@ function rowKey(child: Child, day: Day): string {
 function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions): TemplateResult {
   const { child } = row.item.family;
   const face = actions.state.face(child);
-  const { line, label, note } = rowText(row, day, ctx, actions.online);
+  const { line, label, note } = rowText(row, day, ctx, actions.online, face.name);
   const key = rowKey(child, day);
-  const { record } = row;
-  const waits = record?.status === "saving" || record?.status === "checking";
-  const marked = record !== undefined && record.status !== "saving";
+  const { record, deleting } = row;
+  const waits =
+    record?.status === "saving" ||
+    record?.status === "checking" ||
+    deleting?.status === "sending" ||
+    deleting?.status === "checking";
+  const marked =
+    (record !== undefined && record.status !== "saving") ||
+    (deleting !== undefined && deleting.status !== "sending");
   const lit = actions.flash.has(recordKey(child, day));
   const content = html`${faceImage(face)}
     <span class="kg-row-text">
@@ -400,7 +458,7 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
       <span class="kg-row-line">${line}</span>
       ${note ? html`<span class="kg-row-note">${note}</span>` : nothing}
     </span>
-    ${record ? icon(waits ? "mdi:progress-clock" : "mdi:alert-circle", "kg-row-mark") : nothing}`;
+    ${record || deleting ? icon(waits ? "mdi:progress-clock" : "mdi:alert-circle", "kg-row-mark") : nothing}`;
   const cls = `kg-row${marked ? " marked" : ""}${lit ? " lit" : ""}`;
   if (!plannable(row) && !record) return html`<li class=${cls}>${content}</li>`;
   const disabled = !actions.online || waits;
@@ -434,6 +492,7 @@ function editable(rows: readonly DayRow[]): DayRow[] {
     (row) =>
       !row.item.hidden &&
       plannable(row) &&
+      !row.deleting &&
       !(row.record && (unsure(row.record) || row.record.status === "saving")),
   );
 }
@@ -445,6 +504,7 @@ function editLabel(
   day: Day,
   ctx: ViewContext,
   coming: boolean,
+  state: CardState,
 ): string {
   const { t } = ctx;
   const word = dayWord(day, ctx);
@@ -452,7 +512,7 @@ function editLabel(
   if (chosen.length === rows.length) return t(coming ? "kgEditDayAll" : "kgEditAll", { day: word });
   return t(coming ? "kgEditDayFor" : "kgEditFor", {
     names: listOf(
-      chosen.map((row) => row.item.family.child.first_name),
+      chosen.map((row) => state.face(row.item.family.child).name),
       ctx,
     ),
     day: word,
@@ -492,7 +552,7 @@ function hoursOf(
     const { child } = row.item.family;
     const found = view.hours(child, day).data?.days.find((item) => item.date === day);
     return found && !found.closed && found.open !== null && found.close !== null
-      ? [{ name: child.first_name, open: found.open, close: found.close }]
+      ? [{ name: view.host.state.face(child).name, open: found.open, close: found.close }]
       : [];
   });
 }
@@ -540,9 +600,11 @@ export function renderTider(
   const rows = view.rows(day);
   const ready = rows.filter(loaded);
   const loading = ready.length < rows.length;
-  const all = actions.records.all(ctx.today);
+  // Only the card's own children's days are counted, and a day being saved is not yet unsaved.
+  const own = new Set(rows.map((row) => row.item.family.child.child_id));
+  const all = actions.records.all(ctx.today).filter((record) => own.has(record.child.child_id));
   const other = day === ctx.today ? next : ctx.today;
-  const otherRecords = all.filter((record) => record.day === other);
+  const otherRecords = all.filter((record) => record.day === other && record.status !== "saving");
   const segment = (value: Day, label: string): TemplateResult => {
     const marks = value === day ? [] : otherRecords;
     const name =
@@ -649,6 +711,7 @@ function editAll(
         day,
         ctx,
         coming,
+        actions.state,
       )}
     </button>
     ${actions.online ? nothing : html`<p class="window-note" id=${`kg-wait-${day}`}>${ctx.t("kgWaitEdit")}</p>`}
@@ -677,10 +740,11 @@ function coming(
   const weeks = [...new Set([...Array.from({ length: unfolded }, (_, n) => n), ...marked])].sort(
     (a, b) => a - b,
   );
-  const counted = new Set(later.map((record) => record.day)).size;
+  const unsaved = later.filter((record) => record.status !== "saving");
+  const counted = new Set(unsaved.map((record) => record.day)).size;
   const sum = [
     t("kgFrom2", { day: formatDay(first, ctx.language) }),
-    counted > 0 ? t(later.some(unsure) ? "kgDaysUnsure" : "kgDaysNotSaved", { n: counted }) : "",
+    counted > 0 ? t(unsaved.some(unsure) ? "kgDaysUnsure" : "kgDaysNotSaved", { n: counted }) : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -807,9 +871,13 @@ export function rowsFor(
 ): (day: Day) => DayRow[] {
   return (day) =>
     items.flatMap((item) => {
-      const record = records.get(item.family.child, day);
-      if (item.hidden && !record) return [];
-      return [{ item, on: planOn(snapshot, item.family.child, day), record }];
+      const { child } = item.family;
+      const record = records.get(child, day);
+      const on = planOn(snapshot, child, day);
+      const plan = on?.day.plan ?? null;
+      const deleting = inSeries(plan) ? records.deletingOn(child, plan.id, day) : undefined;
+      if (item.hidden && !record && !deleting) return [];
+      return [{ item, on, record, deleting }];
     });
 }
 
@@ -823,15 +891,26 @@ const PRIMARY: Rgb = [3, 169, 244];
 const ERROR: Rgb = [219, 68, 55];
 const SURFACE: Rgb = [255, 255, 255];
 
-// A theme may write a colour any way CSS takes; the browser gives a colour's computed value as rgb().
+// A theme may write a colour any way CSS takes; the browser gives a colour's computed value as
+// rgb(), but for one of CSS Color 4, such as oklch(), which keeps its own notation.
 function resolved(host: HTMLElement, value: string): Rgb | undefined {
   const probe = document.createElement("span");
   probe.style.color = value;
   if (probe.style.color === "") return undefined;
   (host.shadowRoot ?? host).append(probe);
-  const color = parseColor(getComputedStyle(probe).color);
+  const computed = getComputedStyle(probe).color;
   probe.remove();
-  return color;
+  return parseColor(computed) ?? painted(computed);
+}
+
+// A canvas paints any colour the browser knows in sRGB, read back from its one pixel.
+function painted(color: string): Rgb | undefined {
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return undefined;
+  context.fillStyle = color;
+  context.fillRect(0, 0, 1, 1);
+  const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+  return [red, green, blue];
 }
 
 /**
@@ -1013,7 +1092,7 @@ export function overviewTimes(
 export function elsewhereLine(
   records: readonly PlanRecord[],
   ctx: ViewContext,
-  show: ((record: PlanRecord) => void) | undefined,
+  show: ((at: DayOf) => void) | undefined,
 ): unknown {
   const [first] = records;
   if (!first || !show) return nothing;

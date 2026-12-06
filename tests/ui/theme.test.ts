@@ -51,9 +51,30 @@ describe("Komme/gå's colours", () => {
     expect(plain.childNodes).toHaveLength(0);
   });
 
-  it("fall back to Home Assistant's own where a colour cannot be read", () => {
-    resolving({});
-    const element = host({ "--primary-color": "oklch(0.7 0.1 200)", "--error-color": "nonsense" });
+  it("are worked out from a colour of CSS Color 4, painted where its computed value is not rgb()", () => {
+    resolving({ teal: "oklch(0.55 0.1 170)" });
+    const filled: string[] = [];
+    const context = {
+      fillStyle: "",
+      fillRect(): void {
+        filled.push(context.fillStyle);
+      },
+      getImageData: () => ({ data: new Uint8ClampedArray([0, 128, 96, 255]) }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
+    const element = host({ "--primary-color": "teal" });
+    applyTheme(element, "");
+    expect(filled).toEqual(["oklch(0.55 0.1 170)"]);
+    expect(element.style.getPropertyValue("--kg-accent")).toBe(
+      css(readableOn([0, 128, 96], WHITE)),
+    );
+  });
+
+  it("fall back to Home Assistant's own where a colour cannot be read, nor painted", () => {
+    resolving({ teal: "oklch(0.7 0.1 200)" });
+    const element = host({ "--primary-color": "teal", "--error-color": "nonsense" });
     applyTheme(element, "");
     expect(element.style.getPropertyValue("--kg-accent")).toBe(
       css(readableOn([3, 169, 244], WHITE)),

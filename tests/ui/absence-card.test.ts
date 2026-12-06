@@ -139,6 +139,24 @@ describe("the Fravær card", () => {
     expect(windowText(card)).toBe("");
   });
 
+  it("gives the focus to the button that closes the window once the report is taken back", async () => {
+    const { card } = await mountAbsence("thu-1000", {
+      today: sickOskar(),
+      commands: commands(),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    find(card, "dialog .filled-button", "Fortryd sygemeldingen").click();
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(0);
+    const close = find(card, "dialog .filled-button", "Færdig");
+    expect(root(card).activeElement).toBe(close);
+    find(card, "dialog .detail-close", undefined, HTMLElement).focus();
+    if (card instanceof AulaConnectPresenceCard) card.requestUpdate();
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.classList.contains("detail-close")).toBe(true);
+  });
+
   it("says why a report could not be taken back, and offers it again", async () => {
     const { card, hass } = await mountAbsence("thu-1000", {
       today: sickOskar(),

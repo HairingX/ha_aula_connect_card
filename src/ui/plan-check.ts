@@ -13,10 +13,17 @@ import {
   type CheckResult,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { PLAN_LOCKS, type CallWS, type PlanLock } from "../core/types.ts";
+import { formatWeekdayShortDate } from "../core/dates.ts";
+import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
 import { dayWord, possessive } from "./plan-lines.ts";
-import { recordKey, type PlanRecord, type PlanRecords, type RecordStatus } from "./records.ts";
+import {
+  recordKey,
+  type DeleteRecord,
+  type PlanRecord,
+  type PlanRecords,
+  type RecordStatus,
+} from "./records.ts";
 
 /** How a change of Komme/gå's failed. */
 export interface Failure {
@@ -78,26 +85,35 @@ export function pickupWords(record: PlanRecord, name: string): { who: string; na
 
 /**
  * Reads back a record's change, sending nothing: a time saved after all is settled; one not
- * saved can be sent again; a name who collects found added lets the times be sent.
+ * saved can be sent again; a name who collects found added lets the times be sent of every child
+ * it was added for. `name` names a child as it is shown.
  */
 export async function checkRecord(
   records: PlanRecords,
   record: PlanRecord,
   callWS: CallWS,
   ctx: ViewContext,
+  name: (child: Child) => string,
 ): Promise<CheckResult | undefined> {
   const { sent } = record;
   if (!sent) return undefined;
   const { t } = ctx;
   const pickup = record.status === "pickupUnknown";
+  const message = JSON.stringify(sent);
   const round = pickup
     ? records
         .all(ctx.today)
-        .filter((each) => each.day === record.day && each.status === "pickupUnknown")
+        .filter(
+          (each) =>
+            each.day === record.day &&
+            each.status === "pickupUnknown" &&
+            JSON.stringify(each.sent) === message,
+        )
     : [record];
   for (const each of round) records.update(each.child, each.day, { status: "checking" });
   const result = await checkChange(callWS, sent);
-  const owner = possessive(record.child.first_name, ctx);
+  const shown = name(record.child);
+  const owner = possessive(shown, ctx);
   if (pickup) {
     if (result === "done" && typeof sent.entry_id === "string" && typeof sent.name === "string")
       records.addName(sent.entry_id, numbers(sent.child_ids), sent.name);
@@ -110,7 +126,7 @@ export async function checkRecord(
       });
     records.say(
       t(result === "done" ? "kgPickupChecked" : "kgNotConfirmed", {
-        who: pickupWords(record, record.child.first_name).who,
+        who: pickupWords(record, shown).who,
       }),
     );
     return result;
@@ -125,7 +141,7 @@ export async function checkRecord(
       records.deleteCovered(record.child, record.day, (day) =>
         seriesCovers(repeat, to, record.day, day),
       );
-    const text = t("kgSavedFor", { names: record.child.first_name, day: dayWord(record.day, ctx) });
+    const text = t("kgSavedFor", { names: shown, day: dayWord(record.day, ctx) });
     records.saved(new Set([recordKey(record.child, record.day)]), text);
     records.say(text);
     return result;
@@ -136,6 +152,67 @@ export async function checkRecord(
     lost: false,
   });
   records.say(t(result === "not_done" ? "kgCheckedNotDone" : "kgStillUnknown", { name: owner }));
+  return result;
+}
+
+/**
+ * Settles a series deleted from its day: forgets the delete and the days of the series Komme/gå
+ * kept from then on, lights the day up, and says it, saying too where Aula answered with an error
+ * though it was deleted. `name` names a child as it is shown.
+ */
+export function deletedSeries(
+  records: PlanRecords,
+  deleted: Pick<DeleteRecord, "child" | "planId" | "plan" | "day">,
+  afterError: boolean,
+  ctx: ViewContext,
+  name: (child: Child) => string,
+): void {
+  const { t } = ctx;
+  const { child, plan, day } = deleted;
+  records.setDeleting(child, deleted.planId, undefined);
+  records.deleteCovered(child, day, (other) =>
+    seriesCovers(plan.repeat, plan.repeat_to, day, other),
+  );
+  const text = [
+    t("kgDeleted", {
+      name: possessive(name(child), ctx),
+      day: formatWeekdayShortDate(day, ctx.language),
+    }),
+    afterError ? t("doneAfterError", { what: t("afterRepeatDeleted") }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  records.saved(new Set([recordKey(child, day)]), text);
+  records.say(text);
+}
+
+/**
+ * Reads back a series delete not confirmed, sending nothing: found done, it is settled; found not
+ * done, it is forgotten, to be sent again; else it stays not confirmed. `name` names a child as it
+ * is shown.
+ */
+export async function checkDelete(
+  records: PlanRecords,
+  pending: DeleteRecord,
+  callWS: CallWS,
+  ctx: ViewContext,
+  name: (child: Child) => string,
+): Promise<CheckResult | undefined> {
+  if (pending.status !== "unknown" || !pending.sent) return undefined;
+  const { child, planId } = pending;
+  records.setDeleting(child, planId, { ...pending, status: "checking" });
+  const result = await checkChange(callWS, pending.sent);
+  if (result === "done") {
+    deletedSeries(records, pending, false, ctx, name);
+    return result;
+  }
+  if (result === "not_done") {
+    records.setDeleting(child, planId, undefined);
+    records.say(ctx.t("kgDeleteNotDone"));
+  } else {
+    records.setDeleting(child, planId, { ...pending, status: "unknown", lost: false });
+    records.say(ctx.t("kgDeleteUnknown", { name: possessive(name(child), ctx) }));
+  }
   return result;
 }
 

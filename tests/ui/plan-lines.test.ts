@@ -73,12 +73,12 @@ describe("a plan in a line", () => {
     expect(seriesText(plan({ repeat: "every_2_weeks", repeat_to: null }), TODAY, DA)).toBe(
       "hver anden torsdag",
     );
-    expect(seriesText(plan({}), TODAY, DA)).toBe("hver torsdag til 17. dec.");
+    expect(seriesText(plan({}), TODAY, DA)).toBe("hver torsdag til 17.\u00a0dec.");
   });
 
   it("joins what is told, and says a day with none", () => {
     expect(planLine(plan({ entry: null, outside_opening_hours: true }), DATA, TODAY, DA)).toBe(
-      "Hentes 15.30 af Mor · hver uge til 17. dec. · Uden for åbningstiden",
+      "Hentes 15.30 af Mor · hver uge til 17.\u00a0dec. · Uden for åbningstiden",
     );
     expect(dayLine(null, DATA, TODAY, DA)).toBe("Ingen tider");
     expect(
@@ -91,8 +91,8 @@ describe("words of Komme/gå", () => {
   it("say a day, a name as its owner's, a time as a field writes it", () => {
     expect(dayWord(TODAY, DA)).toBe("i dag");
     expect(dayWord("2026-10-30", DA)).toBe("fredag");
-    expect(dayWord("2026-11-03", DA)).toBe("tirsdag 3. nov.");
-    expect(dayWord("2026-10-28", DA)).toBe("onsdag 28. okt.");
+    expect(dayWord("2026-11-03", DA)).toBe("tirsdag 3.\u00a0nov.");
+    expect(dayWord("2026-10-28", DA)).toBe("onsdag 28.\u00a0okt.");
     expect(possessive("Oskar", DA)).toBe("Oskars");
     expect(possessive("Lars", DA)).toBe("Lars'");
     expect(possessive("Ida", EN)).toBe("Ida's");

@@ -771,7 +771,7 @@ describe("a repeating event from the week", () => {
     await tap(card, "dialog .detail-close");
     const monday = present(
       [...(card.shadowRoot?.querySelectorAll<HTMLDetailsElement>(".day-row") ?? [])].find(
-        (row) => row.querySelector(".sr")?.textContent.includes("2. november") === true,
+        (row) => row.querySelector(".sr")?.textContent.includes("2.\u00a0november") === true,
       ),
     );
     expect(monday.textContent).toContain("Halloween-fest i SFO");

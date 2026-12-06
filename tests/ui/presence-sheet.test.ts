@@ -171,7 +171,7 @@ describe("who collects", () => {
       },
     ]);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Alma Hansens familie" });
-    expect(snack(card)).toBe("Gemt for Ida i dag");
+    expect(snack(card)).toBe("Gemt for Ida i dag.");
   });
 
   it("says when the contact lists are read, could not be, and reads them again on a tap", async () => {
@@ -321,6 +321,20 @@ describe("going home with another child", () => {
 });
 
 describe("more about the day", () => {
+  it("says of the times, not of the children, what is saved and what repeats", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
+      "Gentages: Ida kun torsdag 29. okt. · Oskar aldrig",
+    );
+    await openMore(card);
+    expect(texts(card, "dialog .field-help")).toContain(
+      "Gælder kun Oskar. Idas tider gemmes kun for torsdag 29. okt.",
+    );
+    await tap(card, "dialog .kg-repeat .kg-radio", "Hver uge");
+    expect(texts(card, "dialog .field-help")).toContain("Idas tider er uændrede og sendes ikke.");
+  });
+
   it("changes the remarks and the activity, and says what they are", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
@@ -335,7 +349,13 @@ describe("more about the day", () => {
     await save(card);
     expect(sent(hass, "plan/save")).toEqual([]);
     expect(texts(card, "#kg-comment-error")).toHaveLength(1);
+    expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
     await write(card, "#kg-comment", "Hentes tidligt");
+    expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
+      "false",
+    );
     const spare = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
     spare.checked = true;
     spare.dispatchEvent(new Event("change"));
@@ -383,6 +403,17 @@ describe("more about the day", () => {
     await write(card, "#kg-repeatTo", "18.12.2026");
     expect(texts(card, "#kg-repeatTo-help")[0]).toContain("18. dec. 2026");
     expect(texts(card, "#kg-repeatTo-help")[0]).toContain("vælg i kalenderen");
+    expect(find(card, "#kg-repeatTo", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
+      "false",
+    );
+    await write(card, "#kg-repeatTo", "18.13");
+    expect(find(card, "#kg-repeatTo", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(texts(card, "#kg-repeatTo-help")).toEqual([
+      "Skriv fx 18.12 eller 18.12.2026, eller vælg i kalenderen. Højst et år frem.",
+    ]);
+    await write(card, "#kg-repeatTo", "18.12.2026");
     const pick = find(card, "dialog .kg-pick");
     expect(pick.getAttribute("aria-label")).toBe("Vælg slutdatoen i kalenderen");
     const picker = find(card, "dialog .kg-picker", undefined, HTMLInputElement);
@@ -407,6 +438,26 @@ describe("more about the day", () => {
     await save(card);
     expect(sent(hass, "plan/overlap").length).toBeGreaterThan(0);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ entry: "08:30", repeat: "never" });
+  });
+
+  it("names a time that cannot be read, alone, and Save shows where it is", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    const entry = find(card, "#kg-entry", undefined, HTMLInputElement);
+    entry.value = "25";
+    entry.dispatchEvent(new Event("input"));
+    await settled(card);
+    expect(texts(card, "#kg-save-note")).toEqual([
+      "Feltet ”Kommer kl.” kan ikke læses. Skriv tiden som 14.30.",
+    ]);
+    const button = find(card, "dialog .kg-save", undefined, HTMLElement);
+    expect(button.getAttribute("aria-disabled")).toBe("false");
+    button.focus();
+    await tap(card, "dialog .kg-save");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement).toBe(entry);
+    expect(texts(card, "#kg-entry-error")).toEqual(["Skriv tiden som 14.30."]);
+    expect(sent(hass, "plan/save")).toEqual([]);
   });
 
   it("asks the end date written alone where the browser has no date picker", async () => {
@@ -601,6 +652,21 @@ describe("the sheet's children", () => {
     expect(root(card).activeElement?.id).toBe("kg-title");
   });
 
+  it("gives the focus back to the field written in after Escape asked whether to discard", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "1510");
+    const field = find(card, "#kg-exit", undefined, HTMLInputElement);
+    field.focus();
+    // Escape closes the dialog first, which moves the focus out of it.
+    field.blur();
+    find(card, "dialog.kg-sheet", undefined, HTMLElement).dispatchEvent(new Event("close"));
+    await settled(card);
+    expect(all(card, "dialog .kg-confirm")).toHaveLength(1);
+    await press(card, "dialog .kg-keep");
+    expect(root(card).activeElement).toBe(field);
+  });
+
   it("saves one child after the other, saying how far it is", async () => {
     const third: Child = {
       ...present(CHILDREN[1]),
@@ -631,7 +697,7 @@ describe("the sheet's children", () => {
     release();
     await settled(card);
     await settled(card);
-    expect(snack(card)).toBe("Gemt for Ida, Oskar og Ane i dag");
+    expect(snack(card)).toBe("Gemt for Ida, Oskar og Ane i dag.");
   });
 });
 
@@ -659,6 +725,34 @@ describe("the sheet and sickness", () => {
     await tap(card, "dialog dialog .filled-button");
     await settled(card);
     expect(sent(hass, "sick/undo")).toHaveLength(1);
+  });
+
+  it("gives the focus to the sick button when Fortryd is gone with the report taken back", async () => {
+    const { card, hass } = await presence({
+      today: (child) => {
+        const day = todayOf(child);
+        return child.child_id === 1002
+          ? { ...day, sick: { route: "aula", today: true, since: TODAY, wrote_yesterday: false } }
+          : day;
+      },
+      commands: commands({ "aula_connect/sick/undo": () => ({ route: "aula" }) }),
+    });
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-sick .text-button");
+    await tap(card, "dialog dialog .filled-button");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.textContent.trim()).toBe("Færdig");
+    for (const item of hass.connection.active) {
+      if (item.message.type !== "aula_connect/today/subscribe") continue;
+      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
+      if (child) item.callback(todayOf(child));
+    }
+    await settled(card);
+    expect(all(card, "dialog [data-undo]")).toHaveLength(0);
+    await tap(card, "dialog dialog .filled-button", "Færdig");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(all(card, "dialog dialog")).toHaveLength(0);
+    expect(root(card).activeElement?.classList.contains("kg-sick-button")).toBe(true);
   });
 });
 

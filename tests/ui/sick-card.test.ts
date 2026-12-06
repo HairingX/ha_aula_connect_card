@@ -11,7 +11,7 @@ import { all, mount, text, unmountAll, type Card, type MountOptions } from "../f
 import { OSKAR_ELSEWHERE } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 
@@ -987,6 +987,68 @@ describe("choosing the child", () => {
     expect(texts(card, "dialog .done-line > span")).toEqual(["Ida er meldt syg i dag"]);
     expect(texts(card, "dialog .window-actions button")).toEqual(["Færdig"]);
     expect(all(card, "dialog .off")).toEqual([]);
+  });
+});
+
+describe("a report or a message whose answer a lost connection kept away", () => {
+  it("reads a report back, never sending it again on a tap", async () => {
+    const { card, hass } = await mountSick("thu-1000", {
+      today: day({}),
+      config: { sick_write: false },
+      commands: commands({
+        "aula_connect/sick/report": outcomes(["lost", "ok"]),
+        "aula_connect/check": checks(["unknown", "done"]),
+      }),
+    });
+    await choose(card, "Ida");
+    await tap(card, PRIMARY, "Meld syg i dag");
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock.calls, "check")).toHaveLength(2);
+    expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
+    expect(windowText(card)).toContain("Ida er meldt syg i dag");
+  });
+
+  it("reads a message back, offering it again only once it was found not sent", async () => {
+    const { card, hass } = await mountSick("thu-1000", {
+      today: day({}),
+      commands: commands({
+        "aula_connect/message/reply": outcomes(["lost"]),
+        "aula_connect/check": checks(["not_done"]),
+      }),
+    });
+    await choose(card, "Ida");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, PRIMARY, "Send igen").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([`Beskeden blev ikke sendt. ${NOT_DONE}`]);
+    expect(find(card, PRIMARY, "Send igen").disabled).toBe(false);
+    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
+  });
+
+  it("reads back a report's taking back, never taking it back again on a tap", async () => {
+    const { card, hass } = await mountSick("thu-1000", {
+      today: day({}),
+      config: { sick_write: false },
+      commands: commands({
+        "aula_connect/sick/undo": outcomes(["lost"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await choose(card, "Ida");
+    await tap(card, PRIMARY, "Meld syg i dag");
+    await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(find(card, "dialog .done-line .text-button", "Fortryd sygemeldingen").disabled).toBe(
+      true,
+    );
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
+    expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
   });
 });
 

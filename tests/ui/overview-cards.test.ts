@@ -322,7 +322,7 @@ describe("the overview", () => {
     expect(texts(card, "dialog .week-break")).toEqual(["Uge 45"]);
     expect(
       find(card, "dialog .week-break", undefined, HTMLElement).nextElementSibling?.textContent,
-    ).toContain("Mandag · 2. nov.");
+    ).toContain("Mandag · 2.\u00a0nov.");
   });
 
   it("says how many of the plan's other notes the day shown has, and unfolds them where they are", async () => {

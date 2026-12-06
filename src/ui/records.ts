@@ -9,7 +9,7 @@
  */
 
 import type { ChangeMessage, CheckResult } from "../core/api.ts";
-import type { Child, Day, HassConnection, PlanLock } from "../core/types.ts";
+import type { Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
 import type { PlanScope, PlanValues } from "../model/presence.ts";
 
 /**
@@ -67,12 +67,18 @@ export interface DeleteRecord {
   readonly child: Child;
   /** The series' id. */
   readonly planId: number;
+  /** The series as it was when its delete was sent. */
+  readonly plan: Plan;
+  /** The day the series is deleted from. */
+  readonly day: Day;
   /** Where it stands: on its way, not confirmed, or read back now. */
   readonly status: "sending" | "unknown" | "checking";
   /** The change as it was sent, once it is not confirmed; undefined while it is on its way. */
   readonly sent: ChangeMessage | undefined;
   /** Whether the connection to Home Assistant was lost before Aula answered. */
   readonly lost: boolean;
+  /** Whether the user hid it from the snackbar, which leaves its marks. */
+  readonly hidden: boolean;
 }
 
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */
@@ -178,6 +184,20 @@ export class PlanRecords {
     return this.#deletes.get(`${String(child.child_id)}|${String(planId)}`);
   }
 
+  /** Returns every series delete not known to be done, the soonest day first. */
+  deletes(): DeleteRecord[] {
+    return [...this.#deletes.values()].sort((a, b) => a.day.localeCompare(b.day));
+  }
+
+  /**
+   * Returns the series delete that covers a child's day of the series `planId`: one from that day
+   * or before it.
+   */
+  deletingOn(child: Child, planId: number, day: Day): DeleteRecord | undefined {
+    const found = this.deleting(child, planId);
+    return found && found.day <= day ? found : undefined;
+  }
+
   /** Keeps a series delete not known to be done, or forgets it with `undefined`. */
   setDeleting(child: Child, planId: number, record: DeleteRecord | undefined): void {
     const key = `${String(child.child_id)}|${String(planId)}`;
@@ -201,9 +221,11 @@ export class PlanRecords {
     this.#names.delete(nameKey(entryId, childId, name));
   }
 
-  /** Hides records from the snackbar, keeping their marks. */
-  hide(records: readonly PlanRecord[]): void {
+  /** Hides records and series deletes from the snackbar, keeping their marks. */
+  hide(records: readonly PlanRecord[], deletes: readonly DeleteRecord[] = []): void {
     for (const record of records) this.update(record.child, record.day, { hidden: true });
+    for (const each of deletes)
+      this.setDeleting(each.child, each.planId, { ...each, hidden: true });
   }
 
   /** The days lit up and the snackbar's line saying they were saved, until it goes. */
@@ -234,7 +256,7 @@ export class PlanRecords {
   }
 
   /**
-   * Puts the live region in `place`, an open sheet, as a modal dialog hides the page behind it
+   * Puts the live region in `place`, an open dialog, as a modal dialog hides the page behind it
    * from a screen reader; with none, back on the page from wherever in `root` it was.
    */
   place(place: Element | undefined, root?: Node): void {

@@ -52,6 +52,7 @@ import {
   rowsFor,
   sheetHost,
   snackbar,
+  type DayOf,
 } from "../ui/presence.ts";
 import type { PlanRecord, PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
@@ -69,6 +70,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.requestUpdate();
   });
   readonly #sheetHours = this.loads<OpeningHours>();
+  // An open sheet reads the children as the card last rendered them, so that it shows a child's
+  // day as it is now, such as a sick report taken back.
+  #sheetItems: SheetChild[] = [];
   #theme = "";
   readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
   readonly #hours = this.loads<OpeningHours>();
@@ -214,7 +218,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
   ): Pick<OverviewOptions, "plan" | "elsewhere"> {
     const records = this.#link.of(this.connection);
-    const items: SheetChild[] = view.children.map((item) => ({
+    this.#sheetItems = view.children.map((item) => ({
       family: {
         child: item.child,
         entries: item.entries,
@@ -225,13 +229,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       entry: item.child,
       hidden: false,
     }));
+    const items = this.#sheetItems;
     const contacts = sourceOf(view.children, "contacts");
     const sick = sickOptions(config);
     const host = sheetHost({
       state: this,
       records,
       snapshot: () => this.aula.snapshot,
-      children: () => items,
+      children: () => this.#sheetItems,
       hours: this.#sheetHours,
       contacts: () =>
         contacts && {
@@ -241,7 +246,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
             this.feeds.retry(contacts.entry_id, "contact_groups");
           },
         },
-      sick: () => items.map(({ family: child }) => ({ family: child, ...sick })),
+      sick: () => this.#sheetItems.map(({ family: child }) => ({ family: child, ...sick })),
       sender: config.sender,
       root: () => this.renderRoot,
       today: () => ctx.today,
@@ -254,7 +259,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         openDay(host, day, ids, key);
       },
       check: (record: PlanRecord) => {
-        void checkRecord(records, record, this.callWS, ctx);
+        void checkRecord(records, record, this.callWS, ctx, (child) => this.face(child).name);
       },
       state: this,
     };
@@ -275,12 +280,17 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         away.length > 0 && away.every((record) => record.hidden)
           ? elsewhereLine(away, ctx, show)
           : nothing
-      }${snackbar(records, ctx, { callWS: this.callWS, online, show })}`,
+      }${snackbar(records, ctx, {
+        callWS: this.callWS,
+        online,
+        show,
+        name: (child) => this.face(child).name,
+      })}`,
     };
   }
 
   // **Vis** opens Komme/gå's times at the day, which brings it into sight with the focus.
-  #showIn(records: PlanRecords, path: string | null): ((record: PlanRecord) => void) | undefined {
+  #showIn(records: PlanRecords, path: string | null): ((record: DayOf) => void) | undefined {
     if (path === null) return undefined;
     return (record) => {
       records.focus = { childId: record.child.child_id, day: record.day };

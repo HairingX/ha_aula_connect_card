@@ -55,6 +55,41 @@ function plain(text: string | null | undefined): string {
 }
 
 describe("Tider's days not saved", () => {
+  it("say whose day waits while it is saved or checked", async () => {
+    const { card, hass } = await presence();
+    remember(
+      hass,
+      record(IDA, TODAY, { status: "saving" }),
+      record(OSKAR, TODAY, { status: "checking", sent: { type: "aula_connect/plan/save" } }),
+    );
+    await settled(card);
+    expect(texts(card, ".kg-tider > .kg-rows .kg-row-note")).toEqual([
+      "Idas dag kan rettes, når den er gemt.",
+      "Oskars dag kan rettes, når den er tjekket.",
+    ]);
+  });
+
+  it("counts only the card's own children's days, and none still saving", async () => {
+    const { card, hass } = await presence({ config: { children: [1001] } });
+    remember(
+      hass,
+      record(OSKAR, FRIDAY),
+      record(OSKAR, "2026-11-12"),
+      record(IDA, FRIDAY, { status: "saving" }),
+      record(IDA, "2026-11-05", { status: "saving" }),
+    );
+    await settled(card);
+    const labels = all(card, ".kg-segment").map((button) => button.getAttribute("aria-label"));
+    expect(labels).toEqual(["I dag", "I morgen"]);
+    expect(texts(card, ".kg-coming .kg-more-sum")).toEqual(["Fra fredag 30. oktober"]);
+    expect(texts(card, ".kg-week-head").some((head) => head.startsWith("Uge 46"))).toBe(false);
+    expect(
+      hass.connection.subscriptions
+        .filter((item) => item.message.type === "aula_connect/plans/subscribe")
+        .map((item) => item.message.start),
+    ).not.toContain("2026-11-09");
+  });
+
   it("are marked on the other day of the switch, as not saved or not confirmed", async () => {
     const { card, hass } = await presence();
     remember(hass, record(IDA, FRIDAY));

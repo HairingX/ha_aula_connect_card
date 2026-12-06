@@ -68,7 +68,14 @@ function plain(box: HTMLElement): string {
 }
 
 function snack(records: PlanRecords, online = true, callWS: CallWS = vi.fn()): HTMLElement {
-  return shown(snackbar(records, CTX, { callWS, online, show: undefined }));
+  return shown(
+    snackbar(records, CTX, {
+      callWS,
+      online,
+      show: undefined,
+      name: (child) => (child.child_id === 1001 ? "Mus" : child.first_name),
+    }),
+  );
 }
 
 beforeEach(() => {
@@ -85,13 +92,13 @@ describe("the snackbar", () => {
     records.set(record(IDA, TODAY));
     records.set(record(OSKAR, TODAY, { status: "unknown" }));
     expect(plain(snack(records))).toBe(
-      "Ikke gemt for Ida i dag. Ikke bekræftet for Oskar i dag Luk",
+      "Ikke gemt for Mus i dag. Ikke bekræftet for Oskar i dag Luk",
     );
     records.set(record(OSKAR, TODAY));
-    expect(plain(snack(records))).toBe("Ikke gemt for Ida i dag og Oskar i dag Luk");
+    expect(plain(snack(records))).toBe("Ikke gemt for Mus i dag og Oskar i dag Luk");
     records.update(IDA, TODAY, { status: "unknown" });
     records.update(OSKAR, TODAY, { status: "unknown" });
-    expect(plain(snack(records))).toBe("Ikke bekræftet for Ida i dag og Oskar i dag Luk");
+    expect(plain(snack(records))).toBe("Ikke bekræftet for Mus i dag og Oskar i dag Luk");
     records.update(IDA, TODAY, { status: "notSent" });
     records.update(OSKAR, TODAY, { status: "notSent" });
     records.set(record(IDA, "2026-10-30", { status: "unknown" }));
@@ -99,7 +106,7 @@ describe("the snackbar", () => {
     records.update(IDA, "2026-10-30", { status: "notSent" });
     records.set(record(IDA, "2026-11-02", { status: "saving", progress: { index: 1, total: 2 } }));
     expect(plain(snack(records))).toBe(
-      "Gemmer stadig for Ida (1 af 2)… 3 ændringer blev ikke gemt Luk",
+      "Gemmer stadig for Mus (1 af 2)… 3 ændringer blev ikke gemt Luk",
     );
   });
 
@@ -108,7 +115,7 @@ describe("the snackbar", () => {
     records.set(record(IDA, TODAY, { status: "unknown" }));
     expect(plain(snack(records, false))).toContain("Kan tjekkes, når forbindelsen er tilbage.");
     records.update(IDA, TODAY, { status: "checking" });
-    expect(plain(snack(records))).toBe("Det kan ikke ses, om Idas tider i dag blev gemt. Luk");
+    expect(plain(snack(records))).toBe("Det kan ikke ses, om Mus' tider i dag blev gemt. Luk");
   });
 });
 
@@ -133,6 +140,7 @@ describe("the overview's times", () => {
         day: { ...on.day, plan: plan && { ...THURSDAYS, ...plan } },
       },
       record: undefined,
+      deleting: undefined,
       ...changes,
     };
   }

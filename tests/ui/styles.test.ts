@@ -386,6 +386,18 @@ describe("Komme/gå's delete button", () => {
 });
 
 describe("Komme/gå's stylesheet", () => {
+  it("sets a warning's icon beside its text, as a banner's and an error's", () => {
+    for (const selector of [".kg-banner", ".kg-error", ".kg-warning"])
+      expect(declared(presence, selector)).toEqual(
+        expect.arrayContaining([
+          "display: flex",
+          "align-items: flex-start",
+          "gap: var(--aula-space-2)",
+          "margin: 0",
+        ]),
+      );
+  });
+
   it("styles only classes the code uses", () => {
     const sheet = presence.replace(/\/\*[\s\S]*?\*\//g, "");
     const classes = new Set(

@@ -78,14 +78,15 @@ describe("the sheet's texts", () => {
     expect(en("kgSelfHelp", { names, n: 2 })).toBe(
       "Ida and Oskar go home alone between the two times.",
     );
-    expect(en("kgRepeatOnly", { names: "Alma", others: names, day: "Friday", n: 2 })).toBe(
-      "Applies only to Alma. Ida and Oskar are saved for Friday alone.",
+    const owners = "Ida's and Oskar's";
+    expect(en("kgRepeatOnly", { names: "Alma", others: owners, day: "Friday" })).toBe(
+      "Applies only to Alma. Ida's and Oskar's times are saved for Friday alone.",
     );
-    expect(en("kgUnchanged", { names, n: 2 })).toBe(
-      "Ida and Oskar are unchanged and are not sent.",
+    expect(en("kgUnchanged", { names: owners })).toBe(
+      "Ida's and Oskar's times are unchanged and are not sent.",
     );
-    expect(da("kgUnchanged", { names: "Ida og Oskar", n: 2 })).toBe(
-      "Ida og Oskar er uændrede og sendes ikke.",
+    expect(da("kgUnchanged", { names: "Idas og Oskars" })).toBe(
+      "Idas og Oskars tider er uændrede og sendes ikke.",
     );
   });
 

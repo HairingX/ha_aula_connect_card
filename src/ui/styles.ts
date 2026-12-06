@@ -4527,7 +4527,8 @@ export const presence = css`
     gap: var(--aula-space-3);
   }
   .kg-banner,
-  .kg-error {
+  .kg-error,
+  .kg-warning {
     display: flex;
     align-items: flex-start;
     gap: var(--aula-space-2);

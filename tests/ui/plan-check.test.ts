@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { CallWS } from "../../src/core/types.ts";
+import type { CallWS, Child, Plan } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { ChangeFailed, NotConnected } from "../../src/core/api.ts";
 import {
+  checkDelete,
   checkRecord,
   failedStatus,
   failureOf,
@@ -50,6 +51,31 @@ async function spoken(records: PlanRecords): Promise<string> {
   return records.region.textContent;
 }
 
+function seriesPlan(): Plan {
+  return {
+    id: null,
+    type: null,
+    entry: null,
+    exit: null,
+    exit_with: null,
+    self_decider_start: null,
+    self_decider_end: null,
+    comment: null,
+    spare_time: null,
+    repeat: "weekly",
+    repeat_from: null,
+    repeat_to: null,
+    default_entry: false,
+    default_exit: false,
+    outside_opening_hours: false,
+  };
+}
+
+// A child named on the dashboard as no first name of its own says.
+function face(child: Child): string {
+  return child.child_id === IDA.child_id ? "Mus" : child.first_name;
+}
+
 function answering(result: string): CallWS {
   return vi.fn(() => Promise.resolve({ result }));
 }
@@ -65,37 +91,60 @@ describe("reading back a name who collects", () => {
       records.set(record({}));
       records.set(record({ child: OSKAR, entry: OSKAR }));
       const first = present(records.get(IDA, CTX.today));
-      await checkRecord(records, first, answering(result), CTX);
+      await checkRecord(records, first, answering(result), CTX, face);
       expect(records.all(CTX.today).map((each) => each.status)).toEqual([status, status]);
       expect(await spoken(records)).toContain("Ruth");
     }
   });
 
+  it("settles only the days of the same name who collects", async () => {
+    const records = new PlanRecords();
+    records.set(record({}));
+    const other = { ...SENT, child_ids: [1002], name: "Bent" };
+    records.set(record({ child: OSKAR, entry: OSKAR, sent: other, pickup: "Bent" }));
+    await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
+    expect(records.all(CTX.today).map((each) => each.status)).toEqual(["notSent", "pickupUnknown"]);
+  });
+
   it("remembers a name found added for the children it was sent for, and no name not told", async () => {
     const records = new PlanRecords();
     records.set(record({}));
-    await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX);
+    await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX, face);
     expect(records.hasName("entry-a", 1001, " ruth ")).toBe(true);
     expect(records.hasName("entry-a", 1002, "Ruth")).toBe(false);
     records.forgetName("entry-a", 1001, "Ruth");
     expect(records.hasName("entry-a", 1001, "Ruth")).toBe(false);
     const other = new PlanRecords();
     other.set(record({ sent: { ...SENT, child_ids: "1001" } }));
-    await checkRecord(other, present(other.get(IDA, CTX.today)), answering("done"), CTX);
+    await checkRecord(other, present(other.get(IDA, CTX.today)), answering("done"), CTX, face);
     expect(other.hasName("entry-a", 1001, "Ruth")).toBe(false);
     const nameless = new PlanRecords();
     nameless.set(record({ sent: { type: "aula_connect/pickup/add", child_ids: [1001] } }));
-    await checkRecord(nameless, present(nameless.get(IDA, CTX.today)), answering("done"), CTX);
+    await checkRecord(
+      nameless,
+      present(nameless.get(IDA, CTX.today)),
+      answering("done"),
+      CTX,
+      face,
+    );
     expect(nameless.hasName("entry-a", 1001, "Ruth")).toBe(false);
   });
 
   it("says a name not told where the record has none, and reads nothing without a change sent", async () => {
     const records = new PlanRecords();
     records.set(record({ pickup: undefined }));
-    await checkRecord(records, present(records.get(IDA, CTX.today)), answering("not_done"), CTX);
+    await checkRecord(
+      records,
+      present(records.get(IDA, CTX.today)),
+      answering("not_done"),
+      CTX,
+      face,
+    );
     expect(await spoken(records)).not.toContain("Ruth");
     const callWS = answering("done");
-    expect(await checkRecord(records, record({ sent: undefined }), callWS, CTX)).toBeUndefined();
+    expect(
+      await checkRecord(records, record({ sent: undefined }), callWS, CTX, face),
+    ).toBeUndefined();
     expect(callWS).not.toHaveBeenCalled();
   });
 });
@@ -112,9 +161,37 @@ describe("reading back a series saved", () => {
       const save = { type: "aula_connect/plan/save", repeat, repeat_to: to };
       records.set(record({ status: "unknown", sent: save }));
       for (const day of ["2026-11-05", "2026-11-06"]) records.set(record({ day }));
-      await checkRecord(records, present(records.get(IDA, CTX.today)), answering("done"), CTX);
+      await checkRecord(
+        records,
+        present(records.get(IDA, CTX.today)),
+        answering("done"),
+        CTX,
+        face,
+      );
       expect(records.all(CTX.today).map((each) => each.day)).toEqual(left);
+      expect(await spoken(records)).toBe("Gemt for Mus i dag.");
     }
+  });
+});
+
+describe("reading back a series delete", () => {
+  it("reads nothing while it is read back or where nothing was sent", async () => {
+    const records = new PlanRecords();
+    const callWS = answering("done");
+    const pending = {
+      child: IDA,
+      planId: 11,
+      plan: { ...seriesPlan(), id: 11 },
+      day: CTX.today,
+      status: "checking" as const,
+      sent: { type: "aula_connect/plan/delete_repeat" },
+      lost: false,
+      hidden: false,
+    };
+    expect(await checkDelete(records, pending, callWS, CTX, face)).toBeUndefined();
+    const unsent = { ...pending, status: "unknown" as const, sent: undefined };
+    expect(await checkDelete(records, unsent, callWS, CTX, face)).toBeUndefined();
+    expect(callWS).not.toHaveBeenCalled();
   });
 });
 

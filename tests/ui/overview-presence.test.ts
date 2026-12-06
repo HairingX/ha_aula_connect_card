@@ -5,6 +5,7 @@ import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
+import { todayOf } from "../fixtures/family.ts";
 import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts } from "./family-helpers.ts";
@@ -88,6 +89,22 @@ describe("the overview's times", () => {
     );
     await tap(card, ".kg-snack-close");
     expect(all(card, ".kg-elsewhere")).toHaveLength(0);
+  });
+
+  it("shows in its sheet a child's day as it is now, such as a sick report taken back", async () => {
+    const sick = { route: "aula", today: true, since: TODAY, wrote_yesterday: false };
+    const { card, hass } = await overview({
+      today: (child) => (child.child_id === 1002 ? { ...todayOf(child), sick } : todayOf(child)),
+    });
+    await tap(card, ".ov-plan .pack-edit");
+    expect(all(card, "dialog [data-undo]")).toHaveLength(1);
+    for (const item of hass.connection.active) {
+      if (item.message.type !== "aula_connect/today/subscribe") continue;
+      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
+      if (child) item.callback(todayOf(child));
+    }
+    await settled(card);
+    expect(all(card, "dialog [data-undo]")).toHaveLength(0);
   });
 
   it("says the days not saved it does not show, once the snackbar is closed, and opens Komme/gå at the first", async () => {

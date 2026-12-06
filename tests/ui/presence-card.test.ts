@@ -84,7 +84,7 @@ describe("Tider", () => {
       "Ingen tider",
     ]);
     expect(find(card, row(1001, TODAY)).getAttribute("aria-label")).toBe(
-      "Ida: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17. dec.",
+      "Ida: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17.\u00a0dec.",
     );
     expect(texts(card, ".kg-tider > .kg-edit .kg-edit-all")).toEqual(["Ret for alle i dag"]);
     expect(texts(card, ".kg-coming .kg-more-sum")).toEqual(["Fra fredag 30. oktober"]);
@@ -133,7 +133,7 @@ describe("Tider", () => {
     expect(texts(card, ".kg-week-head")).toEqual(["Uge 44 30. oktober", "Uge 45 2.–6. november"]);
     expect(texts(card, ".kg-coming-day h5")).toContain("Onsdag 4. november");
     const closed = all(card, ".kg-coming-day").find((day) =>
-      day.textContent.includes("Onsdag 4. november"),
+      day.textContent.includes("Onsdag 4.\u00a0november"),
     );
     expect(closed?.textContent.replace(/\s+/g, " ")).toContain("Lukket Dagen kan ikke planlægges.");
     await tap(card, ".kg-more-weeks");
@@ -294,7 +294,7 @@ describe("the sheet", () => {
       },
     ]);
     expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(snack(card)).toBe("Gemt for Ida i dag");
+    expect(snack(card)).toBe("Gemt for Ida i dag.");
     expect(find(card, row(1001, TODAY)).classList.contains("lit")).toBe(true);
     await vi.advanceTimersByTimeAsync(6_000);
     await settled(card);
@@ -314,7 +314,7 @@ describe("the sheet", () => {
       "Før: Ida – Hentes af · Oskar – ingen. Intet valgt: hver beholder sin.",
     ]);
     expect(texts(card, "#kg-entry-notes")).toEqual([
-      "Før: Ida – 08.00 · Oskar – ingen. Tomt felt: hver beholder sin. Åbent 06.30–17.00",
+      "Før: Ida – 08.00 · Oskar – ingen. Tomt felt: hver beholder sin. Åbent 06.30–17.00.",
     ]);
     expect(find(card, "#kg-entry", undefined, HTMLInputElement).placeholder).toBe("Hver sin");
     await choose(card, "Hentes af");
@@ -355,7 +355,7 @@ describe("the sheet", () => {
         exit_with: "Mormor Grethe",
       },
     ]);
-    expect(snack(card)).toBe("Gemt for Ida og Oskar i dag");
+    expect(snack(card)).toBe("Gemt for Ida og Oskar i dag.");
   });
 });
 
@@ -513,7 +513,7 @@ describe("a day not confirmed", () => {
     expect(snack(card)).toBe("Det kan ikke ses, om Idas tider i dag blev gemt.");
     await tap(card, ".kg-snack-check");
     await settled(card);
-    expect(snack(card)).toBe("Gemt for Ida i dag");
+    expect(snack(card)).toBe("Gemt for Ida i dag.");
     expect(sent(hass, "check")).toHaveLength(4);
     expect(sent(hass, "check")[0]).toMatchObject({ change: "plan/save", child_id: 1001 });
   });
