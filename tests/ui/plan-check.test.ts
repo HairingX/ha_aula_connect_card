@@ -56,7 +56,10 @@ function record(changes: Partial<PlanRecord>): PlanRecord {
 
 const RUTH_TIMES = { ...valuesOf(null), type: "picked_up_by" as const, who: "Ruth" };
 
-/** Keeps an add of `name` not confirmed for `children`, with each child's times today held by it. */
+/**
+ * Keeps an add of `name` for `children`, not confirmed in the ledger, with each child's times
+ * today held by it.
+ */
 function adding(
   records: PlanRecords,
   children: readonly [Child, ...Child[]],
@@ -67,12 +70,16 @@ function adding(
     entryId: "entry-a",
     name,
     children,
-    status: "unknown",
     sent,
+    outcome: undefined,
     notDone: false,
     lost: false,
     waits: false,
   });
+  records.ledger.settle(
+    records.ledger.begin(children.map((child) => nameChange("entry-a", child.child_id, name))),
+    sent,
+  );
   for (const child of children)
     records.set(
       record({
@@ -135,13 +142,6 @@ describe("reading back a name who collects", () => {
     ] as const) {
       const records = new PlanRecords();
       adding(records, [IDA, OSKAR]);
-      records.ledger.settle(
-        records.ledger.begin([
-          nameChange("entry-a", 1001, "Ruth"),
-          nameChange("entry-a", 1002, "Ruth"),
-        ]),
-        SENT,
-      );
       await checkAdd(records, heldBy(records, IDA), answering(result), CTX);
       expect(records.all(CTX.today).map((each) => each.heldBy?.status)).toEqual([status, status]);
       expect(await spoken(records)).toContain("Ruth");
@@ -156,7 +156,6 @@ describe("reading back a name who collects", () => {
     ] as const) {
       const records = new PlanRecords();
       adding(records, [IDA]);
-      records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
       await checkAdd(records, heldBy(records, IDA), answering(result), CTX);
       expect(await spoken(records)).toContain(said);
       expect(records.ledger.blocking(nameChange("entry-a", 1001, "ruth")) !== undefined).toBe(held);
@@ -167,7 +166,6 @@ describe("reading back a name who collects", () => {
     const records = new PlanRecords();
     adding(records, [IDA]);
     adding(records, [OSKAR], "Bent", { ...SENT, child_ids: [1002], name: "Bent" });
-    records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
     await checkAdd(records, heldBy(records, IDA), answering("done"), CTX);
     expect(records.all(CTX.today).map((each) => each.heldBy?.status)).toEqual([
       undefined,
@@ -178,7 +176,6 @@ describe("reading back a name who collects", () => {
   it("remembers a name found added for the children it was sent for, and no other", async () => {
     const records = new PlanRecords();
     adding(records, [IDA]);
-    records.ledger.settle(records.ledger.begin([nameChange("entry-a", 1001, "Ruth")]), SENT);
     await checkAdd(records, heldBy(records, IDA), answering("done"), CTX);
     expect(hasName(records.names("entry-a", 1001), " ruth ")).toBe(true);
     expect(hasName(records.names("entry-a", 1002), "Ruth")).toBe(false);
@@ -461,6 +458,7 @@ describe("a change that failed", () => {
       entryId: "entry-a",
       name: "Ruth",
       children: [IDA, OSKAR],
+      outcome: undefined,
       notDone: true,
       lost: false,
       waits: false,

@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { addPickup, ChangeFailed, deletePickup } from "../core/api.ts";
+import { addPickup, ChangeFailed, deletePickup, type ChangeMessage } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { rememberSender } from "../core/selection.ts";
 import { glue } from "../core/text.ts";
@@ -109,6 +109,26 @@ interface Draft extends Step {
   heard: string | undefined;
 }
 
+// A window's change not confirmed stands only while the ledger holds it: settled elsewhere, by the
+// plans or a read-back, it is done where `done` finds it so, and else not done.
+function followLedger(
+  step: Step,
+  records: PlanRecords,
+  done: (sent: ChangeMessage) => boolean,
+): void {
+  const { error } = step;
+  if (
+    !(error instanceof ChangeFailed) ||
+    !unsure(error) ||
+    step.checking === true ||
+    records.ledger.of(error.sent).length > 0
+  )
+    return;
+  step.error = undefined;
+  if (done(error.sent)) step.found?.();
+  else step.error = error.withCode("not_done");
+}
+
 // Whether `entry` is the change a window's step sent and failed with.
 function ownChange(error: unknown, entry: Unsettled): boolean {
   return error instanceof ChangeFailed && JSON.stringify(error.sent) === JSON.stringify(entry.sent);
@@ -204,6 +224,13 @@ export function openAddPickup(
   };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
+    followLedger(draft, records, (sent) =>
+      chosenOf()
+        .filter(({ entry }) => entry.entry_id === sent.entry_id)
+        .every(({ entry }) =>
+          hasName(records.names(entry.entry_id, entry.child_id), draft.name.trim()),
+        ),
+    );
     const top = head(
       t("pickupAdd"),
       [],
@@ -331,7 +358,7 @@ export function openAddPickup(
                 }${
                   draft.error instanceof Blocked
                     ? alert("error", t("kgPickupWaits", { who: name, names: names(() => true) }))
-                    : stepFailure(state, draft, t)
+                    : changeFailure(draft.error, t)
                 }`
         }
         <div class="window-actions">
@@ -411,6 +438,11 @@ export function openDeletePickup(
   };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
+    followLedger(step, records, (sent) =>
+      items
+        .filter((item) => item.entry.entry_id === sent.entry_id && item.id === sent.pickup_id)
+        .every(gone),
+    );
     const faces = items.map((item) => state.face(item.child));
     const top = head(
       t("pickupDelete"),

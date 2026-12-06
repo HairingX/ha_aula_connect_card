@@ -44,8 +44,13 @@ function held(
     entryId: IDA.entry_id,
     name,
     children,
-    status: "notSent",
-    sent: undefined,
+    sent: {
+      type: "aula_connect/pickup/add",
+      entry_id: IDA.entry_id,
+      child_ids: children.map((child) => child.child_id),
+      name,
+    },
+    outcome: "notSent",
     notDone: true,
     lost: false,
     waits: false,
@@ -139,6 +144,16 @@ describe("Komme/gå's memory", () => {
       ["2026-10-30", true],
       ["2026-11-02", false],
     ]);
+  });
+
+  it("forgets a settled add no time points to, and settles nothing of it after", () => {
+    const records = new PlanRecords();
+    const kept = held(records, "2026-10-30", [IDA], "Faster Ruth");
+    const id = present(kept.add);
+    expect(records.addStatus(id)).toBe("notSent");
+    records.all("2026-10-29");
+    records.settleAdd(id, { outcome: "done" });
+    expect(records.addStatus(id)).toBeUndefined();
   });
 
   it("no longer holds times edited away from the name, nor says them added", () => {

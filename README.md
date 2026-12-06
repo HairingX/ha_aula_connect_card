@@ -570,7 +570,10 @@ confirmed. What the plans show settles a name's add or delete not confirmed only
 was sent and sending nothing: an add once they list the name for every child it was sent for, a
 delete once none of the entry's plans lists it. Shown for some of the children alone, it stays not
 confirmed for all of them, its times held back and its **Tjek igen** reading every one; a read-back
-answered after the plans settled it says it done. Found added by **Tjek igen**, an add says that
+answered after the plans settled it says it done. An add is kept from before it is sent, so that
+plans settling it while it is on its way settle it too: answered then without an answer, it is
+added, and the sheet saves the times. Whether a change is not confirmed is only ever what is still
+waiting to be settled; nothing keeps saying it once it is settled. Found added by **Tjek igen**, an add says that
 **Gem** sends the times only where it held some back. A save
 naming a name whose add or delete is not confirmed keeps **Gem** in sight but turned off, saying
 which it waits for: to check the add or the delete first, or to wait while it is on its way or
@@ -679,7 +682,10 @@ the others the family added, each once with the faces of the children it may col
 henteansvarlig** adds a name, 2 to 100 characters, for the children chosen, all of them at first;
 the trash can by one of the others deletes it, for the children chosen of those it may collect.
 Each is sent once, through each guardian's login once, and where one fails, the window says what
-Aula Connect found reading it back and offers again only what is left. A parent is never deleted here.
+Aula Connect found reading it back and offers again only what is left. A window left open follows
+the plans: where they settle its change not confirmed, it says the name added or deleted, or offers
+what is left, and its **Tjek igen** reads back through Komme/gå, as every other, turned off without
+a connection. A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
 a child Aula lets the guardian plan for.
 

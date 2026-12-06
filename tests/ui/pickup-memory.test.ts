@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { toggleChild } from "../../src/core/selection.ts";
 import { changeKey, recordsFor, SAY_MS, shownRecord } from "../../src/ui/records.ts";
-import { present, type FakeHass } from "../fake-hass.ts";
+import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -1374,4 +1374,120 @@ describe("one name's add not confirmed, listed by the plans while it is read bac
       );
       expect(snack(card)).toBe("Ikke gemt for Ida i dag og Oskar i dag");
     });
+});
+
+describe("one name's add for two siblings, listed by the plans while it is on its way, then not confirmed", () => {
+  it("is settled as added, and the times naming it are saved", async () => {
+    let listed: number[] = [];
+    const listing = siblingsListing(() => listed);
+    let answer: () => void = () => undefined;
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": () =>
+          new Promise((_, reject) => {
+            answer = () => {
+              reject(wsError("unknown", "Aula could not be read back"));
+            };
+          }),
+      }),
+    });
+    await openForBoth(card);
+    await saveUnclosed(card);
+    listed = [1001, 1002];
+    listing.push(hass);
+    await settled(card);
+    answer();
+    await settled(card);
+    await settled(card);
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    const records = recordsFor(hass.connection);
+    expect(records.ledger.entries()).toEqual([]);
+    expect(records.pending(TODAY)).toEqual([]);
+    expect(snack(card)).toBe("Gemt for Ida og Oskar i dag.");
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+});
+
+describe("Henteansvarlige's window, left open while the plans settle its change not confirmed", () => {
+  it("says an add added once the plans list the name", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+      }),
+    });
+    await addName(card, RUTH);
+    expect(windowText(card)).toContain("kan ikke se");
+    others = [...IDA_PICKUP.others, { id: 777, name: RUTH }];
+    listing.push(hass);
+    await settled(card);
+    expect(windowText(card)).toContain(`${RUTH} er tilføjet.`);
+    expect(windowText(card)).not.toContain("kan ikke se");
+  });
+
+  it("offers an add's Tjek igen only while connected", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
+    });
+    await addName(card, RUTH);
+    hass.connection.connected = false;
+    hass.connection.emit("disconnected");
+    await settled(card);
+    await tap(card, "dialog button", "Tjek igen");
+    expect(find(card, "dialog .kg-check-held").getAttribute("aria-disabled")).toBe("true");
+    expect(sent(hass, "check")).toEqual([]);
+  });
+
+  it("says a delete deleted once the plans no longer list its id", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/delete": outcomes(["unknown"]),
+      }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(windowText(card)).toContain("kan ikke se");
+    others = [];
+    listing.push(hass);
+    await settled(card);
+    expect(windowText(card)).not.toContain("kan ikke se");
+  });
+
+  it("lets the rest of a delete for two siblings be sent once the plans settle the first", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/delete": outcomes(["unknown", "ok"]),
+      }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    others = [];
+    listing.push(hass);
+    await settled(card);
+    expect(windowText(card)).not.toContain("kan ikke se");
+    const button = find(card, "dialog .filled-button.danger", undefined, HTMLButtonElement);
+    expect(button.disabled).toBe(false);
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([501, 601]);
+  });
 });

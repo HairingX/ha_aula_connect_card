@@ -1792,14 +1792,16 @@ export async function addPickup(
   childIds: readonly number[],
   name: string,
 ): Promise<Sent> {
-  return sent(
-    await sendChange(callWS, {
-      type: "aula_connect/pickup/add",
-      entry_id: entryId,
-      child_ids: childIds,
-      name,
-    }),
-  );
+  return sent(await sendChange(callWS, pickupAddMessage(entryId, childIds, name)));
+}
+
+/** Returns the change that adds `name` as one who may collect the children `childIds`, as it is sent. */
+export function pickupAddMessage(
+  entryId: string,
+  childIds: readonly number[],
+  name: string,
+): ChangeMessage {
+  return { type: "aula_connect/pickup/add", entry_id: entryId, child_ids: childIds, name };
 }
 
 /**

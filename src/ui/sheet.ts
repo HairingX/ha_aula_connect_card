@@ -12,6 +12,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
   addPickup,
+  pickupAddMessage,
   deletePlanRepeat,
   fetchContacts,
   fetchGoHomeWith,
@@ -50,7 +51,7 @@ import {
   hasName,
   recordKey,
   type NameAdd,
-  type NewAdd,
+  type KeptAdd,
   type DeleteRecord,
   type PickupName,
   type PlanRecord,
@@ -2171,55 +2172,64 @@ class Sheet {
         ctx,
       );
       const [first, ...rest] = kids;
-      // The add is a change of its own; the times of the children that needed the name point to
-      // it, and the others' times are only not sent, as the save stopped.
-      const hold = (add: NewAdd, others: Partial<PlanRecord>): void => {
-        const id = records.newAdd(add);
-        // The add is kept only while times point to it, so theirs are set first.
-        for (const kid of kids)
-          records.set(recordOf(kid, "notSent", { reason: "stopped", add: id, lost: add.lost }));
-        for (const kid of targets)
-          if (!kids.includes(kid)) records.set(recordOf(kid, "notSent", others));
-      };
-      const unsent = {
+      const childIds = kids.map((kid) => kid.child.child_id);
+      // The add is a change of its own, kept before it is sent, so that whatever settles it finds
+      // it; the times of the children that needed the name point to it, and the others' times are
+      // only not sent, as the save stopped.
+      const id = records.newAdd({
         entryId: entry,
         name,
         children: [first.child, ...rest.map((kid) => kid.child)],
-        status: "notSent",
-        sent: undefined,
+        sent: pickupAddMessage(entry, childIds, name),
+        outcome: undefined,
         notDone: false,
         lost: false,
         waits: false,
-      } as const;
+      });
+      const hold = (
+        settled: Partial<Pick<KeptAdd, "outcome" | "notDone" | "lost" | "waits">>,
+        others: Partial<PlanRecord>,
+      ): void => {
+        const lost = settled.lost === true;
+        for (const kid of kids)
+          records.set(recordOf(kid, "notSent", { reason: "stopped", add: id, lost }));
+        for (const kid of targets)
+          if (!kids.includes(kid)) records.set(recordOf(kid, "notSent", others));
+        records.settleAdd(id, settled);
+      };
       if (!this.#host.online()) {
-        hold({ ...unsent, lost: true }, { lost: true });
+        hold({ outcome: "notSent", lost: true }, { lost: true });
         records.say(t("kgPickupOffline", { who: name, names: pickupFor }));
         stop();
         return;
       }
-      const childIds = kids.map((kid) => kid.child.child_id);
       try {
         await sendOnce(
           records.ledger,
-          childIds.map((id) => nameChange(entry, id, name)),
+          childIds.map((child) => nameChange(entry, child, name)),
           () => addPickup(callWS, entry, childIds, name),
         );
         records.addName(entry, childIds, name);
+        records.settleAdd(id, { outcome: "done" });
         this.#added.push({ name, names: kids.map((kid) => kid.name) });
       } catch (error: unknown) {
         if (error instanceof Blocked) {
-          hold({ ...unsent, waits: true }, { reason: "stopped" });
+          hold({ outcome: "notSent", waits: true }, { reason: "stopped" });
           records.say(t("kgPickupWaits", { who: name, names: pickupFor }));
           stop();
           return;
+        }
+        // The plans may have shown it done as its answer came: then it is done, as if answered so.
+        // Settled, it is kept only while a time points to it, and none does yet.
+        if ((records.addStatus(id) ?? "done") === "done") {
+          this.#added.push({ name, names: kids.map((kid) => kid.name) });
+          continue;
         }
         const failure = failureOf(error);
         const unknown = failure.unsure !== undefined;
         const notDone = failure.code === "not_done";
         hold(
-          failure.unsure
-            ? { ...unsent, status: "unknown", sent: failure.unsure, lost: failure.lost }
-            : { ...unsent, lost: failure.lost, notDone },
+          unknown ? { lost: failure.lost } : { outcome: "notSent", lost: failure.lost, notDone },
           { reason: "stopped" },
         );
         records.say(
