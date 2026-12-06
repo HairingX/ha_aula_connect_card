@@ -100,7 +100,8 @@ set up: the README.
     `aula_connect/pack/change/delete` with `entry_id` and `change_id` deletes one, where the entry
     allows `pack_changes`, each on a tap, through the entry the child's day is read through; the
     week's subscription sends what they changed. Nothing of them goes to Aula, and each is safe to
-    send again: an add the same as a change kept answers with that change and adds nothing, and
+    send again: an add the same as a change kept, which no later change has taken over, answers with
+    that change and adds nothing, and
     deleting a change not kept is done. So one whose answer was lost is offered again, not held.
     Their errors are those of the other changes.
   - `aula_connect/event` with `entry_id`, `event_id` and, where the card knows it, `child_id`
