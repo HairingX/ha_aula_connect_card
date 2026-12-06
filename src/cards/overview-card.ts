@@ -53,6 +53,7 @@ import {
   rowsFor,
   sheetHost,
   snackbar,
+  dayOf,
   type DayOf,
 } from "../ui/presence.ts";
 import type { PendingItem, PlanRecords } from "../ui/records.ts";
@@ -266,7 +267,11 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         openDay(host, day, ids, key);
       },
       check: (item: PendingItem) => {
-        void checkItem(records, item, this.callWS, ctx, (child) => this.face(child).name);
+        void checkItem(records, item, this.callWS, ctx, (child) => this.face(child).name).then(
+          () => {
+            this.#settle(dayOf(item)[0], config);
+          },
+        );
       },
       state: this,
     };
@@ -295,15 +300,21 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         show,
         name: (child) => this.face(child).name,
         settle: (at) => {
-          settleFocus(this.renderRoot, [
-            ...(at ? [`[data-detail="plan|${String(at.childId)}|${at.day}"]`] : []),
-            ".kg-elsewhere",
-            '[data-detail^="plan|"]',
-            `.ov-tile[data-path=${JSON.stringify(config.paths.absence)}]`,
-          ]);
+          this.#settle(at, config);
         },
       })}`,
     };
+  }
+
+  // Where a change read back or closed took the focus with it, it goes to its day's times, else
+  // to what is left of Komme/gå on the overview.
+  #settle(at: DayOf | undefined, config: OverviewConfig): void {
+    settleFocus(this.renderRoot, [
+      ...(at ? [`[data-detail="plan|${String(at.childId)}|${at.day}"]`] : []),
+      ".kg-elsewhere",
+      '[data-detail^="plan|"]',
+      `.ov-tile[data-path=${JSON.stringify(config.paths.absence)}]`,
+    ]);
   }
 
   // **Vis** opens Komme/gå's times at the day, which brings it into sight with the focus.

@@ -9,7 +9,7 @@ import { todayOf } from "../fixtures/family.ts";
 import { THURSDAYS } from "../fixtures/plans.ts";
 import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { find, settled, tap, texts } from "./family-helpers.ts";
+import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
   allowing,
   choose,
@@ -211,4 +211,35 @@ describe("the overview's times", () => {
     expect(recordsFor(hass.connection).get(IDA, TODAY)?.status).toBe("notSent");
     expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Ret"]);
   });
+  for (const answer of ["not_done", "unknown"] as const)
+    it(`keeps the focus on the day's button while it is read back, and after (${answer})`, async () => {
+      const { card, hass } = await overview({
+        commands: commands({
+          "aula_connect/check": () =>
+            new Promise((resolve) => {
+              setTimeout(() => {
+                resolve({ result: answer });
+              }, 500);
+            }),
+        }),
+      });
+      await remember(
+        hass,
+        record(IDA, TODAY, {
+          status: "unknown",
+          hidden: true,
+          sent: { type: "aula_connect/plan/save", child_id: 1001 },
+        }),
+      );
+      await settled(card);
+      const button = find(card, ".ov-plan .pack-edit");
+      button.focus();
+      button.click();
+      await settled(card);
+      expect(find(card, ".ov-plan .pack-edit").getAttribute("aria-disabled")).toBe("true");
+      expect(root(card).activeElement?.getAttribute("data-detail")).toBe(`plan|1001|${TODAY}`);
+      await vi.advanceTimersByTimeAsync(1000);
+      await settled(card);
+      expect(root(card).activeElement?.getAttribute("data-detail")).toBe(`plan|1001|${TODAY}`);
+    });
 });

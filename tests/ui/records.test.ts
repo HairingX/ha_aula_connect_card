@@ -90,6 +90,29 @@ describe("Komme/gå's memory", () => {
     expect(changed).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps a series' record of a save on the day it was moved to, in place of the moved one", () => {
+    const records = new PlanRecords();
+    const weekly = {
+      kind: "series",
+      day: "2026-10-29",
+      planId: null,
+      repeat: "weekly",
+      to: null,
+    } as const;
+    records.set({ ...record("2026-10-29", OSKAR), status: "saving", touch: weekly });
+    records.set({ ...record("2026-10-29"), touch: weekly });
+    expect(records.all("2026-10-30").map((each) => [each.child.child_id, each.day])).toEqual([
+      [1002, "2026-11-05"],
+      [1001, "2026-11-05"],
+    ]);
+    // The save's answer, come after midnight, is kept for the day it was made on.
+    records.set({ ...record("2026-10-29", OSKAR), status: "unknown", touch: weekly });
+    expect(records.all("2026-10-30").map((each) => [each.child.child_id, each.status])).toEqual([
+      [1001, "notSent"],
+      [1002, "unknown"],
+    ]);
+  });
+
   it("keeps the series deletes not confirmed by the day, covering the day and those after", () => {
     const records = new PlanRecords();
     records.setDeleting(OSKAR, OSKAR.child_id, deleting("2026-11-05", OSKAR));

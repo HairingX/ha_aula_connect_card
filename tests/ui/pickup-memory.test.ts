@@ -9,6 +9,7 @@ import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes } from "./outcome-helpers.ts";
 import {
+  choose,
   commands,
   presence,
   row,
@@ -16,6 +17,7 @@ import {
   snack,
   TODAY,
   usePresenceTests,
+  write,
   type Commands,
 } from "./presence-helpers.ts";
 
@@ -62,7 +64,12 @@ async function pickName(card: Card, name: string): Promise<void> {
   who.value = name;
   who.dispatchEvent(new Event("input"));
   await settled(card);
-  who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  // A name offered is chosen from the list; a new one is taken as it is written.
+  const offered = all(card, "dialog .kg-option").find(
+    (option) => option.querySelector(".kg-option-label")?.textContent.trim() === name,
+  );
+  if (offered instanceof HTMLElement) offered.click();
+  else who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await settled(card);
 }
 
@@ -198,4 +205,98 @@ describe("a name not confirmed for a child the children's bar hides", () => {
     ]);
     expect(root(card).querySelector(".pickup-held")).toBeNull();
   });
+});
+
+describe("a plan naming a name whose delete is not settled or found done", () => {
+  async function deleteGrethe(card: Card): Promise<void> {
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+  }
+
+  async function nameGrethe(card: Card): Promise<void> {
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Mormor Grethe");
+  }
+
+  it("is held behind the delete's Tjek igen while it is not confirmed", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/delete": outcomes(["unknown"]) }),
+    });
+    await deleteGrethe(card);
+    await closeWindow(card);
+    await nameGrethe(card);
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(sent(hass, "plan/save")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-held .kg-error")).toEqual([
+      "Det kan ikke ses, om Mormor Grethe blev slettet.",
+    ]);
+  });
+
+  it("adds the name first once the delete is found done, though the plans still list it", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/delete": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await deleteGrethe(card);
+    await tap(card, "dialog button", "Tjek igen");
+    await settled(card);
+    await closeWindow(card);
+    await nameGrethe(card);
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    expect(sent(hass, "pickup/add")).toEqual([
+      expect.objectContaining({ entry_id: "entry-a", child_ids: [1001], name: "Mormor Grethe" }),
+    ]);
+    expect(sent(hass, "plan/save")).toEqual([
+      expect.objectContaining({ exit_with: "Mormor Grethe" }),
+    ]);
+  });
+});
+
+describe("one name added for two siblings, not confirmed", () => {
+  for (const [language, today, collected, said] of [
+    [
+      "da",
+      "I dag",
+      "Hentes af",
+      "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.",
+    ],
+    [
+      "en",
+      "Today",
+      "Collected by",
+      "It cannot be seen whether Faster Ruth was added for Ida and Oskar. No times are sent.",
+    ],
+  ] as const)
+    it(`is said and counted once (${language})`, async () => {
+      const { card } = await presence({
+        language,
+        commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
+      });
+      await tap(card, ".kg-segment", today);
+      await tap(card, ".kg-edit-all");
+      await choose(card, collected);
+      await pickName(card, RUTH);
+      await write(card, "#kg-exit", "1500");
+      await write(card, "#kg-entry", "0800");
+      await tap(card, "dialog .kg-save");
+      await settled(card);
+      await settled(card);
+      await closeWindow(card);
+      expect(snack(card)).toBe(said);
+      await tap(card, "#kg-tab-pickup");
+      await tap(card, '[data-detail="pickup-add"]');
+      await type(card, "dialog .pickup-name", RUTH);
+      expect(texts(card, "dialog .kg-error")).toEqual([said]);
+    });
 });

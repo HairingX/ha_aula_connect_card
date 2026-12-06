@@ -149,7 +149,7 @@ export interface Mark extends DayOf {
 }
 
 /** Returns the day of a change shown on a day, where it has one. */
-function dayOf(item: PendingItem): DayOf[] {
+export function dayOf(item: PendingItem): DayOf[] {
   return item.day === undefined ? [] : [{ childId: item.childId, day: item.day }];
 }
 
@@ -195,6 +195,20 @@ export interface SnackbarActions {
 }
 
 /**
+ * Returns the changes of `items` each once: one change sent for several children, as a name added
+ * for siblings, is held by each child's record, and is said and counted once.
+ */
+function oneEach(items: readonly PendingItem[]): PendingItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = item.sent === undefined ? item.id : JSON.stringify(item.sent);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
  * Renders the snackbar from the list of the changes not settled or not done: how far a save is;
  * one change, in its own words; two days, by name; or the first change that may have been done
  * with how many more there are, so that a count always comes with its **Tjek igen**, or with
@@ -209,15 +223,16 @@ export function snackbar(
   const { t } = ctx;
   const items = records.pending(ctx.today);
   const open = items.filter((item) => item.status !== "busy" && !item.hidden);
-  const unknown = open.filter((item) => item.status !== "failed");
+  const changes = oneEach(open);
+  const unknown = changes.filter((item) => item.status !== "failed");
   const flash = records.flash(Date.now());
-  const shown = open.flatMap(recordsOf);
+  const shown = changes.flatMap(recordsOf);
   const named = (record: PlanRecord): string =>
     t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
-  const [lead = open[0]] = unknown;
+  const [lead = changes[0]] = unknown;
   let text: string | undefined;
-  if (open.length === 1 && lead) text = itemText(lead, ctx, actions.name);
-  else if (shown.length === 2 && open.length === 2 && unknown.length < 2) {
+  if (changes.length === 1 && lead) text = itemText(lead, ctx, actions.name);
+  else if (shown.length === 2 && changes.length === 2 && unknown.length < 2) {
     const failed = shown.filter((record) => !unsure(record));
     const unsureOnes = shown.filter(unsure);
     text = joinSentences(
@@ -228,13 +243,13 @@ export function snackbar(
           : "",
       ].filter(Boolean),
     );
-  } else if (open.length >= 2 && lead)
+  } else if (changes.length >= 2 && lead)
     text =
       unknown.length === 0
-        ? t("kgSnackMany", { n: open.length })
+        ? t("kgSnackMany", { n: changes.length })
         : joinSentences([
             itemText(lead, ctx, actions.name),
-            t("kgSnackMore", { n: open.length - 1 }),
+            t("kgSnackMore", { n: changes.length - 1 }),
           ]);
   const saving = items
     .flatMap(recordsOf)
@@ -1117,11 +1132,12 @@ export function overviewTimes(
   if (line === undefined) return nothing;
   const { child } = row.item.family;
   const name = actions.state.face(child).name;
-  const waits = record?.status === "saving" || record?.status === "checking";
   const key = `plan|${String(child.child_id)}|${day}`;
   const item = record ? row.pending : undefined;
-  const checks = item !== undefined && checksOf(item) && !waits;
-  const can = (plannable(row) || checks) && !waits;
+  const checks = item !== undefined && checksOf(item);
+  // A day read back keeps its button, unavailable meanwhile, so that the focus stays on it.
+  const can = checks || (plannable(row) && record?.status !== "saving");
+  const disabled = !actions.online || item?.status === "checking";
   return html`<p class="ov-plan">
     ${record ? icon("mdi:alert-circle", "kg-row-mark") : icon("mdi:human-male-child")}
     ${shown ? html`<span class="kg-lines">${shown.line}</span>` : html`<span>${now}</span>`}
@@ -1131,7 +1147,7 @@ export function overviewTimes(
             class="pack-edit"
             type="button"
             aria-haspopup=${checks ? nothing : "dialog"}
-            aria-disabled=${actions.online ? "false" : "true"}
+            aria-disabled=${disabled ? "true" : "false"}
             aria-label=${t(checks ? "kgOverviewCheck" : "kgOverviewEdit", {
               name,
               day: dayWord(day, ctx),
@@ -1139,7 +1155,7 @@ export function overviewTimes(
             })}
             data-detail=${key}
             @click=${() => {
-              if (!actions.online) return;
+              if (disabled) return;
               if (checks) actions.check(item);
               else actions.open(day, [child.child_id], key);
             }}

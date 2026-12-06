@@ -133,7 +133,7 @@ export function pastBy(touch: Touch, today: Day): boolean {
 }
 
 /** Returns what a save of a day touches, `plan` being the day's plan before it. */
-export function planTouch(request: PlanRequest, plan: Plan | null): Touch {
+export function planTouch(request: PlanRequest, plan: Plan | null): DayTouch {
   const planId = plan?.id ?? null;
   return request.repeat === "never"
     ? { kind: "day", day: request.date, planId }

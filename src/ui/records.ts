@@ -74,6 +74,11 @@ export interface PlanRecord {
   readonly lock: PlanLock | undefined;
   /** Whether it was not sent as another change it touches was not settled. */
   readonly waits?: boolean;
+  /**
+   * What the save that made it touches: its day, or the series from it, which it is kept for as
+   * long as a day of it is left; undefined where it was made otherwise, for its day alone.
+   */
+  readonly touch?: DayTouch;
 }
 
 /** A series delete on its way, or whose result is not known, with the change as it was sent. */
@@ -223,19 +228,21 @@ export class PlanRecords {
   /**
    * Returns the records of the days from `today` on, the soonest day first. Every day gone by is
    * settled here first, and nowhere else: the ledger's entries, the records and the series
-   * deletes every day of which is gone by are forgotten, and a series not confirmed that has days
-   * left, saved or deleted, is moved to the first day from `today` it covers, as it is, so that
-   * nothing is kept on a day gone by.
+   * deletes every day of which is gone by are forgotten, and a series saved or deleted that has
+   * days left is moved to the first day from `today` it covers, as it is, so that nothing is kept
+   * on a day gone by. A move never takes the place of a record kept on that day: the series'
+   * change not confirmed is then shown by the ledger alone.
    */
   all(today: Day): PlanRecord[] {
     this.ledger.forgetPast(today);
     for (const [key, record] of [...this.#records]) {
       if (record.day >= today) continue;
       this.#records.delete(key);
-      const series = this.#series(record);
-      if (series) {
-        const day = firstDay(series, today);
-        this.#records.set(recordKey(record.child, day), { ...record, day });
+      const { touch } = record;
+      if (touch && !pastBy(touch, today)) {
+        const day = firstDay(touch, today);
+        const moved = recordKey(record.child, day);
+        if (!this.#records.has(moved)) this.#records.set(moved, { ...record, day });
       }
     }
     for (const [key, each] of [...this.#deletes])
@@ -243,14 +250,6 @@ export class PlanRecords {
       else if (each.day < today)
         this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
     return [...this.#records.values()].sort((a, b) => a.day.localeCompare(b.day));
-  }
-
-  // A save of a series not confirmed stays while the ledger keeps it, which is while it has days.
-  #series(record: PlanRecord): DayTouch | undefined {
-    const [entry] = this.ledger
-      .of(record.sent ?? { type: "" })
-      .filter((each) => each.touch.kind === "series");
-    return entry?.touch.kind === "series" ? entry.touch : undefined;
   }
 
   /**
@@ -324,17 +323,21 @@ export class PlanRecords {
     const message = JSON.stringify(sent);
     const holds = (each: { readonly sent: ChangeMessage | undefined }): boolean =>
       JSON.stringify(each.sent) === message;
-    const records = [...this.#records.values()].filter(holds);
-    const deletes = [...this.#deletes.values()].filter(holds);
+    // What holds the change is found anew once the answer has come, as a day may pass meanwhile
+    // and move a series to another day.
+    const records = (): PlanRecord[] => [...this.#records.values()].filter(holds);
+    const deletes = (): DeleteRecord[] => [...this.#deletes.values()].filter(holds);
     this.ledger.checking(sent);
-    for (const record of records) this.update(record.child, record.day, { status: "checking" });
-    for (const each of deletes)
+    for (const record of records()) this.set({ ...record, status: "checking" });
+    for (const each of deletes())
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
     const result = await checkChange(callWS, sent);
     if (result === "done") for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
     this.ledger.checked(sent, result);
-    for (const record of records) this.#settleRecord(record, result);
-    for (const each of deletes)
+    // A record holding a name's add, read back now, holds back its times by that name.
+    const name = sent.type === "aula_connect/pickup/add";
+    for (const record of records()) this.#settleRecord(record, result, name);
+    for (const each of deletes())
       this.setDeleting(
         each.child,
         each.planId,
@@ -356,19 +359,20 @@ export class PlanRecords {
       );
   }
 
-  #settleRecord(record: PlanRecord, result: CheckResult): void {
-    const { child, day } = record;
+  #settleRecord(record: PlanRecord, result: CheckResult, name: boolean): void {
     const checked = result === "done" ? undefined : result;
-    if (record.status === "pickupUnknown")
-      this.update(child, day, {
+    if (name)
+      this.set({
+        ...record,
         status:
           result === "done" ? "notSent" : result === "not_done" ? "pickupNotSent" : "pickupUnknown",
         checked,
         lost: false,
       });
-    else if (result === "done") this.delete(child, day);
+    else if (result === "done") this.delete(record.child, record.day);
     else
-      this.update(child, day, {
+      this.set({
+        ...record,
         status: result === "not_done" ? "notSent" : "unknown",
         checked,
         lost: false,
@@ -380,8 +384,16 @@ export class PlanRecords {
     return this.#records.get(recordKey(child, day));
   }
 
-  /** Keeps a child's record of a day, shown again in the snackbar where it was hidden. */
+  /**
+   * Keeps a child's record of a day, in place of the child's record of the same save that a day
+   * passing moved to another day.
+   */
   set(record: PlanRecord): void {
+    const touch = JSON.stringify(record.touch);
+    if (record.touch)
+      for (const [key, other] of [...this.#records])
+        if (other.child.child_id === record.child.child_id && JSON.stringify(other.touch) === touch)
+          this.#records.delete(key);
     this.#records.set(recordKey(record.child, record.day), record);
     this.#changed();
   }

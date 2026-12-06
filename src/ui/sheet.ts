@@ -375,23 +375,27 @@ class Sheet {
   }
 
   // A name the family writes is added for each child it collects that has it not, once: one
-  // added here is not added again while the child's plans have not come with it.
+  // added here is not added again while the child's plans have not come with it, and one the
+  // plans still list after it was deleted is added again.
   #needsName(kid: Ready): boolean {
-    const { values, on } = kid;
-    if (values.type !== "picked_up_by") return false;
-    const name = values.who.trim();
+    const name = writtenName(kid);
     if (name === "") return false;
-    const { parents, others } = on.data.pickup;
+    const { parents, others } = kid.on.data.pickup;
+    const { records } = this.#host;
     const entry = kid.item.entry.entry_id;
     const id = kid.child.child_id;
     if (
       parents.some((parent) => parentValue(parent) === name) ||
-      others.some((other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase())
+      others.some(
+        (other) =>
+          other.name.toLocaleLowerCase() === name.toLocaleLowerCase() &&
+          !records.isDeleted(entry, id, other.id),
+      )
     ) {
-      this.#host.records.forgetName(entry, id, name);
+      records.forgetName(entry, id, name);
       return false;
     }
-    return !this.#host.records.hasName(entry, id, name);
+    return !records.hasName(entry, id, name);
   }
 
   #problems(kid: Ready, ctx: ViewContext): Problem[] {
@@ -2017,11 +2021,12 @@ class Sheet {
     this.#settle();
   }
 
-  // A name a change not settled touches waits for it: on its way, or read back first.
+  // A name a change not settled touches waits for it, on its way or read back first, whether the
+  // plans list it or not: the change may have added or deleted it meanwhile.
   #heldName(targets: readonly Ready[]): { readonly who: string; readonly by: Pending } | undefined {
     for (const kid of targets) {
-      if (!this.#needsName(kid)) continue;
-      const who = kid.values.who.trim();
+      const who = writtenName(kid);
+      if (who === "") continue;
       const by = this.#host.records.ledger.blocking(
         nameChange(kid.item.entry.entry_id, kid.child.child_id, who),
       );
@@ -2129,6 +2134,10 @@ class Sheet {
       checked: undefined,
       lost: false,
       lock: undefined,
+      touch: planTouch(
+        requestOf(kid.values, kid.on.data, this.#day, kid.scope, kid.on.day.plan),
+        kid.on.day.plan,
+      ),
       ...more,
     });
     const stop = (): void => {
@@ -2511,6 +2520,11 @@ class Sheet {
           </div>`
       }`;
   }
+}
+
+// The name written as the one who collects a child, or "" where none is.
+function writtenName(kid: Ready): string {
+  return kid.values.type === "picked_up_by" ? kid.values.who.trim() : "";
 }
 
 // What a child's day as saved touches: the day, and its series from it where it has one.

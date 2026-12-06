@@ -238,11 +238,12 @@ export function pendingText(
   name: (child: Child) => string,
 ): string {
   const message = JSON.stringify(entry.sent);
-  return records
+  // One change held by several children's records is said once.
+  const texts = records
     .pending(ctx.today)
     .filter((item) => JSON.stringify(item.sent) === message)
-    .map((item) => itemText(item, ctx, name))
-    .join(" ");
+    .map((item) => itemText(item, ctx, name));
+  return [...new Set(texts)].join(" ");
 }
 
 const FOUND: Readonly<Record<Action, Readonly<Record<CheckResult, TextKey>>>> = {

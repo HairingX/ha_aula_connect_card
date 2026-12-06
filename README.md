@@ -532,7 +532,9 @@ sends nothing; the change is not offered again meanwhile, nor another that touch
 series or name: the sheet or the window that would send it says why, with that change's own
 **Tjek igen**. A change is marked on the one day it touches, or for a series, saved or deleted,
 on the first day from today the series covers, as long as a day of it is left: at midnight it
-moves on to the next, with what was found of it, and a series found not saved is sent from there.
+moves on to the next, with what was found of it, even while it is read back, and a series not
+saved, held back by a name or found not done, is sent from there. It never takes the place of
+what was kept for that day itself: the series is then shown by its own change.
 A row with such a change stays in sight on a day that cannot be planned - closed, a vacation, or
 without custody - saying both, and reads the change back on a tap. Closing the sheet
 asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards what
@@ -540,15 +542,19 @@ was kept.
 
 A snackbar, on every tab and on the overview, says what is not saved or not confirmed, by child
 and day, and a name who collects whose add or delete is not confirmed: one change in its own
-words, or the first not confirmed with how many more there are ("Og 1 ændring mere."), so that it
+words, or the first not confirmed with how many more there are ("Og 1 ændring mere."), a change
+sent for several children, as a name added for siblings, said and counted once, so that it
 never counts without its **Tjek igen**; with **Vis**, which brings the first such day into sight
 on Tider, and **Luk**, which closes the snackbar alone. What it said stays where it is shown: the
 row of its day, and on Henteansvarlige a line for each name not confirmed, of a child the
 children's bar hides as well, with its **Tjek igen**; times held back by such a name are said as
 its add.
 Once the snackbar is closed, the overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider
-at it. A name found deleted is not offered to be deleted again while the plans still list it,
-and one added is added again once the plans no longer list it. What is saved is said for a moment, and every outcome is read by a screen
+at it, and the **Tjek igen** of the day it shows keeps the focus while it reads back. A name found deleted is not
+offered to be deleted again while the plans still list it, and is added again first by a save
+naming it; one added is added again once the plans no longer list it; and a save naming a name
+whose add or delete is not confirmed waits for that change's **Tjek igen**, whether the plans list
+it or not. What is saved is said for a moment, and every outcome is read by a screen
 reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet
 keeps what is written, and nothing is sent or checked until the connection is back.
 
