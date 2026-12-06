@@ -17,6 +17,18 @@ import { icon, segments, tile } from "./primitives.ts";
 const pressedWithin = new WeakSet<EventTarget>();
 
 /**
+ * Gives the focus to `button`, a window's button that has just come on the page, as the one that
+ * changed the window went with its view. The same function is bound on every render, so that it is
+ * called only when the button is new.
+ */
+export function focusDone(button: Element | undefined): void {
+  if (!(button instanceof HTMLElement)) return;
+  setTimeout(() => {
+    button.focus();
+  }, 0);
+}
+
+/**
  * Shows a window; `close` is called when it is asked to close, by Escape or a tap outside it that
  * also began there.
  */

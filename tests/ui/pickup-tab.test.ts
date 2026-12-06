@@ -252,7 +252,7 @@ describe("a name whose answer a lost connection kept away", () => {
     expect(windowText(card)).toContain("Moster Ane er tilføjet.");
   });
 
-  it("reads a name deleted back, never deleting it again on a tap", async () => {
+  it("reads a name deleted back, never deleting it again on a tap, saying whom it was deleted for", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
         "aula_connect/pickup/delete": outcomes(["lost"]),
@@ -266,7 +266,9 @@ describe("a name whose answer a lost connection kept away", () => {
     expect(find(card, SAVE).disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass, "pickup/delete")).toHaveLength(1);
-    expect(windowText(card)).toContain("Mormor Grethe er slettet");
+    // Oskar keeps the name: it is deleted for Ida alone.
+    expect(windowText(card)).toContain("Slettet for Ida.");
+    expect(windowText(card)).not.toContain("Mormor Grethe er slettet");
   });
 });
 

@@ -8,7 +8,7 @@ import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { checks, LOST, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { checks, LOST, NOT_DONE_UNANSWERED, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 import {
   choose,
   commands,
@@ -1748,7 +1748,7 @@ describe("Henteansvarlige's delete window, the plans listing the name under anot
 });
 
 describe("Henteansvarlige's delete for two children, the connection going after the first", () => {
-  it("says it is deleted for the first, names only the other as left, and does not offer the first again", async () => {
+  it("says it is deleted for the first, names only the other as left, and keeps the children chosen", async () => {
     const { card, hass } = await presence({
       tab: "pickup",
       commands: commands({
@@ -1766,7 +1766,7 @@ describe("Henteansvarlige's delete for two children, the connection going after 
     expect(windowText(card)).toContain("Slettet for Ida.");
     expect(windowText(card)).toContain("Mormor Grethe kan ikke længere vælges til at hente Oskar.");
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
-    expect(find(card, "dialog .face-choice", "Oskar").disabled).toBe(false);
+    expect(find(card, "dialog .face-choice", "Oskar").disabled).toBe(true);
   });
 });
 
@@ -1810,5 +1810,98 @@ describe("Henteansvarlige's changes lost with the connection, read back as not t
     expect(windowText(card)).toContain(UNKNOWN);
     expect(windowText(card)).not.toContain(LOST);
     expect(sent(hass, "pickup/add")).toHaveLength(1);
+  });
+});
+
+describe("Henteansvarlige's delete window, done for Ida and not for Oskar", () => {
+  async function deleteFailingForOskar(error: unknown): Promise<Card> {
+    const { card } = await presence({
+      tab: "pickup",
+      commands: commands({
+        "aula_connect/pickup/delete": (message) => {
+          if (message.pickup_id === 601) throw error;
+          return { deleted: true };
+        },
+      }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    return card;
+  }
+
+  it("keeps Oskar chosen where his was refused, and does not say the name is deleted", async () => {
+    const card = await deleteFailingForOskar(wsError("not_allowed", "Not allowed"));
+    expect(find(card, "dialog .face-choice", "Oskar").disabled).toBe(true);
+    await tap(card, "dialog .face-choice", "Oskar");
+    expect(windowText(card)).not.toContain("Mormor Grethe er slettet");
+    expect(windowText(card)).toContain("Slettet for Ida.");
+    expect(windowText(card)).toContain("Mormor Grethe kan ikke længere vælges til at hente Oskar.");
+  });
+
+  it("keeps Oskar chosen, with his Tjek igen, where it cannot be seen whether his went", async () => {
+    const card = await deleteFailingForOskar(wsError("unknown", "No answer"));
+    await tap(card, "dialog .face-choice", "Oskar");
+    expect(windowText(card)).not.toContain("Mormor Grethe er slettet");
+    expect(texts(card, "dialog .kg-check-held")).toEqual(["Tjek igen"]);
+  });
+});
+
+describe("Henteansvarlige's delete window, Ida's name dropped by the plans while it is open", () => {
+  it("does not say the name is deleted once Oskar, who still has it, is taken off", async () => {
+    const listing = idaListing(() => []);
+    const { card, hass } = await presence({ tab: "pickup" });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    listing.push(hass);
+    await settled(card);
+    await tap(card, "dialog .face-choice", "Oskar");
+    expect(windowText(card)).not.toContain("Mormor Grethe er slettet");
+    expect(windowText(card)).toContain("Slettet for Ida.");
+    expect(sent(hass, "pickup/delete")).toEqual([]);
+  });
+});
+
+describe("Henteansvarlige's delete window turning finished", () => {
+  it("gives the focus to Færdig once the delete is done", async () => {
+    const { card } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/delete": () => ({ deleted: true }) }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    find(card, "dialog .filled-button.danger").focus();
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    vi.advanceTimersByTime(10);
+    expect(root(card).activeElement).toBe(find(card, "dialog .filled-button", "Færdig"));
+  });
+
+  it("gives the focus to Færdig once the plans no longer list the name", async () => {
+    const { card, hass } = await presence({ tab: "pickup", config: { children: [1001] } });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    find(card, "dialog .filled-button.danger").focus();
+    idaListing(() => []).push(hass);
+    await settled(card);
+    vi.advanceTimersByTime(10);
+    expect(root(card).activeElement).toBe(find(card, "dialog .filled-button", "Færdig"));
+  });
+});
+
+describe("Henteansvarlige's delete lost with the connection, read back as not done", () => {
+  it("says it was not done, not that Aula answered with an error", async () => {
+    const { card } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/delete": outcomes(["lost"]),
+        "aula_connect/check": checks(["not_done"]),
+      }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await tap(card, "dialog .kg-check-held");
+    await settled(card);
+    expect(windowText(card)).toContain(NOT_DONE_UNANSWERED);
+    expect(windowText(card)).not.toContain("Aula svarede med en fejl");
   });
 });

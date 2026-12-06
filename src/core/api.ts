@@ -536,9 +536,9 @@ export async function addVacation(
 }
 
 /**
- * Keeps a change to what children of one entry bring, as the connection's user.
+ * Keeps a change to what children of one entry bring, as the connection's user, sent once.
  *
- * @throws The websocket error.
+ * @throws ChangeFailed for any error, with the change as it was sent.
  */
 export async function addPackChange(
   callWS: CallWS,
@@ -546,7 +546,7 @@ export async function addPackChange(
   childIds: readonly number[],
   change: PackChangeRequest,
 ): Promise<void> {
-  await callWS({
+  await sendChange(callWS, {
     type: "aula_connect/pack/change/add",
     entry_id: entryId,
     child_ids: childIds,
@@ -557,14 +557,18 @@ export async function addPackChange(
 /**
  * Deletes a change to what is packed.
  *
- * @throws The websocket error.
+ * @throws ChangeFailed for any error, with the change as it was sent.
  */
 export async function deletePackChange(
   callWS: CallWS,
   entryId: string,
   changeId: string,
 ): Promise<void> {
-  await callWS({ type: "aula_connect/pack/change/delete", entry_id: entryId, change_id: changeId });
+  await sendChange(callWS, {
+    type: "aula_connect/pack/change/delete",
+    entry_id: entryId,
+    change_id: changeId,
+  });
 }
 
 /**
@@ -1067,7 +1071,12 @@ export function actionErrorText(error: unknown, t: Translate): string {
     case "invalid_format":
       return t("actionInvalid", { message: errorField(error, "message") ?? "" });
     case "not_done":
-      return t("changeNotDone");
+      // A change that had no answer, read back as not done, was not refused by Aula either.
+      return t(
+        error instanceof ChangeFailed && !error.answered
+          ? "changeNotDoneUnanswered"
+          : "changeNotDone",
+      );
     case "unknown":
       return t("changeUnknown");
     default:
@@ -1080,6 +1089,11 @@ export function actionErrorText(error: unknown, t: Translate): string {
  * and never sends to Aula.
  */
 export function packErrorText(error: unknown, t: Translate): string {
+  if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
+  if (error instanceof ChangeFailed && (error.lost || error.code === "unknown"))
+    return t(
+      error.sent.type === "aula_connect/pack/change/delete" ? "packMaybeDeleted" : "packMaybeSaved",
+    );
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");

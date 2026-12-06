@@ -581,6 +581,14 @@ const TEXTS = {
     "Aula Connect could not save it just now. Try again.",
     "Aula Connect kunne ikke gemme det lige nu. Prøv igen.",
   ],
+  packMaybeSaved: [
+    "The change may have been saved. Save waits until the week shows it.",
+    "Ændringen er måske gemt. Gem venter, til ugen viser den.",
+  ],
+  packMaybeDeleted: [
+    "The change may have been deleted. It goes from here once the week no longer shows it.",
+    "Ændringen er måske slettet. Den forsvinder herfra, når ugen ikke længere viser den.",
+  ],
   // Komme/gå: the times, and who may collect a child
   navPresence: ["Coming and going", "Komme/gå"],
   planNone: ["No times", "Ingen tider"],
@@ -667,6 +675,7 @@ const TEXTS = {
     "Aula answered with an error, and it was not done.",
     "Aula svarede med en fejl, og det blev ikke gjort.",
   ],
+  changeNotDoneUnanswered: ["It was not done in Aula.", "Det blev ikke gjort i Aula."],
   changeUnknown: [
     "Aula is not answering just now, so we cannot see whether it went through.",
     "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",

@@ -128,7 +128,12 @@ its subjects and the day itself - and in a thing's window for what the thing hol
 - **Fra** the day shown, **Til** the same day, **Indtil videre**, or a date.
 
 **Gem ændring** sends it once, on the tap; where it fails, the window says why and offers it
-again, and a change saved for some children before it failed is not sent for them again.
+again, and a change saved for some children before it failed is not sent for them again. Where
+the connection was lost before Aula Connect answered, or the answer could not tell, the window
+says "Ændringen er måske gemt. Gem venter, til ugen viser den.", and **Gem ændring** stays off
+until the week lists the change, when the window says it is saved. A **Slet** whose answer was
+lost the same way says the change may have been deleted, and is not offered again; the change goes
+once the week no longer lists it.
 
 A list shows only what is brought, with every change applied. A thing's window, and under each
 week on the Uge page **Ændringer i ugen**, list the changes, each with its days - "Kun fredag 11.
@@ -691,9 +696,11 @@ or, where reading back is all it offers, that it can be checked then; its **Tjek
 off. A refusal because the connection was down goes once the connection is back. What the delete
 window says follows the names Aula has as far as the card knows, for each child chosen: a name is
 deleted by every id Aula has for it now, even where Aula gave it another since the window opened or
-while its delete was on its way, and the window says it is deleted only once no child chosen has
-the name. Where some have it and others no longer do, it says "Slettet for Ida.", names only those
-left, and does not offer the others again. A name added again that the plans do not list yet has no
+while its delete was on its way. Once a delete went, or may have, the children chosen stay chosen.
+The window says "Mormor Grethe er slettet" only where every child it was chosen for no longer has
+the name; where some have it and others no longer do, it says "Slettet for Ida.", names only those
+left, and does not offer the others again. When it is done, by **Slet** or by the plans, the focus
+goes to **Færdig**. A name added again that the plans do not list yet has no
 id to delete it by: **Slet henteansvarlig** is off, and the window says "Mormor Grethe kan
 slettes, når Aula viser navnet." A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
@@ -855,8 +862,9 @@ Connect found:
 - Done all the same: the window says so, naming what, such as "Aula svarede med en fejl, men dit
   svar 'Deltager' er registreret.", or only that it was done where the connection was lost before
   Aula answered, however many times it was read back first.
-- Not done: "Aula svarede med en fejl, og det blev ikke gjort.", and the window's button sends it
-  again on a tap.
+- Not done: "Aula svarede med en fejl, og det blev ikke gjort.", or, where Aula never answered, as
+  when the connection was lost before it did, "Det blev ikke gjort i Aula."; the window's button
+  sends it again on a tap.
 - Not to be read just now: "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
   with **Tjek igen**, which reads it back again, once a tap, and never sends the change itself;
   until it finds out, the change is not offered again. For a message, the window then does not say
@@ -865,8 +873,9 @@ Connect found:
   and then what reading it back found.
 
 Without a connection, every button in a window that sends a change to Aula, or to Aula Connect, and
-every **Tjek igen** is turned off, and the window says that the change waits for the connection, or,
-where reading back is all it offers, that it can be checked then.
+every **Tjek igen** is turned off, the sheet's **Ret tider** included, and the window says that the
+change waits for the connection, or, where reading back is all it offers, that it can be checked
+then.
 
 Where Aula Connect refuses a change, as one its options do not allow, the window says why instead.
 What could not be read as the connection to Home Assistant was down says so ("Kunne ikke hente fra

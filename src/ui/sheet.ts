@@ -1905,19 +1905,24 @@ class Sheet {
       lines.push(t("kgPickupAdded", { name: added.name, names: listOf(added.names, ctx) }));
     const checks: TemplateResult[] = [];
     const faceName = (child: Child): string => this.#host.state.face(child).name;
-    // Tjek igen of a change not confirmed, with what it reads back.
-    const check = (checking: boolean, read: () => void, help: string): TemplateResult =>
-      html`<button
+    // Tjek igen of a change not confirmed, described by what it reads back, or offline, by why it
+    // waits.
+    let shown = 0;
+    const check = (checking: boolean, read: () => void, help: string): TemplateResult => {
+      const id = `kg-check-help-${String((shown += 1))}`;
+      return html`<button
           class="text-button kg-check"
           type="button"
           aria-disabled=${online && !checking ? "false" : "true"}
+          aria-describedby=${id}
           @click=${() => {
             if (this.#host.online() && !checking) read();
           }}
         >
           ${t("kgCheck")}
         </button>
-        <p class="field-help">${online ? help : t("kgWaitCheck")}</p>`;
+        <p class="field-help" id=${id}>${online ? help : t("kgWaitCheck")}</p>`;
+    };
     const adds = new Set<number>();
     for (const kid of kids) {
       const record = kid.record;
@@ -2478,13 +2483,16 @@ class Sheet {
         class="text-button kg-check-delete"
         type="button"
         aria-disabled=${ready ? "false" : "true"}
+        aria-describedby="kg-check-delete-help"
         @click=${() => {
           void this.#checkDelete(kid, pending, ctx);
         }}
       >
         ${t("kgCheck")}
       </button>
-      <p class="field-help">${online ? t("kgCheckDaysHelp", { name }) : t("kgWaitCheck")}</p>`;
+      <p class="field-help" id="kg-check-delete-help">
+        ${online ? t("kgCheckDaysHelp", { name }) : t("kgWaitCheck")}
+      </p>`;
   }
 
   // Deleting a series from the day is a step of its own, offered while nothing is written.

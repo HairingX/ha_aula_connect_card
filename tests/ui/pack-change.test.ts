@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
-import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
-import { present, wsError } from "../fake-hass.ts";
+import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
+import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { CHILDREN, packItem } from "../fixtures/week.ts";
+import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
 import { find, root, tap, texts, type, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
@@ -303,5 +303,42 @@ describe("Ret in a thing's window", () => {
       }),
     ]);
     expect(root(card).querySelector("dialog .done-line")).not.toBeNull();
+  });
+});
+
+describe("a change of what is brought, its answer lost with the connection", () => {
+  it("is held as maybe saved, never saved again, and said saved once the week lists it", async () => {
+    const add = vi.fn(() => rejectedWith(lostCommand()));
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/add": add } }),
+    );
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Ændringen er måske gemt. Gem venter, til ugen viser den.",
+    ]);
+    expect(find(card, "dialog .filled-button").disabled).toBe(true);
+    await tap(card, "dialog .filled-button");
+    expect(add).toHaveBeenCalledTimes(1);
+    const [asked] = sent(hass.callWS.mock) as [Record<string, unknown>];
+    // Aula Connect kept it after all: the week lists it.
+    const kept = {
+      ...packChange("new"),
+      ...asked,
+      children: asked.child_ids,
+    } as unknown as PackChange;
+    const week = hass.connection.subscriptions.find(
+      (item) =>
+        item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
+    );
+    week?.callback({ ...packed(present(CHILDREN[0])), changes: [kept] });
+    await Promise.resolve();
+    await card.updateComplete;
+    expect(windowText(card)).toContain("Ændringen er gemt.");
+    expect(add).toHaveBeenCalledTimes(1);
   });
 });

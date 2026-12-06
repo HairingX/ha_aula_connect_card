@@ -4,6 +4,7 @@ import {
   addPackChange,
   deletePackChange,
   fetchChildren,
+  NotConnected,
   packErrorText,
   subscribeWeek,
 } from "../../src/core/api.ts";
@@ -171,6 +172,41 @@ describe("the commands that change what is packed", () => {
       answering({ children: [{ ...IDA, allowed: ["pack_changes", "vacations"] }] }),
     );
     expect(listed?.allowed).toEqual(["vacations", "pack_changes"]);
+  });
+
+  it("say a change Aula Connect answered as unknown may have been saved, or deleted", async () => {
+    const unknown = vi.fn<CallWS>(() => Promise.reject(wsError("unknown", "x")));
+    const failure = (sent: Promise<void>): Promise<unknown> =>
+      sent.then(
+        () => null,
+        (error: unknown) => error,
+      );
+    const saved = await failure(
+      addPackChange(unknown, "entry-a", [1001], {
+        from: "2026-10-29",
+        to: null,
+        kind: "add",
+        where: { kind: "day", name: "" },
+        thing: "Indesko",
+        replaces: null,
+      }),
+    );
+    const deleted = await failure(deletePackChange(unknown, "entry-a", "01J"));
+    expect([packErrorText(saved, t), packErrorText(deleted, t)]).toEqual([
+      "The change may have been saved. Save waits until the week shows it.",
+      "The change may have been deleted. It goes from here once the week no longer shows it.",
+    ]);
+  });
+
+  it("say nothing was sent where the connection went before the change could be", async () => {
+    const down = vi.fn<CallWS>(() => Promise.reject(new NotConnected()));
+    const error = await deletePackChange(down, "entry-a", "01J").then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+    expect(packErrorText(error, t)).toBe(
+      "Nothing was sent: the connection to Home Assistant is down.",
+    );
   });
 
   it("say what went wrong without blaming Aula, which is never asked", () => {

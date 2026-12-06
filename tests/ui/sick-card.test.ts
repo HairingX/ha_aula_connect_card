@@ -11,7 +11,15 @@ import { all, mount, text, unmountAll, type Card, type MountOptions } from "../f
 import { OSKAR_ELSEWHERE } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import {
+  after,
+  checks,
+  LOST,
+  NOT_DONE,
+  NOT_DONE_UNANSWERED,
+  outcomes,
+  UNKNOWN,
+} from "./outcome-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 
@@ -1013,7 +1021,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
     expect(windowText(card)).not.toContain("Aula svarede med en fejl");
   });
 
-  it("reads a message back, offering it again only once it was found not sent", async () => {
+  it("reads a message back, offering it again only once it was found not sent, not saying Aula answered", async () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
@@ -1026,7 +1034,9 @@ describe("a report or a message whose answer a lost connection kept away", () =>
     expect(texts(card, "dialog .alert")).toEqual([LOST]);
     expect(find(card, PRIMARY, "Send igen").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(texts(card, "dialog .alert")).toEqual([`Beskeden blev ikke sendt. ${NOT_DONE}`]);
+    expect(texts(card, "dialog .alert")).toEqual([
+      `Beskeden blev ikke sendt. ${NOT_DONE_UNANSWERED}`,
+    ]);
     expect(find(card, PRIMARY, "Send igen").disabled).toBe(false);
     expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
   });

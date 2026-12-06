@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
-import type { FakeHass } from "../fake-hass.ts";
+import { wsError, type FakeHass } from "../fake-hass.ts";
 import {
   ALBUM,
   ALBUMS,
@@ -18,10 +18,20 @@ import {
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { CHILDREN, EVERY_CHANGE, packItem } from "../fixtures/week.ts";
-import { root, settled, tap } from "./family-helpers.ts";
-import { outcomes } from "./outcome-helpers.ts";
-import { commands, presence, type Commands, usePresenceTests } from "./presence-helpers.ts";
+import { CHILDREN, EVERY_CHANGE, packChange, packItem } from "../fixtures/week.ts";
+import { root, settled, tap, type } from "./family-helpers.ts";
+import { checks, outcomes } from "./outcome-helpers.ts";
+import {
+  choose,
+  commands,
+  presence,
+  row,
+  save,
+  TODAY,
+  type Commands,
+  usePresenceTests,
+  write,
+} from "./presence-helpers.ts";
 
 usePresenceTests();
 
@@ -54,6 +64,50 @@ const ABSENCE: Commands = {
   "aula_connect/sick/report": () => ({ route: "aula" }),
   "aula_connect/sick/undo": () => ({ route: "aula" }),
   "aula_connect/threads": () => THREADS,
+  "aula_connect/message/reply": () => null,
+};
+
+/** The sheet of Tider with a save for Ida not confirmed. */
+const SHEET_SAVE: Opened = {
+  name: "the sheet of Tider, a save not confirmed",
+  open: async () => {
+    const mounted = await presence({
+      commands: commands({
+        "aula_connect/plan/save": (message) => {
+          if (message.child_id === IDA.child_id) throw wsError("unknown", "No answer");
+          return { saved: true };
+        },
+      }),
+    });
+    const { card } = mounted;
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "1500");
+    await write(card, "#kg-entry", "8");
+    await save(card);
+    return mounted;
+  },
+  buttons: ["dialog .kg-check"],
+};
+
+/** The sheet of Tider with a series delete not confirmed. */
+const SHEET_DELETE: Opened = {
+  name: "the sheet of Tider, a series delete not confirmed",
+  open: () =>
+    opened(
+      presence({
+        commands: commands({
+          "aula_connect/plan/delete_repeat": () => {
+            throw wsError("unknown", "No answer");
+          },
+        }),
+      }),
+      [row(IDA.child_id, TODAY)],
+      ["dialog .kg-scope-open"],
+      ["dialog .kg-delete-open"],
+      ["dialog .kg-delete"],
+    ),
+  buttons: ["dialog .kg-check-delete"],
 };
 
 /** A window that can send a change: how it is opened, and the buttons in it that send or check. */
@@ -301,29 +355,135 @@ const WINDOWS: readonly Opened[] = [
       ),
     buttons: [PRIMARY],
   },
+  {
+    name: "a thing's window, with a change to delete",
+    open: () =>
+      opened(
+        mount("aula-connect-overview-card", "thu-1000", {
+          config: { children: [IDA.child_id] },
+          week: (child) => ({
+            ...scenarioNamed("thu-1000").data(child),
+            pack: { "2026-10-29": [packItem("Idrætstaske", { subject: "IDR", changed: true })] },
+            changes: [packChange("c1", { from: "2026-10-29", to: "2026-10-29" })],
+            things: [],
+          }),
+        }),
+        [".ov-pack button.pack-item"],
+      ),
+    buttons: ["dialog .pack-delete"],
+  },
+  {
+    name: "the sick window, a message read back as not sent",
+    open: () =>
+      opened(
+        mount(PRESENCE, "thu-1000", {
+          tab: "absence",
+          config: { vacation: false },
+          today: todayOf,
+          commands: {
+            ...ABSENCE,
+            "aula_connect/message/reply": outcomes(["lost"]),
+            "aula_connect/check": checks(["not_done"]),
+          },
+        }),
+        ['[data-detail="sick"]'],
+        ["dialog .face-choice", "Ida"],
+        [PRIMARY, "Meld syg i dag og send besked"],
+        ["dialog .check-again button", "Tjek igen"],
+      ),
+    buttons: [PRIMARY],
+  },
+  {
+    name: "the sick window, its report lost",
+    open: () =>
+      opened(
+        mount(PRESENCE, "thu-1000", {
+          tab: "absence",
+          config: { vacation: false, sick_write: false },
+          today: todayOf,
+          commands: { ...ABSENCE, "aula_connect/sick/report": outcomes(["lost"]) },
+        }),
+        ['[data-detail="sick"]'],
+        ["dialog .face-choice", "Ida"],
+        [PRIMARY, "Meld syg i dag"],
+      ),
+    buttons: ["dialog .check-again button"],
+  },
+  {
+    name: "the window that adds a name who collects, its add lost",
+    open: async () => {
+      const mounted = await presence({
+        tab: "pickup",
+        config: { children: [IDA.child_id] },
+        commands: commands({ "aula_connect/pickup/add": outcomes(["lost"]) }),
+      });
+      await tap(mounted.card, '[data-detail="pickup-add"]');
+      await type(mounted.card, "dialog .pickup-name", "Moster Ane");
+      await tap(mounted.card, PRIMARY);
+      await settled(mounted.card);
+      return mounted;
+    },
+    buttons: ["dialog .kg-check-held"],
+  },
+  {
+    name: "the window that answers an invitation, its answer lost",
+    open: () =>
+      opened(
+        mount("aula-connect-week-card", "thu-1930-meeting", {
+          children: EVERY,
+          config: { children: [IDA.child_id] },
+          commands: { "aula_connect/event/answer": outcomes(["lost"]) },
+        }),
+        ['.focus-day [data-block="timetable"] .more'],
+        ['.opens[data-detail$="|4712"]'],
+        ['[aria-labelledby="answer-choice"] .choice', "Deltager ikke"],
+        ["dialog .event-act .window-actions .filled-button"],
+      ),
+    buttons: ["dialog .check-again button"],
+  },
+  SHEET_SAVE,
+  SHEET_DELETE,
 ];
+
+/**
+ * Opens `window`, takes the connection down, and returns each of its buttons that sends or checks
+ * and is not turned off and described by a note in the window.
+ */
+async function waiting(window: Opened): Promise<string[]> {
+  const off: string[] = [];
+  const { card, hass } = await window.open();
+  hass.connection.connected = false;
+  hass.connection.emit("disconnected");
+  await settled(card);
+  for (const selector of window.buttons) {
+    const buttons = all(card, selector);
+    if (buttons.length === 0) off.push(`${window.name}: no ${selector}`);
+    for (const button of buttons) {
+      const note = button.getAttribute("aria-describedby");
+      const said = note === null ? null : root(card).getElementById(note);
+      if (button.getAttribute("aria-disabled") !== "true" || !said?.closest("dialog"))
+        off.push(`${window.name}: ${button.textContent.trim()}`);
+    }
+  }
+  unmountAll();
+  history.replaceState(null, "", location.pathname);
+  return off;
+}
 
 describe("every window that can send a change, the connection down while it is open", () => {
   it("turns each button that sends or checks off, described by a note in the window", async () => {
     const off: string[] = [];
-    for (const window of WINDOWS) {
-      const { card, hass } = await window.open();
-      hass.connection.connected = false;
-      hass.connection.emit("disconnected");
-      await settled(card);
-      for (const selector of window.buttons) {
-        const buttons = all(card, selector);
-        if (buttons.length === 0) off.push(`${window.name}: no ${selector}`);
-        for (const button of buttons) {
-          const note = button.getAttribute("aria-describedby");
-          const said = note === null ? null : root(card).getElementById(note);
-          if (button.getAttribute("aria-disabled") !== "true" || !said?.closest("dialog"))
-            off.push(`${window.name}: ${button.textContent.trim()}`);
-        }
-      }
-      unmountAll();
-      history.replaceState(null, "", location.pathname);
-    }
+    for (const window of WINDOWS) off.push(...(await waiting(window)));
     expect(off).toEqual([]);
+  });
+});
+
+describe("the sheet of Tider, the connection down", () => {
+  it("turns Tjek igen of a save not confirmed off, described by why it waits", async () => {
+    expect(await waiting(SHEET_SAVE)).toEqual([]);
+  });
+
+  it("turns Tjek igen of a series delete not confirmed off, described by why it waits", async () => {
+    expect(await waiting(SHEET_DELETE)).toEqual([]);
   });
 });

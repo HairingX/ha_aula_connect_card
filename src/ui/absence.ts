@@ -31,17 +31,7 @@ import {
 import { openAddVacation, vacationRow, type VacationCardParts } from "./vacation.ts";
 import type { ChildVacations } from "./vacation.ts";
 import { requestRow } from "./vacation-requests.ts";
-import { head, modal } from "./window.ts";
-
-// The button that took the report back is gone with its step, which leaves the focus nowhere; the
-// one that closes the window has it once it is on the page. One function for every render, so that
-// it is called only when the button is new.
-function focusDone(button: Element | undefined): void {
-  if (!(button instanceof HTMLElement)) return;
-  setTimeout(() => {
-    button.focus();
-  }, 0);
-}
+import { focusDone, head, modal } from "./window.ts";
 
 /**
  * Opens the window that takes a child's sick report of today back, with its one button; `key` is

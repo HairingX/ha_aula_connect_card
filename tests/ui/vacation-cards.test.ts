@@ -13,7 +13,15 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import {
+  after,
+  checks,
+  LOST,
+  NOT_DONE,
+  NOT_DONE_UNANSWERED,
+  outcomes,
+  UNKNOWN,
+} from "./outcome-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 
@@ -992,5 +1000,21 @@ describe("a vacation change Aula answered with an error", () => {
     expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
     expect(texts(card, "dialog .alert")).toEqual([]);
     expect(selection().senders.get(IDA.child_id)).toBe(IDA.entry_id);
+  });
+});
+
+describe("a vacation registered as the connection was lost, read back as not registered", () => {
+  it("says it was not done, not that Aula answered with an error", async () => {
+    const { card } = await mountVacation("thu-1000", {
+      commands: commands({
+        "aula_connect/vacation/add": outcomes(["lost"]),
+        "aula_connect/check": checks(["not_done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-02");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE_UNANSWERED]);
   });
 });

@@ -7,6 +7,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
+import { ref } from "lit/directives/ref.js";
 
 import { addPickup, ChangeFailed, deletePickup, type ChangeMessage } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
@@ -50,7 +51,7 @@ import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./le
 import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
 import { settleFocus } from "./presence-dom.ts";
 import { changeKey, hasName, nameIds, type PlanRecords } from "./records.ts";
-import { head, modal } from "./window.ts";
+import { focusDone, head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
 export function changesPickup(item: ChildPickup): boolean {
@@ -68,7 +69,9 @@ function finished(
     <p class="done-line">${icon("mdi:check-circle-outline")}<span>${text}</span></p>
     ${after}
     <div class="window-actions">
-      <button class="filled-button" type="button" @click=${close}>${ctx.t("close2")}</button>
+      <button class="filled-button" type="button" @click=${close} ${ref(focusDone)}>
+        ${ctx.t("close2")}
+      </button>
     </div>`;
 }
 
@@ -489,12 +492,20 @@ export function openDeletePickup(
     );
     const shown = items.filter((item) => chosen.has(item.child.child_id));
     const left = shown.filter((item) => !gone(item));
+    const goneFor = (): string =>
+      t("pickupDeletedFor", {
+        names: listOf(
+          items.filter(gone).map((item) => state.face(item.child).name),
+          ctx,
+        ),
+      });
     // Done is what the names say, not the step: the name may be listed again, under another id.
+    // The name is deleted only where no child has it, whichever were chosen.
     if (shown.length > 0 && left.length === 0)
       return modal(
         finished(
           top,
-          t("pickupDeleted", { name: group.name }),
+          items.every(gone) ? t("pickupDeleted", { name: group.name }) : goneFor(),
           close,
           ctx,
           stepAfterError(step, t("afterPickupDeleted", { name: group.name }), t),
@@ -503,6 +514,9 @@ export function openDeletePickup(
       );
     const [mine] =
       step.error instanceof ChangeFailed ? records.ledger.of(step.error.sent) : [undefined];
+    // Once a delete went, or may have, the children it is for stay chosen: unticking one left
+    // would make the window say it finished what it did not.
+    const locked = held(step) || deleted.size > 0 || mine !== undefined;
     const listed = !left.some(listing);
     const names = namesOf(left);
     const blocker = held(step)
@@ -520,24 +534,13 @@ export function openDeletePickup(
                 items.map((item) => item.child),
                 chosen,
                 (child) =>
-                  step.busy ||
+                  locked ||
                   items.some((item) => item.child.child_id === child.child_id && gone(item)),
                 state,
               )
             : nothing
         }
-        ${
-          left.length < shown.length
-            ? doneSoFar(
-                t("pickupDeletedFor", {
-                  names: listOf(
-                    shown.filter(gone).map((item) => state.face(item.child).name),
-                    ctx,
-                  ),
-                }),
-              )
-            : nothing
-        }
+        ${left.length < shown.length ? doneSoFar(goneFor()) : nothing}
         ${
           left.length > 0
             ? html`<p class="info-line">

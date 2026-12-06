@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -297,5 +297,34 @@ describe("the changes in the week", () => {
   it("says nothing of a week without changes", async () => {
     const { card } = await mount(WEEK, "thu-1010", options({ week: packed([]) }));
     expect(all(card, ".week-changes")).toEqual([]);
+  });
+});
+
+describe("a delete of a change of what is brought, its answer lost with the connection", () => {
+  it("is held as maybe deleted, never sent again, and goes once the week no longer lists it", async () => {
+    const remove = vi.fn(() => rejectedWith(lostCommand()));
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { "aula_connect/pack/change/delete": remove } }),
+    );
+    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, "dialog .pack-delete");
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([
+      "Ændringen er måske slettet. Den forsvinder herfra, når ugen ikke længere viser den.",
+    ]);
+    const button = root(card).querySelector<HTMLButtonElement>("dialog .pack-delete");
+    expect(button?.disabled).toBe(true);
+    button?.click();
+    await settled(card);
+    expect(remove).toHaveBeenCalledTimes(1);
+    const week = hass.connection.subscriptions.find(
+      (item) =>
+        item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
+    );
+    week?.callback(packed(CHANGES.filter((change) => change.id !== "c1"))(present(CHILDREN[0])));
+    await settled(card);
+    expect(texts(card, "dialog .pack-change .alert")).toEqual([]);
+    expect(windowText(card)).not.toContain("Ændringen er måske slettet");
   });
 });

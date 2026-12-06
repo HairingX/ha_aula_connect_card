@@ -16,6 +16,9 @@ export type Outcome = "ok" | "after" | "not_done" | "unknown" | "lost";
 /** What the window says where Aula answered with an error and it was not done. */
 export const NOT_DONE = "Aula svarede med en fejl, og det blev ikke gjort.";
 
+/** What the window says where a change that had no answer was read back as not done. */
+export const NOT_DONE_UNANSWERED = "Det blev ikke gjort i Aula.";
+
 /** What the window says where it cannot be seen whether the change was done. */
 export const UNKNOWN = "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.";
 
