@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { toggleChild } from "../../src/core/selection.ts";
-import { changeKey, recordsFor, shownRecord } from "../../src/ui/records.ts";
+import { changeKey, recordsFor, SAY_MS, shownRecord } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
@@ -1122,5 +1122,132 @@ describe("one name not added for two siblings, one sibling's times then written 
     await tap(card, row(1001, TODAY));
     await closeWindow(card);
     expect(snack(card)).toBe(said);
+  });
+});
+
+describe("one name's add not confirmed for two siblings, then listed by the plans", () => {
+  it("is settled as added for both, sending nothing, and lets their times be saved", async () => {
+    let listed: number[] = [];
+    const listing = siblingsListing(() => listed);
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    listed = [1001, 1002];
+    listing.push(hass);
+    await settled(card);
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag og Oskar i dag");
+    expect(sent(hass, "check")).toEqual([]);
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Ikke gemt for Ida: Faster Ruth er tilføjet, men Idas tider er ikke sendt endnu. " +
+        "Ikke gemt for Oskar: Faster Ruth er tilføjet, men Oskars tider er ikke sendt endnu.",
+    ]);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).not.toBe("true");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+  });
+
+  it("stays not confirmed for the sibling the plans do not list it for", async () => {
+    let listed: number[] = [];
+    const listing = siblingsListing(() => listed);
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    listed = [1001];
+    listing.push(hass);
+    await settled(card);
+    expect(snack(card)).toBe(
+      "Det kan ikke ses, om Faster Ruth blev tilføjet for Oskar. Ingen tider er sendt. Ikke gemt for Ida i dag",
+    );
+    expect(texts(card, `${row(1002, TODAY)} .kg-row-note`)).toEqual([
+      "Det kan ikke ses, om Faster Ruth blev tilføjet for Oskar. Ingen tider er sendt.",
+    ]);
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Ikke gemt for Ida: Faster Ruth er tilføjet, men Idas tider er ikke sendt endnu. " +
+        "Det kan ikke ses, om Faster Ruth blev tilføjet for Oskar. Ingen tider er sendt. Tjek igen " +
+        "Tjek igen læser kun Ida og Oskars henteansvarlige i Aula og sender intet.",
+    ]);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).not.toBe("true");
+  });
+});
+
+describe("a delete of a name not confirmed, and a day written to be collected by that name", () => {
+  it("says why Save waits as a delete", async () => {
+    const { card } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/delete": outcomes(["unknown"]) }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    await closeWindow(card);
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Mormor Grethe");
+    expect(texts(card, "dialog #kg-save-note")).toEqual([
+      "Det kan ikke ses, om Mormor Grethe blev slettet. Tjek først.",
+    ]);
+  });
+});
+
+describe("a name's add not confirmed, read back from another day's window", () => {
+  it("says to wait for the reading while it reads, not to check first", async () => {
+    const check = slowCheck();
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": check.command,
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await choose(card, "Hentes af");
+    await pickName(card, RUTH);
+    await write(card, "#kg-exit", "1500");
+    expect(texts(card, "dialog #kg-save-note")).toEqual([
+      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek først, før Faster Ruth tilføjes igen.",
+    ]);
+    await tap(card, "dialog .kg-check-held");
+    expect(texts(card, "dialog #kg-save-note")).toEqual([
+      "En ændring af Faster Ruth tjekkes i Aula. Vent, til den er tjekket.",
+    ]);
+    check.answer("unknown");
+    await settled(card);
+  });
+});
+
+describe("a name's add not confirmed whose days are gone, found added", () => {
+  it("says the name added, not that Save sends times nothing holds", async () => {
+    const { card, hass } = await presence({
+      clock: "2026-10-29T23:50:00+01:00",
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    await settled(card);
+    await tap(card, ".kg-snack-check");
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(SAY_MS);
+    expect(recordsFor(hass.connection).region.textContent).toBe("Faster Ruth er tilføjet.");
   });
 });

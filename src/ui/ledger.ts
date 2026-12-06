@@ -236,15 +236,21 @@ export class Ledger {
   /** Settles the entries of the change `sent` by what reading it back found. */
   checked(sent: ChangeMessage, result: CheckResult): void {
     if (result === "unknown") this.#mark(sent, "unknown");
-    else this.#forget(sent);
+    else this.settled(sent);
   }
 
-  /** Forgets the entries of the change `sent`, as what they held is settled another way. */
-  #forget(sent: ChangeMessage): void {
+  /**
+   * Forgets the entries of the change `sent`, those `of` takes where given, as what they held is
+   * settled: read back, or seen done another way.
+   */
+  settled(sent: ChangeMessage, of: (entry: Pending) => boolean = () => true): void {
     const message = JSON.stringify(sent);
-    for (const [id, entry] of this.#entries)
-      if (JSON.stringify(entry.sent) === message) this.#entries.delete(id);
-    this.#changed();
+    const gone = [...this.#entries].filter(
+      ([, entry]) => JSON.stringify(entry.sent) === message && of(entry),
+    );
+    for (const [id] of gone) this.#entries.delete(id);
+    // Plans that come again settle nothing more, and must not be told of a change.
+    if (gone.length > 0) this.#changed();
   }
 
   /** Forgets the entries every day of which is gone by `today`: nothing can be changed of it now. */

@@ -566,8 +566,12 @@ people of those children and sends nothing; while it reads, a row says so ("Tjek
 henteansvarlige i Aula…"), a day that cannot be planned included, and offers no tap.
 Henteansvarlige has a line for every add not confirmed or not done, whether it was sent from there
 or from a day's sheet, of a child the children's bar hides as well, and for every delete not
-confirmed. A save naming the name while its add is not confirmed or being read back keeps **Gem**
-in sight but turned off, saying to check first or to wait for the reading.
+confirmed. Plans that list the name for a child it was sent for settle the add for that child as
+done, sending nothing, and once they list it for every one, the add is settled as added; found
+added by **Tjek igen**, it says that **Gem** sends the times only where it held some back. A save
+naming a name whose add or delete is not confirmed keeps **Gem** in sight but turned off, saying
+which it waits for: to check the add or the delete first, or to wait while it is on its way or
+read back.
 Once the snackbar is closed, the overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider
 at it, and the **Tjek igen** of the day it shows keeps the focus while it reads back. The names who
 collect are those Aula has as far as the card knows: those the plans list, but for one deleted,

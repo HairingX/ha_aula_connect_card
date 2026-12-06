@@ -83,6 +83,8 @@ export type NameAdd = KeptAdd & {
   readonly hidden: boolean;
   /** The children whose times it holds back now, in the order of `children`. */
   readonly held: readonly Child[];
+  /** The children it was sent for that lack the name now, in the order of `children`. */
+  readonly lacking: readonly Child[];
 };
 
 /**
@@ -508,8 +510,8 @@ export class PlanRecords {
     for (const each of deletes())
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
     const result = await checkChange(callWS, sent);
-    if (result === "done") for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
-    this.ledger.checked(sent, result);
+    if (result === "done") this.#found(sent);
+    else this.ledger.checked(sent, result);
     for (const add of adds())
       this.#adds.set(
         add.id,
@@ -523,6 +525,7 @@ export class PlanRecords {
               sent: undefined,
             },
       );
+    this.#changed();
     for (const record of records()) this.#settleRecord(record, result);
     for (const each of deletes())
       this.setDeleting(
@@ -533,6 +536,14 @@ export class PlanRecords {
           : undefined,
       );
     return result;
+  }
+
+  // Settles the change `sent` as done, for the children `childIds` only where given, sending
+  // nothing: what it did is remembered, and its entries are forgotten.
+  #found(sent: ChangeMessage, childIds?: readonly number[]): void {
+    const of = (entry: Pending): boolean => !childIds || childIds.includes(entry.childId);
+    for (const entry of this.ledger.of(sent)) if (of(entry)) this.#done(entry, sent);
+    this.ledger.settled(sent, of);
   }
 
   #done(entry: Pending, sent: ChangeMessage): void {
@@ -656,7 +667,10 @@ export class PlanRecords {
         (record) => record.child.child_id === child.child_id && this.#holds(record, add),
       ),
     );
-    return { ...add, held, hidden: this.#hiddenAdds.has(add.id) };
+    const lacking = add.children.filter(
+      (child) => !hasName(this.names(add.entryId, child.child_id), add.name),
+    );
+    return { ...add, held, lacking, hidden: this.#hiddenAdds.has(add.id) };
   }
 
   /**
@@ -721,6 +735,27 @@ export class PlanRecords {
     );
     for (const [key, item] of [...this.#added])
       if (key.startsWith(prefix) && hasName(kept, item.name)) this.#added.delete(key);
+    this.#addsListed(entryId);
+  }
+
+  // The plans may tell what an add not confirmed did: listed for a child, it was done for that
+  // child, and listed for every child it was sent for, it was done.
+  #addsListed(entryId: string): void {
+    for (const add of [...this.#adds.values()]) {
+      if (add.sent === undefined || add.entryId !== entryId) continue;
+      const listed = add.children.filter((child) =>
+        hasName(this.names(entryId, child.child_id), add.name),
+      );
+      if (listed.length === 0) continue;
+      this.#found(
+        add.sent,
+        listed.map((child) => child.child_id),
+      );
+      if (listed.length === add.children.length) {
+        this.#adds.set(add.id, { ...add, status: "done", sent: undefined, lost: false });
+        this.#changed();
+      }
+    }
   }
 
   /** Hides changes from the snackbar, leaving them where they are shown. */

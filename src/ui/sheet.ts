@@ -1732,9 +1732,7 @@ class Sheet {
               ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
               : t("kgNothingChanged")
             : heldName
-              ? t(heldName.by.status === "sending" ? "kgNameBusy" : "kgNameCheckFirst", {
-                  who: heldName.who,
-                })
+              ? t(nameHeld(heldName.by), { who: heldName.who })
               : heldKid
                 ? t(heldKid.by.status === "sending" ? "kgHeldBusy" : "kgHeldEdit", {
                     name: possessive(heldKid.name, ctx),
@@ -2573,6 +2571,14 @@ function savedTouch(plan: Plan | null, day: Day): Touch {
 function pendingLock(blocker: Pending): TextKey {
   if (blocker.status !== "sending") return "kgCheckFirst";
   return blocker.action === "plan/delete_repeat" ? "kgDeletingShort" : "kgSavingShort";
+}
+
+// Why Save waits for a change of the name written: on its way, read back now, or not confirmed,
+// by what it does.
+function nameHeld(by: Pending): TextKey {
+  if (by.status === "sending") return "kgNameBusy";
+  if (by.status === "checking") return "kgNameChecking";
+  return by.action === "pickup/delete" ? "kgNameDeleteCheckFirst" : "kgNameCheckFirst";
 }
 
 const DELETE_FAILED: Readonly<Record<Exclude<Deleting["status"], "ready">, TextKey>> = {

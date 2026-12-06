@@ -179,7 +179,6 @@ export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<numb
     );
 }
 
-/** Returns the record of a day's times that holds a change shown, where one does. */
 /** Returns the record of a change that is one child's own times, where it is one. */
 function ownTimes(item: PendingItem): PlanRecord[] {
   return item.holder.kind === "record" ? [item.holder.record] : [];

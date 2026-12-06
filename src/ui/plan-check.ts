@@ -80,8 +80,8 @@ export function failedStatus(failure: Failure): RecordStatus {
 
 /**
  * Says a name's add, the same wherever it is shown, each child named by `name`: one that may have
- * been done for every child it was sent for; one not done, or done and deleted since, for the
- * children whose times it holds back now.
+ * been done for every child it was sent for that lacks the name; one not done, or done and deleted
+ * since, for the children whose times it holds back now.
  */
 export function nameAddText(
   add: NameAdd,
@@ -91,7 +91,7 @@ export function nameAddText(
   const unsure = addUnsure(add);
   const words = {
     who: add.name,
-    names: listOf((unsure ? add.children : add.held).map(name), ctx),
+    names: listOf((unsure ? add.lacking : add.held).map(name), ctx),
   };
   if (unsure) return ctx.t(add.lost ? "kgPickupLost" : "kgPickupUnknown", words);
   return ctx.t(
@@ -331,7 +331,9 @@ export async function checkAdd(
 ): Promise<CheckResult | undefined> {
   if (add.status !== "unknown") return undefined;
   const result = await records.readBack(add.sent, callWS);
-  records.say(ctx.t(result === "done" ? "kgPickupChecked" : NAME_FOUND[result], { who: add.name }));
+  // Save sends times only where the add held some back as it was read back.
+  const done = add.held.length > 0 ? "kgPickupChecked" : "kgNameAdded";
+  records.say(ctx.t(result === "done" ? done : NAME_FOUND[result], { who: add.name }));
   return result;
 }
 

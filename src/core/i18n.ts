@@ -1411,6 +1411,14 @@ const TEXTS = {
     "A change of {who} is on its way. Wait until it is done.",
     "En ændring af {who} er på vej. Vent, til den er gjort.",
   ],
+  kgNameChecking: [
+    "A change of {who} is being checked in Aula. Wait until it is checked.",
+    "En ændring af {who} tjekkes i Aula. Vent, til den er tjekket.",
+  ],
+  kgNameDeleteCheckFirst: [
+    "It cannot be seen whether {who} was deleted. Check first.",
+    "Det kan ikke ses, om {who} blev slettet. Tjek først.",
+  ],
   kgPickupDeleteWaits: [
     "{who} was not deleted: another change of {who} was not settled, so nothing was sent.",
     "{who} blev ikke slettet: en anden ændring af {who} var ikke afklaret, så intet blev sendt.",
