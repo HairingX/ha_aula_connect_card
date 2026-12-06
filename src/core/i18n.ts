@@ -1373,6 +1373,15 @@ const TEXTS = {
     "{who} is added. Save sends the times.",
     "{who} er tilføjet. Gem sender tiderne.",
   ],
+  kgNameAdded: ["{who} is added.", "{who} er tilføjet."],
+  kgNameNotAdded: [
+    "{who} was not added, and can be added again.",
+    "{who} blev ikke tilføjet og kan tilføjes igen.",
+  ],
+  kgNameCheckFirst: [
+    "It cannot be seen whether {who} was added. Check first, before {who} is added again.",
+    "Det kan ikke ses, om {who} blev tilføjet. Tjek først, før {who} tilføjes igen.",
+  ],
   kgNotConfirmed: [
     "It still cannot be seen whether {who} was added.",
     "Det kan stadig ikke ses, om {who} blev tilføjet.",
@@ -1430,6 +1439,10 @@ const TEXTS = {
   kgDeleteUnknown: [
     "It cannot be seen whether {name} repeat was deleted. Aula did not answer.",
     "Det kan ikke ses, om {name} gentagelse blev slettet. Aula svarede ikke.",
+  ],
+  kgDeleteStillUnknown: [
+    "It still cannot be seen whether {name} repeat was deleted. See the days in Aula if it goes on.",
+    "Det kan stadig ikke ses, om {name} gentagelse blev slettet. Se dagene i Aula, hvis det bliver ved.",
   ],
   kgCheckDaysHelp: [
     "Check again only reads {name} days in Aula and sends nothing.",

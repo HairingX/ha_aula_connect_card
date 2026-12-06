@@ -440,6 +440,23 @@ describe("more about the day", () => {
     expect(sent(hass, "plan/save")[0]).toMatchObject({ entry: "08:30", repeat: "never" });
   });
 
+  it("forgets a time that cannot be read with its field gone, and saves without it", async () => {
+    const { card, hass } = await presence({ config: { children: [1001] } });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15x");
+    expect(texts(card, "#kg-exit-error")).toEqual(["Skriv tiden som 14.30."]);
+    await choose(card, "Selvbestemmer");
+    expect(all(card, "#kg-exit")).toHaveLength(0);
+    await write(card, "#kg-selfStart", "1400");
+    await write(card, "#kg-selfEnd", "1500");
+    await choose(card, "Send hjem");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).not.toBe("15x");
+    await choose(card, "Selvbestemmer");
+    await save(card);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+  });
+
   it("names a time that cannot be read, alone, and Save shows where it is", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));

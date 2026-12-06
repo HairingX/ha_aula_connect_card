@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
-import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
+import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
+import { THURSDAYS } from "../fixtures/plans.ts";
 import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts } from "./family-helpers.ts";
@@ -63,6 +64,23 @@ async function remember(hass: FakeHass, ...records: PlanRecord[]): Promise<void>
   await Promise.resolve();
 }
 
+describe("Komme/gå's live region on the overview", () => {
+  it("speaks after an opening-hours window and an event window have closed", async () => {
+    const { card, hass } = await overview();
+    const records = recordsFor(hass.connection);
+    for (const opener of ['[data-detail="hours|1001"]', '[data-detail="coming|e1"]']) {
+      await tap(card, opener);
+      expect(records.region.closest("dialog")).not.toBeNull();
+      await tap(card, "dialog .detail-close");
+      expect(all(card, "dialog[open]")).toHaveLength(0);
+      records.say(opener);
+      await vi.advanceTimersByTimeAsync(SAY_MS);
+      expect(records.region.isConnected).toBe(true);
+      expect(records.region.textContent).toBe(opener);
+    }
+  });
+});
+
 describe("the overview's times", () => {
   it("says how each child goes home on the day it shows, and changes it in Komme/gå's sheet", async () => {
     const { card } = await overview({
@@ -118,6 +136,26 @@ describe("the overview's times", () => {
     await tap(card, ".kg-elsewhere");
     expect(location.pathname).toBe("/lovelace/fravaer");
     expect(recordsFor(hass.connection).focus).toEqual({ childId: 1001, day: FRIDAY });
+  });
+
+  it("says a series delete not confirmed on another day, once the snackbar is closed, and opens Komme/gå at it", async () => {
+    const { card, hass } = await overview();
+    const records = recordsFor(hass.connection);
+    records.setDeleting(IDA, THURSDAYS.id, {
+      child: IDA,
+      planId: THURSDAYS.id,
+      plan: THURSDAYS,
+      day: "2026-11-19",
+      status: "unknown",
+      sent: { type: "aula_connect/plan/delete_repeat" },
+      lost: false,
+      checked: false,
+      hidden: true,
+    });
+    await settled(card);
+    expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke bekræftet i Komme/gå"]);
+    await tap(card, ".kg-elsewhere");
+    expect(records.focus).toEqual({ childId: 1001, day: "2026-11-19" });
   });
 
   it("shows nothing to change where the day may not be planned, and waits while it is saved", async () => {

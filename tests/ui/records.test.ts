@@ -60,6 +60,7 @@ function deleting(day: string, child: Child = IDA): DeleteRecord {
     status: "unknown",
     sent: { type: "aula_connect/plan/delete_repeat" },
     lost: false,
+    checked: false,
     hidden: false,
   };
 }
@@ -94,8 +95,6 @@ describe("Komme/gå's memory", () => {
     records.setDeleting(OSKAR, OSKAR.child_id, deleting("2026-11-05", OSKAR));
     records.setDeleting(IDA, IDA.child_id, deleting("2026-10-29"));
     expect(records.deletes().map((each) => each.day)).toEqual(["2026-10-29", "2026-11-05"]);
-    expect(records.deletingOn(OSKAR, OSKAR.child_id, "2026-10-29")).toBeUndefined();
-    expect(records.deletingOn(OSKAR, OSKAR.child_id, "2026-11-05")).toBeDefined();
     records.set(record("2026-10-30"));
     records.hide(records.all("2026-10-29"), records.deletes());
     expect(records.deletes().map((each) => each.hidden)).toEqual([true, true]);

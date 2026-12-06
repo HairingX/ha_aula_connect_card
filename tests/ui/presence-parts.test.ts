@@ -74,6 +74,7 @@ function snack(records: PlanRecords, online = true, callWS: CallWS = vi.fn()): H
       online,
       show: undefined,
       name: (child) => (child.child_id === 1001 ? "Mus" : child.first_name),
+      settle: vi.fn(),
     }),
   );
 }
@@ -185,7 +186,8 @@ describe("the overview's times", () => {
 describe("the overview's days elsewhere", () => {
   it("is nothing without a day, or without a page to show it on", () => {
     expect(plain(shown(elsewhereLine([], CTX, vi.fn())))).toBe("");
-    expect(plain(shown(elsewhereLine([record(IDA, TODAY)], CTX, undefined)))).toBe("");
+    const mark = { child: IDA, day: TODAY, unsure: false, busy: false, hidden: true };
+    expect(plain(shown(elsewhereLine([mark], CTX, undefined)))).toBe("");
   });
 });
 

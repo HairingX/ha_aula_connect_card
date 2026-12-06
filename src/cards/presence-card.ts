@@ -22,7 +22,7 @@ import { AbsenceReader } from "../ui/absence-reads.ts";
 import { currentAddress, type WindowKind } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
 import { renderPickup } from "../ui/pickup.ts";
-import { padForSnackbar, placeRegion } from "../ui/presence-dom.ts";
+import { padForSnackbar, placeRegion, settleFocus } from "../ui/presence-dom.ts";
 import { checkRecord } from "../ui/plan-check.ts";
 import {
   applyTheme,
@@ -32,13 +32,14 @@ import {
   renderTider,
   rowsFor,
   sheetHost,
+  marksOf,
   shownWeeks,
   snackbar,
   tiderShownDay,
   type TiderView,
   type DayOf,
 } from "../ui/presence.ts";
-import type { PlanRecords } from "../ui/records.ts";
+import { recordKey, type PlanRecords } from "../ui/records.ts";
 import type { SheetChild, SheetHost } from "../ui/sheet.ts";
 import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -91,10 +92,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       range,
       this.#first,
       this.#weeks,
-      this.#link
-        .of(this.connection)
-        .all(range.start)
-        .filter((record) => this.#own.has(record.child.child_id)),
+      marksOf(this.#link.of(this.connection), range.start, this.#own),
     );
   };
 
@@ -110,6 +108,11 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     super.idle();
     this.#chosen = undefined;
     this.#weeks = 1;
+  }
+
+  // A live region taken off the page with a window would say nothing more.
+  protected override windowLeaving(): void {
+    this.#link.records?.leave(this.renderRoot);
   }
 
   override disconnectedCallback(): void {
@@ -206,6 +209,12 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
         this.#show(records, record);
       },
       name: (child) => this.face(child).name,
+      settle: (at) => {
+        settleFocus(this.renderRoot, [
+          `[data-row="${recordKey(at.child, at.day)}"]`,
+          `#kg-tab-${this.#tab}`,
+        ]);
+      },
     });
   }
 
@@ -287,9 +296,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const shown = items.filter((item) => !item.hidden);
     const rows = rowsFor(items, this.aula.snapshot, records);
     this.#own = new Set(items.map((item) => item.family.child.child_id));
-    const marked = records
-      .all(ctx.today)
-      .some((record) => items.some((item) => item.family.child.child_id === record.child.child_id));
+    const marked = marksOf(records, ctx.today, this.#own).length > 0;
     const snapshot = this.aula.snapshot;
     const states = shown.map((item) => snapshot && plansFor(snapshot, item.family.child));
     const failed = states.some((state) => state?.error !== undefined && state.data === undefined);
@@ -325,6 +332,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       },
       received,
       hours: (child, day) => hoursAround(this.#hours, this.callWS, child, day, ctx.today),
+      own: this.#own,
     };
     const result = renderTider(tider, ctx, {
       records,
@@ -393,7 +401,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const errors = states.flatMap((state) =>
       state?.error === undefined || state.data !== undefined ? [] : [state.error],
     );
-    return renderPickup(children, errors, ctx, this);
+    return renderPickup(children, errors, ctx, this, this.#link.of(this.connection));
   }
 
   protected override rendered(): void {

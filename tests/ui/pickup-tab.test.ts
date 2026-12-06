@@ -10,6 +10,7 @@ import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { choose, FRIDAY, row, write } from "./presence-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
@@ -266,6 +267,69 @@ describe("a name whose answer a lost connection kept away", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass, "pickup/delete")).toHaveLength(1);
     expect(windowText(card)).toContain("Mormor Grethe er slettet");
+  });
+});
+
+describe("a name not confirmed added", () => {
+  it("is not added again from a window opened anew before it is read back, and is again once found not added", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown", "ok"]),
+        "aula_connect/check": checks(["unknown", "not_done"]),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .detail-close");
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "moster ane");
+    expect(texts(card, "dialog .kg-error")).toEqual([
+      "Det kan ikke ses, om moster ane blev tilføjet. Tjek først, før moster ane tilføjes igen.",
+    ]);
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, "dialog .kg-check-name");
+    await settled(card);
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, "dialog .kg-check-name");
+    await settled(card);
+    expect(all(card, "dialog .kg-check-name")).toHaveLength(0);
+    expect(windowText(card)).toContain("moster ane blev ikke tilføjet og kan tilføjes igen.");
+    expect(find(card, SAVE).disabled).toBe(false);
+    await tap(card, SAVE);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(windowText(card)).toContain("moster ane er tilføjet.");
+  });
+
+  it("is held in a day's sheet once its add from here could not be confirmed", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/add": outcomes(["lost"]) }),
+    });
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
+    await tap(card, "dialog .detail-close");
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, FRIDAY));
+    await choose(card, "Hentes af");
+    const who = find(card, "#kg-who", undefined, HTMLInputElement);
+    who.dispatchEvent(new Event("focus"));
+    who.value = "Moster Ane";
+    who.dispatchEvent(new Event("input"));
+    await settled(card);
+    who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settled(card);
+    await write(card, "#kg-exit", "1500");
+    expect(texts(card, "#kg-save-note")).toEqual([
+      "Det kan ikke ses, om Moster Ane blev tilføjet. Tjek først, før Moster Ane tilføjes igen.",
+    ]);
+    await tap(card, "dialog .kg-save");
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
   });
 });
 

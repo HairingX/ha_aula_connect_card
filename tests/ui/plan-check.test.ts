@@ -97,6 +97,27 @@ describe("reading back a name who collects", () => {
     }
   });
 
+  it("says a name found not added can be added again, and no longer holds it back anywhere", async () => {
+    for (const [result, said, held] of [
+      ["not_done", "Ruth blev ikke tilføjet og kan tilføjes igen.", false],
+      ["done", "Ruth", false],
+      ["maybe", "Det kan stadig ikke ses", true],
+    ] as const) {
+      const records = new PlanRecords();
+      records.set(record({}));
+      records.setUnsureName({ entryId: "entry-a", childIds: [1001], name: "Ruth", sent: SENT });
+      await checkRecord(
+        records,
+        present(records.get(IDA, CTX.today)),
+        answering(result),
+        CTX,
+        face,
+      );
+      expect(await spoken(records)).toContain(said);
+      expect(records.unsureName("entry-a", 1001, "ruth") !== undefined).toBe(held);
+    }
+  });
+
   it("settles only the days of the same name who collects", async () => {
     const records = new PlanRecords();
     records.set(record({}));
@@ -186,6 +207,7 @@ describe("reading back a series delete", () => {
       status: "checking" as const,
       sent: { type: "aula_connect/plan/delete_repeat" },
       lost: false,
+      checked: false,
       hidden: false,
     };
     expect(await checkDelete(records, pending, callWS, CTX, face)).toBeUndefined();

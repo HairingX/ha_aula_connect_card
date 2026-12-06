@@ -26,12 +26,15 @@ import { apiError, doneSoFar, faceImage, icon, listOf, loading, minis } from "./
 import {
   held,
   runEach,
+  changeFailure,
   stepAfterError,
   stepFailure,
   WAIT_NOTE,
   waitNote,
   type Step,
 } from "./outcome.ts";
+import { checkName, failureOf } from "./plan-check.ts";
+import type { PlanRecords, UnsureName } from "./records.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -87,47 +90,89 @@ interface Draft extends Step {
   chosen: Set<number>;
   /** The entries the name is saved through already, where a save failed part-way. */
   saved: Set<string>;
+  /** Whether a name whose add could not be confirmed is being read back. */
+  reading: boolean;
+  /** Whether reading back found that the name was not added. */
+  notAdded: boolean;
 }
 
 /**
  * Opens the window that adds a name who may collect the children chosen, all of them at first;
- * `key` is the opening button's `data-detail`.
+ * `key` is the opening button's `data-detail`. A name whose add could not be confirmed, here or
+ * in a day's sheet, is kept in `records` and read back before it can be sent again.
  */
 export function openAddPickup(
   state: CardState,
   children: readonly ChildPickup[],
   key: string,
+  records: PlanRecords,
 ): void {
   const draft: Draft = {
     name: "",
     chosen: new Set(children.map((item) => item.child.child_id)),
     saved: new Set(),
+    reading: false,
+    notAdded: false,
     busy: false,
     error: undefined,
     done: false,
   };
+  const chosenOf = (): ChildPickup[] =>
+    children.filter((item) => draft.chosen.has(item.child.child_id));
+  // A child the name is known to be added for is not sent it again.
+  const waiting = (name: string): ChildPickup[] =>
+    chosenOf().filter(
+      ({ entry }) =>
+        !draft.saved.has(entry.entry_id) && !records.hasName(entry.entry_id, entry.child_id, name),
+    );
+  const finish = (): void => {
+    for (const { entry } of chosenOf()) rememberSender(entry.child_id, entry.entry_id);
+  };
   const add = (): void => {
-    const chosen = children.filter((item) => draft.chosen.has(item.child.child_id));
     // A name is saved through one entry for the children in it: one request per guardian.
     const byEntry = new Map<string, number[]>();
-    for (const { entry } of chosen) {
-      if (draft.saved.has(entry.entry_id)) continue;
-      byEntry.set(entry.entry_id, [...(byEntry.get(entry.entry_id) ?? []), entry.child_id]);
-    }
     const name = draft.name.trim();
+    for (const { entry } of waiting(name))
+      byEntry.set(entry.entry_id, [...(byEntry.get(entry.entry_id) ?? []), entry.child_id]);
+    draft.notAdded = false;
     runEach(
       state,
       draft,
       [...byEntry],
       {
         key: ([entryId]) => entryId,
-        send: ([entryId, ids]) => addPickup(state.callWS, entryId, ids, name),
+        send: ([entryId, ids]) =>
+          addPickup(state.callWS, entryId, ids, name).catch((error: unknown) => {
+            const { unsure } = failureOf(error);
+            if (unsure) records.setUnsureName({ entryId, childIds: ids, name, sent: unsure });
+            throw error;
+          }),
         sent: draft.saved,
       },
-      () => {
-        for (const { entry } of chosen) rememberSender(entry.child_id, entry.entry_id);
-      },
+      finish,
     );
+  };
+  const read = async (ctx: ViewContext, added: UnsureName): Promise<void> => {
+    const name = added.name;
+    draft.reading = true;
+    state.requestUpdate();
+    const result = await checkName(records, added, state.callWS, ctx);
+    draft.reading = false;
+    if (result !== "unknown") draft.error = undefined;
+    draft.notAdded = result === "not_done";
+    if (result === "done") {
+      // Aula answered the add with an error, though it was done.
+      draft.afterError = true;
+      const rest = waiting(name);
+      for (const { entry } of chosenOf())
+        if (!rest.some((item) => item.entry.entry_id === entry.entry_id))
+          draft.saved.add(entry.entry_id);
+      if (rest.length === 0) {
+        draft.done = true;
+        finish();
+      }
+    }
+    state.requestUpdate();
   };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
@@ -151,7 +196,10 @@ export function openAddPickup(
         ),
         close,
       );
-    const chosen = children.filter((item) => draft.chosen.has(item.child.child_id));
+    const chosen = chosenOf();
+    const unsureOf = chosen
+      .map(({ entry }) => records.unsureName(entry.entry_id, entry.child_id, name))
+      .find((found) => found !== undefined);
     const valid = name.length >= PICKUP_NAME_MIN && name.length <= PICKUP_NAME_MAX;
     const names = (only: (item: ChildPickup) => boolean): string =>
       listOf(
@@ -207,13 +255,43 @@ export function openAddPickup(
               )
             : nothing
         }
-        ${stepFailure(state, draft, t)}
+        ${
+          unsureOf
+            ? html`${
+                  draft.error === undefined
+                    ? html`<p class="kg-error">
+                        ${icon("mdi:alert-circle")}<span
+                          >${t("kgNameCheckFirst", { who: name })}</span
+                        >
+                      </p>`
+                    : changeFailure(draft.error, t)
+                }
+                <div class="window-actions check-again">
+                  <button
+                    class="text-button kg-check-name"
+                    type="button"
+                    ?disabled=${draft.reading || !state.online()}
+                    @click=${() => void read(ctx, unsureOf)}
+                  >
+                    ${draft.reading ? t("checking") : t("checkAgain")}
+                  </button>
+                </div>`
+            : html`${
+                draft.notAdded
+                  ? html`<p class="info-line">
+                      ${icon("mdi:information-outline")}<span
+                        >${t("kgNameNotAdded", { who: name })}</span
+                      >
+                    </p>`
+                  : nothing
+              }${stepFailure(state, draft, t)}`
+        }
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
-            ?disabled=${!valid || chosen.length === 0 || held(draft)}
+            ?disabled=${!valid || chosen.length === 0 || held(draft) || unsureOf !== undefined}
             @click=${add}
           >
             ${draft.busy ? t("sending") : t("pickupAdd")}
@@ -383,6 +461,7 @@ export function renderPickup(
   errors: readonly unknown[],
   ctx: ViewContext,
   state: CardState,
+  records: PlanRecords,
 ): TemplateResult {
   const { t } = ctx;
   const changing = children.filter(changesPickup);
@@ -429,7 +508,7 @@ export function renderPickup(
               aria-disabled=${state.online() ? nothing : "true"}
               aria-describedby=${state.online() ? nothing : WAIT_NOTE}
               @click=${() => {
-                if (state.online()) openAddPickup(state, changing, "pickup-add");
+                if (state.online()) openAddPickup(state, changing, "pickup-add", records);
               }}
             >
               ${icon("mdi:plus")}<span>${t("pickupAdd")}</span>

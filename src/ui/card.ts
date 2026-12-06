@@ -538,7 +538,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (opened?.address) {
       if (sameAddress(opened.address, currentAddress())) dropAddress();
       this.#modal = undefined;
-      opened.closed?.();
+      this.#gone(opened);
     }
     if (this.#week !== undefined && currentWeekText() === this.#week) writeWeek(undefined);
     this.leftPage();
@@ -573,7 +573,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       if (address && opened.follows?.(address) === true) opened.address = address;
       else {
         this.#modal = undefined;
-        opened.closed?.();
+        this.#gone(opened);
       }
     }
     this.requestUpdate();
@@ -720,7 +720,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (named && !this.#fromAddress)
       writeAddress(named, !(this.#modal !== undefined && onMarkedStep()));
     else if (!named) dropAddress();
-    this.#modal?.closed?.();
+    if (this.#modal) this.#gone(this.#modal);
     this.#modal = { key, render, address: named, follows, closed };
     this.requestUpdate();
   }
@@ -759,13 +759,23 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     else releasePage();
   }
 
+  #gone(opened: Modal): void {
+    opened.closed?.();
+    this.windowLeaving();
+  }
+
+  /** Readies the card for its open window leaving the page at the next render; nothing by default. */
+  protected windowLeaving(): void {
+    return undefined;
+  }
+
   // The card takes the window away rather than closing it, which leaves the focus nowhere: the
   // button that opened it has it again, as after a dialog the browser closes itself.
   readonly #closeModal = (): void => {
     const opened = this.#modal;
     if (!opened) return;
     this.#modal = undefined;
-    opened.closed?.();
+    this.#gone(opened);
     // The step a window is on is taken away by its mark, whoever added it: a reload, the forward
     // button or another card handing it over leave no memory of who did. A browser leaves the
     // step only after this task, so its address still names the window until then.

@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchOpeningHours } from "../core/api.ts";
-import { checkDelete, checkRecord, unsure } from "./plan-check.ts";
+import { checkDelete, checkRecord, unsure, unsureDelete } from "./plan-check.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
@@ -116,7 +116,7 @@ export function shownWeeks(
   range: DayRange,
   first: Day,
   count: number,
-  records: readonly PlanRecord[],
+  records: readonly DayOf[],
 ): DayRange[] {
   const mondays = new Set<Day>();
   const start = startOfWeek(first);
@@ -136,6 +136,42 @@ export interface DayOf {
   readonly day: Day;
 }
 
+/** A child's day Komme/gå marks: one not confirmed saved, or the day a series delete is from. */
+export interface Mark extends DayOf {
+  /** Whether it may have been done, rather than surely not. */
+  readonly unsure: boolean;
+  /** Whether it is on its way. */
+  readonly busy: boolean;
+  /** Whether the user hid it from the snackbar. */
+  readonly hidden: boolean;
+}
+
+/**
+ * Returns the days Komme/gå marks from `today` on, the soonest first: its records and its series
+ * deletes not known to be done, of the children `own` where given.
+ */
+export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<number>): Mark[] {
+  const marks: Mark[] = [
+    ...records.all(today).map((record) => ({
+      child: record.child,
+      day: record.day,
+      unsure: unsure(record),
+      busy: record.status === "saving",
+      hidden: record.hidden,
+    })),
+    ...records.deletes().map((each) => ({
+      child: each.child,
+      day: each.day,
+      unsure: true,
+      busy: each.status === "sending",
+      hidden: each.hidden,
+    })),
+  ];
+  return marks
+    .filter((mark) => own?.has(mark.child.child_id) ?? true)
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
 /** What a page that shows the snackbar does with it. */
 export interface SnackbarActions {
   /** Brings a child's day into sight with the focus; undefined where no page shows it. */
@@ -146,6 +182,8 @@ export interface SnackbarActions {
   readonly online: boolean;
   /** Names a child as it is shown. */
   readonly name: (child: Child) => string;
+  /** Gives the focus a place where a button of the snackbar that had it is gone with a day. */
+  readonly settle: (at: DayOf) => void;
 }
 
 /**
@@ -171,7 +209,7 @@ export function snackbar(
   const [deleting] = deletes;
   let text: string | undefined;
   if (deleting && total === 1) {
-    text = t(deleting.lost ? "kgDeleteLost" : "kgDeleteUnknown", {
+    text = t(unsureDelete(deleting), {
       name: possessive(actions.name(deleting.child), ctx),
     });
   } else if (first && total === 1) {
@@ -216,11 +254,15 @@ export function snackbar(
   const checking = single?.status === "checking" || lone?.status === "checking";
   const check = single
     ? (): void => {
-        void checkRecord(records, single, actions.callWS, ctx, actions.name);
+        void checkRecord(records, single, actions.callWS, ctx, actions.name).then(() => {
+          actions.settle(single);
+        });
       }
     : lone
       ? (): void => {
-          void checkDelete(records, lone, actions.callWS, ctx, actions.name);
+          void checkDelete(records, lone, actions.callWS, ctx, actions.name).then(() => {
+            actions.settle(lone);
+          });
         }
       : undefined;
   const { show } = actions;
@@ -252,12 +294,13 @@ export function snackbar(
         : nothing
     }
     ${
-      total > 0
+      at
         ? html`<button
             class="text-button kg-snack-close"
             type="button"
             @click=${() => {
               records.hide(shown, deletes);
+              actions.settle(at);
             }}
           >
             ${t("close")}
@@ -401,10 +444,11 @@ function rowText(
     };
   }
   if (row.deleting) {
-    const { status, lost } = row.deleting;
     const said = t(
-      status === "sending" ? "kgDeletingNow" : lost ? "kgDeleteLost" : "kgDeleteUnknown",
-      { name: possessive(name, ctx) },
+      row.deleting.status === "sending" ? "kgDeletingNow" : unsureDelete(row.deleting),
+      {
+        name: possessive(name, ctx),
+      },
     );
     return { line: glue(now), label: joinSentences([now, `${said}${offline}`]), note: said };
   }
@@ -541,6 +585,8 @@ export interface TiderView {
   readonly received: number | undefined;
   /** The hours of each child's institution around a day. */
   readonly hours: (child: Child, day: Day) => Load<OpeningHours>;
+  /** The ids of the card's own children, those the children's bar hides included. */
+  readonly own: ReadonlySet<number>;
 }
 
 function hoursOf(
@@ -601,15 +647,14 @@ export function renderTider(
   const ready = rows.filter(loaded);
   const loading = ready.length < rows.length;
   // Only the card's own children's days are counted, and a day being saved is not yet unsaved.
-  const own = new Set(rows.map((row) => row.item.family.child.child_id));
-  const all = actions.records.all(ctx.today).filter((record) => own.has(record.child.child_id));
+  const all = marksOf(actions.records, ctx.today, view.own);
   const other = day === ctx.today ? next : ctx.today;
-  const otherRecords = all.filter((record) => record.day === other && record.status !== "saving");
+  const otherMarks = all.filter((mark) => mark.day === other && !mark.busy);
   const segment = (value: Day, label: string): TemplateResult => {
-    const marks = value === day ? [] : otherRecords;
+    const marks = value === day ? [] : otherMarks;
     const name =
       marks.length > 0
-        ? `${label} – ${t(marks.some(unsure) ? "kgSwitchUnsure" : "kgSwitchNotSaved", { n: marks.length })}`
+        ? `${label} – ${t(marks.some((mark) => mark.unsure) ? "kgSwitchUnsure" : "kgSwitchNotSaved", { n: marks.length })}`
         : label;
     return html`<button
       class="kg-segment"
@@ -725,7 +770,7 @@ function coming(
   day: Day,
   ctx: ViewContext,
   actions: RowActions,
-  records: readonly PlanRecord[],
+  records: readonly Mark[],
 ): TemplateResult {
   const { t } = ctx;
   const first = nextSchoolDay(day);
@@ -740,11 +785,13 @@ function coming(
   const weeks = [...new Set([...Array.from({ length: unfolded }, (_, n) => n), ...marked])].sort(
     (a, b) => a - b,
   );
-  const unsaved = later.filter((record) => record.status !== "saving");
-  const counted = new Set(unsaved.map((record) => record.day)).size;
+  const unsaved = later.filter((mark) => !mark.busy);
+  const counted = new Set(unsaved.map((mark) => mark.day)).size;
   const sum = [
     t("kgFrom2", { day: formatDay(first, ctx.language) }),
-    counted > 0 ? t(unsaved.some(unsure) ? "kgDaysUnsure" : "kgDaysNotSaved", { n: counted }) : "",
+    counted > 0
+      ? t(unsaved.some((mark) => mark.unsure) ? "kgDaysUnsure" : "kgDaysNotSaved", { n: counted })
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -875,8 +922,9 @@ export function rowsFor(
       const record = records.get(child, day);
       const on = planOn(snapshot, child, day);
       const plan = on?.day.plan ?? null;
-      const deleting = inSeries(plan) ? records.deletingOn(child, plan.id, day) : undefined;
-      if (item.hidden && !record && !deleting) return [];
+      const deleting = inSeries(plan) ? records.deleting(child, plan.id) : undefined;
+      // A child hidden is shown on the day its series delete is from, every day of it locked.
+      if (item.hidden && !record && deleting?.day !== day) return [];
       return [{ item, on, record, deleting }];
     });
 }
@@ -1090,7 +1138,7 @@ export function overviewTimes(
  * snackbar is closed: a tap opens Tider at the first of them.
  */
 export function elsewhereLine(
-  records: readonly PlanRecord[],
+  records: readonly Mark[],
   ctx: ViewContext,
   show: ((at: DayOf) => void) | undefined,
 ): unknown {
@@ -1105,7 +1153,7 @@ export function elsewhereLine(
     }}
   >
     ${icon("mdi:alert-circle")}<span
-      >${ctx.t(records.some(unsure) ? "kgOverviewUnsure" : "kgOverviewNotSaved", {
+      >${ctx.t(records.some((mark) => mark.unsure) ? "kgOverviewUnsure" : "kgOverviewNotSaved", {
         n,
         page: ctx.t("navPresence"),
       })}</span

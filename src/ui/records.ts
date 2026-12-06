@@ -77,8 +77,22 @@ export interface DeleteRecord {
   readonly sent: ChangeMessage | undefined;
   /** Whether the connection to Home Assistant was lost before Aula answered. */
   readonly lost: boolean;
+  /** Whether reading it back could not tell either. */
+  readonly checked: boolean;
   /** Whether the user hid it from the snackbar, which leaves its marks. */
   readonly hidden: boolean;
+}
+
+/** A name who collects whose add was sent without a good answer, with the change as it was sent. */
+export interface UnsureName {
+  /** The entry it was added through. */
+  readonly entryId: string;
+  /** The children it was added for. */
+  readonly childIds: readonly number[];
+  /** The name. */
+  readonly name: string;
+  /** The change, read back by **Tjek igen**. */
+  readonly sent: ChangeMessage;
 }
 
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */
@@ -124,6 +138,7 @@ export class PlanRecords {
   readonly #records = new Map<string, PlanRecord>();
   readonly #deletes = new Map<string, DeleteRecord>();
   readonly #names = new Set<string>();
+  readonly #unsureNames = new Map<string, UnsureName>();
   readonly #listeners = new Set<() => void>();
   #flash: Flash | undefined;
   #region: HTMLElement | undefined;
@@ -189,15 +204,6 @@ export class PlanRecords {
     return [...this.#deletes.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
 
-  /**
-   * Returns the series delete that covers a child's day of the series `planId`: one from that day
-   * or before it.
-   */
-  deletingOn(child: Child, planId: number, day: Day): DeleteRecord | undefined {
-    const found = this.deleting(child, planId);
-    return found && found.day <= day ? found : undefined;
-  }
-
   /** Keeps a series delete not known to be done, or forgets it with `undefined`. */
   setDeleting(child: Child, planId: number, record: DeleteRecord | undefined): void {
     const key = `${String(child.child_id)}|${String(planId)}`;
@@ -221,6 +227,23 @@ export class PlanRecords {
     this.#names.delete(nameKey(entryId, childId, name));
   }
 
+  /** Returns the add of `name` for a child of an entry not known to have gone, where there is one. */
+  unsureName(entryId: string, childId: number, name: string): UnsureName | undefined {
+    const found = this.#unsureNames.get(nameKey(entryId, 0, name));
+    return found?.childIds.includes(childId) ? found : undefined;
+  }
+
+  /** Keeps an add of a name not known to have gone, until it is read back. */
+  setUnsureName(added: UnsureName): void {
+    this.#unsureNames.set(nameKey(added.entryId, 0, added.name), added);
+    this.#changed();
+  }
+
+  /** Forgets an add of a name not known to have gone, once reading it back told. */
+  forgetUnsureName(entryId: string, name: string): void {
+    if (this.#unsureNames.delete(nameKey(entryId, 0, name))) this.#changed();
+  }
+
   /** Hides records and series deletes from the snackbar, keeping their marks. */
   hide(records: readonly PlanRecord[], deletes: readonly DeleteRecord[] = []): void {
     for (const record of records) this.update(record.child, record.day, { hidden: true });
@@ -242,16 +265,19 @@ export class PlanRecords {
     }, FLASH_MS);
   }
 
-  /** The live region, made at first use: visually hidden, polite for everything. */
+  /**
+   * The live region, made at first use: visually hidden, polite for everything. It is back on the
+   * page wherever it was taken off it with a window.
+   */
   get region(): HTMLElement {
     if (!this.#region) {
       const region = document.createElement("div");
       region.setAttribute("aria-live", "polite");
       region.className = "aula-live";
       region.setAttribute("style", HIDDEN_STYLE);
-      document.body.append(region);
       this.#region = region;
     }
+    if (!this.#region.isConnected) document.body.append(this.#region);
     return this.#region;
   }
 
@@ -264,6 +290,11 @@ export class PlanRecords {
     if (place) {
       if (region.parentElement !== place) place.append(region);
     } else if (root === undefined || region.getRootNode() === root) document.body.append(region);
+  }
+
+  /** Takes the live region out of the windows of `root` before one of them leaves the page. */
+  leave(root: Node): void {
+    if (this.#region?.getRootNode() === root) document.body.append(this.#region);
   }
 
   /** Says a result in a moment, in place of a status not yet said. */

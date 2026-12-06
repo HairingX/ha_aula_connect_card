@@ -126,7 +126,7 @@ describe("deleting a repeat", () => {
     await tap(card, "dialog .kg-check-delete");
     await settled(card);
     expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
+      "Det kan stadig ikke ses, om Idas gentagelse blev slettet. Se dagene i Aula, hvis det bliver ved.",
     ]);
   });
 

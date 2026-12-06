@@ -13,6 +13,7 @@ import {
   type CheckResult,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
+import type { TextKey } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
@@ -23,6 +24,7 @@ import {
   type PlanRecord,
   type PlanRecords,
   type RecordStatus,
+  type UnsureName,
 } from "./records.ts";
 
 /** How a change of Komme/gå's failed. */
@@ -83,6 +85,12 @@ export function pickupWords(record: PlanRecord, name: string): { who: string; na
   return { who: record.pickup ?? "", names: record.pickupFor ?? name };
 }
 
+const NAME_FOUND = {
+  done: "kgNameAdded",
+  not_done: "kgNameNotAdded",
+  unknown: "kgNotConfirmed",
+} as const;
+
 /**
  * Reads back a record's change, sending nothing: a time saved after all is settled; one not
  * saved can be sent again; a name who collects found added lets the times be sent of every child
@@ -115,8 +123,8 @@ export async function checkRecord(
   const shown = name(record.child);
   const owner = possessive(shown, ctx);
   if (pickup) {
-    if (result === "done" && typeof sent.entry_id === "string" && typeof sent.name === "string")
-      records.addName(sent.entry_id, numbers(sent.child_ids), sent.name);
+    const added = nameOf(sent);
+    if (added) settleName(records, added, result);
     for (const each of round)
       records.update(each.child, each.day, {
         status:
@@ -125,7 +133,7 @@ export async function checkRecord(
         lost: false,
       });
     records.say(
-      t(result === "done" ? "kgPickupChecked" : "kgNotConfirmed", {
+      t(result === "done" ? "kgPickupChecked" : NAME_FOUND[result], {
         who: pickupWords(record, shown).who,
       }),
     );
@@ -210,9 +218,41 @@ export async function checkDelete(
     records.setDeleting(child, planId, undefined);
     records.say(ctx.t("kgDeleteNotDone"));
   } else {
-    records.setDeleting(child, planId, { ...pending, status: "unknown", lost: false });
-    records.say(ctx.t("kgDeleteUnknown", { name: possessive(name(child), ctx) }));
+    const still = { ...pending, status: "unknown", lost: false, checked: true } as const;
+    records.setDeleting(child, planId, still);
+    records.say(ctx.t(unsureDelete(still), { name: possessive(name(child), ctx) }));
   }
+  return result;
+}
+
+// The add of a name, as the change that sent it says, where it says the entry and the name.
+function nameOf(sent: ChangeMessage): UnsureName | undefined {
+  const { entry_id: entryId, name } = sent;
+  return typeof entryId === "string" && typeof name === "string"
+    ? { entryId, childIds: numbers(sent.child_ids), name, sent }
+    : undefined;
+}
+
+// A name found added is known added; found or not, it is no longer unsure.
+function settleName(records: PlanRecords, added: UnsureName, result: CheckResult): void {
+  if (result === "unknown") return;
+  if (result === "done") records.addName(added.entryId, added.childIds, added.name);
+  records.forgetUnsureName(added.entryId, added.name);
+}
+
+/**
+ * Reads back the add of a name who collects not known to have gone, sending nothing, and says
+ * what it found: added; not added, so that it may be sent again; or still not known.
+ */
+export async function checkName(
+  records: PlanRecords,
+  added: UnsureName,
+  callWS: CallWS,
+  ctx: ViewContext,
+): Promise<CheckResult> {
+  const result = await checkChange(callWS, added.sent);
+  settleName(records, added, result);
+  records.say(ctx.t(NAME_FOUND[result], { who: added.name }));
   return result;
 }
 
@@ -220,6 +260,12 @@ function numbers(value: unknown): number[] {
   return Array.isArray(value)
     ? value.filter((each): each is number => typeof each === "number")
     : [];
+}
+
+/** Returns what is said of a series delete not confirmed: lost, still unknown once read back, or unknown. */
+export function unsureDelete(record: Pick<DeleteRecord, "lost" | "checked">): TextKey {
+  if (record.lost) return "kgDeleteLost";
+  return record.checked ? "kgDeleteStillUnknown" : "kgDeleteUnknown";
 }
 
 const UNSURE = new Set(["unknown", "checking", "pickupUnknown"]);

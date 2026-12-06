@@ -4,6 +4,7 @@ import "../../src/index.ts";
 import { AulaConnectPresenceCard } from "../../src/cards/presence-card.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
+import { recordsFor, SAY_MS } from "../../src/ui/records.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { wsError } from "../fake-hass.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
@@ -137,6 +138,19 @@ describe("the Fravær card", () => {
     expect(texts(card, "dialog .done-line")).toEqual(["Sygemeldingen er taget tilbage"]);
     await tap(card, "dialog .filled-button", "Færdig");
     expect(windowText(card)).toBe("");
+  });
+
+  it("leaves Komme/gå's live region on the page after Meld syg has closed", async () => {
+    const { card, hass } = await mountAbsence("thu-1000", { commands: commands() });
+    const records = recordsFor(hass.connection);
+    await tap(card, '.absence-actions [data-detail="sick"]');
+    expect(records.region.closest("dialog")).not.toBeNull();
+    await tap(card, "dialog .detail-close");
+    expect(windowText(card)).toBe("");
+    records.say("Gemt");
+    await vi.advanceTimersByTimeAsync(SAY_MS);
+    expect(records.region.isConnected).toBe(true);
+    expect(records.region.textContent).toBe("Gemt");
   });
 
   it("gives the focus to the button that closes the window once the report is taken back", async () => {

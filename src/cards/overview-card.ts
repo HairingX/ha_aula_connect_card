@@ -45,6 +45,7 @@ import {
 } from "../ui/overview.ts";
 import {
   applyTheme,
+  marksOf,
   elsewhereLine,
   openDay,
   overviewTimes,
@@ -57,7 +58,7 @@ import {
 import type { PlanRecord, PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
 import { checkRecord } from "../ui/plan-check.ts";
-import { placeRegion, padForSnackbar } from "../ui/presence-dom.ts";
+import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
 
@@ -265,8 +266,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     };
     const days = new Map(view.children.map(({ child, focus }) => [child.child_id, focus.day]));
     const show = this.#showIn(records, config.paths.absence);
-    const all = records.all(ctx.today);
-    const away = all.filter((record) => days.get(record.child.child_id) !== record.day);
+    const away = marksOf(records, ctx.today).filter(
+      (mark) => days.get(mark.child.child_id) !== mark.day,
+    );
     return {
       plan: (child) => {
         const day = days.get(child.child_id);
@@ -285,6 +287,12 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         online,
         show,
         name: (child) => this.face(child).name,
+        settle: (at) => {
+          settleFocus(this.renderRoot, [
+            `[data-detail="plan|${String(at.child.child_id)}|${at.day}"]`,
+            ".kg-elsewhere",
+          ]);
+        },
       })}`,
     };
   }
@@ -296,6 +304,11 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       records.focus = { childId: record.child.child_id, day: record.day };
       this.navigate(path);
     };
+  }
+
+  // A live region taken off the page with a window would say nothing more.
+  protected override windowLeaving(): void {
+    this.#link.records?.leave(this.renderRoot);
   }
 
   override disconnectedCallback(): void {

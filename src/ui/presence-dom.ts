@@ -1,6 +1,7 @@
 /**
  * What Komme/gå measures and moves on the page after a render: the live region into an open sheet,
- * the sheet's room for its foot, and the page's room for the snackbar.
+ * the sheet's room for its foot, the page's room for the snackbar, and the focus where the button
+ * that had it is gone.
  *
  * @packageDocumentation
  */
@@ -28,4 +29,21 @@ export function padForSnackbar(root: ShadowRoot): void {
   const bar = root.querySelector<HTMLElement>(".kg-snackbar");
   const body = root.querySelector<HTMLElement>(".aula");
   if (body) body.style.paddingBottom = bar ? `${String(bar.offsetHeight + 16)}px` : "";
+}
+
+/**
+ * Gives the focus to the first of `selectors` in `root` once it is drawn, where nothing in `root`
+ * has it, as when the button that had it is gone.
+ */
+export function settleFocus(root: ShadowRoot, selectors: readonly string[]): void {
+  setTimeout(() => {
+    if (root.activeElement) return;
+    for (const selector of selectors) {
+      const found = root.querySelector<HTMLElement>(selector);
+      if (found) {
+        found.focus();
+        return;
+      }
+    }
+  }, 0);
 }
