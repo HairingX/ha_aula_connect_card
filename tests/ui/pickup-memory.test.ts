@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { toggleChild } from "../../src/core/selection.ts";
 import { changeKey, recordsFor, SAY_MS, shownRecord } from "../../src/ui/records.ts";
-import { present, wsError, type FakeHass } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -1562,7 +1562,126 @@ describe("Henteansvarlige's delete window, its delete not confirmed, without a c
     await settled(card);
     await tap(card, "dialog button", "Tjek igen");
     expect(find(card, "dialog .kg-check-held").getAttribute("aria-disabled")).toBe("true");
-    expect(windowText(card)).toContain("Kan ændres, når forbindelsen er tilbage.");
+    expect(windowText(card)).toContain("Kan tjekkes, når forbindelsen er tilbage.");
     expect(sent(hass, "check")).toEqual([]);
+  });
+});
+
+/** Plans listing `name` for `child` under the id `id`, as after Aula deleted it and added it anew. */
+function renamed(child: number, id: number): Commands[string] {
+  return (message) => {
+    const found = plansOf(message);
+    if (message.child_id !== child) return found;
+    const pickup = child === 1001 ? IDA_PICKUP : OSKAR_PICKUP;
+    return {
+      ...found,
+      pickup: {
+        ...pickup,
+        others: pickup.others.map((other) =>
+          other.name === "Mormor Grethe" ? { ...other, id } : other,
+        ),
+      },
+    };
+  };
+}
+
+describe("Henteansvarlige's delete window, open as the plans list the name under another id", () => {
+  it("still offers the name, and deletes it by its new id", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({ "aula_connect/pickup/delete": () => ({ deleted: true }) }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await pushPlans(card, hass, renamed(1001, 555));
+    expect(windowText(card)).not.toContain("er slettet");
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([555]);
+  });
+
+  it("deletes it for every child chosen, each by its id now", async () => {
+    const { card, hass } = await presence({
+      tab: "pickup",
+      commands: commands({ "aula_connect/pickup/delete": () => ({ deleted: true }) }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await pushPlans(card, hass, renamed(1002, 650));
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([501, 650]);
+    expect(windowText(card)).toContain("Mormor Grethe er slettet.");
+  });
+});
+
+describe("Henteansvarlige's windows while the connection is down", () => {
+  it("turn Tilføj off, send nothing on a tap, and offer it again once the connection is back", async () => {
+    const { card, hass } = await presence({ tab: "pickup" });
+    await tap(card, '[data-detail="pickup-add"]');
+    await type(card, "dialog .pickup-name", RUTH);
+    hass.connection.connected = false;
+    hass.connection.emit("disconnected");
+    await settled(card);
+    const button = find(card, "dialog .window-actions .filled-button");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-describedby")).toBe("wait-connection-window");
+    await tap(card, "dialog .window-actions .filled-button");
+    expect(sent(hass, "pickup/add")).toEqual([]);
+    hass.connection.connected = true;
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(find(card, "dialog .window-actions .filled-button").hasAttribute("aria-disabled")).toBe(
+      false,
+    );
+    expect(windowText(card)).not.toContain("forbindelsen");
+  });
+
+  it("clear a refusal for the connection once it is back", async () => {
+    const { card, hass } = await presence({ tab: "pickup", config: { children: [1001] } });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    // The connection drops as the tap is made: the card refuses to send it.
+    hass.connection.connected = false;
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(windowText(card)).toContain("Intet blev sendt");
+    hass.connection.emit("disconnected");
+    await settled(card);
+    hass.connection.connected = true;
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(windowText(card)).not.toContain("Intet blev sendt");
+    expect(sent(hass, "pickup/delete")).toEqual([]);
+  });
+});
+
+describe("Henteansvarlige's add lost with the connection, as Home Assistant loses it", () => {
+  it("is read back once the connection is back, and said added, not answered with an error", async () => {
+    let lose: () => void = () => undefined;
+    const { card, hass } = await presence({
+      tab: "pickup",
+      commands: commands({
+        "aula_connect/pickup/add": () =>
+          new Promise((resolve) => {
+            lose = () => {
+              resolve(rejectedWith(lostCommand()));
+            };
+          }),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await addName(card, RUTH);
+    hass.connection.connected = false;
+    lose();
+    hass.connection.emit("disconnected");
+    await settled(card);
+    expect(windowText(card)).toContain("Kan tjekkes, når forbindelsen er tilbage.");
+    hass.connection.connected = true;
+    hass.connection.emit("ready");
+    await settled(card);
+    await tap(card, "dialog button", "Tjek igen");
+    await settled(card);
+    expect(windowText(card)).toContain(`${RUTH} er tilføjet.`);
+    expect(windowText(card)).not.toContain("Aula svarede med en fejl");
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
   });
 });

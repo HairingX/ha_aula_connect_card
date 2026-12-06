@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import { wsError } from "../fake-hass.ts";
+import { lostCommand, wsError } from "../fake-hass.ts";
 
 /**
  * How a change is answered: done, done though Aula answered with an error, found not done, not
@@ -22,11 +22,6 @@ export const UNKNOWN = "Aula svarer ikke lige nu, så vi kan ikke se, om det gik
 /** What the window says where the connection was lost after the change was sent. */
 export const LOST =
   "Forbindelsen til Home Assistant blev afbrudt, så vi kan ikke se, om det gik igennem.";
-
-/** The error Home Assistant's websocket rejects a call with where the connection is lost. */
-export function connectionLost(): Error {
-  return Object.assign(new Error("Connection lost"), { error: { code: 3 } });
-}
 
 /** What the window says where Aula answered with an error, but `what` was done. */
 export function after(what: string): string {
@@ -47,7 +42,7 @@ export function outcomes(
     at += 1;
     if (outcome === "not_done") throw wsError("not_done", "Aula answered with an error");
     if (outcome === "unknown") throw wsError("unknown", "Aula could not be read back");
-    if (outcome === "lost") throw connectionLost();
+    if (outcome === "lost") throw lostCommand();
     return outcome === "after" ? { ...answer, after_error: true } : answer;
   };
 }

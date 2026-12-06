@@ -44,7 +44,7 @@ import {
   stepAfterError,
   stepFailure,
   unsure,
-  WAIT_NOTE,
+  whileOnline,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -864,6 +864,7 @@ export function renderSickCard(
 ): TemplateResult {
   const { t } = ctx;
   const { state } = sick;
+  const go = whileOnline(state);
   const offered = view.children.map((family) => ({ family, ...options }));
   sick.show(offered);
   const acts = view.children.some(
@@ -897,11 +898,11 @@ export function renderSickCard(
               type="button"
               aria-haspopup="dialog"
               data-detail="sick"
-              aria-disabled=${state.online() ? nothing : "true"}
-              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-              @click=${() => {
-                if (state.online()) sick.open(offered);
-              }}
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
+                sick.open(offered);
+              })}
             >
               ${icon("mdi:thermometer")}<span>${t("reportSickTitle")}</span>
             </button>

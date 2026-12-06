@@ -35,10 +35,12 @@ import {
 import {
   held,
   runEach,
+  answeredWithError,
   changeFailure,
+  forgetUnsent,
   stepAfterError,
   unsure,
-  WAIT_NOTE,
+  whileOnline,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -46,7 +48,7 @@ import { heldButton, heldCheck, settleWindow, shownName } from "./held.ts";
 import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./ledger.ts";
 import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
 import { settleFocus } from "./presence-dom.ts";
-import { changeKey, hasName, type PlanRecords } from "./records.ts";
+import { changeKey, hasName, nameId, type PlanRecords } from "./records.ts";
 import { head, modal } from "./window.ts";
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
@@ -196,7 +198,8 @@ export function openAddPickup(
   // said in its own words, and offers the add again.
   const read = async (ctx: ViewContext, entry: Unsettled, root: ShadowRoot): Promise<void> => {
     const name = draft.name.trim();
-    const own = ownChange(draft.error, entry);
+    const { error } = draft;
+    const own = ownChange(error, entry);
     const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
     settleWindow(root);
     if (!own) {
@@ -207,8 +210,8 @@ export function openAddPickup(
     if (result !== "unknown") draft.error = undefined;
     draft.notAdded = result === "not_done";
     if (result === "done") {
-      // Aula answered the add with an error, though it was done.
-      draft.afterError = true;
+      // Aula answered the add with an error, though it was done; one lost had no answer.
+      draft.afterError = answeredWithError(error);
       const rest = waiting(name);
       for (const { entry } of chosenOf())
         if (!rest.some((item) => item.entry.entry_id === entry.entry_id))
@@ -222,6 +225,8 @@ export function openAddPickup(
   };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
+    const go = whileOnline(state, "wait-connection-window");
+    forgetUnsent(state, draft);
     followLedger(draft, records, (sent) =>
       chosenOf()
         .filter(({ entry }) => entry.entry_id === sent.entry_id)
@@ -359,14 +364,21 @@ export function openAddPickup(
                     : changeFailure(draft.error, t)
                 }`
         }
-        ${waitNote(state, t, "wait-connection-window")}
+        ${waitNote(
+          state,
+          t,
+          "wait-connection-window",
+          blocker && blocker.status !== "sending" ? t("kgWaitCheck") : undefined,
+        )}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
             ?disabled=${!valid || chosen.length === 0 || held(draft) || blocker !== undefined}
-            @click=${add}
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(add)}
           >
             ${draft.busy ? t("sending") : t("pickupAdd")}
           </button>
@@ -401,9 +413,11 @@ export function openDeletePickup(
     settleWindow(root);
     state.requestUpdate();
   };
-  // A name found deleted, here or elsewhere, is not offered to be deleted again.
-  const gone = (item: (typeof items)[number]): boolean =>
-    !records.names(item.entry.entry_id, item.entry.child_id).some((name) => name.id === item.id);
+  // Aula's id of the name for a child, as the card knows it now: Aula may have given it another
+  // since the window opened. A child without the name is not offered it to be deleted again.
+  const idOf = (item: (typeof items)[number]): number | null | undefined =>
+    nameId(records.names(item.entry.entry_id, item.entry.child_id), group.name);
+  const gone = (item: (typeof items)[number]): boolean => idOf(item) === undefined;
   const changeOf = (entryId: string, childId: number): Change => ({
     action: "pickup/delete",
     entryId,
@@ -414,8 +428,9 @@ export function openDeletePickup(
     // Each child's name has an id of its own: each is deleted once.
     const names: { readonly entryId: string; readonly childId: number; readonly id: number }[] = [];
     for (const item of items) {
-      if (chosen.has(item.child.child_id) && item.id !== null && !gone(item))
-        names.push({ entryId: item.entry.entry_id, childId: item.entry.child_id, id: item.id });
+      const id = idOf(item);
+      if (chosen.has(item.child.child_id) && typeof id === "number")
+        names.push({ entryId: item.entry.entry_id, childId: item.entry.child_id, id });
     }
     runEach(
       state,
@@ -439,10 +454,19 @@ export function openDeletePickup(
   };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
-    followLedger(step, records, (sent) =>
-      items
-        .filter((item) => item.entry.entry_id === sent.entry_id && item.id === sent.pickup_id)
-        .every(gone),
+    const go = whileOnline(state, "wait-connection-window");
+    forgetUnsent(state, step);
+    followLedger(
+      step,
+      records,
+      (sent) =>
+        !items.some(
+          (item) =>
+            item.entry.entry_id === sent.entry_id &&
+            records
+              .names(item.entry.entry_id, item.entry.child_id)
+              .some((name) => name.id === sent.pickup_id),
+        ),
     );
     const faces = items.map((item) => state.face(item.child));
     const top = head(
@@ -526,14 +550,21 @@ export function openDeletePickup(
                   ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
                   : changeFailure(step.error, t)
         }
-        ${waitNote(state, t, "wait-connection-window")}
+        ${waitNote(
+          state,
+          t,
+          "wait-connection-window",
+          mine || (blocker && blocker.status !== "sending") ? t("kgWaitCheck") : undefined,
+        )}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button danger"
             type="button"
             ?disabled=${held(step) || chosen.size === 0 || blocker !== undefined}
-            @click=${remove}
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(remove)}
           >
             ${step.busy ? t("sending") : t("pickupDelete")}
           </button>
@@ -550,6 +581,7 @@ function pickupRow(
   state: CardState,
   records: PlanRecords,
 ): TemplateResult {
+  const go = whileOnline(state);
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const deletable =
@@ -579,11 +611,11 @@ function pickupRow(
             aria-haspopup="dialog"
             aria-label=${`${t("pickupDelete")}: ${group.name}`}
             data-detail=${key}
-            aria-disabled=${state.online() ? nothing : "true"}
-            aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-            @click=${() => {
-              if (state.online()) openDeletePickup(state, group, changeable, key, records);
-            }}
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(() => {
+              openDeletePickup(state, group, changeable, key, records);
+            })}
           >
             ${icon("mdi:delete-outline")}
           </button>`
@@ -652,6 +684,7 @@ export function renderPickup(
   state: CardState,
   records: PlanRecords,
 ): TemplateResult {
+  const go = whileOnline(state);
   const { t } = ctx;
   const changing = children.filter(changesPickup);
   const changeable = new Set(changing.map((item) => item.entry.entry_id));
@@ -695,11 +728,11 @@ export function renderPickup(
               type="button"
               aria-haspopup="dialog"
               data-detail="pickup-add"
-              aria-disabled=${state.online() ? nothing : "true"}
-              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-              @click=${() => {
-                if (state.online()) openAddPickup(state, changing, "pickup-add", records);
-              }}
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
+                openAddPickup(state, changing, "pickup-add", records);
+              })}
             >
               ${icon("mdi:plus")}<span>${t("pickupAdd")}</span>
             </button>

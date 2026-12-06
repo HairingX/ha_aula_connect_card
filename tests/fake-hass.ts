@@ -29,7 +29,7 @@ export class FakeConnection {
   /** The listeners of each connection event; one added twice is called twice, as Home Assistant's. */
   readonly listeners = new Map<ConnectionEvent, (() => void)[]>();
   /** The error the next subscriptions are refused with, if any. */
-  refuse: Error | undefined = undefined;
+  refuse: unknown = undefined;
   /** Answers each subscription, after a microtask, with what this gives for its message, if anything. */
   respond: ((message: Record<string, unknown>) => unknown) | undefined = undefined;
   /**
@@ -49,7 +49,7 @@ export class FakeConnection {
     message: Record<string, unknown>,
     options?: { resubscribe?: boolean },
   ): Promise<Unsubscribe> {
-    if (this.refuse !== undefined) return Promise.reject(this.refuse);
+    if (this.refuse !== undefined) return rejectedWith(this.refuse);
     const feed = this.feeds[String(message.type)];
     let answer: unknown;
     try {
@@ -191,7 +191,7 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
       try {
         return Promise.resolve(command(message));
       } catch (error) {
-        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        return error instanceof Error ? Promise.reject(error) : rejectedWith(error);
       }
     }
     if (message.type === "aula_connect/sick/check")
@@ -247,6 +247,21 @@ function sickCheck(connection: FakeConnection, message: Record<string, unknown>)
     sick_today: false,
     would_send: null,
   };
+}
+
+/**
+ * What Home Assistant's connection rejects a command lost with the connection with: the command's
+ * whole error result, a plain object, no `Error`.
+ */
+export function lostCommand(): unknown {
+  return { type: "result", success: false, error: { code: 3, message: "Connection lost" } };
+}
+
+/** Returns a promise rejected with `error` as it is, as Home Assistant rejects a command. */
+export function rejectedWith(error: unknown): Promise<never> {
+  return Promise.resolve().then(() => {
+    throw error;
+  });
 }
 
 /**

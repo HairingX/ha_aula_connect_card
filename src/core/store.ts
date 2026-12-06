@@ -8,6 +8,8 @@
  * @packageDocumentation
  */
 
+import { isConnectionLost } from "home-assistant-js-websocket";
+
 import {
   errorCode,
   fetchChildren,
@@ -736,6 +738,8 @@ export class AulaStore {
   }
 
   #onListFailed(error: unknown): void {
+    // Lost with the connection, the children are listed again once it is back.
+    if (isConnectionLost(error)) return;
     this.#listFailed = true;
     const inWindow = this.#inWindow();
     if (this.#list === undefined) {

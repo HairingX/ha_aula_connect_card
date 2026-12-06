@@ -301,6 +301,14 @@ export function hasName(names: readonly PickupName[], name: string): boolean {
   return names.some((item) => sameName(item.name, name));
 }
 
+/**
+ * Returns Aula's id of `name` among `names`: undefined where it is not one of them, null where
+ * Aula has given it none the card knows yet.
+ */
+export function nameId(names: readonly PickupName[], name: string): number | null | undefined {
+  return names.find((item) => sameName(item.name, name))?.id;
+}
+
 interface Listed {
   readonly id: number;
   readonly name: string;

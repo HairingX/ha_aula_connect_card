@@ -14,7 +14,13 @@ import type { Post } from "../../src/core/types.ts";
 import { areaCounts, areaOf } from "../../src/model/notifications.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../../src/model/unread.ts";
 import { Feeds, loadOf } from "../../src/ui/feeds.ts";
-import { FakeConnection, settle, wsError, type FakeSubscription } from "../fake-hass.ts";
+import {
+  FakeConnection,
+  lostCommand,
+  settle,
+  wsError,
+  type FakeSubscription,
+} from "../fake-hass.ts";
 import { POSTS, UNREAD, unreadItem } from "../fixtures/family.ts";
 
 const changed = (id: string, state: string, type: string | null = "updated") => ({
@@ -188,7 +194,7 @@ describe("a collection of what an entry keeps", () => {
     connection
       .last("aula_connect/posts/subscribe")
       .unsubscribe.mockRejectedValue(new Error("Subscription not found"));
-    connection.refuse = Object.assign(new Error("lost"), { error: { code: 3 } });
+    connection.refuse = lostCommand();
     connection.emit("ready");
     await settle();
     expect(states.at(-1)?.status).toBe("ready");

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOAD_RETRY_MS, Loads } from "../../src/ui/loads.ts";
 import { navigate, viewPath } from "../../src/ui/navigate.ts";
-import { settle, wsError } from "../fake-hass.ts";
+import { lostCommand, rejectedWith, settle, wsError } from "../fake-hass.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -91,9 +91,7 @@ describe("the answers a card asks for", () => {
   it("asks again a while after where the connection was lost", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const loads = new Loads<number>(vi.fn());
-    loads.get("a", "1", () =>
-      Promise.reject(Object.assign(new Error("lost"), { error: { code: 3 } })),
-    );
+    loads.get("a", "1", () => rejectedWith(lostCommand()));
     await settle();
     vi.advanceTimersByTime(LOAD_RETRY_MS);
     expect(loads.get("a", "1", () => Promise.resolve(1))).toMatchObject({ loading: true });

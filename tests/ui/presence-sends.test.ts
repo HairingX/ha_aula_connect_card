@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, SAY_MS, type AddStatus, type PlanRecord } from "../../src/ui/records.ts";
-import { present, wsError, type FakeHass } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -28,10 +28,6 @@ usePresenceTests();
 
 const IDA = present(CHILDREN[0]);
 const OSKAR = present(CHILDREN[1]);
-
-function lost(): Error {
-  return Object.assign(new Error("Connection lost"), { error: { code: 3 } });
-}
 
 function pickedUpBy(child: Child, who: string): PlanRecord {
   return {
@@ -87,7 +83,7 @@ describe("a save as the connection drops", () => {
       commands: commands({
         "aula_connect/plan/save": () => {
           present(link.hass).connection.emit("disconnected");
-          throw lost();
+          throw lostCommand();
         },
       }),
     });
@@ -440,7 +436,7 @@ describe("a name who collects as the connection drops", () => {
       config: { children: [1001] },
       commands: commands({
         "aula_connect/pickup/add": () => {
-          throw lost();
+          throw lostCommand();
         },
       }),
     });
@@ -610,7 +606,7 @@ describe("a series delete not confirmed", () => {
     await closeSheet(card);
     expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual(["Sletter Idas gentagelse …"]);
     expect(find(card, row(1001, TODAY)).getAttribute("aria-disabled")).toBe("true");
-    fail(lost());
+    fail(lostCommand());
     await settled(card);
     await tap(card, row(1001, TODAY));
     expect(texts(card, "dialog .kg-delete-result .kg-error")).toEqual([
@@ -1018,16 +1014,71 @@ describe("Fravær and Henteansvarlige while the connection is down", () => {
 });
 
 describe("a window's change as the connection drops", () => {
-  it("is not sent, and says so", async () => {
+  it("is turned off, sends nothing on a tap, and says it waits for the connection", async () => {
     const { card, hass } = await presence({ tab: "pickup" });
     await tap(card, ".family-row .icon-button");
     hass.connection.emit("disconnected");
     await settled(card);
+    const button = find(card, "dialog .filled-button.danger");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-describedby")).toBe("wait-connection-window");
     await tap(card, "dialog .filled-button.danger");
     await settled(card);
     expect(sent(hass, "pickup/delete")).toEqual([]);
-    expect(texts(card, "dialog .alert, dialog [role='alert']").join(" ")).toContain(
-      "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
+    expect(texts(card, "dialog #wait-connection-window")).toEqual([
+      "Kan ændres, når forbindelsen er tilbage.",
+    ]);
+    expect(texts(card, "dialog .alert, dialog [role='alert']")).toEqual([]);
+  });
+});
+
+describe("the children's listing lost with the connection, as Home Assistant loses it", () => {
+  it("is not said as Aula's error, and is listed again once the connection is back", async () => {
+    let lose = true;
+    const { card, hass } = await presence({
+      setup: (hass) => {
+        const answer = present(hass.callWS.getMockImplementation());
+        hass.callWS.mockImplementation((message) => {
+          if (message.type !== "aula_connect/children" || !lose) return answer(message);
+          lose = false;
+          hass.connection.connected = false;
+          return rejectedWith(lostCommand());
+        });
+      },
+    });
+    await settled(card);
+    expect(root(card).textContent).not.toContain("Kunne ikke hente");
+    hass.connection.emit("disconnected");
+    await settled(card);
+    hass.connection.connected = true;
+    hass.connection.emit("ready");
+    await settled(card);
+    expect(all(card, row(1001, TODAY))).toHaveLength(1);
+    expect(root(card).textContent).not.toContain("Kunne ikke hente");
+  });
+});
+
+describe("Fravær opened while the connection is down", () => {
+  it("says so in Danish, and reads again once the connection is back", async () => {
+    const { card, hass } = await presence({
+      config: { sick: true, vacation: true },
+      commands: commands({
+        "aula_connect/vacations": () => ({ vacations: [] }),
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+      }),
+    });
+    hass.connection.connected = false;
+    hass.connection.emit("disconnected");
+    await settled(card);
+    await tap(card, "#kg-tab-absence");
+    expect(root(card).textContent).toContain(
+      "Kunne ikke hente fra Aula: forbindelsen til Home Assistant er afbrudt.",
     );
+    expect(root(card).textContent).not.toContain("not connected");
+    hass.connection.connected = true;
+    hass.connection.emit("ready");
+    await settled(card);
+    await settled(card);
+    expect(root(card).textContent).not.toContain("Kunne ikke hente");
   });
 });

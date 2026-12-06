@@ -17,11 +17,56 @@ import { alert, icon } from "./primitives.ts";
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
 export const WAIT_NOTE = "wait-connection";
 
-/** Renders, while the connection is down, the note with `id` that changes in Aula wait for it. */
-export function waitNote(state: CardState, t: Translate, id = WAIT_NOTE): unknown {
-  return state.online()
-    ? nothing
-    : html`<p class="window-note" id=${id}>${t("waitConnection")}</p>`;
+/**
+ * Renders, while the connection is down, the note with `id` that changes in Aula wait for it, or
+ * `text` where it says so otherwise.
+ */
+export function waitNote(
+  state: CardState,
+  t: Translate,
+  id = WAIT_NOTE,
+  text = t("waitConnection"),
+): unknown {
+  return state.online() ? nothing : html`<p class="window-note" id=${id}>${text}</p>`;
+}
+
+/**
+ * What a button that sends a change in Aula, or opens a window that does, binds: turned off while
+ * the connection is down, described by the note `note`, and doing nothing on a tap then.
+ */
+export interface WhileOnline {
+  /** Its `aria-disabled`. */
+  readonly disabled: "true" | typeof nothing;
+  /** Its `aria-describedby`. */
+  readonly describedBy: string | typeof nothing;
+  /** Its click, which does `action` only while connected. */
+  readonly click: (action: () => void) => () => void;
+}
+
+/** Returns what a button that sends a change binds, by whether the connection is up now. */
+export function whileOnline(state: Pick<CardState, "online">, note = WAIT_NOTE): WhileOnline {
+  const online = state.online();
+  return {
+    disabled: online ? nothing : "true",
+    describedBy: online ? nothing : note,
+    click: (action) => () => {
+      if (state.online()) action();
+    },
+  };
+}
+
+// The steps whose error says that nothing was sent, seen while the connection was down.
+const seenOffline = new WeakSet<Step>();
+
+/**
+ * Forgets `step`'s error where it says that nothing was sent as the connection was down, once the
+ * connection is back: it no longer holds. One refused as the connection went, before the card
+ * heard so, stands until the connection is seen down and back.
+ */
+export function forgetUnsent(state: Pick<CardState, "online">, step: Step): void {
+  if (!(step.error instanceof ChangeFailed && step.error.unsent)) return;
+  if (!state.online()) seenOffline.add(step);
+  else if (seenOffline.delete(step)) step.error = undefined;
 }
 
 /** Reading back a change whose outcome could not be seen: the button's state and what it does. */
@@ -76,6 +121,14 @@ export function held(step: Step): boolean {
   return step.busy || step.checking === true || unsure(step.error);
 }
 
+/**
+ * Tells whether `error`, which a change failed with, is Aula's answer: a change lost on the
+ * connection had none, so that one found done is not said to have been answered with an error.
+ */
+export function answeredWithError(error: unknown): boolean {
+  return !(error instanceof ChangeFailed && error.lost);
+}
+
 // Whether an action's answer says Aula answered with an error though the change was done.
 function answeredAfterError(answer: unknown): boolean {
   return typeof answer === "object" && answer !== null && "afterError" in answer
@@ -109,7 +162,7 @@ export async function attempt(
       });
     step.found = () => {
       step.done = true;
-      step.afterError = found();
+      step.afterError = found() && answeredWithError(error);
     };
     outcomes.failed?.(error);
     return false;
@@ -186,7 +239,7 @@ export function runEach<T>(
       step.error = error;
       step.found = () => {
         each.sent.add(failing.key);
-        step.afterError ||= failing.says;
+        step.afterError ||= failing.says && answeredWithError(error);
         step.done = waiting.every((item) => each.sent.has(each.key(item)));
         if (step.done) done();
         else partly();
@@ -269,6 +322,7 @@ export function stepFailure(
   t: Translate,
   text?: string,
 ): TemplateResult | typeof nothing {
+  forgetUnsent(state, step);
   return changeFailure(
     step.error,
     t,

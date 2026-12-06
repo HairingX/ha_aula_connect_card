@@ -1024,6 +1024,7 @@ export function errorCode(error: unknown): string | undefined {
 
 /** Returns the text to show for an error from the API. */
 export function errorText(error: unknown, t: Translate): string {
+  if (isConnectionLost(error)) return t("errorConnection");
   const message = errorField(error, "message") ?? String(error);
   switch (errorCode(error)) {
     case "unknown_command":

@@ -29,7 +29,7 @@ import {
   runEach,
   stepAfterError,
   stepFailure,
-  WAIT_NOTE,
+  whileOnline,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -415,6 +415,7 @@ export function vacationRow(
   state: CardState,
   changed: () => void,
 ): TemplateResult {
+  const go = whileOnline(state);
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const days = formatDayRange(group.start, group.end, ctx.language, "long");
@@ -447,11 +448,11 @@ export function vacationRow(
             aria-haspopup="dialog"
             aria-label=${`${t("deleteVacation")}: ${days}`}
             data-detail=${key}
-            aria-disabled=${state.online() ? nothing : "true"}
-            aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-            @click=${() => {
-              if (state.online()) openDeleteVacation(state, group, key, changed);
-            }}
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(() => {
+              openDeleteVacation(state, group, key, changed);
+            })}
           >
             ${icon("mdi:delete-outline")}
           </button>`
@@ -482,6 +483,7 @@ export function renderVacations(
   state: CardState,
   parts: VacationCardParts,
 ): TemplateResult {
+  const go = whileOnline(state);
   const { t } = ctx;
   const { changed, answered } = parts;
   const waiting = children.some(({ load }) => load.data === undefined && load.error === undefined);
@@ -537,12 +539,11 @@ export function renderVacations(
               type="button"
               aria-haspopup="dialog"
               data-detail="vacation-today"
-              aria-disabled=${state.online() ? nothing : "true"}
-              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-              @click=${() => {
-                if (state.online())
-                  openAddVacation(state, allowed, "vacation-today", changed, ctx.today);
-              }}
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
+                openAddVacation(state, allowed, "vacation-today", changed, ctx.today);
+              })}
             >
               ${t("dayOffToday")}
             </button>
@@ -551,11 +552,11 @@ export function renderVacations(
               type="button"
               aria-haspopup="dialog"
               data-detail="vacation-add"
-              aria-disabled=${state.online() ? nothing : "true"}
-              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-              @click=${() => {
-                if (state.online()) openAddVacation(state, allowed, "vacation-add", changed);
-              }}
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
+                openAddVacation(state, allowed, "vacation-add", changed);
+              })}
             >
               ${icon("mdi:plus")}<span>${t("addVacation")}</span>
             </button>

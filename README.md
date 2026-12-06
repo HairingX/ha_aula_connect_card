@@ -685,7 +685,12 @@ Each is sent once, through each guardian's login once, and where one fails, the 
 Aula Connect found reading it back and offers again only what is left. A window left open follows
 the plans: where they settle its change not confirmed, it says the name added or deleted, or offers
 what is left, and its **Tjek igen** reads back through Komme/gå, as every other. Without a
-connection, it says that the change waits for it, and its **Tjek igen** is turned off. A parent is never deleted here.
+connection, **Tilføj henteansvarlig** and **Slet henteansvarlig** are turned off, as every button
+that changes something in Aula is, and the window says that the change waits for the connection,
+or, where reading back is all it offers, that it can be checked then; its **Tjek igen** is turned
+off. A refusal because the connection was down goes once the connection is back. A name is deleted
+by the id Aula has for it now, for each child chosen, even where Aula gave it another since the
+window opened. A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
 a child Aula lets the guardian plan for.
 
@@ -843,7 +848,8 @@ a change that went to Aula without a good answer is read back, and the window sa
 Connect found:
 
 - Done all the same: the window says so, naming what, such as "Aula svarede med en fejl, men dit
-  svar 'Deltager' er registreret."
+  svar 'Deltager' er registreret.", or only that it was done where the connection was lost before
+  Aula answered.
 - Not done: "Aula svarede med en fejl, og det blev ikke gjort.", and the window's button sends it
   again on a tap.
 - Not to be read just now: "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
@@ -852,6 +858,9 @@ Connect found:
   that it was not sent.
 
 Where Aula Connect refuses a change, as one its options do not allow, the window says why instead.
+What could not be read as the connection to Home Assistant was down says so ("Kunne ikke hente fra
+Aula: forbindelsen til Home Assistant er afbrudt."), and is read again once it is back; the
+children are listed again then, with no error shown meanwhile.
 
 ### Several children
 

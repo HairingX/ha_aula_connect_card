@@ -7,12 +7,13 @@ import {
   fetchChildren,
   fetchEvent,
   fetchEventById,
+  NotConnected,
   sendThrough,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING } from "../fixtures/week.ts";
-import { fakeHass, FakeConnection, present, wsError } from "../fake-hass.ts";
+import { fakeHass, FakeConnection, lostCommand, present, wsError } from "../fake-hass.ts";
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
@@ -190,6 +191,8 @@ describe("errors", () => {
     [{ code: "home_assistant_error", message: "Timeout" }, "Could not load from Aula: Timeout"],
     [{ code: 500, message: 42 }, "Could not load from Aula: [object Object]"],
     ["Connection lost", "Could not load from Aula: Connection lost"],
+    [lostCommand(), "Could not load from Aula: the connection to Home Assistant is down."],
+    [new NotConnected(), "Could not load from Aula: the connection to Home Assistant is down."],
     [null, "Could not load from Aula: null"],
   ])("gives %j as %j", (error, text) => {
     expect(errorText(error, t)).toBe(text);

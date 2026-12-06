@@ -21,7 +21,15 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { attempt, doneAfterError, held, stepFailure, waitNote, type Step } from "./outcome.ts";
+import {
+  attempt,
+  doneAfterError,
+  held,
+  stepFailure,
+  waitNote,
+  whileOnline,
+  type Step,
+} from "./outcome.ts";
 import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -297,6 +305,7 @@ function requestWindow(
   state: CardState,
   send: (today: Day) => void,
 ): TemplateResult {
+  const go = whileOnline(state, "wait-connection-window");
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const range = formatDayRange(group.start, group.end, ctx.language, "long");
@@ -417,11 +426,11 @@ function requestWindow(
         class="filled-button"
         type="button"
         ?disabled=${locked || !ready}
-        aria-disabled=${state.online() ? nothing : "true"}
-        aria-describedby=${state.online() ? nothing : "wait-connection-window"}
-        @click=${() => {
-          if (state.online()) send(ctx.today);
-        }}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(() => {
+          send(ctx.today);
+        })}
       >
         ${answer.busy ? t("sending") : t("sendAnswer")}
       </button>

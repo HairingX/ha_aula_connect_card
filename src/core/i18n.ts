@@ -38,6 +38,10 @@ const TEXTS = {
     "Aula Connect kunne ikke læse forespørgslen: {message}",
   ],
   errorGeneric: ["Could not load from Aula: {message}", "Kunne ikke hente fra Aula: {message}"],
+  errorConnection: [
+    "Could not load from Aula: the connection to Home Assistant is down.",
+    "Kunne ikke hente fra Aula: forbindelsen til Home Assistant er afbrudt.",
+  ],
   // The week card's region
   regionWeek: ["Week – {names}", "Uge – {names}"],
   // Days

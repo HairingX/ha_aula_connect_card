@@ -22,7 +22,7 @@ import {
   run,
   stepAfterError,
   stepFailure,
-  WAIT_NOTE,
+  whileOnline,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -103,6 +103,7 @@ function sickRow(
   state: CardState,
   sender: string | undefined,
 ): TemplateResult {
+  const go = whileOnline(state);
   const { t } = ctx;
   const face = state.face(family.child);
   const since = family.today?.sick.since;
@@ -127,11 +128,11 @@ function sickRow(
             type="button"
             aria-haspopup="dialog"
             data-detail=${key}
-            aria-disabled=${state.online() ? nothing : "true"}
-            aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-            @click=${() => {
-              if (state.online()) openUndoSick(state, family, key, sender);
-            }}
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(() => {
+              openUndoSick(state, family, key, sender);
+            })}
           >
             ${t("undoShort")}
           </button>`
@@ -153,6 +154,7 @@ export function renderAbsence(
   sick: SickOptions,
   sickWindow: SickWindow,
 ): TemplateResult {
+  const go = whileOnline(state);
   const { t } = ctx;
   const { changed, answered } = parts;
   const families = children.map(({ family }) => family);
@@ -191,11 +193,11 @@ export function renderAbsence(
               type="button"
               aria-haspopup="dialog"
               data-detail="sick"
-              aria-disabled=${state.online() ? nothing : "true"}
-              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-              @click=${() => {
-                if (state.online()) sickWindow.open(offered);
-              }}
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
+                sickWindow.open(offered);
+              })}
             >
               ${icon("mdi:thermometer")}<span>${t("reportSickTitle")}</span>
             </button>`
@@ -208,11 +210,11 @@ export function renderAbsence(
               type="button"
               aria-haspopup="dialog"
               data-detail="vacation-add"
-              aria-disabled=${state.online() ? nothing : "true"}
-              aria-describedby=${state.online() ? nothing : WAIT_NOTE}
-              @click=${() => {
-                if (state.online()) openAddVacation(state, allowed, "vacation-add", changed);
-              }}
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
+                openAddVacation(state, allowed, "vacation-add", changed);
+              })}
             >
               ${icon("mdi:island")}<span>${t("addVacation")}</span>
             </button>`

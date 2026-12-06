@@ -22,7 +22,7 @@ import {
   type NameAdd,
   type PlanRecord,
 } from "../../src/ui/records.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { lostCommand, present, wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -444,9 +444,7 @@ describe("a change that failed", () => {
     const offline = failureOf(new ChangeFailed(new NotConnected(), SENT));
     expect(offline).toMatchObject({ unsure: undefined, lost: true });
     expect(failedStatus(offline)).toBe("notSent");
-    const lost = failureOf(
-      new ChangeFailed(Object.assign(new Error("Connection lost"), { error: { code: 3 } }), SENT),
-    );
+    const lost = failureOf(new ChangeFailed(lostCommand(), SENT));
     expect(lost).toMatchObject({ unsure: SENT, lost: true });
     expect(failedStatus(lost)).toBe("unknown");
   });
