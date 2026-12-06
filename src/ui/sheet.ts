@@ -2151,9 +2151,22 @@ class Sheet {
         kids.map((kid) => kid.name),
         ctx,
       );
-      if (!this.#host.online()) {
+      // The name holds back the times of the children that needed it; the others' times are only
+      // not sent, as the save stopped.
+      const hold = (
+        status: "pickupNotSent" | "pickupUnknown",
+        more: Partial<PlanRecord>,
+        others: Partial<PlanRecord>,
+      ): void => {
         for (const kid of targets)
-          records.set(recordOf(kid, "pickupNotSent", { pickup: name, pickupFor, lost: true }));
+          records.set(
+            kids.includes(kid)
+              ? recordOf(kid, status, { pickup: name, pickupFor, ...more })
+              : recordOf(kid, "notSent", others),
+          );
+      };
+      if (!this.#host.online()) {
+        hold("pickupNotSent", { lost: true }, { lost: true });
         records.say(t("kgPickupOffline", { who: name, names: pickupFor }));
         stop();
         return;
@@ -2169,8 +2182,7 @@ class Sheet {
         this.#added.push({ name, names: kids.map((kid) => kid.name) });
       } catch (error: unknown) {
         if (error instanceof Blocked) {
-          for (const kid of targets)
-            records.set(recordOf(kid, "pickupNotSent", { pickup: name, pickupFor, waits: true }));
+          hold("pickupNotSent", { waits: true }, { reason: "stopped" });
           records.say(t("kgPickupWaits", { who: name, names: pickupFor }));
           stop();
           return;
@@ -2178,16 +2190,11 @@ class Sheet {
         const failure = failureOf(error);
         const unknown = failure.unsure !== undefined;
         const notDone = failure.code === "not_done";
-        for (const kid of targets)
-          records.set(
-            recordOf(kid, unknown ? "pickupUnknown" : "pickupNotSent", {
-              pickup: name,
-              pickupFor,
-              sent: failure.unsure,
-              lost: failure.lost,
-              reason: notDone ? "notDone" : undefined,
-            }),
-          );
+        hold(
+          unknown ? "pickupUnknown" : "pickupNotSent",
+          { sent: failure.unsure, lost: failure.lost, reason: notDone ? "notDone" : undefined },
+          { reason: "stopped" },
+        );
         records.say(
           t(
             failure.lost

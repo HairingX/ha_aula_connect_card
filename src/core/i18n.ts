@@ -1377,6 +1377,10 @@ const TEXTS = {
     "Not saved for {name}: {who} is added, but {owner} times are not sent yet.",
     "Ikke gemt for {name}: {who} er tilføjet, men {owner} tider er ikke sendt endnu.",
   ],
+  kgTimesNotSent: [
+    "Not saved for {name}: {owner} times were not sent.",
+    "Ikke gemt for {name}: {owner} tider blev ikke sendt.",
+  ],
   kgMovedNotSent: [
     "Not saved for {name}: {owner} times for {day} were not sent.",
     "Ikke gemt for {name}: {owner} tider for {day} er ikke sendt.",

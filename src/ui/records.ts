@@ -44,10 +44,11 @@ export type RecordStatus =
 
 /**
  * Why a change was not done where Aula was reached: Aula answered, or was found, not to have done
- * it; the name who collects was added since, so the times are not sent yet; or it moved from a
- * day gone by, where what was said of that day no longer holds.
+ * it; the name who collects was added since, so the times are not sent yet; it moved from a day
+ * gone by, where what was said of that day no longer holds; or the save stopped before its times
+ * were sent, at a name another child needed.
  */
-export type FailReason = "notDone" | "nameAdded" | "moved";
+export type FailReason = "notDone" | "nameAdded" | "moved" | "stopped";
 
 /** A child's day Komme/gå has not confirmed saved, and what was written for it. */
 export interface PlanRecord {
@@ -306,9 +307,9 @@ export class PlanRecords {
       if (pastBy(seriesOf(each), today)) this.#deletes.delete(key);
       else if (each.day < today)
         this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
-    return [...this.#records.values()].sort(
-      (a, b) => a.day.localeCompare(b.day) || Number(isSeries(a)) - Number(isSeries(b)),
-    );
+    return [...this.#records.values()]
+      .map((record) => this.#current(record))
+      .sort((a, b) => a.day.localeCompare(b.day) || Number(isSeries(a)) - Number(isSeries(b)));
   }
 
   /**
@@ -443,7 +444,8 @@ export class PlanRecords {
     const shown = [...this.#records.values()].filter(
       (record) => record.child.child_id === child.child_id && record.day === day,
     );
-    return shown.find((record) => !isSeries(record)) ?? shown[0];
+    const found = shown.find((record) => !isSeries(record)) ?? shown[0];
+    return found && this.#current(found);
   }
 
   /**
@@ -507,15 +509,21 @@ export class PlanRecords {
 
   /** Remembers that `name` was added as one who may collect the children `childIds` of an entry. */
   addName(entryId: string, childIds: readonly number[], name: string): void {
-    const keys = new Set(childIds.map((childId) => nameKey(entryId, childId, name)));
-    for (const key of keys) this.#added.set(key, { id: null, name: name.trim() });
-    // Times held back as the name was not added are now only not sent.
-    for (const record of [...this.#records.values()])
-      if (
-        record.status === "pickupNotSent" &&
-        keys.has(nameKey(record.entry.entry_id, record.child.child_id, record.pickup ?? ""))
-      )
-        this.set({ ...record, status: "notSent", reason: "nameAdded" });
+    for (const childId of childIds)
+      this.#added.set(nameKey(entryId, childId, name), { id: null, name: name.trim() });
+  }
+
+  // Times held back as their name was not added are only not sent once the child has the name,
+  // however it came: added here, by another guardian, or found added.
+  #current(record: PlanRecord): PlanRecord {
+    if (
+      record.status !== "pickupNotSent" ||
+      !hasName(this.names(record.entry.entry_id, record.child.child_id), record.pickup ?? "")
+    )
+      return record;
+    const now: PlanRecord = { ...record, status: "notSent", reason: "nameAdded" };
+    this.#records.set(storeKey(record), now);
+    return now;
   }
 
   /**

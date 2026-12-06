@@ -347,14 +347,17 @@ export interface DayRow {
   readonly item: SheetChild;
   /** Its coming and going that day; undefined until it has come. */
   readonly on: PlanOn | undefined;
-  /** Its record of the day. */
+  /** The record of its times that `pending` is, where it is one. */
   readonly record: PlanRecord | undefined;
   /**
-   * Another change shown on the day, not a record of its times: a series delete, or a change
-   * whose record is gone; else undefined.
+   * `pending` where it is not a record of the day's times: a series delete, or a change whose
+   * record is gone; else undefined.
    */
   readonly change: PendingItem | undefined;
-  /** The change shown on the day that its row reads back: the record's, else `change`. */
+  /**
+   * The one change the row shows, says and reads back, of those shown on the day: one that may
+   * have been done first.
+   */
   readonly pending: PendingItem | undefined;
 }
 
@@ -987,10 +990,11 @@ export function rowsFor(
       const own = shown
         .filter((each) => each.childId === child.child_id)
         .sort((a, b) => ROW_ORDER[a.status] - ROW_ORDER[b.status]);
-      const [record] = own.flatMap(recordsOf);
-      const change = own.find((each) => each.holder.kind !== "record");
+      // A row is one change: what it says, and what a tap on it does, are that change's.
       const [pending] = own;
       if (!pending && item.hidden) return [];
+      const [record] = pending ? recordsOf(pending) : [];
+      const change = record ? undefined : pending;
       return [{ item, on: planOn(snapshot, child, day), record, change, pending }];
     });
   };

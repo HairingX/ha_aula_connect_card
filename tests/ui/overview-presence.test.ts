@@ -155,6 +155,27 @@ describe("the overview's times", () => {
     expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
   });
 
+  it("reads back only what its line says, of a day with a record not saved and a delete not confirmed", async () => {
+    const { card, hass } = await overview();
+    const records = recordsFor(hass.connection);
+    await remember(hass, record(IDA, TODAY, { reason: "notDone" }));
+    records.setDeleting(IDA, THURSDAYS.id, {
+      child: IDA,
+      planId: THURSDAYS.id,
+      plan: THURSDAYS,
+      day: TODAY,
+      status: "unknown",
+      sent: { type: "aula_connect/plan/delete_repeat" },
+      lost: false,
+      checked: false,
+      hidden: false,
+    });
+    await settled(card);
+    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Ret"]);
+    await tap(card, ".ov-plan .pack-edit");
+    expect(hass.callWS.mock.calls.filter(([m]) => m.type === "aula_connect/check")).toEqual([]);
+  });
+
   it("says a series delete not confirmed on another day, once the snackbar is closed, and opens Komme/gå at it", async () => {
     const { card, hass } = await overview();
     const records = recordsFor(hass.connection);

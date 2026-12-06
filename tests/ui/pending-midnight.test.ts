@@ -458,3 +458,40 @@ describe("a day with its own record not saved and a series not confirmed moved o
     expect(sent(hass, "check")).toHaveLength(1);
   });
 });
+
+describe("a day's own record not saved and a series delete not confirmed moved onto it", () => {
+  it("shows the delete on its row, which opens the day rather than reading the delete back", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      clock: LATE,
+      commands: commands({
+        "aula_connect/plan/save": outcomes(["not_done"]),
+        "aula_connect/plan/delete_repeat": outcomes(["unknown"]),
+      }),
+    });
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1001, "2026-11-05"));
+    await write(card, "#kg-exit", "1500");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    await closeSheet(card);
+    await tap(card, ".kg-segment", "I dag");
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await closeSheet(card);
+    await pastMidnight(card);
+    await tap(card, ".kg-more-weeks");
+    const button = root(card).querySelector(row(1001, "2026-11-05"));
+    expect(button?.getAttribute("aria-label")?.replace(/\s/g, " ")).toContain(
+      "Det kan ikke ses, om Idas gentagelse blev slettet.",
+    );
+    expect(button?.getAttribute("aria-haspopup")).toBe("dialog");
+    await tap(card, row(1001, "2026-11-05"));
+    expect(sent(hass, "check")).toEqual([]);
+    expect(root(card).querySelector("dialog.kg-sheet")).not.toBeNull();
+  });
+});

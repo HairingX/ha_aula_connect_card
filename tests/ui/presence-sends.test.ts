@@ -424,8 +424,10 @@ describe("a name who collects as the connection drops", () => {
     expect(sent(hass, "pickup/add")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toEqual([]);
     expect(status(hass, OSKAR)).toBe("pickupNotSent");
+    expect(status(hass, IDA)).toBe("notSent");
     expect(result(card)).toBe(
       "Faster Ruth er tilføjet som henteansvarlig for Ida. " +
+        "Ikke gemt for Ida: forbindelsen til Home Assistant er afbrudt, så Idas tider blev ikke sendt. " +
         "Onkel Bo blev ikke tilføjet for Oskar: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
     );
   });

@@ -104,6 +104,7 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
   if (record.reason === "notDone") return t("kgCheckedNotDone", { name: owner });
   if (record.reason === "nameAdded")
     return t("kgNameAddedNotSent", { name, owner, who: pickupWords(record, name).who });
+  if (record.reason === "stopped") return t("kgTimesNotSent", { name, owner });
   if (record.reason === "moved")
     return t("kgMovedNotSent", {
       name,

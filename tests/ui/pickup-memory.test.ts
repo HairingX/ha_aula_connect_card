@@ -430,3 +430,70 @@ describe("a name found not added, then added from Henteansvarlige without an ans
     ]);
   });
 });
+
+describe("a name both siblings need, not added", () => {
+  it("is said once in the sheet, for both", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["not_done"]) }),
+    });
+    await saveNamed(card, RUTH, ["exit", "entry"]);
+    await tap(card, ".kg-edit-all");
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Faster Ruth blev ikke tilføjet for Ida og Oskar. Ingen tider er sendt.",
+    ]);
+  });
+});
+
+describe("a name one sibling has and the other lacks, not added", () => {
+  it("holds back only the times of the child that needed it, and says it added once added", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/pickup/add": outcomes(["not_done", "ok"]) }),
+    });
+    await saveNamed(card, "Nabo Hans", ["exit", "entry"]);
+    await tap(card, ".kg-edit-all");
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Nabo Hans blev ikke tilføjet for Ida. Ingen tider er sendt. " +
+        "Ikke gemt for Oskar: Oskars tider blev ikke sendt.",
+    ]);
+    await closeWindow(card);
+    await tap(card, "#kg-tab-pickup");
+    await addName(card, "Nabo Hans");
+    await closeWindow(card);
+    await tap(card, "#kg-tab-times");
+    await tap(card, ".kg-edit-all");
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Ikke gemt for Ida: Nabo Hans er tilføjet, men Idas tider er ikke sendt endnu. " +
+        "Ikke gemt for Oskar: Oskars tider blev ikke sendt.",
+    ]);
+  });
+});
+
+describe("a name not added, then listed by the plans", () => {
+  it("is no longer said not added, as the child has it", async () => {
+    let others = [...IDA_PICKUP.others];
+    const { plans, push } = idaListing(() => others);
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": plans,
+        "aula_connect/pickup/add": outcomes(["not_done"]),
+      }),
+    });
+    await tap(card, ".kg-segment", "I dag");
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Hentes af");
+    await pickName(card, RUTH);
+    await write(card, "#kg-exit", "1500");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    await closeWindow(card);
+    others = [...others, { id: 777, name: RUTH }];
+    push(hass);
+    await settled(card);
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Ikke gemt for Ida: Faster Ruth er tilføjet, men Idas tider er ikke sendt endnu.",
+    ]);
+  });
+});
