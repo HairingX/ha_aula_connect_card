@@ -1093,8 +1093,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
  */
 export function packErrorText(error: unknown, t: Translate): string {
   if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
-  // Aula Connect keeps a change only once, and a change it no longer keeps is deleted all the
-  // same: one whose answer did not come is safe to send again.
+  // Aula Connect keeps a change once per request, and a change it no longer keeps is deleted all
+  // the same: one whose answer did not come is safe to send again from its window.
   if (error instanceof ChangeFailed && (error.lost || error.code === "unknown"))
     return t(
       error.sent.type === "aula_connect/pack/change/delete"

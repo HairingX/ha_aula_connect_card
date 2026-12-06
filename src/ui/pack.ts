@@ -378,7 +378,7 @@ function changeWindow(
   };
   forgetUnsent(state, draft);
   // Once a save may have been kept, the window sends that same change again, to the rest alone,
-  // as Aula Connect keeps a change only once.
+  // under the window's request, which Aula Connect keeps a change for only once.
   const busy = draft.busy || draft.fixed || draft.saved.size > 0;
   const place = draft.where.name ?? "";
   const present = presentAt(draft.where, content.view.pack, namer);
