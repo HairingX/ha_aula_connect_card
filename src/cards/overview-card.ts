@@ -277,10 +277,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     };
     const days = new Map(view.children.map(({ child, focus }) => [child.child_id, focus.day]));
     const show = this.#showIn(records, config.paths.absence);
-    // The overview's times show no series delete: one is said elsewhere, even on the day shown.
-    const away = marksOf(records, ctx.today).filter(
-      (mark) => !mark.record || days.get(mark.childId) !== mark.day,
-    );
+    // The overview's times show one record of the day shown; a series delete, or a second record
+    // of that day, is said elsewhere.
+    const away = marksOf(records, ctx.today).filter((mark) => {
+      const day = days.get(mark.childId);
+      return (
+        !mark.record || day !== mark.day || !rows(day).some((each) => each.pending?.id === mark.id)
+      );
+    });
     return {
       plan: (child) => {
         const day = days.get(child.child_id);

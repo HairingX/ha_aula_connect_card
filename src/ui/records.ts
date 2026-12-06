@@ -42,6 +42,13 @@ export type RecordStatus =
   | "pickupNotSent"
   | "pickupUnknown";
 
+/**
+ * Why a change was not done where Aula was reached: Aula answered, or was found, not to have done
+ * it; the name who collects was added since, so the times are not sent yet; or it moved from a
+ * day gone by, where what was said of that day no longer holds.
+ */
+export type FailReason = "notDone" | "nameAdded" | "moved";
+
 /** A child's day Komme/gå has not confirmed saved, and what was written for it. */
 export interface PlanRecord {
   /** The child, as it is shown. */
@@ -56,8 +63,13 @@ export interface PlanRecord {
   readonly scope: PlanScope | undefined;
   /** Where it stands. */
   readonly status: RecordStatus;
-  /** The change as it was sent, read back by **Tjek igen**; undefined where none went. */
+  /**
+   * The change as it was sent, while it is not confirmed, read back by **Tjek igen**; undefined
+   * where none went, or once it is settled.
+   */
   readonly sent: ChangeMessage | undefined;
+  /** Why it was not done, where it was not; undefined where Aula was not reached. */
+  readonly reason?: FailReason | undefined;
   /** The name who collects that was to be added first; undefined where none was. */
   readonly pickup: string | undefined;
   /** Whose name could not be added, by the first name; undefined where all was. */
@@ -232,7 +244,7 @@ const OF_THE_DAY: ReadonlySet<RecordStatus> = new Set(["locked", "outside", "ref
 function moved(record: PlanRecord, touch: DayTouch, today: Day): PlanRecord {
   const day = firstDay(touch, today);
   return OF_THE_DAY.has(record.status)
-    ? { ...record, day, status: "notSent", lock: undefined, checked: undefined }
+    ? { ...record, day, status: "notSent", reason: "moved", lock: undefined, checked: undefined }
     : { ...record, day };
 }
 
@@ -309,7 +321,8 @@ export class PlanRecords {
     const items: PendingItem[] = [];
     const held = new Set<string>();
     for (const record of this.all(today)) {
-      held.add(JSON.stringify(record.sent));
+      // A change settled holds nothing: the same change sent again is told by itself.
+      if (RECORD_STATUS[record.status] !== "failed") held.add(JSON.stringify(record.sent));
       const [entry] = record.sent ? this.ledger.of(record.sent) : [];
       const touch = entry?.touch ?? { kind: "day", day: record.day, planId: null };
       items.push({
@@ -407,24 +420,21 @@ export class PlanRecords {
   }
 
   #settleRecord(record: PlanRecord, result: CheckResult, name: boolean): void {
-    const checked = result === "done" ? undefined : result;
+    if (!name && result === "done") {
+      this.forget(record);
+      return;
+    }
+    const settled = { checked: result === "done" ? undefined : result, lost: false } as const;
+    if (result === "unknown")
+      this.set({ ...record, ...settled, status: name ? "pickupUnknown" : "unknown" });
     // A name found added leaves each child's times not sent, a change of their own.
-    if (name && result === "done")
-      this.set({ ...record, status: "notSent", sent: undefined, checked, lost: false });
-    else if (name)
-      this.set({
-        ...record,
-        status: result === "not_done" ? "pickupNotSent" : "pickupUnknown",
-        checked,
-        lost: false,
-      });
-    else if (result === "done") this.forget(record);
     else
       this.set({
         ...record,
-        status: result === "not_done" ? "notSent" : "unknown",
-        checked,
-        lost: false,
+        ...settled,
+        status: name && result === "not_done" ? "pickupNotSent" : "notSent",
+        reason: result === "done" ? "nameAdded" : "notDone",
+        sent: undefined,
       });
   }
 
@@ -497,8 +507,15 @@ export class PlanRecords {
 
   /** Remembers that `name` was added as one who may collect the children `childIds` of an entry. */
   addName(entryId: string, childIds: readonly number[], name: string): void {
-    for (const childId of childIds)
-      this.#added.set(nameKey(entryId, childId, name), { id: null, name: name.trim() });
+    const keys = new Set(childIds.map((childId) => nameKey(entryId, childId, name)));
+    for (const key of keys) this.#added.set(key, { id: null, name: name.trim() });
+    // Times held back as the name was not added are now only not sent.
+    for (const record of [...this.#records.values()])
+      if (
+        record.status === "pickupNotSent" &&
+        keys.has(nameKey(record.entry.entry_id, record.child.child_id, record.pickup ?? ""))
+      )
+        this.set({ ...record, status: "notSent", reason: "nameAdded" });
   }
 
   /**

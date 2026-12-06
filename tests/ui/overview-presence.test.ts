@@ -138,6 +138,23 @@ describe("the overview's times", () => {
     expect(recordsFor(hass.connection).focus).toEqual({ childId: 1001, day: FRIDAY });
   });
 
+  it("shows the series not confirmed of a day that holds its own record too, and says the other", async () => {
+    const { card, hass } = await overview();
+    await remember(
+      hass,
+      record(IDA, TODAY, { hidden: true }),
+      record(IDA, TODAY, {
+        status: "unknown",
+        hidden: true,
+        sent: { type: "aula_connect/plan/save", child_id: 1001, repeat: "weekly" },
+        touch: { kind: "series", day: TODAY, planId: null, repeat: "weekly", to: null },
+      }),
+    );
+    await settled(card);
+    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Tjek igen"]);
+    expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
+  });
+
   it("says a series delete not confirmed on another day, once the snackbar is closed, and opens Komme/gå at it", async () => {
     const { card, hass } = await overview();
     const records = recordsFor(hass.connection);

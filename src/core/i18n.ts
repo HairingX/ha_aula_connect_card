@@ -1369,6 +1369,18 @@ const TEXTS = {
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
   ],
+  kgPickupNotDone: [
+    "{who} was not added for {names}. No times are sent.",
+    "{who} blev ikke tilføjet for {names}. Ingen tider er sendt.",
+  ],
+  kgNameAddedNotSent: [
+    "Not saved for {name}: {who} is added, but {owner} times are not sent yet.",
+    "Ikke gemt for {name}: {who} er tilføjet, men {owner} tider er ikke sendt endnu.",
+  ],
+  kgMovedNotSent: [
+    "Not saved for {name}: {owner} times for {day} were not sent.",
+    "Ikke gemt for {name}: {owner} tider for {day} er ikke sendt.",
+  ],
   kgPickupUnknown: [
     "It cannot be seen whether {who} was added for {names}. No times are sent.",
     "Det kan ikke ses, om {who} blev tilføjet for {names}. Ingen tider er sendt.",

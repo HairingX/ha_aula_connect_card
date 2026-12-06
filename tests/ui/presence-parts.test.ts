@@ -200,6 +200,7 @@ describe("the overview's days elsewhere", () => {
     const mark = {
       childId: IDA.child_id,
       day: TODAY,
+      id: "record|1001",
       unsure: false,
       busy: false,
       hidden: true,

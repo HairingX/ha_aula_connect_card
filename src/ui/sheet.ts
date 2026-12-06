@@ -38,6 +38,7 @@ import {
   failedStatus,
   failureOf,
   lockOf,
+  notSentText,
   pendingText,
   pickupNotSentText,
   pickupUnknownText,
@@ -1908,14 +1909,7 @@ class Sheet {
       const day = dayWord(this.#day, ctx);
       switch (record.status) {
         case "notSent":
-          lines.push(
-            record.checked === "not_done"
-              ? t("kgCheckedNotDone", { name: owner })
-              : t(record.waits ? "kgWaitsFor" : record.lost ? "kgNotSentOffline" : "kgNotSentFor", {
-                  name,
-                  owner,
-                }),
-          );
+          lines.push(notSentText(record, name, ctx));
           break;
         case "locked":
           lines.push(
@@ -2183,6 +2177,7 @@ class Sheet {
         }
         const failure = failureOf(error);
         const unknown = failure.unsure !== undefined;
+        const notDone = failure.code === "not_done";
         for (const kid of targets)
           records.set(
             recordOf(kid, unknown ? "pickupUnknown" : "pickupNotSent", {
@@ -2190,6 +2185,7 @@ class Sheet {
               pickupFor,
               sent: failure.unsure,
               lost: failure.lost,
+              reason: notDone ? "notDone" : undefined,
             }),
           );
         records.say(
@@ -2200,7 +2196,9 @@ class Sheet {
                 : "kgPickupOffline"
               : unknown
                 ? "kgPickupUnknown"
-                : "kgPickupNotSent",
+                : notDone
+                  ? "kgPickupNotDone"
+                  : "kgPickupNotSent",
             { who: name, names: pickupFor },
           ),
         );
@@ -2257,7 +2255,7 @@ class Sheet {
             sent: failure.unsure,
             lost: failure.lost,
             lock,
-            checked: failure.code === "not_done" ? "not_done" : undefined,
+            reason: failure.code === "not_done" ? "notDone" : undefined,
           }),
         );
         failed.push(kid);

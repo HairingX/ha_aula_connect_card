@@ -364,3 +364,69 @@ describe("one name added for two siblings, not confirmed", () => {
       expect(texts(card, "dialog .kg-error")).toEqual([said]);
     });
 });
+
+/** Saves today's times of every child, collected by `name`, a name to add first. */
+async function saveNamed(card: Card, name: string, fields: readonly string[]): Promise<void> {
+  await tap(card, ".kg-segment", "I dag");
+  await tap(card, ".kg-edit-all");
+  await choose(card, "Hentes af");
+  await pickName(card, name);
+  for (const field of fields) await write(card, `#kg-${field}`, field === "exit" ? "1500" : "0800");
+  await tap(card, "dialog .kg-save");
+  await settled(card);
+  await settled(card);
+  await closeWindow(card);
+}
+
+describe("a name Aula did not add, after it was sent from the sheet", () => {
+  for (const how of ["answered", "found by Tjek igen"] as const)
+    it(`is said as not added, not as Aula not reached (${how})`, async () => {
+      const { card } = await presence({
+        config: { children: [1002] },
+        commands: commands({
+          "aula_connect/pickup/add": outcomes([how === "answered" ? "not_done" : "unknown"]),
+          "aula_connect/check": checks(["not_done"]),
+        }),
+      });
+      await saveNamed(card, RUTH, ["entry"]);
+      if (how !== "answered") {
+        await tap(card, ".kg-snack-check");
+        await settled(card);
+      }
+      expect(snack(card)).toBe("Faster Ruth blev ikke tilføjet for Oskar. Ingen tider er sendt.");
+    });
+});
+
+describe("a name found not added, then added from Henteansvarlige without an answer", () => {
+  it("keeps that add's Tjek igen, which reads it back, and then says the times only not sent", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["unknown", "unknown"]),
+        "aula_connect/check": checks(["not_done", "done"]),
+      }),
+    });
+    await saveNamed(card, RUTH, ["exit", "entry"]);
+    await tap(card, ".kg-snack-check");
+    await settled(card);
+    await tap(card, "#kg-tab-pickup");
+    await addName(card, RUTH);
+    await closeWindow(card);
+    expect(texts(card, ".pickup-held")).toEqual([
+      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek igen",
+    ]);
+    await tap(card, '[data-detail="pickup-add"]');
+    await type(card, "dialog .pickup-name", RUTH);
+    await tap(card, "dialog button", "Tjek igen");
+    await settled(card);
+    expect(sent(hass, "check")).toHaveLength(2);
+    expect(windowText(card)).toContain("Faster Ruth er tilføjet.");
+    await closeWindow(card);
+    expect(snack(card)).toBe("Ikke gemt for Ida i dag og Oskar i dag");
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Ikke gemt for Ida: Faster Ruth er tilføjet, men Idas tider er ikke sendt endnu. " +
+        "Ikke gemt for Oskar: Faster Ruth er tilføjet, men Oskars tider er ikke sendt endnu.",
+    ]);
+  });
+});

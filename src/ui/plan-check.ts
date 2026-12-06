@@ -83,9 +83,37 @@ export function pickupWords(record: PlanRecord, name: string): { who: string; na
 /** Says why a record's times were not sent: the name who collects them was not added. */
 export function pickupNotSentText(record: PlanRecord, name: string, t: Translate): string {
   return t(
-    record.waits ? "kgPickupWaits" : record.lost ? "kgPickupOffline" : "kgPickupNotSent",
+    record.waits
+      ? "kgPickupWaits"
+      : record.lost
+        ? "kgPickupOffline"
+        : record.reason === "notDone"
+          ? "kgPickupNotDone"
+          : "kgPickupNotSent",
     pickupWords(record, name),
   );
+}
+
+/**
+ * Says why a record's times were not saved, `name` the child as it is shown: by why it was not
+ * done, or as another change not settled, the connection down, or Aula not reached.
+ */
+export function notSentText(record: PlanRecord, name: string, ctx: ViewContext): string {
+  const { t } = ctx;
+  const owner = possessive(name, ctx);
+  if (record.reason === "notDone") return t("kgCheckedNotDone", { name: owner });
+  if (record.reason === "nameAdded")
+    return t("kgNameAddedNotSent", { name, owner, who: pickupWords(record, name).who });
+  if (record.reason === "moved")
+    return t("kgMovedNotSent", {
+      name,
+      owner,
+      day: formatWeekdayShortDate(record.day, ctx.language),
+    });
+  return t(record.waits ? "kgWaitsFor" : record.lost ? "kgNotSentOffline" : "kgNotSentFor", {
+    name,
+    owner,
+  });
 }
 
 /** Says that it cannot be seen whether the name who collects a record's times was added. */
@@ -304,8 +332,8 @@ async function readChange(
 
 /**
  * Reads back a change not confirmed, sending nothing, wherever it was made: a name's by the name,
- * any other's as its item in the list. Nothing where it is read back now, or settled. `name` names
- * a child as it is shown.
+ * any other's as its item in the list where one holds it, else by what it does. Nothing where it
+ * is read back now, or settled. `name` names a child as it is shown.
  */
 export async function checkPending(
   records: PlanRecords,
@@ -314,13 +342,13 @@ export async function checkPending(
   ctx: ViewContext,
   name: (child: Child) => string,
 ): Promise<CheckResult | undefined> {
-  const message = JSON.stringify(entry.sent);
   // A second tap before the first is drawn finds it read back already.
+  if (!records.ledger.of(entry.sent).some((each) => each.status === "unknown")) return undefined;
+  const message = JSON.stringify(entry.sent);
   const item = records
     .pending(ctx.today)
     .find((each) => each.status === "unknown" && JSON.stringify(each.sent) === message);
-  if (!item) return undefined;
-  return entry.touch.kind === "name"
+  return entry.touch.kind === "name" || !item
     ? readChange(records, entry, callWS, ctx)
     : checkItem(records, item, callWS, ctx, name);
 }

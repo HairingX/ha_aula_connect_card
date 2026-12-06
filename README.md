@@ -525,8 +525,9 @@ Aula checks it, and the focus goes to the first.
 The children are saved one after the other, a new name who collects first, saying how far it is.
 What could not be saved is kept for that day, in Home Assistant's connection, whether the sheet is
 closed or not: its row says what Aula has now and what was not saved ("I Aula nu: Hentes 15.30 af
-Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written. Where Aula refused
-it, or the institution's hours changed, the sheet says so. Where it cannot be seen whether a
+Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written. The sheet says
+why it was not saved: Aula could not be reached, Aula did not do it, a name who collects was added
+since and the times are not sent yet, Aula refused it, or the institution's hours changed. Where it cannot be seen whether a
 change went through, the row and the sheet offer **Tjek igen**, which only reads it back and
 sends nothing; the change is not offered again meanwhile, nor another that touches the same day,
 series or name: the sheet or the window that would send it says why, with that change's own
@@ -534,10 +535,11 @@ series or name: the sheet or the window that would send it says why, with that c
 on the first day from today the series covers, as long as a day of it is left: at midnight it
 moves on to the next, with what was found of it, even while it is read back, and a series not
 saved, held back by a name or found not done, is sent from there. It never takes the place of
-what was kept for that day itself: the series is then shown by its own change. It moves by what
+what was kept for that day itself: the series is then shown by its own change, and the row shows
+the one not confirmed, with its **Tjek igen**, while the snackbar and the overview say the other. It moves by what
 is written now, a repeat changed and kept included, and what was said of the day it was on - a
-lock, the institution's hours, Aula refusing it - is not said of the day it moves to: there it is
-not saved, and **Gem** sends it.
+lock, the institution's hours, Aula refusing it - is not said of the day it moves to: there its
+times are said not sent, and **Gem** sends them.
 A row with such a change stays in sight on a day that cannot be planned - closed, a vacation, or
 without custody - saying both, and reads the change back on a tap. Closing the sheet
 asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards what

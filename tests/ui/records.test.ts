@@ -74,6 +74,26 @@ afterEach(() => {
 });
 
 describe("Komme/gå's memory", () => {
+  it("turns only the times held back by a name now added into times not sent for that reason", () => {
+    const records = new PlanRecords();
+    const held = (child: Child, pickup: string | undefined): PlanRecord => ({
+      ...record("2026-10-30", child),
+      status: "pickupNotSent",
+      pickup,
+    });
+    records.set(held(IDA, "Faster Ruth"));
+    records.set(held(OSKAR, undefined));
+    records.set({ ...held(IDA, "Mormor Grethe"), day: "2026-11-02" });
+    records.addName(IDA.entry_id, [IDA.child_id, OSKAR.child_id], " faster ruth ");
+    expect(
+      records.all("2026-10-29").map((each) => [each.child.child_id, each.status, each.reason]),
+    ).toEqual([
+      [1001, "notSent", "nameAdded"],
+      [1002, "pickupNotSent", undefined],
+      [1001, "pickupNotSent", undefined],
+    ]);
+  });
+
   it("forgets the days past, and changes only a day it has", () => {
     const records = new PlanRecords();
     const changed = vi.fn();

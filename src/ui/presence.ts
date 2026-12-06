@@ -28,6 +28,7 @@ import {
   recordKey,
   recordsFor,
   type PendingItem,
+  type PendingStatus,
   type PlanRecord,
   type PlanRecords,
 } from "./records.ts";
@@ -138,6 +139,8 @@ export interface DayOf {
 
 /** A child's day Komme/gå marks: where a change not settled, or not done, is shown. */
 export interface Mark extends DayOf {
+  /** The change's id in the list of changes. */
+  readonly id: string;
   /** Whether it may have been done, rather than surely not. */
   readonly unsure: boolean;
   /** Whether it is on its way. */
@@ -164,6 +167,7 @@ export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<numb
     .flatMap((item) =>
       dayOf(item).map((at) => ({
         ...at,
+        id: item.id,
         unsure: item.status === "unknown" || item.status === "checking",
         busy: item.status === "busy",
         hidden: item.hidden,
@@ -956,6 +960,13 @@ function comingDay(
   </div>`;
 }
 
+const ROW_ORDER: Readonly<Record<PendingStatus, number>> = {
+  checking: 0,
+  unknown: 0,
+  busy: 1,
+  failed: 2,
+};
+
 /**
  * Makes the rows of a day of the children `items`, as the store and the list of the changes not
  * settled or not done hold them: each change on the day it is shown on, so that a row is marked
@@ -972,7 +983,10 @@ export function rowsFor(
     const shown = records.pending(today).filter((each) => each.day === day);
     return items.flatMap((item) => {
       const { child } = item.family;
-      const own = shown.filter((each) => each.childId === child.child_id);
+      // Of a day's changes, the row shows first one that may have been done, with its Tjek igen.
+      const own = shown
+        .filter((each) => each.childId === child.child_id)
+        .sort((a, b) => ROW_ORDER[a.status] - ROW_ORDER[b.status]);
       const [record] = own.flatMap(recordsOf);
       const change = own.find((each) => each.holder.kind !== "record");
       const [pending] = own;

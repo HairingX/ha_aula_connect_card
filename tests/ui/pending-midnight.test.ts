@@ -401,3 +401,60 @@ describe("a series refused as its first day had passed, moved at midnight", () =
     expect(save instanceof HTMLButtonElement && !save.disabled).toBe(true);
   });
 });
+
+describe("a series not saved for a reason of its day, moved at midnight", () => {
+  it("says its times were not sent for the day it moved to, not that Aula was not reached", async () => {
+    const { card } = await presence({
+      config: { children: [1002] },
+      clock: "2026-10-29T23:40:00+01:00",
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("invalid_format", "The day cannot be planned (past)");
+        },
+      }),
+    });
+    await saveSeries(card, 1);
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    await settled(card);
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1002, "2026-11-05"));
+    expect(texts(card, "dialog .kg-result").map((text) => text.replace(/\s/g, " "))).toEqual([
+      "Ikke gemt for Oskar: Oskars tider for torsdag 5. nov. er ikke sendt.",
+    ]);
+  });
+});
+
+describe("a day with its own record not saved and a series not confirmed moved onto it", () => {
+  it("shows the series on its row, which reads it back on a tap", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1002] },
+      clock: "2026-10-29T23:40:00+01:00",
+      commands: commands({
+        "aula_connect/plan/save": outcomes(["not_done", "unknown"]),
+        "aula_connect/check": checks(["unknown"]),
+      }),
+    });
+    await tap(card, ".kg-more-weeks");
+    await tap(card, row(1002, "2026-11-05"));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-entry", "0915");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    await closeSheet(card);
+    await saveSeries(card, 1);
+    await pastMidnight(card);
+    await pastMidnight(card);
+    await tap(card, ".kg-snack-close");
+    const label = (): string =>
+      (root(card).querySelector(row(1002, "2026-11-05"))?.getAttribute("aria-label") ?? "").replace(
+        /\s/g,
+        " ",
+      );
+    expect(label()).toContain("Det kan ikke ses, om det blev gemt: Kommer 08.00");
+    expect(label()).toContain("tryk for at tjekke");
+    await tap(card, row(1002, "2026-11-05"));
+    await settled(card);
+    expect(sent(hass, "check")).toHaveLength(1);
+  });
+});
