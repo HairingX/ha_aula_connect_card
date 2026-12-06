@@ -556,9 +556,9 @@ What it said stays where it is shown: the row of its day, a day that cannot be p
 A name added from a day's sheet is one change, for the children it was sent for in the children's
 bar's order, whatever days their times are on: not confirmed, being read back, found added or found
 not added. The times that waited for it only point to it, and are held back by it while they still
-name it and the child lacks the name, as worked out each time they are shown: times written
-otherwise since are only times not saved, and so are the times of a child who has the name, however
-it came, until it loses it again. Where it cannot be seen whether the add went, it names every
+name it and the add is not confirmed or the child lacks the name, as worked out each time they are
+shown: times written otherwise since are only times not saved, and so are the times of a child who
+has the name once the add is settled, however it came, until it loses it again. Where it cannot be seen whether the add went, it names every
 child it was sent for, even once their days part at midnight; where it was not done, the children
 whose times it still holds back, each once. The row, the overview, the snackbar, the sheet and
 Henteansvarlige say it in the same words, with its one **Tjek igen**, which reads the pickup
@@ -566,9 +566,12 @@ people of those children and sends nothing; while it reads, a row says so ("Tjek
 henteansvarlige i Aula…"), a day that cannot be planned included, and offers no tap.
 Henteansvarlige has a line for every add not confirmed or not done, whether it was sent from there
 or from a day's sheet, of a child the children's bar hides as well, and for every delete not
-confirmed. Plans that list the name for a child it was sent for settle the add for that child as
-done, sending nothing, and once they list it for every one, the add is settled as added; found
-added by **Tjek igen**, it says that **Gem** sends the times only where it held some back. A save
+confirmed. What the plans show settles a name's add or delete not confirmed only whole, however it
+was sent and sending nothing: an add once they list the name for every child it was sent for, a
+delete once none of the entry's plans lists it. Shown for some of the children alone, it stays not
+confirmed for all of them, its times held back and its **Tjek igen** reading every one; a read-back
+answered after the plans settled it says it done. Found added by **Tjek igen**, an add says that
+**Gem** sends the times only where it held some back. A save
 naming a name whose add or delete is not confirmed keeps **Gem** in sight but turned off, saying
 which it waits for: to check the add or the delete first, or to wait while it is on its way or
 read back.

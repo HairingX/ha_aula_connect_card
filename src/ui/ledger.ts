@@ -239,17 +239,12 @@ export class Ledger {
     else this.settled(sent);
   }
 
-  /**
-   * Forgets the entries of the change `sent`, those `of` takes where given, as what they held is
-   * settled: read back, or seen done another way.
-   */
-  settled(sent: ChangeMessage, of: (entry: Pending) => boolean = () => true): void {
+  /** Forgets the entries of the change `sent`, as it is settled: read back, or seen done. */
+  settled(sent: ChangeMessage): void {
     const message = JSON.stringify(sent);
-    const gone = [...this.#entries].filter(
-      ([, entry]) => JSON.stringify(entry.sent) === message && of(entry),
-    );
+    const gone = [...this.#entries].filter(([, entry]) => JSON.stringify(entry.sent) === message);
     for (const [id] of gone) this.#entries.delete(id);
-    // Plans that come again settle nothing more, and must not be told of a change.
+    // Plans that come again settle nothing more, and tell of no change.
     if (gone.length > 0) this.#changed();
   }
 

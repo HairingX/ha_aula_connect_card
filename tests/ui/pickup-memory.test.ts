@@ -1154,7 +1154,7 @@ describe("one name's add not confirmed for two siblings, then listed by the plan
     expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 
-  it("stays not confirmed for the sibling the plans do not list it for", async () => {
+  it("stays not confirmed for both while the plans list it for one, and holds a delete of it there", async () => {
     let listed: number[] = [];
     const listing = siblingsListing(() => listed);
     const { card, hass } = await presence({
@@ -1168,19 +1168,17 @@ describe("one name's add not confirmed for two siblings, then listed by the plan
     listed = [1001];
     listing.push(hass);
     await settled(card);
-    expect(snack(card)).toBe(
-      "Det kan ikke ses, om Faster Ruth blev tilføjet for Oskar. Ingen tider er sendt. Ikke gemt for Ida i dag",
-    );
-    expect(texts(card, `${row(1002, TODAY)} .kg-row-note`)).toEqual([
-      "Det kan ikke ses, om Faster Ruth blev tilføjet for Oskar. Ingen tider er sendt.",
-    ]);
-    await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-result")).toEqual([
-      "Ikke gemt for Ida: Faster Ruth er tilføjet, men Idas tider er ikke sendt endnu. " +
-        "Det kan ikke ses, om Faster Ruth blev tilføjet for Oskar. Ingen tider er sendt. Tjek igen " +
-        "Tjek igen læser kun Ida og Oskars henteansvarlige i Aula og sender intet.",
-    ]);
-    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).not.toBe("true");
+    const said =
+      "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.";
+    expect(snack(card)).toBe(said);
+    for (const child of [1001, 1002])
+      expect(texts(card, `${row(child, TODAY)} .kg-row-note`)).toEqual([said]);
+    await tap(card, "#kg-tab-pickup");
+    await tap(card, '[data-detail="pickup|Faster Ruth"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    expect(sent(hass, "pickup/delete")).toEqual([]);
+    expect(windowText(card)).toContain(said);
   });
 });
 
@@ -1250,4 +1248,130 @@ describe("a name's add not confirmed whose days are gone, found added", () => {
     await vi.advanceTimersByTimeAsync(SAY_MS);
     expect(recordsFor(hass.connection).region.textContent).toBe("Faster Ruth er tilføjet.");
   });
+});
+
+describe("one name's add done in Aula for two siblings, not confirmed, listed for one", () => {
+  it("is not deleted for that one meanwhile, and is never sent again", async () => {
+    let listed: number[] = [];
+    let deleted = false;
+    const listing = siblingsListing(() => listed);
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+        "aula_connect/pickup/delete": () => {
+          deleted = true;
+          return { deleted: true };
+        },
+        "aula_connect/check": () => ({ result: deleted ? "not_done" : "done" }),
+      }),
+    });
+    await openForBoth(card);
+    await saveRuth(card);
+    listed = [1001];
+    listing.push(hass);
+    await settled(card);
+    await tap(card, "#kg-tab-pickup");
+    await tap(card, '[data-detail="pickup|Faster Ruth"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    await closeWindow(card);
+    await tap(card, ".pickup-held .kg-check-held");
+    await settled(card);
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1002, TODAY));
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await settled(card);
+    expect(sent(hass, "pickup/delete")).toEqual([]);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+  });
+});
+
+describe("a name's change not confirmed from Henteansvarlige, then shown done by the plans", () => {
+  it("is settled for an add once the plans list the name", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/add": outcomes(["unknown"]),
+      }),
+    });
+    await addName(card, RUTH);
+    await closeWindow(card);
+    expect(texts(card, ".pickup-held")).toEqual([
+      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek igen",
+    ]);
+    others = [...IDA_PICKUP.others, { id: 777, name: RUTH }];
+    listing.push(hass);
+    await settled(card);
+    expect(all(card, ".pickup-held")).toHaveLength(0);
+    expect(snack(card)).toBe("");
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    await pickName(card, RUTH);
+    expect(texts(card, "dialog #kg-save-note")).toEqual([]);
+  });
+
+  it("is settled for a delete once the plans no longer list its id", async () => {
+    let others = IDA_PICKUP.others;
+    const listing = idaListing(() => others);
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plans/subscribe": listing.plans,
+        "aula_connect/pickup/delete": outcomes(["unknown"]),
+      }),
+    });
+    await tap(card, '[data-detail="pickup|Mormor Grethe"]');
+    await tap(card, "dialog .filled-button.danger");
+    await settled(card);
+    await closeWindow(card);
+    expect(texts(card, ".pickup-held")).toEqual([
+      "Det kan ikke ses, om Mormor Grethe blev slettet. Tjek igen",
+    ]);
+    others = [];
+    listing.push(hass);
+    await settled(card);
+    expect(all(card, ".pickup-held")).toHaveLength(0);
+    expect(snack(card)).toBe("");
+    await tap(card, "#kg-tab-times");
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Mormor Grethe");
+    expect(texts(card, "dialog #kg-save-note")).toEqual([]);
+  });
+});
+
+describe("one name's add not confirmed, listed by the plans while it is read back", () => {
+  for (const result of ["unknown", "not_done", "done"])
+    it(`is said added, whatever the late answer (${result})`, async () => {
+      let listed: number[] = [];
+      const listing = siblingsListing(() => listed);
+      const check = slowCheck();
+      const { card, hass } = await presence({
+        commands: commands({
+          "aula_connect/plans/subscribe": listing.plans,
+          "aula_connect/pickup/add": outcomes(["unknown"]),
+          "aula_connect/check": check.command,
+        }),
+      });
+      await openForBoth(card);
+      await saveRuth(card);
+      await tap(card, ".kg-snack-check");
+      listed = [1001, 1002];
+      listing.push(hass);
+      await settled(card);
+      check.answer(result);
+      await settled(card);
+      await vi.advanceTimersByTimeAsync(SAY_MS);
+      expect(recordsFor(hass.connection).region.textContent).toBe(
+        "Faster Ruth er tilføjet. Gem sender tiderne.",
+      );
+      expect(snack(card)).toBe("Ikke gemt for Ida i dag og Oskar i dag");
+    });
 });

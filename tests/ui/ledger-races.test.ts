@@ -105,21 +105,24 @@ describe("a change of a name begun elsewhere", () => {
     const { card, hass } = await presence({ tab: "pickup", commands: withDelete });
     const { ledger } = recordsFor(hass.connection);
     await tap(card, ".family-row .icon-button");
-    const ids = ledger.begin([nameChange("entry-a", 1001, "Mormor Grethe")]);
+    const ids = ledger.begin([
+      { ...nameChange("entry-a", 1001, "Mormor Grethe"), action: "pickup/delete" },
+    ]);
     find(card, SAVE).click();
     await settled(card);
     expect(sent(hass, "pickup/delete")).toEqual([]);
     expect(texts(card, "dialog .alert")).toEqual([
       "En ændring af Mormor Grethe er på vej. Vent, til den er gjort.",
     ]);
-    ledger.settle(ids, { type: "aula_connect/pickup/add", entry_id: "entry-a" });
+    const other = { type: "aula_connect/pickup/delete", entry_id: "entry-a", pickup_id: 501 };
+    ledger.settle(ids, other);
     await settled(card);
     expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan ikke ses, om Mormor Grethe blev tilføjet.",
+      "Det kan ikke ses, om Mormor Grethe blev slettet.",
     ]);
     expect(texts(card, "dialog .kg-check-held")).toEqual(["Tjek igen"]);
     expect(find(card, SAVE).disabled).toBe(true);
-    ledger.checked({ type: "aula_connect/pickup/add", entry_id: "entry-a" }, "not_done");
+    ledger.checked(other, "not_done");
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([
       "Mormor Grethe blev ikke slettet: en anden ændring af Mormor Grethe var ikke afklaret, så intet blev sendt.",

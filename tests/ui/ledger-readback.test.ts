@@ -457,16 +457,16 @@ describe("a name's change not confirmed, on the overview", () => {
     const { card, hass } = await presence({ tag: "aula-connect-overview-card" });
     const { ledger } = recordsFor(hass.connection);
     ledger.settle(
-      ledger.begin([{ ...nameChange("entry-a", 1001, RUTH), action: "pickup/delete" }]),
+      ledger.begin([{ ...nameChange("entry-a", 1001, "Mormor Grethe"), action: "pickup/delete" }]),
       {
         type: "aula_connect/pickup/delete",
         entry_id: "entry-a",
-        pickup_id: 777,
+        pickup_id: 501,
       },
     );
     await settled(card);
     expect(texts(card, ".kg-snackbar .kg-snack-text")).toEqual([
-      "Det kan ikke ses, om Faster Ruth blev slettet.",
+      "Det kan ikke ses, om Mormor Grethe blev slettet.",
     ]);
     await tap(card, ".kg-snackbar .kg-snack-close");
     expect(all(card, ".kg-snackbar")).toHaveLength(0);

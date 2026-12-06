@@ -466,7 +466,6 @@ describe("a change that failed", () => {
       waits: false,
       hidden: false,
       held: [OSKAR],
-      lacking: [IDA, OSKAR],
     } as const;
     const unsure: NameAdd = { ...base, status: "unknown", sent: SENT };
     const failed: NameAdd = { ...base, status: "notSent", sent: undefined };

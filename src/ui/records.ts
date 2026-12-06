@@ -83,8 +83,6 @@ export type NameAdd = KeptAdd & {
   readonly hidden: boolean;
   /** The children whose times it holds back now, in the order of `children`. */
   readonly held: readonly Child[];
-  /** The children it was sent for that lack the name now, in the order of `children`. */
-  readonly lacking: readonly Child[];
 };
 
 /**
@@ -119,9 +117,9 @@ export interface PlanRecord {
   /** The id of the name's add its times waited for; undefined where they waited for none. */
   readonly add?: number | undefined;
   /**
-   * The name's add that holds its times back now: while they still name it and the child lacks
-   * the name, whether the add was never done or the name was lost since. Worked out at each read,
-   * never kept.
+   * The name's add that holds its times back now: while they still name it and the add is not
+   * confirmed, or the child lacks the name, whether the add was never done or the name was lost
+   * since. Worked out at each read, never kept.
    */
   readonly heldBy?: NameAdd | undefined;
   /** How far the save is, while it is on its way: this child's place among those saved. */
@@ -363,6 +361,8 @@ export class PlanRecords {
   readonly #adds = new Map<number, KeptAdd>();
   readonly #hiddenAdds = new Set<number>();
   #lastAdd = 0;
+  // The changes read back now, each true once something else settled it meanwhile.
+  readonly #reading = new Map<string, boolean>();
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
   readonly ledger = new Ledger(() => {
     this.#changed();
@@ -493,7 +493,8 @@ export class PlanRecords {
    * Reads back the change `sent`, sending nothing, and settles everything that holds it by what
    * it does: found done, a name added is remembered, a name deleted is forgotten, and a day saved
    * or a series saved or deleted is forgotten with the days of it kept; found not done, it may be
-   * sent again; else it stays not confirmed.
+   * sent again; else it stays not confirmed. Where the plans settled it as done while it was read
+   * back, it is done, whatever the answer.
    */
   async readBack(sent: ChangeMessage, callWS: CallWS): Promise<CheckResult> {
     const message = JSON.stringify(sent);
@@ -504,26 +505,26 @@ export class PlanRecords {
     const records = (): PlanRecord[] => [...this.#records.values()].filter(holds);
     const deletes = (): DeleteRecord[] => [...this.#deletes.values()].filter(holds);
     const adds = (): KeptAdd[] => [...this.#adds.values()].filter(holds);
+    this.#reading.set(message, false);
     this.ledger.checking(sent);
     for (const add of adds()) this.#adds.set(add.id, { ...add, status: "checking", sent });
     for (const record of records()) this.set({ ...record, status: "checking" });
     for (const each of deletes())
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
     const result = await checkChange(callWS, sent);
+    const meanwhile = this.#reading.get(message);
+    this.#reading.delete(message);
+    // Settled meanwhile, as the plans showed it done: the late answer changes and says nothing.
+    if (meanwhile === true) return "done";
     if (result === "done") this.#found(sent);
     else this.ledger.checked(sent, result);
+    // Found done, an add is settled with its entries; here it is not confirmed or not done.
     for (const add of adds())
       this.#adds.set(
         add.id,
         result === "unknown"
           ? { ...add, status: "unknown", sent, lost: false }
-          : {
-              ...add,
-              status: result === "done" ? "done" : "notSent",
-              notDone: result === "not_done",
-              lost: false,
-              sent: undefined,
-            },
+          : { ...add, status: "notSent", notDone: true, lost: false, sent: undefined },
       );
     this.#changed();
     for (const record of records()) this.#settleRecord(record, result);
@@ -538,12 +539,16 @@ export class PlanRecords {
     return result;
   }
 
-  // Settles the change `sent` as done, for the children `childIds` only where given, sending
-  // nothing: what it did is remembered, and its entries are forgotten.
-  #found(sent: ChangeMessage, childIds?: readonly number[]): void {
-    const of = (entry: Pending): boolean => !childIds || childIds.includes(entry.childId);
-    for (const entry of this.ledger.of(sent)) if (of(entry)) this.#done(entry, sent);
-    this.ledger.settled(sent, of);
+  // Settles the change `sent` as done, whole, sending nothing: what it did is remembered for every
+  // child it was sent for, its entries are forgotten, and an add of it kept is done.
+  #found(sent: ChangeMessage): void {
+    const message = JSON.stringify(sent);
+    if (this.#reading.has(message)) this.#reading.set(message, true);
+    for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
+    for (const add of this.#adds.values())
+      if (JSON.stringify(add.sent) === message)
+        this.#adds.set(add.id, { ...add, status: "done", sent: undefined, lost: false });
+    this.ledger.settled(sent);
   }
 
   #done(entry: Pending, sent: ChangeMessage): void {
@@ -641,9 +646,10 @@ export class PlanRecords {
       this.#added.set(nameKey(entryId, childId, name), { id: null, name: name.trim() });
   }
 
-  // Times that waited for a name are held back by its add while they still name it and the child
-  // lacks it, however that came: never added, or deleted since; once the child has it, however it
-  // came, they are only not sent. It is worked out at each read and never kept.
+  // Times that waited for a name are held back by its add while they still name it and the add is
+  // not confirmed, or the child lacks the name, however that came: never added, or deleted since;
+  // once the child has it, however it came, they are only not sent. It is worked out at each read
+  // and never kept.
   #current(record: PlanRecord): PlanRecord {
     const add = record.add === undefined ? undefined : this.#adds.get(record.add);
     if (!add || !namesIt(record.values, add.name)) return record;
@@ -655,7 +661,9 @@ export class PlanRecords {
     return (
       record.add === add.id &&
       namesIt(record.values, add.name) &&
-      !hasName(this.names(add.entryId, record.child.child_id), add.name)
+      // An add not confirmed is settled only whole, so what the plans show of one child does not
+      // tell it apart.
+      (addUnsure(add) || !hasName(this.names(add.entryId, record.child.child_id), add.name))
     );
   }
 
@@ -667,10 +675,7 @@ export class PlanRecords {
         (record) => record.child.child_id === child.child_id && this.#holds(record, add),
       ),
     );
-    const lacking = add.children.filter(
-      (child) => !hasName(this.names(add.entryId, child.child_id), add.name),
-    );
-    return { ...add, held, lacking, hidden: this.#hiddenAdds.has(add.id) };
+    return { ...add, held, hidden: this.#hiddenAdds.has(add.id) };
   }
 
   /**
@@ -735,27 +740,34 @@ export class PlanRecords {
     );
     for (const [key, item] of [...this.#added])
       if (key.startsWith(prefix) && hasName(kept, item.name)) this.#added.delete(key);
-    this.#addsListed(entryId);
+    this.#settleListed(entryId);
   }
 
-  // The plans may tell what an add not confirmed did: listed for a child, it was done for that
-  // child, and listed for every child it was sent for, it was done.
-  #addsListed(entryId: string): void {
-    for (const add of [...this.#adds.values()]) {
-      if (add.sent === undefined || add.entryId !== entryId) continue;
-      const listed = add.children.filter((child) =>
-        hasName(this.names(entryId, child.child_id), add.name),
-      );
-      if (listed.length === 0) continue;
-      this.#found(
-        add.sent,
-        listed.map((child) => child.child_id),
-      );
-      if (listed.length === add.children.length) {
-        this.#adds.set(add.id, { ...add, status: "done", sent: undefined, lost: false });
-        this.#changed();
-      }
+  // What the plans show settles a change of a name not confirmed only whole, however it was sent:
+  // an add once every child it was sent for has the name, a delete once no plans of the entry
+  // list its id. Shown for some children alone, it stays not confirmed for all of them.
+  #settleListed(entryId: string): void {
+    const changes = new Map<string, { entry: Unsettled; name: string; children: number[] }>();
+    for (const entry of this.ledger.unsettled()) {
+      const { touch } = entry;
+      if (entry.entryId !== entryId || touch.kind !== "name") continue;
+      const key = JSON.stringify(entry.sent);
+      const found = changes.get(key);
+      if (found) found.children.push(entry.childId);
+      else changes.set(key, { entry, name: touch.name, children: [entry.childId] });
     }
+    const ids = new Set(
+      [...this.#listed]
+        .filter(([key]) => key.startsWith(`${entryId}|`))
+        .flatMap(([, others]) => others.map((other) => other.id)),
+    );
+    for (const { entry, name, children } of changes.values())
+      if (
+        entry.action === "pickup/add"
+          ? children.every((child) => hasName(this.names(entryId, child), name))
+          : !ids.has(Number(entry.sent.pickup_id))
+      )
+        this.#found(entry.sent);
   }
 
   /** Hides changes from the snackbar, leaving them where they are shown. */
