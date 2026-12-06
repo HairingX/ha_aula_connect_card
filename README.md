@@ -530,14 +530,19 @@ it, or the institution's hours changed, the sheet says so. Where it cannot be se
 change went through, the row and the sheet offer **Tjek igen**, which only reads it back and
 sends nothing; the change is not offered again meanwhile, nor another that touches the same day,
 series or name: the sheet or the window that would send it says why, with that change's own
-**Tjek igen**. A series whose save is not confirmed is kept from a day gone by, on today, as long
-as a day of it is left. Closing the sheet asks before
-discarding what no save has tried, and **Kassér det, du skrev for …** discards what was kept.
+**Tjek igen**. A change is marked on the one day it touches, or for a series, saved or deleted,
+on the first day from today the series covers, as long as a day of it is left. Closing the sheet
+asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards what
+was kept.
 
 A snackbar, on every tab and on the overview, says what is not saved or not confirmed, by child
-and day, and a name who collects whose add or delete is not confirmed, with **Vis**, which brings the first such day into sight on Tider, **Tjek igen** for one
-not confirmed, and **Luk**; once it is closed, the overview says "1 dag ikke gemt i Komme/gå", a
-tap opening Tider at it. What is saved is said for a moment, and every outcome is read by a screen
+and day, and a name who collects whose add or delete is not confirmed: one change in its own
+words, or the first not confirmed with how many more there are ("Og 1 ændring mere."), so that it
+never counts without its **Tjek igen**; with **Vis**, which brings the first such day into sight
+on Tider, and **Luk**, which closes the snackbar alone. What it said stays where it is shown: the
+row of its day, and on Henteansvarlige a line for each name not confirmed, with its **Tjek igen**.
+Once the snackbar is closed, the overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider
+at it. A name found deleted is not offered to be deleted again. What is saved is said for a moment, and every outcome is read by a screen
 reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet
 keeps what is written, and nothing is sent or checked until the connection is back.
 

@@ -48,14 +48,9 @@ export interface Change {
  * A change entered in the ledger: on its way; or not confirmed, or read back now, with the change
  * as it was sent and whether the user hid it from the snackbar.
  */
-export type Pending = Change &
-  (
+export type Pending = Change & { readonly hidden?: boolean } & (
     | { readonly status: "sending"; readonly sent: undefined }
-    | {
-        readonly status: "unknown" | "checking";
-        readonly sent: ChangeMessage;
-        readonly hidden?: boolean;
-      }
+    | { readonly status: "unknown" | "checking"; readonly sent: ChangeMessage }
   );
 
 /** An entry not confirmed, or read back now. */
@@ -77,7 +72,8 @@ function sameName(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 }
 
-type DayTouch = Exclude<Touch, { kind: "name" }>;
+/** What a change touches of a child's days: a day, or a series. */
+export type DayTouch = Exclude<Touch, { kind: "name" }>;
 
 function covers(series: Extract<Touch, { kind: "series" }>, day: Day): boolean {
   return day >= series.day && seriesCovers(series.repeat, series.to, series.day, day);
@@ -117,16 +113,23 @@ function reaches(a: DayTouch, b: DayTouch): boolean {
 }
 
 /**
+ * Returns the first day from `today` on that a change of a child's days touches: its own day, or
+ * the next day of its series, by the same steps as the series. Where every day of it is gone by,
+ * a day before `today`.
+ */
+export function firstDay(touch: DayTouch, today: Day): Day {
+  if (touch.day >= today || touch.kind === "day" || touch.repeat === "never") return touch.day;
+  const step = touch.repeat === "weekly" ? 7 : 14;
+  const next = addDays(touch.day, Math.ceil(daysBetween(touch.day, today) / step) * step);
+  return touch.to !== null && next > touch.to ? touch.day : next;
+}
+
+/**
  * Tells whether every day a change touches is gone by `today`: a day before it, or a series with
  * no day from it on. A name is never gone by.
  */
 export function pastBy(touch: Touch, today: Day): boolean {
-  if (touch.kind === "name") return false;
-  if (touch.day >= today) return false;
-  if (touch.kind === "day" || touch.repeat === "never") return true;
-  const step = touch.repeat === "weekly" ? 7 : 14;
-  const next = addDays(touch.day, Math.ceil(daysBetween(touch.day, today) / step) * step);
-  return touch.to !== null && next > touch.to;
+  return touch.kind !== "name" && firstDay(touch, today) < today;
 }
 
 /** Returns what a save of a day touches, `plan` being the day's plan before it. */

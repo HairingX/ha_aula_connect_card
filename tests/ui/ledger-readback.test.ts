@@ -6,7 +6,7 @@ import { IDA_PICKUP, plansOf } from "../fixtures/plans.ts";
 import type { FakeHass } from "../fake-hass.ts";
 import { nameChange } from "../../src/ui/ledger.ts";
 import { recordsFor } from "../../src/ui/records.ts";
-import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes } from "./outcome-helpers.ts";
 import {
   choose,
@@ -222,7 +222,7 @@ describe("a name's add not confirmed from its window", () => {
 });
 
 describe("a series save not confirmed, from a day that passes", () => {
-  it("is kept, shown on today, and read back from the snackbar", async () => {
+  it("is shown on the first day it covers from today, not on today, and read back", async () => {
     const { card, hass } = await presence({
       config: { children: [1002] },
       clock: "2026-10-29T23:50:00+01:00",
@@ -243,15 +243,19 @@ describe("a series save not confirmed, from a day that passes", () => {
     await vi.advanceTimersByTimeAsync(15 * 60_000);
     await settled(card);
     expect(records.ledger.entries()).toMatchObject([{ status: "unknown" }]);
-    expect(texts(card, ".kg-snackbar .kg-snack-text")).toEqual([
-      "Det kan ikke ses, om Oskars tider torsdag 29. okt. blev gemt.",
-    ]);
-    expect(all(card, `${row(1002, "2026-10-30")} .kg-row-mark`)).toHaveLength(1);
+    const said = "Det kan ikke ses, om Oskars gentagelse fra torsdag 5. nov. blev gemt.";
+    expect(texts(card, ".kg-snackbar .kg-snack-text")).toEqual([said]);
+    expect(all(card, `${row(1002, "2026-10-30")} .kg-row-mark`)).toHaveLength(0);
+    await tap(card, row(1002, "2026-10-30"));
+    expect(all(card, "dialog.kg-sheet")).toHaveLength(1);
+    expect(sent(hass, "check")).toHaveLength(0);
+    await closeWindow(card);
+    expect(find(card, row(1002, NEXT_THURSDAY)).classList.contains("marked")).toBe(true);
+    await tap(card, ".kg-snackbar .kg-snack-show");
+    expect(root(card).activeElement?.getAttribute("data-row")).toBe(`1002|${NEXT_THURSDAY}`);
     await tap(card, ".kg-more-weeks");
-    await tap(card, row(1002, NEXT_THURSDAY));
-    expect(texts(card, "dialog .kg-held .kg-error")).toEqual([
-      "Det kan ikke ses, om Oskars gentagelse fra torsdag 29. okt. blev gemt.",
-    ]);
+    await tap(card, row(1002, "2026-11-12"));
+    expect(texts(card, "dialog .kg-held .kg-error")).toEqual([said]);
     await closeWindow(card);
     await tap(card, ".kg-snackbar .kg-snack-check");
     await settled(card);

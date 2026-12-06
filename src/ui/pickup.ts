@@ -43,9 +43,10 @@ import {
   waitNote,
   type Step,
 } from "./outcome.ts";
-import { heldButton, heldCheck, shownName } from "./held.ts";
+import { heldButton, heldCheck, settleWindow, shownName } from "./held.ts";
 import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./ledger.ts";
-import { checkPending, foundText, pendingText } from "./plan-check.ts";
+import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
+import { settleFocus } from "./presence-dom.ts";
 import type { PlanRecords } from "./records.ts";
 import { head, modal } from "./window.ts";
 
@@ -174,10 +175,11 @@ export function openAddPickup(
   };
   // The window's own add found done is its own done; another change of the name read back is
   // said in its own words, and offers the add again.
-  const read = async (ctx: ViewContext, entry: Unsettled): Promise<void> => {
+  const read = async (ctx: ViewContext, entry: Unsettled, root: ShadowRoot): Promise<void> => {
     const name = draft.name.trim();
     const own = ownChange(draft.error, entry);
     const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
+    settleWindow(root);
     if (!own) {
       if (result) draft.heard = foundText(entry, result, ctx);
       state.requestUpdate();
@@ -304,14 +306,14 @@ export function openAddPickup(
             ? draft.error instanceof ChangeFailed && ownChange(draft.error, blocker)
               ? html`${changeFailure(draft.error, t)}
                   <div class="window-actions check-again">
-                    ${heldButton(blocker, ctx, state.online(), () => void read(ctx, blocker))}
+                    ${heldButton(blocker, ctx, state.online(), (root) => void read(ctx, blocker, root))}
                   </div>`
               : heldCheck(
                   blocker,
                   pendingText(records, blocker, ctx, shownName(state)),
                   ctx,
                   state.online(),
-                  () => void read(ctx, blocker),
+                  (root) => void read(ctx, blocker, root),
                 )
             : blocker && !draft.busy
               ? html`<p class="window-note">
@@ -364,11 +366,15 @@ export function openDeletePickup(
   const deleted = new Set<string>();
   // What reading back another change of the name found, in its own words.
   let found: string | undefined;
-  const read = async (ctx: ViewContext, entry: Unsettled): Promise<void> => {
+  const read = async (ctx: ViewContext, entry: Unsettled, root: ShadowRoot): Promise<void> => {
     const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
     if (result) found = foundText(entry, result, ctx);
+    settleWindow(root);
     state.requestUpdate();
   };
+  // A name found deleted, here or elsewhere, is not offered to be deleted again.
+  const gone = (item: (typeof items)[number]): boolean =>
+    records.isDeleted(item.entry.entry_id, item.entry.child_id, group.name);
   const changeOf = (entryId: string, childId: number): Change => ({
     action: "pickup/delete",
     entryId,
@@ -379,7 +385,7 @@ export function openDeletePickup(
     // Each child's name has an id of its own: each is deleted once.
     const names: { readonly entryId: string; readonly childId: number; readonly id: number }[] = [];
     for (const item of items) {
-      if (chosen.has(item.child.child_id) && item.id !== null)
+      if (chosen.has(item.child.child_id) && item.id !== null && !gone(item))
         names.push({ entryId: item.entry.entry_id, childId: item.entry.child_id, id: item.id });
     }
     runEach(
@@ -394,7 +400,7 @@ export function openDeletePickup(
             [changeOf(name.entryId, name.childId)],
             () => deletePickup(state.callWS, name.entryId, name.id),
           );
-          records.forgetName(name.entryId, name.childId, group.name);
+          records.nameDeleted(name.entryId, name.childId, group.name);
           return answer;
         },
         sent: deleted,
@@ -413,7 +419,8 @@ export function openDeletePickup(
       close,
       minis(faces, ctx, "window-faces"),
     );
-    if (step.done)
+    const shown = items.filter((item) => chosen.has(item.child.child_id));
+    if (step.done || (shown.length > 0 && shown.every(gone)))
       return modal(
         finished(
           top,
@@ -424,7 +431,6 @@ export function openDeletePickup(
         ),
         close,
       );
-    const shown = items.filter((item) => chosen.has(item.child.child_id));
     const blocker = held(step)
       ? undefined
       : shown
@@ -473,7 +479,7 @@ export function openDeletePickup(
                   pendingText(records, blocker, ctx, shownName(state)),
                   ctx,
                   state.online(),
-                  () => void read(ctx, blocker),
+                  (root) => void read(ctx, blocker, root),
                 )
               : step.error instanceof Blocked
                 ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
@@ -547,8 +553,47 @@ function pickupRow(
 }
 
 /**
+ * Renders a line for each change of a name of the children not confirmed, with its **Tjek igen**,
+ * where it stays until it is settled.
+ */
+function heldNames(
+  children: readonly ChildPickup[],
+  ctx: ViewContext,
+  state: CardState,
+  records: PlanRecords,
+): unknown {
+  const entries = new Set(children.map((item) => item.entry.entry_id));
+  const held = records
+    .pending(ctx.today)
+    .flatMap((item) =>
+      item.holder.kind === "entry" &&
+      item.touch.kind === "name" &&
+      entries.has(item.holder.entry.entryId)
+        ? [{ item, entry: item.holder.entry }]
+        : [],
+    );
+  if (held.length === 0) return nothing;
+  const name = shownName(state);
+  return html`<div class="kg-result kg-held pickup-held">
+    ${held.map(({ item, entry }) =>
+      heldCheck(entry, itemText(item, ctx, name), ctx, state.online(), (root) => {
+        void checkItem(records, item, state.callWS, ctx, name).then(() => {
+          settleFocus(root, [
+            ".pickup-held .kg-check-held",
+            '[data-detail="pickup-add"]',
+            ".family-card .block-head",
+          ]);
+        });
+      }),
+    )}
+  </div>`;
+}
+
+/**
  * Renders the Henteansvarlige card: who may collect the children, the parents first, a name the
- * family added with the button that deletes it, and the button that adds one, where allowed.
+ * family added with the button that deletes it, each change of a name not confirmed with its
+ * **Tjek igen**, and the button that adds one, where allowed. A name remembered deleted is
+ * forgotten once the plans no longer list it.
  */
 export function renderPickup(
   children: readonly ChildPickup[],
@@ -564,6 +609,13 @@ export function renderPickup(
   const parents = groups.filter((group) => group.relation !== null);
   const others = groups.filter((group) => group.relation === null);
   const waiting = children.some((item) => item.data === undefined) && errors.length === 0;
+  for (const { entry, data } of children)
+    if (data)
+      records.listed(
+        entry.entry_id,
+        entry.child_id,
+        data.pickup.others.map((other) => other.name),
+      );
   return html`<section class="family-card" aria-label=${t("pickupTitle")}>
     <h2 class="block-head">${icon("mdi:account-child-outline")}<span>${t("pickupTitle")}</span></h2>
     ${errors.map((error) => apiError(error, t))}
@@ -590,6 +642,7 @@ export function renderPickup(
                   </p>`
             }`
     }
+    ${heldNames(children, ctx, state, records)}
     ${
       changing.length === 0
         ? nothing

@@ -9,14 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchOpeningHours } from "../core/api.ts";
-import {
-  checkDelete,
-  checkPending,
-  checkRecord,
-  pendingText,
-  unsure,
-  unsureDelete,
-} from "./plan-check.ts";
+import { checkItem, itemText, unsure } from "./plan-check.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
@@ -34,7 +27,7 @@ import {
 import {
   recordKey,
   recordsFor,
-  type DeleteRecord,
+  type PendingItem,
   type PlanRecord,
   type PlanRecords,
 } from "./records.ts";
@@ -51,7 +44,7 @@ import {
   type PlansData,
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
-import { inSeries, PLAN_AHEAD_WEEKS } from "../model/plans.ts";
+import { PLAN_AHEAD_WEEKS } from "../model/plans.ts";
 import {
   childEnds,
   effective,
@@ -137,13 +130,13 @@ export function shownWeeks(
 
 /** A child's day. */
 export interface DayOf {
-  /** The child. */
-  readonly child: Child;
+  /** The child's id. */
+  readonly childId: number;
   /** The day. */
   readonly day: Day;
 }
 
-/** A child's day Komme/gå marks: one not confirmed saved, or the day a series delete is from. */
+/** A child's day Komme/gå marks: where a change not settled, or not done, is shown. */
 export interface Mark extends DayOf {
   /** Whether it may have been done, rather than surely not. */
   readonly unsure: boolean;
@@ -151,45 +144,37 @@ export interface Mark extends DayOf {
   readonly busy: boolean;
   /** Whether the user hid it from the snackbar. */
   readonly hidden: boolean;
-  /** Whether it is a series delete, rather than a day's times. */
-  readonly series: boolean;
+  /** Whether a record of the day's times holds it, rather than a series delete or another change. */
+  readonly record: boolean;
+}
+
+/** Returns the day of a change shown on a day, where it has one. */
+function dayOf(item: PendingItem): DayOf[] {
+  return item.day === undefined ? [] : [{ childId: item.childId, day: item.day }];
 }
 
 /**
- * Returns the day a series delete is shown on: its own, or today where that is gone by, as no day
- * before today is drawn.
- */
-export function shownDay(day: Day, today: Day): Day {
-  return day < today ? today : day;
-}
-
-/**
- * Returns the days Komme/gå marks from `today` on, the soonest first: its records and its series
- * deletes not known to be done, one from a day gone by on today, of the children `own` where
- * given.
+ * Returns the days Komme/gå marks from `today` on, the soonest first: those of its list of the
+ * changes not settled or not done, of the children `own` where given.
  */
 export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<number>): Mark[] {
-  const marks: Mark[] = [
-    ...records.all(today).map((record) => ({
-      child: record.child,
-      day: shownDay(record.day, today),
-      unsure: unsure(record),
-      busy: record.status === "saving",
-      hidden: record.hidden,
-      series: false,
-    })),
-    ...records.deletes().map((each) => ({
-      child: each.child,
-      day: shownDay(each.day, today),
-      unsure: true,
-      busy: each.status === "sending",
-      hidden: each.hidden,
-      series: true,
-    })),
-  ];
-  return marks
-    .filter((mark) => own?.has(mark.child.child_id) ?? true)
-    .sort((a, b) => a.day.localeCompare(b.day));
+  return records
+    .pending(today)
+    .filter((item) => own?.has(item.childId) ?? true)
+    .flatMap((item) =>
+      dayOf(item).map((at) => ({
+        ...at,
+        unsure: item.status === "unknown" || item.status === "checking",
+        busy: item.status === "busy",
+        hidden: item.hidden,
+        record: item.holder.kind === "record",
+      })),
+    );
+}
+
+/** Returns the record of a day's times that holds a change shown, where one does. */
+function recordsOf(item: PendingItem): PlanRecord[] {
+  return item.holder.kind === "record" ? [item.holder.record] : [];
 }
 
 /** What a page that shows the snackbar does with it. */
@@ -210,10 +195,11 @@ export interface SnackbarActions {
 }
 
 /**
- * Renders the snackbar: how far a save is, the days not saved or not confirmed, the series
- * deletes not confirmed and every other change not confirmed, such as a name's, counted, with
- * **Vis** for a day, **Luk**, and **Tjek igen** for one not confirmed; else, for a while, what was
- * saved. Nothing where there is nothing to say.
+ * Renders the snackbar from the list of the changes not settled or not done: how far a save is;
+ * one change, in its own words; two days, by name; or the first change that may have been done
+ * with how many more there are, so that a count always comes with its **Tjek igen**, or with
+ * **Vis** where none may have been done. **Luk** hides the snackbar alone. Else, for a while, what
+ * was saved. Nothing where there is nothing to say.
  */
 export function snackbar(
   records: PlanRecords,
@@ -221,99 +207,69 @@ export function snackbar(
   actions: SnackbarActions,
 ): unknown {
   const { t } = ctx;
-  const all = records.all(ctx.today);
-  const saving = all.filter((record) => record.status === "saving");
-  const shown = all.filter((record) => record.status !== "saving" && !record.hidden);
-  const deletes = records.deletes().filter((each) => each.status !== "sending" && !each.hidden);
-  const loose = records.loose(ctx.today).filter((entry) => entry.hidden !== true);
-  const total = shown.length + deletes.length + loose.length;
+  const items = records.pending(ctx.today);
+  const open = items.filter((item) => item.status !== "busy" && !item.hidden);
+  const unknown = open.filter((item) => item.status !== "failed");
   const flash = records.flash(Date.now());
+  const shown = open.flatMap(recordsOf);
   const named = (record: PlanRecord): string =>
     t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
-  const [first] = shown;
-  const [deleting] = deletes;
-  const [change] = loose;
+  const [lead = open[0]] = unknown;
   let text: string | undefined;
-  if (deleting && total === 1) {
-    text = t(unsureDelete(deleting), {
-      name: possessive(actions.name(deleting.child), ctx),
-    });
-  } else if (first && total === 1) {
-    const record = first;
-    text = unsure(record)
-      ? t("kgSnackUnknown", {
-          name: possessive(actions.name(record.child), ctx),
-          day: dayWord(record.day, ctx),
-        })
-      : t("kgSnackNotSaved", { what: named(record) });
-  } else if (change && total === 1) {
-    text = pendingText(records, change, ctx, actions.name);
-  } else if (shown.length === 2 && total === 2) {
+  if (open.length === 1 && lead) text = itemText(lead, ctx, actions.name);
+  else if (shown.length === 2 && open.length === 2 && unknown.length < 2) {
     const failed = shown.filter((record) => !unsure(record));
-    const open = shown.filter(unsure);
+    const unsureOnes = shown.filter(unsure);
     text = joinSentences(
       [
-        failed.length > 0 ? t("kgSnackNotSaved", { what: listOf(failed.map(named), ctx) }) : "",
-        open.length > 0 ? t("kgSnackNotConfirmed", { what: listOf(open.map(named), ctx) }) : "",
+        t("kgSnackNotSaved", { what: listOf(failed.map(named), ctx) }),
+        unsureOnes.length > 0
+          ? t("kgSnackNotConfirmed", { what: listOf(unsureOnes.map(named), ctx) })
+          : "",
       ].filter(Boolean),
     );
-  } else if (total >= 2) {
-    text = t(shown.some(unsure) || shown.length < total ? "kgSnackManyUnsure" : "kgSnackMany", {
-      n: total,
-    });
-  }
-  const progress = saving.find(
-    (record) => record.progress !== undefined && record.progress.index > 0,
-  );
+  } else if (open.length >= 2 && lead)
+    text =
+      unknown.length === 0
+        ? t("kgSnackMany", { n: open.length })
+        : joinSentences([
+            itemText(lead, ctx, actions.name),
+            t("kgSnackMore", { n: open.length - 1 }),
+          ]);
+  const saving = items
+    .flatMap(recordsOf)
+    .find((record) => record.status === "saving" && (record.progress?.index ?? 0) > 0);
   const lines = [
-    progress?.progress
+    saving?.progress
       ? t("kgStillSaving", {
-          name: actions.name(progress.child),
-          index: progress.progress.index,
-          total: progress.progress.total,
+          name: actions.name(saving.child),
+          index: saving.progress.index,
+          total: saving.progress.total,
         })
       : undefined,
     text,
-    text === undefined && progress === undefined ? flash?.text : undefined,
+    text === undefined && saving === undefined ? flash?.text : undefined,
   ].filter((line): line is string => line !== undefined);
   if (lines.length === 0) return nothing;
-  const single = first && total === 1 && unsure(first) ? first : undefined;
-  const lone = deleting && total === 1 ? deleting : undefined;
-  const other = change && total === 1 ? change : undefined;
-  const checking =
-    single?.status === "checking" || lone?.status === "checking" || other?.status === "checking";
-  const check = single
-    ? (): void => {
-        void checkRecord(records, single, actions.callWS, ctx, actions.name).then(() => {
-          actions.settle(single);
-        });
-      }
-    : lone
-      ? (): void => {
-          void checkDelete(records, lone, actions.callWS, ctx, actions.name).then(() => {
-            actions.settle(lone);
-          });
-        }
-      : other
-        ? (): void => {
-            void checkPending(records, other, actions.callWS, ctx, actions.name).then(() => {
-              actions.settle(undefined);
-            });
-          }
-        : undefined;
+  const checks = lead !== undefined && lead.status !== "failed";
+  const at = [lead, ...open].flatMap((item) => (item ? dayOf(item) : []))[0];
   const { show } = actions;
-  const at: DayOf | undefined = [first, deleting]
-    .map((each) => each && { child: each.child, day: shownDay(each.day, ctx.today) })
-    .filter((each): each is DayOf => each !== undefined)
-    .sort((a, b) => a.day.localeCompare(b.day))[0];
   return html`<div class="kg-snackbar">
     <p class="kg-snack-text">${lines.join(" ")}</p>
     ${
-      check && actions.online && !checking
-        ? html`<button class="text-button kg-snack-check" type="button" @click=${check}>
+      checks && actions.online && lead.status === "unknown"
+        ? html`<button
+            class="text-button kg-snack-check"
+            type="button"
+            @click=${() => {
+              void checkItem(records, lead, actions.callWS, ctx, actions.name).then(() => {
+                actions.settle(dayOf(lead)[0]);
+              });
+            }}
+          >
             ${t("kgCheck")}
           </button>`
-        : check && !actions.online
+        : checks && !actions.online
           ? html`<p class="kg-snack-note">${t("kgWaitCheck")}</p>`
           : nothing
     }
@@ -331,12 +287,12 @@ export function snackbar(
         : nothing
     }
     ${
-      total > 0
+      open.length > 0
         ? html`<button
             class="text-button kg-snack-close"
             type="button"
             @click=${() => {
-              records.hide(shown, deletes, loose);
+              records.hide(open);
               actions.settle(at);
             }}
           >
@@ -355,8 +311,11 @@ export interface DayRow {
   readonly on: PlanOn | undefined;
   /** Its record of the day. */
   readonly record: PlanRecord | undefined;
-  /** The delete of its series on its way or not confirmed that covers the day; else undefined. */
-  readonly deleting: DeleteRecord | undefined;
+  /**
+   * Another change shown on the day, not a record of its times: a series delete, or a change
+   * whose record is gone; else undefined.
+   */
+  readonly change: PendingItem | undefined;
 }
 
 /** A child's row of a day whose coming and going has come. */
@@ -480,13 +439,11 @@ function rowText(
       note: undefined,
     };
   }
-  if (row.deleting) {
-    const said = t(
-      row.deleting.status === "sending" ? "kgDeletingNow" : unsureDelete(row.deleting),
-      {
-        name: possessive(name, ctx),
-      },
-    );
+  if (row.change) {
+    const said =
+      row.change.status === "busy"
+        ? t("kgDeletingNow", { name: possessive(name, ctx) })
+        : itemText(row.change, ctx, () => name);
     return { line: glue(now), label: joinSentences([now, `${said}${offline}`]), note: said };
   }
   return {
@@ -523,15 +480,15 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
   const face = actions.state.face(child);
   const { line, label, note } = rowText(row, day, ctx, actions.online, face.name);
   const key = rowKey(child, day);
-  const { record, deleting } = row;
+  const { record, change } = row;
   const waits =
     record?.status === "saving" ||
     record?.status === "checking" ||
-    deleting?.status === "sending" ||
-    deleting?.status === "checking";
+    change?.status === "busy" ||
+    change?.status === "checking";
   const marked =
     (record !== undefined && record.status !== "saving") ||
-    (deleting !== undefined && deleting.status !== "sending");
+    (change !== undefined && change.status !== "busy");
   const lit = actions.flash.has(recordKey(child, day));
   const content = html`${faceImage(face)}
     <span class="kg-row-text">
@@ -539,7 +496,7 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
       <span class="kg-row-line">${line}</span>
       ${note ? html`<span class="kg-row-note">${note}</span>` : nothing}
     </span>
-    ${record || deleting ? icon(waits ? "mdi:progress-clock" : "mdi:alert-circle", "kg-row-mark") : nothing}`;
+    ${record || change ? icon(waits ? "mdi:progress-clock" : "mdi:alert-circle", "kg-row-mark") : nothing}`;
   const cls = `kg-row${marked ? " marked" : ""}${lit ? " lit" : ""}`;
   if (!plannable(row) && !record) return html`<li class=${cls}>${content}</li>`;
   const disabled = !actions.online || waits;
@@ -573,7 +530,7 @@ function editable(rows: readonly DayRow[]): DayRow[] {
     (row) =>
       !row.item.hidden &&
       plannable(row) &&
-      !row.deleting &&
+      !row.change &&
       !(row.record && (unsure(row.record) || row.record.status === "saving")),
   );
 }
@@ -944,9 +901,10 @@ function comingDay(
 }
 
 /**
- * Makes the rows of a day of the children `items`, as the store and the memory hold them: a child
- * the children's bar hides only on a day it has a record of, so that what was not saved is never
- * out of sight.
+ * Makes the rows of a day of the children `items`, as the store and the list of the changes not
+ * settled or not done hold them: each change on the day it is shown on, so that a row is marked
+ * only where the change touches its day; a child the children's bar hides only on a day with a
+ * change, so that what was not saved is never out of sight.
  */
 export function rowsFor(
   items: readonly SheetChild[],
@@ -954,20 +912,17 @@ export function rowsFor(
   records: PlanRecords,
   today: Day,
 ): (day: Day) => DayRow[] {
-  return (day) =>
-    items.flatMap((item) => {
+  return (day) => {
+    const shown = records.pending(today).filter((each) => each.day === day);
+    return items.flatMap((item) => {
       const { child } = item.family;
-      // A series not confirmed from a day gone by is shown on today, as no day before it is.
-      const record =
-        records.get(child, day) ?? (day === today ? records.carried(child, today) : undefined);
-      const on = planOn(snapshot, child, day);
-      const plan = on?.day.plan ?? null;
-      const deleting = inSeries(plan) ? records.deleting(child, plan.id) : undefined;
-      // A child hidden is shown on the day its series delete is from, every day of it locked.
-      const shown = deleting && shownDay(deleting.day, today);
-      if (item.hidden && !record && shown !== day) return [];
-      return [{ item, on, record, deleting }];
+      const own = shown.filter((each) => each.childId === child.child_id);
+      const [record] = own.flatMap(recordsOf);
+      const change = own.find((each) => each.holder.kind !== "record");
+      if (item.hidden && own.length === 0) return [];
+      return [{ item, on: planOn(snapshot, child, day), record, change }];
     });
+  };
 }
 
 /** Opens the sheet of a day for the children `ids`, from a row or a button whose key is `key`. */

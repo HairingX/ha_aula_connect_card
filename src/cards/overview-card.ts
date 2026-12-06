@@ -268,7 +268,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const show = this.#showIn(records, config.paths.absence);
     // The overview's times show no series delete: one is said elsewhere, even on the day shown.
     const away = marksOf(records, ctx.today).filter(
-      (mark) => mark.series || days.get(mark.child.child_id) !== mark.day,
+      (mark) => !mark.record || days.get(mark.childId) !== mark.day,
     );
     return {
       plan: (child) => {
@@ -290,8 +290,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         name: (child) => this.face(child).name,
         settle: (at) => {
           settleFocus(this.renderRoot, [
-            ...(at ? [`[data-detail="plan|${String(at.child.child_id)}|${at.day}"]`] : []),
+            ...(at ? [`[data-detail="plan|${String(at.childId)}|${at.day}"]`] : []),
             ".kg-elsewhere",
+            '[data-detail^="plan|"]',
+            `.ov-tile[data-path=${JSON.stringify(config.paths.absence)}]`,
           ]);
         },
       })}`,
@@ -302,7 +304,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   #showIn(records: PlanRecords, path: string | null): ((record: DayOf) => void) | undefined {
     if (path === null) return undefined;
     return (record) => {
-      records.focus = { childId: record.child.child_id, day: record.day };
+      records.focus = { childId: record.childId, day: record.day };
       this.navigate(path);
     };
   }

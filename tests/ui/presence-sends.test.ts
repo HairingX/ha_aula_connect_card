@@ -760,7 +760,7 @@ describe("a series delete not confirmed", () => {
 });
 
 describe("a series delete not confirmed, outside its step", () => {
-  it("locks the child, marks every day of the series, and is read back from the snackbar", async () => {
+  it("locks the child, marks the first day it touches, and is read back from the snackbar", async () => {
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/delete_repeat": () => {
@@ -784,7 +784,7 @@ describe("a series delete not confirmed, outside its step", () => {
     const said = "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.";
     expect(texts(card, `${row(1001, "2026-11-05")} .kg-row-note`)).toEqual([said]);
     expect(find(card, row(1001, "2026-11-05")).classList.contains("marked")).toBe(true);
-    expect(find(card, row(1001, TODAY)).classList.contains("marked")).toBe(true);
+    expect(find(card, row(1001, TODAY)).classList.contains("marked")).toBe(false);
     expect(snack(card)).toBe(said);
     expect(texts(card, ".kg-snackbar button")).toEqual(["Tjek igen", "Vis", "Luk"]);
     await tap(card, ".kg-snack-check");
@@ -814,8 +814,10 @@ describe("a series delete not confirmed, outside its step", () => {
     await tap(card, "dialog .kg-delete");
     await settled(card);
     await closeSheet(card);
-    expect(snack(card)).toBe("2 ændringer er ikke bekræftet");
-    expect(texts(card, ".kg-snackbar button")).toEqual(["Vis", "Luk"]);
+    expect(snack(card)).toBe(
+      "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke. Og 1 ændring mere.",
+    );
+    expect(texts(card, ".kg-snackbar button")).toEqual(["Tjek igen", "Vis", "Luk"]);
     await tap(card, ".kg-snack-close");
     expect(all(card, ".kg-snackbar")).toHaveLength(0);
     expect(find(card, row(1001, TODAY)).classList.contains("marked")).toBe(true);

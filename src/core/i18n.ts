@@ -1033,9 +1033,9 @@ const TEXTS = {
     { one: "{n} change was not saved", other: "{n} changes were not saved" },
     { one: "{n} ændring blev ikke gemt", other: "{n} ændringer blev ikke gemt" },
   ],
-  kgSnackManyUnsure: [
-    { one: "{n} change is not confirmed", other: "{n} changes are not confirmed" },
-    { one: "{n} ændring er ikke bekræftet", other: "{n} ændringer er ikke bekræftet" },
+  kgSnackMore: [
+    { one: "And {n} more change.", other: "And {n} more changes." },
+    { one: "Og {n} ændring mere.", other: "Og {n} ændringer mere." },
   ],
   kgStillSaving: [
     "Still saving for {name} ({index} of {total})…",

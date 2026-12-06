@@ -93,21 +93,31 @@ describe("the snackbar", () => {
     records.set(record(IDA, TODAY));
     records.set(record(OSKAR, TODAY, { status: "unknown" }));
     expect(plain(snack(records))).toBe(
-      "Ikke gemt for Mus i dag. Ikke bekræftet for Oskar i dag Luk",
+      "Ikke gemt for Mus i dag. Ikke bekræftet for Oskar i dag Tjek igen Luk",
     );
     records.set(record(OSKAR, TODAY));
     expect(plain(snack(records))).toBe("Ikke gemt for Mus i dag og Oskar i dag Luk");
-    records.update(IDA, TODAY, { status: "unknown" });
-    records.update(OSKAR, TODAY, { status: "unknown" });
-    expect(plain(snack(records))).toBe("Ikke bekræftet for Mus i dag og Oskar i dag Luk");
     records.update(IDA, TODAY, { status: "notSent" });
     records.update(OSKAR, TODAY, { status: "notSent" });
-    records.set(record(IDA, "2026-10-30", { status: "unknown" }));
-    expect(plain(snack(records))).toBe("3 ændringer er ikke bekræftet Luk");
-    records.update(IDA, "2026-10-30", { status: "notSent" });
+    records.set(record(IDA, "2026-10-30", { status: "notSent" }));
+    expect(plain(snack(records))).toBe("3 ændringer blev ikke gemt Luk");
     records.set(record(IDA, "2026-11-02", { status: "saving", progress: { index: 1, total: 2 } }));
     expect(plain(snack(records))).toBe(
       "Gemmer stadig for Mus (1 af 2)… 3 ændringer blev ikke gemt Luk",
+    );
+  });
+
+  it("never counts changes that may have been done without the first one's Tjek igen", () => {
+    const records = new PlanRecords();
+    records.set(record(IDA, TODAY, { status: "unknown" }));
+    records.set(record(OSKAR, TODAY, { status: "unknown" }));
+    expect(plain(snack(records))).toBe(
+      "Det kan ikke ses, om Mus' tider i dag blev gemt. Og 1 ændring mere. Tjek igen Luk",
+    );
+    records.set(record(OSKAR, "2026-10-30"));
+    records.set(record(OSKAR, "2026-11-02"));
+    expect(plain(snack(records))).toBe(
+      "Det kan ikke ses, om Mus' tider i dag blev gemt. Og 3 ændringer mere. Tjek igen Luk",
     );
   });
 
@@ -141,7 +151,7 @@ describe("the overview's times", () => {
         day: { ...on.day, plan: plan && { ...THURSDAYS, ...plan } },
       },
       record: undefined,
-      deleting: undefined,
+      change: undefined,
       ...changes,
     };
   }
@@ -187,12 +197,12 @@ describe("the overview's days elsewhere", () => {
   it("is nothing without a day, or without a page to show it on", () => {
     expect(plain(shown(elsewhereLine([], CTX, vi.fn())))).toBe("");
     const mark = {
-      child: IDA,
+      childId: IDA.child_id,
       day: TODAY,
       unsure: false,
       busy: false,
       hidden: true,
-      series: false,
+      record: true,
     };
     expect(plain(shown(elsewhereLine([mark], CTX, undefined)))).toBe("");
   });

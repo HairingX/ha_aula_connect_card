@@ -96,7 +96,7 @@ describe("Komme/gå's memory", () => {
     records.setDeleting(IDA, IDA.child_id, deleting("2026-10-29"));
     expect(records.deletes().map((each) => each.day)).toEqual(["2026-10-29", "2026-11-05"]);
     records.set(record("2026-10-30"));
-    records.hide(records.all("2026-10-29"), records.deletes());
+    records.hide(records.pending("2026-10-29"));
     expect(records.deletes().map((each) => each.hidden)).toEqual([true, true]);
     expect(records.all("2026-10-29").map((each) => each.hidden)).toEqual([true]);
   });

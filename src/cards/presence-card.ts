@@ -39,7 +39,7 @@ import {
   type TiderView,
   type DayOf,
 } from "../ui/presence.ts";
-import { recordKey, type PlanRecords } from "../ui/records.ts";
+import type { PlanRecords } from "../ui/records.ts";
 import type { SheetChild, SheetHost } from "../ui/sheet.ts";
 import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -211,7 +211,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       name: (child) => this.face(child).name,
       settle: (at) => {
         settleFocus(this.renderRoot, [
-          ...(at ? [`[data-row="${recordKey(at.child, at.day)}"]`] : []),
+          ...(at ? [`[data-row="${String(at.childId)}|${at.day}"]`] : []),
           `#kg-tab-${this.#tab}`,
         ]);
       },
@@ -220,7 +220,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
 
   // **Vis** brings the first day not saved into sight on Tider.
   #show(records: PlanRecords, record: DayOf): void {
-    records.focus = { childId: record.child.child_id, day: record.day };
+    records.focus = { childId: record.childId, day: record.day };
     this.requestUpdate();
   }
 

@@ -12,7 +12,16 @@
 import { checkChange, type ChangeMessage, type CheckResult } from "../core/api.ts";
 import type { CallWS, Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
 import { seriesCovers, type PlanScope, type PlanValues } from "../model/presence.ts";
-import { Ledger, pastBy, type Touch, type Unsettled } from "./ledger.ts";
+import {
+  firstDay,
+  Ledger,
+  pastBy,
+  type Action,
+  type DayTouch,
+  type Pending,
+  type Touch,
+  type Unsettled,
+} from "./ledger.ts";
 
 /**
  * Where a child's day stands: its save on its way or read back; not sent, or found not done;
@@ -87,6 +96,57 @@ export interface DeleteRecord {
   readonly hidden: boolean;
 }
 
+/** Where a change shown stands: on its way, not confirmed, read back now, or not done. */
+export type PendingStatus = "busy" | "unknown" | "checking" | "failed";
+
+/** What holds a change shown: a child's record of a day, a series delete, or the ledger alone. */
+export type Holder =
+  | { readonly kind: "record"; readonly record: PlanRecord }
+  | { readonly kind: "delete"; readonly delete: DeleteRecord }
+  | { readonly kind: "entry"; readonly entry: Unsettled };
+
+/**
+ * A change not settled, or kept as not done, as every page shows it: where it shows, how it
+ * stands, and what holds it.
+ */
+export interface PendingItem {
+  /** Tells it from every other. */
+  readonly id: string;
+  /** What it does. */
+  readonly action: Action;
+  /** The child. */
+  readonly childId: number;
+  /** What it touches. */
+  readonly touch: Touch;
+  /** How it stands. */
+  readonly status: PendingStatus;
+  /**
+   * The day it is shown on: its own, or for a series the first day from today it covers;
+   * undefined for a name, shown with those who collect.
+   */
+  readonly day: Day | undefined;
+  /** Whether the user hid it from the snackbar, which leaves it where it is shown. */
+  readonly hidden: boolean;
+  /** The change as it was sent, read back by **Tjek igen**; undefined where none went yet. */
+  readonly sent: ChangeMessage | undefined;
+  /** What holds it. */
+  readonly holder: Holder;
+}
+
+const RECORD_STATUS: Readonly<Record<RecordStatus, PendingStatus>> = {
+  saving: "busy",
+  checking: "checking",
+  unknown: "unknown",
+  pickupUnknown: "unknown",
+  notSent: "failed",
+  refused: "failed",
+  outside: "failed",
+  locked: "failed",
+  pickupNotSent: "failed",
+};
+
+const DELETE_STATUS = { sending: "busy", unknown: "unknown", checking: "checking" } as const;
+
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */
 export interface Flash {
   /** The keys of the children's days saved. */
@@ -130,6 +190,7 @@ export class PlanRecords {
   readonly #records = new Map<string, PlanRecord>();
   readonly #deletes = new Map<string, DeleteRecord>();
   readonly #names = new Set<string>();
+  readonly #deletedNames = new Set<string>();
   readonly #listeners = new Set<() => void>();
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
   readonly ledger = new Ledger(() => {
@@ -175,27 +236,65 @@ export class PlanRecords {
     );
   }
 
-  /** Returns a child's record kept from a day before `today`, where there is one. */
-  carried(child: Child, today: Day): PlanRecord | undefined {
-    return this.all(today).find(
-      (record) => record.child.child_id === child.child_id && record.day < today,
-    );
-  }
-
   /**
-   * Returns the ledger's entries not confirmed that no record and no series delete holds, one for
-   * each change sent.
+   * Returns every change not settled and every record of a day not done, each once, the soonest
+   * day first and the names last: a record of a day, a series delete, or else the ledger's entry
+   * not confirmed, one for each change sent. A change on its way is told by the record or the
+   * delete that holds it; a name's only by the window that sends it.
    */
-  loose(today: Day): Unsettled[] {
-    const held = new Set(
-      [...this.all(today), ...this.deletes()].map((each) => JSON.stringify(each.sent)),
-    );
-    const found = new Map<string, Unsettled>();
-    for (const entry of this.ledger.unsettled()) {
-      const message = JSON.stringify(entry.sent);
-      if (!held.has(message) && !found.has(message)) found.set(message, entry);
+  pending(today: Day): PendingItem[] {
+    const items: PendingItem[] = [];
+    const held = new Set<string>();
+    for (const record of this.all(today)) {
+      held.add(JSON.stringify(record.sent));
+      const [entry] = record.sent ? this.ledger.of(record.sent) : [];
+      const touch = entry?.touch ?? { kind: "day", day: record.day, planId: null };
+      items.push({
+        id: `record|${recordKey(record.child, record.day)}`,
+        action: entry?.action ?? "plan/save",
+        childId: record.child.child_id,
+        touch,
+        status: RECORD_STATUS[record.status],
+        day: touch.kind === "name" ? record.day : firstDay(touch, today),
+        hidden: record.hidden,
+        sent: record.sent,
+        holder: { kind: "record", record },
+      });
     }
-    return [...found.values()];
+    for (const each of this.deletes()) {
+      held.add(JSON.stringify(each.sent));
+      const touch = seriesOf(each);
+      items.push({
+        id: `delete|${String(each.child.child_id)}|${String(each.planId)}`,
+        action: "plan/delete_repeat",
+        childId: each.child.child_id,
+        touch,
+        status: DELETE_STATUS[each.status],
+        day: firstDay(touch, today),
+        hidden: each.hidden,
+        sent: each.sent,
+        holder: { kind: "delete", delete: each },
+      });
+    }
+    const found = new Map<string, PendingItem>();
+    for (const entry of this.ledger.unsettled()) {
+      const { touch } = entry;
+      const key = JSON.stringify(entry.sent);
+      if (held.has(key) || found.has(key)) continue;
+      found.set(key, {
+        id: `change|${key}`,
+        action: entry.action,
+        childId: entry.childId,
+        touch,
+        status: entry.status,
+        day: touch.kind === "name" ? undefined : firstDay(touch, today),
+        hidden: entry.hidden === true,
+        sent: entry.sent,
+        holder: { kind: "entry", entry },
+      });
+    }
+    // The names, with no day, come last.
+    return [...items, ...found.values()].sort((a, b) => (a.day ?? "~").localeCompare(b.day ?? "~"));
   }
 
   /**
@@ -229,11 +328,11 @@ export class PlanRecords {
     return result;
   }
 
-  #done(entry: Unsettled): void {
+  #done(entry: Pending): void {
     const { touch, entryId, childId } = entry;
     if (touch.kind === "name") {
       if (entry.action === "pickup/add") this.addName(entryId, [childId], touch.name);
-      else this.forgetName(entryId, childId, touch.name);
+      else this.nameDeleted(entryId, childId, touch.name);
     } else if (touch.kind === "series")
       this.#forgetCovered(childId, touch.day, (day) =>
         seriesCovers(touch.repeat, touch.to, touch.day, day),
@@ -311,9 +410,15 @@ export class PlanRecords {
     this.#changed();
   }
 
-  /** Remembers that `name` was added as one who may collect the children `childIds` of an entry. */
+  /**
+   * Remembers that `name` was added as one who may collect the children `childIds` of an entry,
+   * which a delete of it remembered no more holds.
+   */
   addName(entryId: string, childIds: readonly number[], name: string): void {
-    for (const childId of childIds) this.#names.add(nameKey(entryId, childId, name));
+    for (const childId of childIds) {
+      this.#names.add(nameKey(entryId, childId, name));
+      this.#deletedNames.delete(nameKey(entryId, childId, name));
+    }
   }
 
   /** Tells whether `name` was added for a child of an entry, as far as this connection added it. */
@@ -326,16 +431,39 @@ export class PlanRecords {
     this.#names.delete(nameKey(entryId, childId, name));
   }
 
-  /** Hides records, series deletes and changes not confirmed from the snackbar, keeping their marks. */
-  hide(
-    records: readonly PlanRecord[],
-    deletes: readonly DeleteRecord[] = [],
-    loose: readonly Unsettled[] = [],
-  ): void {
-    for (const record of records) this.update(record.child, record.day, { hidden: true });
-    for (const each of deletes)
-      this.setDeleting(each.child, each.planId, { ...each, hidden: true });
-    for (const entry of loose) this.ledger.hide(entry.sent);
+  /** Remembers that `name` was deleted as one who may collect a child of an entry. */
+  nameDeleted(entryId: string, childId: number, name: string): void {
+    this.forgetName(entryId, childId, name);
+    this.#deletedNames.add(nameKey(entryId, childId, name));
+  }
+
+  /** Tells whether `name` was deleted for a child of an entry, as far as this connection knows. */
+  isDeleted(entryId: string, childId: number, name: string): boolean {
+    return this.#deletedNames.has(nameKey(entryId, childId, name));
+  }
+
+  /**
+   * Forgets the names deleted for a child of an entry that its plans no longer list, `listed`
+   * being those they list: a delete is remembered only while the plans lag behind it.
+   */
+  listed(entryId: string, childId: number, listed: readonly string[]): void {
+    const shown = new Set(listed.map((name) => nameKey(entryId, childId, name)));
+    const prefix = nameKey(entryId, childId, "");
+    for (const key of [...this.#deletedNames])
+      if (key.startsWith(prefix) && !shown.has(key)) this.#deletedNames.delete(key);
+  }
+
+  /** Hides changes from the snackbar, leaving them where they are shown. */
+  hide(items: readonly PendingItem[]): void {
+    for (const { holder } of items)
+      if (holder.kind === "record")
+        this.update(holder.record.child, holder.record.day, { hidden: true });
+      else if (holder.kind === "delete")
+        this.setDeleting(holder.delete.child, holder.delete.planId, {
+          ...holder.delete,
+          hidden: true,
+        });
+      else this.ledger.hide(holder.entry.sent);
   }
 
   /** The days lit up and the snackbar's line saying they were saved, until it goes. */
@@ -400,7 +528,7 @@ export class PlanRecords {
 }
 
 // What a series delete touches: its series from the day it is deleted from.
-function seriesOf(each: DeleteRecord): Touch {
+function seriesOf(each: DeleteRecord): DayTouch {
   const { plan } = each;
   return {
     kind: "series",

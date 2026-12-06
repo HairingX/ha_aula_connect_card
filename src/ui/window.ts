@@ -77,7 +77,7 @@ export function head(
   return html`<header class="detail-head">
       ${face}
       <div class="detail-titles">
-        <h2 id="detail-title" class="detail-title">${title}</h2>
+        <h2 id="detail-title" class="detail-title" tabindex="-1">${title}</h2>
         ${meta.length > 0 ? segments(meta, "detail-meta") : nothing}
       </div>
       <button class="detail-close" type="button" aria-label=${ctx.t("close")} @click=${close}>

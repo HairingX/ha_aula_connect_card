@@ -764,6 +764,7 @@ function nav(
         html`<button
           class="ov-tile"
           type="button"
+          data-path=${path}
           @click=${() => {
             state.navigate(path);
           }}
