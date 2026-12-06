@@ -57,6 +57,20 @@ describe("a change sent to Aula", () => {
     expect(actionErrorText(wsError("unknown", "x"), t)).toBe(
       "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
     );
+    const notWritten = {
+      code: "home_assistant_error",
+      message: "x",
+      translation_key: "not_written",
+    };
+    expect(actionErrorText(notWritten, t)).toBe(
+      "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
+    );
+    expect(actionErrorText(new ChangeFailed(notWritten, { type: "x" }), t)).toBe(
+      "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
+    );
+    expect(actionErrorText(wsError("unsettled", "x"), t)).toBe(
+      "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.",
+    );
     expect(actionErrorText(wsError("home_assistant_error", "Aula could not be reached"), t)).toBe(
       "Det kunne ikke gøres i Aula lige nu. Prøv igen senere.",
     );
@@ -78,6 +92,22 @@ describe("reading a change back", () => {
       change: "notifications/clear",
       entry_id: "entry-a",
       kind: "calendar",
+    });
+  });
+
+  it("asks aula_connect/check for a change Aula Connect lists by its id, through the entry it lists it through", async () => {
+    const callWS = vi.fn<CallWS>(() => Promise.resolve({ result: "done" }));
+    await expect(
+      checkChange(
+        callWS,
+        { type: "aula_connect/sick/report", entry_id: "entry-x", child_id: 1001 },
+        { id: "u-1", through: "entry-a" },
+      ),
+    ).resolves.toBe("done");
+    expect(callWS.mock.calls[0]?.[0]).toEqual({
+      type: "aula_connect/check",
+      entry_id: "entry-a",
+      unsettled_id: "u-1",
     });
   });
 

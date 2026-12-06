@@ -30,7 +30,9 @@ async function mount(
   vi.setSystemTime(new Date(clock ?? item.clock));
   const connection = new FakeConnection();
   connection.respond = (message) =>
-    item.data(present(item.children.find((child) => child.child_id === message.child_id)));
+    message.child_id === undefined
+      ? undefined
+      : item.data(present(item.children.find((child) => child.child_id === message.child_id)));
   const hass = fakeHass({ connection, children: [...item.children], timeZone: item.zone });
   setup(hass);
   const card = document.createElement(tag) as Card;

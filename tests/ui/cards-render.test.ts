@@ -44,6 +44,7 @@ function changed(scenario: string, change: (data: WeekData, child: Child) => Wee
   return {
     setup: (hass: FakeHass) => {
       hass.connection.respond = (message: Record<string, unknown>) => {
+        if (message.child_id === undefined) return undefined;
         const child = present(item.children.find((c) => c.child_id === message.child_id));
         return change(item.data(child), child);
       };
@@ -1024,10 +1025,10 @@ describe("browsing the weeks", () => {
     const connection = hass.connection;
     const scenario = connection.respond;
     connection.respond = (message) =>
-      message.start === "2026-10-26"
+      typeof message.start !== "string" || message.start === "2026-10-26"
         ? scenario?.(message)
         : {
-            ...weekData(String(message.start)),
+            ...weekData(message.start),
             start: message.start,
             end: message.end,
           };

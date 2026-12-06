@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
-import type { Child } from "../../src/core/types.ts";
+import type { Child, UnsettledChange } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { sickChange } from "../../src/ui/aula-changes.ts";
 import type { AulaChange } from "../../src/ui/ledger.ts";
@@ -23,7 +23,7 @@ import {
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { checks, outcomes, sentOf, unconfirmed } from "./outcome-helpers.ts";
+import { checks, outcomes, sentOf, unconfirmed, type Outcome } from "./outcome-helpers.ts";
 import { type Commands, usePresenceTests } from "./presence-helpers.ts";
 
 usePresenceTests();
@@ -63,6 +63,9 @@ const ABSENCE: Commands = {
   "aula_connect/check": checks(["unknown"]),
 };
 
+/** How the windows' changes are answered; a test that changes it sets it back. */
+let refused: Outcome = "lost";
+
 /** What reading a change back finds. */
 type Found = "done" | "unknown";
 
@@ -98,7 +101,7 @@ function absence(change: string, config: Record<string, unknown> = {}, today = s
       today,
       commands: {
         ...ABSENCE,
-        [`aula_connect/${change}`]: outcomes(["lost"]),
+        [`aula_connect/${change}`]: outcomes([refused]),
         "aula_connect/check": checks([found]),
       },
     });
@@ -110,7 +113,7 @@ function week(change: string) {
       children: EVERY,
       config: { children: [IDA.child_id] },
       commands: {
-        [`aula_connect/${change}`]: outcomes(["lost"]),
+        [`aula_connect/${change}`]: outcomes([refused]),
         "aula_connect/check": checks([found]),
       },
     });
@@ -122,8 +125,8 @@ function messages(found: Found) {
     commands: {
       "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
       "aula_connect/thread": () => THREAD_MESSAGES,
-      "aula_connect/thread/reply": outcomes(["lost"]),
-      "aula_connect/thread/read": outcomes(["lost"]),
+      "aula_connect/thread/reply": outcomes([refused]),
+      "aula_connect/thread/read": outcomes([refused]),
       "aula_connect/check": checks([found]),
     },
   });
@@ -267,7 +270,7 @@ const WINDOWS: readonly Held[] = [
         children: EVERY,
         commands: {
           "aula_connect/posts/subscribe": () => POSTS,
-          "aula_connect/post/seen": outcomes(["lost"]),
+          "aula_connect/post/seen": outcomes([refused]),
           "aula_connect/check": checks([found]),
         },
       }),
@@ -283,7 +286,7 @@ const WINDOWS: readonly Held[] = [
         commands: {
           "aula_connect/albums/subscribe": () => ALBUMS,
           "aula_connect/album": () => ALBUM,
-          "aula_connect/album/seen": outcomes(["lost"]),
+          "aula_connect/album/seen": outcomes([refused]),
           "aula_connect/check": checks([found]),
         },
       }),
@@ -300,7 +303,7 @@ const WINDOWS: readonly Held[] = [
         commands: {
           "aula_connect/unread/subscribe": () => EVERY_UNREAD,
           "aula_connect/notifications/items": notificationItems,
-          "aula_connect/notifications/clear": outcomes(["lost"]),
+          "aula_connect/notifications/clear": outcomes([refused]),
           "aula_connect/check": checks([found]),
         },
       });
@@ -415,6 +418,7 @@ function another(own: AulaChange, clashes: boolean): AulaChange {
     entryId: own.entryId,
     childId: own.childId,
     message: { ...own.message, other: true },
+    same: `${own.same}|other`,
     clash: clashes
       ? own.clash
       : own.clash.map((clash) => ({ ...clash, key: `${clash.key}|other` })),
@@ -495,7 +499,7 @@ describe("every window with inputs, its change's answer lost and other inputs fi
         expect(windowText(card)).toContain("Det kan ikke ses, om dette gik igennem");
         expect(sendOn(card, window)).toBe(false);
       } else {
-        expect(texts(card, CHECK)).toEqual([]);
+        expect(sendOn(card, window)).toBe(true);
         await tap(card, ...window.send);
         expect(sentOf(hass, window.command)).toHaveLength(2);
       }
@@ -678,4 +682,128 @@ describe("a change in Aula held by the ledger", () => {
     expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
     expect(root(card).querySelector("dialog")).not.toBeNull();
   });
+});
+
+/** Returns `own` as Aula Connect lists a change not settled, sent from another device. */
+function listedOf(own: AulaChange): UnsettledChange {
+  const { type, ...args } = own.message;
+  return {
+    id: "u-1",
+    change: type.replace(/^aula_connect\//, ""),
+    arguments: args,
+    user_id: "user-2",
+    sent: "2026-10-29T08:00:00+00:00",
+    status: "unknown",
+  };
+}
+
+// A window holding its own change shows it in place of the choices that lead to it.
+async function chooseWhereOffered(card: Card, window: Held): Promise<void> {
+  for (const [selector, text] of window.choose ?? [])
+    if (all(card, selector).some((each) => text === undefined || each.textContent.includes(text)))
+      await tap(card, selector, text);
+}
+
+/** Sends `listed` by every subscription of the changes not settled, as Aula Connect does. */
+async function pushListed(card: Card, hass: FakeHass, listed: readonly UnsettledChange[]) {
+  for (const sub of hass.connection.subscriptions)
+    if (sub.message.type === "aula_connect/unsettled/subscribe") sub.callback({ changes: listed });
+  await settled(card);
+}
+
+describe("every window that sends a change in Aula, the change listed by Aula Connect", () => {
+  it.each(WINDOWS.map((window) => [window.name, window] as const))(
+    "%s: holds it after a reload, sent from anywhere, and reads it back by its id",
+    async (_name, window) => {
+      const listed = listedOf(await ownChange(window));
+      const { card, hass } = await window.mount("done");
+      await pushListed(card, hass, [listed]);
+      for (const [selector, text] of window.open) await tap(card, selector, text);
+      await window.fill?.(card);
+      await chooseWhereOffered(card, window);
+      expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
+      expect(sendOn(card, window)).toBe(false);
+      await tap(card, CHECK);
+      expect(sentOf(hass, "check")).toEqual([
+        { type: "aula_connect/check", entry_id: listed.arguments.entry_id, unsettled_id: "u-1" },
+      ]);
+      for (const button of all(card, window.send[0]))
+        if (button instanceof HTMLButtonElement && !button.disabled) button.click();
+      await settled(card);
+      expect(sentOf(hass, window.command)).toEqual([]);
+    },
+  );
+
+  it.each(WINDOWS.map((window) => [window.name, window] as const))(
+    "%s: holds it opened from the overview's list, filled with it",
+    async (_name, window) => {
+      const own = await ownChange(window);
+      const { card, hass } = await window.mount("unknown");
+      const { aula } = recordsFor(hass.connection);
+      aula.settle(aula.begin([own]), unconfirmed(own.message));
+      history.replaceState(null, "", "/aula/aula");
+      const overview = document.createElement("aula-connect-overview-card") as Card;
+      overview.setConfig({ type: "custom:aula-connect-overview-card" });
+      overview.hass = hass;
+      document.body.append(overview);
+      await settled(overview);
+      await tap(overview, ".aula-pending .family-open");
+      await settled(card);
+      for (const [selector, text] of windowText(card) === "" ? (window.again ?? window.open) : [])
+        await tap(card, selector, text);
+      await chooseWhereOffered(card, window);
+      expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
+      expect(sendOn(card, window)).toBe(false);
+    },
+  );
+});
+
+/** Opens `window`, sends its change, its answer `outcome`, and returns the card. */
+async function sentAs(window: Held, outcome: Outcome) {
+  refused = outcome;
+  try {
+    const mounted = await window.mount("unknown");
+    const { card } = mounted;
+    for (const [selector, text] of window.open) await tap(card, selector, text);
+    await window.fill?.(card);
+    for (const [selector, text] of window.choose ?? []) await tap(card, selector, text);
+    await tap(card, ...window.send);
+    return mounted;
+  } finally {
+    refused = "lost";
+  }
+}
+
+describe("every window that sends a change in Aula, refused by Aula Connect", () => {
+  it.each(WINDOWS.map((window) => [window.name, window] as const))(
+    "%s: holds a change refused as the same is not settled, with Tjek igen, never offering it again",
+    async (_name, window) => {
+      const { card, hass } = await sentAs(window, "unsettled");
+      expect(windowText(card)).toContain(
+        "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.",
+      );
+      expect(all(card, 'dialog .alert.error[role="alert"]')).toEqual([]);
+      expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
+      expect(sendOn(card, window)).toBe(false);
+      expect(sentOf(hass, window.command)).toHaveLength(1);
+    },
+  );
+
+  it.each(WINDOWS.map((window) => [window.name, window] as const))(
+    "%s: offers a change refused unsent again, saying nothing was sent",
+    async (_name, window) => {
+      const { card, hass } = await sentAs(window, "not_written");
+      expect(windowText(card)).toContain(
+        "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
+      );
+      expect(texts(card, CHECK)).toEqual([]);
+      expect(recordsFor(hass.connection).aula.entries()).toEqual([]);
+      // Offered again by its own name, or as sent again.
+      expect(
+        all(card, window.send[0]).some(
+          (button) => button instanceof HTMLButtonElement && !button.disabled,
+        ),
+      ).toBe(true);
+    },
+  );
 });

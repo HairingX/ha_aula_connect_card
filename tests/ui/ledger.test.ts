@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ChangeFailed } from "../../src/core/api.ts";
+import type { Child, UnsettledChange } from "../../src/core/types.ts";
+import { listedAula, type ListedAbout } from "../../src/ui/listed.ts";
 import {
   Blocked,
   conflicts,
+  FOUND_MS,
   Ledger,
   nameChange,
   pastBy,
   sameInAula,
   sendOnce,
+  type AulaChange,
   type Change,
   type Touch,
 } from "../../src/ui/ledger.ts";
@@ -29,6 +33,7 @@ import {
 import { wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
+import { CHILDREN } from "../fixtures/week.ts";
 import { unconfirmed } from "./outcome-helpers.ts";
 
 function change(touch: Touch, childId = 1001, entryId = "entry-a"): Change {
@@ -359,5 +364,124 @@ describe("the ledger of the changes in Aula outside Komme/gå", () => {
     expect(ledger.take(() => false)).toBeUndefined();
     expect(ledger.take(() => true)).toBe(entry);
     expect(ledger.take(() => true)).toBeUndefined();
+  });
+});
+
+describe("the ledger, with what Aula Connect lists as not settled", () => {
+  const CHILD = { ...CHILDREN[0], guardian: "Lise Testesen" } as Child;
+  const ABOUT: ListedAbout = {
+    children: [CHILD, { ...CHILD, entry_id: "entry-b", guardian: "Peter Testesen" }],
+    name: (child) => child.first_name,
+    zone: "Europe/Copenhagen",
+    names: () => [],
+  };
+  // As Aula Connect lists it: its arguments, then the command.
+  const SICK = { entry_id: "entry-a", child_id: CHILD.child_id, type: "aula_connect/sick/report" };
+
+  function listed(id: string, change: string, args: Record<string, unknown>): UnsettledChange {
+    return {
+      id,
+      change,
+      arguments: { entry_id: "entry-a", ...args },
+      user_id: "user-2",
+      sent: "2026-10-29T08:00:00+00:00",
+      status: "unknown",
+    };
+  }
+  const sick = (id = "u-1", entryId = "entry-a") =>
+    listedAula([listed(id, "sick/report", { entry_id: entryId, child_id: CHILD.child_id })], ABOUT);
+  const read = (id: string, thread: number) =>
+    listedAula([listed(id, "thread/read", { thread_id: thread })], ABOUT);
+
+  function ledgerOf(): { ledger: Ledger<AulaChange>; changed: ReturnType<typeof vi.fn> } {
+    const changed = vi.fn();
+    return { ledger: new Ledger<AulaChange>(changed, sameInAula), changed };
+  }
+
+  it("holds a change listed through several entries once, and one sent from here as it was sent", () => {
+    const { ledger } = ledgerOf();
+    ledger.begin([sickChange("sick/report", CHILD, "2026-10-29", "Ida")]);
+    ledger.listedIn("entry-a", sick("u-1", "entry-a"));
+    ledger.listedIn("entry-b", sick("u-1", "entry-b"));
+    expect(ledger.entries()).toMatchObject([{ status: "sending" }]);
+    expect(ledger.unsettled()).toEqual([]);
+    const { ledger: other } = ledgerOf();
+    other.listedIn("entry-a", sick("u-1", "entry-a"));
+    other.listedIn("entry-b", sick("u-1", "entry-b"));
+    expect(other.entries()).toMatchObject([{ unsettledId: "u-1", listedThrough: "entry-a" }]);
+  });
+
+  it("reads a listed change back through the entry it is listed through, by its id", () => {
+    const { ledger } = ledgerOf();
+    const own = sickChange("sick/report", CHILD, "2026-10-29", "Ida");
+    ledger.settle(ledger.begin([own]), unconfirmed(own.message));
+    expect(ledger.listedId(own.message)).toBeUndefined();
+    ledger.listedIn("entry-b", sick("u-1", "entry-b"));
+    expect(ledger.listedId(own.message)).toEqual({ id: "u-1", through: "entry-b" });
+  });
+
+  it("tells of a change only where what is listed changed, and forgets what is listed no more", () => {
+    const { ledger, changed } = ledgerOf();
+    ledger.listedIn("entry-a", sick());
+    ledger.listedIn("entry-a", sick());
+    expect(changed).toHaveBeenCalledTimes(1);
+    ledger.listedIn("entry-a", undefined);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(ledger.entries()).toEqual([]);
+  });
+
+  it("keeps a listed change the user hid hidden, listed again", () => {
+    const { ledger } = ledgerOf();
+    ledger.listedIn("entry-a", sick());
+    ledger.hide(SICK);
+    ledger.listedIn("entry-a", [...read("u-2", 7), ...sick()]);
+    expect(ledger.entries().map((entry) => [entry.action, entry.hidden ?? false])).toEqual([
+      ["thread/read", false],
+      ["sick/report", true],
+    ]);
+  });
+
+  it("settles and forgets one listed change, keeping those beside it", () => {
+    const { ledger } = ledgerOf();
+    ledger.listedIn("entry-a", [...read("u-2", 7), ...read("u-3", 8), ...sick()]);
+    ledger.settled(SICK);
+    expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2", "u-3"]);
+    ledger.forget((entry) => entry.unsettledId === "u-2");
+    expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-3"]);
+    ledger.forget(() => true);
+    expect(ledger.entries()).toEqual([]);
+  });
+
+  it("does not hold a listing read back again while Aula Connect still lists it", () => {
+    const { ledger } = ledgerOf();
+    ledger.listedIn("entry-a", [...sick(), ...read("u-2", 7)]);
+    ledger.settled(SICK);
+    ledger.listedIn("entry-a", [...sick(), ...read("u-2", 7)]);
+    expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2"]);
+    const unnamed = sick().map((entry) => {
+      const copy = { ...entry };
+      delete copy.unsettledId;
+      return copy;
+    });
+    ledger.listedIn("entry-b", unnamed);
+    ledger.settled(SICK);
+    ledger.listedIn("entry-b", unnamed);
+    expect(ledger.entries().map((entry) => entry.action)).toEqual(["thread/read", "sick/report"]);
+  });
+
+  it("says what reading a change back found for a while, the last found for each change", () => {
+    vi.useFakeTimers();
+    try {
+      const { ledger } = ledgerOf();
+      const [entry] = sick();
+      if (entry === undefined || entry.status === "sending") throw new Error("expected the entry");
+      ledger.found(entry, "unknown");
+      ledger.found(entry, "done");
+      expect(ledger.said().map((found) => found.result)).toEqual(["done"]);
+      vi.advanceTimersByTime(FOUND_MS);
+      expect(ledger.said()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

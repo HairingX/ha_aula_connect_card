@@ -713,6 +713,37 @@ describe("a reply or a read mark Aula answered with an error", () => {
     return mounted;
   }
 
+  it("does not mark a thread unread while a reply, which marks it read, is on its way", async () => {
+    const readThreads = {
+      ...MESSAGE_THREADS,
+      threads: MESSAGE_THREADS.threads.map((thread) => ({ ...thread, read: true })),
+    };
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/messages/subscribe": () => readThreads,
+        "aula_connect/thread": () => ({
+          ...THREAD_MESSAGES,
+          thread: { ...THREAD_MESSAGES.thread, read: true },
+        }),
+        "aula_connect/thread/reply": () => new Promise(() => undefined),
+      }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await type(card, "dialog textarea", "Ja, regntøj.");
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    for (const button of all(card, "dialog button"))
+      if (
+        button instanceof HTMLButtonElement &&
+        !button.disabled &&
+        button.textContent.includes("Markér som ulæst")
+      )
+        button.click();
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread/unread")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
+  });
+
   it("reads a reply back where it cannot be seen whether it went, and sends it again on a tap", async () => {
     const { card, hass } = await reply({
       "aula_connect/thread/reply": outcomes(["unknown", "after"], { read: true }),

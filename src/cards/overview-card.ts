@@ -203,7 +203,12 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       options,
       new Set(hours.flatMap(({ child, error }) => (error === undefined ? [] : [child.child_id]))),
     );
-    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options)}`;
+    return html`${aulaPending(this, ctx, paths, this.everyEntry)}${renderOverview(
+      view,
+      ctx,
+      this,
+      options,
+    )}`;
   }
 
   // A child's important notes, its institution's hours or its presence the page's address names

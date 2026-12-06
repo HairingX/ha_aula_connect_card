@@ -1,6 +1,7 @@
 /**
  * What Aula Connect sends by its subscriptions of what an entry keeps - the news, the albums, the
- * threads, the groups of the contact lists and what is unread - as one collection for each
+ * threads, the groups of the contact lists, what is unread and the changes not settled - as one
+ * collection for each
  * connection, entry and kind, shared by every card on the screen. A collection's state carries
  * its status beside its data, as home-assistant-js-websocket's collections pass no errors on.
  *
@@ -19,7 +20,15 @@
 
 import { getCollection, isConnectionLost, type Connection } from "home-assistant-js-websocket";
 
-import { albumsOf, errorCode, groupsOf, postsOf, threadsPageOf, unreadOf } from "./api.ts";
+import {
+  albumsOf,
+  errorCode,
+  groupsOf,
+  postsOf,
+  threadsPageOf,
+  unreadOf,
+  unsettledOf,
+} from "./api.ts";
 import type {
   Album,
   ContactGroup,
@@ -27,6 +36,7 @@ import type {
   Post,
   ThreadsPage,
   Unread,
+  UnsettledChange,
   Unsubscribe,
 } from "./types.ts";
 
@@ -34,7 +44,7 @@ import type {
 export const DOMAIN = "aula_connect";
 
 /** The kinds of what an entry keeps that Aula Connect sends by a subscription. */
-export type FeedKind = "posts" | "albums" | "messages" | "contact_groups" | "unread";
+export type FeedKind = "posts" | "albums" | "messages" | "contact_groups" | "unread" | "unsettled";
 
 /** What each kind's subscription sends, as the cards read it. */
 export interface FeedData {
@@ -48,6 +58,8 @@ export interface FeedData {
   readonly contact_groups: readonly ContactGroup[];
   /** What Aula's notifications leave unread, by kind. */
   readonly unread: Unread;
+  /** The changes sent to Aula that Aula Connect keeps as not settled. */
+  readonly unsettled: readonly UnsettledChange[];
 }
 
 /**
@@ -97,6 +109,7 @@ const PARSE: { readonly [K in FeedKind]: (message: unknown) => FeedData[K] } = {
   messages: threadsPageOf,
   contact_groups: groupsOf,
   unread: unreadOf,
+  unsettled: unsettledOf,
 };
 
 // Home Assistant's connection is home-assistant-js-websocket's own; its collections use only what

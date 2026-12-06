@@ -90,7 +90,7 @@ describe("a window holds a change that may have gone through any of its senders"
     await tap(card, PRIMARY, "Meld syg i dag");
     await tap(card, "dialog .choice:not(.face-choice)", "Peter");
     expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
-    expect(windowText(card)).toContain("Sygemelding af Ida i dag, sendt som Lise Testesen");
+    expect(windowText(card)).toContain("Forbindelsen til Home Assistant blev afbrudt");
     await tapIfOn(card, PRIMARY);
     expect(sentOf(hass, "sick/report").map((sent) => sent.entry_id)).toEqual(["entry-a"]);
   });
@@ -164,7 +164,6 @@ describe("a change found done settles only the window that sent it", () => {
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
     const messages = await beside(hass, "aula-connect-messages-card");
     await tap(messages, '[data-detail="thread|601"]');
-    expect(texts(messages, CHECK)).toEqual([]);
     expect(windowText(messages)).not.toContain("sendt til alle");
     expect(find(messages, "dialog .msg-input", undefined, HTMLTextAreaElement).disabled).toBe(
       false,

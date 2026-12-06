@@ -163,6 +163,31 @@ set up: the README.
     `notifications/clear`), reads it back again on a tap of **Tjek igen**, with the right of that
     change, and answers `result`: `done`, `not_done` or `unknown`; it sends nothing to Aula. An
     album opened and a picture shown, sent by themselves, say nothing of how they went.
+  - A change is the same as another where it does the same in Aula, as Aula Connect tells them
+    apart: a sick report or taking it back by its command, child and day; a vacation registered
+    by its children in any order, days and comment trimmed; a vacation deleted by its id; a
+    vacation request's answer by the request, child, days and comment trimmed; a meeting's time
+    booked or moved by its command, event, child, slot and time, and declined by its event and
+    child - each through any login; and through the same login only, a reply by its thread and
+    text trimmed, whichever command sent it, a read mark by its command and thread, notifications
+    cleared by their kind, a post or an album seen by its id, an invitation's answer by its event,
+    time, answer and numbers, and any other by its command and arguments, without the empty ones
+    and `page`. `aula_connect/unsettled/subscribe` with `entry_id` sends `changes`, those Aula
+    Connect cannot yet see went through or is sending: the changes sent through the entry, and
+    those of its enabled children sent through any login, where the user has that change's right
+    through it; each with `id`, `change` (the command without `aula_connect/`), `arguments` (as
+    sent), `user_id`, `sent` (ISO) and `status` (`sending`, `unknown` or `checking`). It sends
+    them at once and at each change, and `{"ended": true}` like the others. The cards hold every
+    listed change as their own, in every window that would send it and in the lists of what
+    waits for Aula, after a reload too; a change sent from this tab is held as on its way until
+    its answer, after which the list holds it. `aula_connect/check` with `entry_id` and
+    `unsettled_id` reads back that listed change, where it is listed through that entry (else
+    `not_found`), and settles it. A change sent while the same is listed is refused with
+    `unsettled`: it is held as that change is, with its **Tjek igen**, never shown as a failure
+    nor offered again. A change Aula Connect could not note before sending it is refused with
+    `home_assistant_error` and the translation key `not_written`: nothing was sent, and it is
+    offered again. An older Aula Connect that answers `unknown_command` to the subscription
+    leaves the cards to hold what they sent themselves, in memory.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula
     has a badge of it, and only for a user who may see what is unread), `important` with

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { unreadOf } from "../../src/core/api.ts";
+import { unreadOf, unsettledOf } from "../../src/core/api.ts";
 import {
   applyEntries,
   entriesCollection,
@@ -414,5 +414,31 @@ describe("what is unread", () => {
     expect(
       areaCounts(unreadOf({ unread: { pictures: [unreadItem("a1", { album_id: 77 })] } })),
     ).toEqual([{ area: areaOf("pictures"), count: 1 }]);
+  });
+});
+
+describe("the changes Aula Connect keeps as not settled", () => {
+  it("are read with their id, command, arguments, sender, time and status, the rest left out", () => {
+    const change = {
+      id: "u-1",
+      change: "sick/report",
+      arguments: { entry_id: "entry-a", child_id: 1001 },
+      user_id: "user-1",
+      sent: "2026-10-29T08:00:00+00:00",
+      status: "unknown",
+    };
+    expect(
+      unsettledOf({
+        changes: [
+          change,
+          { ...change, id: "u-2", user_id: null, status: "checking" },
+          { ...change, status: "done" },
+          { ...change, arguments: null },
+          { ...change, id: 3 },
+          "x",
+        ],
+      }),
+    ).toEqual([change, { ...change, id: "u-2", user_id: null, status: "checking" }]);
+    expect(unsettledOf({})).toEqual([]);
   });
 });

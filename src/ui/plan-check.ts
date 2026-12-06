@@ -5,7 +5,13 @@
  * @packageDocumentation
  */
 
-import { ChangeFailed, errorCode, type ChangeMessage, type CheckResult } from "../core/api.ts";
+import {
+  ChangeFailed,
+  errorCode,
+  mayHaveGone,
+  type ChangeMessage,
+  type CheckResult,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
@@ -42,7 +48,7 @@ export function failureOf(error: unknown): Failure {
   const message = error instanceof Error ? error.message : String(error);
   if (!(error instanceof ChangeFailed))
     return { code: errorCode(error), message, unsure: undefined, lost: false };
-  const unsure = error.code === "unknown" || error.lost;
+  const unsure = mayHaveGone(error);
   return {
     code: error.code,
     message,

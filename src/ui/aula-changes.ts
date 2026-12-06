@@ -27,7 +27,7 @@ import {
   type MeetingChange,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { formatDayRange } from "../core/dates.ts";
+import { addDays, formatDayMonth, formatDayRange } from "../core/dates.ts";
 import type {
   Child,
   Day,
@@ -39,6 +39,7 @@ import type {
 import { areaOf } from "../model/notifications.ts";
 import { oneLine } from "../model/notes.ts";
 import type { AulaChange, Clash, Opens } from "./ledger.ts";
+import { sameKey } from "./same.ts";
 
 /** The entry a change goes through: its id, and the name of its guardian. */
 type Through = Pick<Child, "entry_id" | "guardian">;
@@ -48,8 +49,8 @@ type ChildThrough = Pick<Child, "entry_id" | "child_id" | "guardian">;
 
 const ABSENCE: Opens = { page: "absence" };
 
-// A text cut to one short line, as it is quoted.
-function quoted(text: string): string {
+/** Returns a text cut to one short line, as a change quotes it. */
+export function quoted(text: string): string {
   const line = oneLine(text);
   return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
 }
@@ -63,6 +64,13 @@ function days(ctx: ViewContext, from: Day, to: Day): string {
   return formatDayRange(from, to, ctx.language, "long");
 }
 
+/** Says the day a change is for, as it reads after what it does: today, yesterday, or its date. */
+export function onDay(ctx: ViewContext, day: Day): string {
+  if (day === ctx.today) return ctx.t("kgToday");
+  if (day === addDays(ctx.today, -1)) return ctx.t("onYesterday");
+  return ctx.t("onDate", { day: formatDayMonth(day, ctx.language) });
+}
+
 /** Returns a child's sick report of `day`, or taking it back, the child named `name`. */
 export function sickChange(
   action: "sick/report" | "sick/undo",
@@ -70,17 +78,22 @@ export function sickChange(
   day: Day,
   name: string,
 ): AulaChange {
+  const message = sickMessage(action, entry);
   return {
     action,
     entryId: entry.entry_id,
     childId: entry.child_id,
-    message: sickMessage(action, entry),
+    message,
+    same: sameKey(message, day),
     on: day,
     clash: [{ key: `sick|${String(entry.child_id)}`, part: day }],
     words: (ctx) =>
       sentAs(
         ctx,
-        ctx.t(action === "sick/report" ? "kgChangeSick" : "kgChangeUndo", { name }),
+        ctx.t(action === "sick/report" ? "kgChangeSick" : "kgChangeUndo", {
+          name,
+          day: onDay(ctx, day),
+        }),
         entry,
       ),
     opens:
@@ -90,9 +103,13 @@ export function sickChange(
   };
 }
 
-// A reply's text in a thread: two replies of the same text, as one guardian, are the same.
-function replyClash(entryId: string, threadId: string | number, text: string): Clash {
-  return { key: `reply|${entryId}|${String(threadId)}`, part: oneLine(text) };
+// A reply's text in a thread, which two replies of the same text change alike; and the thread's
+// read mark, which a reply moves, so that marking the thread read or not clashes with a reply.
+function replyClash(entryId: string, threadId: string | number, text: string): Clash[] {
+  return [
+    { key: `reply|${entryId}|${String(threadId)}`, part: oneLine(text) },
+    { key: `read|${entryId}|${String(threadId)}`, part: `reply:${oneLine(text)}` },
+  ];
 }
 
 /** Returns a message about a child, the child named `name`, written in a thread. */
@@ -102,13 +119,22 @@ export function sickMessageChange(
   text: string,
   name: string,
 ): AulaChange {
+  const message = sickReplyMessage(entry, threadId, text);
   return {
     action: "message/reply",
     entryId: entry.entry_id,
     childId: entry.child_id,
-    message: sickReplyMessage(entry, threadId, text),
-    clash: [replyClash(entry.entry_id, threadId, text)],
-    words: (ctx) => sentAs(ctx, ctx.t("kgChangeMessage", { name, text: quoted(text) }), entry),
+    message,
+    same: sameKey(message),
+    clash: replyClash(entry.entry_id, threadId, text),
+    words: (ctx, shown = true) =>
+      sentAs(
+        ctx,
+        shown
+          ? ctx.t("kgChangeMessage", { name, text: quoted(text) })
+          : ctx.t("kgChangeMessageUnquoted", { name }),
+        entry,
+      ),
     opens: { page: "absence", address: { kind: "sygemeld", ids: [] } },
   };
 }
@@ -132,11 +158,13 @@ export function vacationAddChange(
   vacation: VacationAsked,
 ): AulaChange {
   const { start, end, comment, names } = vacation;
+  const message = vacationAddMessage(entry.entry_id, childIds, start, end, comment);
   return {
     action: "vacation/add",
     entryId: entry.entry_id,
     childId: 0,
-    message: vacationAddMessage(entry.entry_id, childIds, start, end, comment),
+    message,
+    same: sameKey(message),
     clash: childIds.map((id) => ({ key: `vacation|${String(id)}`, from: start, to: end })),
     words: (ctx) =>
       sentAs(ctx, ctx.t("kgChangeVacation", { names, days: days(ctx, start, end) }), entry),
@@ -152,11 +180,13 @@ export function vacationDeleteChange(
   vacation: Omit<VacationAsked, "comment">,
 ): AulaChange {
   const { start, end, names } = vacation;
+  const message = vacationDeleteMessage(entry.entry_id, id);
   return {
     action: "vacation/delete",
     entryId: entry.entry_id,
     childId: 0,
-    message: vacationDeleteMessage(entry.entry_id, id),
+    message,
+    same: sameKey(message),
     clash: childIds.map((child) => ({ key: `vacation|${String(child)}`, from: start, to: end })),
     words: (ctx) =>
       sentAs(ctx, ctx.t("kgChangeVacationDelete", { names, days: days(ctx, start, end) }), entry),
@@ -171,11 +201,13 @@ export function requestAnswerChange(
   answer: { readonly days: readonly VacationDay[]; readonly comment: string },
   name: string,
 ): AulaChange {
+  const message = requestAnswerMessage(entry, request.id, answer.days, answer.comment);
   return {
     action: "vacation_request/answer",
     entryId: entry.entry_id,
     childId: entry.child_id,
-    message: requestAnswerMessage(entry, request.id, answer.days, answer.comment),
+    message,
+    same: sameKey(message),
     clash: [{ key: `request|${String(request.id)}`, part: String(entry.child_id) }],
     words: (ctx) =>
       sentAs(ctx, ctx.t("kgChangeRequest", { title: quoted(request.title), name }), entry),
@@ -207,11 +239,13 @@ export function eventAnswerChange(
   event: EventAsked,
   request: EventAnswerRequest,
 ): AulaChange {
+  const message = eventAnswerMessage(entry.entry_id, event.id, request);
   return {
     action: "event/answer",
     entryId: entry.entry_id,
     childId: 0,
-    message: eventAnswerMessage(entry.entry_id, event.id, request),
+    message,
+    same: sameKey(message),
     clash: [
       {
         key: `answer|${entry.entry_id}|${String(event.id)}`,
@@ -237,11 +271,13 @@ export function meetingChange(
   time: Pick<MeetingTime, "slot_id" | "index">,
   name: string,
 ): AulaChange {
+  const message = meetingMessage(change, entry, event.id, time);
   return {
     action: `meeting/${change}`,
     entryId: entry.entry_id,
     childId: entry.child_id,
-    message: meetingMessage(change, entry, event.id, time),
+    message,
+    same: sameKey(message),
     clash: [{ key: `meeting|${String(event.id)}|${String(entry.child_id)}` }],
     words: (ctx) =>
       sentAs(ctx, ctx.t(MEETING_WORDS[change], { name, title: quoted(event.title) }), entry),
@@ -265,16 +301,20 @@ function threadOpens(thread: ThreadAsked): Opens {
 
 /** Returns a reply of `text` to everyone in a thread. */
 export function threadReplyChange(entry: Through, thread: ThreadAsked, text: string): AulaChange {
+  const message = threadReplyMessage(entry.entry_id, thread.id, text, thread.page);
   return {
     action: "thread/reply",
     entryId: entry.entry_id,
     childId: 0,
-    message: threadReplyMessage(entry.entry_id, thread.id, text, thread.page),
-    clash: [replyClash(entry.entry_id, thread.id, text)],
-    words: (ctx) =>
+    message,
+    same: sameKey(message),
+    clash: replyClash(entry.entry_id, thread.id, text),
+    words: (ctx, shown = true) =>
       sentAs(
         ctx,
-        ctx.t("kgChangeReply", { subject: quoted(thread.subject), text: quoted(text) }),
+        shown
+          ? ctx.t("kgChangeReply", { subject: quoted(thread.subject), text: quoted(text) })
+          : ctx.t("changeReplyThread"),
         entry,
       ),
     opens: threadOpens(thread),
@@ -287,18 +327,22 @@ export function threadMarkChange(
   entry: Through,
   thread: ThreadAsked,
 ): AulaChange {
+  const message = threadMarkMessage(action, entry.entry_id, thread.id, thread.page);
   return {
     action,
     entryId: entry.entry_id,
     childId: 0,
-    message: threadMarkMessage(action, entry.entry_id, thread.id, thread.page),
+    message,
+    same: sameKey(message),
     clash: [{ key: `read|${entry.entry_id}|${String(thread.id)}` }],
-    words: (ctx) =>
+    words: (ctx, shown = true) =>
       sentAs(
         ctx,
-        ctx.t(action === "thread/read" ? "kgChangeRead" : "kgChangeUnread", {
-          subject: quoted(thread.subject),
-        }),
+        shown
+          ? ctx.t(action === "thread/read" ? "kgChangeRead" : "kgChangeUnread", {
+              subject: quoted(thread.subject),
+            })
+          : ctx.t(action === "thread/read" ? "changeReadThread" : "changeUnreadThread"),
         entry,
       ),
     opens: threadOpens(thread),
@@ -307,11 +351,13 @@ export function threadMarkChange(
 
 /** Returns telling Aula a post, titled `title`, was seen. */
 export function postSeenChange(entry: Through, postId: number, title: string): AulaChange {
+  const message = postSeenMessage(entry.entry_id, postId);
   return {
     action: "post/seen",
     entryId: entry.entry_id,
     childId: 0,
-    message: postSeenMessage(entry.entry_id, postId),
+    message,
+    same: sameKey(message),
     clash: [{ key: `post|${entry.entry_id}|${String(postId)}` }],
     words: (ctx) => sentAs(ctx, ctx.t("kgChangeSeen", { title: quoted(title) }), entry),
     opens: { page: "news", address: { kind: "opslag", ids: [String(postId)] } },
@@ -320,11 +366,13 @@ export function postSeenChange(entry: Through, postId: number, title: string): A
 
 /** Returns telling Aula an album's pictures, the album titled `title`, were seen. */
 export function albumSeenChange(entry: Through, albumId: number, title: string): AulaChange {
+  const message = albumSeenMessage(entry.entry_id, albumId);
   return {
     action: "album/seen",
     entryId: entry.entry_id,
     childId: 0,
-    message: albumSeenMessage(entry.entry_id, albumId),
+    message,
+    same: sameKey(message),
     clash: [{ key: `album|${entry.entry_id}|${String(albumId)}` }],
     words: (ctx) => sentAs(ctx, ctx.t("kgChangeSeen", { title: quoted(title) }), entry),
     opens: { page: "gallery", address: { kind: "album", ids: [String(albumId)] } },
@@ -337,11 +385,13 @@ export function albumSeenChange(entry: Through, albumId: number, title: string):
  */
 export function clearChange(entry: Through, kind: UnreadKind | undefined): AulaChange {
   const area = kind === undefined ? undefined : areaOf(kind);
+  const message = clearMessage(entry.entry_id, kind);
   return {
     action: "notifications/clear",
     entryId: entry.entry_id,
     childId: 0,
-    message: clearMessage(entry.entry_id, kind),
+    message,
+    same: sameKey(message),
     clash: [
       {
         key: `notifications|${entry.entry_id}`,

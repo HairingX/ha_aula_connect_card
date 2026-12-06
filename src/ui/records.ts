@@ -537,7 +537,7 @@ export class PlanRecords {
     for (const record of records()) this.set({ ...record, status: "checking" });
     for (const each of deletes())
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
-    const result = await checkChange(callWS, sent);
+    const result = await checkChange(callWS, sent, this.ledger.listedId(sent));
     const meanwhile = this.#reading.get(message);
     this.#reading.delete(message);
     // Settled meanwhile, as the plans showed it done: the late answer changes and says nothing.

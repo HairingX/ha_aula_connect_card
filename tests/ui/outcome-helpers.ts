@@ -10,9 +10,11 @@ import { lostCommand, wsError } from "../fake-hass.ts";
 
 /**
  * How a change is answered: done, done though Aula answered with an error, found not done, not
- * known whether done, or not answered as the connection to Home Assistant was lost on its way.
+ * known whether done, not answered as the connection to Home Assistant was lost on its way,
+ * refused as the same change is not settled, or refused unsent as Aula Connect could not note it.
  */
-export type Outcome = "ok" | "after" | "not_done" | "unknown" | "lost";
+export type Outcome =
+  "ok" | "after" | "not_done" | "unknown" | "lost" | "unsettled" | "not_written";
 
 /** What the window says where Aula answered with an error and it was not done. */
 export const NOT_DONE = "Aula svarede med en fejl, og det blev ikke gjort.";
@@ -47,6 +49,11 @@ export function outcomes(
     if (outcome === "not_done") throw wsError("not_done", "Aula answered with an error");
     if (outcome === "unknown") throw wsError("unknown", "Aula could not be read back");
     if (outcome === "lost") throw lostCommand();
+    if (outcome === "unsettled") throw wsError("unsettled", "The same change is not settled");
+    if (outcome === "not_written")
+      throw Object.assign(wsError("home_assistant_error", "Could not note the change"), {
+        translation_key: "not_written",
+      });
     return outcome === "after" ? { ...answer, after_error: true } : answer;
   };
 }

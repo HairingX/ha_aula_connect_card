@@ -58,6 +58,7 @@ import type { AulaChange, Ledger } from "./ledger.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
+import { listedAula, listedPlans, type ListedAbout } from "./listed.ts";
 import { recordsFor, type PlanRecords } from "./records.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
 import { head, modal } from "./window.ts";
@@ -154,6 +155,8 @@ export interface CardState {
    * on its way, or not settled; asked at every render of it.
    */
   keep(): void;
+  /** Says `text` through the cards' polite live region. */
+  say(text: string): void;
 }
 
 /**
@@ -237,6 +240,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #path = "";
   /** Every child listed, each once, as of the last render with the children. */
   #listed: readonly Child[] = [];
+  #every: readonly Child[] = [];
+
+  /** Every child Aula Connect lists to the user, once for each entry it is listed through. */
+  protected get everyEntry(): readonly Child[] {
+    return this.#every;
+  }
   #unwatchAddress: (() => void) | undefined;
   /** What the card follows of Aula Connect's subscriptions. */
   protected readonly feeds = new Feeds(() => {
@@ -499,6 +508,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Keeps the open window open after a while without a touch, until it renders without asking. */
   keep(): void {
     this.#kept = true;
+  }
+
+  /** Says `text` through the cards' polite live region. */
+  say(text: string): void {
+    recordsFor(this.connection).say(text);
   }
 
   /** Tells whether the connection to Home Assistant is up, as the store last heard. */
@@ -1045,6 +1059,26 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     );
   }
 
+  // What Aula Connect keeps as not settled is held by the connection's ledgers, through every entry
+  // listed; where it keeps nothing, as an older Aula Connect, they hold what was sent from here.
+  // A sick report is for its own day, and nothing is changed of it once the day is gone.
+  #followUnsettled(list: readonly Child[], ctx: ViewContext): void {
+    const records = recordsFor(this.connection);
+    records.aula.forget((entry) => entry.on !== undefined && entry.on < ctx.today);
+    const about: ListedAbout = {
+      children: list,
+      name: (child) => this.face(child).name,
+      zone: ctx.zone,
+      names: (entryId, childId) => records.names(entryId, childId),
+    };
+    for (const entryId of new Set(list.map((child) => child.entry_id))) {
+      const load = this.feeds.get(this.connection, entryId, "unsettled");
+      const listed = load.error === undefined ? load.data : undefined;
+      records.aula.listedIn(entryId, listed && listedAula(listed, about));
+      records.ledger.listedIn(entryId, listed && listedPlans(listed, about));
+    }
+  }
+
   #body(snapshot: StoreSnapshot | undefined, config: Config, ctx: ViewContext): unknown {
     const { t } = ctx;
     const children = snapshot?.children;
@@ -1059,6 +1093,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       return children.refreshing ? loading(t) : html`${top}${alert("info", t("noChildren"))}`;
     }
     this.#listed = selectChildren(children.list, []).shown;
+    this.#every = children.list;
+    this.#followUnsettled(children.list, ctx);
     const { hidden } = selection();
     let shownConfig = config;
     if (this.followsSelection && hidden.length > 0) {

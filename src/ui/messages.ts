@@ -51,6 +51,7 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
+import { identity, type AulaChange, type Pending } from "./ledger.ts";
 import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
@@ -91,6 +92,8 @@ interface ThreadWindow {
   reply: Step;
   /** The reply being written. */
   text: string;
+  /** The change not settled that holds the reply, which the read mark need not say again. */
+  replyHeld?: Pending<AulaChange> | undefined;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
   /** Whether the window knows whether the thread is read: it is listed, or Aula Connect told it. */
@@ -239,7 +242,7 @@ function replyPart(
   };
   const text = open.text.trim();
   const changes = text === "" ? [] : [threadReplyChange(item.entry, threadOf(item), text)];
-  heldBy(state, step, changes, replied);
+  open.replyHeld = heldBy(state, step, changes, replied);
   const go = whileOnline(state, WINDOW_WAIT);
   if (step.done) {
     return {
@@ -336,8 +339,13 @@ function readPart(
   const offered = unread || open.told;
   if (!offered && !held(step)) return DONE;
   const go = whileOnline(state, WINDOW_WAIT);
+  const { blocked } = step;
+  const told =
+    blocked !== undefined &&
+    open.replyHeld !== undefined &&
+    identity(blocked) === identity(open.replyHeld);
   return {
-    above: stepFailure(state, step, ctx),
+    above: told ? nothing : stepFailure(state, step, ctx),
     action: !offered
       ? nothing
       : html`<button

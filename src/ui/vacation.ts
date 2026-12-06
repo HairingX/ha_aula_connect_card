@@ -191,7 +191,9 @@ export function openAddVacation(
         draft,
         groups.map((group) => group.change),
         (entry) => {
-          draft.saved.add(entry.entryId);
+          // The same vacation, whichever login sent it, is the group's that would send it.
+          for (const group of groups)
+            if (group.change.same === entry.same) draft.saved.add(group.entry.entry_id);
           draft.done = addGroups(draft, children, state).length === 0;
           if (draft.done) finish();
           else changed();
@@ -224,9 +226,11 @@ function addWindow(
   add: () => void,
 ): TemplateResult {
   const { t } = ctx;
+  // With one child there is no choice of children to show whom it is for: the head names it.
+  const [only] = children;
   const top = head(
     t("addVacation"),
-    [],
+    children.length === 1 && only ? [state.face(only.family.child).name] : [],
     [],
     ctx,
     close,

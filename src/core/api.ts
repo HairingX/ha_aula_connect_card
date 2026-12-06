@@ -74,6 +74,8 @@ import {
   type Unread,
   type UnreadItem,
   type UnreadKind,
+  type UnsettledChange,
+  type UnsettledStatus,
   type Cleared,
   type NotificationItem,
   type NotificationItems,
@@ -961,7 +963,10 @@ function eventById(item: Fields, id: number): EventById {
   };
 }
 
-function errorField(error: unknown, field: "code" | "message"): string | undefined {
+function errorField(
+  error: unknown,
+  field: "code" | "message" | "translation_key",
+): string | undefined {
   if (typeof error !== "object" || error === null || !(field in error)) return undefined;
   const value = (error as Record<string, unknown>)[field];
   return typeof value === "string" ? value : undefined;
@@ -1002,6 +1007,8 @@ export class ChangeFailed extends Error {
   readonly lost: boolean;
   /** Whether Aula Connect answered the change with this error, rather than no answer coming. */
   readonly answered: boolean;
+  /** The key of Aula Connect's own words for the error, such as `not_written`; undefined for none. */
+  readonly key: string | undefined;
 
   /**
    * Takes in `error`, which the change `sent` failed with; `answered` says whether the change had
@@ -1014,6 +1021,7 @@ export class ChangeFailed extends Error {
     this.unsent = error instanceof NotConnected;
     this.lost = !this.unsent && isConnectionLost(error);
     this.answered = answered ?? (!this.unsent && !this.lost);
+    this.key = errorField(error, "translation_key");
   }
 
   /**
@@ -1064,23 +1072,68 @@ export type CheckResult = "done" | "not_done" | "unknown";
 
 /**
  * Reads back whether the change `sent` was done, sending nothing to Aula but a read: `unknown`
- * where it cannot be told.
+ * where it cannot be told. Where Aula Connect lists it as not settled, by `listed`'s id through
+ * the entry it lists it through, it reads back the change as it kept it.
  */
-export async function checkChange(callWS: CallWS, sent: ChangeMessage): Promise<CheckResult> {
+export async function checkChange(
+  callWS: CallWS,
+  sent: ChangeMessage,
+  listed?: { readonly id: string; readonly through: string },
+): Promise<CheckResult> {
   const { type, ...args } = sent;
   try {
     const answer = fields(
-      await callWS({
-        ...args,
-        type: "aula_connect/check",
-        change: type.replace(/^aula_connect\//, ""),
-      }),
+      await callWS(
+        listed === undefined
+          ? { ...args, type: "aula_connect/check", change: type.replace(/^aula_connect\//, "") }
+          : { type: "aula_connect/check", entry_id: listed.through, unsettled_id: listed.id },
+      ),
     );
     const result = answer?.result;
     return result === "done" || result === "not_done" ? result : "unknown";
   } catch {
     return "unknown";
   }
+}
+
+const UNSETTLED_STATUS: readonly UnsettledStatus[] = ["sending", "unknown", "checking"];
+
+function unsettledChange(item: Fields): UnsettledChange | undefined {
+  const status = UNSETTLED_STATUS.find((known) => known === item.status);
+  const args = fields(item.arguments);
+  if (!text(item.id) || !text(item.change) || !args || !text(item.sent) || status === undefined)
+    return undefined;
+  return {
+    id: item.id,
+    change: item.change,
+    arguments: args,
+    user_id: or(item.user_id, null),
+    sent: item.sent,
+    status,
+  };
+}
+
+/** Returns the changes not settled that `aula_connect/unsettled/subscribe` sends. */
+export function unsettledOf(message: unknown): UnsettledChange[] {
+  return items(fields(message)?.changes, unsettledChange);
+}
+
+/**
+ * Tells whether a change that failed with `error` may have been done: no answer told, the
+ * connection was lost after it was sent, or Aula Connect refused it as the same change, sent
+ * before from anywhere, is not settled.
+ */
+export function mayHaveGone(error: unknown): error is ChangeFailed {
+  return (
+    error instanceof ChangeFailed &&
+    (error.code === "unknown" || error.code === "unsettled" || error.lost)
+  );
+}
+
+/** Tells whether Aula Connect refused a change as it could not write it down: nothing was sent. */
+export function notWritten(error: unknown): boolean {
+  const key = error instanceof ChangeFailed ? error.key : errorField(error, "translation_key");
+  return key === "not_written";
 }
 
 /** Returns the code of an error from the API, such as `unknown_command`. */
@@ -1112,6 +1165,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
   if (error instanceof NotConnected || (error instanceof ChangeFailed && error.unsent))
     return t("actionOffline");
   if (error instanceof ChangeFailed && error.lost) return t("changeLost");
+  // Aula Connect could not write the change down before sending it, so it sent nothing.
+  if (notWritten(error)) return t("changeNotWritten");
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");
@@ -1132,6 +1187,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
       );
     case "unknown":
       return t("changeUnknown");
+    case "unsettled":
+      return t("changeUnsettled");
     default:
       return t("actionFailed");
   }

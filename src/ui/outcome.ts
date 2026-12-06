@@ -8,9 +8,17 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, ChangeFailed, checkChange, errorCode, type Sent } from "../core/api.ts";
+import {
+  actionErrorText,
+  ChangeFailed,
+  checkChange,
+  errorCode,
+  mayHaveGone,
+  type CheckResult,
+  type Sent,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { Translate } from "../core/i18n.ts";
+import type { TextKey, Translate } from "../core/i18n.ts";
 import type { CallWS } from "../core/types.ts";
 import type { CardState } from "./card.ts";
 import {
@@ -18,10 +26,12 @@ import {
   sameMessage,
   sendOnce,
   type AulaChange,
+  type Found,
   type Ledger,
   type Pending,
   type Unsettled,
 } from "./ledger.ts";
+import { joinSentences } from "./plan-lines.ts";
 import { alert, icon } from "./primitives.ts";
 
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
@@ -123,6 +133,10 @@ export interface Step {
   blocked?: Pending<AulaChange> | undefined;
   /** What is done where reading back finds the change that failed done after all. */
   found?: () => void;
+  /** The change not settled the step waited for last, whose reading back it says. */
+  waited?: Pending<AulaChange> | undefined;
+  /** What reading back a change of its own, from elsewhere, found, once it is taken in. */
+  told?: Found<AulaChange> | undefined;
 }
 
 /** What a step does besides being done, where its change fails. */
@@ -142,7 +156,7 @@ export interface Outcomes {
  * tap.
  */
 export function unsure(error: unknown): boolean {
-  return errorCode(error) === "unknown" || (error instanceof ChangeFailed && error.lost);
+  return mayHaveGone(error) || errorCode(error) === "unknown";
 }
 
 /**
@@ -194,6 +208,22 @@ export function heldBy(
     .find((entry) => changes.some((change) => sameChange(change, entry)));
   if (own !== undefined || step.busy) state.keep();
   if (step.busy) return own;
+  // Read back from elsewhere, as from the list of changes not settled: found done, the window
+  // shows it done; found not done, it offers it again.
+  const told = state.changes
+    .said()
+    .find((found) => changes.some((change) => change.same === found.entry.same));
+  if (own === undefined && told !== undefined && step.told !== told) {
+    step.told = told;
+    const { entry, result } = told;
+    if (result === "done") {
+      step.done = true;
+      step.afterError = false;
+      found?.(entry);
+      return undefined;
+    }
+    if (result === "not_done") step.error = entry.error.withCode("not_done");
+  }
   step.away = own?.status === "sending";
   if (own === undefined || own.status === "sending") {
     if (unsure(step.error)) step.error = undefined;
@@ -202,6 +232,7 @@ export function heldBy(
       own ??
       changes.map((change) => state.changes.blocking(change)).find((entry) => entry !== undefined);
     if (step.blocked === own) step.blocked = undefined;
+    if (step.blocked) step.waited = step.blocked;
     return own ?? step.blocked;
   }
   // The step's own failure knows best what is done where it is found done.
@@ -216,18 +247,42 @@ export function heldBy(
   return own;
 }
 
+const FOUND: Readonly<Record<CheckResult, TextKey>> = {
+  done: "kgChangeDone",
+  not_done: "kgChangeNotDone",
+  unknown: "kgChangeStillUnknown",
+};
+
+/** Says what reading back a change found, in the words of Komme/gå's list. */
+export function foundText(result: CheckResult, t: Translate): string {
+  return t(FOUND[result]);
+}
+
 /**
  * Reads back the change `entry` holds, whichever window sent it, settling the card's ledger by
- * what it found, and draws the card again.
+ * what it found, which the ledger tells for a while and the live region says, and draws the card
+ * again. `quote` tells whether the change's text may be said.
  */
-export function checkEntry(
-  state: Pick<CardState, "callWS" | "changes" | "requestUpdate">,
+export async function checkEntry(
+  state: Pick<CardState, "callWS" | "changes" | "requestUpdate" | "say">,
   entry: Unsettled<AulaChange>,
-): Promise<void> {
-  const update = (): void => {
-    state.requestUpdate();
-  };
-  return recheck(state.callWS, entry.error, update, update, state.changes);
+  ctx: ViewContext,
+  quote = true,
+): Promise<CheckResult> {
+  let result: CheckResult = "done";
+  await recheck(
+    state.callWS,
+    entry.error,
+    () => undefined,
+    (error) => {
+      result = errorCode(error) === "not_done" ? "not_done" : "unknown";
+    },
+    state.changes,
+  );
+  state.changes.found(entry, result);
+  state.say(joinSentences([entry.words(ctx, quote), foundText(result, ctx.t)]));
+  state.requestUpdate();
+  return result;
 }
 
 /**
@@ -379,7 +434,7 @@ export async function recheck(
     return;
   }
   changes?.checking(error.sent);
-  const result = await checkChange(callWS, error.sent);
+  const result = await checkChange(callWS, error.sent, changes?.listedId(error.sent));
   changes?.checked(error.sent, result);
   if (result === "done") done();
   else failed(error.withCode(result));
@@ -418,7 +473,8 @@ export function changeFailure(
   text = actionErrorText(error, t),
 ): TemplateResult | typeof nothing {
   if (error === undefined) return nothing;
-  return html`${alert("error", text)}${
+  // Refused as the same change sent before is not settled, nothing failed: it is held.
+  return html`${alert(errorCode(error) === "unsettled" ? "info" : "error", text)}${
     check && unsure(error)
       ? html`<div class="window-actions check-again">
           <button
@@ -445,8 +501,12 @@ export function stepFailure(
 ): TemplateResult | typeof nothing {
   const { t } = ctx;
   forgetUnsent(state, step);
-  const { blocked } = step;
-  if (blocked) return heldNote(state, blocked, ctx);
+  const { blocked, waited } = step;
+  // What reading back the change it waited for found is said where the step shows its state.
+  const said = waited && state.changes.said().find((found) => found.entry.same === waited.same);
+  const note = said ? alert("info", foundText(said.result, t)) : nothing;
+  if (blocked) return html`${note}${heldNote(state, blocked, ctx)}`;
+  if (said) return note;
   return changeFailure(
     step.error,
     t,
@@ -484,7 +544,7 @@ export function heldNote(
         aria-disabled=${go.disabled}
         aria-describedby=${go.describedBy}
         @click=${go.click(() => {
-          void checkEntry(state, entry);
+          void checkEntry(state, entry, ctx);
         })}
       >
         ${checking ? t("checking") : t("checkAgain")}

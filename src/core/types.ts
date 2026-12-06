@@ -1123,3 +1123,22 @@ export interface GoHomeWith {
   /** Its main group, such as its class; null where Aula names none. */
   readonly group: string | null;
 }
+
+/** Where a change Aula Connect keeps as not settled stands: out, sent without telling, or read back. */
+export type UnsettledStatus = "sending" | "unknown" | "checking";
+
+/** A change sent to Aula that Aula Connect keeps as not settled, whoever sent it and from where. */
+export interface UnsettledChange {
+  /** Aula Connect's id of it. */
+  readonly id: string;
+  /** Its command, without `aula_connect/`. */
+  readonly change: string;
+  /** Its arguments, as Aula Connect kept them, with the entry it was sent through. */
+  readonly arguments: Readonly<Record<string, unknown>>;
+  /** The Home Assistant user who sent it; null for an automation. */
+  readonly user_id: string | null;
+  /** When it was sent, ISO. */
+  readonly sent: string;
+  /** Where it stands. */
+  readonly status: UnsettledStatus;
+}
