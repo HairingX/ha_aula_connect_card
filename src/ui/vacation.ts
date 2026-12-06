@@ -30,6 +30,8 @@ import {
   stepAfterError,
   stepFailure,
   whileOnline,
+  windowWait,
+  WINDOW_WAIT,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -181,6 +183,7 @@ function addWindow(
   const valid = vacationValid(draft.start, draft.end, ctx.today);
   const chosen = children.filter((item) => draft.chosen.has(item.family.child.child_id));
   const ready = valid && chosen.length > 0 && !held(draft);
+  const go = whileOnline(state, WINDOW_WAIT);
   // Once it is registered for some, the rest is registered for the same days.
   const fixed = draft.busy || draft.saved.size > 0;
   const saved = (item: ChildVacations): boolean => draft.saved.has(item.entry.entry_id);
@@ -277,10 +280,17 @@ function addWindow(
           )
         : nothing
     }
-    ${stepFailure(state, draft, t)}
+    ${stepFailure(state, draft, t)} ${windowWait(state, t, draft)}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
-      <button class="filled-button" type="button" ?disabled=${!ready} @click=${add}>
+      <button
+        class="filled-button"
+        type="button"
+        ?disabled=${!ready}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(add)}
+      >
         ${draft.busy ? t("sending") : t("addVacation")}
       </button>
     </div>`;
@@ -325,6 +335,7 @@ export function openDeleteVacation(
     );
   };
   state.openModal(key, (ctx, close) => {
+    const go = whileOnline(state, WINDOW_WAIT);
     const { t } = ctx;
     const faces = items.map((item) => state.face(item.child));
     const days = formatDayRange(group.start, group.end, ctx.language, "long");
@@ -391,14 +402,16 @@ export function openDeleteVacation(
                   )
                 : nothing
             }
-            ${stepFailure(state, step, t)}
+            ${stepFailure(state, step, t)} ${windowWait(state, t, step)}
             <div class="window-actions">
               <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
               <button
                 class="filled-button danger"
                 type="button"
                 ?disabled=${held(step) || chosen.size === 0}
-                @click=${remove}
+                aria-disabled=${go.disabled}
+                aria-describedby=${go.describedBy}
+                @click=${go.click(remove)}
               >
                 ${step.busy ? t("sending") : t("deleteVacation")}
               </button>

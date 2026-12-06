@@ -38,6 +38,7 @@ function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boole
       content.namer,
       ctx,
       state,
+      "thing",
     );
     const edit = packEdit(
       scope,

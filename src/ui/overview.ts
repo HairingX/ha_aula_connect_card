@@ -69,6 +69,7 @@ import {
 } from "./primitives.ts";
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { requestRow } from "./vacation-requests.ts";
+import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
 import { packEdit, type PackScope } from "./pack.ts";
@@ -1109,12 +1110,14 @@ export function openPresence(
       const sick = () => {
         openSick(state, [{ family, ...options.sick }], key);
       };
+      const go = whileOnline(state, WINDOW_WAIT);
       return modal(
         html`${head(t("presenceTitle", { name: face.name }), [t("presenceMeta", { day: formatDay(ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
           ${ticket(ctx.today, t("presenceNow"), now, [], ctx)} ${section(t("presenceTimes"), rows)}
           <p class="window-note">
             ${icon("mdi:information-outline")}<span>${t("presenceNote")}</span>
           </p>
+          ${windowWait(state, t)}
           <div class="window-actions">
             ${
               today.sick.today
@@ -1123,9 +1126,9 @@ export function openPresence(
                   : html`<button
                       class="filled-button"
                       type="button"
-                      @click=${() => {
-                        openSick(state, [{ family, ...options.sick }], key);
-                      }}
+                      aria-disabled=${go.disabled}
+                      aria-describedby=${go.describedBy}
+                      @click=${go.click(sick)}
                     >
                       ${t("writeMessage")}
                     </button>`
@@ -1137,7 +1140,13 @@ export function openPresence(
                           >${t("sickRouteNone", { name: face.name })}</span
                         >
                       </p>`
-                    : html`<button class="filled-button" type="button" @click=${sick}>
+                    : html`<button
+                        class="filled-button"
+                        type="button"
+                        aria-disabled=${go.disabled}
+                        aria-describedby=${go.describedBy}
+                        @click=${go.click(sick)}
+                      >
                         ${t("reportSickTitle")}
                       </button>`
             }

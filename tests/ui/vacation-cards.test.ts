@@ -838,7 +838,7 @@ describe("a vacation change Aula answered with an error", () => {
     expect(windowText(card)).toContain("Ferien er slettet");
   });
 
-  it("reads back a request answered as the connection was lost, never answering it again on a tap", async () => {
+  it("reads back a request answered as the connection was lost, saying when it cannot be read, never answering it again on a tap", async () => {
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
@@ -854,7 +854,7 @@ describe("a vacation change Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([`Ida: ${LOST}`]);
     expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${LOST}`]);
+    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${UNKNOWN}`]);
     expect(
       sent(hass.callWS.mock, "vacation_request/answer").filter(
         (message) => message.child_id === IDA.child_id,

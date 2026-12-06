@@ -646,6 +646,11 @@ const TEXTS = {
     "{name} kan ikke længere vælges til at hente {names}.",
   ],
   pickupDeleted: ["{name} is deleted.", "{name} er slettet."],
+  pickupDeletedFor: ["Deleted for {names}.", "Slettet for {names}."],
+  pickupDeleteListing: [
+    "{name} can be deleted once Aula lists the name.",
+    "{name} kan slettes, når Aula viser navnet.",
+  ],
   actionOffline: [
     "Nothing was sent: the connection to Home Assistant is down.",
     "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",

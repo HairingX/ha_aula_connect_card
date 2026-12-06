@@ -26,8 +26,10 @@ import {
   doneAfterError,
   held,
   stepFailure,
-  waitNote,
   whileOnline,
+  windowWait,
+  WINDOW_WAIT,
+  unsure,
   type Step,
 } from "./outcome.ts";
 import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
@@ -305,7 +307,7 @@ function requestWindow(
   state: CardState,
   send: (today: Day) => void,
 ): TemplateResult {
-  const go = whileOnline(state, "wait-connection-window");
+  const go = whileOnline(state, WINDOW_WAIT);
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const range = formatDayRange(group.start, group.end, ctx.language, "long");
@@ -419,7 +421,11 @@ function requestWindow(
           </p>`
         : nothing
     }
-    ${waitNote(state, t, "wait-connection-window")}
+    ${windowWait(
+      state,
+      t,
+      waiting.map((item) => stepOf(answer, item)).find((step) => unsure(step.error)),
+    )}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button

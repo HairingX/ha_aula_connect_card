@@ -42,7 +42,16 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import {
+  held,
+  run,
+  stepAfterError,
+  stepFailure,
+  whileOnline,
+  windowWait,
+  WINDOW_WAIT,
+  type Step,
+} from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 const ICONS: Readonly<Record<UnreadKind, string>> = {
@@ -311,6 +320,7 @@ export function openClear(
       ctx,
     );
     const { step, cleared } = open;
+    const go = whileOnline(state, WINDOW_WAIT);
     return modal(
       html`${head(t("clearTitle"), [], [], ctx, close)}
         <p class="window-note notif-warning">
@@ -328,7 +338,7 @@ export function openClear(
                 ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
-        ${stepFailure(state, step, t)}
+        ${stepFailure(state, step, t)} ${cleared ? nothing : windowWait(state, t, step)}
         ${
           cleared
             ? html`<p class="done-line done-action">
@@ -351,7 +361,9 @@ export function openClear(
                     class="filled-button"
                     type="button"
                     ?disabled=${held(step) || count === 0}
-                    @click=${() => {
+                    aria-disabled=${go.disabled}
+                    aria-describedby=${go.describedBy}
+                    @click=${go.click(() => {
                       run(
                         state,
                         step,
@@ -373,7 +385,7 @@ export function openClear(
                           },
                         },
                       );
-                    }}
+                    })}
                   >
                     ${icon("mdi:notification-clear-all")}<span
                       >${

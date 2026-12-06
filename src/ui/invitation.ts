@@ -42,7 +42,16 @@ import {
 } from "../model/invitation.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
-import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import {
+  held,
+  run,
+  stepAfterError,
+  stepFailure,
+  whileOnline,
+  windowWait,
+  WINDOW_WAIT,
+  type Step,
+} from "./outcome.ts";
 import { alert, aula, icon, listOf, timeSpan, timeText } from "./primitives.ts";
 
 const ANSWERS: Readonly<Record<EventAnswer, readonly [TextKey, string]>> = {
@@ -322,6 +331,7 @@ function answerPart(
       },
     );
   };
+  const go = whileOnline(state, WINDOW_WAIT);
   return html`<div class="event-act">
     ${field(
       "answer-choice",
@@ -355,6 +365,7 @@ function answerPart(
     }
     ${problemLine(details, draft, ctx)}
     ${stepFailure(state, step, t, eventChangeErrorText(step.error, t))}
+    ${windowWait(state, t, step)}
     <div class="window-actions">
       ${
         step.open
@@ -375,7 +386,9 @@ function answerPart(
         class="filled-button"
         type="button"
         ?disabled=${held(step) || answerProblem(details, draft) !== undefined}
-        @click=${send}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(send)}
       >
         ${busy ? t("sending") : sendText(details, draft, ctx)}
       </button>
@@ -439,9 +452,11 @@ function declineStep(
 ): TemplateResult {
   const { t } = ctx;
   const { child } = target;
+  const go = whileOnline(state, WINDOW_WAIT);
   return html`<div class="event-act">
     ${alert("warning", t("meetingDeclineSays"))}
     ${stepFailure(state, step, t, eventChangeErrorText(step.error, t))}
+    ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
         class="text-button"
@@ -458,7 +473,9 @@ function declineStep(
         class="filled-button danger"
         type="button"
         ?disabled=${held(step)}
-        @click=${() => {
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(() => {
           run(
             state,
             step,
@@ -475,7 +492,7 @@ function declineStep(
               changed();
             },
           );
-        }}
+        })}
       >
         ${step.busy ? t("sending") : t("meetingDeclineFor", { name: state.face(child).name })}
       </button>
@@ -583,6 +600,7 @@ function meetingTimes(
     );
   };
   const failed = step.error !== undefined && !step.taken;
+  const go = whileOnline(state, WINDOW_WAIT);
   return html`<div class="event-act">
     ${did} ${step.taken ? alert("warning", t("meetingTaken")) : nothing}
     ${
@@ -593,6 +611,7 @@ function meetingTimes(
         : timesField(free, step, details, name, ctx, update)
     }
     ${failed ? stepFailure(state, step, t, eventChangeErrorText(step.error, t)) : nothing}
+    ${windowWait(state, t, step)}
     <div class="window-actions">
       ${
         step.moving
@@ -613,12 +632,14 @@ function meetingTimes(
         class="filled-button"
         type="button"
         ?disabled=${held(step) || chosen === undefined}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
         @click=${
           chosen === undefined
             ? nothing
-            : () => {
+            : go.click(() => {
                 send(chosen);
-              }
+              })
         }
       >
         ${

@@ -23,6 +23,8 @@ import {
   stepAfterError,
   stepFailure,
   whileOnline,
+  windowWait,
+  WINDOW_WAIT,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -55,6 +57,7 @@ export function openUndoSick(
   const entry = senderOf(family, sender, "sick_reports");
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
+    const go = whileOnline(state, WINDOW_WAIT);
     const name = state.face(family.child).name;
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
     const top = head(t("undoReport"), [name, day], [], ctx, close);
@@ -73,21 +76,23 @@ export function openUndoSick(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:thermometer")}<span>${t("sickDone", { name })}</span></p>
-        ${stepFailure(state, step, t)}
+        ${stepFailure(state, step, t)} ${windowWait(state, t, step)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
             ?disabled=${held(step)}
-            @click=${() => {
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(() => {
               run(
                 state,
                 step,
                 () => undoSick(state.callWS, entry),
                 () => undefined,
               );
-            }}
+            })}
           >
             ${step.busy ? t("sending") : t("undoReport")}
           </button>

@@ -45,6 +45,8 @@ import {
   stepFailure,
   unsure,
   whileOnline,
+  windowWait,
+  WINDOW_WAIT,
   waitNote,
   type Step,
 } from "./outcome.ts";
@@ -651,6 +653,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
         doneWindow(current, name, ctx, close, win.busy, { state, undo, run, write }),
         close,
       );
+    const go = whileOnline(state, WINDOW_WAIT);
     const own = current && part(current, ctx, state, win.busy, undo);
     let label = t("reportSickTitle");
     if (own?.report) label = t(own.thread === undefined ? "reportSick" : "reportAndSend");
@@ -709,18 +712,20 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
             ? apiError(target.family.error, t)
             : nothing
         }
-        ${own?.view ?? nothing}
+        ${own?.view ?? nothing} ${windowWait(state, t, current?.flow.report)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
             ?disabled=${win.busy || !own?.ready}
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
             @click=${
               current && own
-                ? () => {
+                ? go.click(() => {
                     submit(current, own);
-                  }
+                  })
                 : undefined
             }
           >
@@ -750,6 +755,7 @@ function doneWindow(
 ): TemplateResult {
   const { state, undo, run, write } = actions;
   const { t } = ctx;
+  const go = whileOnline(state, WINDOW_WAIT);
   const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
   const { flow, target } = current;
   const { message } = flow;
@@ -768,9 +774,11 @@ function doneWindow(
                   class="text-button"
                   type="button"
                   ?disabled=${busy || held(flow.report)}
-                  @click=${() => {
+                  aria-disabled=${go.disabled}
+                  aria-describedby=${go.describedBy}
+                  @click=${go.click(() => {
                     undo(current);
-                  }}
+                  })}
                 >
                   ${t("undoReport")}
                 </button>`
@@ -798,6 +806,7 @@ function doneWindow(
         ? undefined
         : `${t("messageFailed")} ${actionErrorText(message.error, t)}`,
     )}
+    ${windowWait(state, t, unsure(flow.report.error) ? flow.report : message)}
     <div class="window-actions">
       ${
         failed
@@ -805,9 +814,11 @@ function doneWindow(
               class="filled-button"
               type="button"
               ?disabled=${busy || held(message)}
-              @click=${() => {
+              aria-disabled=${go.disabled}
+              aria-describedby=${go.describedBy}
+              @click=${go.click(() => {
                 run(() => current.send(failed));
-              }}
+              })}
             >
               ${busy ? t("sending") : t("sendAgain")}
             </button>`

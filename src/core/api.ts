@@ -943,19 +943,28 @@ export class ChangeFailed extends Error {
   readonly unsent: boolean;
   /** Whether the connection was lost after it was sent, before an answer came: it may have gone through. */
   readonly lost: boolean;
+  /** Whether Aula Connect answered the change with this error, rather than no answer coming. */
+  readonly answered: boolean;
 
-  /** Takes in `error`, which the change `sent` failed with. */
-  constructor(error: unknown, sent: ChangeMessage) {
+  /**
+   * Takes in `error`, which the change `sent` failed with; `answered` says whether the change had
+   * an answer, by default where it was sent and the connection held.
+   */
+  constructor(error: unknown, sent: ChangeMessage, answered?: boolean) {
     super(errorField(error, "message") ?? String(error));
     this.code = errorCode(error);
     this.sent = sent;
     this.unsent = error instanceof NotConnected;
     this.lost = !this.unsent && isConnectionLost(error);
+    this.answered = answered ?? (!this.unsent && !this.lost);
   }
 
-  /** Returns the failure of the same change with another code, `code`. */
+  /**
+   * Returns the failure of the same change with another code, `code`, such as what reading it back
+   * found, which keeps whether the change itself had an answer.
+   */
   withCode(code: string): ChangeFailed {
-    return new ChangeFailed({ code, message: this.message }, this.sent);
+    return new ChangeFailed({ code, message: this.message }, this.sent, this.answered);
   }
 }
 

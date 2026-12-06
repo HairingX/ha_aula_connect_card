@@ -43,7 +43,16 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { held, runEach, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import {
+  held,
+  runEach,
+  stepAfterError,
+  stepFailure,
+  whileOnline,
+  windowWait,
+  WINDOW_WAIT,
+  type Step,
+} from "./outcome.ts";
 import { head, modal } from "./window.ts";
 import { transformOf, Zoom, type Hooks } from "./zoom.ts";
 
@@ -287,13 +296,16 @@ function seenPart(
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("gallery_seen"));
   if (logins.length === 0) return nothing;
-  return html`${stepFailure(state, step, t)}
+  const go = whileOnline(state, WINDOW_WAIT);
+  return html`${stepFailure(state, step, t)} ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
         class="filled-button"
         type="button"
         ?disabled=${held(step)}
-        @click=${() => {
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(() => {
           runEach(
             state,
             step,
@@ -309,7 +321,7 @@ function seenPart(
               changed();
             },
           );
-        }}
+        })}
       >
         ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("galleryMarkSeen")}</span>
       </button>

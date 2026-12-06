@@ -991,7 +991,7 @@ describe("choosing the child", () => {
 });
 
 describe("a report or a message whose answer a lost connection kept away", () => {
-  it("reads a report back, never sending it again on a tap", async () => {
+  it("reads a report back, saying when it cannot be read, never sending it again on a tap, and not said answered with an error once found", async () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       config: { sick_write: false },
@@ -1005,11 +1005,12 @@ describe("a report or a message whose answer a lost connection kept away", () =>
     expect(texts(card, "dialog .alert")).toEqual([LOST]);
     expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock.calls, "check")).toHaveLength(2);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
+    expect(windowText(card)).not.toContain("Aula svarede med en fejl");
   });
 
   it("reads a message back, offering it again only once it was found not sent", async () => {

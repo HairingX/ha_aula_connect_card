@@ -17,6 +17,9 @@ import { alert, icon } from "./primitives.ts";
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
 export const WAIT_NOTE = "wait-connection";
 
+/** The id of the note saying, in a window, that its change in Aula waits for the connection. */
+export const WINDOW_WAIT = "wait-connection-window";
+
 /**
  * Renders, while the connection is down, the note with `id` that changes in Aula wait for it, or
  * `text` where it says so otherwise.
@@ -28,6 +31,19 @@ export function waitNote(
   text = t("waitConnection"),
 ): unknown {
   return state.online() ? nothing : html`<p class="window-note" id=${id}>${text}</p>`;
+}
+
+/**
+ * Renders, while the connection is down, a window's note that its change waits for it: that it
+ * can be checked then, where it cannot be seen whether `step`'s change was done.
+ */
+export function windowWait(state: CardState, t: Translate, step?: Step): unknown {
+  return waitNote(
+    state,
+    t,
+    WINDOW_WAIT,
+    step && unsure(step.error) ? t("kgWaitCheck") : t("waitConnection"),
+  );
 }
 
 /**
@@ -75,6 +91,8 @@ export interface Check {
   readonly checking: boolean;
   /** Reads the change back. */
   readonly run: () => void;
+  /** What the button binds as the connection goes and comes. */
+  readonly go: WhileOnline;
 }
 
 /** A step of a window that acts in Aula: on its way, failed, or done. */
@@ -126,7 +144,7 @@ export function held(step: Step): boolean {
  * connection had none, so that one found done is not said to have been answered with an error.
  */
 export function answeredWithError(error: unknown): boolean {
-  return !(error instanceof ChangeFailed && error.lost);
+  return !(error instanceof ChangeFailed) || error.answered;
 }
 
 // Whether an action's answer says Aula answered with an error though the change was done.
@@ -269,7 +287,7 @@ export async function recheck(
   }
   const result = await checkChange(callWS, error.sent);
   if (result === "done") done();
-  else failed(result === "not_done" ? error.withCode("not_done") : error);
+  else failed(error.withCode(result));
 }
 
 /** Reads back the change `step` failed with, and shows what it found. */
@@ -307,7 +325,14 @@ export function changeFailure(
   return html`${alert("error", text)}${
     check && unsure(error)
       ? html`<div class="window-actions check-again">
-          <button class="text-button" type="button" ?disabled=${check.checking} @click=${check.run}>
+          <button
+            class="text-button"
+            type="button"
+            ?disabled=${check.checking}
+            aria-disabled=${check.go.disabled}
+            aria-describedby=${check.go.describedBy}
+            @click=${check.go.click(check.run)}
+          >
             ${check.checking ? t("checking") : t("checkAgain")}
           </button>
         </div>`
@@ -331,6 +356,7 @@ export function stepFailure(
       run: () => {
         checkStep(state, step);
       },
+      go: whileOnline(state, WINDOW_WAIT),
     },
     text,
   );

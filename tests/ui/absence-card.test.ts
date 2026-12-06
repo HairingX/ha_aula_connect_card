@@ -6,12 +6,12 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import { recordsFor, SAY_MS } from "../../src/ui/records.ts";
 import type { Change, Child } from "../../src/core/types.ts";
-import { wsError } from "../fake-hass.ts";
+import { wsError, type FakeHass } from "../fake-hass.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
-import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
+import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
-import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
+import { after, checks, LOST, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const PRESENCE = "aula-connect-presence-card";
 
@@ -320,5 +320,89 @@ describe("the Fravær card", () => {
     await settled(card);
     expect(sent(hass.callWS.mock.calls, "vacation_request/answer")).toHaveLength(1);
     expect(asked("vacation_requests")).toBeGreaterThan(requests);
+  });
+});
+
+describe("Fravær's windows, the connection going down while they are open", () => {
+  async function offline(card: Card, hass: FakeHass): Promise<void> {
+    hass.connection.connected = false;
+    hass.connection.emit("disconnected");
+    await settled(card);
+  }
+
+  it("turn off the button that takes a sick report back, say why, and send nothing on a tap", async () => {
+    const { card, hass } = await mountAbsence("thu-1000", {
+      today: sickOskar(),
+      commands: commands(),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    await offline(card, hass);
+    const button = find(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-describedby")).toBe("wait-connection-window");
+    expect(windowText(card)).toContain("Kan ændres, når forbindelsen er tilbage.");
+    button.click();
+    await settled(card);
+    expect(
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/sick/undo"),
+    ).toEqual([]);
+  });
+
+  it("turn off the button that deletes a vacation, say why, and send nothing on a tap", async () => {
+    const { card, hass } = await mountAbsence("thu-1000", { today: todayOf, commands: commands() });
+    await tap(card, '.family-row [data-detail^="vacation|"]');
+    await offline(card, hass);
+    const button = find(card, "dialog .filled-button.danger");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-describedby")).toBe("wait-connection-window");
+    button.click();
+    await settled(card);
+    expect(
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/vacation/delete"),
+    ).toEqual([]);
+  });
+});
+
+describe("a sick report taken back, its answer lost with the connection", () => {
+  it("says, once read back as not to be read, that Aula cannot be read now", async () => {
+    const { card } = await mountAbsence("thu-1000", {
+      today: sickOskar(),
+      commands: commands({
+        "aula_connect/sick/undo": outcomes(["lost"]),
+        "aula_connect/check": checks(["unknown"]),
+      }),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    await tap(card, "dialog .check-again button");
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+  });
+
+  it("turns Tjek igen off while the connection is down, saying it can be checked then", async () => {
+    const { card, hass } = await mountAbsence("thu-1000", {
+      today: sickOskar(),
+      commands: commands({
+        "aula_connect/sick/undo": outcomes(["lost"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".family-row .text-button", "Fortryd");
+    await tap(card, "dialog .filled-button", "Fortryd sygemeldingen");
+    await settled(card);
+    hass.connection.connected = false;
+    hass.connection.emit("disconnected");
+    await settled(card);
+    const check = find(card, "dialog .check-again button");
+    expect(check.getAttribute("aria-disabled")).toBe("true");
+    expect(check.getAttribute("aria-describedby")).toBe("wait-connection-window");
+    expect(windowText(card)).toContain("Kan tjekkes, når forbindelsen er tilbage.");
+    check.click();
+    await settled(card);
+    expect(
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/check"),
+    ).toEqual([]);
   });
 });

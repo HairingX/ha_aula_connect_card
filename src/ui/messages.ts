@@ -37,7 +37,17 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { held, run, stepAfterError, stepFailure, type Step } from "./outcome.ts";
+import {
+  held,
+  run,
+  stepAfterError,
+  stepFailure,
+  unsure,
+  whileOnline,
+  windowWait,
+  WINDOW_WAIT,
+  type Step,
+} from "./outcome.ts";
 import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
@@ -210,6 +220,7 @@ function replyPart(
   const { t } = ctx;
   if (!item.entry.allowed.includes("messages")) return DONE;
   const step = open.reply;
+  const go = whileOnline(state, WINDOW_WAIT);
   if (step.done) {
     return {
       above: html`${done(t("replyAllSent"))}${stepAfterError(step, t("afterMessageSent"), t)}`,
@@ -243,7 +254,9 @@ function replyPart(
       class="filled-button"
       type="button"
       ?disabled=${held(step) || open.messages === undefined || open.text.trim() === ""}
-      @click=${() => {
+      aria-disabled=${go.disabled}
+      aria-describedby=${go.describedBy}
+      @click=${go.click(() => {
         const text = open.text.trim();
         run(
           state,
@@ -265,7 +278,7 @@ function replyPart(
             changed(item.thread.id, !open.unread);
           },
         );
-      }}
+      })}
     >
       ${icon("mdi:reply-all")}<span>${step.busy ? t("sending") : t("replyAllSend")}</span>
     </button>`,
@@ -295,13 +308,16 @@ function readPart(
   const unread = open.unread;
   if (!item.entry.allowed.includes("read_messages") || (!unread && !open.told)) return DONE;
   const step = unread ? open.read : open.unmark;
+  const go = whileOnline(state, WINDOW_WAIT);
   return {
     above: stepFailure(state, step, t),
     action: html`<button
       class="filled-button tonal"
       type="button"
       ?disabled=${held(step) || open.messages === undefined}
-      @click=${() => {
+      aria-disabled=${go.disabled}
+      aria-describedby=${go.describedBy}
+      @click=${go.click(() => {
         run(
           state,
           step,
@@ -316,7 +332,7 @@ function readPart(
             changed(item.thread.id, !open.unread);
           },
         );
-      }}
+      })}
     >
       ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
         >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
@@ -341,6 +357,11 @@ function actions(
   if (read.action === nothing && reply.action === nothing) return nothing;
   return html`<div class="msg-composer">
     ${reply.above} ${read.above}
+    ${windowWait(
+      state,
+      ctx.t,
+      [open.reply, open.read, open.unmark].find((step) => unsure(step.error)),
+    )}
     <div class="window-actions">${read.action} ${reply.action}</div>
   </div>`;
 }

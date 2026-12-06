@@ -688,9 +688,14 @@ what is left, and its **Tjek igen** reads back through Komme/gå, as every other
 connection, **Tilføj henteansvarlig** and **Slet henteansvarlig** are turned off, as every button
 that changes something in Aula is, and the window says that the change waits for the connection,
 or, where reading back is all it offers, that it can be checked then; its **Tjek igen** is turned
-off. A refusal because the connection was down goes once the connection is back. A name is deleted
-by the id Aula has for it now, for each child chosen, even where Aula gave it another since the
-window opened. A parent is never deleted here.
+off. A refusal because the connection was down goes once the connection is back. What the delete
+window says follows the names Aula has as far as the card knows, for each child chosen: a name is
+deleted by every id Aula has for it now, even where Aula gave it another since the window opened or
+while its delete was on its way, and the window says it is deleted only once no child chosen has
+the name. Where some have it and others no longer do, it says "Slettet for Ida.", names only those
+left, and does not offer the others again. A name added again that the plans do not list yet has no
+id to delete it by: **Slet henteansvarlig** is off, and the window says "Mormor Grethe kan
+slettes, når Aula viser navnet." A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
 a child Aula lets the guardian plan for.
 
@@ -849,13 +854,19 @@ Connect found:
 
 - Done all the same: the window says so, naming what, such as "Aula svarede med en fejl, men dit
   svar 'Deltager' er registreret.", or only that it was done where the connection was lost before
-  Aula answered.
+  Aula answered, however many times it was read back first.
 - Not done: "Aula svarede med en fejl, og det blev ikke gjort.", and the window's button sends it
   again on a tap.
 - Not to be read just now: "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
   with **Tjek igen**, which reads it back again, once a tap, and never sends the change itself;
   until it finds out, the change is not offered again. For a message, the window then does not say
-  that it was not sent.
+  that it was not sent. A change whose answer the lost connection kept away says so ("Forbindelsen
+  til Home Assistant blev afbrudt, så vi kan ikke se, om det gik igennem.") until it is read back,
+  and then what reading it back found.
+
+Without a connection, every button in a window that sends a change to Aula, or to Aula Connect, and
+every **Tjek igen** is turned off, and the window says that the change waits for the connection, or,
+where reading back is all it offers, that it can be checked then.
 
 Where Aula Connect refuses a change, as one its options do not allow, the window says why instead.
 What could not be read as the connection to Home Assistant was down says so ("Kunne ikke hente fra

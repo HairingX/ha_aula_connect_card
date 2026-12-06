@@ -302,11 +302,11 @@ export function hasName(names: readonly PickupName[], name: string): boolean {
 }
 
 /**
- * Returns Aula's id of `name` among `names`: undefined where it is not one of them, null where
- * Aula has given it none the card knows yet.
+ * Returns Aula's ids of every name among `names` that is `name`, null for one Aula has given none
+ * the card knows yet; none where it is not one of them.
  */
-export function nameId(names: readonly PickupName[], name: string): number | null | undefined {
-  return names.find((item) => sameName(item.name, name))?.id;
+export function nameIds(names: readonly PickupName[], name: string): (number | null)[] {
+  return names.filter((item) => sameName(item.name, name)).map((item) => item.id);
 }
 
 interface Listed {

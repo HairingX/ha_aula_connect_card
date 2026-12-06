@@ -30,7 +30,15 @@ import type { SubjectNamer } from "../model/subjects.ts";
 import { packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
-import { run, type Step } from "./outcome.ts";
+import {
+  run,
+  waitNote,
+  whileOnline,
+  windowWait,
+  WINDOW_WAIT,
+  type Step,
+  type WhileOnline,
+} from "./outcome.ts";
 import { head, modal } from "./window.ts";
 
 /** What a change to what a child brings on a day is made from. */
@@ -109,6 +117,7 @@ function changeRow(
   namer: SubjectNamer,
   ctx: ViewContext,
   state: CardState,
+  go: WhileOnline,
 ): TemplateResult {
   const { t } = ctx;
   const step = deleteStep(state, child, change);
@@ -129,14 +138,16 @@ function changeRow(
             type="button"
             aria-label=${`${t("packDelete")}: ${text}`}
             ?disabled=${step.busy}
-            @click=${() => {
+            aria-disabled=${go.disabled}
+            aria-describedby=${go.describedBy}
+            @click=${go.click(() => {
               run(
                 state,
                 step,
                 () => deletePackChange(state.callWS, child.entry_id, change.id),
                 () => undefined,
               );
-            }}
+            })}
           >
             ${icon("mdi:delete-outline")}<span>${t("packDelete")}</span>
           </button>`
@@ -145,20 +156,27 @@ function changeRow(
   </li>`;
 }
 
-/** Shows a child's changes, those deleted left out; nothing where none is left. */
+/**
+ * Shows a child's changes, those deleted left out; nothing where none is left. `place` tells apart
+ * the lists of the same child on the page and in a window, as it names the note their buttons wait
+ * by.
+ */
 export function changeList(
   changes: readonly PackChange[],
   child: Child,
   namer: SubjectNamer,
   ctx: ViewContext,
   state: CardState,
+  place: string,
 ): unknown {
   const shown = changes.filter((change) => !isDeleted(state, child, change));
-  return shown.length === 0
-    ? nothing
-    : html`<ul class="pack-changes">
-        ${shown.map((change) => changeRow(change, child, namer, ctx, state))}
-      </ul>`;
+  if (shown.length === 0) return nothing;
+  const note = `wait-pack-${place}-${String(child.child_id)}`;
+  const go = whileOnline(state, note);
+  return html`${canChange(child) ? waitNote(state, ctx.t, note) : nothing}
+    <ul class="pack-changes">
+      ${shown.map((change) => changeRow(change, child, namer, ctx, state, go))}
+    </ul>`;
 }
 
 /**
@@ -342,6 +360,7 @@ function changeWindow(
   const request = packRequest(draft, from);
   const chosen = children.filter((child) => draft.chosen.has(child.child_id));
   const ready = chosen.length > 0 && !busy ? request : undefined;
+  const go = whileOnline(state, WINDOW_WAIT);
   const thingChoice = (
     name: string,
     sent: string | null,
@@ -497,18 +516,21 @@ function changeWindow(
         : nothing
     }
     ${draft.error === undefined ? nothing : alert("error", packErrorText(draft.error, t))}
+    ${windowWait(state, t)}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button
         class="filled-button"
         type="button"
         ?disabled=${ready === undefined}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
         @click=${
           ready === undefined
             ? nothing
-            : () => {
+            : go.click(() => {
                 save(scope, draft, ready);
-              }
+              })
         }
       >
         ${busy ? t("packSaving") : t("packSave")}
