@@ -63,7 +63,7 @@ import {
   dayOf,
   type DayOf,
 } from "../ui/presence.ts";
-import type { PendingItem, PlanRecords } from "../ui/records.ts";
+import { recordsFor, type PendingItem, type PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
 import { checkItem } from "../ui/plan-check.ts";
 import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts";
@@ -83,7 +83,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   // day as it is now, such as a sick report taken back.
   #sheetItems: SheetChild[] = [];
   #theme = "";
-  readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
+  readonly #absenceReads = new AbsenceReader(this.loads(), this.loads(), (child, vacations) => {
+    recordsFor(this.connection).vacationsRead(child.child_id, vacations);
+  });
   readonly #hours = this.loads<OpeningHours>();
   readonly #calendar = this.loads<NotificationItems>();
   // Each child the overview showed last, with what it was shown with, for the child's window.
@@ -107,13 +109,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
     hold: Hold,
   ): OverviewView {
-    const view = overviewView(snapshot, config, ctx, hold);
-    // The names remembered follow the plans as they come, for the children hidden as well.
-    this.#link.of(this.connection).plansCame(
-      snapshot,
-      view.children.map((item) => item.child),
-    );
-    return view;
+    return overviewView(snapshot, config, ctx, hold);
   }
 
   protected override content(

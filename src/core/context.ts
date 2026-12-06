@@ -25,6 +25,8 @@ export interface ViewContext {
   readonly now: Date;
   /** The day it is now in `zone`. */
   readonly today: Day;
+  /** The day it is now in Home Assistant's time zone, whose days Aula Connect counts. */
+  readonly aulaToday: Day;
   /** The minutes since `today`'s midnight on the clock. */
   readonly minute: number;
   /**
@@ -60,6 +62,7 @@ export function viewContext(hass: HomeAssistant, now: Date): ViewContext {
     amPm: useAmPm(settings),
     now,
     today: day,
+    aulaToday: localTime(now, hass.config.time_zone).day,
     minute,
   };
 }

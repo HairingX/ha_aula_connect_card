@@ -504,7 +504,7 @@ function part(
             type="button"
             ?disabled=${busy || held(flow.report)}
             @click=${() => {
-              undo(current, ctx.today);
+              undo(current, ctx.aulaToday);
             }}
           >
             ${t("undoReport")}
@@ -759,7 +759,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
         if (current.flow.withMessage) current.loadThreads();
       }
       current.check();
-      hold(current, ctx.today);
+      hold(current, ctx.aulaToday);
     }
     const name = current ? state.face(current.target.family.child).name : "";
     if (current && win.done)
@@ -783,7 +783,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
             flow.reported = true;
             flow.undone = false;
           };
-          const report = [sickChange("sick/report", entry, ctx.today, named(found))];
+          const report = [sickChange("sick/report", entry, ctx.aulaToday, named(found))];
           const sent = await attempt(
             flow.report,
             ledgered(state, report, () => reportSick(state.callWS, entry)),
@@ -897,7 +897,7 @@ function doneWindow(
                   aria-disabled=${go.disabled}
                   aria-describedby=${go.describedBy}
                   @click=${go.click(() => {
-                    undo(current, ctx.today);
+                    undo(current, ctx.aulaToday);
                   })}
                 >
                   ${t("undoReport")}

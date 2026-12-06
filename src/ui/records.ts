@@ -9,8 +9,18 @@
  * @packageDocumentation
  */
 
-import { checkChange, type ChangeMessage, type CheckResult } from "../core/api.ts";
-import type { CallWS, Child, Day, HassConnection, Plan, PlanLock } from "../core/types.ts";
+import { checkChange, type ChangeMessage, type CheckResult, type Refusal } from "../core/api.ts";
+import { dayOf } from "../core/dates.ts";
+import type {
+  CallWS,
+  Child,
+  Day,
+  HassConnection,
+  Plan,
+  PlanLock,
+  UnsettledChange,
+  Vacation,
+} from "../core/types.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import { plansFor } from "../model/plans.ts";
 import { seriesCovers, type PlanScope, type PlanValues } from "../model/presence.ts";
@@ -27,6 +37,10 @@ import {
   type Touch,
   type Unsettled,
 } from "./ledger.ts";
+import { listedAula, listedPlans, type ListedAbout } from "./listed.ts";
+
+/** What a card knows of whom a listed change is for, besides what Komme/gå's memory knows. */
+export type CardAbout = Omit<ListedAbout, "names" | "vacations">;
 
 /**
  * Where a child's day stands: its save on its way or read back; not sent, or found not done;
@@ -63,6 +77,11 @@ export interface KeptAdd {
   readonly lost: boolean;
   /** Whether it was not sent as another change of the name was not settled. */
   readonly waits: boolean;
+  /**
+   * How Aula Connect refused it before sending it, where it did and it stands so: as the same
+   * change, not settled, or as it could not write it down.
+   */
+  readonly refusal?: Refusal | undefined;
 }
 
 /** Where a name's add stands: on its way, not confirmed, read back now, or settled. */
@@ -97,9 +116,11 @@ export type NameAdd = Omit<KeptAdd, "sent"> &
  * Why a change was not done where Aula was reached: Aula answered, or was found, not to have done
  * it; the name who collects was added since, so the times are not sent yet; it moved from a day
  * gone by, where what was said of that day no longer holds; or the save stopped before its times
- * were sent, at a name another child needed.
+ * were sent, at a name another child needed. Or Aula Connect refused it before sending it: as the
+ * same change, sent before, is not settled, which holds it as that change; or as it could not
+ * write it down, so nothing was sent.
  */
-export type FailReason = "notDone" | "nameAdded" | "moved" | "stopped";
+export type FailReason = "notDone" | "nameAdded" | "moved" | "stopped" | Refusal;
 
 /** A child's day Komme/gå has not confirmed saved, and what was written for it. */
 export interface PlanRecord {
@@ -170,6 +191,8 @@ export interface DeleteRecord {
   readonly checked: boolean;
   /** Whether the user hid it from the snackbar, which leaves its marks. */
   readonly hidden: boolean;
+  /** How Aula Connect refused it before sending it, where it did and it stands so. */
+  readonly refusal?: Refusal | undefined;
 }
 
 /** Where a change shown stands: on its way, not confirmed, read back now, or not done. */
@@ -380,18 +403,35 @@ export class PlanRecords {
   #lastAdd = 0;
   // The changes read back now, each true once something else settled it meanwhile.
   readonly #reading = new Map<string, boolean>();
+  readonly #vacations = new Map<number, readonly Vacation[]>();
+  #about: (() => CardAbout) | undefined;
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
-  readonly ledger = new Ledger(() => {
-    this.#settleShown();
-    this.#changed();
-  }, conflicts);
+  readonly ledger = new Ledger(
+    () => {
+      this.#settleShown();
+      this.#changed();
+    },
+    conflicts,
+    {
+      entries: (listed) => this.#made(listed, listedPlans),
+      gone: (entry) => pastBy(entry.touch, this.#today()),
+    },
+  );
   /**
    * The changes in Aula outside Komme/gå sent that are not settled: a window holds what it offers
-   * by them, opened anew or not.
+   * by them, opened anew or not. A sick report is for its own day, and nothing is changed of it
+   * once the day is gone.
    */
-  readonly aula = new Ledger<AulaChange>(() => {
-    this.#changed();
-  }, sameInAula);
+  readonly aula = new Ledger<AulaChange>(
+    () => {
+      this.#changed();
+    },
+    sameInAula,
+    {
+      entries: (listed) => this.#made(listed, listedAula),
+      gone: (entry) => entry.on !== undefined && entry.on < this.#today(),
+    },
+  );
   #flash: Flash | undefined;
   #region: HTMLElement | undefined;
   #status: ReturnType<typeof setTimeout> | undefined;
@@ -411,30 +451,102 @@ export class PlanRecords {
   }
 
   /**
-   * Returns the records of the days from `today` on, the soonest day first. Every day gone by is
-   * settled here first, and nowhere else: the ledger's entries, the records and the series
-   * deletes every day of which is gone by are forgotten, and a series saved or deleted that has
-   * days left is moved to the first day from `today` it covers, so that nothing is kept on a day
-   * gone by. A series' record is kept apart from the day's own, which comes first: a move takes
-   * the place of none, and leaves behind what was said of the day it was on.
+   * Takes what a card knows of whom a listed change is for, as `about` tells it when it is asked,
+   * with the time zone of Home Assistant, whose days Aula Connect counts.
    */
-  all(today: Day): PlanRecord[] {
-    this.ledger.forget((entry) => pastBy(entry.touch, today));
+  useAbout(about: () => CardAbout): void {
+    this.#about = about;
+  }
+
+  // What the cards know of whom a listed change is for, where a card has told it.
+  #listedAbout(): ListedAbout | undefined {
+    const card = this.#about?.();
+    return (
+      card && {
+        ...card,
+        names: (entryId, childId) => this.names(entryId, childId),
+        vacations: (childId) => this.#vacations.get(childId),
+      }
+    );
+  }
+
+  #made<C>(
+    listed: readonly UnsettledChange[],
+    make: (listed: readonly UnsettledChange[], about: ListedAbout) => C[],
+  ): C[] {
+    const about = this.#listedAbout();
+    return about ? make(listed, about) : [];
+  }
+
+  // The day it is now in Home Assistant's time zone, as Aula Connect counts the days.
+  #today(): Day {
+    return dayOf(
+      new Date(),
+      this.#about?.().zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+  }
+
+  /**
+   * Takes what Aula Connect lists as not settled through the entry `entryId`, as it comes; nothing
+   * with `listed` undefined, as where it lists nothing.
+   */
+  listing(entryId: string, listed: readonly UnsettledChange[] | undefined): void {
+    this.ledger.listing(entryId, listed);
+    this.aula.listing(entryId, listed);
+  }
+
+  /** Takes a child's vacations as they were read, which a listed delete of one is told by. */
+  vacationsRead(childId: number, vacations: readonly Vacation[]): void {
+    if (JSON.stringify(this.#vacations.get(childId)) === JSON.stringify(vacations)) return;
+    this.#vacations.set(childId, vacations);
+    this.#changed();
+  }
+
+  /**
+   * Settles every day gone by, as the day passes: the ledgers' entries and the records and series
+   * deletes every day of which is gone by are forgotten, and a series saved or deleted that has
+   * days left is moved to the first day from today it covers, so that nothing is kept on a day
+   * gone by. What Aula Connect lists stays until it lists it no more.
+   */
+  passDay(): void {
+    const today = this.#today();
+    let changed = false;
     for (const [key, record] of [...this.#records]) {
       if (record.day >= today) continue;
+      changed = true;
       const { touch } = record;
       if (touch && !pastBy(touch, today)) this.#records.set(key, moved(record, touch, today));
       else this.#records.delete(key);
     }
-    for (const [key, each] of [...this.#deletes])
+    for (const [key, each] of [...this.#deletes]) {
+      if (each.day >= today) continue;
+      changed = true;
       if (pastBy(seriesOf(each), today)) this.#deletes.delete(key);
-      else if (each.day < today)
-        this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
+      else this.#deletes.set(key, { ...each, day: firstDay(seriesOf(each), today) });
+    }
     // An add is kept until it is settled, and then while times point to it.
     const pointed = new Set([...this.#records.values()].map((record) => record.add));
     for (const [id, add] of [...this.#adds])
       if (add.outcome !== undefined && !pointed.has(id)) this.#adds.delete(id);
+    this.ledger.passDay();
+    this.aula.passDay();
+    if (changed) this.#changed();
+  }
+
+  /**
+   * Returns the records of the days from `today` on, the soonest day first: a series saved that
+   * has days left shows on the first day from `today` it covers, and a record every day of which
+   * is gone by is left out, until the day passes. A series' record is kept apart from the day's
+   * own, which comes first: a move takes the place of none, and leaves behind what was said of
+   * the day it was on.
+   */
+  all(today: Day): PlanRecord[] {
     return [...this.#records.values()]
+      .flatMap((record) => {
+        if (record.day >= today) return [record];
+        const { touch } = record;
+        return touch && !pastBy(touch, today) ? [moved(record, touch, today)] : [];
+      })
       .map((record) => this.#current(record))
       .sort((a, b) => a.day.localeCompare(b.day) || Number(isSeries(a)) - Number(isSeries(b)));
   }
@@ -479,7 +591,7 @@ export class PlanRecords {
       held.add(JSON.stringify(add.sent));
       if (!shown.has(add.id)) items.push(addItem(view, undefined));
     }
-    for (const each of this.deletes()) {
+    for (const each of this.#deletesOn(today)) {
       held.add(JSON.stringify(each.sent));
       const touch = seriesOf(each);
       items.push({
@@ -550,8 +662,8 @@ export class PlanRecords {
       this.#adds.set(
         add.id,
         result === "unknown"
-          ? { ...add, lost: false }
-          : { ...add, outcome: "notSent", notDone: true, lost: false },
+          ? { ...add, lost: false, refusal: undefined }
+          : { ...add, outcome: "notSent", notDone: true, lost: false, refusal: undefined },
       );
     this.#changed();
     for (const record of records()) this.#settleRecord(record, result);
@@ -659,6 +771,16 @@ export class PlanRecords {
     return [...this.#deletes.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
 
+  // The series deletes with a day from `today` on, each shown on the first of them.
+  #deletesOn(today: Day): DeleteRecord[] {
+    return this.deletes().flatMap((each) => {
+      if (each.day >= today) return [each];
+      return pastBy(seriesOf(each), today)
+        ? []
+        : [{ ...each, day: firstDay(seriesOf(each), today) }];
+    });
+  }
+
   /** Keeps a series delete not known to be done, or forgets it with `undefined`. */
   setDeleting(child: Child, planId: number, record: DeleteRecord | undefined): void {
     const key = `${String(child.child_id)}|${String(planId)}`;
@@ -731,7 +853,7 @@ export class PlanRecords {
   /** Settles an add by how its sending went; one not confirmed is left for the ledger to tell. */
   settleAdd(
     id: number,
-    change: Partial<Pick<KeptAdd, "outcome" | "notDone" | "lost" | "waits">>,
+    change: Partial<Pick<KeptAdd, "outcome" | "notDone" | "lost" | "waits" | "refusal">>,
   ): void {
     const add = this.#adds.get(id);
     if (add) this.#adds.set(id, { ...add, ...change });
@@ -773,11 +895,11 @@ export class PlanRecords {
   }
 
   /**
-   * Brings what is remembered of the names up to the plans the store holds of `children`, hidden
-   * ones as well, so that nothing is remembered against what Aula lists.
+   * Brings what is remembered of the names up to the plans the store holds of every child listed,
+   * hidden ones as well, so that nothing is remembered against what Aula lists.
    */
-  plansCame(snapshot: StoreSnapshot, children: readonly Child[]): void {
-    for (const child of children) {
+  plansCame(snapshot: StoreSnapshot): void {
+    for (const child of snapshot.children.list ?? []) {
       const data = plansFor(snapshot, child)?.data;
       if (data) this.listed(child.entry_id, child.child_id, data.pickup.others);
     }

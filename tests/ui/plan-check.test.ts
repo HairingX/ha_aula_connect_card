@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CallWS, Child, Plan } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
@@ -283,6 +283,13 @@ const DAY_SAVE: Change = {
 };
 
 describe("a change not confirmed", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-10-29T09:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("is said by what it does, and by what holds it", () => {
     const records = new PlanRecords();
     const said = (entry: Unsettled): string =>
@@ -373,8 +380,10 @@ describe("a change not confirmed", () => {
     expect(callWS).not.toHaveBeenCalled();
   });
 
-  it("forgets a series delete every day of which is gone by", () => {
+  it("leaves out a series delete every day of which is gone by, and forgets it as the day passes", () => {
     const records = new PlanRecords();
+    const changed = vi.fn();
+    records.onChange(changed);
     const kept = (to: string | null): boolean => {
       records.setDeleting(IDA, 11, {
         child: IDA,
@@ -387,8 +396,12 @@ describe("a change not confirmed", () => {
         checked: false,
         hidden: false,
       });
-      records.all(CTX.today);
-      return records.deletes().length > 0;
+      const shown = records.pending(CTX.today).map((item) => item.day);
+      changed.mockClear();
+      records.passDay();
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(records.deletes().map((each) => each.day)).toEqual(shown);
+      return shown.length > 0;
     };
     expect(kept(CTX.today)).toBe(true);
     expect(kept("2026-10-28")).toBe(false);

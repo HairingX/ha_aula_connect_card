@@ -304,6 +304,29 @@ describe("a name deleted, then added again from a day's sheet while the plans st
     });
 });
 
+describe("a name's add Aula Connect refused before sending it", () => {
+  for (const [outcome, said] of [
+    ["unsettled", "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem."],
+    ["not_written", "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen."],
+  ] as const)
+    it(`says it as every window does where it is ${outcome}, sending no times`, async () => {
+      const { card, hass } = await presence({
+        commands: commands({ "aula_connect/pickup/add": outcomes([outcome]) }),
+      });
+      await tap(card, ".kg-segment", "I dag");
+      await tap(card, ".kg-edit-all");
+      await choose(card, "Hentes af");
+      await pickName(card, RUTH);
+      await write(card, "#kg-exit", "1500");
+      await write(card, "#kg-entry", "0800");
+      await tap(card, "dialog .kg-save");
+      await settled(card);
+      await vi.advanceTimersByTimeAsync(SAY_MS);
+      expect(windowText(card)).toContain(said);
+      expect(sent(hass, "plan/save")).toEqual([]);
+    });
+});
+
 describe("one name added for two siblings, not confirmed", () => {
   it("found added by Tjek igen leaves each child's times not saved, said for both", async () => {
     const { card, hass } = await presence({

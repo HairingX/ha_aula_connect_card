@@ -58,8 +58,8 @@ import type { AulaChange, Ledger } from "./ledger.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
-import { listedAula, listedPlans, type ListedAbout } from "./listed.ts";
-import { recordsFor, type PlanRecords } from "./records.ts";
+import { plannedDays } from "../model/plans.ts";
+import { recordsFor, type CardAbout, type PlanRecords } from "./records.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -249,6 +249,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #unwatchAddress: (() => void) | undefined;
   /** What the card follows of Aula Connect's subscriptions. */
   protected readonly feeds = new Feeds(() => {
+    this.#mergeListings();
     this.requestUpdate();
   });
   /** What the card asks for itself, each asked again where it failed once the connection is back. */
@@ -276,6 +277,9 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
         },
       tick: (now) => {
         this.#tick(now);
+      },
+      stored: (snapshot) => {
+        recordsFor(this.connection).plansCame(snapshot);
       },
     });
   }
@@ -415,6 +419,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    */
   set hass(hass: HomeAssistant) {
     this.#hassValue = hass;
+    const zone = hass.config.time_zone;
+    recordsFor(hass.connection).useAbout(() => this.#about(zone));
     this.#watchReady();
     rememberLanguage(hass.language);
     const faces = this.#facesKey();
@@ -688,8 +694,10 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return focus;
   };
 
-  // On a shared screen, what someone opened closes again after ten minutes without a touch.
+  // On a shared screen, what someone opened closes again after ten minutes without a touch; and
+  // what is remembered of a day gone by is settled as the day passes.
   #tick(now: Date): void {
+    recordsFor(this.connection).passDay();
     if (now.getTime() - this.#lastInteraction >= IDLE_RESET_MS && !this.#kept) this.idle();
   }
 
@@ -1060,23 +1068,28 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   }
 
   // What Aula Connect keeps as not settled is held by the connection's ledgers, through every entry
-  // listed; where it keeps nothing, as an older Aula Connect, they hold what was sent from here.
-  // A sick report is for its own day, and nothing is changed of it once the day is gone.
-  #followUnsettled(list: readonly Child[], ctx: ViewContext): void {
+  // listed, as each listing comes; where it keeps nothing, as an older Aula Connect, they hold what
+  // was sent from here.
+  #mergeListings(): void {
     const records = recordsFor(this.connection);
-    records.aula.forget((entry) => entry.on !== undefined && entry.on < ctx.today);
-    const about: ListedAbout = {
-      children: list,
+    for (const [entryId, load] of this.feeds.followed("unsettled"))
+      records.listing(entryId, load.error === undefined ? load.data : undefined);
+  }
+
+  // What the card knows of whom a listed change is for: the children listed and their plans, as
+  // of the last render with them, and Home Assistant's time zone, whose days Aula Connect counts.
+  #about(zone: string): CardAbout {
+    const children = this.#every;
+    return {
+      children,
       name: (child) => this.face(child).name,
-      zone: ctx.zone,
-      names: (entryId, childId) => records.names(entryId, childId),
+      zone,
+      days: (childId) =>
+        plannedDays(
+          this.aula.snapshot,
+          children.filter((child) => child.child_id === childId),
+        ),
     };
-    for (const entryId of new Set(list.map((child) => child.entry_id))) {
-      const load = this.feeds.get(this.connection, entryId, "unsettled");
-      const listed = load.error === undefined ? load.data : undefined;
-      records.aula.listedIn(entryId, listed && listedAula(listed, about));
-      records.ledger.listedIn(entryId, listed && listedPlans(listed, about));
-    }
   }
 
   #body(snapshot: StoreSnapshot | undefined, config: Config, ctx: ViewContext): unknown {
@@ -1094,7 +1107,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     }
     this.#listed = selectChildren(children.list, []).shown;
     this.#every = children.list;
-    this.#followUnsettled(children.list, ctx);
+    for (const entryId of new Set(children.list.map((child) => child.entry_id)))
+      this.feeds.get(this.connection, entryId, "unsettled");
     const { hidden } = selection();
     let shownConfig = config;
     if (this.followsSelection && hidden.length > 0) {

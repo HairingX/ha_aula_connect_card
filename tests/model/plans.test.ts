@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { plansOf } from "../../src/core/api.ts";
 import { plansKey, type StoreSnapshot } from "../../src/core/store.ts";
 import { childKey, type PlanDay, type PlansData } from "../../src/core/types.ts";
-import { inSeries, parentValue, pickupGroups, plansFor } from "../../src/model/plans.ts";
+import {
+  inSeries,
+  parentValue,
+  pickupGroups,
+  plannedDays,
+  plansFor,
+} from "../../src/model/plans.ts";
 import { plansOf as fixture } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
@@ -39,6 +45,29 @@ describe("the coming and going", () => {
     expect(plansFor(snapshot, IDA)?.data).toBe(IDA_DATA);
     expect(plansFor(snapshot, OSKAR)).toBeUndefined();
     expect(plansFor(snapshot, IDA, { start: "2026-11-23", end: "2026-11-30" })).toBeUndefined();
+  });
+});
+
+describe("the days planned", () => {
+  it("are every day of a child's ranges the store holds, none of another child or not read", () => {
+    const later = { start: "2026-11-23", end: "2026-11-30" };
+    const snapshot: StoreSnapshot = {
+      ...snapshotOf(scenarioNamed("thu-1000")),
+      plans: new Map([
+        [plansKey(childKey(IDA)), { range: RANGE, data: IDA_DATA, error: undefined, stale: false }],
+        [
+          plansKey(childKey(IDA), later),
+          { range: later, data: undefined, error: undefined, stale: false },
+        ],
+        [
+          plansKey(childKey(OSKAR)),
+          { range: RANGE, data: OSKAR_DATA, error: undefined, stale: false },
+        ],
+      ]),
+    };
+    expect(plannedDays(snapshot, [IDA])).toEqual(IDA_DATA.days);
+    expect(plannedDays(snapshot, [])).toEqual([]);
+    expect(plannedDays(undefined, [IDA])).toEqual([]);
   });
 });
 

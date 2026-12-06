@@ -146,12 +146,50 @@ describe("Komme/gå's memory", () => {
     ]);
   });
 
+  it("holds what Aula Connect lists only once a card has told whom it is for", () => {
+    const records = new PlanRecords();
+    const listed = [
+      {
+        id: "u-1",
+        change: "sick/report",
+        arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id },
+        user_id: null,
+        // A sick report is held only while its day lasts.
+        sent: new Date().toISOString(),
+        status: "unknown" as const,
+      },
+    ];
+    records.listing(IDA.entry_id, listed);
+    expect(records.aula.entries()).toEqual([]);
+    records.useAbout(() => ({
+      children: [IDA],
+      name: (child) => child.first_name,
+      zone: "Europe/Copenhagen",
+      days: () => [],
+    }));
+    expect(records.aula.entries().map((entry) => entry.unsettledId)).toEqual(["u-1"]);
+  });
+
+  it("tells of a child's vacations only where they changed", () => {
+    const records = new PlanRecords();
+    const changed = vi.fn();
+    records.onChange(changed);
+    const vacations = [
+      { id: 71, start: "2026-12-21", end: "2026-12-23", comment: "", editable: true },
+    ];
+    records.vacationsRead(IDA.child_id, vacations);
+    records.vacationsRead(IDA.child_id, [...vacations]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it("forgets a settled add no time points to, and settles nothing of it after", () => {
     const records = new PlanRecords();
     const kept = held(records, "2026-10-30", [IDA], "Faster Ruth");
     const id = present(kept.add);
     expect(records.addStatus(id)).toBe("notSent");
     records.all("2026-10-29");
+    expect(records.addStatus(id)).toBe("notSent");
+    records.passDay();
     records.settleAdd(id, { outcome: "done" });
     expect(records.addStatus(id)).toBeUndefined();
   });

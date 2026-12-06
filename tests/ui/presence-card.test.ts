@@ -518,3 +518,34 @@ describe("a day not confirmed", () => {
     expect(sent(hass, "check")[0]).toMatchObject({ change: "plan/save", child_id: 1001 });
   });
 });
+
+describe("a save Aula Connect refused before sending it", () => {
+  async function refused(code: string, key?: string): Promise<string> {
+    const { card } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          const error = wsError(code, "Refused") as Error & { translation_key?: string };
+          if (key) error.translation_key = key;
+          throw error;
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "1510");
+    await save(card);
+    return texts(card, "dialog .kg-result").join(" ");
+  }
+
+  it("says the same change was sent before, held with its Tjek igen, where it is not settled", async () => {
+    expect(await refused("unsettled")).toContain(
+      "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.",
+    );
+  });
+
+  it("says Aula Connect could not note it, and offers it again, where it was not written", async () => {
+    expect(await refused("home_assistant_error", "not_written")).toContain(
+      "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
+    );
+  });
+});

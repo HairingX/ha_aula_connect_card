@@ -1136,6 +1136,26 @@ export function notWritten(error: unknown): boolean {
   return key === "not_written";
 }
 
+/**
+ * How Aula Connect refused a change before sending anything to Aula: as the same change, sent
+ * before from anywhere, is not settled; or as it could not write the change down.
+ */
+export type Refusal = "unsettled" | "notWritten";
+
+/** Returns how Aula Connect refused a change before sending it, where it did. */
+export function refusalOf(error: unknown): Refusal | undefined {
+  if (notWritten(error)) return "notWritten";
+  return errorCode(error) === "unsettled" ? "unsettled" : undefined;
+}
+
+/**
+ * Says a refusal, the same in every window: the same change held as it was sent before, a note
+ * with its **Tjek igen**; nothing sent, offered again.
+ */
+export function refusalText(refusal: Refusal, t: Translate): string {
+  return t(refusal === "unsettled" ? "changeUnsettled" : "changeNotWritten");
+}
+
 /** Returns the code of an error from the API, such as `unknown_command`. */
 export function errorCode(error: unknown): string | undefined {
   return errorField(error, "code");
@@ -1165,8 +1185,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
   if (error instanceof NotConnected || (error instanceof ChangeFailed && error.unsent))
     return t("actionOffline");
   if (error instanceof ChangeFailed && error.lost) return t("changeLost");
-  // Aula Connect could not write the change down before sending it, so it sent nothing.
-  if (notWritten(error)) return t("changeNotWritten");
+  const refusal = refusalOf(error);
+  if (refusal) return refusalText(refusal, t);
   switch (errorCode(error)) {
     case "unknown_command":
       return t("actionNeedsUpdate");
@@ -1187,8 +1207,6 @@ export function actionErrorText(error: unknown, t: Translate): string {
       );
     case "unknown":
       return t("changeUnknown");
-    case "unsettled":
-      return t("changeUnsettled");
     default:
       return t("actionFailed");
   }

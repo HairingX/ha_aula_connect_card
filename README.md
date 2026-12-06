@@ -586,7 +586,8 @@ sends nothing; the change is not offered again meanwhile, nor another that touch
 series or name: the sheet or the window that would send it says why, with that change's own
 **Tjek igen**. A day, a series or a name who collects that Aula Connect lists as not yet seen to
 go through - after a reload, or sent from another device - is held the same way, and its **Tjek
-igen** reads it back by its id. A change is marked on the one day it touches, or for a series, saved or deleted,
+igen** reads it back by its id, until its day is over, as Home Assistant's time zone counts it:
+a day gone by, or a series with none of its days left, is no longer held. A change is marked on the one day it touches, or for a series, saved or deleted,
 on the first day from today the series covers, as long as a day of it is left: at midnight it
 moves on to the next, with what was found of it, even while it is read back, and a series not
 saved, held back by a name or found not done, is sent from there. It never takes the place of
@@ -923,7 +924,8 @@ Connect found:
   til Home Assistant blev afbrudt, så vi kan ikke se, om det gik igennem.") until it is read back,
   and then what reading it back found.
 
-Aula Connect refuses two more, before sending anything to Aula:
+Aula Connect refuses two more, before sending anything to Aula, and every window says them in the
+same words, Tider's sheet and Henteansvarlige included:
 
 - The same change sent before, from any device, and not yet seen to go through: "Den samme
   ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.", as a note, not an error,
@@ -1003,8 +1005,8 @@ the event's title, is said in general words ("Svar på en invitation"). A change
 children listed to the user is left out.
 
 A sick report, and taking it back, is said for its day: "i dag", "i går", or the date. Aula tells
-only today's sickness, so once its day is over such a change can no longer be read back, and it
-leaves the list.
+only today's sickness, so once its day is over, as Home Assistant's time zone counts it, such a
+change can no longer be read back, and it leaves the list, even before Aula Connect's list drops it.
 
 A tap on one opens its window on its page, filled with that change: the children, the days, the
 comment, the sender, the thread and the text, for as long as the change waits and the page is the

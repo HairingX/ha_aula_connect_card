@@ -4,10 +4,10 @@ import "../../src/index.ts";
 import type { Child, UnsettledChange } from "../../src/core/types.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { wsError, type FakeHass } from "../fake-hass.ts";
-import { todayOf } from "../fixtures/family.ts";
+import { todayOf, VACATIONS } from "../fixtures/family.ts";
 import { mount, type Card } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
-import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes, sentOf } from "./outcome-helpers.ts";
 import { commands, presence, usePresenceTests } from "./presence-helpers.ts";
 
@@ -19,7 +19,7 @@ const ROW = ".aula-pending .family-row";
 const PRIMARY = "dialog .window-actions .filled-button";
 const CHECK = "dialog .check-again button";
 const UNSETTLED = "aula_connect/unsettled/subscribe";
-const [IDA] = CHILDREN as [Child, Child];
+const [IDA, OSKAR] = CHILDREN as [Child, Child];
 const EVERY: Child[] = CHILDREN.map((child) => ({
   ...child,
   reads: ["day", "unread", "news", "gallery", "messages", "contacts"],
@@ -109,6 +109,21 @@ describe("the changes Aula Connect lists as not settled", () => {
     expect(texts(card, `${ROW} .family-sub`)).toEqual(["Ændringen gik igennem."]);
   });
 
+  it("say one read back from here is read back, never offered again, until its answer comes", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: EVERY,
+      today: notSick,
+      // The read back takes its time.
+      commands: { "aula_connect/check": () => new Promise(() => undefined) },
+      setup: listing([SICK]),
+    });
+    await tap(card, ".aula-pending-check");
+    await pushListed(card, hass, [SICK]);
+    expect(sentOf(hass, "check")).toHaveLength(1);
+    expect(texts(card, `${ROW} .family-sub`)).toEqual(["Tjekker…"]);
+    expect(find(card, ".aula-pending-check").disabled).toBe(true);
+  });
+
   it("leave a window opened after the overview found one done showing it done", async () => {
     const { card, hass } = await overview("done");
     await tap(card, ".aula-pending-check");
@@ -150,6 +165,35 @@ describe("the changes Aula Connect lists as not settled", () => {
     expect(texts(page, CHECK)).toEqual([]);
     await tap(page, PRIMARY, "Meld syg i dag");
     expect(sentOf(hass, "sick/report")).toHaveLength(1);
+  });
+
+  it("hold back a vacation for the days of a listed delete, as after a reload", async () => {
+    const { card, hass } = await mount(PRESENCE, "thu-1000", {
+      tab: "absence",
+      config: { sick: false },
+      children: EVERY,
+      today: todayOf,
+      commands: {
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacations": (message) =>
+          message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
+        "aula_connect/vacation/add": () => null,
+      },
+      setup: listing([
+        {
+          id: "u-del",
+          change: "vacation/delete",
+          arguments: { entry_id: OSKAR.entry_id, vacation_id: 71 },
+          user_id: "user-1",
+          sent: "2026-10-29T08:00:00+00:00",
+          status: "unknown",
+        },
+      ]),
+    });
+    await tap(card, '[data-detail="vacation-add"]');
+    await type(card, 'dialog input[type="date"]', "2026-12-22");
+    expect(find(card, PRIMARY, "Meld ferie/fri").disabled).toBe(true);
+    expect(sentOf(hass, "vacation/add")).toEqual([]);
   });
 
   it("are not listed for a child the user is not listed", async () => {

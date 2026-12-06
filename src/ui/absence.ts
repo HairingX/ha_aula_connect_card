@@ -51,7 +51,7 @@ export function openUndoSick(
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const name = state.face(family.child).name;
-    const changes = [sickChange("sick/undo", entry, ctx.today, name)];
+    const changes = [sickChange("sick/undo", entry, ctx.aulaToday, name)];
     heldBy(state, step, changes);
     const go = whileOnline(state, WINDOW_WAIT);
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);

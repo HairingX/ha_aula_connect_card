@@ -47,7 +47,14 @@ import {
   type Step,
 } from "./outcome.ts";
 import { heldButton, heldCheck, settleWindow, shownName } from "./held.ts";
-import { Blocked, nameChange, sendOnce, type Change, type Unsettled } from "./ledger.ts";
+import {
+  Blocked,
+  nameChange,
+  nameDeleteChange,
+  sendOnce,
+  type Change,
+  type Unsettled,
+} from "./ledger.ts";
 import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
 import { settleFocus } from "./presence-dom.ts";
 import { changeKey, hasName, nameIds, type PlanRecords } from "./records.ts";
@@ -429,12 +436,8 @@ export function openDeletePickup(
     nameIds(records.names(item.entry.entry_id, item.entry.child_id), group.name);
   const gone = (item: (typeof items)[number]): boolean => idsOf(item).length === 0;
   const listing = (item: (typeof items)[number]): boolean => idsOf(item).includes(null);
-  const changeOf = (entryId: string, childId: number): Change => ({
-    action: "pickup/delete",
-    entryId,
-    childId,
-    touch: { kind: "name", name: group.name },
-  });
+  const changeOf = (entryId: string, childId: number): Change =>
+    nameDeleteChange(entryId, childId, group.name);
   // Each child's name has an id of its own: each is deleted once, and every one of them is.
   const namesOf = (
     left: readonly (typeof items)[number][],

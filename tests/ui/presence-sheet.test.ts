@@ -575,6 +575,39 @@ describe("a repeat", () => {
     expect(sent(hass, "check")).toHaveLength(2);
   });
 
+  for (const [code, key, said, held] of [
+    [
+      "unsettled",
+      undefined,
+      "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.",
+      1,
+    ],
+    [
+      "home_assistant_error",
+      "not_written",
+      "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
+      0,
+    ],
+  ] as const)
+    it(`says a delete Aula Connect refused as ${key ?? code} as every window does`, async () => {
+      const { card } = await presence({
+        commands: commands({
+          "aula_connect/plan/delete_repeat": () => {
+            const error = wsError(code, "Refused") as Error & { translation_key?: string };
+            if (key) error.translation_key = key;
+            throw error;
+          },
+        }),
+      });
+      await tap(card, row(1001, TODAY));
+      await tap(card, "dialog .kg-scope-open");
+      await tap(card, "dialog .kg-delete-open");
+      await tap(card, "dialog .kg-delete");
+      await settled(card);
+      expect(texts(card, "dialog .kg-error")).toEqual([said]);
+      expect(all(card, "dialog .kg-check-delete")).toHaveLength(held);
+    });
+
   it("is deleted at once where Aula takes it", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));

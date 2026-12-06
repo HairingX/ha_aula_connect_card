@@ -76,6 +76,17 @@ export class Feeds {
     return loadOf(followed.state() as FeedState<FeedData[K]> | undefined);
   }
 
+  /** Returns what each collection of `kind` followed shows, by the entry it is of. */
+  followed<K extends FeedKind>(kind: K): [string, Load<FeedData[K]>][] {
+    const suffix = `|${kind}`;
+    return [...this.#followed]
+      .filter(([key]) => key.endsWith(suffix))
+      .map(([key, followed]) => [
+        key.slice(0, -suffix.length),
+        loadOf(followed.state() as FeedState<FeedData[K]> | undefined),
+      ]);
+  }
+
   /**
    * Makes the subscription of `kind` for the entry `entryId` again where it is followed and Aula
    * Connect refused it with an error.

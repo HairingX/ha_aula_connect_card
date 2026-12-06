@@ -19,7 +19,7 @@ import {
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays, daysBetween } from "../core/dates.ts";
-import type { Day, Plan, PlanRepeat, PlanRequest } from "../core/types.ts";
+import type { Day, Plan, PlanRepeat, PlanRequest, UnsettledChange } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
 import type { Address } from "./address.ts";
 import { sameKey } from "./same.ts";
@@ -267,8 +267,14 @@ export function pastBy(touch: Touch, today: Day): boolean {
   return touch.kind !== "name" && firstDay(touch, today) < today;
 }
 
+/** What a save of a day says of how it repeats: its day, the first of a series. */
+export type Saved = Pick<PlanRequest, "date" | "repeat" | "repeat_to">;
+
+/** A series as a delete of it names it: Aula's id of it, and how it repeats. */
+export type SeriesOf = Pick<Plan, "repeat" | "repeat_to"> & { readonly id: number };
+
 /** Returns what a save of a day touches, `plan` being the day's plan before it. */
-export function planTouch(request: PlanRequest, plan: Plan | null): DayTouch {
+export function planTouch(request: Saved, plan: Plan | null): DayTouch {
   const planId = plan?.id ?? null;
   return request.repeat === "never"
     ? { kind: "day", day: request.date, planId }
@@ -282,13 +288,33 @@ export function planTouch(request: PlanRequest, plan: Plan | null): DayTouch {
 }
 
 /** Returns what a delete of the series `plan` from `day` on touches. */
-export function deleteTouch(plan: Plan & { readonly id: number }, day: Day): Touch {
+export function deleteTouch(plan: SeriesOf, day: Day): Touch {
   return { kind: "series", day, planId: plan.id, repeat: plan.repeat, to: plan.repeat_to };
+}
+
+/** Returns the save of a day of the child `childId` of an entry, `plan` the day's plan before it. */
+export function saveChange(
+  entryId: string,
+  childId: number,
+  request: Saved,
+  plan: Plan | null,
+): Change {
+  return { action: "plan/save", entryId, childId, touch: planTouch(request, plan) };
+}
+
+/** Returns the delete of the series `plan` of the child `childId` of an entry, from `day` on. */
+export function deleteChange(entryId: string, childId: number, plan: SeriesOf, day: Day): Change {
+  return { action: "plan/delete_repeat", entryId, childId, touch: deleteTouch(plan, day) };
 }
 
 /** Returns the add of `name` as one who collects the child `childId` of an entry. */
 export function nameChange(entryId: string, childId: number, name: string): Change {
   return { action: "pickup/add", entryId, childId, touch: { kind: "name", name } };
+}
+
+/** Returns the delete of `name` as one who collects the child `childId` of an entry. */
+export function nameDeleteChange(entryId: string, childId: number, name: string): Change {
+  return { action: "pickup/delete", entryId, childId, touch: { kind: "name", name } };
 }
 
 /** How long what reading a change back found is said where the change was listed, in milliseconds. */
@@ -312,31 +338,51 @@ export interface Found<C extends Keyed = Change> {
   readonly until: number;
 }
 
-function signature(entries: readonly Pending<Keyed>[]): string {
-  return JSON.stringify(entries.map((entry) => [entry.unsettledId, entry.status, entry.same]));
+/**
+ * How a ledger holds what Aula Connect lists as not settled: the entries a listing makes, one for
+ * each child, each made as the cards make the same change; and whether nothing can be changed of
+ * an entry any more, as every day of it is gone by.
+ */
+export interface ListedRules<C extends Keyed> {
+  /** Makes the entries of what is listed. */
+  readonly entries: (listed: readonly UnsettledChange[]) => Pending<C>[];
+  /** Tells whether every day an entry is for is gone by now. */
+  readonly gone: (entry: Pending<C>) => boolean;
 }
+
+const NO_RULES: ListedRules<never> = { entries: () => [], gone: () => false };
 
 /**
  * The changes of one connection that are not settled, told apart by the rule `clash`: those sent
  * from here, and those Aula Connect lists as not settled, whoever sent them and from where. A
- * change both are told of is held once, as it was sent from here.
+ * change both are told of is held once, as it was sent from here. What is listed is taken as each
+ * listing comes, and what this tab knows newer than it - that it reads one back now, hid one, or
+ * found one settled - stands until the listing no longer has it. Reading a ledger changes nothing
+ * of it: an entry whose every day is gone by is left out, and one sent from here is forgotten
+ * only as the day passes.
  */
 export class Ledger<C extends Keyed = Change> {
   readonly #entries = new Map<number, Pending<C>>();
-  readonly #listed = new Map<string, Pending<C>[]>();
+  readonly #listings = new Map<string, readonly UnsettledChange[]>();
   readonly #hiddenListed = new Set<string>();
+  readonly #checkingListed = new Set<string>();
   // Aula Connect settles a listing for good once it is read back; until its list tells so, the
   // listing is not held again.
   readonly #settledListed = new Set<string>();
   readonly #changed: () => void;
   readonly #clash: (a: C, b: C) => boolean;
+  readonly #rules: ListedRules<C>;
   #found: Found<C>[] = [];
   #next = 0;
 
-  /** Makes a ledger that calls `changed` at every change, two changes touching the same by `clash`. */
-  constructor(changed: () => void, clash: (a: C, b: C) => boolean) {
+  /**
+   * Makes a ledger that calls `changed` at every change, two changes touching the same by `clash`,
+   * holding what Aula Connect lists by `rules`; without them, it holds only what is sent from here.
+   */
+  constructor(changed: () => void, clash: (a: C, b: C) => boolean, rules?: ListedRules<C>) {
     this.#changed = changed;
     this.#clash = clash;
+    this.#rules = rules ?? NO_RULES;
   }
 
   #asked: { readonly entry: Pending<C>; readonly still: () => boolean } | undefined;
@@ -367,29 +413,50 @@ export class Ledger<C extends Keyed = Change> {
   }
 
   /**
-   * Holds what Aula Connect lists as not settled through the entry `entryId`, in place of what it
+   * Takes what Aula Connect lists as not settled through the entry `entryId`, in place of what it
    * listed before; nothing with `listed` undefined, as where it lists nothing.
    */
-  listedIn(entryId: string, listed: readonly Pending<C>[] | undefined): void {
-    const shown = (listed ?? [])
-      .filter((entry) => !this.#settledListed.has(String(entry.unsettledId)))
-      .map((entry) => ({
-        ...entry,
-        listedThrough: entryId,
-        ...(this.#hiddenListed.has(String(entry.unsettledId)) ? { hidden: true } : {}),
-      }));
-    if (signature(shown) === signature(this.#listed.get(entryId) ?? [])) return;
-    if (shown.length === 0) this.#listed.delete(entryId);
-    else this.#listed.set(entryId, shown);
-    this.#changed();
+  listing(entryId: string, listed: readonly UnsettledChange[] | undefined): void {
+    const before = JSON.stringify(this.#listings.get(entryId) ?? []);
+    if (listed === undefined || listed.length === 0) this.#listings.delete(entryId);
+    else this.#listings.set(entryId, listed);
+    // What this tab knows of a listing lasts as long as some entry lists it.
+    const ids = new Set([...this.#listings.values()].flat().map((each) => each.id));
+    for (const known of [this.#hiddenListed, this.#checkingListed, this.#settledListed])
+      for (const id of [...known]) if (!ids.has(id)) known.delete(id);
+    if (JSON.stringify(listed ?? []) !== before) this.#changed();
   }
 
-  // Every entry, those Aula Connect lists through several entries as often as they are listed.
+  // The entries listed, with what this tab knows newer than the listing: one it read back and
+  // found settled is left out, one it reads back now is so until the answer comes.
+  #listed(): Pending<C>[] {
+    return [...this.#listings].flatMap(([entryId, listed]) =>
+      this.#rules
+        .entries(listed.filter((each) => !this.#settledListed.has(each.id)))
+        .map((entry): Pending<C> => {
+          const id = String(entry.unsettledId);
+          const held = {
+            ...entry,
+            listedThrough: entryId,
+            ...(this.#hiddenListed.has(id) ? { hidden: true } : {}),
+          };
+          return held.status === "unknown" && this.#checkingListed.has(id)
+            ? { ...held, status: "checking" }
+            : held;
+        }),
+    );
+  }
+
+  // Every entry, those Aula Connect lists through several entries as often as they are listed,
+  // and those whose every day is gone by.
   #all(): Pending<C>[] {
-    return [...this.#entries.values(), ...[...this.#listed.values()].flat()];
+    return [...this.#entries.values(), ...this.#listed()];
   }
 
-  /** Returns every entry, each change once, the first entered first and those listed after. */
+  /**
+   * Returns every entry, each change once, the first entered first and those listed after; none
+   * whose every day is gone by.
+   */
   entries(): Pending<C>[] {
     // A change of several children is one entry for each child.
     const of = (entry: Pending<C>, key: string | undefined): string =>
@@ -397,13 +464,13 @@ export class Ledger<C extends Keyed = Change> {
     const local = [...this.#entries.values()];
     const seen = new Set(local.map((entry) => of(entry, identity(entry))));
     const listed: Pending<C>[] = [];
-    for (const entry of [...this.#listed.values()].flat()) {
+    for (const entry of this.#listed()) {
       const keys = [of(entry, identity(entry)), of(entry, entry.unsettledId)];
       if (keys.some((key) => seen.has(key))) continue;
       for (const key of keys) seen.add(key);
       listed.push(entry);
     }
-    return [...local, ...listed];
+    return [...local, ...listed].filter((entry) => !this.#rules.gone(entry));
   }
 
   /** Returns the entry not settled that `change` touches what it touches, where there is one. */
@@ -476,9 +543,7 @@ export class Ledger<C extends Keyed = Change> {
    * lists the change as not settled.
    */
   listedId(sent: ChangeMessage): Listing | undefined {
-    const found = this.#all()
-      .filter(this.#holds(sent))
-      .find((entry) => entry.unsettledId !== undefined);
+    const [found] = this.#listed().filter(this.#holds(sent));
     return found?.unsettledId === undefined || found.listedThrough === undefined
       ? undefined
       : { id: found.unsettledId, through: found.listedThrough };
@@ -489,8 +554,13 @@ export class Ledger<C extends Keyed = Change> {
     return this.entries().filter((entry): entry is Unsettled<C> => entry.status !== "sending");
   }
 
-  // Gives every entry of the change `sent` what `change` makes of it, and tells whether any was.
-  #each(sent: ChangeMessage, change: (entry: Unsettled<C>) => Pending<C> | undefined): boolean {
+  // Gives every entry sent from here of the change `sent` what `change` makes of it, and every
+  // listing of it what `listed` does with its id; tells whether there was any.
+  #each(
+    sent: ChangeMessage,
+    change: (entry: Unsettled<C>) => Pending<C> | undefined,
+    listed: (id: string) => void,
+  ): boolean {
     const holds = this.#holds(sent);
     let any = false;
     for (const [id, entry] of [...this.#entries])
@@ -500,33 +570,31 @@ export class Ledger<C extends Keyed = Change> {
         if (next) this.#entries.set(id, next);
         else this.#entries.delete(id);
       }
-    for (const [entryId, list] of [...this.#listed]) {
-      const kept = list.flatMap((entry) => {
-        if (!holds(entry)) return [entry];
+    for (const entry of this.#listed())
+      if (holds(entry)) {
         any = true;
-        const next = change(entry);
-        if (next) return [next];
-        if (entry.unsettledId !== undefined) this.#settledListed.add(entry.unsettledId);
-        return [];
-      });
-      if (kept.length === 0) this.#listed.delete(entryId);
-      else this.#listed.set(entryId, kept);
-    }
+        listed(String(entry.unsettledId));
+      }
     return any;
   }
 
   /** Hides the entries of the change `sent` from the snackbar. */
   hide(sent: ChangeMessage): void {
-    this.#each(sent, (entry) => {
-      if (entry.unsettledId !== undefined) this.#hiddenListed.add(entry.unsettledId);
-      return { ...entry, hidden: true };
-    });
+    this.#each(
+      sent,
+      (entry) => ({ ...entry, hidden: true }),
+      (id) => this.#hiddenListed.add(id),
+    );
     this.#changed();
   }
 
-  /** Marks the entries of the change `sent` read back now. */
+  /** Marks the entries of the change `sent` read back now, until it is answered. */
   checking(sent: ChangeMessage): void {
-    this.#each(sent, (entry) => ({ ...entry, status: "checking" }));
+    this.#each(
+      sent,
+      (entry) => ({ ...entry, status: "checking" }),
+      (id) => this.#checkingListed.add(id),
+    );
     this.#changed();
   }
 
@@ -539,36 +607,45 @@ export class Ledger<C extends Keyed = Change> {
       this.settled(sent);
       return;
     }
-    this.#each(sent, (entry) => ({
-      ...entry,
-      status: "unknown",
-      error: entry.error.withCode("unknown"),
-    }));
+    this.#each(
+      sent,
+      (entry) => ({ ...entry, status: "unknown", error: entry.error.withCode("unknown") }),
+      (id) => this.#checkingListed.delete(id),
+    );
     this.#changed();
   }
 
   /** Forgets the entries of the change `sent`, as it is settled: read back, or seen done. */
   settled(sent: ChangeMessage): void {
+    const settle = (id: string): void => {
+      this.#checkingListed.delete(id);
+      this.#settledListed.add(id);
+    };
     // Plans that come again settle nothing more, and tell of no change.
-    if (this.#each(sent, () => undefined)) this.#changed();
+    if (this.#each(sent, () => undefined, settle)) this.#changed();
   }
 
-  /** Forgets the entries `gone` tells of, as nothing can be changed of them now. */
-  forget(gone: (entry: Pending<C>) => boolean): void {
-    for (const [id, entry] of this.#entries) if (gone(entry)) this.#entries.delete(id);
-    for (const [entryId, list] of [...this.#listed]) {
-      const kept = list.filter((entry) => !gone(entry));
-      if (kept.length === 0) this.#listed.delete(entryId);
-      else this.#listed.set(entryId, kept);
-    }
+  /**
+   * Forgets the entries sent from here whose every day is gone by, as nothing can be changed of
+   * them now; what Aula Connect lists stays until it lists it no more, left out meanwhile.
+   */
+  passDay(): void {
+    let any = false;
+    for (const [id, entry] of [...this.#entries])
+      if (this.#rules.gone(entry)) {
+        any = true;
+        this.#entries.delete(id);
+      }
+    if (any) this.#changed();
   }
 
   /** Says, for a while, what reading back the change `entry` holds found. */
   found(entry: Unsettled<C>, result: CheckResult): void {
     const key = identity(entry);
+    const now = Date.now();
     this.#found = [
-      ...this.#found.filter((each) => identity(each.entry) !== key),
-      { entry, result, until: Date.now() + FOUND_MS },
+      ...this.#found.filter((each) => identity(each.entry) !== key && each.until > now),
+      { entry, result, until: now + FOUND_MS },
     ];
     setTimeout(this.#changed, FOUND_MS);
     this.#changed();
@@ -577,8 +654,7 @@ export class Ledger<C extends Keyed = Change> {
   /** Returns what reading back changes found that is still said, the first found first. */
   said(): Found<C>[] {
     const now = Date.now();
-    this.#found = this.#found.filter((each) => each.until > now);
-    return [...this.#found];
+    return this.#found.filter((each) => each.until > now);
   }
 }
 

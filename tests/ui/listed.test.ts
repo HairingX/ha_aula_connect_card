@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { ChangeFailed } from "../../src/core/api.ts";
-import type { Child, UnsettledChange } from "../../src/core/types.ts";
+import type { Child, PlanDay, UnsettledChange } from "../../src/core/types.ts";
 import { sickChange, threadMarkChange, threadReplyChange } from "../../src/ui/aula-changes.ts";
 import { listedAula, listedMessage, listedPlans, type ListedAbout } from "../../src/ui/listed.ts";
 import type { AulaChange, Change, Pending } from "../../src/ui/ledger.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
+import { VACATIONS } from "../fixtures/family.ts";
+import { FRIDAY, THURSDAYS } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 const CTX = contextOf(scenarioNamed("thu-1000"));
@@ -17,11 +19,20 @@ function plain(text: string): string {
 }
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
 
+// Ida's plans as read: her weekly Thursdays, a Friday of its own, and a day with none.
+const IDA_DAYS: PlanDay[] = [
+  { date: "2026-10-30", plan: FRIDAY, locked: null },
+  { date: "2026-11-04", plan: null, locked: null },
+  { date: "2026-11-05", plan: THURSDAYS, locked: null },
+];
+
 const ABOUT: ListedAbout = {
   children: CHILDREN,
   name: (child) => child.first_name,
   zone: "Europe/Copenhagen",
   names: (_entryId, childId) => (childId === IDA.child_id ? [{ id: 41, name: "Mormor" }] : []),
+  vacations: (childId) => (childId === OSKAR.child_id ? VACATIONS.vacations : undefined),
+  days: (childId) => (childId === IDA.child_id ? IDA_DAYS : []),
 };
 
 function listed(
@@ -94,6 +105,9 @@ describe("a change Aula Connect lists as not settled, as the ledger holds it", (
       }),
     ).toBe("Ferie/fri for Ida, Oskar, 2.–4. november, sendt som Lise Testesen");
     expect(words("vacation/delete", { vacation_id: 77 })).toBe("Sletning af en ferie/fri");
+    expect(words("vacation/delete", { vacation_id: 71 })).toBe(
+      "Sletning af ferien/fri for Oskar, 21.–23. december, sendt som Lise Testesen",
+    );
     expect(
       words("vacation_request/answer", {
         child_id: OSKAR.child_id,
@@ -185,6 +199,23 @@ describe("a change Aula Connect lists as not settled, as the ledger holds it", (
     ).toBe("Svar i en tråd: “Tak for i dag Tak for i dag Tak for i d…”");
   });
 
+  it("deletes a vacation read as the cards delete it, with the days and the children it was read for", () => {
+    const entry = aula("vacation/delete", { vacation_id: 71 });
+    expect(entry.clash).toEqual([
+      { key: `vacation|${String(OSKAR.child_id)}`, from: "2026-12-21", to: "2026-12-23" },
+    ]);
+  });
+
+  it("holds a vacation not read for every vacation of the login's children, whatever its days", () => {
+    expect(aula("vacation/delete", { vacation_id: 77 }).clash).toEqual([
+      { key: `vacation|${String(IDA.child_id)}` },
+      { key: `vacation|${String(OSKAR.child_id)}` },
+    ]);
+    expect(
+      listedAula([listed("vacation/delete", { entry_id: "entry-x", vacation_id: 77 })], ABOUT),
+    ).toEqual([]);
+  });
+
   it("leaves out a change the cards make none of", () => {
     expect(listedAula([listed("media/shown", { media_id: 3 })], ABOUT)).toEqual([]);
   });
@@ -213,7 +244,29 @@ describe("a change of Komme/gå Aula Connect lists as not settled, one for each 
     });
   });
 
-  it("deletes a series from a day on, taken to cover every week", () => {
+  it("saves a day of a series read as one of its days", () => {
+    const save = (date: string): Pending =>
+      one(listedPlans([listed("plan/save", { child_id: IDA.child_id, date })], ABOUT));
+    expect(save("2026-11-05").touch).toEqual({ kind: "day", day: "2026-11-05", planId: 11 });
+    expect(save("2026-10-30").touch).toEqual({ kind: "day", day: "2026-10-30", planId: 12 });
+    expect(save("2026-11-04").touch).toEqual({ kind: "day", day: "2026-11-04", planId: null });
+  });
+
+  it("deletes a series read from a day on, as it repeats", () => {
+    const [entry] = listedPlans(
+      [listed("plan/delete_repeat", { child_id: IDA.child_id, plan_id: 11, date: "2026-11-12" })],
+      ABOUT,
+    );
+    expect(entry?.touch).toEqual({
+      kind: "series",
+      day: "2026-11-12",
+      planId: 11,
+      repeat: "weekly",
+      to: "2026-12-17",
+    });
+  });
+
+  it("deletes a series not read from a day on, taken to cover every week", () => {
     const [entry] = listedPlans(
       [listed("plan/delete_repeat", { child_id: IDA.child_id, plan_id: 12, date: "2026-11-02" })],
       ABOUT,

@@ -180,13 +180,14 @@ set up: the README.
     them at once and at each change, and `{"ended": true}` like the others. The cards hold every
     listed change as their own, in every window that would send it and in the lists of what
     waits for Aula, after a reload too; a change sent from this tab is held as on its way until
-    its answer, after which the list holds it. `aula_connect/check` with `entry_id` and
+    its answer, after which the list holds it. A listed sick report, or a day or series planned,
+    whose days are over by Home Assistant's time zone is held no longer. `aula_connect/check` with `entry_id` and
     `unsettled_id` reads back that listed change, where it is listed through that entry (else
     `not_found`), and settles it. A change sent while the same is listed is refused with
     `unsettled`: it is held as that change is, with its **Tjek igen**, never shown as a failure
     nor offered again. A change Aula Connect could not note before sending it is refused with
     `home_assistant_error` and the translation key `not_written`: nothing was sent, and it is
-    offered again. An older Aula Connect that answers `unknown_command` to the subscription
+    offered again. Every window says both in the same words, Tider's sheet included. An older Aula Connect that answers `unknown_command` to the subscription
     leaves the cards to hold what they sent themselves, in memory.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula

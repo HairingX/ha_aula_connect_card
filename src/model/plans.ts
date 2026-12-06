@@ -12,6 +12,7 @@ import {
   type DayRange,
   type PickupParent,
   type Plan,
+  type PlanDay,
   type PlansData,
 } from "../core/types.ts";
 
@@ -34,6 +35,20 @@ export function plansFor(
   days?: DayRange,
 ): PlansState | undefined {
   return snapshot.plans.get(plansKey(childKey(child), days));
+}
+
+/**
+ * Returns every day of the coming and going of `children` the store holds, whatever its range;
+ * none before the store holds anything.
+ */
+export function plannedDays(
+  snapshot: StoreSnapshot | undefined,
+  children: readonly Child[],
+): PlanDay[] {
+  const prefixes = children.map((child) => `${childKey(child)}#plans`);
+  return [...(snapshot?.plans ?? [])].flatMap(([key, state]) =>
+    prefixes.some((prefix) => key.startsWith(prefix)) ? (state.data?.days ?? []) : [],
+  );
 }
 
 /** Tells whether a plan is one of a series, which a day can be changed apart from. */

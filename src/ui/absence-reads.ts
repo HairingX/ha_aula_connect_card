@@ -41,11 +41,17 @@ export interface AbsenceRead<C extends AbsenceChild> {
 export class AbsenceReader {
   readonly #vacations: Loads<Vacation[]>;
   readonly #requests: Loads<VacationRequest[]>;
+  readonly #read: (child: Child, vacations: Vacation[]) => void;
 
-  /** Keeps the answers in `vacations` and `requests`. */
-  constructor(vacations: Loads<Vacation[]>, requests: Loads<VacationRequest[]>) {
+  /** Keeps the answers in `vacations` and `requests`, and tells `read` each child's vacations read. */
+  constructor(
+    vacations: Loads<Vacation[]>,
+    requests: Loads<VacationRequest[]>,
+    read: (child: Child, vacations: Vacation[]) => void,
+  ) {
     this.#vacations = vacations;
     this.#requests = requests;
+    this.#read = read;
   }
 
   /** Returns each child's vacations and requests as they stand, asking for what is due. */
@@ -65,9 +71,11 @@ export class AbsenceReader {
         () => fetchVacationRequests(callWS, asked),
       );
       const entry = senderOf(item, sender, "vacations");
-      const load = this.#vacations.get(`${entry.entry_id}|${id}`, today, () =>
-        fetchVacations(callWS, entry),
-      );
+      const load = this.#vacations.get(`${entry.entry_id}|${id}`, today, async () => {
+        const vacations = await fetchVacations(callWS, entry);
+        this.#read(entry, vacations);
+        return vacations;
+      });
       return { family: item, entry, load, answers: requests.data ?? [], asked, requests };
     });
     return {

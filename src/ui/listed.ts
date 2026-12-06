@@ -2,8 +2,9 @@
  * The changes Aula Connect lists as not settled, as the ledgers hold them: each made the change
  * the cards would make of the same command and arguments, so that a window offering it holds it,
  * and a listed change sent from here is held once. What only the window that sent a change knew -
- * the title of the event, the subject of the thread - is said in general words. A change for none
- * of the children listed to the user is left out.
+ * the title of the event, the subject of the thread - is said in general words; what the cards
+ * have read tells the rest, as the series a save is of, or the days of a vacation deleted. A change
+ * for none of the children listed to the user is left out.
  *
  * @packageDocumentation
  */
@@ -14,11 +15,14 @@ import type {
   Child,
   Day,
   EventAnswer,
+  PlanDay,
   PlanRepeat,
   UnreadKind,
   UnsettledChange,
+  Vacation,
   VacationDay,
 } from "../core/types.ts";
+import { inSeries } from "../model/plans.ts";
 import {
   albumSeenChange,
   clearChange,
@@ -32,8 +36,18 @@ import {
   threadMarkChange,
   threadReplyChange,
   vacationAddChange,
+  vacationDeleteChange,
 } from "./aula-changes.ts";
-import { nameChange, type AulaChange, type Change, type Keyed, type Pending } from "./ledger.ts";
+import {
+  deleteChange,
+  nameChange,
+  nameDeleteChange,
+  saveChange,
+  type AulaChange,
+  type Change,
+  type Keyed,
+  type Pending,
+} from "./ledger.ts";
 import type { PickupName } from "./records.ts";
 import { sameKey } from "./same.ts";
 
@@ -45,10 +59,14 @@ export interface ListedAbout {
   readonly children: readonly Child[];
   /** Names a child as it is shown. */
   readonly name: (child: Child) => string;
-  /** The time zone a sick report's day is told in. */
+  /** Home Assistant's time zone, whose days Aula Connect counts, as of a sick report. */
   readonly zone: string;
   /** The names who collect a child of an entry, as the card knows them. */
   readonly names: (entryId: string, childId: number) => readonly PickupName[];
+  /** A child's vacations, as they were last read; undefined before they were. */
+  readonly vacations: (childId: number) => readonly Vacation[] | undefined;
+  /** The days of a child's coming and going that were read, through any entry. */
+  readonly days: (childId: number) => readonly PlanDay[];
 }
 
 function num(value: unknown): number {
@@ -209,16 +227,41 @@ const MAKE: Readonly<Record<string, Make>> = {
     });
   },
   "vacation/delete": (listed, about) => {
-    const entry = entryOf(listed.arguments, about);
-    // Which children's days it frees is not told: it changes nothing another change is held by.
-    return {
-      action: "vacation/delete",
-      entryId: entry.entry_id,
-      childId: 0,
-      clash: [],
-      words: (ctx) => ctx.t("changeDeleteVacation"),
-      opens: { page: "absence" },
-    };
+    const args = listed.arguments;
+    const entry = entryOf(args, about);
+    const id = anId(args.vacation_id);
+    const children = about.children.filter(
+      (child, at, all) =>
+        child.entry_id === entry.entry_id &&
+        all.findIndex((each) => each.child_id === child.child_id) === at,
+    );
+    const known = children.flatMap((child) => {
+      const vacation = about
+        .vacations(child.child_id)
+        ?.find((each) => String(each.id) === String(id));
+      return vacation ? [{ child, vacation }] : [];
+    });
+    const [first] = known;
+    if (first)
+      return vacationDeleteChange(
+        entry,
+        id,
+        known.map((each) => each.child.child_id),
+        {
+          start: first.vacation.start,
+          end: first.vacation.end,
+          names: known.map((each) => about.name(each.child)).join(", "),
+        },
+      );
+    if (children.length === 0) return undefined;
+    // A vacation not read yet may be any of the children's: it clashes with every vacation of
+    // theirs until it is read or settled.
+    const ids = children.map((child) => child.child_id);
+    const change = vacationDeleteChange(entry, id, ids, { start: "", end: "", names: "" });
+    return said(
+      { ...change, clash: ids.map((child) => ({ key: `vacation|${String(child)}` })) },
+      (ctx) => ctx.t("changeDeleteVacation"),
+    );
   },
   "vacation_request/answer": (listed, about) => {
     const args = listed.arguments;
@@ -319,43 +362,34 @@ export function listedAula(
 
 const REPEATS: readonly PlanRepeat[] = ["never", "weekly", "every_2_weeks"];
 
-// What a listed change of Komme/gå touches, for each child it is for.
+// A listed change of Komme/gå, for each child it is for, made as the cards make it, with what they
+// read of the child's plans.
 function planChanges(listed: UnsettledChange, about: ListedAbout): Change[] {
   const args = listed.arguments;
   const entryId = str(args.entry_id);
   const childId = num(args.child_id);
+  const days = about.days(childId);
   switch (listed.change) {
     case "plan/save": {
-      const day = str(args.date);
+      const date = str(args.date);
       const repeat = REPEATS.find((known) => known === args.repeat) ?? "never";
+      const plan = days.find((day) => day.date === date)?.plan ?? null;
       return [
-        {
-          action: "plan/save",
-          entryId,
-          childId,
-          touch:
-            repeat === "never"
-              ? { kind: "day", day, planId: null }
-              : { kind: "series", day, planId: null, repeat, to: dayOrNull(args.repeat_to) },
-        },
+        saveChange(entryId, childId, { date, repeat, repeat_to: dayOrNull(args.repeat_to) }, plan),
       ];
     }
-    case "plan/delete_repeat":
-      // How the series repeats is not told: it is taken to cover every week from the day on.
-      return [
-        {
-          action: "plan/delete_repeat",
-          entryId,
-          childId,
-          touch: {
-            kind: "series",
-            day: str(args.date),
-            planId: num(args.plan_id),
-            repeat: "weekly",
-            to: null,
-          },
-        },
-      ];
+    case "plan/delete_repeat": {
+      const id = num(args.plan_id);
+      // A series not read is taken to cover every week from the day on.
+      const series = days
+        .map((day) => day.plan)
+        .find((plan) => inSeries(plan) && plan.id === id) ?? {
+        id,
+        repeat: "weekly",
+        repeat_to: null,
+      };
+      return [deleteChange(entryId, childId, { ...series, id }, str(args.date))];
+    }
     case "pickup/add":
       return numbers(args.child_ids).map((id) => nameChange(entryId, id, str(args.name)));
     case "pickup/delete":
@@ -365,16 +399,7 @@ function planChanges(listed: UnsettledChange, about: ListedAbout): Change[] {
         const name = about
           .names(entryId, child.child_id)
           .find((each) => each.id === num(args.pickup_id))?.name;
-        return name === undefined
-          ? []
-          : [
-              {
-                action: "pickup/delete" as const,
-                entryId,
-                childId: child.child_id,
-                touch: { kind: "name" as const, name },
-              },
-            ];
+        return name === undefined ? [] : [nameDeleteChange(entryId, child.child_id, name)];
       });
     default:
       return [];

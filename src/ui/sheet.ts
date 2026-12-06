@@ -17,6 +17,7 @@ import {
   fetchContacts,
   fetchGoHomeWith,
   fetchPlanOverlap,
+  refusalText,
   savePlan,
 } from "../core/api.ts";
 import type { Stacked, ViewContext } from "../core/context.ts";
@@ -41,6 +42,7 @@ import {
   lockOf,
   notSentText,
   pendingText,
+  reasonOf,
   checkAdd,
   nameAddText,
   unsure,
@@ -61,9 +63,11 @@ import {
 import { heldCheck, shownName } from "./held.ts";
 import {
   Blocked,
+  deleteChange,
   deleteTouch,
   nameChange,
   planTouch,
+  saveChange,
   sendOnce,
   type Change,
   type DayTouch,
@@ -214,7 +218,7 @@ interface Kid {
 interface Deleting {
   readonly id: number;
   readonly plan: Plan & { readonly id: number };
-  status: "ready" | "notSent" | "offline" | "notDone" | "waits";
+  status: "ready" | "notSent" | "offline" | "notDone" | "waits" | "notWritten";
 }
 
 /** A window open over the sheet. */
@@ -2057,7 +2061,9 @@ class Sheet {
           lines.push(
             record.checked === "unknown"
               ? t("kgStillUnknown", { name: owner })
-              : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),
+              : record.reason === "unsettled"
+                ? refusalText("unsettled", t)
+                : t(record.lost ? "kgLostFor" : "kgUnknownFor", { name, owner, day }),
           );
           checks.push(
             check(
@@ -2265,7 +2271,7 @@ class Sheet {
         waits: false,
       });
       const hold = (
-        settled: Partial<Pick<KeptAdd, "outcome" | "notDone" | "lost" | "waits">>,
+        settled: Partial<Pick<KeptAdd, "outcome" | "notDone" | "lost" | "waits" | "refusal">>,
         others: Partial<PlanRecord>,
       ): void => {
         const lost = settled.lost === true;
@@ -2298,31 +2304,35 @@ class Sheet {
           return;
         }
         // The plans may have shown it done as its answer came: then it is done, as if answered so.
-        // Settled, it is kept only while a time points to it, and none does yet.
-        if ((records.addStatus(id) ?? "done") === "done") {
+        if (records.addStatus(id) === "done") {
           this.#added.push({ name, names: kids.map((kid) => kid.name) });
           continue;
         }
         const failure = failureOf(error);
+        const { refusal } = failure;
         const unknown = failure.unsure !== undefined;
         const notDone = failure.code === "not_done";
         hold(
-          unknown ? { lost: failure.lost } : { outcome: "notSent", lost: failure.lost, notDone },
+          unknown
+            ? { lost: failure.lost, refusal }
+            : { outcome: "notSent", lost: failure.lost, notDone, refusal },
           { reason: "stopped" },
         );
         records.say(
-          t(
-            failure.lost
-              ? unknown
-                ? "kgPickupLost"
-                : "kgPickupOffline"
-              : unknown
-                ? "kgPickupUnknown"
-                : notDone
-                  ? "kgPickupNotDone"
-                  : "kgPickupNotSent",
-            { who: name, names: pickupFor },
-          ),
+          refusal
+            ? refusalText(refusal, t)
+            : t(
+                failure.lost
+                  ? unknown
+                    ? "kgPickupLost"
+                    : "kgPickupOffline"
+                  : unknown
+                    ? "kgPickupUnknown"
+                    : notDone
+                      ? "kgPickupNotDone"
+                      : "kgPickupNotSent",
+                { who: name, names: pickupFor },
+              ),
         );
         stop();
         return;
@@ -2344,12 +2354,7 @@ class Sheet {
       const plan = kid.on.day.plan;
       const request = requestOf(kid.values, kid.on.data, this.#day, kid.scope, plan);
       try {
-        const change = {
-          action: "plan/save",
-          entryId: kid.item.entry.entry_id,
-          childId: kid.child.child_id,
-          touch: planTouch(request, plan),
-        } as const;
+        const change = saveChange(kid.item.entry.entry_id, kid.child.child_id, request, plan);
         const { afterError } = await sendOnce(records.ledger, [change], () =>
           savePlan(callWS, kid.item.entry, request),
         );
@@ -2377,7 +2382,7 @@ class Sheet {
             sent: failure.unsure,
             lost: failure.lost,
             lock,
-            reason: failure.code === "not_done" ? "notDone" : undefined,
+            reason: reasonOf(failure),
           }),
         );
         failed.push(kid);
@@ -2474,12 +2479,7 @@ class Sheet {
       checked: false,
       hidden: false,
     };
-    const change = {
-      action: "plan/delete_repeat",
-      entryId: kid.item.entry.entry_id,
-      childId: kid.child.child_id,
-      touch: deleteTouch(plan, this.#day),
-    } as const;
+    const change = deleteChange(kid.item.entry.entry_id, kid.child.child_id, plan, this.#day);
     try {
       const { afterError } = await sendOnce(records.ledger, [change], () => {
         records.setDeleting(kid.child, plan.id, { ...pending, status: "sending" });
@@ -2498,17 +2498,19 @@ class Sheet {
       const failure = failureOf(error);
       const sent = failure.unsure;
       if (sent) {
-        records.setDeleting(kid.child, plan.id, {
-          ...pending,
-          status: "unknown",
-          sent,
-          lost: failure.lost,
-        });
-        records.say(ctx.t(failure.lost ? "kgDeleteLost" : "kgDeleteUnknown", { name }));
+        const record = { ...pending, status: "unknown", sent, lost: failure.lost } as const;
+        records.setDeleting(kid.child, plan.id, { ...record, refusal: failure.refusal });
+        records.say(ctx.t(unsureDelete({ ...record, refusal: failure.refusal }), { name }));
       } else {
         records.setDeleting(kid.child, plan.id, undefined);
         deleting.status =
-          failure.code === "not_done" ? "notDone" : failure.lost ? "offline" : "notSent";
+          failure.refusal === "notWritten"
+            ? "notWritten"
+            : failure.code === "not_done"
+              ? "notDone"
+              : failure.lost
+                ? "offline"
+                : "notSent";
         records.say(ctx.t(DELETE_FAILED[deleting.status], { name }));
       }
       this.#update();
@@ -2592,12 +2594,9 @@ class Sheet {
     const { records } = this.#host;
     const blocker = pending
       ? undefined
-      : records.ledger.blocking({
-          action: "plan/delete_repeat",
-          entryId: kid.item.entry.entry_id,
-          childId: kid.child.child_id,
-          touch: deleteTouch(plan, this.#day),
-        });
+      : records.ledger.blocking(
+          deleteChange(kid.item.entry.entry_id, kid.child.child_id, plan, this.#day),
+        );
     const note = !online
       ? t("kgWaitDelete")
       : blocker
@@ -2684,6 +2683,7 @@ const DELETE_FAILED: Readonly<Record<Exclude<Deleting["status"], "ready">, TextK
   offline: "kgDeleteOffline",
   notDone: "kgDeleteNotDone",
   waits: "kgDeleteWaits",
+  notWritten: "changeNotWritten",
 };
 
 const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {

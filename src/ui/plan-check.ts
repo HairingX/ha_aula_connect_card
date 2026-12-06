@@ -9,8 +9,11 @@ import {
   ChangeFailed,
   errorCode,
   mayHaveGone,
+  refusalOf,
+  refusalText,
   type ChangeMessage,
   type CheckResult,
+  type Refusal,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
@@ -24,6 +27,7 @@ import {
   addUnsure,
   recordKey,
   type DeleteRecord,
+  type FailReason,
   type NameAdd,
   type PlanRecord,
   type PendingItem,
@@ -41,20 +45,29 @@ export interface Failure {
   readonly unsure: ChangeMessage | undefined;
   /** Whether the connection to Home Assistant was down before it was sent, or lost after. */
   readonly lost: boolean;
+  /** How Aula Connect refused it before sending anything to Aula, where it did. */
+  readonly refusal: Refusal | undefined;
 }
 
 /** Returns how a change failed with `error`. */
 export function failureOf(error: unknown): Failure {
   const message = error instanceof Error ? error.message : String(error);
+  const refusal = refusalOf(error);
   if (!(error instanceof ChangeFailed))
-    return { code: errorCode(error), message, unsure: undefined, lost: false };
+    return { code: errorCode(error), message, unsure: undefined, lost: false, refusal };
   const unsure = mayHaveGone(error);
   return {
     code: error.code,
     message,
     unsure: unsure ? error.sent : undefined,
     lost: error.lost || error.unsent,
+    refusal,
   };
+}
+
+/** Returns why a change of Komme/gå was not done, or is held, by how it failed, where it says. */
+export function reasonOf(failure: Failure): FailReason | undefined {
+  return failure.refusal ?? (failure.code === "not_done" ? "notDone" : undefined);
 }
 
 // Aula Connect tells a day it keeps from being planned, and a time outside the institution's
@@ -99,6 +112,7 @@ export function nameAddText(
     who: add.name,
     names: listOf((unsure ? add.children : add.held).map(name), ctx),
   };
+  if (add.refusal !== undefined) return refusalText(add.refusal, ctx.t);
   if (unsure) return ctx.t(add.lost ? "kgPickupLost" : "kgPickupUnknown", words);
   return ctx.t(
     add.status === "done"
@@ -121,6 +135,7 @@ export function nameAddText(
 export function notSentText(record: PlanRecord, name: string, ctx: ViewContext): string {
   const { t } = ctx;
   const owner = possessive(name, ctx);
+  if (record.reason === "notWritten") return refusalText("notWritten", t);
   if (record.reason === "notDone") return t("kgCheckedNotDone", { name: owner });
   if (record.reason === "nameAdded")
     return t("kgNameAddedNotSent", { name, owner, who: record.values.who.trim() });
@@ -379,8 +394,9 @@ export async function checkPending(
 }
 
 /** Returns what is said of a series delete not confirmed: lost, still unknown once read back, or unknown. */
-export function unsureDelete(record: Pick<DeleteRecord, "lost" | "checked">): TextKey {
+export function unsureDelete(record: Pick<DeleteRecord, "lost" | "checked" | "refusal">): TextKey {
   if (record.lost) return "kgDeleteLost";
+  if (record.refusal === "unsettled" && !record.checked) return "changeUnsettled";
   return record.checked ? "kgDeleteStillUnknown" : "kgDeleteUnknown";
 }
 

@@ -170,8 +170,12 @@ describe("the ledger", () => {
     expect(ledger.entries()).toEqual([]);
   });
 
-  it("forgets the changes every day of which is gone by, and nothing else", () => {
-    const ledger = new Ledger(() => undefined, conflicts);
+  it("leaves out the changes every day of which is gone by, and forgets them as the day passes", () => {
+    const changed = vi.fn();
+    const ledger = new Ledger(changed, conflicts, {
+      entries: () => [],
+      gone: (entry) => pastBy(entry.touch, "2026-10-29"),
+    });
     ledger.begin([
       change(day("2026-10-28")),
       change(day("2026-10-29")),
@@ -179,12 +183,22 @@ describe("the ledger", () => {
       change(weekly("2026-10-22"), 1003),
       nameChange("entry-a", 1001, "Ruth"),
     ]);
-    ledger.forget((entry) => pastBy(entry.touch, "2026-10-29"));
-    expect(ledger.entries().map((entry) => [entry.childId, entry.touch.kind])).toEqual([
+    const kept = [
       [1001, "day"],
       [1003, "series"],
       [1001, "name"],
-    ]);
+    ];
+    const shown = (): unknown[] =>
+      ledger.entries().map((entry) => [entry.childId, entry.touch.kind]);
+    changed.mockClear();
+    expect(shown()).toEqual(kept);
+    expect(ledger.blocking(change(day("2026-10-28")))).toBeUndefined();
+    // Reading it changes nothing; the day passing does, once.
+    expect(changed).not.toHaveBeenCalled();
+    ledger.passDay();
+    ledger.passDay();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(kept);
   });
 
   it("hides the entries of a change from the snackbar, and none on their way", () => {
@@ -374,40 +388,59 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     name: (child) => child.first_name,
     zone: "Europe/Copenhagen",
     names: () => [],
+    vacations: () => undefined,
+    days: () => [],
   };
   // As Aula Connect lists it: its arguments, then the command.
   const SICK = { entry_id: "entry-a", child_id: CHILD.child_id, type: "aula_connect/sick/report" };
 
-  function listed(id: string, change: string, args: Record<string, unknown>): UnsettledChange {
+  function listed(
+    id: string,
+    change: string,
+    args: Record<string, unknown>,
+    sent = "2026-10-29T08:00:00+00:00",
+  ): UnsettledChange {
     return {
       id,
       change,
       arguments: { entry_id: "entry-a", ...args },
       user_id: "user-2",
-      sent: "2026-10-29T08:00:00+00:00",
+      sent,
       status: "unknown",
     };
   }
-  const sick = (id = "u-1", entryId = "entry-a") =>
-    listedAula([listed(id, "sick/report", { entry_id: entryId, child_id: CHILD.child_id })], ABOUT);
-  const read = (id: string, thread: number) =>
-    listedAula([listed(id, "thread/read", { thread_id: thread })], ABOUT);
+  const sick = (id = "u-1", entryId = "entry-a", sent?: string): UnsettledChange[] => [
+    listed(id, "sick/report", { entry_id: entryId, child_id: CHILD.child_id }, sent),
+  ];
+  const read = (id: string, thread: number): UnsettledChange[] => [
+    listed(id, "thread/read", { thread_id: thread }),
+  ];
 
   function ledgerOf(): { ledger: Ledger<AulaChange>; changed: ReturnType<typeof vi.fn> } {
     const changed = vi.fn();
-    return { ledger: new Ledger<AulaChange>(changed, sameInAula), changed };
+    const ledger = new Ledger<AulaChange>(changed, sameInAula, {
+      entries: (raw) => listedAula(raw, ABOUT),
+      gone: (entry) => entry.on !== undefined && entry.on < "2026-10-29",
+    });
+    return { ledger, changed };
   }
+
+  it("holds nothing listed without rules to make what is listed by", () => {
+    const ledger = new Ledger<AulaChange>(() => undefined, sameInAula);
+    ledger.listing("entry-a", sick());
+    expect(ledger.entries()).toEqual([]);
+  });
 
   it("holds a change listed through several entries once, and one sent from here as it was sent", () => {
     const { ledger } = ledgerOf();
     ledger.begin([sickChange("sick/report", CHILD, "2026-10-29", "Ida")]);
-    ledger.listedIn("entry-a", sick("u-1", "entry-a"));
-    ledger.listedIn("entry-b", sick("u-1", "entry-b"));
+    ledger.listing("entry-a", sick("u-1", "entry-a"));
+    ledger.listing("entry-b", sick("u-1", "entry-b"));
     expect(ledger.entries()).toMatchObject([{ status: "sending" }]);
     expect(ledger.unsettled()).toEqual([]);
     const { ledger: other } = ledgerOf();
-    other.listedIn("entry-a", sick("u-1", "entry-a"));
-    other.listedIn("entry-b", sick("u-1", "entry-b"));
+    other.listing("entry-a", sick("u-1", "entry-a"));
+    other.listing("entry-b", sick("u-1", "entry-b"));
     expect(other.entries()).toMatchObject([{ unsettledId: "u-1", listedThrough: "entry-a" }]);
   });
 
@@ -416,70 +449,103 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     const own = sickChange("sick/report", CHILD, "2026-10-29", "Ida");
     ledger.settle(ledger.begin([own]), unconfirmed(own.message));
     expect(ledger.listedId(own.message)).toBeUndefined();
-    ledger.listedIn("entry-b", sick("u-1", "entry-b"));
+    ledger.listing("entry-b", sick("u-1", "entry-b"));
     expect(ledger.listedId(own.message)).toEqual({ id: "u-1", through: "entry-b" });
   });
 
   it("tells of a change only where what is listed changed, and forgets what is listed no more", () => {
     const { ledger, changed } = ledgerOf();
-    ledger.listedIn("entry-a", sick());
-    ledger.listedIn("entry-a", sick());
+    ledger.listing("entry-a", sick());
+    ledger.listing("entry-a", sick());
     expect(changed).toHaveBeenCalledTimes(1);
-    ledger.listedIn("entry-a", undefined);
+    ledger.listing("entry-a", undefined);
+    expect(changed).toHaveBeenCalledTimes(2);
+    ledger.listing("entry-a", []);
     expect(changed).toHaveBeenCalledTimes(2);
     expect(ledger.entries()).toEqual([]);
   });
 
+  it("changes nothing as it is read, and leaves out a listed change of a day gone by until it is listed no more", () => {
+    const { ledger, changed } = ledgerOf();
+    ledger.listing("entry-a", [
+      ...sick("u-1", "entry-a", "2026-10-28T09:00:00+00:00"),
+      ...read("u-2", 7),
+    ]);
+    changed.mockClear();
+    expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2"]);
+    expect(ledger.blocking(sickChange("sick/report", CHILD, "2026-10-28", "Ida"))).toBeUndefined();
+    ledger.passDay();
+    expect(changed).not.toHaveBeenCalled();
+    expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2"]);
+  });
+
   it("keeps a listed change the user hid hidden, listed again", () => {
     const { ledger } = ledgerOf();
-    ledger.listedIn("entry-a", sick());
+    ledger.listing("entry-a", sick());
     ledger.hide(SICK);
-    ledger.listedIn("entry-a", [...read("u-2", 7), ...sick()]);
+    ledger.listing("entry-a", [...read("u-2", 7), ...sick()]);
     expect(ledger.entries().map((entry) => [entry.action, entry.hidden ?? false])).toEqual([
       ["thread/read", false],
       ["sick/report", true],
     ]);
   });
 
-  it("settles and forgets one listed change, keeping those beside it", () => {
+  it("keeps a listed change read back from here as read back, listed again, until it is answered", () => {
     const { ledger } = ledgerOf();
-    ledger.listedIn("entry-a", [...read("u-2", 7), ...read("u-3", 8), ...sick()]);
+    ledger.listing("entry-a", sick());
+    ledger.checking(SICK);
+    ledger.listing("entry-a", [...read("u-2", 7), ...sick()]);
+    expect(ledger.entries().map((entry) => [entry.unsettledId, entry.status])).toEqual([
+      ["u-2", "unknown"],
+      ["u-1", "checking"],
+    ]);
+    ledger.checked(SICK, "unknown");
+    expect(ledger.entries().map((entry) => entry.status)).toEqual(["unknown", "unknown"]);
+  });
+
+  it("forgets what it knew of a listing once nothing lists it", () => {
+    const { ledger } = ledgerOf();
+    ledger.listing("entry-a", sick());
+    ledger.checking(SICK);
+    ledger.listing("entry-b", sick("u-1", "entry-b"));
+    ledger.listing("entry-a", undefined);
+    expect(ledger.entries().map((entry) => entry.status)).toEqual(["checking"]);
+    ledger.listing("entry-b", undefined);
+    ledger.listing("entry-a", sick());
+    expect(ledger.entries().map((entry) => entry.status)).toEqual(["unknown"]);
+  });
+
+  it("settles one listed change, keeping those beside it", () => {
+    const { ledger } = ledgerOf();
+    ledger.listing("entry-a", [...read("u-2", 7), ...read("u-3", 8), ...sick()]);
     ledger.settled(SICK);
     expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2", "u-3"]);
-    ledger.forget((entry) => entry.unsettledId === "u-2");
-    expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-3"]);
-    ledger.forget(() => true);
-    expect(ledger.entries()).toEqual([]);
   });
 
   it("does not hold a listing read back again while Aula Connect still lists it", () => {
     const { ledger } = ledgerOf();
-    ledger.listedIn("entry-a", [...sick(), ...read("u-2", 7)]);
+    ledger.listing("entry-a", [...sick(), ...read("u-2", 7)]);
     ledger.settled(SICK);
-    ledger.listedIn("entry-a", [...sick(), ...read("u-2", 7)]);
+    ledger.listing("entry-a", [...read("u-2", 7), ...sick()]);
     expect(ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-2"]);
-    const unnamed = sick().map((entry) => {
-      const copy = { ...entry };
-      delete copy.unsettledId;
-      return copy;
-    });
-    ledger.listedIn("entry-b", unnamed);
-    ledger.settled(SICK);
-    ledger.listedIn("entry-b", unnamed);
-    expect(ledger.entries().map((entry) => entry.action)).toEqual(["thread/read", "sick/report"]);
   });
 
   it("says what reading a change back found for a while, the last found for each change", () => {
     vi.useFakeTimers();
     try {
       const { ledger } = ledgerOf();
-      const [entry] = sick();
+      const [entry] = listedAula(sick(), ABOUT);
       if (entry === undefined || entry.status === "sending") throw new Error("expected the entry");
       ledger.found(entry, "unknown");
       ledger.found(entry, "done");
       expect(ledger.said().map((found) => found.result)).toEqual(["done"]);
       vi.advanceTimersByTime(FOUND_MS);
       expect(ledger.said()).toEqual([]);
+      // What was said of another change goes once its while is over.
+      const [other] = listedAula(read("u-2", 7), ABOUT);
+      if (other === undefined || other.status === "sending") throw new Error("expected the entry");
+      ledger.found(other, "done");
+      expect(ledger.said().map((found) => found.entry.unsettledId)).toEqual(["u-2"]);
     } finally {
       vi.useRealTimers();
     }
