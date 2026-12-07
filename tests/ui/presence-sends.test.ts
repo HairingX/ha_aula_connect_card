@@ -351,6 +351,27 @@ describe("a name who collects as the connection drops", () => {
   });
 });
 
+describe("a name's add whose answer was lost, found done", () => {
+  it("is said added once", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          throw lostCommand();
+        },
+        "aula_connect/check": () => ({ result: "done" }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Faster Ruth");
+    await save(card);
+    await tap(card, "dialog .check-again button");
+    await settled(card);
+    expect(sent(hass, "check")).toHaveLength(1);
+    expect(result(card).split("Faster Ruth er tilføjet")).toHaveLength(2);
+  });
+});
+
 describe("the sheet's sickness", () => {
   it("offers only what the entries allow: a report or a message, and undoing a report sent to Aula", async () => {
     const sickToday = (route: string) => (child: Child) => {

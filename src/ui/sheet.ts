@@ -2135,10 +2135,9 @@ class Sheet {
       records.say(text);
       this.#closeIfDone(ctx);
     }
+    // A name found added is taken in by its step, once, and may be named for the times when
+    // they are saved again.
     for (const add of this.#adds) follow(state, add.step);
-    // A name found added may be named for the times when they are saved again.
-    for (const { name, ids, names } of this.#adds.filter((add) => add.step.done))
-      this.#added.push({ name, ids, names: [...names] });
     this.#adds = this.#adds.filter((add) => !add.step.done);
     const deleting = this.#deleting;
     if (deleting === undefined) return;
