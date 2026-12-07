@@ -37,10 +37,8 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     values: { ...valuesOf(null), type: "send_home", exit: "15:00" },
     scope: undefined,
     status: "notSent",
-    sent: undefined,
     progress: undefined,
     hidden: false,
-    checked: undefined,
     lost: false,
     lock: undefined,
     ...changes,
@@ -60,6 +58,13 @@ async function offline(card: Card, hass: FakeHass): Promise<void> {
 async function online(card: Card, hass: FakeHass): Promise<void> {
   hass.connection.emit("ready");
   await settled(card);
+}
+
+// An answer that cannot tell whether the change went, naming the change Aula Connect lists.
+function unknownListed(): Error {
+  return Object.assign(wsError("unknown", "No answer"), {
+    translation_placeholders: { unsettled_id: "u-own" },
+  });
 }
 
 async function openDelete(card: Card): Promise<void> {
@@ -90,7 +95,7 @@ describe("deleting a repeat", () => {
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(0);
     await online(card, hass);
     await tap(card, "dialog .kg-delete");
-    expect(all(card, "dialog .kg-delete")).toHaveLength(0);
+    expect(find(card, "dialog .kg-delete").disabled).toBe(true);
     expect(texts(card, "dialog .window-note")).toContain("Sletter Idas gentagelse …");
     expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
     release({ deleted: true, after_error: true });
@@ -102,11 +107,11 @@ describe("deleting a repeat", () => {
     expect(records.all(TODAY).map((each) => each.child.first_name)).toEqual(["Oskar"]);
   });
 
-  it("is checked only while connected, and stays unsure while Aula cannot tell", async () => {
+  it("is read back only while connected, and stays unsure while Aula cannot tell", async () => {
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/delete_repeat": () => {
-          throw wsError("unknown", "No answer");
+          throw unknownListed();
         },
         "aula_connect/check": () => ({ result: "unknown" }),
       }),
@@ -115,17 +120,17 @@ describe("deleting a repeat", () => {
     await tap(card, "dialog .kg-delete");
     await settled(card);
     await offline(card, hass);
-    expect(texts(card, "dialog .kg-check-delete + .field-help")).toEqual([
-      "Kan tjekkes, når forbindelsen er tilbage.",
-    ]);
-    await tap(card, "dialog .kg-check-delete");
+    expect(find(card, "dialog .check-again button").getAttribute("aria-disabled")).toBe("true");
+    await tap(card, "dialog .check-again button");
     expect(sent(hass, "check")).toHaveLength(0);
     await online(card, hass);
-    await tap(card, "dialog .kg-check-delete");
+    await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan stadig ikke ses, om Idas gentagelse blev slettet. Se dagene i Aula, hvis det bliver ved.",
+    expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
     ]);
+    expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
   });
 
   it("is deleted after the sheet was closed, leaving it closed", async () => {
@@ -296,11 +301,11 @@ describe("closing the sheet", () => {
 });
 
 describe("the sheet's checks", () => {
-  it("closes once the day it opened for is confirmed, and marks a child saved meanwhile", async () => {
+  it("closes once the day it opened for is found saved, and marks a child saved meanwhile", async () => {
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/save": (message) => {
-          throw wsError(message.child_id === 1001 ? "unknown" : "not_allowed", "No");
+          throw message.child_id === 1001 ? unknownListed() : wsError("not_allowed", "No");
         },
         "aula_connect/check": () => ({ result: "done" }),
       }),
@@ -311,24 +316,22 @@ describe("the sheet's checks", () => {
     await write(card, "#kg-exit", "15");
     await save(card);
     await offline(card, hass);
-    expect(texts(card, "dialog .kg-result .field-help")).toEqual([
-      "Kan tjekkes, når forbindelsen er tilbage.",
-    ]);
-    await tap(card, "dialog .kg-check");
+    expect(find(card, "dialog .check-again button").getAttribute("aria-disabled")).toBe("true");
+    await tap(card, "dialog .check-again button");
     expect(sent(hass, "check")).toHaveLength(0);
     await online(card, hass);
-    await tap(card, "dialog .kg-check");
+    await tap(card, "dialog .check-again button");
     await settled(card);
     await tap(card, "dialog .face-choice", "Ida");
     expect(texts(card, "dialog .kg-mark")).toEqual(["Gemt"]);
     expect(all(card, "dialog[open]")).toHaveLength(1);
   });
 
-  it("says one line for every child of a name not confirmed", async () => {
+  it("says once, for every child, a name whose add may have gone", async () => {
     const { card } = await presence({
       commands: commands({
         "aula_connect/pickup/add": () => {
-          throw wsError("unknown", "No answer");
+          throw unknownListed();
         },
       }),
     });
@@ -344,17 +347,17 @@ describe("the sheet's checks", () => {
     await write(card, "#kg-entry", "8");
     await write(card, "#kg-exit", "15");
     await save(card);
-    expect(texts(card, "dialog .kg-result p").slice(0, 1)).toEqual([
+    expect(texts(card, "dialog .kg-result .alert")).toEqual([
       "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.",
     ]);
   });
 
-  it("says a day still not confirmed after a check, and closes once it is", async () => {
+  it("says a day still not known after a check, and closes once it is found saved", async () => {
     const results = ["unknown", "done"];
     const { card } = await presence({
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError("unknown", "No answer");
+          throw unknownListed();
         },
         "aula_connect/check": () => ({ result: results.shift() }),
       }),
@@ -363,15 +366,15 @@ describe("the sheet's checks", () => {
     await choose(card, "Send hjem");
     await write(card, "#kg-exit", "15");
     await save(card);
-    await tap(card, "dialog .kg-check");
+    await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(texts(card, "dialog .kg-result p").slice(0, 1)).toEqual([
-      "Det kan stadig ikke ses, om Idas tider er gemt. Se dagen i Aula, hvis det bliver ved.",
+    expect(texts(card, "dialog .kg-result .alert")).toEqual([
+      "Aula svarede ikke for Ida, så det kan ikke ses, om Idas tider i dag blev gemt.",
     ]);
-    await tap(card, "dialog .kg-check");
+    await tap(card, "dialog .check-again button");
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(snack(card)).toBe("Gemt for Ida i dag.");
+    expect(snack(card)).toBe("Gemt for Ida i dag. Aula svarede med en fejl, men tiderne er gemt.");
   });
 
   it("says a day refused where the hours are not known, and that Aula still cannot tell", async () => {

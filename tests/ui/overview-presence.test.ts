@@ -6,12 +6,10 @@ import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
-import { THURSDAYS } from "../fixtures/plans.ts";
 import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { find, root, settled, tap, texts } from "./family-helpers.ts";
+import { find, settled, tap, texts } from "./family-helpers.ts";
 import {
-  allowing,
   choose,
   commands,
   FRIDAY,
@@ -47,10 +45,8 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     values: { ...valuesOf(null), type: "send_home", exit: "15:00" },
     scope: undefined,
     status: "notSent",
-    sent: undefined,
     progress: undefined,
     hidden: false,
-    checked: undefined,
     lost: false,
     lock: undefined,
     ...changes,
@@ -128,70 +124,27 @@ describe("the overview's times", () => {
     await remember(hass, record(IDA, FRIDAY, { hidden: true }));
     await settled(card);
     expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
-    await remember(hass, record(IDA, "2026-11-02", { hidden: true, status: "unknown" }));
+    await remember(hass, record(IDA, "2026-11-02", { hidden: true }));
     await settled(card);
-    expect(texts(card, ".kg-elsewhere")).toEqual(["2 dage ikke bekræftet i Komme/gå"]);
+    expect(texts(card, ".kg-elsewhere")).toEqual(["2 dage ikke gemt i Komme/gå"]);
     await tap(card, ".kg-elsewhere");
     expect(location.pathname).toBe("/lovelace/fravaer");
     expect(recordsFor(hass.connection).focus).toEqual({ childId: 1001, day: FRIDAY });
   });
 
-  it("shows the series not confirmed of a day that holds its own record too, and says the other", async () => {
+  it("shows a day's own record on its line, and says a series' record of the day elsewhere", async () => {
     const { card, hass } = await overview();
     await remember(
       hass,
       record(IDA, TODAY, { hidden: true }),
       record(IDA, TODAY, {
-        status: "unknown",
         hidden: true,
-        sent: { type: "aula_connect/plan/save", child_id: 1001, repeat: "weekly" },
-        touch: { kind: "series", day: TODAY, planId: null, repeat: "weekly", to: null },
+        touch: { kind: "series", day: TODAY, repeat: "weekly", to: null },
       }),
     );
     await settled(card);
-    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Tjek igen"]);
-    expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
-  });
-
-  it("reads back only what its line says, of a day with a record not saved and a delete not confirmed", async () => {
-    const { card, hass } = await overview();
-    const records = recordsFor(hass.connection);
-    await remember(hass, record(IDA, TODAY, { reason: "notDone" }));
-    records.setDeleting(IDA, THURSDAYS.id, {
-      child: IDA,
-      planId: THURSDAYS.id,
-      plan: THURSDAYS,
-      day: TODAY,
-      status: "unknown",
-      sent: { type: "aula_connect/plan/delete_repeat" },
-      lost: false,
-      checked: false,
-      hidden: false,
-    });
-    await settled(card);
     expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Ret"]);
-    await tap(card, ".ov-plan .pack-edit");
-    expect(hass.callWS.mock.calls.filter(([m]) => m.type === "aula_connect/check")).toEqual([]);
-  });
-
-  it("says a series delete not confirmed on another day, once the snackbar is closed, and opens Komme/gå at it", async () => {
-    const { card, hass } = await overview();
-    const records = recordsFor(hass.connection);
-    records.setDeleting(IDA, THURSDAYS.id, {
-      child: IDA,
-      planId: THURSDAYS.id,
-      plan: THURSDAYS,
-      day: "2026-11-19",
-      status: "unknown",
-      sent: { type: "aula_connect/plan/delete_repeat" },
-      lost: false,
-      checked: false,
-      hidden: true,
-    });
-    await settled(card);
-    expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke bekræftet i Komme/gå"]);
-    await tap(card, ".kg-elsewhere");
-    expect(records.focus).toEqual({ childId: 1001, day: "2026-11-19" });
+    expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
   });
 
   it("shows nothing to change where the day may not be planned, and waits while it is saved", async () => {
@@ -207,75 +160,4 @@ describe("the overview's times", () => {
     hass.connection.emit("disconnected");
     await settled(card);
   });
-
-  it("reads back a day not confirmed where the day may no longer be planned", async () => {
-    const { card, hass } = await overview({
-      children: allowing(["sick_reports"]),
-      commands: commands({ "aula_connect/check": () => ({ result: "not_done" }) }),
-    });
-    expect(all(card, ".ov-plan .pack-edit")).toHaveLength(0);
-    await remember(
-      hass,
-      record(IDA, TODAY, {
-        status: "unknown",
-        hidden: true,
-        sent: { type: "aula_connect/plan/save", child_id: 1001 },
-      }),
-    );
-    await settled(card);
-    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Tjek igen"]);
-  });
-
-  it("reads back a day not confirmed on a tap, as Tider does, sending nothing", async () => {
-    const { card, hass } = await overview({
-      commands: commands({ "aula_connect/check": () => ({ result: "not_done" }) }),
-    });
-    await remember(
-      hass,
-      record(IDA, TODAY, {
-        status: "unknown",
-        hidden: true,
-        sent: { type: "aula_connect/plan/save", child_id: 1001 },
-      }),
-    );
-    await settled(card);
-    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Tjek igen"]);
-    await tap(card, ".ov-plan .pack-edit");
-    await settled(card);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(hass.callWS.mock.calls.filter(([m]) => m.type === "aula_connect/check")).toHaveLength(1);
-    expect(recordsFor(hass.connection).get(IDA, TODAY)?.status).toBe("notSent");
-    expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Ret"]);
-  });
-  for (const answer of ["not_done", "unknown"] as const)
-    it(`keeps the focus on the day's button while it is read back, and after (${answer})`, async () => {
-      const { card, hass } = await overview({
-        commands: commands({
-          "aula_connect/check": () =>
-            new Promise((resolve) => {
-              setTimeout(() => {
-                resolve({ result: answer });
-              }, 500);
-            }),
-        }),
-      });
-      await remember(
-        hass,
-        record(IDA, TODAY, {
-          status: "unknown",
-          hidden: true,
-          sent: { type: "aula_connect/plan/save", child_id: 1001 },
-        }),
-      );
-      await settled(card);
-      const button = find(card, ".ov-plan .pack-edit");
-      button.focus();
-      button.click();
-      await settled(card);
-      expect(find(card, ".ov-plan .pack-edit").getAttribute("aria-disabled")).toBe("true");
-      expect(root(card).activeElement?.getAttribute("data-detail")).toBe(`plan|1001|${TODAY}`);
-      await vi.advanceTimersByTimeAsync(1000);
-      await settled(card);
-      expect(root(card).activeElement?.getAttribute("data-detail")).toBe(`plan|1001|${TODAY}`);
-    });
 });

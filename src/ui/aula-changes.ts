@@ -1,7 +1,6 @@
 /**
- * The changes in Aula outside Komme/gå that Aula Connect lists as not settled, in words: each said
- * from what Aula Connect tells of it alone, with the guardian it was sent as, and the window it is
- * shown in.
+ * The changes in Aula that Aula Connect lists as not settled, in words: each said from what Aula
+ * Connect tells of it alone, with the guardian it was sent as, and the window it is shown in.
  *
  * @packageDocumentation
  */
@@ -132,6 +131,26 @@ function listedWhat(change: ListedChange, ctx: ViewContext, naming: Naming): str
         ? t("kgChangeClearAll")
         : t("kgChangeClear", { area: t(areaOf(kind).name) });
     }
+    // A change of the times that tells no day has no words: what it changed cannot be said.
+    case "plan/save": {
+      const { from, to } = about;
+      if (from === null) return undefined;
+      if (to === from) return t("kgChangePlan", { names, day: onDay(ctx, from) });
+      return to === null
+        ? t("kgChangeSeries", { names, day: formatDayMonth(from, ctx.language) })
+        : t("kgChangeSeriesTo", { names, days: days(ctx, from, to) });
+    }
+    case "plan/delete_repeat":
+      return about.from === null
+        ? undefined
+        : t("kgChangeDeleteRepeat", { names, day: formatDayMonth(about.from, ctx.language) });
+    case "pickup/add":
+    case "pickup/delete": {
+      const add = change.command === "pickup/add";
+      return title === null
+        ? t(add ? "changePickupAdd" : "changePickupDelete", { names })
+        : t(add ? "kgChangePickupAdd" : "kgChangePickupDelete", { who: title, names });
+    }
     default:
       return undefined;
   }
@@ -177,6 +196,10 @@ export function listedOpens(change: ListedChange): Opens | undefined {
       return { page: "absence", address: { kind: "sygemeld", ids: [] } };
     case "sick/undo":
     case "vacation/delete":
+    case "plan/save":
+    case "plan/delete_repeat":
+    case "pickup/add":
+    case "pickup/delete":
       return ABSENCE;
     case "vacation/add":
       return { page: "absence", address: { kind: "ferie", ids: [] } };

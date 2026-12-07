@@ -273,12 +273,12 @@ describe("a name whose answer a lost connection kept away", () => {
 });
 
 describe("a name not confirmed added", () => {
-  it("is not added again from a window opened anew before it is read back, and is again once found not added", async () => {
+  it("is shown as Aula Connect lists it in a window opened anew, read back there, and offered again once found not added", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       config: { children: [1001] },
       commands: commands({
         "aula_connect/pickup/add": outcomes(["unknown", "ok"]),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/check": checks(["not_done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -286,27 +286,21 @@ describe("a name not confirmed added", () => {
     await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .detail-close");
+    expect(texts(card, ".pickup-held .check-again button")).toEqual(["Tjek igen"]);
     await tap(card, ".window-actions .filled-button");
     await type(card, "dialog .pickup-name", "moster ane");
-    expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan ikke ses, om Moster Ane blev tilføjet.",
-    ]);
-    expect(find(card, SAVE).disabled).toBe(true);
-    await tap(card, "dialog .kg-check-held");
+    expect(windowText(card)).toContain("Moster Ane");
+    await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
-    expect(find(card, SAVE).disabled).toBe(true);
-    await tap(card, "dialog .kg-check-held");
-    await settled(card);
-    expect(all(card, "dialog .kg-check-held")).toHaveLength(0);
-    expect(windowText(card)).toContain("Moster Ane blev ikke tilføjet og kan tilføjes igen.");
-    expect(find(card, SAVE).disabled).toBe(false);
+    expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(all(card, "dialog .check-again button")).toHaveLength(0);
     await tap(card, SAVE);
     expect(sent(hass, "pickup/add")).toHaveLength(2);
     expect(windowText(card)).toContain("moster ane er tilføjet.");
   });
 
-  it("is held in a day's sheet once its add from here could not be confirmed", async () => {
-    const { card, hass } = await mountPickup("thu-1000", {
+  it("is shown in a day's sheet once its add from here could not be confirmed", async () => {
+    const { card } = await mountPickup("thu-1000", {
       config: { children: [1001] },
       commands: commands({ "aula_connect/pickup/add": outcomes(["lost"]) }),
     });
@@ -318,20 +312,7 @@ describe("a name not confirmed added", () => {
     await tap(card, "dialog .detail-close");
     await tap(card, "#kg-tab-times");
     await tap(card, row(1001, FRIDAY));
-    await choose(card, "Hentes af");
-    const who = find(card, "#kg-who", undefined, HTMLInputElement);
-    who.dispatchEvent(new Event("focus"));
-    who.value = "Moster Ane";
-    who.dispatchEvent(new Event("input"));
-    await settled(card);
-    who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled(card);
-    await write(card, "#kg-exit", "1500");
-    expect(texts(card, "#kg-save-note")).toEqual([
-      "Det kan ikke ses, om Moster Ane blev tilføjet. Tjek først, før Moster Ane tilføjes igen.",
-    ]);
-    await tap(card, "dialog .kg-save");
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
   });
 });
 
@@ -349,41 +330,39 @@ async function pickInSheet(card: Awaited<ReturnType<typeof mount>>["card"], name
   await settled(card);
 }
 
-describe("a name in Komme/gå's ledger", () => {
-  it("not confirmed for one child is held after an add of it for a sibling of the same entry", async () => {
-    const { card, hass } = await mountPickup("thu-1000", {
-      commands: commands({ "aula_connect/pickup/add": outcomes(["unknown"]) }),
-    });
-    const open = async (only: string): Promise<void> => {
-      await tap(card, ".window-actions .filled-button");
-      await tap(card, "dialog .face-choice", only);
-      await type(card, "dialog .pickup-name", "Moster Ane");
+describe("a name's add", () => {
+  it("added here and listed by the plans is not added again from a day's sheet", async () => {
+    let added = false;
+    const plans: Commands[string] = (message) => {
+      const found = plansOf(message) as { pickup: { others: unknown[] } };
+      return added
+        ? {
+            ...found,
+            pickup: {
+              ...found.pickup,
+              others: [...found.pickup.others, { id: 900, name: "Moster Ane" }],
+            },
+          }
+        : found;
     };
-    await open("Oskar");
-    await tap(card, SAVE);
-    await tap(card, "dialog .detail-close");
-    await open("Ida");
-    expect(find(card, SAVE).disabled).toBe(false);
-    await tap(card, SAVE);
-    await tap(card, "dialog .detail-close");
-    await open("Oskar");
-    expect(texts(card, "dialog .kg-error")).toEqual([
-      "Det kan ikke ses, om Moster Ane blev tilføjet.",
-    ]);
-    expect(find(card, SAVE).disabled).toBe(true);
-    await tap(card, SAVE);
-    expect(sent(hass, "pickup/add").map((message) => message.child_ids)).toEqual([[1001], [1002]]);
-  });
-
-  it("added here is not added again from a day's sheet", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       config: { children: [1001] },
-      commands: commands(),
+      commands: commands({
+        "aula_connect/plans/subscribe": plans,
+        "aula_connect/pickup/add": () => {
+          added = true;
+          return { added: true };
+        },
+      }),
     });
     await tap(card, ".window-actions .filled-button");
     await type(card, "dialog .pickup-name", "Moster Ane");
     await tap(card, SAVE);
     await tap(card, "dialog .window-actions .filled-button");
+    for (const subscription of hass.connection.subscriptions)
+      if (subscription.message.type === "aula_connect/plans/subscribe")
+        subscription.callback(plans(subscription.message));
+    await settled(card);
     await tap(card, "#kg-tab-times");
     await tap(card, row(1001, FRIDAY));
     await choose(card, "Hentes af");
@@ -459,7 +438,7 @@ describe("a name Aula answered with an error", () => {
     expect(texts(card, "dialog .after-error")).toEqual([after("Mormor Grethe er slettet")]);
   });
 
-  it("reads a name deleted back, and takes it found deleted for every child as deleted", async () => {
+  it("reads a name deleted back by its listed change, and takes it found deleted for every child as deleted", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
         "aula_connect/pickup/delete": (message) =>
@@ -472,27 +451,20 @@ describe("a name Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    // Aula Connect lists a change settled only for a minute.
+    hass.connection.unsettled.length = 0;
+    hass.connection.listUnsettled();
+    await settled(card);
     await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "pickup/delete",
-        entry_id: "entry-a",
-        pickup_id: 601,
-      },
-      {
-        type: "aula_connect/check",
-        change: "pickup/delete",
-        entry_id: "entry-a",
-        pickup_id: 601,
-      },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([
       501, 601, 601,
     ]);
     expect(windowText(card)).toContain("Mormor Grethe er slettet.");
-    expect(texts(card, "dialog .after-error")).toEqual([after("Mormor Grethe er slettet")]);
   });
 });

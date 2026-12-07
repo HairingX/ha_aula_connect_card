@@ -18,7 +18,7 @@ import {
   type RefreshKind,
 } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
-import { addDays } from "../core/dates.ts";
+import { addDays, dayOf } from "../core/dates.ts";
 import type { FeedKind } from "../core/feeds.ts";
 import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
@@ -57,8 +57,7 @@ import { Feeds } from "./feeds.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
-import { plannedDays } from "../model/plans.ts";
-import { recordsFor, type CardAbout } from "./records.ts";
+import { recordsFor } from "./records.ts";
 import type { Naming } from "./aula-changes.ts";
 import { waitingFor, type Waiting } from "./waiting.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
@@ -214,6 +213,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** The resolved configuration. */
   protected config: Config | undefined;
   #hassValue: HomeAssistant | undefined;
+  // Home Assistant's time zone, in which Aula Connect counts the days.
+  #aulaZone = "UTC";
   /** The store and the clock. */
   protected readonly aula: AulaController;
   #lastInteraction = Number.NEGATIVE_INFINITY;
@@ -272,9 +273,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
         },
       tick: (now) => {
         this.#tick(now);
-      },
-      stored: (snapshot) => {
-        recordsFor(this.connection).plansCame(snapshot);
       },
     });
   }
@@ -414,8 +412,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
    */
   set hass(hass: HomeAssistant) {
     this.#hassValue = hass;
-    const zone = hass.config.time_zone;
-    recordsFor(hass.connection).useAbout(() => this.#about(zone));
+    this.#aulaZone = hass.config.time_zone;
     this.#watchReady();
     rememberLanguage(hass.language);
     const faces = this.#facesKey();
@@ -702,7 +699,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   // On a shared screen, what someone opened closes again after ten minutes without a touch; and
   // what is remembered of a day gone by is settled as the day passes.
   #tick(now: Date): void {
-    recordsFor(this.connection).passDay();
+    recordsFor(this.connection).passDay(dayOf(now, this.#aulaZone));
     if (now.getTime() - this.#lastInteraction >= IDLE_RESET_MS && !this.#kept) this.idle();
   }
 
@@ -1070,22 +1067,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       { ...ctx, stacked: { back: this.#back, closeAll: this.#closeModal } },
       this.#back,
     );
-  }
-
-  // What the card knows of whom a listed change is for: the children listed and their plans, as
-  // of the last render with them, and Home Assistant's time zone, whose days Aula Connect counts.
-  #about(zone: string): CardAbout {
-    const children = this.#every;
-    return {
-      children,
-      name: (child) => this.face(child).name,
-      zone,
-      days: (childId) =>
-        plannedDays(
-          this.aula.snapshot,
-          children.filter((child) => child.child_id === childId),
-        ),
-    };
   }
 
   #body(snapshot: StoreSnapshot | undefined, config: Config, ctx: ViewContext): unknown {

@@ -1,5 +1,5 @@
 /**
- * The list of the user's changes in Aula outside Komme/gå that Aula Connect lists as not settled:
+ * The list of the user's changes in Aula that Aula Connect lists as not settled:
  * each in its own words, opening its window, with **Tjek igen**, which reads it back, sending
  * nothing, and says what it found; one settled is said, as found, while Aula Connect lists it. A
  * change on its way is left out.
@@ -40,7 +40,7 @@ export function addressOf(change: ListedChange, paths: Paths): string | undefine
 }
 
 /**
- * Renders the user's changes in Aula outside Komme/gå that Aula Connect lists as not settled,
+ * Renders the user's changes in Aula that Aula Connect lists as not settled,
  * nothing where there is none: a tap on one opens its window on its page, and **Tjek igen** reads
  * it back; one found done or not done says so while it is listed.
  */

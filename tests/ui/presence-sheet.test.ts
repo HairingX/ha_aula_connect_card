@@ -198,12 +198,15 @@ describe("who collects", () => {
     expect(who(card).value).toBe("ulla");
   });
 
-  it("keeps the saving for the name, and checks it again where Aula did not answer", async () => {
+  it("keeps the saving for the name, and reads it back by its listed change where Aula did not answer", async () => {
     let addCode: string | undefined = "home_assistant_error";
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/pickup/add": () => {
-          if (addCode !== undefined) throw wsError(addCode, "No");
+          if (addCode !== undefined)
+            throw Object.assign(wsError(addCode, "No"), {
+              translation_placeholders: { unsettled_id: "u-own" },
+            });
           return { added: true };
         },
         "aula_connect/check": () => ({ result: "done" }),
@@ -220,16 +223,13 @@ describe("who collects", () => {
     expect(sent(hass, "plan/save")).toEqual([]);
     addCode = "unknown";
     await save(card);
-    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
-    expect(texts(card, "#kg-save-note")).toEqual([
-      "Det kan ikke ses, om Faster Ruth blev tilføjet. Tjek først, før Faster Ruth tilføjes igen.",
-    ]);
-    expect(texts(card, "dialog .kg-result .field-help")).toEqual([
-      "Tjek igen læser kun Idas henteansvarlige i Aula og sender intet.",
-    ]);
+    expect(texts(card, "dialog .kg-result .alert")).toContain(
+      "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt.",
+    );
     addCode = undefined;
-    await tap(card, "dialog .kg-check");
+    await tap(card, "dialog .kg-result .check-again button", "Tjek igen");
     await settled(card);
+    expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
     await save(card);
     expect(sent(hass, "pickup/add")).toHaveLength(2);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Faster Ruth" });
@@ -532,12 +532,13 @@ describe("a repeat", () => {
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit: "16:00", repeat: "weekly" });
   });
 
-  it("is deleted from the day in a step of its own, checked where Aula did not answer", async () => {
+  it("is deleted from the day in a step of its own, read back by its listed change where Aula did not answer", async () => {
     const results = ["not_done", "done"];
     let code: string | undefined = "home_assistant_error";
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/delete_repeat": () => {
+          if (code === "unknown") throw unknownListed();
           if (code !== undefined) throw wsError(code, "No");
           return { deleted: true };
         },
@@ -553,40 +554,44 @@ describe("a repeat", () => {
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    expect(texts(card, "dialog .kg-error")).toEqual([
+    expect(texts(card, "dialog .alert")).toEqual([
       "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
     ]);
     code = "unknown";
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    expect(all(card, "dialog .kg-check-delete")).toHaveLength(1);
-    await tap(card, "dialog .kg-check-delete");
+    expect(find(card, "dialog .kg-delete").disabled).toBe(true);
+    await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
-    expect(texts(card, "dialog .kg-error")).toEqual(["Gentagelsen blev ikke slettet."]);
+    expect(texts(card, "dialog .alert")).toEqual(["Gentagelsen blev ikke slettet."]);
+    // Aula Connect lists a change settled only for a minute.
+    hass.connection.unsettled.length = 0;
+    hass.connection.listUnsettled();
+    await settled(card);
     await tap(card, "dialog .window-actions .text-button", "Annullér");
     await tap(card, "dialog .kg-delete-open");
-    code = "unknown";
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    await tap(card, "dialog .kg-check-delete");
+    await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(snack(card)).toContain("Idas gentagelse er slettet");
-    expect(sent(hass, "check")).toHaveLength(2);
+    expect(sent(hass, "check")).toEqual([
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+    ]);
   });
 
-  for (const [code, key, said, held] of [
+  for (const [code, key, said] of [
     [
       "unsettled",
       undefined,
       "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.",
-      1,
     ],
     [
       "home_assistant_error",
       "not_written",
       "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
-      0,
     ],
   ] as const)
     it(`says a delete Aula Connect refused as ${key ?? code} as every window does`, async () => {
@@ -604,8 +609,7 @@ describe("a repeat", () => {
       await tap(card, "dialog .kg-delete-open");
       await tap(card, "dialog .kg-delete");
       await settled(card);
-      expect(texts(card, "dialog .kg-error")).toEqual([said]);
-      expect(all(card, "dialog .kg-check-delete")).toHaveLength(held);
+      expect(texts(card, "dialog .alert")).toEqual([said]);
     });
 
   it("is deleted at once where Aula takes it", async () => {
@@ -628,6 +632,13 @@ describe("a repeat", () => {
     expect(snack(card)).toBe("Idas gentagelse er slettet fra torsdag 29. okt.");
   });
 });
+
+// An answer that cannot tell whether the change went, naming the change Aula Connect lists.
+function unknownListed(): Error {
+  return Object.assign(wsError("unknown", "No answer"), {
+    translation_placeholders: { unsettled_id: "u-own" },
+  });
+}
 
 // Focuses a button and taps it, as a keyboard does, and lets the focus go where it is sent.
 async function press(card: Card, selector: string): Promise<void> {

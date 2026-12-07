@@ -4818,14 +4818,10 @@ export const presence = css`
     color: var(--card-background-color, #fff);
     transform: translateX(-50%);
   }
-  .kg-snack-text,
-  .kg-snack-note {
+  .kg-snack-text {
     flex: 1 1 200px;
     margin: 0;
     line-height: var(--aula-condensed);
-  }
-  .kg-snack-note {
-    font-size: var(--aula-font-s);
   }
   .kg-snackbar .text-button {
     color: inherit;

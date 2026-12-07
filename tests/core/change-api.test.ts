@@ -3,13 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   actionErrorText,
   ChangeFailed,
-  checkChange,
   clearNotifications,
   reportSick,
   sendChange,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
-import type { CallWS } from "../../src/core/types.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { present, wsError } from "../fake-hass.ts";
 
@@ -76,64 +74,7 @@ describe("a change sent to Aula", () => {
   });
 });
 
-describe("reading a change back", () => {
-  it("asks aula_connect/check with the change's own arguments and the change it is", async () => {
-    const callWS = vi.fn<CallWS>(() => Promise.resolve({ result: "not_done" }));
-    await expect(
-      checkChange(callWS, {
-        type: "aula_connect/notifications/clear",
-        entry_id: "entry-a",
-        kind: "calendar",
-      }),
-    ).resolves.toEqual({ result: "not_done", reads: [] });
-    expect(callWS.mock.calls[0]?.[0]).toEqual({
-      type: "aula_connect/check",
-      change: "notifications/clear",
-      entry_id: "entry-a",
-      kind: "calendar",
-    });
-  });
-
-  it("asks aula_connect/check for a change Aula Connect lists by its id, through the entry it lists it through", async () => {
-    const callWS = vi.fn<CallWS>(() => Promise.resolve({ result: "done" }));
-    await expect(
-      checkChange(
-        callWS,
-        { type: "aula_connect/sick/report", entry_id: "entry-x", child_id: 1001 },
-        { id: "u-1", through: ["entry-a"] },
-      ),
-    ).resolves.toEqual({ result: "done", reads: [{ through: "entry-a", result: "done" }] });
-    expect(callWS.mock.calls[0]?.[0]).toEqual({
-      type: "aula_connect/check",
-      entry_id: "entry-a",
-      unsettled_id: "u-1",
-    });
-  });
-
-  it("takes an answer it does not know, and a check that fails, as not knowing", async () => {
-    const change = { type: "aula_connect/sick/report", entry_id: "entry-a" };
-    const result = async (answer: () => Promise<unknown>): Promise<string> =>
-      (await checkChange(answer, change)).result;
-    await expect(result(() => Promise.resolve({ result: "done" }))).resolves.toBe("done");
-    await expect(result(() => Promise.resolve({ result: "maybe" }))).resolves.toBe("unknown");
-    await expect(result(() => Promise.resolve(null))).resolves.toBe("unknown");
-    await expect(result(() => Promise.reject(wsError("not_allowed", "No")))).resolves.toBe(
-      "unknown",
-    );
-  });
-
-  it("reads a listed change back through each login listing it, not done where one found it not", async () => {
-    const answers: Record<string, string> = { "entry-a": "done", "entry-m": "not_done" };
-    const callWS = vi.fn<CallWS>((message) =>
-      Promise.resolve({ result: answers[String(message.entry_id)] ?? "unknown" }),
-    );
-    const change = { type: "aula_connect/vacation/add", entry_id: "entry-a" };
-    const listed = (through: string[]) => checkChange(callWS, change, { id: "u-1", through });
-    await expect(listed(["entry-a", "entry-m"])).resolves.toMatchObject({ result: "not_done" });
-    await expect(listed(["entry-a", "entry-x"])).resolves.toMatchObject({ result: "unknown" });
-    await expect(listed(["entry-a"])).resolves.toMatchObject({ result: "done" });
-  });
-
+describe("a clear of notifications", () => {
   it("asks a clear of every part without a kind", async () => {
     const callWS = (): Promise<never> => Promise.reject(wsError("unknown", "x"));
     const error: unknown = await clearNotifications(callWS, "entry-a").catch(

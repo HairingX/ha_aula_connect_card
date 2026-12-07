@@ -660,10 +660,6 @@ const TEXTS = {
   ],
   pickupDeleted: ["{name} is deleted.", "{name} er slettet."],
   pickupDeletedFor: ["Deleted for {names}.", "Slettet for {names}."],
-  pickupDeleteListing: [
-    "{name} can be deleted once Aula lists the name.",
-    "{name} kan slettes, når Aula viser navnet.",
-  ],
   actionOffline: [
     "Nothing was sent: the connection to Home Assistant is down.",
     "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
@@ -969,13 +965,7 @@ const TEXTS = {
   kgClosedNamed: ["Closed – {name}", "Lukket – {name}"],
   kgInAulaNow: ["In Aula now: {line}", "I Aula nu: {line}"],
   kgNotSavedLine: ["Not saved: {line}", "Ikke gemt: {line}"],
-  kgUnsureLine: [
-    "It cannot be seen whether it was saved: {line}",
-    "Det kan ikke ses, om det blev gemt: {line}",
-  ],
   kgSavingLine: ["Saving: {line}", "Gemmer: {line}"],
-  kgCheckingLine: ["Checking {name} day in Aula…", "Tjekker {name} dag i Aula…"],
-  kgCheckingNames: ["Checking the pickup people in Aula…", "Tjekker henteansvarlige i Aula…"],
   kgTapOpen: ["– tap to open", "– tryk for at åbne"],
   kgTapCheck: ["– tap to check", "– tryk for at tjekke"],
   kgSuffixSaving: [" – saving", " – gemmer"],
@@ -987,10 +977,6 @@ const TEXTS = {
   kgWaitSaving: [
     "{name} day can be changed when it is saved.",
     "{name} dag kan rettes, når den er gemt.",
-  ],
-  kgWaitChecking: [
-    "{name} day can be changed when it is checked.",
-    "{name} dag kan rettes, når den er tjekket.",
   ],
   waitConnection: [
     "Can be changed when the connection is back.",
@@ -1050,6 +1036,26 @@ const TEXTS = {
     "Rydning af notifikationerne fra {area}",
   ],
   kgChangeClearAll: ["Clearing every notification", "Rydning af alle notifikationer"],
+  kgChangePlan: ["Times for {names} {day}", "Tider for {names} {day}"],
+  kgChangeSeries: ["Repeat for {names} from {day}", "Gentagelse for {names} fra {day}"],
+  kgChangeSeriesTo: ["Repeat for {names}, {days}", "Gentagelse for {names}, {days}"],
+  kgChangeDeleteRepeat: [
+    "Deleting the repeat for {names} from {day}",
+    "Sletning af gentagelsen for {names} fra {day}",
+  ],
+  kgChangePickupAdd: [
+    "{who} added as a pickup person for {names}",
+    "{who} tilføjet som henteansvarlig for {names}",
+  ],
+  kgChangePickupDelete: [
+    "{who} deleted as a pickup person for {names}",
+    "{who} slettet som henteansvarlig for {names}",
+  ],
+  changePickupAdd: ["A pickup person added for {names}", "En henteansvarlig tilføjet for {names}"],
+  changePickupDelete: [
+    "A pickup person deleted for {names}",
+    "En henteansvarlig slettet for {names}",
+  ],
   kgHeldUnsure: [
     "It cannot be seen whether this went through: {what}.",
     "Det kan ikke ses, om dette gik igennem: {what}.",
@@ -1098,10 +1104,6 @@ const TEXTS = {
     { one: "{n} day not saved in {page}", other: "{n} days not saved in {page}" },
     { one: "{n} dag ikke gemt i {page}", other: "{n} dage ikke gemt i {page}" },
   ],
-  kgOverviewUnsure: [
-    { one: "{n} day not confirmed in {page}", other: "{n} days not confirmed in {page}" },
-    { one: "{n} dag ikke bekræftet i {page}", other: "{n} dage ikke bekræftet i {page}" },
-  ],
   kgShowWeeks: ["Show week {weeks}", "Vis uge {weeks}"],
   kgNoMoreWeeks: [
     "Times can be planned up to a year ahead, so there is no week {n} to show.",
@@ -1113,29 +1115,18 @@ const TEXTS = {
     "{name}, {day}: {line} – open {name} today",
     "{name}, {day}: {line} – åbn {name} i dag",
   ],
-  kgOverviewCheck: ["{name}, {day}: {line} – check again", "{name}, {day}: {line} – tjek igen"],
   // The snackbar
   kgNamedDay: ["{name} {day}", "{name} {day}"],
   kgSnackNotSaved: ["Not saved for {what}", "Ikke gemt for {what}"],
-  kgSnackNotConfirmed: ["Not confirmed for {what}", "Ikke bekræftet for {what}"],
-  kgSnackUnknown: [
-    "It cannot be seen whether {name} times {day} were saved.",
-    "Det kan ikke ses, om {name} tider {day} blev gemt.",
-  ],
   kgSnackMany: [
     { one: "{n} change was not saved", other: "{n} changes were not saved" },
     { one: "{n} ændring blev ikke gemt", other: "{n} ændringer blev ikke gemt" },
-  ],
-  kgSnackMore: [
-    { one: "And {n} more change.", other: "And {n} more changes." },
-    { one: "Og {n} ændring mere.", other: "Og {n} ændringer mere." },
   ],
   kgStillSaving: [
     "Still saving for {name} ({index} of {total})…",
     "Gemmer stadig for {name} ({index} af {total})…",
   ],
   kgShow: ["Show", "Vis"],
-  kgCheck: ["Check again", "Tjek igen"],
   // The sheet
   kgEditTitle: ["Change times", "Ret tider"],
   kgSavedMark: ["Saved", "Gemt"],
@@ -1150,7 +1141,6 @@ const TEXTS = {
   kgNoCustody: ["No custody", "Ingen forældremyndighed"],
   kgCheckFirst: ["Check first", "Tjek først"],
   kgSavingShort: ["Saving", "Gemmer"],
-  kgDeletingShort: ["Deleting", "Sletter"],
   kgReopened: [
     "{names} times {day} are not saved. The sheet shows what you wrote. {others}",
     "{names} tider {day} er ikke gemt. Arket viser det, du skrev. {others}",
@@ -1421,10 +1411,6 @@ const TEXTS = {
     "{name} times are not saved. Aula has the day as it was.",
     "{name} tider er ikke gemt. Aula har dagen, som den var.",
   ],
-  kgStillUnknown: [
-    "It still cannot be seen whether {name} times are saved. See the day in Aula if it goes on.",
-    "Det kan stadig ikke ses, om {name} tider er gemt. Se dagen i Aula, hvis det bliver ved.",
-  ],
   kgPickupOffline: [
     "{who} was not added for {names}: the connection to Home Assistant is down, so nothing was sent.",
     "{who} blev ikke tilføjet for {names}: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
@@ -1462,17 +1448,9 @@ const TEXTS = {
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
   ],
-  kgPickupGone: [
-    "{who} does not collect {names}. No times were sent.",
-    "{who} er ikke henteansvarlig for {names}. Ingen tider er sendt.",
-  ],
   kgPickupNotDone: [
     "{who} was not added for {names}. No times are sent.",
     "{who} blev ikke tilføjet for {names}. Ingen tider er sendt.",
-  ],
-  kgNameAddedNotSent: [
-    "Not saved for {name}: {who} is added, but {owner} times are not sent yet.",
-    "Ikke gemt for {name}: {who} er tilføjet, men {owner} tider er ikke sendt endnu.",
   ],
   kgTimesNotSent: [
     "Not saved for {name}: {owner} times were not sent.",
@@ -1485,68 +1463,6 @@ const TEXTS = {
   kgPickupUnknown: [
     "It cannot be seen whether {who} was added for {names}. No times are sent.",
     "Det kan ikke ses, om {who} blev tilføjet for {names}. Ingen tider er sendt.",
-  ],
-  kgPickupChecked: [
-    "{who} is added. Save sends the times.",
-    "{who} er tilføjet. Gem sender tiderne.",
-  ],
-  kgNameAdded: ["{who} is added.", "{who} er tilføjet."],
-  kgNameNotAdded: [
-    "{who} was not added, and can be added again.",
-    "{who} blev ikke tilføjet og kan tilføjes igen.",
-  ],
-  kgNameCheckFirst: [
-    "It cannot be seen whether {who} was added. Check first, before {who} is added again.",
-    "Det kan ikke ses, om {who} blev tilføjet. Tjek først, før {who} tilføjes igen.",
-  ],
-  kgNameBusy: [
-    "A change of {who} is on its way. Wait until it is done.",
-    "En ændring af {who} er på vej. Vent, til den er gjort.",
-  ],
-  kgNameChecking: [
-    "A change of {who} is being checked in Aula. Wait until it is checked.",
-    "En ændring af {who} tjekkes i Aula. Vent, til den er tjekket.",
-  ],
-  kgNameDeleteCheckFirst: [
-    "It cannot be seen whether {who} was deleted. Check first.",
-    "Det kan ikke ses, om {who} blev slettet. Tjek først.",
-  ],
-  kgPickupDeleteWaits: [
-    "{who} was not deleted: another change of {who} was not settled, so nothing was sent.",
-    "{who} blev ikke slettet: en anden ændring af {who} var ikke afklaret, så intet blev sendt.",
-  ],
-  kgPickupWaits: [
-    "{who} was not added for {names}: another change of {who} is not settled yet, so nothing was sent.",
-    "{who} blev ikke tilføjet for {names}: en anden ændring af {who} er ikke afklaret endnu, så intet blev sendt.",
-  ],
-  kgNotConfirmed: [
-    "It still cannot be seen whether {who} was added.",
-    "Det kan stadig ikke ses, om {who} blev tilføjet.",
-  ],
-  kgNameAddUnknown: [
-    "It cannot be seen whether {who} was added.",
-    "Det kan ikke ses, om {who} blev tilføjet.",
-  ],
-  kgNameDeleteUnknown: [
-    "It cannot be seen whether {who} was deleted.",
-    "Det kan ikke ses, om {who} blev slettet.",
-  ],
-  kgNameDeleted: ["{who} is deleted.", "{who} er slettet."],
-  kgNameNotDeleted: [
-    "{who} was not deleted, and can be deleted again.",
-    "{who} blev ikke slettet og kan slettes igen.",
-  ],
-  kgNameStillDeleteUnknown: [
-    "It still cannot be seen whether {who} was deleted.",
-    "Det kan stadig ikke ses, om {who} blev slettet.",
-  ],
-  kgSeriesUnknown: [
-    "It cannot be seen whether {name} repeat from {day} was saved.",
-    "Det kan ikke ses, om {name} gentagelse fra {day} blev gemt.",
-  ],
-  kgChangeUnknown: [
-    "It cannot be seen whether a change of the times went through.",
-    "Det kan ikke ses, om en ændring af tiderne gik igennem.",
   ],
   kgChangeDone: ["The change went through.", "Ændringen gik igennem."],
   kgChangeNotDone: [
@@ -1562,26 +1478,6 @@ const TEXTS = {
   kgHeldPartly: [
     "Whether it went through for every child cannot be seen yet: {what}.",
     "Det kan endnu ikke ses, om dette gik igennem for alle børn: {what}.",
-  ],
-  kgHeldBusy: [
-    "Another change of {name} days is on its way. Wait until it is done.",
-    "En anden ændring af {name} dage er på vej. Vent, til den er gjort.",
-  ],
-  kgHeldCheck: [
-    "Another change of {name} days is not settled yet. Check it first.",
-    "En anden ændring af {name} dage er ikke afklaret endnu. Tjek den først.",
-  ],
-  kgHeldEdit: [
-    "Another change of {name} days is not settled yet. Check it first, or change what you wrote.",
-    "En anden ændring af {name} dage er ikke afklaret endnu. Tjek den først, eller ret det, du skrev.",
-  ],
-  kgCheckHelp: [
-    "Check again only reads {name} day in Aula and sends nothing.",
-    "Tjek igen læser kun {name} dag i Aula og sender intet.",
-  ],
-  kgCheckPickupHelp: [
-    "Check again only reads {name} pickup people in Aula and sends nothing.",
-    "Tjek igen læser kun {name} henteansvarlige i Aula og sender intet.",
   ],
   // Closing
   kgDiscardQuestion: ["Discard changes?", "Kassér ændringer?"],
@@ -1612,10 +1508,6 @@ const TEXTS = {
   kgCannotUndo: ["Cannot be undone in Aula.", "Kan ikke fortrydes i Aula."],
   kgDeleteFrom: ["Delete the repeat from {day}", "Slet gentagelsen fra {day}"],
   kgDeleted: ["{name} repeat is deleted from {day}.", "{name} gentagelse er slettet fra {day}."],
-  kgDeleteWaits: [
-    "{name} repeat was not deleted: another change of it is not settled yet, so nothing was sent.",
-    "{name} gentagelse blev ikke slettet: en anden ændring af den er ikke afklaret endnu, så intet blev sendt.",
-  ],
   kgDeleteNotSent: [
     "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
     "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
@@ -1632,14 +1524,6 @@ const TEXTS = {
   kgDeleteUnknown: [
     "It cannot be seen whether {name} repeat was deleted. Aula did not answer.",
     "Det kan ikke ses, om {name} gentagelse blev slettet. Aula svarede ikke.",
-  ],
-  kgDeleteStillUnknown: [
-    "It still cannot be seen whether {name} repeat was deleted. See the days in Aula if it goes on.",
-    "Det kan stadig ikke ses, om {name} gentagelse blev slettet. Se dagene i Aula, hvis det bliver ved.",
-  ],
-  kgCheckDaysHelp: [
-    "Check again only reads {name} days in Aula and sends nothing.",
-    "Tjek igen læser kun {name} dage i Aula og sender intet.",
   ],
 } satisfies Record<string, readonly [english: Text, danish: Text]>;
 

@@ -5,6 +5,7 @@ import { forget } from "../../src/core/memory.ts";
 import { toggleChild } from "../../src/core/selection.ts";
 import { wsError } from "../fake-hass.ts";
 import { OPENING_HOURS } from "../fixtures/family.ts";
+import { listed } from "../fixtures/listed.ts";
 import { all, unmountAll, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -480,65 +481,86 @@ describe("a day not saved", () => {
 });
 
 describe("a day not confirmed", () => {
-  it("is checked again from the sheet, the row or the snackbar, sending nothing", async () => {
-    const results = ["not_done", "unknown", "unknown", "done"];
+  it("is read back by its listed change from the sheet, then from its day's sheet once closed, sending nothing", async () => {
+    const results = ["not_done", "unknown", "done"];
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError("unknown", "No answer");
+          throw Object.assign(wsError("unknown", "No answer"), {
+            translation_placeholders: { unsettled_id: "u-own" },
+          });
         },
         "aula_connect/check": () => ({ result: results.shift() }),
       }),
     });
     await sendIdaHome(card);
-    expect(texts(card, "dialog .kg-result p")[0]).toBe(
+    expect(texts(card, "dialog .kg-result .alert")).toEqual([
       "Aula svarede ikke for Ida, så det kan ikke ses, om Idas tider i dag blev gemt.",
-    );
-    expect(all(card, "dialog .kg-save")).toHaveLength(1);
-    await tap(card, "dialog .kg-check");
+    ]);
+    await tap(card, "dialog .check-again button");
     await settled(card);
     expect(texts(card, "dialog .kg-result p")[0]).toBe(
       "Idas tider er ikke gemt. Aula har dagen, som den var.",
     );
+    // Aula Connect lists a change settled only for a minute.
+    hass.connection.unsettled.length = 0;
+    hass.connection.listUnsettled();
     await save(card);
     await tap(card, "dialog .detail-close");
-    expect(snack(card)).toBe("Det kan ikke ses, om Idas tider i dag blev gemt.");
-    expect(texts(card, `${row(1001, TODAY)} .kg-hint`)).toEqual(["– tryk for at tjekke"]);
+    expect(all(card, ".kg-snack")).toHaveLength(0);
+    expect(find(card, row(1001, TODAY)).getAttribute("aria-label")).toContain("tryk for at åbne");
+    expect(all(card, `${row(1001, TODAY)} .kg-row-mark`)).toHaveLength(1);
     await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(snack(card)).toBe("Det kan ikke ses, om Idas tider i dag blev gemt.");
-    await tap(card, ".kg-snack-check");
+    expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
+    await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(snack(card)).toBe("Det kan ikke ses, om Idas tider i dag blev gemt.");
-    await tap(card, ".kg-snack-check");
-    await settled(card);
-    expect(snack(card)).toBe("Gemt for Ida i dag.");
-    expect(sent(hass, "check")).toHaveLength(4);
-    expect(sent(hass, "check")[0]).toMatchObject({ change: "plan/save", child_id: 1001 });
+    expect(all(card, "dialog .check-again button")).toHaveLength(0);
+    expect(sent(hass, "check")).toEqual([
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+    ]);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
   });
 });
 
 describe("a save Aula Connect refused before sending it", () => {
-  async function refused(code: string, key?: string): Promise<string> {
-    const { card } = await presence({
+  async function refused(
+    code: string,
+    key?: string,
+    named?: Record<string, string>,
+  ): Promise<string> {
+    const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
         "aula_connect/plan/save": () => {
-          const error = wsError(code, "Refused") as Error & { translation_key?: string };
+          const error = wsError(code, "Refused") as Error & {
+            translation_key?: string;
+            translation_placeholders?: Record<string, string>;
+          };
           if (key) error.translation_key = key;
+          if (named) error.translation_placeholders = named;
           throw error;
         },
       }),
     });
+    // The change a refusal names is one Aula Connect lists.
+    if (named?.unsettled_id !== undefined) {
+      hass.connection.unsettled.push(
+        listed({ id: named.unsettled_id, command: "plan/save", children: [1001] }),
+      );
+      hass.connection.listUnsettled();
+    }
     await tap(card, row(1001, TODAY));
     await write(card, "#kg-exit", "1510");
     await save(card);
     return texts(card, "dialog .kg-result").join(" ");
   }
 
-  it("says the same change was sent before, held with its Tjek igen, where it is not settled", async () => {
-    expect(await refused("unsettled")).toContain(
+  it("says the same change was sent before where it is not settled", async () => {
+    expect(await refused("unsettled", undefined, { unsettled_id: "u-9", same: "true" })).toContain(
       "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem.",
     );
   });

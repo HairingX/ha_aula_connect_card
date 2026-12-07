@@ -129,9 +129,9 @@ export interface Step {
   afterError?: boolean;
   /**
    * What is done where the change that failed is found done after all; `afterError` tells whether
-   * Aula answered it with an error, by default where the failure was Aula's answer.
+   * Aula answered it with an error.
    */
-  found?: (afterError?: boolean) => void;
+  found?: (afterError: boolean) => void;
   /** The key of the tap whose change failed last, by which Aula Connect tells what became of it. */
   request?: string | undefined;
   /** The listed change that holds the step: its own change, or another it clashes with. */
@@ -174,14 +174,6 @@ export function held(step: Step): boolean {
   return step.busy || unsure(step.error);
 }
 
-/**
- * Tells whether `error`, which a change failed with, is Aula's answer: a change lost on the
- * connection had none, so that one found done is not said to have been answered with an error.
- */
-export function answeredWithError(error: unknown): boolean {
-  return !(error instanceof ChangeFailed) || error.answered;
-}
-
 // Whether an action's answer says Aula answered with an error though the change was done.
 function answeredAfterError(answer: unknown): boolean {
   return typeof answer === "object" && answer !== null && "afterError" in answer
@@ -202,9 +194,7 @@ function failedWith(
   step.held = error instanceof ChangeFailed ? error.held : undefined;
   step.lost = error instanceof ChangeFailed && error.lost;
   step.askedAt = undefined;
-  step.found = (afterError = answeredWithError(error)) => {
-    found(afterError);
-  };
+  step.found = found;
 }
 
 /**
@@ -583,6 +573,24 @@ export function stepFailure(
 }
 
 /**
+ * Says a listed change in its own words, as it stands: on its way; settled, with what was found
+ * for the minute it stays listed; or not known done, with what was found of it so far.
+ */
+export function listedText(
+  state: Pick<CardState, "naming">,
+  change: ListedChange,
+  ctx: ViewContext,
+): string {
+  const { t } = ctx;
+  const what = listedWhat(state, change, ctx);
+  if (change.status === "sending") return t("kgHeldAway", { what });
+  if (settled(change))
+    return joinSentences([what, foundText(change.status === "done" ? "done" : "not_done", t)]);
+  const parts = partsText(change.found, state, ctx);
+  return parts === "" ? t("kgHeldUnsure", { what }) : `${parts} ${t("kgHeldPartly", { what })}`;
+}
+
+/**
  * Shows a listed change in Aula a window's change may clash with, in its own words: on its way;
  * not known done, with what was found of it and **Tjek igen**; or, for the minute it stays listed
  * once settled, what was found.
@@ -593,18 +601,10 @@ export function listedNote(
   ctx: ViewContext,
 ): TemplateResult {
   const { t } = ctx;
-  const what = listedWhat(state, change, ctx);
-  if (change.status === "sending") return alert("info", t("kgHeldAway", { what }));
-  if (settled(change))
-    return alert(
-      "info",
-      joinSentences([what, foundText(change.status === "done" ? "done" : "not_done", t)]),
-    );
+  const said = listedText(state, change, ctx);
+  if (change.status === "sending" || settled(change)) return alert("info", said);
   const go = whileOnline(state, WINDOW_WAIT);
   const checking = state.waiting.checking(change.id);
-  const parts = partsText(change.found, state, ctx);
-  const said =
-    parts === "" ? t("kgHeldUnsure", { what }) : `${parts} ${t("kgHeldPartly", { what })}`;
   return html`${alert("info", `${said} ${t("kgHeldWait")}`)}
     <div class="window-actions check-again">
       <button

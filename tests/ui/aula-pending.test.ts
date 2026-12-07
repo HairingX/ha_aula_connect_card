@@ -121,16 +121,56 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
     ]);
   });
 
-  it("leaves out a change on its way, and one of Komme/gå or with no words", async () => {
+  it("leaves out a change on its way, and one with no words", async () => {
     const { card, hass } = await overview();
     await list(
       card,
       hass,
       { ...SICK, status: "sending" },
-      { id: "u-plan", command: "plan/save", children: [IDA.child_id] },
       { id: "u-opened", command: "album/opened" },
     );
     expect(all(card, ".aula-pending")).toEqual([]);
+  });
+
+  it("lists Komme/gå's times and names in their own words, each opening Komme/gå", async () => {
+    const { card, hass } = await overview();
+    const plan = { command: "plan/save", children: [IDA.child_id] } as const;
+    await list(
+      card,
+      hass,
+      { ...plan, id: "u-day", about: { from: "2026-10-30", to: "2026-10-30" } },
+      { ...plan, id: "u-open", about: { from: "2026-11-05", to: null } },
+      { ...plan, id: "u-to", about: { from: "2026-11-05", to: "2026-11-26" } },
+      { ...plan, id: "u-unsaid", about: { from: null, to: null } },
+      {
+        id: "u-delete",
+        command: "plan/delete_repeat",
+        children: [IDA.child_id],
+        about: { from: "2026-11-05", to: null },
+      },
+      { id: "u-delete-unsaid", command: "plan/delete_repeat", children: [IDA.child_id] },
+      {
+        id: "u-add",
+        command: "pickup/add",
+        children: [IDA.child_id, OSKAR.child_id],
+        title: "Mormor",
+      },
+      { id: "u-add-unsaid", command: "pickup/add", children: [IDA.child_id] },
+      { id: "u-del", command: "pickup/delete", children: [IDA.child_id], title: "Mormor" },
+      { id: "u-del-unsaid", command: "pickup/delete", children: [IDA.child_id] },
+    );
+    expect(texts(card, `${ROW} .family-title`)).toEqual([
+      "Tider for Ida den 30. oktober, sendt som Lise Testesen",
+      "Gentagelse for Ida fra 5. november, sendt som Lise Testesen",
+      "Gentagelse for Ida, 5.–26. november, sendt som Lise Testesen",
+      "Sletning af gentagelsen for Ida fra 5. november, sendt som Lise Testesen",
+      "Mormor tilføjet som henteansvarlig for Ida, Oskar, sendt som Lise Testesen",
+      "En henteansvarlig tilføjet for Ida, sendt som Lise Testesen",
+      "Mormor slettet som henteansvarlig for Ida, sendt som Lise Testesen",
+      "En henteansvarlig slettet for Ida, sendt som Lise Testesen",
+    ]);
+    await tap(card, `${ROW} .family-open`);
+    expect(location.pathname).toBe("/aula/fravaer");
   });
 
   it("reads a change back on Tjek igen by its id, sending nothing, and says what it found", async () => {

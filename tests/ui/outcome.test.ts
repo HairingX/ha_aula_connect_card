@@ -226,3 +226,19 @@ describe("a step held by its own listed change read back in part", () => {
     expect(said).toContain("Tjek igen");
   });
 });
+
+describe("a change that failed with an error not Aula Connect's", () => {
+  it("is held by no listed change and not followed as lost", async () => {
+    const { state } = stateOf(() => Promise.resolve(null));
+    const made = step();
+    const done = await attempt(
+      state,
+      made,
+      () => Promise.reject(new Error("Card not ready")),
+      () => undefined,
+    );
+    expect(done).toBe(false);
+    expect(made.held).toBeUndefined();
+    expect(made.lost).toBe(false);
+  });
+});

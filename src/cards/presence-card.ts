@@ -11,11 +11,11 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import { selection } from "../core/selection.ts";
-import type { StoreSnapshot } from "../core/store.ts";
-import type { Day, DayRange, OpeningHours } from "../core/types.ts";
+import type { PlansState, StoreSnapshot } from "../core/store.ts";
+import type { Child, Day, DayRange, OpeningHours } from "../core/types.ts";
 import { resolvePresenceConfig, type PresenceConfig } from "../config/family.ts";
 import { familyView, sourceOf, type FamilyView } from "../model/family.ts";
-import { plansFor } from "../model/plans.ts";
+import { plansFor, type ChildPickup } from "../model/plans.ts";
 import { nextSchoolDay } from "../model/presence.ts";
 import { renderAbsence } from "../ui/absence.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
@@ -23,7 +23,7 @@ import { currentAddress, type WindowKind } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
 import { renderPickup } from "../ui/pickup.ts";
 import { padForSnackbar, placeRegion, settleFocus } from "../ui/presence-dom.ts";
-import { checkItem } from "../ui/plan-check.ts";
+import { checkListedChange } from "../ui/outcome.ts";
 import {
   applyTheme,
   hoursAround,
@@ -33,6 +33,7 @@ import {
   rowsFor,
   sheetHost,
   marksOf,
+  placedDay,
   shownWeeks,
   snackbar,
   tiderShownDay,
@@ -93,7 +94,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       range,
       this.#first.day,
       this.#weeks,
-      marksOf(this.#link.of(this.connection), this.#first.today, this.#own),
+      marksOf(this.#link.of(this.connection), this.#first.today, this.#own, this.waiting.list()),
     );
   };
 
@@ -204,15 +205,13 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
 
   #snackbar(records: PlanRecords, ctx: ViewContext): unknown {
     return snackbar(records, ctx, {
-      callWS: this.callWS,
-      online: this.aula.snapshot?.online !== false,
       show: (record) => {
         this.#show(records, record);
       },
       name: (child) => this.face(child).name,
       settle: (at) => {
         settleFocus(this.renderRoot, [
-          ...(at ? [`[data-row="${String(at.childId)}|${at.day}"]`] : []),
+          `[data-row="${String(at.childId)}|${at.day}"]`,
           `#kg-tab-${this.#tab}`,
         ]);
       },
@@ -295,9 +294,10 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const host = this.#sheetHost(view, config, records, ctx.today);
     const items = this.#items(view);
     const shown = items.filter((item) => !item.hidden);
-    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today);
+    const listed = this.waiting.list();
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, listed);
     this.#own = new Set(items.map((item) => item.family.child.child_id));
-    const marked = marksOf(records, ctx.today, this.#own).length > 0;
+    const marked = marksOf(records, ctx.today, this.#own, listed).length > 0;
     const snapshot = this.aula.snapshot;
     const states = shown.map((item) => snapshot && plansFor(snapshot, item.family.child));
     const failed = states.some((state) => state?.error !== undefined && state.data === undefined);
@@ -342,16 +342,15 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       open: (day, ids, key) => {
         openDay(host, day, ids, key);
       },
-      check: (item) => {
-        void checkItem(records, item, this.callWS, ctx, (child) => this.face(child).name).then(
-          () => {
-            // A row read back may be a line now, on a day that cannot be planned.
-            settleFocus(this.renderRoot, [
-              `[data-row="${String(item.childId)}|${String(item.day)}"]`,
-              `#kg-tab-${this.#tab}`,
-            ]);
-          },
-        );
+      check: (change) => {
+        const day = placedDay(change.about, ctx.today);
+        void checkListedChange(this, change, ctx).then(() => {
+          // A row read back may be a line now, on a day that cannot be planned.
+          settleFocus(this.renderRoot, [
+            ...change.children.map((id) => `[data-row="${String(id)}|${String(day)}"]`),
+            `#kg-tab-${this.#tab}`,
+          ]);
+        });
       },
       state: this,
     });
@@ -399,24 +398,22 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   }
 
   #pickupTab(view: FamilyView, shown: FamilyView["children"], ctx: ViewContext): TemplateResult {
-    const snapshot = this.aula.snapshot;
-    const states = shown.map((item) => snapshot && plansFor(snapshot, item.child));
+    const states = (): { child: Child; state: PlansState | undefined }[] => {
+      const snapshot = this.aula.snapshot;
+      return shown.map(({ child }) => ({ child, state: snapshot && plansFor(snapshot, child) }));
+    };
     // A name is changed through the entry it is read through, whose ids and custody it has.
-    const children = shown.map((item, index) => ({
-      child: item.child,
-      entry: item.child,
-      data: states[index]?.data,
-    }));
-    const errors = states.flatMap((state) =>
+    const now = (): ChildPickup[] =>
+      states().map(({ child, state }) => ({ child, entry: child, data: state?.data }));
+    const errors = states().flatMap(({ state }) =>
       state?.error === undefined || state.data !== undefined ? [] : [state.error],
     );
     return renderPickup(
-      children,
+      now,
       view.children.map((item) => item.child),
       errors,
       ctx,
       this,
-      this.#link.of(this.connection),
     );
   }
 

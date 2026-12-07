@@ -94,9 +94,6 @@ describe("the sheet's texts", () => {
     expect(en("kgOverviewNotSaved", { n: 2, page: en("navPresence") })).toBe(
       `2 days not saved in ${en("navPresence")}`,
     );
-    expect(en("kgOverviewUnsure", { n: 1, page: en("navPresence") })).toBe(
-      `1 day not confirmed in ${en("navPresence")}`,
-    );
   });
 
   it("say whose times a day keeps, and quote in each language's marks", () => {

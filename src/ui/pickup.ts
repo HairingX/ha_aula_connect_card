@@ -9,11 +9,11 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 import { ref } from "lit/directives/ref.js";
 
-import { addPickup, ChangeFailed, deletePickup, type ChangeMessage } from "../core/api.ts";
+import { addPickup, deletePickup } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { rememberSender } from "../core/selection.ts";
 import { glue } from "../core/text.ts";
-import type { Child } from "../core/types.ts";
+import type { Child, ListedChange, PlansData } from "../core/types.ts";
 import {
   PICKUP_NAME_MAX,
   PICKUP_NAME_MIN,
@@ -23,45 +23,30 @@ import {
 } from "../model/plans.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
+import { apiError, doneSoFar, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
 import {
-  alert,
-  apiError,
-  doneSoFar,
-  faceImage,
-  icon,
-  listOf,
-  loading,
-  minis,
-} from "./primitives.ts";
-import {
+  follow,
   held,
+  listedNote,
+  listedNotes,
   runEach,
-  answeredWithError,
-  changeFailure,
-  forgetUnsent,
   stepAfterError,
-  unsure,
+  stepFailure,
   whileOnline,
   waitNote,
+  windowWait,
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
-import { heldButton, heldCheck, settleWindow, shownName } from "./held.ts";
-import {
-  Blocked,
-  nameChange,
-  nameDeleteChange,
-  sendOnce,
-  type Change,
-  type Unsettled,
-} from "./ledger.ts";
-import { checkItem, checkPending, foundText, itemText, pendingText } from "./plan-check.ts";
-import { settleFocus } from "./presence-dom.ts";
-import { changeKey, hasName, nameIds, type PlanRecords } from "./records.ts";
+import { hasName } from "./records.ts";
+import { concerning } from "./waiting.ts";
 import { focusDone, head, modal } from "./window.ts";
 
+/** A child whose pickup people have come. */
+export type ReadPickup = ChildPickup & { readonly data: PlansData };
+
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
-export function changesPickup(item: ChildPickup): boolean {
+export function changesPickup(item: ChildPickup): item is ReadPickup {
   return item.entry.allowed.includes("presence_plans") && item.data?.custody === true;
 }
 
@@ -115,68 +100,55 @@ interface Draft extends Step {
   chosen: Set<number>;
   /** The entries the name is saved through already, where a save failed part-way. */
   saved: Set<string>;
-  /** Whether reading back found that the name was not added. */
-  notAdded: boolean;
-  /** What reading back another change of the name found, in its own words. */
-  heard: string | undefined;
 }
 
-// A window's change not confirmed stands only while the ledger holds it: settled elsewhere, by the
-// plans or a read-back, it is done where `done` finds it so, and else not done.
-function followLedger(
-  step: Step,
-  records: PlanRecords,
-  done: (sent: ChangeMessage) => boolean,
-): void {
-  const { error } = step;
-  if (
-    !(error instanceof ChangeFailed) ||
-    !unsure(error) ||
-    records.ledger.of(error.sent).length > 0
-  )
-    return;
-  step.error = undefined;
-  if (done(error.sent)) step.found?.();
-  else step.error = error.withCode("not_done");
-}
-
-// Whether `entry` is the change a window's step sent and failed with.
-function ownChange(error: unknown, entry: Unsettled): error is ChangeFailed {
-  return error instanceof ChangeFailed && JSON.stringify(error.sent) === JSON.stringify(entry.sent);
+/**
+ * Returns the listed changes of a name that concern a window for the children `ids`: of the name
+ * `name`, every one where it is empty, and every one whose name is not told.
+ */
+function nameChanges(
+  state: CardState,
+  ids: readonly number[],
+  name: string,
+): readonly ListedChange[] {
+  return concerning(state.waiting.list(), { commands: ["pickup/add"], children: ids }).filter(
+    (change) => name === "" || change.title === null || hasName([{ name: change.title }], name),
+  );
 }
 
 /**
  * Opens the window that adds a name who may collect the children chosen, all of them at first;
- * `key` is the opening button's `data-detail`. The add is entered in `records`' ledger, and is not
- * offered while a change of the same name for a child chosen is not settled.
+ * `key` is the opening button's `data-detail`. Each guardian's children are sent the name once,
+ * with a key of their own, and a change of the name Aula Connect lists for a child chosen is shown.
+ * `added` is told the name and the children once it is added for every one of them.
  */
 export function openAddPickup(
   state: CardState,
-  children: readonly ChildPickup[],
+  children: readonly ReadPickup[],
   key: string,
-  records: PlanRecords,
+  added?: (name: string, ids: readonly number[]) => void,
 ): void {
   const draft: Draft = {
     name: "",
     chosen: new Set(children.map((item) => item.child.child_id)),
     saved: new Set(),
-    notAdded: false,
-    heard: undefined,
     busy: false,
     error: undefined,
     done: false,
   };
-  const chosenOf = (): ChildPickup[] =>
+  const chosenOf = (): ReadPickup[] =>
     children.filter((item) => draft.chosen.has(item.child.child_id));
-  // A child the name is known to be added for is not sent it again.
-  const waiting = (name: string): ChildPickup[] =>
+  // A child Aula lists the name for already is not sent it again.
+  const waiting = (name: string): ReadPickup[] =>
     chosenOf().filter(
-      ({ entry }) =>
-        !draft.saved.has(entry.entry_id) &&
-        !hasName(records.names(entry.entry_id, entry.child_id), name),
+      ({ entry, data }) => !draft.saved.has(entry.entry_id) && !hasName(data.pickup.others, name),
     );
   const finish = (): void => {
     for (const { entry } of chosenOf()) rememberSender(entry.child_id, entry.entry_id);
+    added?.(
+      draft.name.trim(),
+      chosenOf().map((item) => item.child.child_id),
+    );
   };
   const add = (): void => {
     // A name is saved through one entry for the children in it: one request per guardian.
@@ -184,68 +156,22 @@ export function openAddPickup(
     const name = draft.name.trim();
     for (const { entry } of waiting(name))
       byEntry.set(entry.entry_id, [...(byEntry.get(entry.entry_id) ?? []), entry.child_id]);
-    draft.notAdded = false;
     runEach(
       state,
       draft,
       [...byEntry],
       {
         key: ([entryId]) => entryId,
-        send: async ([entryId, ids]) => {
-          const answer = await sendOnce(
-            records.ledger,
-            ids.map((id) => nameChange(entryId, id, name)),
-            () => addPickup(state.callWS, entryId, ids, name),
-          );
-          records.addName(entryId, ids, name);
-          return answer;
-        },
+        send: ([entryId, ids], callWS) => addPickup(callWS, entryId, ids, name),
         sent: draft.saved,
       },
       finish,
     );
   };
-  // The window's own add found done is its own done; another change of the name read back is
-  // said in its own words, and offers the add again.
-  const read = async (ctx: ViewContext, entry: Unsettled, root: ShadowRoot): Promise<void> => {
-    const name = draft.name.trim();
-    const { error } = draft;
-    const own = ownChange(error, entry);
-    const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
-    settleWindow(root);
-    if (!own) {
-      if (result) draft.heard = foundText(entry, result, ctx);
-      state.requestUpdate();
-      return;
-    }
-    // Read back, a change whose answer was lost is one that cannot be seen, however it failed.
-    draft.error = result === "unknown" ? error.withCode("unknown") : undefined;
-    draft.notAdded = result === "not_done";
-    if (result === "done") {
-      // Aula answered the add with an error, though it was done; one lost had no answer.
-      draft.afterError = answeredWithError(error);
-      const rest = waiting(name);
-      for (const { entry } of chosenOf())
-        if (!rest.some((item) => item.entry.entry_id === entry.entry_id))
-          draft.saved.add(entry.entry_id);
-      if (rest.length === 0) {
-        draft.done = true;
-        finish();
-      }
-    }
-    state.requestUpdate();
-  };
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const go = whileOnline(state, WINDOW_WAIT);
-    forgetUnsent(state, draft);
-    followLedger(draft, records, (sent) =>
-      chosenOf()
-        .filter(({ entry }) => entry.entry_id === sent.entry_id)
-        .every(({ entry }) =>
-          hasName(records.names(entry.entry_id, entry.child_id), draft.name.trim()),
-        ),
-    );
+    follow(state, draft);
     const top = head(
       t("pickupAdd"),
       [],
@@ -267,16 +193,8 @@ export function openAddPickup(
         close,
       );
     const chosen = chosenOf();
-    const blocker =
-      name === ""
-        ? undefined
-        : chosen
-            .map(({ entry }) =>
-              records.ledger.blocking(nameChange(entry.entry_id, entry.child_id, name)),
-            )
-            .find((found) => found !== undefined);
-    // What was sent is read back as it was sent: the name and the children wait for it.
-    const locked = draft.busy || draft.saved.size > 0 || unsure(draft.error);
+    // What was sent is followed as it was sent: the name and the children wait for it.
+    const locked = held(draft) || draft.saved.size > 0;
     const valid = name.length >= PICKUP_NAME_MIN && name.length <= PICKUP_NAME_MAX;
     const names = (only: (item: ChildPickup) => boolean): string =>
       listOf(
@@ -314,10 +232,7 @@ export function openAddPickup(
             @input=${(event: Event) => {
               const input = event.target as HTMLInputElement;
               if (locked) input.value = draft.name;
-              else {
-                draft.name = input.value;
-                draft.heard = undefined;
-              }
+              else draft.name = input.value;
               state.requestUpdate();
             }}
         /></label>
@@ -337,58 +252,24 @@ export function openAddPickup(
               )
             : nothing
         }
-        ${
-          draft.heard
-            ? html`<p class="info-line">
-                ${icon("mdi:information-outline")}<span>${draft.heard}</span>
-              </p>`
-            : nothing
-        }
-        ${
-          blocker && blocker.status !== "sending"
-            ? draft.error instanceof ChangeFailed && ownChange(draft.error, blocker)
-              ? html`${changeFailure(draft.error, t)}
-                  <div class="window-actions check-again">
-                    ${heldButton(blocker, ctx, state.online(), (root) => void read(ctx, blocker, root), WINDOW_WAIT)}
-                  </div>`
-              : heldCheck(
-                  blocker,
-                  pendingText(records, blocker, ctx, shownName(state)),
-                  ctx,
-                  state.online(),
-                  (root) => void read(ctx, blocker, root),
-                  WINDOW_WAIT,
-                )
-            : blocker && !draft.busy
-              ? html`<p class="window-note">
-                  ${icon("mdi:information-outline")}<span>${t("kgNameBusy", { who: name })}</span>
-                </p>`
-              : html`${
-                  draft.notAdded
-                    ? html`<p class="info-line">
-                        ${icon("mdi:information-outline")}<span
-                          >${t("kgNameNotAdded", { who: name })}</span
-                        >
-                      </p>`
-                    : nothing
-                }${
-                  draft.error instanceof Blocked
-                    ? alert("error", t("kgPickupWaits", { who: name, names: names(() => true) }))
-                    : changeFailure(draft.error, t)
-                }`
-        }
-        ${waitNote(
+        ${stepFailure(state, draft, ctx)}
+        ${listedNotes(
           state,
-          t,
-          WINDOW_WAIT,
-          blocker && blocker.status !== "sending" ? t("kgWaitCheck") : undefined,
+          nameChanges(
+            state,
+            chosen.map((item) => item.child.child_id),
+            valid ? name : "",
+          ),
+          ctx,
+          draft,
         )}
+        ${windowWait(state, t, draft)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button"
             type="button"
-            ?disabled=${!valid || chosen.length === 0 || held(draft) || blocker !== undefined}
+            ?disabled=${!valid || chosen.length === 0 || held(draft)}
             aria-disabled=${go.disabled}
             aria-describedby=${go.describedBy}
             @click=${go.click(add)}
@@ -401,68 +282,57 @@ export function openAddPickup(
   });
 }
 
+/** A child a name the family added is deleted for, with Aula's id of it when the window opened. */
+type Item = PickupGroup["items"][number] & { readonly id: number };
+
+/** One of Aula's ids of a name for a child. */
+interface Named {
+  readonly item: Item;
+  readonly id: number;
+}
+
 /**
  * Opens the window that deletes a name for the children chosen of those it may collect, all of them
- * at first; `key` is the opening button's `data-detail`.
+ * at first; `key` is the opening button's `data-detail`, and `now` the children's pickup people as
+ * the card reads them now. Each child's name has an id of its own, as Aula gives it now: each is
+ * deleted once, with a key of its own.
  */
 export function openDeletePickup(
   state: CardState,
   group: PickupGroup,
   changeable: ReadonlySet<string>,
   key: string,
-  records: PlanRecords,
+  now: () => readonly ChildPickup[],
 ): void {
-  const items = group.items.filter((item) => changeable.has(item.entry.entry_id));
+  const items = group.items.filter(
+    (item): item is Item => item.id !== null && changeable.has(item.entry.entry_id),
+  );
   const chosen = new Set(items.map((item) => item.child.child_id));
   const step: Step = { busy: false, error: undefined, done: false };
   const deleted = new Set<string>();
-  // What reading back another change of the name found, in its own words.
-  let found: string | undefined;
-  const read = async (ctx: ViewContext, entry: Unsettled, root: ShadowRoot): Promise<void> => {
-    const { error } = step;
-    const own = ownChange(error, entry);
-    const result = await checkPending(records, entry, state.callWS, ctx, shownName(state));
-    // The window's own delete is said by its step, as the ledger settles it.
-    if (result && !own) found = foundText(entry, result, ctx);
-    // Read back, a delete whose answer was lost is one that cannot be seen, however it failed.
-    if (own && result === "unknown" && step.error === error) step.error = error.withCode("unknown");
-    settleWindow(root);
-    state.requestUpdate();
+  // Aula may list the name under another id since the window opened, as when it was deleted and
+  // added anew, or no longer: a child without it has it deleted.
+  const namesOf = (item: Item): Named[] => {
+    const data = now().find(
+      (each) =>
+        each.child.child_id === item.child.child_id && each.entry.entry_id === item.entry.entry_id,
+    )?.data;
+    const ids =
+      data === undefined
+        ? [item.id]
+        : data.pickup.others.filter((other) => hasName([other], group.name)).map(({ id }) => id);
+    return ids.map((id) => ({ item, id }));
   };
-  // Aula's ids of the name for a child, as the card knows them now: Aula may have given it others
-  // since the window opened, or none yet to a name added again. A child without the name is
-  // deleted for, and not offered it again.
-  const idsOf = (item: (typeof items)[number]): (number | null)[] =>
-    nameIds(records.names(item.entry.entry_id, item.entry.child_id), group.name);
-  const gone = (item: (typeof items)[number]): boolean => idsOf(item).length === 0;
-  const listing = (item: (typeof items)[number]): boolean => idsOf(item).includes(null);
-  const changeOf = (entryId: string, childId: number): Change =>
-    nameDeleteChange(entryId, childId, group.name);
-  // Each child's name has an id of its own: each is deleted once, and every one of them is.
-  const namesOf = (
-    left: readonly (typeof items)[number][],
-  ): { readonly entryId: string; readonly childId: number; readonly id: number }[] =>
-    left.flatMap((item) =>
-      idsOf(item)
-        .filter((id): id is number => id !== null)
-        .map((id) => ({ entryId: item.entry.entry_id, childId: item.entry.child_id, id })),
-    );
-  const remove = (names: ReturnType<typeof namesOf>): void => {
+  const keyOf = ({ item, id }: Named): string => `${item.entry.entry_id}|${String(id)}`;
+  const gone = (item: Item): boolean => namesOf(item).every((named) => deleted.has(keyOf(named)));
+  const remove = (left: readonly Item[]): void => {
     runEach(
       state,
       step,
-      names,
+      left.flatMap(namesOf),
       {
-        key: (name) => `${name.entryId}|${String(name.id)}`,
-        send: async (name) => {
-          const answer = await sendOnce(
-            records.ledger,
-            [changeOf(name.entryId, name.childId)],
-            () => deletePickup(state.callWS, name.entryId, name.id),
-          );
-          records.nameDeleted(name.entryId, name.childId, name.id, group.name);
-          return answer;
-        },
+        key: keyOf,
+        send: ({ item, id }, callWS) => deletePickup(callWS, item.entry.entry_id, id),
         sent: deleted,
       },
       () => undefined,
@@ -471,19 +341,7 @@ export function openDeletePickup(
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const go = whileOnline(state, WINDOW_WAIT);
-    forgetUnsent(state, step);
-    followLedger(
-      step,
-      records,
-      (sent) =>
-        !items.some(
-          (item) =>
-            item.entry.entry_id === sent.entry_id &&
-            records
-              .names(item.entry.entry_id, item.entry.child_id)
-              .some((name) => name.id === sent.pickup_id),
-        ),
-    );
+    follow(state, step);
     const faces = items.map((item) => state.face(item.child));
     const top = head(
       t("pickupDelete"),
@@ -502,9 +360,9 @@ export function openDeletePickup(
           ctx,
         ),
       });
-    // Done is what the names say, not the step: the name may be listed again, under another id.
-    // The name is deleted only where no child has it, whichever were chosen.
-    if (shown.length > 0 && left.length === 0)
+    // The name is deleted only where no child has it, whichever were chosen; the window is done
+    // once no child chosen has it, by its delete or as Aula lists it no more.
+    if (shown.length > 0 && left.length === 0 && !held(step))
       return modal(
         finished(
           top,
@@ -515,18 +373,9 @@ export function openDeletePickup(
         ),
         close,
       );
-    const [mine] =
-      step.error instanceof ChangeFailed ? records.ledger.of(step.error.sent) : [undefined];
     // Once a delete went, or may have, the children it is for stay chosen: unticking one left
     // would make the window say it finished what it did not.
-    const locked = held(step) || deleted.size > 0 || mine !== undefined;
-    const listed = !left.some(listing);
-    const names = namesOf(left);
-    const blocker = held(step)
-      ? undefined
-      : left
-          .map(({ entry }) => records.ledger.blocking(changeOf(entry.entry_id, entry.child_id)))
-          .find((found) => found !== undefined);
+    const locked = held(step) || deleted.size > 0;
     return modal(
       html`${top}
         ${
@@ -559,53 +408,28 @@ export function openDeletePickup(
               </p>`
             : nothing
         }
-        ${
-          listed
-            ? nothing
-            : html`<p class="window-note">${t("pickupDeleteListing", { name: group.name })}</p>`
-        }
-        ${
-          found
-            ? html`<p class="info-line">${icon("mdi:information-outline")}<span>${found}</span></p>`
-            : nothing
-        }
-        ${
-          blocker?.status === "sending"
-            ? alert("error", t("kgNameBusy", { who: group.name }))
-            : blocker
-              ? heldCheck(
-                  blocker,
-                  pendingText(records, blocker, ctx, shownName(state)),
-                  ctx,
-                  state.online(),
-                  (root) => void read(ctx, blocker, root),
-                  WINDOW_WAIT,
-                )
-              : mine
-                ? html`${changeFailure(step.error, t)}
-                    <div class="window-actions check-again">
-                      ${heldButton(mine, ctx, state.online(), (root) => void read(ctx, mine, root), WINDOW_WAIT)}
-                    </div>`
-                : step.error instanceof Blocked
-                  ? alert("error", t("kgPickupDeleteWaits", { who: group.name }))
-                  : changeFailure(step.error, t)
-        }
-        ${waitNote(
+        ${stepFailure(state, step, ctx)}
+        ${listedNotes(
           state,
-          t,
-          WINDOW_WAIT,
-          mine || (blocker && blocker.status !== "sending") ? t("kgWaitCheck") : undefined,
+          nameChanges(
+            state,
+            items.map((item) => item.child.child_id),
+            group.name,
+          ),
+          ctx,
+          step,
         )}
+        ${windowWait(state, t, step)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
             class="filled-button danger"
             type="button"
-            ?disabled=${held(step) || names.length === 0 || !listed || blocker !== undefined}
+            ?disabled=${held(step) || left.length === 0}
             aria-disabled=${go.disabled}
             aria-describedby=${go.describedBy}
             @click=${go.click(() => {
-              remove(names);
+              remove(left);
             })}
           >
             ${step.busy ? t("sending") : t("pickupDelete")}
@@ -621,7 +445,7 @@ function pickupRow(
   changeable: ReadonlySet<string>,
   ctx: ViewContext,
   state: CardState,
-  records: PlanRecords,
+  now: () => readonly ChildPickup[],
 ): TemplateResult {
   const go = whileOnline(state);
   const { t } = ctx;
@@ -656,7 +480,7 @@ function pickupRow(
             aria-disabled=${go.disabled}
             aria-describedby=${go.describedBy}
             @click=${go.click(() => {
-              openDeletePickup(state, group, changeable, key, records);
+              openDeletePickup(state, group, changeable, key, now);
             })}
           >
             ${icon("mdi:delete-outline")}
@@ -667,68 +491,37 @@ function pickupRow(
 }
 
 /**
- * Renders a line for each change of a name of `every` child not settled, each once, however it
- * was sent: from here, or as the add a day's times wait for. One not confirmed has its **Tjek
- * igen**, where it stays until it is settled; an add not done stays while times wait for it.
+ * Renders each change of a name of `every` child Aula Connect lists, in its own words: on its way,
+ * found, or not confirmed with its **Tjek igen**, where it stays until it is settled.
  */
-function heldNames(
-  every: readonly Child[],
-  ctx: ViewContext,
-  state: CardState,
-  records: PlanRecords,
-): unknown {
-  const entries = new Set(every.map((child) => child.entry_id));
-  const seen = new Set<string>();
-  const held = records.pending(ctx.today).filter((item) => {
-    const { holder } = item;
-    const entry =
-      holder.kind === "add"
-        ? holder.add.entryId
-        : holder.kind === "entry" && item.touch.kind === "name"
-          ? holder.entry.entryId
-          : undefined;
-    const key = changeKey(item);
-    if (entry === undefined || !entries.has(entry) || seen.has(key)) return false;
-    seen.add(key);
-    return true;
+function listedNames(every: readonly Child[], ctx: ViewContext, state: CardState): unknown {
+  const listed = concerning(state.waiting.list(), {
+    commands: ["pickup/add"],
+    children: every.map((child) => child.child_id),
   });
-  if (held.length === 0) return nothing;
-  const name = shownName(state);
+  if (listed.length === 0) return nothing;
   return html`<div class="kg-result kg-held pickup-held">
-    ${held.map((item) => {
-      const text = itemText(item, ctx, name);
-      if (item.found === "done") return html`<p class="kg-found">${text}</p>`;
-      return item.status === "failed"
-        ? html`<p class="kg-error">${icon("mdi:alert-circle")}<span>${text}</span></p>`
-        : heldCheck(item, text, ctx, state.online(), (root) => {
-            void checkItem(records, item, state.callWS, ctx, name).then(() => {
-              settleFocus(root, [
-                ".pickup-held .kg-check-held",
-                '[data-detail="pickup-add"]',
-                ".family-card .block-head",
-              ]);
-            });
-          });
-    })}
+    ${listed.map((change) => listedNote(state, change, ctx))}
   </div>`;
 }
 
 /**
  * Renders the Henteansvarlige card: who may collect the children, the parents first, a name the
- * family added with the button that deletes it, each change of a name not confirmed with its
- * **Tjek igen**, and the button that adds one, where allowed. The changes not confirmed are those
- * of `every` child, a child the children's bar hides as well, so that each stays reachable.
+ * family added with the button that deletes it, each change of a name Aula Connect lists, and the
+ * button that adds one, where allowed. `now` reads the children's pickup people as they are now.
+ * The changes listed are those of `every` child, a child the children's bar hides as well, so
+ * that each stays reachable.
  */
 export function renderPickup(
-  children: readonly ChildPickup[],
+  now: () => readonly ChildPickup[],
   every: readonly Child[],
   errors: readonly unknown[],
   ctx: ViewContext,
   state: CardState,
-  records: PlanRecords,
 ): TemplateResult {
   const go = whileOnline(state);
   const { t } = ctx;
+  const children = now();
   const changing = children.filter(changesPickup);
   const changeable = new Set(changing.map((item) => item.entry.entry_id));
   const groups = pickupGroups(children);
@@ -746,7 +539,7 @@ export function renderPickup(
               parents.length > 0
                 ? html`<h3 class="family-head">${t("planParents")}</h3>
                     <ul class="family-rows">
-                      ${parents.map((group) => pickupRow(group, changeable, ctx, state, records))}
+                      ${parents.map((group) => pickupRow(group, changeable, ctx, state, now))}
                     </ul>`
                 : nothing
             }
@@ -754,14 +547,14 @@ export function renderPickup(
             ${
               others.length > 0
                 ? html`<ul class="family-rows">
-                    ${others.map((group) => pickupRow(group, changeable, ctx, state, records))}
+                    ${others.map((group) => pickupRow(group, changeable, ctx, state, now))}
                   </ul>`
                 : html`<p class="empty-line">
                     ${icon("mdi:account-outline")}<span>${t("pickupNone")}</span>
                   </p>`
             }`
     }
-    ${heldNames(every, ctx, state, records)}
+    ${listedNames(every, ctx, state)}
     ${
       changing.length === 0
         ? nothing
@@ -774,7 +567,7 @@ export function renderPickup(
               aria-disabled=${go.disabled}
               aria-describedby=${go.describedBy}
               @click=${go.click(() => {
-                openAddPickup(state, changing, "pickup-add", records);
+                openAddPickup(state, changing, "pickup-add");
               })}
             >
               ${icon("mdi:plus")}<span>${t("pickupAdd")}</span>

@@ -216,7 +216,14 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
         const result = command(message);
         if (message.type === "aula_connect/check" && "unsettled_id" in message)
           checkedListed(connection, message, result);
-        return Promise.resolve(result);
+        const keyed = keyedBy;
+        // A command answered later lists what it failed with as one answered at once does.
+        return keyed === undefined || !(result instanceof Promise)
+          ? Promise.resolve(result)
+          : result.catch((error: unknown) => {
+              heldListed(connection, message, keyed.request, error, keyed.listsLost);
+              throw error;
+            });
       } catch (error) {
         if (keyedBy !== undefined)
           heldListed(connection, message, keyedBy.request, error, keyedBy.listsLost);
@@ -281,6 +288,24 @@ function namedHeld(error: unknown): string | undefined {
   return typeof named?.unsettled_id === "string" ? named.unsettled_id : undefined;
 }
 
+// What a listed change of Komme/gå is about, and whom it names, as Aula Connect tells them: a
+// plan's days, its series' to its end; a name's add by the name. A name's delete names none here,
+// as Aula Connect reads it from the plans.
+function toldOf(message: Record<string, unknown>): Pick<ListedChange, "about" | "title"> {
+  const day = typeof message.date === "string" ? message.date : null;
+  const to = typeof message.repeat_to === "string" ? message.repeat_to : null;
+  switch (message.type) {
+    case "aula_connect/plan/save":
+      return { about: { from: day, to: message.repeat === "never" ? day : to }, title: null };
+    case "aula_connect/plan/delete_repeat":
+      return { about: { from: day, to: null }, title: null };
+    case "aula_connect/pickup/add":
+      return { about: { from: null, to: null }, title: String(message.name) };
+    default:
+      return { about: { from: null, to: null }, title: null };
+  }
+}
+
 // Lists a change it cannot be seen went through, as Aula Connect does: one it names as its own,
 // and, unless the test answers `aula_connect/request` itself, one whose answer the connection
 // lost, under the id `u-own`.
@@ -299,6 +324,7 @@ function heldListed(
   const childIds = Array.isArray(message.child_ids) ? message.child_ids : [message.child_id];
   connection.unsettled.push({
     ...listed({ id, command: String(message.type).replace("aula_connect/", "") }),
+    ...toldOf(message),
     entry_id: String(message.entry_id),
     children: childIds.filter((each): each is number => typeof each === "number"),
     same: String(request),

@@ -13,16 +13,14 @@ const [IDA, OSKAR] = CHILDREN as [Child, Child];
 const SUBSCRIBE = "aula_connect/unsettled/subscribe";
 
 describe("the user's list of changes not settled", () => {
-  it("is one subscription without an entry, shared by the connection, answered once it sends", async () => {
+  it("is one subscription without an entry, shared by the connection", async () => {
     const connection = new FakeConnection();
     const waiting = waitingFor(connection);
     expect(waitingFor(connection)).toBe(waiting);
-    expect(waiting.answered).toBe(false);
     await settle();
     expect(connection.subscriptions.map((each) => each.message)).toEqual([{ type: SUBSCRIBE }]);
     const before = waiting.version;
     connection.last(SUBSCRIBE).callback(listing({ id: "u1", command: "sick/report" }));
-    expect(waiting.answered).toBe(true);
     expect(waiting.version).toBeGreaterThan(before);
     expect(waiting.list().map((each) => each.id)).toEqual(["u1"]);
     expect(waiting.get("u1")?.command).toBe("sick/report");
@@ -40,22 +38,21 @@ describe("the user's list of changes not settled", () => {
     const second = connection.last(SUBSCRIBE);
     expect(second).not.toBe(first);
     first.callback(listing({ id: "old", command: "sick/report" }));
-    expect(waiting.answered).toBe(false);
-    second.callback(listing());
-    expect(waiting.answered).toBe(true);
     expect(waiting.list()).toEqual([]);
+    second.callback(listing({ id: "new", command: "sick/report" }));
+    expect(waiting.list().map((each) => each.id)).toEqual(["new"]);
   });
 
-  it("stays unanswered where it is refused", async () => {
+  it("stays empty where it is refused", async () => {
     const connection = new FakeConnection();
     connection.refuse = wsError("unknown_command", "Unknown command");
     const waiting = waitingFor(connection);
     await settle();
-    expect(waiting.answered).toBe(false);
+    expect(waiting.list()).toEqual([]);
   });
 
-  it("is never answered for a card without a connection", () => {
-    expect(waitingFor(undefined).answered).toBe(false);
+  it("is always empty for a card without a connection", () => {
+    expect(waitingFor(undefined).list()).toEqual([]);
     expect(waitingFor(undefined)).toBe(waitingFor(undefined));
   });
 
@@ -284,6 +281,7 @@ describe("where a listed change's window is opened", () => {
       query: "omraade=galleri",
     });
     expect(at("notifications/clear")).toEqual({ page: "notifications" });
-    expect(at("plan/save")).toBeUndefined();
+    expect(at("plan/save")).toEqual({ page: "absence" });
+    expect(at("pickup/delete")).toEqual({ page: "absence" });
   });
 });

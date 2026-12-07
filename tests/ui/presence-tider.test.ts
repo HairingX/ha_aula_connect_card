@@ -4,10 +4,13 @@ import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { valuesOf } from "../../src/model/presence.ts";
-import { recordsFor, type DeleteRecord, type PlanRecord } from "../../src/ui/records.ts";
+import type { ListedChange } from "../../src/core/types.ts";
+import { placedDay } from "../../src/ui/presence.ts";
+import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
+import { listed, type ListedFields } from "../fixtures/listed.ts";
 import { all } from "../fixtures/mount.ts";
-import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { toggleChild } from "../../src/core/selection.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
@@ -34,35 +37,29 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     values: { ...valuesOf(null), type: "send_home", exit: "15:00" },
     scope: undefined,
     status: "notSent",
-    sent: undefined,
     progress: undefined,
     hidden: false,
-    checked: undefined,
     lost: false,
     lock: undefined,
     ...changes,
   };
 }
 
-/** Ida's Thursdays deleted from `day`, not confirmed. */
-function deleting(day: string): DeleteRecord {
+/** Ida's Thursdays deleted from `day`, as Aula Connect lists it while it cannot see it went. */
+function deleting(day: string, fields: Partial<ListedChange> = {}): ListedFields {
   return {
-    child: IDA,
-    planId: THURSDAYS.id,
-    plan: THURSDAYS,
-    day,
-    status: "unknown",
-    sent: {
-      type: "aula_connect/plan/delete_repeat",
-      entry_id: IDA.entry_id,
-      child_id: IDA.child_id,
-      plan_id: THURSDAYS.id,
-      date: day,
-    },
-    lost: false,
-    checked: false,
-    hidden: false,
+    id: `u-delete-${day}`,
+    command: "plan/delete_repeat",
+    children: [IDA.child_id],
+    about: { from: day, to: null },
+    ...fields,
   };
+}
+
+/** Lists `changes` as Aula Connect does, sent to every subscription of the list. */
+function list(hass: FakeHass, ...changes: ListedFields[]): void {
+  hass.connection.unsettled = changes.map(listed);
+  hass.connection.listUnsettled();
 }
 
 function remember(hass: FakeHass, ...records: PlanRecord[]): void {
@@ -74,17 +71,19 @@ function plain(text: string | null | undefined): string {
 }
 
 describe("Tider's days not saved", () => {
-  it("say whose day waits while it is saved or checked", async () => {
+  it("say whose day waits while it is saved, and a change Aula Connect lists in its own words", async () => {
     const { card, hass } = await presence();
-    remember(
-      hass,
-      record(IDA, TODAY, { status: "saving" }),
-      record(OSKAR, TODAY, { status: "checking", sent: { type: "aula_connect/plan/save" } }),
-    );
+    remember(hass, record(IDA, TODAY, { status: "saving" }));
+    list(hass, {
+      id: "u1",
+      command: "plan/save",
+      children: [OSKAR.child_id],
+      about: { from: TODAY, to: TODAY },
+    });
     await settled(card);
     expect(texts(card, ".kg-tider > .kg-rows .kg-row-note")).toEqual([
       "Idas dag kan rettes, når den er gemt.",
-      "Oskars dag kan rettes, når den er tjekket.",
+      "Det kan ikke ses, om dette gik igennem: Tider for Oskar i dag, sendt som Lise Testesen.",
     ]);
   });
 
@@ -123,10 +122,9 @@ describe("Tider's days not saved", () => {
     );
   });
 
-  it("count a series delete not confirmed on its day, and Vis brings it into sight in its week", async () => {
+  it("count a series delete Aula Connect lists on its first school day, its week read", async () => {
     const { card, hass } = await presence();
-    const records = recordsFor(hass.connection);
-    records.setDeleting(IDA, THURSDAYS.id, deleting("2026-11-19"));
+    list(hass, deleting("2026-11-19"));
     await settled(card);
     expect(texts(card, ".kg-coming .kg-more-sum")).toEqual([
       "Fra fredag 30. oktober · 1 dag ikke bekræftet",
@@ -136,41 +134,76 @@ describe("Tider's days not saved", () => {
         .filter((item) => item.message.type === "aula_connect/plans/subscribe")
         .map((item) => item.message.start),
     ).toContain("2026-11-16");
-    await tap(card, ".kg-snack-show");
-    await settled(card);
-    expect(all(card, row(1001, "2026-11-19"))).toHaveLength(1);
-    expect(records.focus).toBeUndefined();
-    expect(root(card).activeElement?.getAttribute("data-row")).toBe("1001|2026-11-19");
+    expect(snack(card)).toBe("");
   });
 
-  it("mark a series delete not confirmed on the other day of the switch", async () => {
+  it("show a series listed from a day gone by on today, and one that has ended on no day", async () => {
     const { card, hass } = await presence();
-    recordsFor(hass.connection).setDeleting(IDA, THURSDAYS.id, deleting("2026-11-05"));
+    list(
+      hass,
+      deleting("2026-10-22"),
+      deleting("2026-10-15", { id: "u-ended", about: { from: "2026-10-15", to: "2026-10-28" } }),
+      { id: "u-other", command: "vacation/add", children: [IDA.child_id] },
+    );
+    await settled(card);
+    expect(plain(all(card, ".kg-segment")[0]?.getAttribute("aria-label"))).toBe("I dag");
+    expect(texts(card, ".kg-tider > .kg-rows .kg-row-note")[0]).toBe(
+      "Det kan ikke ses, om dette gik igennem: Sletning af gentagelsen for Ida fra 22. oktober, sendt som Lise Testesen.",
+    );
+  });
+
+  it("mark a series delete Aula Connect lists on the other day of the switch", async () => {
+    const { card, hass } = await presence();
+    list(hass, deleting("2026-11-05"));
     await settled(card);
     await tap(card, ".kg-segment:nth-child(2)");
     expect(all(card, ".kg-segment .kg-row-mark")).toHaveLength(0);
-    recordsFor(hass.connection).setDeleting(IDA, THURSDAYS.id, deleting(TODAY));
+    list(hass, deleting(TODAY));
     await settled(card);
     expect(plain(all(card, ".kg-segment")[0]?.getAttribute("aria-label"))).toBe(
       "I dag – 1 ikke bekræftet",
     );
   });
 
-  it("give the focus to the day's row once Tjek igen in the snackbar has read it back", async () => {
+  it("read a listed change back by its id alone on a day that cannot be planned", async () => {
     const { card, hass } = await presence({
-      commands: commands({ "aula_connect/check": () => ({ result: "done" }) }),
+      commands: commands({
+        "aula_connect/check": () => ({ result: "done" }),
+        "aula_connect/plans/subscribe": (message) => {
+          const answer = plansOf(message);
+          const days = answer.days as Record<string, unknown>[];
+          return {
+            ...answer,
+            days: days.map((day) => (day.date === TODAY ? { ...day, locked: "vacation" } : day)),
+          };
+        },
+      }),
     });
-    remember(
-      hass,
-      record(IDA, FRIDAY, { status: "unknown", sent: { type: "aula_connect/plan/save" } }),
-    );
+    list(hass, {
+      id: "u1",
+      command: "plan/save",
+      children: [IDA.child_id],
+      about: { from: TODAY, to: TODAY },
+    });
     await settled(card);
-    const check = find(card, ".kg-snack-check");
-    check.focus();
-    check.click();
+    const button = find(card, row(1001, TODAY));
+    expect(plain(button.getAttribute("aria-label"))).toBe(
+      "Ida: Ferie/fri. Det kan ikke ses, om dette gik igennem: Tider for Ida i dag, sendt som Lise Testesen. – tryk for at tjekke",
+    );
+    button.focus();
+    button.click();
     await settled(card);
     await vi.advanceTimersByTimeAsync(0);
-    expect(root(card).activeElement?.getAttribute("data-row")).toBe(`1001|${FRIDAY}`);
+    expect(hass.callWS.mock.calls.map(([message]) => message).at(-1)).toEqual({
+      type: "aula_connect/check",
+      unsettled_id: "u1",
+    });
+    expect(texts(card, ".kg-tider > .kg-rows .kg-row-note")).toEqual([
+      "Tider for Ida i dag, sendt som Lise Testesen. Ændringen gik igennem.",
+      "Kan ikke planlægges.",
+    ]);
+    // Settled, the row is a line, and the focus goes to the tab.
+    expect(root(card).activeElement?.id).toBe("kg-tab-times");
   });
 
   it("give the focus to the day's row after Luk, or to the tab where no row is drawn", async () => {
@@ -191,6 +224,16 @@ describe("Tider's days not saved", () => {
     expect(root(card).activeElement?.id).toBe("kg-tab-absence");
   });
 
+  it("leave the focus where it was put after Luk, before the snackbar's day had it", async () => {
+    const { card, hass } = await presence();
+    remember(hass, record(IDA, FRIDAY));
+    await settled(card);
+    find(card, ".kg-snack-close").click();
+    find(card, "#kg-tab-pickup", undefined, HTMLElement).focus();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.id).toBe("kg-tab-pickup");
+  });
+
   it("are marked on the other day of the switch, as not saved or not confirmed", async () => {
     const { card, hass } = await presence();
     remember(hass, record(IDA, FRIDAY));
@@ -199,7 +242,13 @@ describe("Tider's days not saved", () => {
     expect(plain(all(card, ".kg-segment")[1]?.getAttribute("aria-label"))).toBe(
       "I morgen – 1 ikke gemt",
     );
-    recordsFor(hass.connection).update(IDA, FRIDAY, { status: "unknown" });
+    recordsFor(hass.connection).delete(IDA, FRIDAY);
+    list(hass, {
+      id: "u1",
+      command: "plan/save",
+      children: [IDA.child_id],
+      about: { from: FRIDAY, to: FRIDAY },
+    });
     await settled(card);
     expect(plain(all(card, ".kg-segment")[1]?.getAttribute("aria-label"))).toBe(
       "I morgen – 1 ikke bekræftet",
@@ -208,7 +257,13 @@ describe("Tider's days not saved", () => {
 
   it("show their week among the days coming, offering the weeks between, and are shown on a tap", async () => {
     const { card, hass } = await presence();
-    remember(hass, record(IDA, "2026-11-19"), record(IDA, "2026-11-20", { status: "unknown" }));
+    remember(hass, record(IDA, "2026-11-19"));
+    list(hass, {
+      id: "u1",
+      command: "plan/save",
+      children: [IDA.child_id],
+      about: { from: "2026-11-20", to: "2026-11-20" },
+    });
     await settled(card);
     expect(texts(card, ".kg-more-sum")).toEqual(["Fra fredag 30. oktober · 2 dage ikke bekræftet"]);
     expect(texts(card, ".kg-more-weeks")).toEqual(["Vis uge 45 og 46", "Vis uge 48"]);
@@ -216,11 +271,7 @@ describe("Tider's days not saved", () => {
     coming.open = false;
     coming.dispatchEvent(new Event("toggle"));
     await settled(card);
-    expect(snack(card)).toBe(
-      "Ikke gemt for Ida torsdag 19. nov. Ikke bekræftet for Ida fredag 20. nov.",
-    );
-    recordsFor(hass.connection).delete(IDA, "2026-11-20");
-    await settled(card);
+    expect(snack(card)).toBe("Ikke gemt for Ida torsdag 19. nov.");
     await tap(card, ".kg-snack-show");
     expect(find(card, ".kg-coming", undefined, HTMLDetailsElement).open).toBe(true);
     expect(find(card, ".kg-segment[aria-pressed='true']").textContent).toContain("I dag");
@@ -422,5 +473,49 @@ describe("Komme/gå's folds", () => {
     expect(all(card, ".kg-coming > summary .chevron")).toHaveLength(1);
     await tap(card, row(1001, TODAY));
     expect(all(card, "dialog .kg-more > summary .chevron")).toHaveLength(1);
+  });
+});
+
+describe("Tider's rows of a day that cannot be planned", () => {
+  it("say a day not saved there, as they say a change listed", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) => {
+          const answer = plansOf(message);
+          const days = answer.days as Record<string, unknown>[];
+          return {
+            ...answer,
+            days: days.map((day) => (day.date === TODAY ? { ...day, locked: "vacation" } : day)),
+          };
+        },
+      }),
+    });
+    recordsFor(hass.connection).set(record(IDA, TODAY, { hidden: true }));
+    await settled(card);
+    expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual(["Ikke gemt for Ida i dag"]);
+  });
+});
+
+describe("Tider's row of a child with two changes listed on its day", () => {
+  it("shows the one not settled", async () => {
+    const { card, hass } = await presence();
+    const about = { from: TODAY, to: TODAY };
+    list(
+      hass,
+      { id: "u1", command: "plan/save", children: [IDA.child_id], about, status: "done" },
+      { id: "u2", command: "plan/save", children: [IDA.child_id], about },
+    );
+    await settled(card);
+    expect(all(card, `${row(1001, TODAY)} .kg-row-mark`)[0]?.getAttribute("icon")).toBe(
+      "mdi:alert-circle",
+    );
+  });
+});
+
+describe("a plan change listed from a weekend", () => {
+  it("is placed on the Monday after it, and on none once it has ended", () => {
+    expect(placedDay({ from: "2026-10-31", to: null }, TODAY)).toBe("2026-11-02");
+    expect(placedDay({ from: "2026-10-31", to: "2026-11-01" }, TODAY)).toBeUndefined();
+    expect(placedDay({ from: null, to: null }, TODAY)).toBeUndefined();
   });
 });

@@ -17,7 +17,6 @@ import {
   VACATIONS,
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
-import { plansOf } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE, packChange, packItem } from "../fixtures/week.ts";
 import { root, settled, tap, type } from "./family-helpers.ts";
@@ -68,6 +67,13 @@ const ABSENCE: Commands = {
   "aula_connect/message/reply": () => null,
 };
 
+// An answer that cannot tell whether a child's change went, naming the change Aula Connect lists.
+function unknownListed(message: Record<string, unknown>): Error {
+  return Object.assign(wsError("unknown", "No answer"), {
+    translation_placeholders: { unsettled_id: `u-${String(message.child_id)}` },
+  });
+}
+
 /** The sheet of Tider with a save for Ida not confirmed. */
 const SHEET_SAVE: Opened = {
   name: "the sheet of Tider, a save not confirmed",
@@ -75,7 +81,7 @@ const SHEET_SAVE: Opened = {
     const mounted = await presence({
       commands: commands({
         "aula_connect/plan/save": (message) => {
-          if (message.child_id === IDA.child_id) throw wsError("unknown", "No answer");
+          if (message.child_id === IDA.child_id) throw unknownListed(message);
           return { saved: true };
         },
       }),
@@ -88,7 +94,7 @@ const SHEET_SAVE: Opened = {
     await save(card);
     return mounted;
   },
-  buttons: ["dialog .kg-check"],
+  buttons: ["dialog .check-again button"],
 };
 
 /** The sheet of Tider with a series delete not confirmed. */
@@ -98,8 +104,8 @@ const SHEET_DELETE: Opened = {
     opened(
       presence({
         commands: commands({
-          "aula_connect/plan/delete_repeat": () => {
-            throw wsError("unknown", "No answer");
+          "aula_connect/plan/delete_repeat": (message) => {
+            throw unknownListed(message);
           },
         }),
       }),
@@ -108,43 +114,7 @@ const SHEET_DELETE: Opened = {
       ["dialog .kg-delete-open"],
       ["dialog .kg-delete"],
     ),
-  buttons: ["dialog .kg-check-delete"],
-};
-
-/** The sheet of Tider with a series delete not confirmed for each of two children. */
-const SHEET_DELETES: Opened = {
-  name: "the sheet of Tider, two series deletes not confirmed",
-  open: async () => {
-    const mounted = await presence({
-      commands: commands({
-        "aula_connect/plans/subscribe": (message) =>
-          plansOf({ ...message, child_id: IDA.child_id }),
-        "aula_connect/plan/delete_repeat": () => {
-          throw wsError("unknown", "No answer");
-        },
-      }),
-    });
-    const { card } = mounted;
-    const last = async (selector: string): Promise<void> => {
-      const button = all(card, selector).at(-1);
-      if (button instanceof HTMLElement) button.click();
-      await settled(card);
-    };
-    await tap(card, row(IDA.child_id, TODAY));
-    for (const selector of ["dialog .kg-scope-open", "dialog .kg-delete-open", "dialog .kg-delete"])
-      await last(selector);
-    await last("dialog .kg-head .detail-close");
-    await tap(card, "dialog .kg-for .choice", "Oskar");
-    for (const selector of [
-      "dialog .kg-scope-open",
-      "dialog .kg-delete-open",
-      "dialog .kg-delete",
-      "dialog .kg-head .detail-close",
-    ])
-      await last(selector);
-    return mounted;
-  },
-  buttons: ["dialog .kg-check-delete"],
+  buttons: ["dialog .check-again button"],
 };
 
 /** A window that can send a change: how it is opened, and the buttons in it that send or check. */
@@ -265,7 +235,7 @@ const WINDOWS: readonly Opened[] = [
         ['[data-detail="pickup|Mormor Grethe"]'],
         ["dialog .filled-button.danger"],
       ),
-    buttons: ["dialog .kg-check-held"],
+    buttons: ["dialog .check-again button"],
   },
   {
     name: "the overview's window of a child's presence",
@@ -460,7 +430,7 @@ const WINDOWS: readonly Opened[] = [
       await settled(mounted.card);
       return mounted;
     },
-    buttons: ["dialog .kg-check-held"],
+    buttons: ["dialog .check-again button"],
   },
   {
     name: "the window that answers an invitation, its answer lost",
@@ -480,7 +450,6 @@ const WINDOWS: readonly Opened[] = [
   },
   SHEET_SAVE,
   SHEET_DELETE,
-  SHEET_DELETES,
 ];
 
 /**
@@ -551,15 +520,6 @@ describe("Uge with a change of what is brought listed under this week and next",
 });
 
 describe("the sheet of Tider, the connection down", () => {
-  it("describes each child's Tjek igen of a series delete by a note of its own", async () => {
-    const { card } = await SHEET_DELETES.open();
-    const notes = all(card, "dialog .kg-check-delete").map((button) =>
-      button.getAttribute("aria-describedby"),
-    );
-    expect(notes).toHaveLength(2);
-    expect(new Set(notes).size).toBe(2);
-  });
-
   it("turns Tjek igen of a save not confirmed off, described by why it waits", async () => {
     expect(await waiting(SHEET_SAVE)).toEqual([]);
   });

@@ -77,6 +77,14 @@ export function concerning(
   );
 }
 
+/**
+ * Tells whether `day` is one of a listed change's days: from its first, to its last where it has
+ * one; a change without days covers every day.
+ */
+export function covers(about: ListedAbout, day: string): boolean {
+  return about.from === null || (about.from <= day && (about.to === null || day <= about.to));
+}
+
 /** Tells whether the days `from` to `to` meet a listed change's, either without days meeting all. */
 export function meetsDays(about: ListedAbout, from: string, to: string): boolean {
   return about.from === null || about.to === null || (about.from <= to && from <= about.to);
@@ -88,15 +96,9 @@ export function meetsDays(about: ListedAbout, from: string, to: string): boolean
  */
 export class Waiting {
   #list: readonly ListedChange[] = [];
-  #answered = false;
   readonly #checking = new Set<string>();
   #version = 0;
   readonly #listeners = new Set<() => void>();
-
-  /** Whether the user's subscription has answered once: nothing is sent to Aula before. */
-  get answered(): boolean {
-    return this.#answered;
-  }
 
   /** A count that grows at every list sent and every read back begun or ended. */
   get version(): number {
@@ -106,7 +108,6 @@ export class Waiting {
   /** Takes the list as the subscription sends it. */
   take(list: readonly ListedChange[]): void {
     this.#list = list;
-    this.#answered = true;
     this.#changed();
   }
 
@@ -155,7 +156,7 @@ export class Waiting {
 }
 
 const memory = new WeakMap<HassConnection, Waiting>();
-// A card Home Assistant has given no connection yet has a list of its own, never answered.
+// A card Home Assistant has given no connection yet has a list of its own, always empty.
 const unconnected = new Waiting();
 
 /**

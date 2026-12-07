@@ -4,13 +4,7 @@ import { render } from "lit/html.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { plansOf } from "../../src/core/api.ts";
-import {
-  childKey,
-  type CallWS,
-  type Child,
-  type Plan,
-  type PlansData,
-} from "../../src/core/types.ts";
+import { childKey, type Child, type Plan, type PlansData } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import type { CardState } from "../../src/ui/card.ts";
 import {
@@ -42,10 +36,8 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
     values: { ...valuesOf(null), type: "send_home", exit: "15:00" },
     scope: undefined,
     status: "notSent",
-    sent: undefined,
     progress: undefined,
     hidden: false,
-    checked: undefined,
     lost: false,
     lock: undefined,
     ...changes,
@@ -65,11 +57,9 @@ function plain(box: HTMLElement): string {
     .trim();
 }
 
-function snack(records: PlanRecords, online = true, callWS: CallWS = vi.fn()): HTMLElement {
+function snack(records: PlanRecords): HTMLElement {
   return shown(
     snackbar(records, CTX, {
-      callWS,
-      online,
       show: undefined,
       name: (child) => (child.child_id === 1001 ? "Mus" : child.first_name),
       settle: vi.fn(),
@@ -86,18 +76,13 @@ afterEach(() => {
 });
 
 describe("the snackbar", () => {
-  it("counts the days not saved and not confirmed, by child and day, and how far a save is", () => {
+  it("counts the days not saved, by child and day, and how far a save is", () => {
     const records = new PlanRecords();
     records.set(record(IDA, TODAY));
-    records.set(record(OSKAR, TODAY, { status: "unknown" }));
-    expect(plain(snack(records))).toBe(
-      "Ikke gemt for Mus i dag. Ikke bekræftet for Oskar i dag Tjek igen Luk",
-    );
+    expect(plain(snack(records))).toBe("Ikke gemt for Mus i dag Luk");
     records.set(record(OSKAR, TODAY));
     expect(plain(snack(records))).toBe("Ikke gemt for Mus i dag og Oskar i dag Luk");
-    records.update(IDA, TODAY, { status: "notSent" });
-    records.update(OSKAR, TODAY, { status: "notSent" });
-    records.set(record(IDA, "2026-10-30", { status: "notSent" }));
+    records.set(record(IDA, "2026-10-30"));
     expect(plain(snack(records))).toBe("3 ændringer blev ikke gemt Luk");
     records.set(record(IDA, "2026-11-02", { status: "saving", progress: { index: 1, total: 2 } }));
     expect(plain(snack(records))).toBe(
@@ -105,26 +90,21 @@ describe("the snackbar", () => {
     );
   });
 
-  it("never counts changes that may have been done without the first one's Tjek igen", () => {
+  it("counts a day's own record and a series' shown on it as two changes", () => {
     const records = new PlanRecords();
-    records.set(record(IDA, TODAY, { status: "unknown" }));
-    records.set(record(OSKAR, TODAY, { status: "unknown" }));
-    expect(plain(snack(records))).toBe(
-      "Det kan ikke ses, om Mus' tider i dag blev gemt. Og 1 ændring mere. Tjek igen Luk",
+    records.set(record(IDA, TODAY));
+    records.set(
+      record(IDA, TODAY, { touch: { kind: "series", day: TODAY, repeat: "weekly", to: null } }),
     );
-    records.set(record(OSKAR, "2026-10-30"));
-    records.set(record(OSKAR, "2026-11-02"));
-    expect(plain(snack(records))).toBe(
-      "Det kan ikke ses, om Mus' tider i dag blev gemt. Og 3 ændringer mere. Tjek igen Luk",
-    );
+    expect(plain(snack(records))).toBe("2 ændringer blev ikke gemt Luk");
   });
 
-  it("offers to check a day not confirmed only while connected, and not while it is checked", () => {
+  it("says what was saved for a while, where nothing else is to be said", () => {
     const records = new PlanRecords();
-    records.set(record(IDA, TODAY, { status: "unknown" }));
-    expect(plain(snack(records, false))).toContain("Kan tjekkes, når forbindelsen er tilbage.");
-    records.update(IDA, TODAY, { status: "checking" });
-    expect(plain(snack(records))).toBe("Det kan ikke ses, om Mus' tider i dag blev gemt. Luk");
+    records.saved(new Set([`1001|${TODAY}`]), "Gemt for Mus i dag.");
+    expect(plain(snack(records))).toBe("Gemt for Mus i dag.");
+    vi.advanceTimersByTime(6_000);
+    expect(plain(snack(records))).toBe("");
   });
 });
 
@@ -150,8 +130,7 @@ describe("the overview's times", () => {
         day: { ...on.day, plan: plan && { ...THURSDAYS, ...plan } },
       },
       record: undefined,
-      change: undefined,
-      pending: undefined,
+      listed: undefined,
       ...changes,
     };
   }

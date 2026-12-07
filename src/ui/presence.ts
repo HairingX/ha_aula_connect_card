@@ -9,7 +9,6 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { fetchOpeningHours } from "../core/api.ts";
-import { checkItem, itemText, nameAddText, unsure } from "./plan-check.ts";
 import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
@@ -24,17 +23,7 @@ import {
   startOfWeek,
   weekNumber,
 } from "../core/dates.ts";
-import {
-  addUnsure,
-  changeKey,
-  recordKey,
-  recordsFor,
-  shownRecord,
-  type PendingItem,
-  type PendingStatus,
-  type PlanRecord,
-  type PlanRecords,
-} from "./records.ts";
+import { recordId, recordKey, recordsFor, type PlanRecord, type PlanRecords } from "./records.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
@@ -43,6 +32,8 @@ import {
   type Day,
   type DayRange,
   type HassConnection,
+  type ListedAbout,
+  type ListedChange,
   type OpeningHours,
   type Plan,
   type PlansData,
@@ -69,6 +60,7 @@ import {
   LOCKS,
   possessive,
 } from "./plan-lines.ts";
+import { listedText } from "./outcome.ts";
 import { faceImage, icon, listOf } from "./primitives.ts";
 import {
   openSheet,
@@ -78,6 +70,7 @@ import {
   type SheetHost,
 } from "./sheet.ts";
 import type { SickTarget } from "./sick.ts";
+import { settled } from "./waiting.ts";
 
 /** How many days one request for an institution's hours covers. */
 const HOURS_CHUNK_DAYS = 62;
@@ -140,87 +133,97 @@ export interface DayOf {
   readonly day: Day;
 }
 
-/** A child's day Komme/gå marks: where a change not settled, or not done, is shown. */
+/** A child's day Komme/gå marks: where a save not done, or a change Aula Connect lists, is shown. */
 export interface Mark extends DayOf {
-  /** The change's id in the list of changes. */
+  /** What tells it from every other mark. */
   readonly id: string;
-  /** Whether it may have been done, rather than surely not. */
+  /** Whether it is a change Aula Connect lists, which may have gone through. */
   readonly unsure: boolean;
   /** Whether it is on its way. */
   readonly busy: boolean;
   /** Whether the user hid it from the snackbar. */
   readonly hidden: boolean;
-  /** Whether a record of the day's times holds it, rather than a series delete or another change. */
+  /** Whether a record of the day's times is it, rather than a change Aula Connect lists. */
   readonly record: boolean;
 }
 
-/** Returns the day of a change shown on a day, where it has one. */
-export function dayOf(item: PendingItem): DayOf[] {
-  return item.day === undefined ? [] : [{ childId: item.childId, day: item.day }];
+/** The commands of Komme/gå's times, as Aula Connect lists them. */
+const PLAN_COMMANDS: ReadonlySet<string> = new Set(["plan/save", "plan/delete_repeat"]);
+
+/**
+ * Returns the day a listed change of a child's times is shown on: its own, or for a series the
+ * first school day of it from `today`; undefined where none is left, or it has no days.
+ */
+export function placedDay(about: ListedAbout, today: Day): Day | undefined {
+  if (about.from === null) return undefined;
+  let day = about.from > today ? about.from : today;
+  while (isWeekend(day)) day = addDays(day, 1);
+  return about.to === null || day <= about.to ? day : undefined;
 }
 
 /**
- * Returns the days Komme/gå marks from `today` on, the soonest first: those of its list of the
- * changes not settled or not done, of the children `own` where given.
+ * Returns the changes of the children's times Aula Connect lists, each on the day it is shown on
+ * for each child of it, from `today` on.
  */
-export function marksOf(records: PlanRecords, today: Day, own?: ReadonlySet<number>): Mark[] {
-  return records
-    .pending(today)
-    .filter((item) => own?.has(item.childId) ?? true)
-    .flatMap((item) =>
-      dayOf(item).map((at) => ({
-        ...at,
-        id: item.id,
-        unsure: item.status === "unknown" || item.status === "checking",
-        busy: item.status === "busy",
-        hidden: item.hidden,
-        record: shownRecord(item) !== undefined,
-      })),
-    );
+export function placedPlans(
+  list: readonly ListedChange[],
+  today: Day,
+): { readonly change: ListedChange; readonly childId: number; readonly day: Day }[] {
+  return list.flatMap((change) => {
+    const day = PLAN_COMMANDS.has(change.command) ? placedDay(change.about, today) : undefined;
+    return day === undefined ? [] : change.children.map((childId) => ({ change, childId, day }));
+  });
 }
 
-/** Returns the record of a change that is one child's own times, where it is one. */
-function ownTimes(item: PendingItem): PlanRecord[] {
-  return item.holder.kind === "record" ? [item.holder.record] : [];
+/**
+ * Returns the days Komme/gå marks from `today` on, the soonest first: the records of the days not
+ * saved, and of `listed` the changes of the times not settled, of the children `own` where given.
+ */
+export function marksOf(
+  records: PlanRecords,
+  today: Day,
+  own?: ReadonlySet<number>,
+  listed: readonly ListedChange[] = [],
+): Mark[] {
+  const kept: Mark[] = records.all(today).map((record) => ({
+    childId: record.child.child_id,
+    day: record.day,
+    id: recordId(record),
+    unsure: false,
+    busy: record.status === "saving",
+    hidden: record.hidden,
+    record: true,
+  }));
+  const placed: Mark[] = placedPlans(listed, today)
+    .filter(({ change }) => !settled(change))
+    .map(({ change, childId, day }) => ({
+      childId,
+      day,
+      id: `listed|${change.id}|${String(childId)}`,
+      unsure: true,
+      busy: change.status === "sending",
+      hidden: false,
+      record: false,
+    }));
+  return [...kept, ...placed]
+    .filter((mark) => own?.has(mark.childId) ?? true)
+    .sort((a, b) => a.day.localeCompare(b.day));
 }
 
 /** What a page that shows the snackbar does with it. */
 export interface SnackbarActions {
   /** Brings a child's day into sight with the focus; undefined where no page shows it. */
   readonly show: ((at: DayOf) => void) | undefined;
-  /** Sends what Aula Connect needs to read a record back. */
-  readonly callWS: CallWS;
-  /** Whether the connection is up. */
-  readonly online: boolean;
   /** Names a child as it is shown. */
   readonly name: (child: Child) => string;
-  /**
-   * Gives the focus a place where a button of the snackbar that had it is gone, by the day it
-   * showed where it showed one.
-   */
-  readonly settle: (at: DayOf | undefined) => void;
+  /** Gives the focus a place where a button of the snackbar that had it is gone, by its day. */
+  readonly settle: (at: DayOf) => void;
 }
 
 /**
- * Returns the changes of `items` each once: a name's add, shown on each record of the times it
- * holds back, is said and counted once.
- */
-function oneEach(items: readonly PendingItem[]): PendingItem[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    const key = changeKey(item);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-/**
- * Renders the snackbar from the list of the changes not settled or not done: how far a save is;
- * one change, in its own words; two days, by name; or the first change that may have been done
- * with how many more there are, so that a count always comes with its **Tjek igen**, or with
- * **Vis** where none may have been done. **Luk** hides the snackbar alone. Else, for a while, what
- * was saved. Nothing where there is nothing to say.
+ * Renders the snackbar from the days not saved: how far a save is; one or two days, by name; or
+ * how many there are, with **Vis**. **Luk** hides the snackbar alone. Else, for a while, what was
+ * saved. Nothing where there is nothing to say.
  */
 export function snackbar(
   records: PlanRecords,
@@ -228,54 +231,22 @@ export function snackbar(
   actions: SnackbarActions,
 ): unknown {
   const { t } = ctx;
-  const items = records.pending(ctx.today);
-  const open = items.filter((item) => item.status !== "busy" && !item.hidden);
-  const changes = oneEach(open);
-  const unknown = changes.filter((item) => item.status !== "failed");
+  const all = records.all(ctx.today);
+  const open = all.filter((record) => record.status !== "saving" && !record.hidden);
   const flash = records.flash(Date.now());
-  // A child's day is said by its name only for a change that is that child's own times.
-  const shown = changes.flatMap(ownTimes);
-  const ownOnly = shown.length === changes.length;
   const named = (record: PlanRecord): string =>
     t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
-  const [lead = changes[0]] = unknown;
-  let text: string | undefined;
-  if (changes.length === 1 && lead) text = itemText(lead, ctx, actions.name);
-  // Two days are said by name, where they are two: a day may hold its own record and a series'.
-  else if (
-    ownOnly &&
-    changes.length === 2 &&
-    unknown.length < 2 &&
-    new Set(shown.map((record) => recordKey(record.child, record.day))).size === 2
-  ) {
-    const failed = shown.filter((record) => !unsure(record));
-    const unsureOnes = shown.filter(unsure);
-    text = joinSentences(
-      [
-        t("kgSnackNotSaved", { what: listOf(failed.map(named), ctx) }),
-        unsureOnes.length > 0
-          ? t("kgSnackNotConfirmed", { what: listOf(unsureOnes.map(named), ctx) })
-          : "",
-      ].filter(Boolean),
-    );
-  }
-  // Two changes, one of them a name's, are each said in their own words, the one not confirmed
-  // first; two that say the same words say them once.
-  else if (!ownOnly && changes.length === 2 && unknown.length < 2 && lead)
-    text = joinSentences([
-      ...new Set([lead, ...changes].map((item) => itemText(item, ctx, actions.name))),
-    ]);
-  else if (changes.length >= 2 && lead)
-    text =
-      unknown.length === 0 && ownOnly
-        ? t("kgSnackMany", { n: changes.length })
-        : joinSentences([
-            itemText(lead, ctx, actions.name),
-            t("kgSnackMore", { n: changes.length - 1 }),
-          ]);
-  const saving = items
-    .flatMap(ownTimes)
-    .find((record) => record.status === "saving" && (record.progress?.index ?? 0) > 0);
+  // Records are said by name where each is a day of its own: a day may hold its own and a series'.
+  const days = new Set(open.map((record) => recordKey(record.child, record.day))).size;
+  const text =
+    open.length === 0
+      ? undefined
+      : open.length === days && days <= 2
+        ? t("kgSnackNotSaved", { what: listOf(open.map(named), ctx) })
+        : t("kgSnackMany", { n: open.length });
+  const saving = all.find(
+    (record) => record.status === "saving" && (record.progress?.index ?? 0) > 0,
+  );
   const lines = [
     saving?.progress
       ? t("kgStillSaving", {
@@ -288,28 +259,11 @@ export function snackbar(
     text === undefined && saving === undefined ? flash?.text : undefined,
   ].filter((line): line is string => line !== undefined);
   if (lines.length === 0) return nothing;
-  const checks = lead !== undefined && lead.status !== "failed";
-  const at = [lead, ...open].flatMap((item) => (item ? dayOf(item) : []))[0];
+  const [first] = open;
+  const at = first && { childId: first.child.child_id, day: first.day };
   const { show } = actions;
   return html`<div class="kg-snackbar">
     <p class="kg-snack-text">${lines.join(" ")}</p>
-    ${
-      checks && actions.online && lead.status === "unknown"
-        ? html`<button
-            class="text-button kg-snack-check"
-            type="button"
-            @click=${() => {
-              void checkItem(records, lead, actions.callWS, ctx, actions.name).then(() => {
-                actions.settle(dayOf(lead)[0]);
-              });
-            }}
-          >
-            ${t("kgCheck")}
-          </button>`
-        : checks && !actions.online
-          ? html`<p class="kg-snack-note">${t("kgWaitCheck")}</p>`
-          : nothing
-    }
     ${
       at && show
         ? html`<button
@@ -324,7 +278,7 @@ export function snackbar(
         : nothing
     }
     ${
-      open.length > 0
+      at
         ? html`<button
             class="text-button kg-snack-close"
             type="button"
@@ -346,18 +300,13 @@ export interface DayRow {
   readonly item: SheetChild;
   /** Its coming and going that day; undefined until it has come. */
   readonly on: PlanOn | undefined;
-  /** The record of its times that `pending` is, where it is one. */
+  /** The record of its times that day, where they were not saved. */
   readonly record: PlanRecord | undefined;
   /**
-   * `pending` where it is not a record of the day's times: a series delete, or a change whose
-   * record is gone; else undefined.
+   * The change of its times Aula Connect lists on the day, where it has no record: one not settled
+   * first, with its **Tjek igen**.
    */
-  readonly change: PendingItem | undefined;
-  /**
-   * The one change the row shows, says and reads back, of those shown on the day: one that may
-   * have been done first.
-   */
-  readonly pending: PendingItem | undefined;
+  readonly listed: ListedChange | undefined;
 }
 
 /** A child's row of a day whose coming and going has come. */
@@ -419,7 +368,7 @@ interface RowText {
   readonly note: string | undefined;
 }
 
-/** Returns what a record says beside Aula's plan: saving, not saved, or not confirmed. */
+/** Returns what a record says beside Aula's plan: saving, or not saved. */
 function recordLine(
   record: PlanRecord,
   now: string,
@@ -434,9 +383,7 @@ function recordLine(
   const tail =
     record.status === "saving"
       ? t("kgSavingLine", { line: written })
-      : unsure(record)
-        ? t("kgUnsureLine", { line: written })
-        : t("kgNotSavedLine", { line: written });
+      : t("kgNotSavedLine", { line: written });
   return {
     line: html`<span class="kg-now">${glue(head)}</span>
       <span class="kg-written">${glue(tail)}</span>`,
@@ -444,73 +391,54 @@ function recordLine(
   };
 }
 
-function rowText(
-  row: LoadedRow,
-  day: Day,
-  ctx: ViewContext,
-  online: boolean,
-  names: (child: Child) => string,
-): RowText {
+/** Tells whether a listed change waits for its **Tjek igen**: neither being sent nor settled. */
+function checks(change: ListedChange | undefined): change is ListedChange {
+  return change !== undefined && change.status !== "sending" && !settled(change);
+}
+
+function rowText(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions): RowText {
   const { t } = ctx;
-  const { on, record } = row;
-  const name = names(row.item.family.child);
+  const { on, record, listed } = row;
+  const { state, online } = actions;
+  const name = state.face(row.item.family.child).name;
   const now = dayLine(on.day.plan, on.data, day, ctx);
   const offline = online ? "" : t("kgSuffixOffline");
+  const said = listed && listedText(state, listed, ctx);
+  const hint = !checks(listed)
+    ? ""
+    : state.waiting.checking(listed.id)
+      ? t("kgSuffixChecking")
+      : online
+        ? ` ${t("kgTapCheck")}`
+        : "";
   if (on.day.locked !== null) {
     const locked = t(LOCKS[on.day.locked]);
-    if (!row.pending) return { line: locked, label: locked, note: t("kgCannotPlan") };
-    // A change not settled stays in sight on a day it cannot be planned, and is read back there.
-    const said = pendingSaid(row.pending, ctx, names, name);
-    const hint =
-      row.pending.status === "checking"
-        ? t("kgSuffixChecking")
-        : online && row.pending.status === "unknown"
-          ? ` ${t("kgTapCheck")}`
-          : "";
-    return { line: locked, label: joinSentences([locked, `${said}${hint}${offline}`]), note: said };
+    // What was not saved, or a change listed, stays in sight on a day that cannot be planned.
+    const note = record
+      ? t("kgSnackNotSaved", { what: t("kgNamedDay", { name, day: dayWord(day, ctx) }) })
+      : said;
+    if (note === undefined) return { line: locked, label: locked, note: t("kgCannotPlan") };
+    return { line: locked, label: joinSentences([locked, `${note}${hint}${offline}`]), note };
   }
   if (record) {
     const { line, label } = recordLine(record, now, writtenLine(record, on, day, ctx), ctx);
-    // Times held back by a name's add were surely not sent: the row says the add, and reads it back.
-    const add = record.heldBy;
-    if (add) {
-      const said = nameAddText(add, names, ctx);
-      if (add.status === "checking")
-        return {
-          line: html`${line} <span class="kg-hint">${t("kgCheckingNames")}</span>`,
-          label: joinSentences([label, `${said}${t("kgSuffixChecking")}`]),
-          note: said,
-        };
-      const hint = online ? ` ${t(addUnsure(add) ? "kgTapCheck" : "kgTapOpen")}` : "";
-      return {
-        line: html`${line}${hint ? html` <span class="kg-hint">${hint.trim()}</span>` : nothing}`,
-        label: joinSentences([label, `${said}${hint}${offline}`]),
-        note: said,
-      };
-    }
     if (record.status === "saving")
       return {
         line,
         label: `${label}${t("kgSuffixSaving")}`,
         note: t("kgWaitSaving", { name: possessive(name, ctx) }),
       };
-    if (record.status === "checking")
-      return {
-        line: html`${line}
-          <span class="kg-hint">${t("kgCheckingLine", { name: possessive(name, ctx) })}</span>`,
-        label: `${label}${t("kgSuffixChecking")}`,
-        note: t("kgWaitChecking", { name: possessive(name, ctx) }),
-      };
-    const hint = online ? ` ${t(unsure(record) ? "kgTapCheck" : "kgTapOpen")}` : "";
+    const tap = online ? ` ${t("kgTapOpen")}` : "";
     return {
-      line: html`${line}${hint ? html` <span class="kg-hint">${hint.trim()}</span>` : nothing}`,
-      label: `${label}${hint}${offline}`,
+      line: html`${line}${tap ? html` <span class="kg-hint">${tap.trim()}</span>` : nothing}`,
+      label: `${label}${tap}${offline}`,
       note: undefined,
     };
   }
-  if (row.change) {
-    const said = pendingSaid(row.change, ctx, names, name);
-    return { line: glue(now), label: joinSentences([now, `${said}${offline}`]), note: said };
+  // A day that can be planned opens on a tap, its sheet saying the listed change.
+  if (said !== undefined) {
+    const tap = online ? ` ${t("kgTapOpen")}` : "";
+    return { line: glue(now), label: joinSentences([now, `${said}${tap}${offline}`]), note: said };
   }
   return {
     line: glue(now),
@@ -519,30 +447,10 @@ function rowText(
   };
 }
 
-/**
- * Says a change shown on a row: being deleted now, by `name`, the row's child, else as the list of
- * changes says it, `names` naming each child it holds.
- */
-function pendingSaid(
-  item: PendingItem,
-  ctx: ViewContext,
-  names: (child: Child) => string,
-  name: string,
-): string {
-  return item.status === "busy"
-    ? ctx.t("kgDeletingNow", { name: possessive(name, ctx) })
-    : itemText(item, ctx, names);
-}
-
-/** Tells whether a change may have been done, and is read back rather than made again. */
-function checksOf(item: PendingItem): boolean {
-  return item.status === "unknown" || item.status === "checking";
-}
-
-// The icon of a row's change: waiting, found done a moment ago, or else to be seen to.
-function markOf(waits: boolean, change: PendingItem | undefined): string {
+// The icon of a row's change: on its way, found done, or else to be seen to.
+function markOf(waits: boolean, listed: ListedChange | undefined): string {
   if (waits) return "mdi:progress-clock";
-  return change?.found === "done" ? "mdi:check-circle" : "mdi:alert-circle";
+  return listed?.status === "done" ? "mdi:check-circle" : "mdi:alert-circle";
 }
 
 /** What the rows of a day open. */
@@ -555,8 +463,8 @@ export interface RowActions {
   readonly flash: ReadonlySet<string>;
   /** Opens the sheet for a child's day; `key` is the row's `data-detail`. */
   readonly open: (day: Day, ids: readonly number[], key: string) => void;
-  /** Reads back a change that could not be confirmed. */
-  readonly check: (item: PendingItem) => void;
+  /** Reads back a change Aula Connect lists, by its id alone. */
+  readonly check: (change: ListedChange) => void;
   /** The card. */
   readonly state: CardState;
 }
@@ -567,25 +475,22 @@ function rowKey(child: Child, day: Day): string {
 }
 
 /**
- * Renders a child's row of a day: a button where its day may be planned or a change is shown on
- * it, which reads a change not confirmed back where its day cannot be opened; else a line.
+ * Renders a child's row of a day: a button where its day may be planned or something is shown on
+ * it, which reads a listed change back where its day cannot be opened; else a line.
  */
 function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions): TemplateResult {
   const { child } = row.item.family;
   const face = actions.state.face(child);
-  const { line, label, note } = rowText(
-    row,
-    day,
-    ctx,
-    actions.online,
-    (each) => actions.state.face(each).name,
-  );
+  const { line, label, note } = rowText(row, day, ctx, actions);
   const key = rowKey(child, day);
-  const { record, change, pending } = row;
-  const waits = pending?.status === "busy" || pending?.status === "checking";
+  const { record, listed } = row;
+  const waits =
+    record?.status === "saving" ||
+    listed?.status === "sending" ||
+    (listed !== undefined && actions.state.waiting.checking(listed.id));
   const marked =
     (record !== undefined && record.status !== "saving") ||
-    (change !== undefined && change.status !== "busy");
+    (listed !== undefined && listed.status !== "sending");
   const lit = actions.flash.has(recordKey(child, day));
   const content = html`${faceImage(face)}
     <span class="kg-row-text">
@@ -593,26 +498,24 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
       <span class="kg-row-line">${line}</span>
       ${note ? html`<span class="kg-row-note">${note}</span>` : nothing}
     </span>
-    ${record || change ? icon(markOf(waits, change), "kg-row-mark") : nothing}`;
+    ${record || listed ? icon(markOf(waits, listed), "kg-row-mark") : nothing}`;
   const cls = `kg-row${marked ? " marked" : ""}${lit ? " lit" : ""}`;
-  if (!plannable(row) && !pending) return html`<li class=${cls}>${content}</li>`;
+  // A listed change is read back on its row where its day cannot be opened; the sheet says it else.
+  const checked = !plannable(row) && checks(listed) ? listed : undefined;
+  if (!plannable(row) && !record && !checked) return html`<li class=${cls}>${content}</li>`;
   const disabled = !actions.online || waits;
-  // A record is read back on its row; another change where its day cannot be opened.
-  const checked =
-    pending !== undefined && (record !== undefined || !plannable(row)) ? pending : undefined;
-  const checks = checked !== undefined && checksOf(checked);
   return html`<li>
     <button
       class=${cls}
       type="button"
-      aria-haspopup=${checks ? nothing : "dialog"}
+      aria-haspopup=${checked ? nothing : "dialog"}
       aria-disabled=${disabled ? "true" : "false"}
       aria-label=${`${face.name}: ${label}`}
       data-detail=${key}
       data-row=${recordKey(child, day)}
       @click=${() => {
         if (disabled) return;
-        if (checks) actions.check(checked);
+        if (checked) actions.check(checked);
         else actions.open(day, [child.child_id], key);
       }}
     >
@@ -623,15 +526,15 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
 
 /**
  * The children a day's **Ret for …** chooses: those the children's bar shows whose day may be
- * planned and is settled.
+ * planned, is not being saved, and has no listed change not settled.
  */
 function editable(rows: readonly DayRow[]): DayRow[] {
   return rows.filter(
     (row) =>
       !row.item.hidden &&
       plannable(row) &&
-      (!row.change || row.change.found !== undefined) &&
-      (row.pending === undefined || row.pending.status === "failed"),
+      row.record?.status !== "saving" &&
+      (row.listed === undefined || settled(row.listed)),
   );
 }
 
@@ -741,7 +644,7 @@ export function renderTider(
   const ready = rows.filter(loaded);
   const loading = ready.length < rows.length;
   // Only the card's own children's days are counted, and a day being saved is not yet unsaved.
-  const all = marksOf(actions.records, ctx.today, view.own);
+  const all = marksOf(actions.records, ctx.today, view.own, actions.state.waiting.list());
   const other = day === ctx.today ? next : ctx.today;
   const otherMarks = all.filter((mark) => mark.day === other && !mark.busy);
   const segment = (value: Day, label: string): TemplateResult => {
@@ -970,8 +873,8 @@ function comingDay(
       <p class="window-note">${t("kgLoading")}</p>
     </div>`;
   const [first] = rows;
-  // A closed day is said once, but where a change not settled keeps a row in sight.
-  if (first && rows.every((row) => row.on?.day.locked === "closed" && !row.pending)) {
+  // A closed day is said once, but where a change keeps a row in sight.
+  if (first && rows.every((row) => row.on?.day.locked === "closed" && !row.record && !row.listed)) {
     const name =
       view
         .hours(first.item.family.child, day)
@@ -1001,39 +904,34 @@ function comingDay(
   </div>`;
 }
 
-const ROW_ORDER: Readonly<Record<PendingStatus, number>> = {
-  checking: 0,
-  unknown: 0,
-  busy: 1,
-  failed: 2,
-};
-
 /**
- * Makes the rows of a day of the children `items`, as the store and the list of the changes not
- * settled or not done hold them: each change on the day it is shown on, so that a row is marked
- * only where the change touches its day; a child the children's bar hides only on a day with a
- * change, so that what was not saved is never out of sight.
+ * Makes the rows of a day of the children `items`, as the store, Komme/gå's records and the changes
+ * Aula Connect lists, `listed`, hold them: each change on the day it is shown on, so that a row is
+ * marked only where the change touches its day; a child the children's bar hides only on a day with
+ * a change, so that what was not saved is never out of sight.
  */
 export function rowsFor(
   items: readonly SheetChild[],
   snapshot: StoreSnapshot | undefined,
   records: PlanRecords,
   today: Day,
+  listed: readonly ListedChange[],
 ): (day: Day) => DayRow[] {
   return (day) => {
-    const shown = records.pending(today).filter((each) => each.day === day);
+    const kept = records.all(today).filter((record) => record.day === day);
+    const placed = placedPlans(listed, today).filter((each) => each.day === day);
     return items.flatMap((item) => {
       const { child } = item.family;
-      // Of a day's changes, the row shows first one that may have been done, with its Tjek igen.
-      const own = shown
-        .filter((each) => each.childId === child.child_id)
-        .sort((a, b) => ROW_ORDER[a.status] - ROW_ORDER[b.status]);
       // A row is one change: what it says, and what a tap on it does, are that change's.
-      const [pending] = own;
-      if (!pending && item.hidden) return [];
-      const record = pending && shownRecord(pending);
-      const change = record ? undefined : pending;
-      return [{ item, on: planOn(snapshot, child, day), record, change, pending }];
+      const record = kept.find((each) => each.child.child_id === child.child_id);
+      // Of the changes listed on its day, a row shows first one not settled, with its Tjek igen.
+      const [change] = placed
+        .filter((each) => each.childId === child.child_id)
+        .map((each) => each.change)
+        .sort((a, b) => Number(settled(a)) - Number(settled(b)));
+      const shown = record ? undefined : change;
+      if (!record && !shown && item.hidden) return [];
+      return [{ item, on: planOn(snapshot, child, day), record, listed: shown }];
     });
   };
 }
@@ -1200,7 +1098,6 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
   const { on, record } = row;
   if (!on) return undefined;
   const { t } = ctx;
-  const item = record ? row.pending : undefined;
   const { locked } = on.day;
   return {
     line: goesHome(on.day.plan, on.data, ctx),
@@ -1210,7 +1107,7 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
         : on.data.custody
           ? undefined
           : t("planNoCustody"),
-    opens: plannable(row) && record?.status !== "saving" && !(item !== undefined && checksOf(item)),
+    opens: plannable(row) && record?.status !== "saving",
   };
 }
 
@@ -1218,14 +1115,14 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
  * Renders the overview's line of a child's coming and going on the day it shows, itself a button:
  * it opens the sheet for that day with the child chosen, where its day may be planned and the
  * connection is up, else `show`, the child's window, which says why. Beside it **Ret**, which opens
- * the sheet too; what was not saved beside what Aula has, where a save went wrong, and **Tjek
- * igen** in place of **Ret** where it is not confirmed. Nothing for a day with neither.
+ * the sheet too; and what was not saved beside what Aula has, where a save went wrong. Nothing for
+ * a day with neither.
  */
 export function overviewTimes(
   row: DayRow,
   day: Day,
   ctx: ViewContext,
-  actions: Pick<RowActions, "online" | "open" | "check" | "state">,
+  actions: Pick<RowActions, "online" | "open" | "state">,
   show: (key: string) => void,
 ): unknown {
   const { t } = ctx;
@@ -1233,8 +1130,7 @@ export function overviewTimes(
   if (!on) return nothing;
   const now = goesHome(on.day.plan, on.data, ctx);
   const { child } = row.item.family;
-  const names = (each: Child): string => actions.state.face(each).name;
-  const written = record
+  const shown = record
     ? recordLine(
         record,
         now ?? t("planNone"),
@@ -1242,25 +1138,12 @@ export function overviewTimes(
         ctx,
       )
     : undefined;
-  // Times held back by a name's add say the add beside them.
-  const said = record?.heldBy && nameAddText(record.heldBy, names, ctx);
-  const shown =
-    written && said
-      ? {
-          line: html`${written.line} <span class="kg-written">${said}</span>`,
-          label: joinSentences([written.label, said]),
-        }
-      : written;
   const line = shown?.label ?? now;
   if (line === undefined) return nothing;
-  const name = names(child);
+  const name = actions.state.face(child).name;
   const key = `plan|${String(child.child_id)}|${day}`;
-  const item = record ? row.pending : undefined;
-  const checks = item !== undefined && checksOf(item);
-  // A day read back keeps its button, unavailable meanwhile, so that the focus stays on it.
-  const can = checks || (plannable(row) && record?.status !== "saving");
-  const disabled = !actions.online || item?.status === "checking";
-  const opens = can && !checks && actions.online;
+  const can = plannable(row) && record?.status !== "saving";
+  const opens = can && actions.online;
   const lineKey = `times|${String(child.child_id)}|${day}`;
   return html`<p class="ov-plan">
     <button
@@ -1286,23 +1169,15 @@ export function overviewTimes(
         ? html`<button
             class="pack-edit"
             type="button"
-            aria-haspopup=${checks ? nothing : "dialog"}
-            aria-disabled=${disabled ? "true" : "false"}
-            aria-label=${t(checks ? "kgOverviewCheck" : "kgOverviewEdit", {
-              name,
-              day: dayWord(day, ctx),
-              line,
-            })}
+            aria-haspopup="dialog"
+            aria-disabled=${actions.online ? "false" : "true"}
+            aria-label=${t("kgOverviewEdit", { name, day: dayWord(day, ctx), line })}
             data-detail=${key}
             @click=${() => {
-              if (disabled) return;
-              if (checks) actions.check(item);
-              else actions.open(day, [child.child_id], key);
+              if (actions.online) actions.open(day, [child.child_id], key);
             }}
           >
-            ${icon(checks ? "mdi:refresh" : "mdi:pencil-outline")}<span
-              >${t(checks ? "kgCheck" : "packEdit")}</span
-            >
+            ${icon("mdi:pencil-outline")}<span>${t("packEdit")}</span>
           </button>`
         : nothing
     }
@@ -1329,10 +1204,7 @@ export function elsewhereLine(
     }}
   >
     ${icon("mdi:alert-circle")}<span
-      >${ctx.t(records.some((mark) => mark.unsure) ? "kgOverviewUnsure" : "kgOverviewNotSaved", {
-        n,
-        page: ctx.t("navPresence"),
-      })}</span
+      >${ctx.t("kgOverviewNotSaved", { n, page: ctx.t("navPresence") })}</span
     >
   </button>`;
 }

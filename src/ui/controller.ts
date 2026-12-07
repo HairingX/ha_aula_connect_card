@@ -45,8 +45,6 @@ export interface ControllerHooks {
   readonly wanted: () => Wanted | undefined;
   /** Called on each tick of the clock, before the card renders again. */
   readonly tick: (now: Date) => void;
-  /** Called with what the store holds as the card starts watching it, and at each change of it. */
-  readonly stored: (snapshot: StoreSnapshot) => void;
 }
 
 /** Watches the store and the clock for a card. */
@@ -133,12 +131,10 @@ export class AulaController {
       plans,
       planDays,
       onChange: () => {
-        this.#hooks.stored(store.snapshot);
         this.#host.requestUpdate();
       },
     });
     previous?.();
-    this.#hooks.stored(store.snapshot);
     this.#stopClock ??= onMinute((now) => {
       this.#store?.touch(now);
       // Days beyond the range move with it, as at Monday 00:00 while another week is shown.

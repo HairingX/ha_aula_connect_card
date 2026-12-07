@@ -4,15 +4,15 @@ import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { padForSnackbar, placeRegion } from "../../src/ui/presence-dom.ts";
 import {
+  firstDay,
+  hasName,
   PlanRecords,
   recordsFor,
   SAY_MS,
-  type DeleteRecord,
   type PlanRecord,
 } from "../../src/ui/records.ts";
 import { FakeConnection, present } from "../fake-hass.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { listedChange } from "../fixtures/unsettled.ts";
 
 const IDA = present(CHILDREN[0]);
 const OSKAR = present(CHILDREN[1]);
@@ -25,72 +25,10 @@ function record(day: string, child: Child = IDA): PlanRecord {
     values: valuesOf(null),
     scope: undefined,
     status: "notSent",
-    sent: undefined,
     progress: undefined,
     hidden: false,
-    checked: undefined,
     lost: false,
     lock: undefined,
-  };
-}
-
-/** Keeps a failed add of `name` for `children`, and returns the first child's times it holds. */
-function held(
-  records: PlanRecords,
-  day: string,
-  children: readonly [Child, ...Child[]],
-  name: string,
-): PlanRecord {
-  const add = records.newAdd({
-    entryId: IDA.entry_id,
-    name,
-    children,
-    sent: {
-      type: "aula_connect/pickup/add",
-      entry_id: IDA.entry_id,
-      child_ids: children.map((child) => child.child_id),
-      name,
-    },
-    outcome: "notSent",
-    notDone: true,
-    lost: false,
-    waits: false,
-  });
-  return {
-    ...record(day, children[0]),
-    reason: "stopped",
-    add,
-    values: { ...valuesOf(null), type: "picked_up_by", who: name },
-  };
-}
-
-function deleting(day: string, child: Child = IDA): DeleteRecord {
-  return {
-    child,
-    planId: child.child_id,
-    plan: {
-      id: child.child_id,
-      type: null,
-      entry: null,
-      exit: null,
-      exit_with: null,
-      self_decider_start: null,
-      self_decider_end: null,
-      comment: null,
-      spare_time: null,
-      repeat: "weekly",
-      repeat_from: null,
-      repeat_to: null,
-      default_entry: false,
-      default_exit: false,
-      outside_opening_hours: false,
-    },
-    day,
-    status: "unknown",
-    sent: { type: "aula_connect/plan/delete_repeat" },
-    lost: false,
-    checked: false,
-    hidden: false,
   };
 }
 
@@ -103,93 +41,6 @@ afterEach(() => {
 });
 
 describe("Komme/gå's memory", () => {
-  it("keeps times held back by a name as such while the child has the name, hidden or changed", () => {
-    const records = new PlanRecords();
-    records.set(held(records, "2026-10-30", [IDA], "Faster Ruth"));
-    records.listed(IDA.entry_id, IDA.child_id, [{ id: 7, name: "Faster Ruth" }]);
-    const shown = (): unknown[][] =>
-      records
-        .all("2026-10-29")
-        .map((each) => [each.status, each.reason, each.hidden, each.heldBy?.name]);
-    expect(shown()).toEqual([["notSent", "nameAdded", false, undefined]]);
-    records.hide(records.pending("2026-10-29"));
-    expect(shown()).toEqual([["notSent", "nameAdded", true, undefined]]);
-    records.listed(IDA.entry_id, IDA.child_id, []);
-    expect(shown()).toEqual([["notSent", "stopped", true, "Faster Ruth"]]);
-  });
-
-  it("turns only the times held back by a name now added into times not sent for that reason", () => {
-    const records = new PlanRecords();
-    records.set(held(records, "2026-10-30", [IDA, OSKAR], "Faster Ruth"));
-    records.set({ ...record("2026-10-30", OSKAR), reason: "stopped" });
-    records.set(held(records, "2026-11-02", [IDA], "Mormor Grethe"));
-    records.addName(IDA.entry_id, [IDA.child_id, OSKAR.child_id], " faster ruth ");
-    expect(
-      records
-        .all("2026-10-29")
-        .map((each) => [each.child.child_id, each.reason, each.heldBy?.name]),
-    ).toEqual([
-      [1001, "nameAdded", undefined],
-      [1002, "stopped", undefined],
-      [1001, "stopped", "Mormor Grethe"],
-    ]);
-  });
-
-  it("hides a name's add from the snackbar with every time it holds, and keeps it hidden", () => {
-    const records = new PlanRecords();
-    records.set(held(records, "2026-10-30", [IDA], "Faster Ruth"));
-    records.set(held(records, "2026-11-02", [IDA], "Mormor Grethe"));
-    const [first] = records.pending("2026-10-29");
-    records.hide([present(first)]);
-    expect(records.pending("2026-10-29").map((item) => [item.day, item.hidden])).toEqual([
-      ["2026-10-30", true],
-      ["2026-11-02", false],
-    ]);
-  });
-
-  it("holds what Aula Connect lists only once a card has told whom it is for", () => {
-    const records = new PlanRecords();
-    const listed = [
-      listedChange({
-        id: "u-1",
-        change: "plan/save",
-        arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id, date: "2099-11-02" },
-        sent: new Date().toISOString(),
-        status: "unknown",
-      }),
-    ];
-    records.listing(IDA.entry_id, listed);
-    expect(records.ledger.entries()).toEqual([]);
-    records.useAbout(() => ({
-      children: [IDA],
-      name: (child) => child.first_name,
-      zone: "Europe/Copenhagen",
-      days: () => [],
-    }));
-    expect(records.ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-1"]);
-  });
-
-  it("forgets a settled add no time points to, and settles nothing of it after", () => {
-    const records = new PlanRecords();
-    const kept = held(records, "2026-10-30", [IDA], "Faster Ruth");
-    const id = present(kept.add);
-    expect(records.addStatus(id)).toBe("notSent");
-    records.all("2026-10-29");
-    expect(records.addStatus(id)).toBe("notSent");
-    records.passDay();
-    records.settleAdd(id, { outcome: "done" });
-    expect(records.addStatus(id)).toBeUndefined();
-  });
-
-  it("no longer holds times edited away from the name, nor says them added", () => {
-    const records = new PlanRecords();
-    const kept = held(records, "2026-10-30", [IDA], "Faster Ruth");
-    records.set({ ...kept, values: { ...kept.values, who: "Mormor Grethe" } });
-    expect(records.all("2026-10-29").map((each) => [each.reason, each.heldBy?.name])).toEqual([
-      ["stopped", undefined],
-    ]);
-  });
-
   it("forgets the days past, and changes only a day it has", () => {
     const records = new PlanRecords();
     const changed = vi.fn();
@@ -208,13 +59,7 @@ describe("Komme/gå's memory", () => {
 
   it("keeps a series' record of a save on the day it was moved to, in place of the moved one", () => {
     const records = new PlanRecords();
-    const weekly = {
-      kind: "series",
-      day: "2026-10-29",
-      planId: null,
-      repeat: "weekly",
-      to: null,
-    } as const;
+    const weekly = { kind: "series", day: "2026-10-29", repeat: "weekly", to: null } as const;
     records.set({ ...record("2026-10-29", OSKAR), status: "saving", touch: weekly });
     records.set({ ...record("2026-10-29"), touch: weekly });
     expect(records.all("2026-10-30").map((each) => [each.child.child_id, each.day])).toEqual([
@@ -222,22 +67,63 @@ describe("Komme/gå's memory", () => {
       [1001, "2026-11-05"],
     ]);
     // The save's answer, come after midnight, is kept for the day it was made on.
-    records.set({ ...record("2026-10-29", OSKAR), status: "unknown", touch: weekly });
+    records.set({ ...record("2026-10-29", OSKAR), status: "refused", touch: weekly });
     expect(records.all("2026-10-30").map((each) => [each.child.child_id, each.status])).toEqual([
-      [1002, "unknown"],
+      [1002, "notSent"],
       [1001, "notSent"],
     ]);
+    expect(records.all("2026-10-30")[0]?.reason).toBe("moved");
   });
 
-  it("keeps the series deletes not confirmed by the day, covering the day and those after", () => {
+  it("moves a series with days left as the day passes, and forgets a record with none", () => {
     const records = new PlanRecords();
-    records.setDeleting(OSKAR, OSKAR.child_id, deleting("2026-11-05", OSKAR));
-    records.setDeleting(IDA, IDA.child_id, deleting("2026-10-29"));
-    expect(records.deletes().map((each) => each.day)).toEqual(["2026-10-29", "2026-11-05"]);
+    const changed = vi.fn();
+    records.onChange(changed);
+    const every2 = {
+      kind: "series",
+      day: "2026-10-22",
+      repeat: "every_2_weeks",
+      to: null,
+    } as const;
+    const ended = { ...every2, to: "2026-10-28" } as const;
+    records.set({ ...record("2026-10-22"), touch: every2 });
+    records.set({ ...record("2026-10-22", OSKAR), touch: ended });
     records.set(record("2026-10-30"));
-    records.hide(records.pending("2026-10-29"));
-    expect(records.deletes().map((each) => each.hidden)).toEqual([true, true]);
-    expect(records.all("2026-10-29").map((each) => each.hidden)).toEqual([true]);
+    changed.mockClear();
+    records.passDay("2026-10-30");
+    expect(records.all("2026-10-30").map((each) => [each.child.child_id, each.day])).toEqual([
+      [1001, "2026-10-30"],
+      [1001, "2026-11-05"],
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    records.passDay("2026-10-30");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(firstDay(ended, "2026-10-30")).toBe("2026-10-22");
+    expect(firstDay({ kind: "day", day: "2026-10-22" }, "2026-10-30")).toBe("2026-10-22");
+  });
+
+  it("tells a day's own record before a series' shown on it, and forgets what a series covers", () => {
+    const records = new PlanRecords();
+    const weekly = { kind: "series", day: "2026-10-29", repeat: "weekly", to: null } as const;
+    records.set({ ...record("2026-10-29"), touch: weekly });
+    expect(records.get(IDA, "2026-10-29")?.touch).toBe(weekly);
+    records.set(record("2026-10-29"));
+    expect(records.get(IDA, "2026-10-29")?.touch).toBeUndefined();
+    records.set(record("2026-11-05"));
+    records.set(record("2026-11-05", OSKAR));
+    records.deleteCovered(IDA, "2026-11-01", () => true);
+    expect(records.all("2026-10-29").map((each) => [each.child.child_id, each.day])).toEqual([
+      [1001, "2026-10-29"],
+      [1001, "2026-10-29"],
+      [1002, "2026-11-05"],
+    ]);
+    records.hide(records.all("2026-10-29"));
+    expect(records.all("2026-10-29").every((each) => each.hidden)).toBe(true);
+  });
+
+  it("finds a name whatever its case and spacing", () => {
+    expect(hasName([{ name: "Mormor Grethe" }], " mormor grethe ")).toBe(true);
+    expect(hasName([{ name: "Mormor Grethe" }], "Morfar")).toBe(false);
   });
 
   it("is one for each connection", () => {

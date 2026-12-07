@@ -1124,35 +1124,6 @@ export interface GoHomeWith {
   readonly group: string | null;
 }
 
-/** Where a change Aula Connect keeps as not settled stands: out, sent without telling, or read back. */
-export type UnsettledStatus = "sending" | "unknown" | "checking";
-
-/** A change sent to Aula that Aula Connect keeps as not settled, whoever sent it and from where. */
-export interface UnsettledChange {
-  /** Aula Connect's id of it. */
-  readonly id: string;
-  /** Its command, without `aula_connect/`. */
-  readonly change: string;
-  /**
-   * Its arguments, as the login listing it has them: through that login, for its own children
-   * alone, and with a field null where that login may not be told it.
-   */
-  readonly arguments: Readonly<Record<string, unknown>>;
-  /**
-   * The children of it the login listing it has enabled; for a delete, those of the vacation or
-   * the name when it was made ready; none for a change of the login's own.
-   */
-  readonly children: readonly number[];
-  /** Whether reading it back through the login listing it settles it. */
-  readonly whole: boolean;
-  /** The fields of its arguments the login listing it is not told, each null there. */
-  readonly untold: readonly string[];
-  /** When it was sent, ISO. */
-  readonly sent: string;
-  /** Where it stands. */
-  readonly status: UnsettledStatus;
-}
-
 /**
  * Where a change Aula Connect lists stands: out, sent without telling whether it was done, read
  * back now, or settled - found done or not done, for the minute it stays listed after.

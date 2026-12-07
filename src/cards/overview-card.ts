@@ -60,12 +60,10 @@ import {
   rowsFor,
   sheetHost,
   snackbar,
-  dayOf,
   type DayOf,
 } from "../ui/presence.ts";
-import type { PendingItem, PlanRecords } from "../ui/records.ts";
+import { recordId, type PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
-import { checkItem } from "../ui/plan-check.ts";
 import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts";
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -136,7 +134,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
     const { absence, vacation } = this.#absence(view, config, ctx);
     const { plan, elsewhere, times, open } = this.#presence(view, config, ctx);
-    const records = this.#link.of(this.connection);
     const snapshot = this.aula.snapshot;
     const links: ChildLinks = {
       current: (id) => this.#shown.get(id),
@@ -147,7 +144,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         const item = { child, entry: child, data: snapshot && plansFor(snapshot, child)?.data };
         return changesPickup(item)
           ? (key) => {
-              openAddPickup(this, [item], key, records);
+              openAddPickup(this, [item], key);
             }
           : undefined;
       },
@@ -283,19 +280,13 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       root: () => this.renderRoot,
       today: () => ctx.today,
     });
-    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today);
+    // The overview's times say what was not saved; a change Aula Connect lists is its own line.
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, []);
     const online = this.aula.snapshot?.online !== false;
     const actions = {
       online,
       open: (day: string, ids: readonly number[], key: string) => {
         openDay(host, day, ids, key);
-      },
-      check: (item: PendingItem) => {
-        void checkItem(records, item, this.callWS, ctx, (child) => this.face(child).name).then(
-          () => {
-            this.#settle(dayOf(item)[0], config);
-          },
-        );
       },
       state: this,
     };
@@ -306,7 +297,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const away = marksOf(records, ctx.today).filter((mark) => {
       const day = days.get(mark.childId);
       return (
-        !mark.record || day !== mark.day || !rows(day).some((each) => each.pending?.id === mark.id)
+        day !== mark.day ||
+        !rows(day).some((each) => each.record !== undefined && recordId(each.record) === mark.id)
       );
     });
     const rowOf = (child: Child, day: string) =>
@@ -329,8 +321,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
           ? elsewhereLine(away, ctx, show)
           : nothing
       }${snackbar(records, ctx, {
-        callWS: this.callWS,
-        online,
         show,
         name: (child) => this.face(child).name,
         settle: (at) => {
@@ -340,11 +330,11 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     };
   }
 
-  // Where a change read back or closed took the focus with it, it goes to its day's times, else
-  // to what is left of Komme/gå on the overview.
-  #settle(at: DayOf | undefined, config: OverviewConfig): void {
+  // Where the snackbar's Luk took the focus with it, it goes to its day's times, else to what is
+  // left of Komme/gå on the overview.
+  #settle(at: DayOf, config: OverviewConfig): void {
     settleFocus(this.renderRoot, [
-      ...(at ? [`[data-detail="plan|${String(at.childId)}|${at.day}"]`] : []),
+      `[data-detail="plan|${String(at.childId)}|${at.day}"]`,
       ".kg-elsewhere",
       '[data-detail^="plan|"]',
       `.ov-tile[data-path=${JSON.stringify(config.paths.absence)}]`,
