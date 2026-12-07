@@ -21,14 +21,13 @@ import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
 import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { requestAnswerChange } from "./aula-changes.ts";
-import type { AulaChange } from "./ledger.ts";
+import { concerning } from "./waiting.ts";
 import {
   attempt,
   doneAfterError,
   held,
-  heldBy,
-  ledgered,
+  follow,
+  listedNotes,
   stepFailure,
   whileOnline,
   windowWait,
@@ -134,14 +133,6 @@ export function openRequestGroup(
 ): void {
   const items = group.items.filter((item) => item.entry.allowed.includes("vacation_requests"));
   const answer = answerOf(items.length > 0 ? items : group.items);
-  // A child's answer, as it is sent: its days from `today` on.
-  const changeOf = (item: RequestFor, today: Day): AulaChange =>
-    requestAnswerChange(
-      item.entry,
-      item.request,
-      { days: answerableDays(daysFor(answer, item), today), comment: answer.comment },
-      state.face(item.child).name,
-    );
   const remember = (item: RequestFor): void => {
     rememberSender(item.entry.child_id, item.entry.entry_id);
   };
@@ -154,16 +145,16 @@ export function openRequestGroup(
         const step = stepOf(answer, item);
         if (step.done) continue;
         await attempt(
+          state,
           step,
-          ledgered(state, [changeOf(item, today)], () =>
+          (callWS) =>
             answerVacationRequest(
-              state.callWS,
+              callWS,
               item.entry,
               item.request.id,
               answerableDays(daysFor(answer, item), today),
               answer.comment,
             ),
-          ),
           () => {
             remember(item);
           },
@@ -184,11 +175,7 @@ export function openRequestGroup(
   state.openModal(
     key,
     (ctx, close) => {
-      for (const item of items)
-        heldBy(state, stepOf(answer, item), [changeOf(item, ctx.today)], () => {
-          remember(item);
-          answered();
-        });
+      for (const item of items) follow(state, stepOf(answer, item));
       return modal(requestWindow(answer, group, items, ctx, close, state, send), close);
     },
     { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
@@ -432,6 +419,18 @@ function requestWindow(
         t("answerFailedFor", { name: nameOf(item), error: actionErrorText(step.error, t) }),
       );
     })}
+    ${listedNotes(
+      state,
+      items.flatMap((item) =>
+        concerning(state.waiting.list(), {
+          commands: ["vacation_request/answer"],
+          children: [item.child.child_id],
+          about: (about) => about.request_id === item.request.id,
+        }),
+      ),
+      ctx,
+      ...items.map((item) => stepOf(answer, item)),
+    )}
     ${
       ready && !passed
         ? html`<p class="info-line">

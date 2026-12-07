@@ -429,12 +429,7 @@ describe("marking a post read where Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    const check = {
-      type: "aula_connect/check",
-      change: "post/seen",
-      entry_id: "entry-a",
-      post_id: 9001,
-    };
+    const check = { type: "aula_connect/check", unsettled_id: "u-own" };
     expect(
       hass.callWS.mock.calls
         .map(([message]) => message)

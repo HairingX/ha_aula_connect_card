@@ -49,9 +49,10 @@ export function nestedState(state: CardState, windows: NestedWindows): CardState
     },
     callWS: state.callWS,
     online: () => state.online(),
-    get changes() {
-      return state.changes;
+    get waiting() {
+      return state.waiting;
     },
+    naming: () => state.naming(),
     keep: () => {
       state.keep();
     },

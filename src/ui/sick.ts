@@ -25,7 +25,7 @@ import { rememberSender } from "../core/selection.ts";
 import type {
   Change,
   Child,
-  Day,
+  ListedChange,
   SickCheck,
   Thread,
   ThreadList,
@@ -46,13 +46,11 @@ import {
   turnedOff,
   guardianName,
 } from "./primitives.ts";
-import { sickChange, sickMessageChange } from "./aula-changes.ts";
-import type { AulaChange, Pending } from "./ledger.ts";
 import {
   attempt,
+  follow,
   held,
-  heldBy,
-  ledgered,
+  listedNotes,
   stepAfterError,
   stepFailure,
   unsure,
@@ -62,6 +60,7 @@ import {
   waitNote,
   type Step,
 } from "./outcome.ts";
+import { concerning, meetsDays } from "./waiting.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -168,8 +167,8 @@ interface Item {
   readonly entryFor: (change: Change) => Child;
   /** Sends the message in `thread`, keeping how it went. */
   readonly send: (thread: Thread) => Promise<void>;
-  /** The message as it would be sent: in the thread chosen, and in the one it was sent in last. */
-  readonly messageChanges: () => AulaChange[];
+  /** The threads the message would go in: the one chosen, and the one it was sent in last. */
+  readonly threads: () => readonly (string | number)[];
 }
 
 // A step not taken yet, with no thread.
@@ -177,17 +176,7 @@ function untaken(): Step & { thread: Thread | undefined } {
   return { busy: false, error: undefined, done: false, thread: undefined };
 }
 
-// Whether a change the ledger holds is a child's report, or a message about it, through an entry.
-function sickAsked(entry: Pending<AulaChange>): boolean {
-  return entry.action === "sick/report" || entry.action === "message/reply";
-}
-
-function item(
-  state: CardState,
-  target: SickTarget,
-  ctx: ViewContext,
-  asked: Pending<AulaChange> | undefined,
-): Item {
+function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
   const { family } = target;
   const writes = may(family, "messages");
   const mode =
@@ -214,18 +203,6 @@ function item(
     text: fillMessage(target.message ?? ctx.t("sickMessageDefault"), family.child),
     message: untaken(),
   };
-  // A window opened from a change that may have gone is filled with it.
-  const sender = family.entries.find((entry) => entry.entry_id === asked?.entryId);
-  if (asked && sender) {
-    flow.entry = sender;
-    const { thread_id: thread, text } = asked.message;
-    if (asked.action === "message/reply" && typeof text === "string") {
-      flow.withMessage = true;
-      flow.text = text;
-      flow.thread = typeof thread === "number" || typeof thread === "string" ? thread : undefined;
-    }
-  }
-  const filled = flow.thread;
   const entryFor = (change: Change): Child =>
     flow.entry.allowed.includes(change) ? flow.entry : senderOf(family, target.sender, change);
   const loadThreads = (): void => {
@@ -235,7 +212,7 @@ function item(
     flow.threads = undefined;
     flow.threadsError = undefined;
     const set = target.threads.find((found) => found.child === family.child.child_id);
-    const asks = [set?.thread, filled].filter((id) => typeof id === "number");
+    const asks = [set?.thread].filter((id) => typeof id === "number");
     fetchThreads(state.callWS, entry, asks).then(
       (threads) => {
         if (flow.threadsOf !== entry) return;
@@ -245,8 +222,7 @@ function item(
           threads.threads.find(
             (found) => String(found.thread_id) === String(id) && found.can_reply,
           );
-        if (filled !== undefined && open(filled)) flow.thread = open(filled)?.thread_id;
-        else if (set) {
+        if (set) {
           flow.thread = open(set.thread)?.thread_id;
           flow.threadNote = flow.thread === undefined ? "gone" : undefined;
         } else {
@@ -284,25 +260,17 @@ function item(
     flow.message.thread = thread;
     const text = flow.text.trim();
     await attempt(
+      state,
       flow.message,
-      ledgered(
-        state,
-        [sickMessageChange(entry, thread.thread_id, text, state.face(family.child).name)],
-        () => replyMessage(state.callWS, entry, thread.thread_id, text),
-      ),
+      (callWS) => replyMessage(callWS, entry, thread.thread_id, text),
       () => {
         rememberSender(family.child.child_id, entry.entry_id);
       },
     );
   };
-  const messageChanges = (): AulaChange[] => {
-    const entry = entryFor("messages");
-    const name = state.face(family.child).name;
-    return [...new Set([flow.thread, flow.message.thread?.thread_id])].flatMap((id) =>
-      id === undefined ? [] : [sickMessageChange(entry, id, flow.text.trim(), name)],
-    );
-  };
-  return { target, flow, loadThreads, check, entryFor, send, messageChanges };
+  const threads = (): (string | number)[] =>
+    [...new Set([flow.thread, flow.message.thread?.thread_id])].filter((id) => id !== undefined);
+  return { target, flow, loadThreads, check, entryFor, send, threads };
 }
 
 /** What a child's part of the window would send, and whether it is ready to. */
@@ -473,7 +441,7 @@ function part(
   ctx: ViewContext,
   state: CardState,
   busy: boolean,
-  undo: (current: Item, day: Day) => void,
+  undo: (current: Item) => void,
 ): Part {
   const { t } = ctx;
   const { target, flow } = current;
@@ -504,7 +472,7 @@ function part(
             type="button"
             ?disabled=${busy || held(flow.report)}
             @click=${() => {
-              undo(current, ctx.aulaToday);
+              undo(current);
             }}
           >
             ${t("undoReport")}
@@ -575,7 +543,8 @@ function part(
     ${routeLine}
     ${senders(current, allowing(family, reporting ? "sick_reports" : "messages"), ctx, state, busy)}
     ${summary} ${notes} ${writes ? messagePart(current, name, ctx, state, busy, report) : nothing}
-    ${stepFailure(state, flow.report, ctx)} ${messageFailure(state, flow.message, ctx)}`,
+    ${stepFailure(state, flow.report, ctx)} ${messageFailure(state, flow.message, ctx)}
+    ${listedNotes(state, concerns(state, current, ctx), ctx, flow.report, flow.message)}`,
     report,
     thread,
     ready:
@@ -584,6 +553,25 @@ function part(
       !held(flow.report) &&
       !(thread !== undefined && held(flow.message)),
   };
+}
+
+// The listed changes the child's part of the window could clash with: a report of its day or
+// taking it back, through any login, and a message in a thread it would go in.
+function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChange[] {
+  const list = state.waiting.list();
+  const threads = current.threads().map(String);
+  return [
+    ...concerning(list, {
+      commands: ["sick/report", "sick/undo"],
+      children: [current.target.family.child.child_id],
+      about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
+    }),
+    ...concerning(list, {
+      commands: ["message/reply", "thread/reply"],
+      entryId: current.entryFor("messages").entry_id,
+      about: (about) => threads.includes(String(about.thread_id)),
+    }),
+  ];
 }
 
 // Why the message failed; where it cannot be seen whether it went, it is not said that it did not.
@@ -663,12 +651,10 @@ export function openSick(state: CardState, offered: readonly SickTarget[], key: 
 // given, as they stand.
 function sickWindow(state: CardState): (offered: readonly SickTarget[]) => ModalRender {
   const items = new Map<number, Item>();
-  // Opened from a change that may have gone, the window is filled with it.
-  const asked = state.changes.take(sickAsked);
   const win: { busy: boolean; done: boolean; chosen: number | undefined } = {
     busy: false,
     done: false,
-    chosen: asked?.childId,
+    chosen: undefined,
   };
   const run = (action: () => Promise<void>): void => {
     win.busy = true;
@@ -685,16 +671,14 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
     flow.mode = "report";
     win.done = false;
   };
-  const named = (current: Item): string => state.face(current.target.family.child).name;
-  const undo = (current: Item, day: Day): void => {
+  const undo = (current: Item): void => {
     const entry = current.entryFor("sick_reports");
     const { flow } = current;
     run(async () => {
       await attempt(
+        state,
         flow.report,
-        ledgered(state, [sickChange("sick/undo", entry, day, named(current))], () =>
-          undoSick(state.callWS, entry),
-        ),
+        (callWS) => undoSick(callWS, entry),
         () => {
           flow.entry = entry;
           undone(flow);
@@ -702,32 +686,11 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
       );
     });
   };
-  // The child's report, taking it back and its message, each as the window would send it now, are
-  // held by the same change sent before and not settled, and blocked by one they clash with.
-  const hold = (current: Item, day: Day): void => {
-    const { flow } = current;
-    const name = named(current);
-    heldBy(
-      state,
-      flow.report,
-      [
-        sickChange("sick/report", flow.entry, day, name),
-        sickChange("sick/undo", current.entryFor("sick_reports"), day, name),
-      ],
-      (entry) => {
-        if (entry.action === "sick/undo") {
-          undone(flow);
-          return;
-        }
-        flow.reported = true;
-        flow.undone = false;
-        win.done = true;
-      },
-    );
-    heldBy(state, flow.message, current.messageChanges(), () => {
-      flow.message.thread = chosenOf(flow);
-      win.done = true;
-    });
+  // The child's report or taking it back, and its message, each follow the listed change that
+  // holds them.
+  const hold = (current: Item): void => {
+    follow(state, current.flow.report);
+    follow(state, current.flow.message);
   };
   const write = (current: Item): void => {
     current.flow.withMessage = true;
@@ -754,12 +717,12 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
       // A child taken without its day, which could not be had, is taken anew once it has come.
       const came = current?.target.family.today === undefined && target.family.today !== undefined;
       if (!current || (came && !win.busy)) {
-        current = item(state, target, ctx, asked?.childId === id ? asked : undefined);
+        current = item(state, target, ctx);
         items.set(id, current);
         if (current.flow.withMessage) current.loadThreads();
       }
       current.check();
-      hold(current, ctx.aulaToday);
+      hold(current);
     }
     const name = current ? state.face(current.target.family.child).name : "";
     if (current && win.done)
@@ -783,10 +746,10 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
             flow.reported = true;
             flow.undone = false;
           };
-          const report = [sickChange("sick/report", entry, ctx.aulaToday, named(found))];
           const sent = await attempt(
+            state,
             flow.report,
-            ledgered(state, report, () => reportSick(state.callWS, entry)),
+            (callWS) => reportSick(callWS, entry),
             reported,
             {
               // Found reported after all, the message is left to be written from the done window.
@@ -860,7 +823,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
 /** What the done window can do again: take a report back, send again, and write after a report. */
 interface Actions {
   readonly state: CardState;
-  readonly undo: (current: Item, day: Day) => void;
+  readonly undo: (current: Item) => void;
   readonly run: (action: () => Promise<void>) => void;
   readonly write: (current: Item) => void;
 }
@@ -897,7 +860,7 @@ function doneWindow(
                   aria-disabled=${go.disabled}
                   aria-describedby=${go.describedBy}
                   @click=${go.click(() => {
-                    undo(current, ctx.aulaToday);
+                    undo(current);
                   })}
                 >
                   ${t("undoReport")}

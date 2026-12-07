@@ -7,6 +7,7 @@ import { changeKey, recordsFor, SAY_MS, shownRecord } from "../../src/ui/records
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, OSKAR_PICKUP, plansOf, THURSDAYS } from "../fixtures/plans.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, LOST, NOT_DONE_UNANSWERED, outcomes, UNKNOWN } from "./outcome-helpers.ts";
@@ -23,7 +24,6 @@ import {
   write,
   type Commands,
 } from "./presence-helpers.ts";
-import { listedChange } from "../fixtures/unsettled.ts";
 
 usePresenceTests();
 
@@ -1932,7 +1932,6 @@ describe("Henteansvarlige's delete lost with the connection, read back as not do
 });
 
 describe("a listed add of a name, found done by Tjek igen on Henteansvarlige", () => {
-  const UNSETTLED = "aula_connect/unsettled/subscribe";
   const [IDA] = CHILDREN;
   const ADD: UnsettledChange = listedChange({
     id: "u-11",
@@ -1944,9 +1943,8 @@ describe("a listed add of a name, found done by Tjek igen on Henteansvarlige", (
 
   it("is not offered again, though the list drops it before the answer", async () => {
     let listed: FakeHass | undefined;
-    const drop = (): void => {
-      for (const sub of listed?.connection.subscriptions ?? [])
-        if (sub.message.type === UNSETTLED) sub.callback({ changes: [] });
+    const list = (changes: UnsettledChange[]): void => {
+      if (listed) recordsFor(listed.connection).listing(present(IDA).entry_id, changes);
     };
     const { card, hass } = await presence({
       tab: "pickup",
@@ -1954,18 +1952,16 @@ describe("a listed add of a name, found done by Tjek igen on Henteansvarlige", (
       commands: commands({
         // Aula Connect settles a whole check before it answers.
         "aula_connect/check": () => {
-          drop();
+          list([]);
           return { result: "done" };
         },
       }),
       setup: (made: FakeHass) => {
         listed = made;
-        made.connection.feeds = {
-          ...made.connection.feeds,
-          [UNSETTLED]: () => ({ changes: [ADD] }),
-        };
       },
     });
+    list([ADD]);
+    await settled(card);
     await tap(card, ".pickup-held .kg-check-held");
     await addName(card, RUTH);
     expect(sent(hass, "pickup/add")).toEqual([]);

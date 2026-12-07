@@ -1016,8 +1016,6 @@ const TEXTS = {
   ],
   onYesterday: ["yesterday", "i går"],
   onDate: ["on {day}", "den {day}"],
-  kgChangeMessage: ["Message about {name}: “{text}”", "Besked om {name}: “{text}”"],
-  kgChangeMessageUnquoted: ["Message about {name}", "Besked om {name}"],
   kgChangeVacation: ["Vacation for {names}, {days}", "Ferie/fri for {names}, {days}"],
   kgChangeVacationDelete: [
     "Deleting the vacation of {names}, {days}",

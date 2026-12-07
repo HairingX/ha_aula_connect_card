@@ -10,7 +10,6 @@ import {
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CallWS } from "../../src/core/types.ts";
-import { recheck } from "../../src/ui/outcome.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { present, wsError } from "../fake-hass.ts";
 
@@ -133,31 +132,6 @@ describe("reading a change back", () => {
     await expect(listed(["entry-a", "entry-m"])).resolves.toMatchObject({ result: "not_done" });
     await expect(listed(["entry-a", "entry-x"])).resolves.toMatchObject({ result: "unknown" });
     await expect(listed(["entry-a"])).resolves.toMatchObject({ result: "done" });
-  });
-
-  it("asks nothing of an error that is no change's, and says it again", async () => {
-    const callWS = vi.fn(() => Promise.resolve({ result: "done" }));
-    const done = vi.fn();
-    const failed = vi.fn();
-    const error = wsError("unknown", "x");
-    await recheck(callWS, error, done, failed);
-    expect(callWS).not.toHaveBeenCalled();
-    expect(done).not.toHaveBeenCalled();
-    expect(failed).toHaveBeenCalledWith(error);
-  });
-
-  it("says what reading back found: done, not done, or still not known", async () => {
-    const error = new ChangeFailed(wsError("unknown", "x"), { type: "aula_connect/post/seen" });
-    const found: unknown[] = [];
-    for (const result of ["done", "not_done", "unknown"]) {
-      await recheck(
-        () => Promise.resolve({ result }),
-        error,
-        () => found.push("done"),
-        (again: unknown) => found.push((again as ChangeFailed).code),
-      );
-    }
-    expect(found).toEqual(["done", "not_done", "unknown"]);
   });
 
   it("asks a clear of every part without a kind", async () => {

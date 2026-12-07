@@ -755,14 +755,8 @@ describe("a reply or a read mark Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(asked(hass.callWS.mock.calls, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "thread/reply",
-        entry_id: IDA.entry_id,
-        thread_id: 601,
-        text: "Ja, regntøj.",
-      },
-      expect.objectContaining({ change: "thread/reply" }),
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .window-actions button", "Send svar til alle");
@@ -800,12 +794,7 @@ describe("a reply or a read mark Aula answered with an error", () => {
     expect(find(card, "dialog .window-actions button", "Markér som læst").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(asked(hass.callWS.mock.calls, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "thread/read",
-        entry_id: IDA.entry_id,
-        thread_id: 601,
-      },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(windowText(card)).toContain("Markeret som læst");
     expect(texts(card, "dialog .after-error")).toEqual([after("tråden er markeret som læst")]);

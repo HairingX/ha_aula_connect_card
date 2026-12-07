@@ -12,6 +12,7 @@ import { UNREAD_KINDS, type NotificationItem, type Read } from "../../src/core/t
 import { unreadOf } from "../../src/core/api.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { EVERY_UNREAD, notificationItems, UNREAD } from "../fixtures/family.ts";
+import { listing } from "../fixtures/listed.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE, EVENT_DETAILS } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -388,6 +389,30 @@ describe("clearing notifications", () => {
     expect(sentOf(hass, "check")).toEqual([]);
   });
 
+  it("shows a listed clearing of its own part, or of every part, and not one of another part", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands(),
+    });
+    hass.connection.last("aula_connect/unsettled/subscribe").callback(
+      listing(
+        {
+          id: "u-1",
+          command: "notifications/clear",
+          about: { from: null, to: null, kind: "pictures" },
+        },
+        {
+          id: "u-2",
+          command: "notifications/clear",
+          about: { from: null, to: null, kind: "messages" },
+        },
+        { id: "u-3", command: "notifications/clear" },
+      ),
+    );
+    await settled(card);
+    await tap(card, ".notif-clear button");
+    expect(all(card, "dialog .check-again")).toHaveLength(2);
+  });
+
   it("reads clearing back where it cannot be seen whether it was done, and clears again on a tap", async () => {
     const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
       commands: commands({
@@ -404,12 +429,7 @@ describe("clearing notifications", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    const check = {
-      type: "aula_connect/check",
-      change: "notifications/clear",
-      entry_id: "entry-a",
-      kind: "pictures",
-    };
+    const check = { type: "aula_connect/check", unsettled_id: "u-own" };
     expect(asked(hass.callWS.mock.calls, "check")).toEqual([check, check]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .filled-button");

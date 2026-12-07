@@ -517,10 +517,9 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    const [answer] = calls(hass, "event/answer") as [Fields];
     expect(calls(hass, "check")).toEqual([
-      { ...answer, type: "aula_connect/check", change: "event/answer" },
-      { ...answer, type: "aula_connect/check", change: "event/answer" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     expect(sendButton(card).disabled).toBe(false);
@@ -568,17 +567,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     told.events[4711] = meeting(3);
     await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
-    expect(calls(hass, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "meeting/book",
-        entry_id: "entry-a",
-        event_id: 4711,
-        child_id: 1001,
-        slot_id: 301,
-        index: 3,
-      },
-    ]);
+    expect(calls(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
     expect(calls(hass, "meeting/book")).toHaveLength(1);
     expect(windowText(card)).toContain("Tiden er booket.");
     expect(texts(card, "dialog .after-error")).toEqual([after("tiden er booket")]);

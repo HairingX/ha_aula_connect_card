@@ -206,18 +206,8 @@ describe("the Fravær card", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock.calls, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "sick/undo",
-        entry_id: "entry-a",
-        child_id: OSKAR.child_id,
-      },
-      {
-        type: "aula_connect/check",
-        change: "sick/undo",
-        entry_id: "entry-a",
-        child_id: OSKAR.child_id,
-      },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     expect(all(card, "dialog .check-again")).toEqual([]);

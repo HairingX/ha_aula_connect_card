@@ -6,7 +6,14 @@
 
 import { vi } from "vitest";
 
-import type { Child, ConnectionEvent, HomeAssistant, Unsubscribe } from "../src/core/types.ts";
+import type {
+  Child,
+  ConnectionEvent,
+  HomeAssistant,
+  ListedChange,
+  Unsubscribe,
+} from "../src/core/types.ts";
+import { listed } from "./fixtures/listed.ts";
 
 /** A subscription the card made. */
 export interface FakeSubscription {
@@ -107,6 +114,16 @@ export class FakeConnection {
     for (const callback of [...(this.listeners.get(event) ?? [])]) callback();
   }
 
+  /** What Aula Connect lists to the user as not settled, as the fake keeps it. */
+  unsettled: ListedChange[] = [];
+
+  /** Sends what is listed as not settled to every subscription of it. */
+  listUnsettled(): void {
+    for (const each of this.subscriptions)
+      if (each.message.type === "aula_connect/unsettled/subscribe")
+        each.callback({ changes: this.unsettled });
+  }
+
   /** Returns the last subscription of a type. */
   last(type: string): FakeSubscription {
     return present(
@@ -167,7 +184,12 @@ export interface FakeHassOptions {
 export type FakeHass = HomeAssistant & {
   connection: FakeConnection;
   callWS: ReturnType<typeof vi.fn<(message: Record<string, unknown>) => Promise<unknown>>>;
+  /** The key of the tap each change was sent with, which `callWS` records without, in order. */
+  requests: { readonly type: unknown; readonly request: unknown }[];
 };
+
+// The commands whose `request` is their own, rather than the key of the tap that sends a change.
+const OWN_REQUEST = new Set(["aula_connect/request", "aula_connect/pack/change/add"]);
 
 /** Returns a fake `hass` in Danish with times in Copenhagen's time zone unless told otherwise. */
 export function fakeHass(options: FakeHassOptions = {}): FakeHass {
@@ -179,6 +201,8 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
   connection.entries = [...new Set((options.children ?? []).map((child) => child.entry_id))].map(
     (id) => ({ entry_id: id }),
   );
+  // The tap's key of the change being answered, and whether a lost answer lists it.
+  let keyedBy: { request: unknown; listsLost: boolean } | undefined;
   const answer = vi.fn((message: Record<string, unknown>): Promise<unknown> => {
     if (message.type === "aula_connect/event") {
       const event = options.events?.[Number(message.event_id)];
@@ -189,8 +213,13 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
     const command = options.commands?.[String(message.type)];
     if (command) {
       try {
-        return Promise.resolve(command(message));
+        const result = command(message);
+        if (message.type === "aula_connect/check" && "unsettled_id" in message)
+          checkedListed(connection, message, result);
+        return Promise.resolve(result);
       } catch (error) {
+        if (keyedBy !== undefined)
+          heldListed(connection, message, keyedBy.request, error, keyedBy.listsLost);
         return error instanceof Error ? Promise.reject(error) : rejectedWith(error);
       }
     }
@@ -207,12 +236,26 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
   // Home Assistant's connection writes the command's id into the very message it is handed; the
   // mock records, and answers, the message as it was handed.
   let commandId = 0;
+  const requests: FakeHass["requests"] = [];
   const callWS = new Proxy(answer, {
     apply(target, self, [message]: [Record<string, unknown>]) {
-      const handed = { ...message };
+      const { request, ...rest } = message;
+      const keyed = request !== undefined && !OWN_REQUEST.has(String(message.type));
+      if (keyed) requests.push({ type: message.type, request });
+      const handed = keyed ? rest : { ...message };
       commandId += 1;
       message.id = commandId;
-      return Reflect.apply(target, self, [handed]);
+      const asks = options.commands?.["aula_connect/request"] !== undefined;
+      if (message.type === "aula_connect/request" && !asks)
+        return Promise.resolve(asked(connection, requests, message.request));
+      keyedBy = keyed ? { request, listsLost: !asks } : undefined;
+      try {
+        return Reflect.apply<unknown, [Record<string, unknown>], Promise<unknown>>(target, self, [
+          handed,
+        ]);
+      } finally {
+        keyedBy = undefined;
+      }
     },
   });
   return {
@@ -226,8 +269,71 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
     config: { time_zone: options.timeZone ?? "Europe/Copenhagen" },
     connection,
     callWS,
+    requests,
     ...(options.states === undefined ? {} : { states: options.states }),
   } as FakeHass;
+}
+
+// The listed change a refusal names, if any: its own, where it cannot be seen whether it went.
+function namedHeld(error: unknown): string | undefined {
+  const named = (error as { translation_placeholders?: Record<string, unknown> } | null)
+    ?.translation_placeholders;
+  return typeof named?.unsettled_id === "string" ? named.unsettled_id : undefined;
+}
+
+// Lists a change it cannot be seen went through, as Aula Connect does: one it names as its own,
+// and, unless the test answers `aula_connect/request` itself, one whose answer the connection
+// lost, under the id `u-own`.
+function heldListed(
+  connection: FakeConnection,
+  message: Record<string, unknown>,
+  request: unknown,
+  error: unknown,
+  listsLost: boolean,
+): void {
+  const code = (error as { code?: unknown } | null)?.code;
+  const lost =
+    listsLost && code === undefined && (error as { error?: { code?: unknown } }).error?.code === 3;
+  const id = code === "unknown" ? namedHeld(error) : lost ? "u-own" : undefined;
+  if (id === undefined || connection.unsettled.some((each) => each.id === id)) return;
+  const childIds = Array.isArray(message.child_ids) ? message.child_ids : [message.child_id];
+  connection.unsettled.push({
+    ...listed({ id, command: String(message.type).replace("aula_connect/", "") }),
+    entry_id: String(message.entry_id),
+    children: childIds.filter((each): each is number => typeof each === "number"),
+    same: String(request),
+  });
+  queueMicrotask(() => {
+    connection.listUnsettled();
+  });
+}
+
+// Settles a listed change read back as done or not done, as Aula Connect does.
+function checkedListed(
+  connection: FakeConnection,
+  message: Record<string, unknown>,
+  result: unknown,
+): void {
+  const found = (result as { result?: unknown } | null)?.result;
+  if (found !== "done" && found !== "not_done") return;
+  const at = connection.unsettled.findIndex((each) => each.id === message.unsettled_id);
+  const change = connection.unsettled[at];
+  if (change === undefined) return;
+  connection.unsettled[at] = { ...change, status: found };
+  connection.listUnsettled();
+}
+
+// What Aula Connect answers of the tap `request`: the listed change it made, else that it never
+// had it.
+function asked(
+  connection: FakeConnection,
+  requests: FakeHass["requests"],
+  request: unknown,
+): Record<string, unknown> {
+  const known = requests.some((each) => each.request === request);
+  const held = connection.unsettled.find((each) => each.same === String(request));
+  if (!known || held === undefined) return { status: "unknown" };
+  return { status: "unsettled", unsettled_id: held.id, same: true, change: held.status };
 }
 
 /**

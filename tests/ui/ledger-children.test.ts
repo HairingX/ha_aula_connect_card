@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { checkChange } from "../../src/core/api.ts";
-import type { Child, UnsettledChange, Vacation } from "../../src/core/types.ts";
-import { vacationAddChange } from "../../src/ui/aula-changes.ts";
-import {
-  conflicts,
-  Ledger,
-  nameChange,
-  nameDeleteChange,
-  sameInAula,
-  type AulaChange,
-} from "../../src/ui/ledger.ts";
-import { listedAula, listedPlans, type ListedAbout } from "../../src/ui/listed.ts";
+import type { Child, UnsettledChange } from "../../src/core/types.ts";
+import { conflicts, Ledger, nameChange, nameDeleteChange } from "../../src/ui/ledger.ts";
+import { listedPlans, type ListedAbout } from "../../src/ui/listed.ts";
 import { PlanRecords } from "../../src/ui/records.ts";
 import { listedChange, type ListedFields } from "../fixtures/unsettled.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -29,13 +20,6 @@ const EMIL: Child = {
   name: "Emil Testesen",
 };
 const SENT = "2026-12-07T08:00:00+00:00";
-const VACATION = {
-  id: 77,
-  start: "2026-12-21",
-  end: "2026-12-23",
-  comment: "Jul",
-  editable: true,
-} as Vacation;
 
 function about(children: readonly Child[]): ListedAbout {
   return {
@@ -43,7 +27,6 @@ function about(children: readonly Child[]): ListedAbout {
     name: (child) => child.first_name,
     zone: "Europe/Copenhagen",
     names: () => [{ id: 31, name: "Faster Ruth" }],
-    vacations: () => [VACATION],
     days: () => [],
   };
 }
@@ -55,24 +38,8 @@ function plans(known: ListedAbout = about([IDA, OSKAR, OSKAR_M, EMIL])): Ledger 
   });
 }
 
-function aula(known: ListedAbout = about([IDA, OSKAR, OSKAR_M, EMIL])): Ledger<AulaChange> {
-  return new Ledger<AulaChange>(() => undefined, sameInAula, {
-    entries: (raw) => listedAula(raw, known),
-    gone: () => false,
-  });
-}
-
 function listed(fields: Omit<ListedFields, "sent" | "status">): UnsettledChange {
   return listedChange({ ...fields, sent: SENT, status: "unknown" });
-}
-
-function vacationOf(entryId: string, child: Child): AulaChange {
-  return vacationAddChange({ entry_id: entryId, guardian: "" }, [child.child_id], {
-    start: "2026-12-22",
-    end: "2026-12-22",
-    comment: "",
-    names: child.first_name,
-  });
 }
 
 describe("a name added through M for Oskar and Emil, listed through F for Oskar", () => {
@@ -190,132 +157,5 @@ describe("two different saves of Oskar's day, both listed", () => {
     if (!asked) throw new Error("not held");
     expect(ledger.checking(asked.sent).listing?.id).toBe("u-y");
     expect(held("u-x")?.status).toBe("unknown");
-  });
-});
-
-describe("two vacations on the same days, one not told its comment", () => {
-  const vacation = (id: string, comment: string | null): UnsettledChange =>
-    listed({
-      id,
-      change: "vacation/add",
-      arguments: {
-        entry_id: F,
-        child_ids: [OSKAR.child_id],
-        start: "2026-12-21",
-        end: "2026-12-23",
-        comment,
-      },
-      untold: comment === null ? ["comment"] : [],
-    });
-
-  it("reads back each by its own id", () => {
-    const ledger = aula(about([IDA, OSKAR]));
-    ledger.listing(F, [vacation("u-v2", null), vacation("u-v1", "Ferie")]);
-    const ids = ledger
-      .unsettled()
-      .map((each) => [each.unsettledId, ledger.listedId(each.sent)?.id]);
-    expect(ids.sort()).toEqual([
-      ["u-v1", "u-v1"],
-      ["u-v2", "u-v2"],
-    ]);
-  });
-});
-
-describe("Ida's and Oskar's vacation deleted through M, which has Oskar alone", () => {
-  const throughM = listed({
-    id: "u-9",
-    change: "vacation/delete",
-    arguments: { entry_id: M, vacation_id: 77 },
-    children: [OSKAR.child_id],
-    whole: false,
-  });
-  const throughF = listed({
-    id: "u-9",
-    change: "vacation/delete",
-    arguments: { entry_id: F, vacation_id: 77 },
-    children: [IDA.child_id, OSKAR.child_id],
-  });
-
-  function ledger(): Ledger<AulaChange> {
-    const made = aula(about([IDA, OSKAR, OSKAR_M]));
-    made.listing(M, [throughM]);
-    made.listing(F, [throughF]);
-    return made;
-  }
-
-  it("is held once, for both children, under the login their days are read through", () => {
-    expect(
-      ledger()
-        .unsettled()
-        .map((each) => [each.entryId, each.children]),
-    ).toEqual([[F, [IDA.child_id, OSKAR.child_id]]]);
-  });
-
-  it("is held where M listed something else before F listed anything", () => {
-    const made = aula(about([IDA, OSKAR, OSKAR_M]));
-    const other = listed({
-      id: "u-1",
-      change: "thread/read",
-      arguments: { entry_id: M, thread_id: 5 },
-    });
-    made.listing(M, [other]);
-    made.listing(F, []);
-    made.listing(M, [other, throughM]);
-    made.listing(F, [throughF]);
-    expect(made.unsettled().map((each) => each.action)).toContain("vacation/delete");
-  });
-
-  it("holds Ida's vacations on those days, as the delete may have gone out for her too", () => {
-    expect(ledger().blocking(vacationOf(F, IDA))).toBeDefined();
-  });
-
-  it("is read back through F alone, a check through which settles it", async () => {
-    const made = ledger();
-    const [entry] = made.unsettled();
-    if (!entry) throw new Error("not held");
-    const asked: unknown[] = [];
-    const check = made.checking(entry.sent);
-    made.checked(
-      check,
-      await checkChange(
-        (message) => {
-          asked.push(message.entry_id);
-          return Promise.resolve({ result: "done" });
-        },
-        entry.sent,
-        check.listing,
-      ),
-    );
-    expect(asked).toEqual([F]);
-  });
-});
-
-describe("a vacation deleted that no login lists whole: F has Ida, M has Oskar", () => {
-  function ledger(): Ledger<AulaChange> {
-    const made = aula(about([IDA, OSKAR_M]));
-    for (const [entryId, child] of [
-      [F, IDA],
-      [M, OSKAR_M],
-    ] as const)
-      made.listing(entryId, [
-        listed({
-          id: "u-9",
-          change: "vacation/delete",
-          arguments: { entry_id: entryId, vacation_id: 77 },
-          children: [child.child_id],
-          whole: false,
-        }),
-      ]);
-    return made;
-  }
-
-  it("is read back through both logins", () => {
-    const made = ledger();
-    const [entry] = made.unsettled();
-    expect(entry && made.listedId(entry.sent)).toEqual({ id: "u-9", through: [F, M] });
-  });
-
-  it("holds Oskar's vacations in M too", () => {
-    expect(ledger().blocking(vacationOf(M, OSKAR_M))).toBeDefined();
   });
 });

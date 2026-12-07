@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nothing } from "lit/html.js";
 
 import "../../src/index.ts";
-import type { Child, UnsettledChange } from "../../src/core/types.ts";
+import type { Child, ListedChange } from "../../src/core/types.ts";
 import type { FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { mount, type Card } from "../fixtures/mount.ts";
@@ -10,7 +10,7 @@ import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { settled, tap, texts } from "./family-helpers.ts";
 import { checks } from "./outcome-helpers.ts";
 import { usePresenceTests } from "./presence-helpers.ts";
-import { listedChange } from "../fixtures/unsettled.ts";
+import { listed } from "../fixtures/listed.ts";
 
 usePresenceTests();
 
@@ -27,47 +27,43 @@ const EVERY: Child[] = CHILDREN.map((child) => ({
 const BOUND = 30;
 const CUT = 300;
 
-function listed(
+function change(
   id: string,
-  change: string,
-  args: Record<string, unknown>,
+  command: string,
+  days: string,
+  children: readonly number[],
   sent = "2026-10-29T08:00:00+00:00",
-): UnsettledChange {
-  return listedChange({
+): ListedChange {
+  return listed({
     id,
-    change,
-    arguments: { entry_id: IDA.entry_id, ...args },
+    command,
+    children: [...children],
+    about: { from: days, to: days },
     sent,
-    status: "unknown",
   });
 }
 
 /** Yesterday's sick report, still listed, as just before Aula Connect drops it at its midnight. */
-const SICK_YESTERDAY = listed(
+const SICK_YESTERDAY = change(
   "u-1",
   "sick/report",
-  { child_id: IDA.child_id },
+  "2026-10-28",
+  [IDA.child_id],
   "2026-10-28T09:00:00+00:00",
 );
 /** Today's sick report. */
-const SICK_TODAY = listed("u-2", "sick/report", { child_id: IDA.child_id });
+const SICK_TODAY = change("u-2", "sick/report", "2026-10-29", [IDA.child_id]);
 /** A save of yesterday's times not seen to go through, which Aula Connect keeps for a week. */
-const SAVE_YESTERDAY = listed("u-3", "plan/save", {
-  child_id: IDA.child_id,
-  date: "2026-10-28",
-  exit_type: "send_home",
-  exit: "14:00:00",
-  repeat: "never",
-});
+const SAVE_YESTERDAY = change("u-3", "plan/save", "2026-10-28", [IDA.child_id]);
 /** A vacation of Oskar's registered, not seen to go through. */
-const VACATION = listed("u-4", "vacation/add", {
-  child_ids: [OSKAR.child_id],
-  start: "2026-12-21",
-  end: "2026-12-23",
-  comment: "",
+const VACATION = listed({
+  id: "u-4",
+  command: "vacation/add",
+  children: [OSKAR.child_id],
+  about: { from: "2026-12-21", to: "2026-12-23" },
 });
 
-function listing(changes: readonly UnsettledChange[]) {
+function listing(changes: readonly ListedChange[]) {
   return (hass: FakeHass): void => {
     hass.connection.feeds = { ...hass.connection.feeds, [UNSETTLED]: () => ({ changes }) };
   };
@@ -109,13 +105,13 @@ async function rendersFor(
   return counter.count() - before;
 }
 
-function pushListed(hass: FakeHass, changes: readonly UnsettledChange[]): Promise<void> {
+function pushListed(hass: FakeHass, changes: readonly ListedChange[]): Promise<void> {
   for (const sub of hass.connection.subscriptions)
     if (sub.message.type === UNSETTLED) sub.callback({ changes });
   return Promise.resolve();
 }
 
-function mounted(tag: string, changes: readonly UnsettledChange[], more = {}) {
+function mounted(tag: string, changes: readonly ListedChange[], more = {}) {
   return mount(tag, "thu-1000", {
     children: EVERY,
     today: todayOf,
@@ -193,34 +189,9 @@ describe("a card holding what Aula Connect lists as not settled", () => {
     for (const input of inputs) expect(await rendersFor(counter, card, input)).toBeLessThan(BOUND);
   });
 
-  it("renders a change listed through two logins a bounded number of times, as one row", async () => {
-    const M = "entry-m";
+  it("renders a listed change a bounded number of times, as one row, and as it is read back", async () => {
     const counter = counting(OVERVIEW);
-    const days = { start: "2026-12-21", end: "2026-12-23" };
-    const { card } = await mounted(OVERVIEW, [], {
-      children: [...EVERY, { ...EVERY[1], entry_id: M, guardian: "Peter Testesen" }],
-      setup: (hass: FakeHass) => {
-        hass.connection.feeds = {
-          ...hass.connection.feeds,
-          [UNSETTLED]: (message: Record<string, unknown>) => ({
-            changes: [
-              message.entry_id === M
-                ? listed("u-5", "vacation/add", {
-                    entry_id: M,
-                    child_ids: [OSKAR.child_id],
-                    ...days,
-                    comment: null,
-                  })
-                : listed("u-5", "vacation/add", {
-                    child_ids: [IDA.child_id, OSKAR.child_id],
-                    ...days,
-                    comment: "Jul",
-                  }),
-            ],
-          }),
-        };
-      },
-    });
+    const { card } = await mounted(OVERVIEW, [VACATION]);
     await vi.advanceTimersByTimeAsync(0);
     expect(counter.count()).toBeLessThan(BOUND);
     expect(texts(card, ".aula-pending .family-title")).toHaveLength(1);

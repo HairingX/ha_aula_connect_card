@@ -19,7 +19,6 @@ import type {
   Plan,
   PlanLock,
   UnsettledChange,
-  Vacation,
 } from "../core/types.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import { plansFor } from "../model/plans.ts";
@@ -29,15 +28,13 @@ import {
   firstDay,
   Ledger,
   pastBy,
-  sameInAula,
   type Action,
-  type AulaChange,
   type DayTouch,
   type Pending,
   type Touch,
   type Unsettled,
 } from "./ledger.ts";
-import { listedAula, listedPlans, type ListedAbout } from "./listed.ts";
+import { listedPlans, type ListedAbout } from "./listed.ts";
 
 /** What a card knows of whom a listed change is for, besides what Komme/gå's memory knows. */
 export type CardAbout = Omit<ListedAbout, "names" | "vacations">;
@@ -405,7 +402,6 @@ export class PlanRecords {
   #lastAdd = 0;
   // The changes read back now, each true once something else settled it meanwhile.
   readonly #reading = new Map<string, boolean>();
-  readonly #vacations = new Map<number, readonly Vacation[]>();
   #about: (() => CardAbout) | undefined;
   /** The changes sent that are not settled, which every change is checked against before it is sent. */
   readonly ledger = new Ledger(
@@ -417,21 +413,6 @@ export class PlanRecords {
     {
       entries: (listed) => this.#made(listed, listedPlans),
       gone: (entry) => pastBy(entry.touch, this.#today()),
-    },
-  );
-  /**
-   * The changes in Aula outside Komme/gå sent that are not settled: a window holds what it offers
-   * by them, opened anew or not. A sick report is for its own day, and nothing is changed of it
-   * once the day is gone.
-   */
-  readonly aula = new Ledger<AulaChange>(
-    () => {
-      this.#changed();
-    },
-    sameInAula,
-    {
-      entries: (listed) => this.#made(listed, listedAula),
-      gone: (entry) => entry.on !== undefined && entry.on < this.#today(),
     },
   );
   #flash: Flash | undefined;
@@ -467,7 +448,6 @@ export class PlanRecords {
       card && {
         ...card,
         names: (entryId, childId) => this.names(entryId, childId),
-        vacations: (childId) => this.#vacations.get(childId),
       }
     );
   }
@@ -494,14 +474,6 @@ export class PlanRecords {
    */
   listing(entryId: string, listed: readonly UnsettledChange[] | undefined): void {
     this.ledger.listing(entryId, listed);
-    this.aula.listing(entryId, listed);
-  }
-
-  /** Takes a child's vacations as they were read, which a listed delete of one is told by. */
-  vacationsRead(childId: number, vacations: readonly Vacation[]): void {
-    if (JSON.stringify(this.#vacations.get(childId)) === JSON.stringify(vacations)) return;
-    this.#vacations.set(childId, vacations);
-    this.#changed();
   }
 
   /**
@@ -531,7 +503,6 @@ export class PlanRecords {
     for (const [id, add] of [...this.#adds])
       if (add.outcome !== undefined && !pointed.has(id)) this.#adds.delete(id);
     this.ledger.passDay();
-    this.aula.passDay();
     if (changed) this.#changed();
   }
 

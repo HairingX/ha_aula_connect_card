@@ -28,7 +28,6 @@ import {
   threadsPageOf,
   listedOf,
   unreadOf,
-  unsettledOf,
 } from "./api.ts";
 import type {
   Album,
@@ -38,7 +37,6 @@ import type {
   Post,
   ThreadsPage,
   Unread,
-  UnsettledChange,
   Unsubscribe,
 } from "./types.ts";
 
@@ -46,7 +44,7 @@ import type {
 export const DOMAIN = "aula_connect";
 
 /** The kinds of what an entry keeps that Aula Connect sends by a subscription. */
-export type FeedKind = "posts" | "albums" | "messages" | "contact_groups" | "unread" | "unsettled";
+export type FeedKind = "posts" | "albums" | "messages" | "contact_groups" | "unread";
 
 /** What each kind's subscription sends, as the cards read it. */
 export interface FeedData {
@@ -60,8 +58,6 @@ export interface FeedData {
   readonly contact_groups: readonly ContactGroup[];
   /** What Aula's notifications leave unread, by kind. */
   readonly unread: Unread;
-  /** The changes sent to Aula that Aula Connect keeps as not settled. */
-  readonly unsettled: readonly UnsettledChange[];
 }
 
 /**
@@ -111,7 +107,6 @@ const PARSE: { readonly [K in FeedKind]: (message: unknown) => FeedData[K] } = {
   messages: threadsPageOf,
   contact_groups: groupsOf,
   unread: unreadOf,
-  unsettled: unsettledOf,
 };
 
 // Home Assistant's connection is home-assistant-js-websocket's own; its collections use only what

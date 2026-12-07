@@ -15,6 +15,7 @@ import type { TextKey } from "../core/i18n.ts";
 import { safeLink } from "../core/rich.ts";
 import type {
   Child,
+  ListedChange,
   MessageAttachment,
   MessageThread,
   ThreadMessage,
@@ -37,11 +38,10 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { threadMarkChange, threadReplyChange, type ThreadAsked } from "./aula-changes.ts";
 import {
   held,
-  heldBy,
-  ledgered,
+  follow,
+  listedNotes,
   run,
   stepAfterError,
   stepFailure,
@@ -51,7 +51,7 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
-import { identity, type AulaChange, type Pending } from "./ledger.ts";
+import { concerning } from "./waiting.ts";
 import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
@@ -92,8 +92,6 @@ interface ThreadWindow {
   reply: Step;
   /** The reply being written. */
   text: string;
-  /** The change not settled that holds the reply, which the read mark need not say again. */
-  replyHeld?: Pending<AulaChange> | undefined;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
   /** Whether the window knows whether the thread is read: it is listed, or Aula Connect told it. */
@@ -216,13 +214,21 @@ function done(text: string): TemplateResult {
   </p>`;
 }
 
-// The thread as a change in it names it.
-function threadOf(item: MessagesItem): ThreadAsked {
-  return {
-    id: item.thread.id,
-    subject: item.thread.subject,
-    ...(item.page === undefined ? {} : { page: item.page }),
-  };
+const REPLIES = ["thread/reply", "message/reply"];
+const READ_MARKS = ["thread/read", "thread/unread"];
+
+// The listed changes of `commands` in the thread through the login it is read through, each said
+// once: a reply by the reply, a read mark by the read mark.
+function listedIn(
+  state: CardState,
+  item: MessagesItem,
+  commands: readonly string[],
+): readonly ListedChange[] {
+  return concerning(state.waiting.list(), {
+    commands,
+    entryId: item.entry.entry_id,
+    about: (about) => about.thread_id === item.thread.id,
+  }).filter((change) => commands.includes(change.command));
 }
 
 function replyPart(
@@ -241,8 +247,7 @@ function replyPart(
     changed(item.thread.id, !open.unread);
   };
   const text = open.text.trim();
-  const changes = text === "" ? [] : [threadReplyChange(item.entry, threadOf(item), text)];
-  open.replyHeld = heldBy(state, step, changes, replied);
+  follow(state, step);
   const go = whileOnline(state, WINDOW_WAIT);
   if (step.done) {
     return {
@@ -272,7 +277,8 @@ function replyPart(
           state.requestUpdate();
         }}
       ></textarea>
-      ${stepFailure(state, step, ctx)}`,
+      ${stepFailure(state, step, ctx)}
+      ${listedNotes(state, listedIn(state, item, REPLIES), ctx, step, open.read, open.unmark)}`,
     action: html`<button
       class="filled-button"
       type="button"
@@ -283,9 +289,9 @@ function replyPart(
         run(
           state,
           step,
-          ledgered(state, changes, async () => {
+          async (callWS) => {
             const answer = await replyAll(
-              state.callWS,
+              callWS,
               item.entry.entry_id,
               item.thread.id,
               text,
@@ -293,7 +299,7 @@ function replyPart(
             );
             if (answer.read) open.unread = false;
             return answer;
-          }),
+          },
           replied,
         );
       })}
@@ -330,48 +336,41 @@ function readPart(
     open.unread = !unread;
     changed(item.thread.id, !open.unread);
   };
-  const changes = [
-    threadMarkChange(unread ? "thread/read" : "thread/unread", item.entry, threadOf(item)),
-  ];
-  heldBy(state, step, changes, marked);
-  // A read thread offers to be marked unread only once marked read here; a read mark not settled
-  // is said all the same.
-  const offered = unread || open.told;
-  if (!offered && !held(step)) return DONE;
+  follow(state, step);
+  // A read thread offers to be marked unread only once Aula Connect has told that it is read.
+  if (!unread && !open.told) return DONE;
   const go = whileOnline(state, WINDOW_WAIT);
-  const { blocked } = step;
-  const told =
-    blocked !== undefined &&
-    open.replyHeld !== undefined &&
-    identity(blocked) === identity(open.replyHeld);
   return {
-    above: told ? nothing : stepFailure(state, step, ctx),
-    action: !offered
-      ? nothing
-      : html`<button
-          class="filled-button tonal"
-          type="button"
-          ?disabled=${held(step) || open.messages === undefined}
-          aria-disabled=${go.disabled}
-          aria-describedby=${go.describedBy}
-          @click=${go.click(() => {
-            run(
-              state,
-              step,
-              ledgered(state, changes, () => {
-                const { entry, thread, page } = item;
-                return unread
-                  ? markThreadRead(state.callWS, entry.entry_id, thread.id, page)
-                  : markThreadUnread(state.callWS, entry.entry_id, thread.id, page);
-              }),
-              marked,
-            );
-          })}
-        >
-          ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
-            >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
-          >
-        </button>`,
+    above: html`${stepFailure(state, step, ctx)}${listedNotes(
+      state,
+      listedIn(state, item, READ_MARKS),
+      ctx,
+      step,
+    )}`,
+    action: html`<button
+      class="filled-button tonal"
+      type="button"
+      ?disabled=${held(step) || held(open.reply) || open.messages === undefined}
+      aria-disabled=${go.disabled}
+      aria-describedby=${go.describedBy}
+      @click=${go.click(() => {
+        run(
+          state,
+          step,
+          (callWS) => {
+            const { entry, thread, page } = item;
+            return unread
+              ? markThreadRead(callWS, entry.entry_id, thread.id, page)
+              : markThreadUnread(callWS, entry.entry_id, thread.id, page);
+          },
+          marked,
+        );
+      })}
+    >
+      ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
+        >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
+      >
+    </button>`,
   };
 }
 
@@ -478,11 +477,6 @@ function openWindow(
   changed: Changed,
 ): void {
   if (!open.item.thread.sensitive) load(open.item, open, state);
-  // Opened from a reply that may have gone, the window is filled with it.
-  const asked = state.changes.take(
-    (entry) => entry.action === "thread/reply" && entry.message.thread_id === open.item.thread.id,
-  )?.message.text;
-  if (typeof asked === "string") open.text = asked;
   const address: Address = { kind: "traad", ids: [String(open.item.thread.id)] };
   state.openModal(
     key,

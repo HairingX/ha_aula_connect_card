@@ -43,12 +43,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { albumSeenChange } from "./aula-changes.ts";
-import type { AulaChange } from "./ledger.ts";
+import { concerning } from "./waiting.ts";
 import {
   held,
-  heldBy,
-  ledgered,
+  follow,
+  listedNotes,
   runEach,
   stepAfterError,
   stepFailure,
@@ -300,25 +299,22 @@ function seenPart(
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("gallery_seen"));
   if (logins.length === 0) return nothing;
-  const changeOf = (entry: Child): AulaChange =>
-    albumSeenChange(entry, item.album.id, item.album.title);
   // Its pictures read say they are unseen: they are read again when it is opened.
   const seen = (): void => {
     read.delete(readKey(item));
     changed();
   };
-  heldBy(
-    state,
-    step,
-    logins.filter((entry) => !open.marked.has(entry.entry_id)).map(changeOf),
-    (entry) => {
-      open.marked.add(entry.entryId);
-      step.done = logins.every((login) => open.marked.has(login.entry_id));
-      seen();
-    },
+  follow(state, step);
+  const listed = logins.flatMap((entry) =>
+    concerning(state.waiting.list(), {
+      commands: ["album/seen"],
+      entryId: entry.entry_id,
+      about: (about) => about.album_id === item.album.id,
+    }),
   );
   const go = whileOnline(state, WINDOW_WAIT);
-  return html`${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
+  return html`${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
+    ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
         class="filled-button"
@@ -333,10 +329,7 @@ function seenPart(
             logins,
             {
               key: (entry) => entry.entry_id,
-              send: (entry) =>
-                ledgered(state, [changeOf(entry)], () =>
-                  markAlbumSeen(state.callWS, entry.entry_id, item.album.id),
-                )(),
+              send: (entry, callWS) => markAlbumSeen(callWS, entry.entry_id, item.album.id),
               sent: open.marked,
             },
             seen,

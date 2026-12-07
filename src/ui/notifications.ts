@@ -42,11 +42,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { clearChange } from "./aula-changes.ts";
+import { concerning } from "./waiting.ts";
 import {
   held,
-  heldBy,
-  ledgered,
+  follow,
+  listedNotes,
   run,
   stepAfterError,
   stepFailure,
@@ -322,13 +322,12 @@ export function openClear(
       parts.map((part) => t(PARTS[part])),
       ctx,
     );
-    const changes = [clearChange(entry, kind)];
-    // Until it is known how many are unread, nothing is offered to be held back.
-    if (count !== undefined)
-      heldBy(state, open.step, changes, () => {
-        open.cleared = { cleared: count, threads_unread: null };
-        changed();
-      });
+    follow(state, open.step);
+    const listed = concerning(state.waiting.list(), {
+      commands: ["notifications/clear"],
+      entryId: entry.entry_id,
+      about: (about) => kind === undefined || !about.kind || about.kind === kind,
+    });
     const { step, cleared } = open;
     const go = whileOnline(state, WINDOW_WAIT);
     return modal(
@@ -348,7 +347,8 @@ export function openClear(
                 ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
         }
-        ${stepFailure(state, step, ctx)} ${cleared ? nothing : windowWait(state, t, step)}
+        ${stepFailure(state, step, ctx)}
+        ${cleared ? nothing : html`${listedNotes(state, listed, ctx, step)}${windowWait(state, t, step)}`}
         ${
           cleared
             ? html`<p class="done-line done-action">
@@ -377,14 +377,10 @@ export function openClear(
                       run(
                         state,
                         step,
-                        ledgered(state, changes, async () => {
-                          open.cleared = await clearNotifications(
-                            state.callWS,
-                            entry.entry_id,
-                            kind,
-                          );
+                        async (callWS) => {
+                          open.cleared = await clearNotifications(callWS, entry.entry_id, kind);
                           return open.cleared;
-                        }),
+                        },
                         changed,
                         {
                           // Found cleared after all, what was unread when asked went.

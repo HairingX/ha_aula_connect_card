@@ -5,6 +5,7 @@ import { all, unmountAll, type Card } from "../fixtures/mount.ts";
 import { IDA_PICKUP, plansOf } from "../fixtures/plans.ts";
 import type { FakeHass } from "../fake-hass.ts";
 import { nameChange } from "../../src/ui/ledger.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 import { hasName, recordsFor } from "../../src/ui/records.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes, unconfirmed } from "./outcome-helpers.ts";
@@ -524,5 +525,39 @@ describe("a name's add not confirmed in its own window", () => {
     await settled(card);
     expect(sent(hass, "pickup/add")).toHaveLength(2);
     expect(windowText(card)).toContain("Faster Ruth er tilføjet");
+  });
+});
+
+describe("a listed save of a day read back as done", () => {
+  it("is marked done on its row for a while once it is listed no more", async () => {
+    let made: FakeHass | undefined;
+    const { card } = await presence({
+      setup: (hass: FakeHass) => {
+        made = hass;
+      },
+    });
+    if (made === undefined) throw new Error("not mounted");
+    const records = recordsFor(made.connection);
+    records.listing("entry-a", [
+      listedChange({
+        id: "u-1",
+        change: "plan/save",
+        arguments: { entry_id: "entry-a", child_id: 1001, date: TODAY, repeat: "never" },
+        sent: "2026-10-29T08:00:00+00:00",
+        status: "unknown",
+      }),
+    ]);
+    const [entry] = records.ledger.unsettled();
+    if (entry === undefined) throw new Error("not held");
+    const check = records.ledger.checking(entry.sent);
+    records.ledger.checked(check, {
+      result: "unknown",
+      reads: [{ through: "entry-a", result: "done" }],
+    });
+    records.listing("entry-a", []);
+    await settled(card);
+    expect(
+      all(card, `${row(1001, TODAY)} .kg-row-mark`).map((mark) => mark.getAttribute("icon")),
+    ).toEqual(["mdi:check-circle"]);
   });
 });

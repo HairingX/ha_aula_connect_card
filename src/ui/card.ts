@@ -54,12 +54,13 @@ import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
 import { eventActing, eventActions } from "./invitation.ts";
 import { Feeds } from "./feeds.ts";
-import type { AulaChange, Ledger } from "./ledger.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
 import { holdPage, releasePage } from "./page-hold.ts";
 import { plannedDays } from "../model/plans.ts";
-import { recordsFor, type CardAbout, type PlanRecords } from "./records.ts";
+import { recordsFor, type CardAbout } from "./records.ts";
+import type { Naming } from "./aula-changes.ts";
+import { waitingFor, type Waiting } from "./waiting.ts";
 import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -145,11 +146,10 @@ export interface CardState {
   readonly callWS: CallWS;
   /** Tells whether the connection to Home Assistant is up, so that a change may be sent. */
   online(): boolean;
-  /**
-   * The changes in Aula outside Komme/gå sent through the card's connection that are not settled,
-   * which every card of the connection shares.
-   */
-  readonly changes: Ledger<AulaChange>;
+  /** The user's changes in Aula that Aula Connect lists as not settled, which every card of the connection shares. */
+  readonly waiting: Waiting;
+  /** The children listed to the user, and how each is named, to say a listed change in words. */
+  naming(): Naming;
   /**
    * Keeps the open window open after a while without a touch, as it shows its own change in Aula
    * on its way, or not settled; asked at every render of it.
@@ -242,14 +242,9 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   #listed: readonly Child[] = [];
   #every: readonly Child[] = [];
 
-  /** Every child Aula Connect lists to the user, once for each entry it is listed through. */
-  protected get everyEntry(): readonly Child[] {
-    return this.#every;
-  }
   #unwatchAddress: (() => void) | undefined;
   /** What the card follows of Aula Connect's subscriptions. */
   protected readonly feeds = new Feeds(() => {
-    this.#mergeListings();
     this.requestUpdate();
   });
   /** What the card asks for itself, each asked again where it failed once the connection is back. */
@@ -489,24 +484,34 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return this.#hassValue?.connection;
   }
 
-  #listened: { readonly records: PlanRecords; readonly unlisten: () => void } | undefined;
+  #listened: { readonly waiting: Waiting; readonly unlisten: () => void } | undefined;
 
   /**
-   * The changes in Aula outside Komme/gå sent through the card's connection that are not settled;
-   * the card is drawn again at every change of them, whichever card made it.
+   * The user's changes in Aula that Aula Connect lists as not settled; the card is drawn again at
+   * every change of them.
    */
-  get changes(): Ledger<AulaChange> {
-    const records = recordsFor(this.connection);
-    if (this.#listened?.records !== records) {
+  get waiting(): Waiting {
+    return this.#followWaiting();
+  }
+
+  // Follows the connection's list of what is not settled, drawing the card again at its changes.
+  #followWaiting(): Waiting {
+    const waiting = waitingFor(this.connection);
+    if (this.#listened?.waiting !== waiting) {
       this.#listened?.unlisten();
       this.#listened = {
-        records,
-        unlisten: records.onChange(() => {
+        waiting,
+        unlisten: waiting.onChange(() => {
           this.requestUpdate();
         }),
       };
     }
-    return records.aula;
+    return waiting;
+  }
+
+  /** The children listed to the user, and how each is named, to say a listed change in words. */
+  naming(): Naming {
+    return { children: this.#every, name: (child) => this.face(child).name };
   }
 
   #kept = false;
@@ -1067,15 +1072,6 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     );
   }
 
-  // What Aula Connect keeps as not settled is held by the connection's ledgers, through every entry
-  // listed, as each listing comes; where it keeps nothing, as an older Aula Connect, they hold what
-  // was sent from here.
-  #mergeListings(): void {
-    const records = recordsFor(this.connection);
-    for (const [entryId, load] of this.feeds.followed("unsettled"))
-      records.listing(entryId, load.error === undefined ? load.data : undefined);
-  }
-
   // What the card knows of whom a listed change is for: the children listed and their plans, as
   // of the last render with them, and Home Assistant's time zone, whose days Aula Connect counts.
   #about(zone: string): CardAbout {
@@ -1107,8 +1103,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     }
     this.#listed = selectChildren(children.list, []).shown;
     this.#every = children.list;
-    for (const entryId of new Set(children.list.map((child) => child.entry_id)))
-      this.feeds.get(this.connection, entryId, "unsettled");
+    // Aula Connect's list of what is not settled is followed by every card that shows children.
+    this.#followWaiting();
     const { hidden } = selection();
     let shownConfig = config;
     if (this.followsSelection && hidden.length > 0) {

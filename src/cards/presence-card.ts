@@ -39,7 +39,7 @@ import {
   type TiderView,
   type DayOf,
 } from "../ui/presence.ts";
-import { recordsFor, type PlanRecords } from "../ui/records.ts";
+import type { PlanRecords } from "../ui/records.ts";
 import type { SheetChild, SheetHost } from "../ui/sheet.ts";
 import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
@@ -59,9 +59,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   protected override followsSelection = false;
   protected override wantsToday = true;
   protected override wantsPlans = true;
-  readonly #absence = new AbsenceReader(this.loads(), this.loads(), (child, vacations) => {
-    recordsFor(this.connection).vacationsRead(child.child_id, vacations);
-  });
+  readonly #absence = new AbsenceReader(this.loads(), this.loads());
   readonly #sick = new SickWindow(this);
   readonly #hours = this.loads<OpeningHours>();
   #tab: Tab = "times";

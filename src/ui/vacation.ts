@@ -24,12 +24,11 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
-import { vacationAddChange, vacationDeleteChange } from "./aula-changes.ts";
-import { sameChange, type AulaChange } from "./ledger.ts";
+import { concerning, meetsDays } from "./waiting.ts";
 import {
   held,
-  heldBy,
-  ledgered,
+  follow,
+  listedNotes,
   runEach,
   stepAfterError,
   stepFailure,
@@ -93,8 +92,7 @@ function finished(
 function addGroups(
   draft: Draft,
   children: readonly ChildVacations[],
-  state: CardState,
-): { readonly entry: Child; readonly change: AulaChange; readonly items: ChildVacations[] }[] {
+): { readonly entry: Child; readonly items: ChildVacations[] }[] {
   const byEntry = new Map<string, { readonly entry: Child; readonly items: ChildVacations[] }>();
   for (const item of children) {
     if (!draft.chosen.has(item.family.child.child_id) || draft.saved.has(item.entry.entry_id))
@@ -103,20 +101,7 @@ function addGroups(
     if (group) group.items.push(item);
     else byEntry.set(item.entry.entry_id, { entry: item.entry, items: [item] });
   }
-  return [...byEntry.values()].map(({ entry, items }) => ({
-    entry,
-    items,
-    change: vacationAddChange(
-      entry,
-      items.map((item) => item.entry.child_id),
-      {
-        start: draft.start,
-        end: draft.end,
-        comment: draft.comment.trim(),
-        names: items.map((item) => state.face(item.family.child).name).join(", "),
-      },
-    ),
-  }));
+  return [...byEntry.values()];
 }
 
 /**
@@ -131,20 +116,11 @@ export function openAddVacation(
   changed: () => void,
   day = "",
 ): void {
-  // Opened from a vacation that may have gone, the window is filled with it.
-  const asked = state.changes.take((entry) => entry.action === "vacation/add")?.message;
-  const askedIds = asked && Array.isArray(asked.child_ids) ? asked.child_ids : undefined;
-  const text = (value: unknown, fallback: string): string =>
-    typeof value === "string" ? value : fallback;
   const draft: Draft = {
-    chosen: new Set(
-      children
-        .map((item) => item.family.child.child_id)
-        .filter((id) => askedIds?.includes(id) ?? true),
-    ),
-    start: text(asked?.start, day),
-    end: text(asked?.end, day),
-    comment: text(asked?.comment, ""),
+    chosen: new Set(children.map((item) => item.family.child.child_id)),
+    start: day,
+    end: day,
+    comment: "",
     saved: new Set(),
     busy: false,
     error: undefined,
@@ -158,24 +134,22 @@ export function openAddVacation(
   };
   const add = (): void => {
     // A vacation is registered from one entry for the children in it: one request per guardian.
-    const groups = addGroups(draft, children, state);
+    const groups = addGroups(draft, children);
     runEach(
       state,
       draft,
       groups,
       {
         key: (group) => group.entry.entry_id,
-        send: (group) =>
-          ledgered(state, [group.change], () =>
-            addVacation(
-              state.callWS,
-              group.entry.entry_id,
-              group.items.map((item) => item.entry.child_id),
-              draft.start,
-              draft.end,
-              draft.comment.trim(),
-            ),
-          )(),
+        send: (group, callWS) =>
+          addVacation(
+            callWS,
+            group.entry.entry_id,
+            group.items.map((item) => item.entry.child_id),
+            draft.start,
+            draft.end,
+            draft.comment.trim(),
+          ),
         sent: draft.saved,
       },
       finish,
@@ -185,20 +159,7 @@ export function openAddVacation(
   state.openModal(
     key,
     (ctx, close) => {
-      const groups = addGroups(draft, children, state);
-      heldBy(
-        state,
-        draft,
-        groups.map((group) => group.change),
-        (entry) => {
-          // The same vacation, whichever login sent it, is the group's that would send it.
-          for (const group of groups)
-            if (group.change.same === entry.same) draft.saved.add(group.entry.entry_id);
-          draft.done = addGroups(draft, children, state).length === 0;
-          if (draft.done) finish();
-          else changed();
-        },
-      );
+      follow(state, draft);
       return modal(addWindow(draft, children, ctx, close, state, add), close);
     },
     { kind: "ferie", ids: [] },
@@ -345,7 +306,18 @@ function addWindow(
           )
         : nothing
     }
-    ${stepFailure(state, draft, ctx)} ${windowWait(state, t, draft)}
+    ${stepFailure(state, draft, ctx)}
+    ${listedNotes(
+      state,
+      concerning(state.waiting.list(), {
+        commands: ["vacation/add"],
+        children: chosen.map((item) => item.family.child.child_id),
+        about: (about) => !valid || meetsDays(about, draft.start, draft.end),
+      }),
+      ctx,
+      draft,
+    )}
+    ${windowWait(state, t, draft)}
     <div class="window-actions">
       <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
       <button
@@ -380,19 +352,6 @@ export function openDeleteVacation(
   // What is deleted already, where deleting failed part-way: it is not asked again.
   const deleted = new Set<string>();
   const idOf = (item: VacationFor): string => `${item.entry.entry_id}|${String(item.vacation.id)}`;
-  const changeOf = (item: VacationFor): AulaChange => {
-    const same = items.filter((found) => idOf(found) === idOf(item));
-    return vacationDeleteChange(
-      item.entry,
-      item.vacation.id,
-      same.map((found) => found.child.child_id),
-      {
-        start: item.vacation.start,
-        end: item.vacation.end,
-        names: same.map((found) => state.face(found.child).name).join(", "),
-      },
-    );
-  };
   // A vacation registered for several children may be one in Aula: it is deleted once.
   const waiting = (): VacationFor[] => {
     const ids = new Map<string, VacationFor>();
@@ -407,10 +366,7 @@ export function openDeleteVacation(
       waiting(),
       {
         key: idOf,
-        send: (item) =>
-          ledgered(state, [changeOf(item)], () =>
-            deleteVacation(state.callWS, item.entry.entry_id, item.vacation.id),
-          )(),
+        send: (item, callWS) => deleteVacation(callWS, item.entry.entry_id, item.vacation.id),
         sent: deleted,
       },
       changed,
@@ -418,11 +374,11 @@ export function openDeleteVacation(
     );
   };
   state.openModal(key, (ctx, close) => {
-    const left = waiting();
-    heldBy(state, step, left.map(changeOf), (entry) => {
-      for (const item of left) if (sameChange(changeOf(item), entry)) deleted.add(idOf(item));
-      step.done = waiting().length === 0;
-      changed();
+    follow(state, step);
+    const listed = concerning(state.waiting.list(), {
+      commands: ["vacation/delete"],
+      children: items.map((item) => item.child.child_id),
+      about: (about) => meetsDays(about, group.start, group.end),
     });
     const go = whileOnline(state, WINDOW_WAIT);
     const { t } = ctx;
@@ -491,7 +447,8 @@ export function openDeleteVacation(
                   )
                 : nothing
             }
-            ${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
+            ${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
+            ${windowWait(state, t, step)}
             <div class="window-actions">
               <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
               <button

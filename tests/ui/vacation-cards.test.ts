@@ -5,8 +5,6 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, rememberSender, selection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { requestGroups } from "../../src/model/absence.ts";
-import { vacationDeleteChange } from "../../src/ui/aula-changes.ts";
-import { recordsFor } from "../../src/ui/records.ts";
 import { requestLine } from "../../src/ui/vacation-requests.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf, VACATIONS } from "../fixtures/family.ts";
@@ -22,7 +20,6 @@ import {
   NOT_DONE,
   NOT_DONE_UNANSWERED,
   outcomes,
-  unconfirmed,
   UNKNOWN,
 } from "./outcome-helpers.ts";
 
@@ -802,16 +799,8 @@ describe("a vacation change Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "vacation/add",
-        entry_id: "entry-a",
-        child_ids: [1001],
-        start: "2026-11-02",
-        end: "2026-11-02",
-        comment: "",
-      },
-      expect.objectContaining({ change: "vacation/add", entry_id: "entry-a" }),
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(windowText(card)).toContain("Meldt for Ida.");
     expect(texts(card, "dialog .alert")).toEqual([]);
@@ -855,37 +844,6 @@ describe("a vacation change Aula answered with an error", () => {
     expect(find(card, "dialog .filled-button", "Slet").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock, "vacation/delete")).toHaveLength(1);
-    expect(windowText(card)).toContain("Ferien er slettet");
-  });
-
-  it("deletes only the other child's vacation of the same days where one was found deleted elsewhere", async () => {
-    const own = (id: number) => ({
-      vacations: [{ id, start: "2026-12-21", end: "2026-12-23", comment: "", editable: true }],
-    });
-    const { card, hass } = await mountVacation("thu-1000", {
-      commands: commands({
-        "aula_connect/vacations": (message) => own(message.child_id === IDA.child_id ? 81 : 71),
-      }),
-      setup: (hass) => {
-        // Read back from the overview's list: the deletion of Ida's was done.
-        const { aula } = recordsFor(hass.connection);
-        const change = vacationDeleteChange(IDA, 81, [IDA.child_id], {
-          start: "2026-12-21",
-          end: "2026-12-23",
-          names: "Ida",
-        });
-        aula.settle(aula.begin([change]), unconfirmed(change.message));
-        const [entry] = aula.unsettled();
-        aula.settled(change.message);
-        if (entry) aula.found(entry, "done");
-      },
-    });
-    await tap(card, ".family-row .icon-button");
-    expect(windowText(card)).not.toContain("Ferien er slettet");
-    await tap(card, "dialog .filled-button", "Slet");
-    expect(sent(hass.callWS.mock, "vacation/delete").map((message) => message.vacation_id)).toEqual(
-      [71],
-    );
     expect(windowText(card)).toContain("Ferien er slettet");
   });
 
@@ -964,12 +922,7 @@ describe("a vacation change Aula answered with an error", () => {
     expect(find(card, "dialog .filled-button", "Slet").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock, "check")).toEqual([
-      {
-        type: "aula_connect/check",
-        change: "vacation/delete",
-        entry_id: "entry-a",
-        vacation_id: 71,
-      },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(windowText(card)).toContain("Slettet for Ida.");
     await tap(card, "dialog .filled-button", "Slet");
@@ -980,7 +933,7 @@ describe("a vacation change Aula answered with an error", () => {
     expect(windowText(card)).toContain("Ferien er slettet");
   });
 
-  it("reads a deleted vacation back from its window opened anew, deleted through every login as it is one vacation in Aula", async () => {
+  it("reads a deleted vacation back from its window opened anew, saying it went through", async () => {
     rememberSender(1002, "entry-b");
     const shared = { vacations: [present(VACATIONS.vacations[0])] };
     const { card, hass } = await mountVacation("thu-1000", {
@@ -997,7 +950,9 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .detail-close");
     await tap(card, ".family-row .icon-button");
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(windowText(card)).toContain("Ferien er slettet");
+    expect(windowText(card)).toContain(
+      "Sletning af en ferie/fri, sendt som Lise Testesen. Ændringen gik igennem.",
+    );
     expect(sent(hass.callWS.mock, "vacation/delete").map((message) => message.entry_id)).toEqual([
       "entry-a",
     ]);
@@ -1046,10 +1001,9 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([`Ida: ${UNKNOWN}`]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    const [first] = sent(hass.callWS.mock, "vacation_request/answer") as [Record<string, unknown>];
     expect(sent(hass.callWS.mock, "check")).toEqual([
-      { ...first, type: "aula_connect/check", change: "vacation_request/answer" },
-      { ...first, type: "aula_connect/check", change: "vacation_request/answer" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([`Ida: ${NOT_DONE}`]);
     await tap(card, "dialog .filled-button", "Send svar");

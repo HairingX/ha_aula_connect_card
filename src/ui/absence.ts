@@ -16,12 +16,11 @@ import { answeredAway, vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import { apiErrors, icon, label, loading, minis } from "./primitives.ts";
-import { sickChange } from "./aula-changes.ts";
 import { undoable, type SickOptions, type SickWindow } from "./sick.ts";
 import {
+  follow,
   held,
-  heldBy,
-  ledgered,
+  listedNotes,
   run,
   stepAfterError,
   stepFailure,
@@ -34,6 +33,7 @@ import {
 import { openAddVacation, vacationRow, type VacationCardParts } from "./vacation.ts";
 import type { ChildVacations } from "./vacation.ts";
 import { requestRow } from "./vacation-requests.ts";
+import { concerning, meetsDays } from "./waiting.ts";
 import { focusDone, head, modal } from "./window.ts";
 
 /**
@@ -51,8 +51,12 @@ export function openUndoSick(
   state.openModal(key, (ctx, close) => {
     const { t } = ctx;
     const name = state.face(family.child).name;
-    const changes = [sickChange("sick/undo", entry, ctx.aulaToday, name)];
-    heldBy(state, step, changes);
+    follow(state, step);
+    const listed = concerning(state.waiting.list(), {
+      commands: ["sick/undo"],
+      children: [family.child.child_id],
+      about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
+    });
     const go = whileOnline(state, WINDOW_WAIT);
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
     const top = head(t("undoReport"), [name, day], [], ctx, close);
@@ -71,7 +75,8 @@ export function openUndoSick(
     return modal(
       html`${top}
         <p class="info-line">${icon("mdi:thermometer")}<span>${t("sickDone", { name })}</span></p>
-        ${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
+        ${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
+        ${windowWait(state, t, step)}
         <div class="window-actions">
           <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
           <button
@@ -84,7 +89,7 @@ export function openUndoSick(
               run(
                 state,
                 step,
-                ledgered(state, changes, () => undoSick(state.callWS, entry)),
+                (callWS) => undoSick(callWS, entry),
                 () => undefined,
               );
             })}

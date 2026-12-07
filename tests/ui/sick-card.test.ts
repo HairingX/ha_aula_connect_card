@@ -1079,7 +1079,7 @@ describe("a report or a message Aula answered with an error", () => {
     expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", change: "sick/report", entry_id: "entry-a", child_id: 1001 },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
@@ -1148,9 +1148,9 @@ describe("a report or a message Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "check")).toMatchObject([
-      { change: "sick/undo" },
-      { change: "sick/undo" },
+    expect(sent(hass.callWS.mock.calls, "check")).toEqual([
+      { type: "aula_connect/check", unsettled_id: "u-own" },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
@@ -1172,8 +1172,7 @@ describe("a report or a message Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     await vi.advanceTimersByTimeAsync(60_000);
     await settled(card);
-    const [reply] = sent(hass.callWS.mock.calls, "message/reply") as [Record<string, unknown>];
-    const check = { ...reply, type: "aula_connect/check", change: "message/reply" };
+    const check = { type: "aula_connect/check", unsettled_id: "u-own" };
     expect(sent(hass.callWS.mock.calls, "check")).toEqual([check]);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, "dialog .check-again button", "Tjek igen").disabled).toBe(false);

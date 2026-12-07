@@ -19,9 +19,9 @@ import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import { PLAN_LOCKS, type CallWS, type Child, type PlanLock } from "../core/types.ts";
-import type { Action, Unsettled } from "./ledger.ts";
+import type { Action, Partly, Unsettled } from "./ledger.ts";
 import { seriesCovers } from "../model/presence.ts";
-import { partlyText } from "./outcome.ts";
+import { foundText as foundWords } from "./outcome.ts";
 import { dayWord, joinSentences, possessive } from "./plan-lines.ts";
 import { listOf } from "./primitives.ts";
 import {
@@ -35,6 +35,23 @@ import {
   type PlanRecords,
   type RecordStatus,
 } from "./records.ts";
+
+/**
+ * Says what reading back a change Aula Connect still lists found of the children of the login it
+ * was read through; of a change of the login's own, as any change found.
+ */
+export function partlyText(partly: readonly Partly[], ctx: ViewContext): string {
+  const { t } = ctx;
+  return joinSentences(
+    partly.map(({ result, names }) =>
+      names.length === 0
+        ? foundWords(result, t)
+        : t(result === "done" ? "kgFoundDoneFor" : "kgFoundNotDoneFor", {
+            names: listOf(names, ctx),
+          }),
+    ),
+  );
+}
 
 /** How a change of Komme/gå's failed. */
 export interface Failure {

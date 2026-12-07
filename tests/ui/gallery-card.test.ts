@@ -1597,7 +1597,7 @@ describe("marking an album seen where Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(asked(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", change: "album/seen", entry_id: "entry-a", album_id: 701 },
+      { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .window-actions .filled-button", "Markér som set");

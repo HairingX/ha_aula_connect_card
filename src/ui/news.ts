@@ -9,7 +9,6 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { Child } from "../core/types.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
 import { safeLink } from "../core/rich.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
@@ -28,12 +27,11 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { postSeenChange } from "./aula-changes.ts";
-import type { AulaChange } from "./ledger.ts";
+import { concerning } from "./waiting.ts";
 import {
   held,
-  heldBy,
-  ledgered,
+  follow,
+  listedNotes,
   runEach,
   stepAfterError,
   stepFailure,
@@ -105,20 +103,17 @@ function seenPart(
   }
   const logins = item.from.filter((entry) => entry.allowed.includes("news_seen"));
   if (logins.length === 0) return nothing;
-  const changeOf = (entry: Child): AulaChange =>
-    postSeenChange(entry, item.post.id, item.post.title);
-  heldBy(
-    state,
-    step,
-    logins.filter((entry) => !step.marked.has(entry.entry_id)).map(changeOf),
-    (entry) => {
-      step.marked.add(entry.entryId);
-      step.done = logins.every((login) => step.marked.has(login.entry_id));
-      changed();
-    },
+  follow(state, step);
+  const listed = logins.flatMap((entry) =>
+    concerning(state.waiting.list(), {
+      commands: ["post/seen"],
+      entryId: entry.entry_id,
+      about: (about) => about.post_id === item.post.id,
+    }),
   );
   const go = whileOnline(state, WINDOW_WAIT);
-  return html`${stepFailure(state, step, ctx)} ${windowWait(state, t, step)}
+  return html`${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
+    ${windowWait(state, t, step)}
     <div class="window-actions">
       <button
         class="filled-button"
@@ -133,10 +128,7 @@ function seenPart(
             logins,
             {
               key: (entry) => entry.entry_id,
-              send: (entry) =>
-                ledgered(state, [changeOf(entry)], () =>
-                  markPostSeen(state.callWS, entry.entry_id, item.post.id),
-                )(),
+              send: (entry, callWS) => markPostSeen(callWS, entry.entry_id, item.post.id),
               sent: step.marked,
             },
             changed,

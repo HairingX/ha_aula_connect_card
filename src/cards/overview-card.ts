@@ -63,7 +63,7 @@ import {
   dayOf,
   type DayOf,
 } from "../ui/presence.ts";
-import { recordsFor, type PendingItem, type PlanRecords } from "../ui/records.ts";
+import type { PendingItem, PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
 import { checkItem } from "../ui/plan-check.ts";
 import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts";
@@ -83,9 +83,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   // day as it is now, such as a sick report taken back.
   #sheetItems: SheetChild[] = [];
   #theme = "";
-  readonly #absenceReads = new AbsenceReader(this.loads(), this.loads(), (child, vacations) => {
-    recordsFor(this.connection).vacationsRead(child.child_id, vacations);
-  });
+  readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
   readonly #hours = this.loads<OpeningHours>();
   readonly #calendar = this.loads<NotificationItems>();
   // Each child the overview showed last, with what it was shown with, for the child's window.
@@ -199,12 +197,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       options,
       new Set(hours.flatMap(({ child, error }) => (error === undefined ? [] : [child.child_id]))),
     );
-    return html`${aulaPending(this, ctx, paths, this.everyEntry)}${renderOverview(
-      view,
-      ctx,
-      this,
-      options,
-    )}`;
+    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options)}`;
   }
 
   // A child's important notes, its institution's hours or its presence the page's address names

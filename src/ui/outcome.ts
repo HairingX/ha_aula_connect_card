@@ -1,7 +1,8 @@
 /**
- * How a window acts in Aula, and what it says of a change Aula answered with an error: that it was
- * done all the same, that it was not, or that it cannot be seen whether it was, with a way to read
- * it back again that sends nothing.
+ * How a window acts in Aula, and what it says of a change that did not go well: that it was done
+ * all the same, that it was not, or that it cannot be seen whether it was, as Aula Connect lists
+ * it, with **Tjek igen**, which reads it back and sends nothing. Each tap sends its change with a
+ * key of its own, by which Aula Connect tells what became of it where its answer was lost.
  *
  * @packageDocumentation
  */
@@ -10,30 +11,27 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
   actionErrorText,
+  askRequest,
   ChangeFailed,
-  checkChange,
   errorCode,
   mayHaveGone,
+  newRequest,
+  NotConnected,
+  withRequest,
   type CheckResult,
+  type HeldBy,
+  type ListedCheck,
+  type RequestAnswer,
   type Sent,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey, Translate } from "../core/i18n.ts";
-import type { CallWS } from "../core/types.ts";
+import type { CallWS, ListedChange } from "../core/types.ts";
+import { listedWords } from "./aula-changes.ts";
 import type { CardState } from "./card.ts";
-import {
-  sameChange,
-  sameMessage,
-  sendOnce,
-  type AulaChange,
-  type Found,
-  type Ledger,
-  type Partly,
-  type Pending,
-  type Unsettled,
-} from "./ledger.ts";
 import { joinSentences } from "./plan-lines.ts";
 import { alert, icon, listOf } from "./primitives.ts";
+import { settled } from "./waiting.ts";
 
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
 export const WAIT_NOTE = "wait-connection";
@@ -41,12 +39,15 @@ export const WAIT_NOTE = "wait-connection";
 /** The id of the note saying, in a window, that its change in Aula waits for the connection. */
 export const WINDOW_WAIT = "wait-connection-window";
 
+/** How long a window waits before it asks again what became of a tap still made ready, in ms. */
+export const ASK_AGAIN_MS = 1000;
+
 /**
- * Renders, while the connection is down, the note with `id` that changes in Aula wait for it, or
- * `text` where it says so otherwise.
+ * Renders, while changes in Aula cannot be sent, the note with `id` that they wait for the
+ * connection, or `text` where it says so otherwise.
  */
 export function waitNote(
-  state: CardState,
+  state: Pick<CardState, "online">,
   t: Translate,
   id = WAIT_NOTE,
   text = t("waitConnection"),
@@ -58,7 +59,7 @@ export function waitNote(
  * Renders, while the connection is down, a window's note that its change waits for it: that it
  * can be checked then, where it cannot be seen whether `step`'s change was done.
  */
-export function windowWait(state: CardState, t: Translate, step?: Step): unknown {
+export function windowWait(state: Pick<CardState, "online">, t: Translate, step?: Step): unknown {
   return waitNote(
     state,
     t,
@@ -69,18 +70,18 @@ export function windowWait(state: CardState, t: Translate, step?: Step): unknown
 
 /**
  * What a button that sends a change in Aula, or opens a window that does, binds: turned off while
- * the connection is down, described by the note `note`, and doing nothing on a tap then.
+ * changes cannot be sent, described by the note `note`, and doing nothing on a tap then.
  */
 export interface WhileOnline {
   /** Its `aria-disabled`. */
   readonly disabled: "true" | typeof nothing;
   /** Its `aria-describedby`. */
   readonly describedBy: string | typeof nothing;
-  /** Its click, which does `action` only while connected. */
+  /** Its click, which does `action` only while changes can be sent. */
   readonly click: (action: () => void) => () => void;
 }
 
-/** Returns what a button that sends a change binds, by whether the connection is up now. */
+/** Returns what a button that sends a change binds, by whether changes can be sent now. */
 export function whileOnline(state: Pick<CardState, "online">, note = WAIT_NOTE): WhileOnline {
   const online = state.online();
   return {
@@ -126,20 +127,23 @@ export interface Step {
   done: boolean;
   /** Whether Aula answered with an error, though the change was found done. */
   afterError?: boolean;
-  /** Whether a change whose outcome could not be seen is being read back. */
-  checking?: boolean;
-  /** Whether the same change is on its way from a window closed since. */
-  away?: boolean;
-  /** Another change in Aula, not settled, that the step's change clashes with. */
-  blocked?: Pending<AulaChange> | undefined;
-  /** What is done where reading back finds the change that failed done after all. */
-  found?: () => void;
-  /** The change not settled the step waited for last, whose reading back it says. */
-  waited?: Pending<AulaChange> | undefined;
-  /** What reading back a change of its own, from elsewhere, found, once it is taken in. */
-  told?: Found<AulaChange> | undefined;
-  /** Its own change, read back while Aula Connect still lists it, with what was found of it. */
-  partly?: Unsettled<AulaChange> | undefined;
+  /**
+   * What is done where the change that failed is found done after all; `afterError` tells whether
+   * Aula answered it with an error, by default where the failure was Aula's answer.
+   */
+  found?: (afterError?: boolean) => void;
+  /** The key of the tap whose change failed last, by which Aula Connect tells what became of it. */
+  request?: string | undefined;
+  /** The listed change that holds the step: its own change, or another it clashes with. */
+  held?: HeldBy | undefined;
+  /** The listed changes found to be its own taps', which the window does not show apart. */
+  own?: string[];
+  /** Whether the answer to its tap was lost, so that what became of it is asked. */
+  lost?: boolean;
+  /** Whether what became of its tap is asked now. */
+  asking?: boolean;
+  /** The list's count when what became of its tap was last asked without settling it. */
+  askedAt?: number | undefined;
 }
 
 /** What a step does besides being done, where its change fails. */
@@ -147,163 +151,27 @@ export interface Outcomes {
   /** Called with the error where the change fails. */
   readonly failed?: (error: unknown) => void;
   /**
-   * Called where reading the change back finds it done after all, in place of `done`; tells
-   * whether the window says that Aula answered with an error though it was done.
+   * Called where the change is found done after all, in place of `done`; tells whether the
+   * window says that Aula answered with an error though it was done.
    */
   readonly found?: () => boolean;
 }
 
 /**
  * Tells whether it cannot be seen whether a change was done, as Aula Connect could not read it
- * back or the connection was lost after it was sent: it is then read back, never sent again by a
- * tap.
+ * back, the connection was lost after it was sent, or a change not settled held it back: it is
+ * then followed, never sent again by a tap.
  */
 export function unsure(error: unknown): boolean {
   return mayHaveGone(error) || errorCode(error) === "unknown";
 }
 
 /**
- * Tells whether a step's change may not be sent now: while it is on its way, while it is read
- * back, and while it cannot be seen whether it was done.
+ * Tells whether a step's change may not be sent now: while it is on its way, and while it cannot
+ * be seen whether it was done.
  */
 export function held(step: Step): boolean {
-  return (
-    step.busy ||
-    step.away === true ||
-    step.blocked !== undefined ||
-    step.checking === true ||
-    unsure(step.error)
-  );
-}
-
-/**
- * Returns `action`, which sends a change in Aula, as it is sent once through the card's ledger as
- * `changes`: refused unsent with `Blocked` where the ledger holds one of them, and held there
- * after where it may have gone.
- */
-export function ledgered<T>(
-  state: Pick<CardState, "changes">,
-  changes: readonly AulaChange[],
-  action: () => Promise<T>,
-): () => Promise<T> {
-  return () => sendOnce(state.changes, changes, action);
-}
-
-/**
- * Holds `step` by what the card's ledger keeps now of the changes it would send, `changes`. Its
- * own change is the entry that sends the same: while it is on its way, or it cannot be seen whether
- * it was done, read back or not, the step shows it with its error and **Tjek igen** in place of the
- * change, and reading it back that finds it done makes the step done and calls `found` with it; the
- * open window is then kept open. A different change it clashes with blocks it, as `blocked`, and
- * never makes it done. Without either, it is not held for what may have gone. Returns the entry
- * that holds it.
- */
-export function heldBy(
-  state: Pick<CardState, "changes" | "keep">,
-  step: Step,
-  changes: readonly AulaChange[],
-  found?: (entry: Unsettled<AulaChange>) => void,
-): Pending<AulaChange> | undefined {
-  step.blocked = undefined;
-  step.partly = undefined;
-  if (step.done) return undefined;
-  const own = state.changes
-    .entries()
-    .find((entry) => changes.some((change) => sameChange(change, entry)));
-  if (own !== undefined || step.busy) state.keep();
-  if (step.busy) return own;
-  // Read back from elsewhere, as from the list of changes not settled: found done, the window
-  // shows it done; found not done, it offers it again.
-  const told = state.changes
-    .said()
-    .find((found) => changes.some((change) => change.same === found.entry.same));
-  if (own === undefined && told !== undefined && step.told !== told) {
-    step.told = told;
-    const { entry, result } = told;
-    if (result === "done") {
-      step.done = true;
-      step.afterError = false;
-      found?.(entry);
-      return undefined;
-    }
-    if (result === "not_done") step.error = entry.error.withCode("not_done");
-  }
-  step.away = own?.status === "sending";
-  if (own === undefined || own.status === "sending") {
-    if (unsure(step.error)) step.error = undefined;
-    step.checking = false;
-    step.blocked =
-      own ??
-      changes.map((change) => state.changes.blocking(change)).find((entry) => entry !== undefined);
-    if (step.blocked === own) step.blocked = undefined;
-    if (step.blocked) step.waited = step.blocked;
-    return own ?? step.blocked;
-  }
-  // The step's own failure knows best what is done where it is found done.
-  if (!(step.error instanceof ChangeFailed && sameMessage(step.error.sent, own.sent)))
-    step.found = () => {
-      step.done = true;
-      step.afterError = answeredWithError(own.error);
-      found?.(own);
-    };
-  step.error = own.error;
-  step.checking = own.status === "checking";
-  if (own.partly) step.partly = own;
-  return own;
-}
-
-const FOUND: Readonly<Record<CheckResult, TextKey>> = {
-  done: "kgChangeDone",
-  not_done: "kgChangeNotDone",
-  unknown: "kgChangeStillUnknown",
-};
-
-/** Says what reading back a change found, in the words of Komme/gå's list. */
-export function foundText(result: CheckResult, t: Translate): string {
-  return t(FOUND[result]);
-}
-
-/**
- * Says what reading back a change Aula Connect still lists found of the children of the login it
- * was read through; of a change of the login's own, as any change found.
- */
-export function partlyText(partly: readonly Partly[], ctx: ViewContext): string {
-  const { t } = ctx;
-  return joinSentences(
-    partly.map(({ result, names }) =>
-      names.length === 0
-        ? foundText(result, t)
-        : t(result === "done" ? "kgFoundDoneFor" : "kgFoundNotDoneFor", {
-            names: listOf(names, ctx),
-          }),
-    ),
-  );
-}
-
-/**
- * Reads back the change `entry` holds, whichever window sent it, settling the card's ledger by
- * what it found, which the ledger tells for a while and the live region says, and draws the card
- * again. `quote` tells whether the change's text may be said.
- */
-export async function checkEntry(
-  state: Pick<CardState, "callWS" | "changes" | "requestUpdate" | "say">,
-  entry: Unsettled<AulaChange>,
-  ctx: ViewContext,
-  quote = true,
-): Promise<CheckResult> {
-  const result = await recheck(
-    state.callWS,
-    entry.error,
-    () => undefined,
-    () => undefined,
-    state.changes,
-  );
-  state.changes.found(entry, result);
-  const still = state.changes.of(entry.sent).find((each) => each.partly !== undefined)?.partly;
-  const said = still ? partlyText(still, ctx) : foundText(result, ctx.t);
-  state.say(joinSentences([entry.words(ctx, quote), said]));
-  state.requestUpdate();
-  return result;
+  return step.busy || unsure(step.error);
 }
 
 /**
@@ -321,34 +189,57 @@ function answeredAfterError(answer: unknown): boolean {
     : false;
 }
 
+// Takes in that the step's tap `request` failed with `error`: held by the listed change it names,
+// or followed by its key where its answer was lost.
+function failedWith(
+  step: Step,
+  error: unknown,
+  request: string,
+  found: (afterError: boolean) => void,
+): void {
+  step.error = error;
+  step.request = request;
+  step.held = error instanceof ChangeFailed ? error.held : undefined;
+  step.lost = error instanceof ChangeFailed && error.lost;
+  step.askedAt = undefined;
+  step.found = (afterError = answeredWithError(error)) => {
+    found(afterError);
+  };
+}
+
 /**
- * Does `action` once for `step`, keeping how it went, and tells whether it was done: `done` is
- * called once it is. Where it fails, reading it back later and finding it done calls `found`, or
- * `done` and says that Aula answered with an error; the step is then done.
+ * Does `action` once for `step`, with a new key for the tap, and tells whether it was done: `done`
+ * is called once it is. `action` is given `callWS` sending its change with that key. Where it
+ * fails, finding it done later calls `found`, or `done`; the step is then done.
  */
 export async function attempt(
+  state: Pick<CardState, "callWS">,
   step: Step,
-  action: () => Promise<unknown>,
+  action: (callWS: CallWS) => Promise<unknown>,
   done: () => void,
   outcomes: Outcomes = {},
 ): Promise<boolean> {
+  // A step done before, such as a report now taken back, is not done until this tap is.
+  step.done = false;
   step.error = undefined;
   step.afterError = false;
+  step.held = undefined;
+  step.lost = false;
+  const request = newRequest();
   let answer: unknown;
   try {
-    answer = await action();
+    answer = await action(withRequest(state.callWS, request));
   } catch (error: unknown) {
-    step.error = error;
     const found =
       outcomes.found ??
       ((): boolean => {
         done();
         return true;
       });
-    step.found = () => {
+    failedWith(step, error, request, (afterError) => {
       step.done = true;
-      step.afterError = found() && answeredWithError(error);
-    };
+      step.afterError = found() && afterError;
+    });
     outcomes.failed?.(error);
     return false;
   }
@@ -372,19 +263,19 @@ function busy(state: CardState, step: Step, action: () => Promise<unknown>): voi
 export function run(
   state: CardState,
   step: Step,
-  action: () => Promise<unknown>,
+  action: (callWS: CallWS) => Promise<unknown>,
   done: () => void,
   outcomes?: Outcomes,
 ): void {
-  busy(state, step, () => attempt(step, action, done, outcomes));
+  busy(state, step, () => attempt(state, step, action, done, outcomes));
 }
 
 /** One change for each of several items: what names an item, and what sends its change. */
 export interface Each<T> {
   /** Names an item, to tell which are done. */
   readonly key: (item: T) => string;
-  /** Sends the item's change. */
-  readonly send: (item: T) => Promise<Sent>;
+  /** Sends the item's change through `callWS`, which sends it with the key of its own tap. */
+  readonly send: (item: T, callWS: CallWS) => Promise<Sent>;
   /** The items done, by their key, kept across tries. */
   readonly sent: Set<string>;
   /** Tells whether the window says of an item that Aula answered with an error though it was done; every item where not given. */
@@ -392,11 +283,12 @@ export interface Each<T> {
 }
 
 /**
- * Does `each` change once for every item of `items` not done yet, in turn, for `step`, so that a
- * step failed part-way sends only the rest again. Where reading back finds the change that failed
- * done after all, that item is done too. `done` is called once every item is, and `partly` where
- * the step failed, or was found done, with only some of them done. Whether Aula answered an item
- * with an error though it was done is kept until the step starts again with none of them done.
+ * Does `each` change once for every item of `items` not done yet, in turn, for `step`, each with a
+ * key of its own, so that a step failed part-way sends only the rest again, each with a new key.
+ * Where the change that failed is found done after all, that item is done too. `done` is called
+ * once every item is, and `partly` where the step failed, or was found done, with only some of
+ * them done. Whether Aula answered an item with an error though it was done is kept until the
+ * step starts again with none of them done.
  */
 export function runEach<T>(
   state: CardState,
@@ -409,26 +301,28 @@ export function runEach<T>(
   const waiting = items.filter((item) => !each.sent.has(each.key(item)));
   const says = each.says ?? ((): boolean => true);
   const before = each.sent.size > 0 && step.afterError === true;
-  let failing = { key: "", says: false };
+  let failing = { key: "", says: false, request: "" };
   busy(state, step, async () => {
     step.error = undefined;
+    step.held = undefined;
+    step.lost = false;
     step.afterError = before;
     try {
       for (const item of waiting) {
-        failing = { key: each.key(item), says: says(item) };
-        const answer = await each.send(item);
+        failing = { key: each.key(item), says: says(item), request: newRequest() };
+        const answer = await each.send(item, withRequest(state.callWS, failing.request));
         step.afterError ||= answer.afterError && failing.says;
         each.sent.add(failing.key);
       }
     } catch (error: unknown) {
-      step.error = error;
-      step.found = () => {
-        each.sent.add(failing.key);
-        step.afterError ||= failing.says && answeredWithError(error);
+      const { key, says: tells, request } = failing;
+      failedWith(step, error, request, (afterError) => {
+        each.sent.add(key);
+        step.afterError ||= tells && afterError;
         step.done = waiting.every((item) => each.sent.has(each.key(item)));
         if (step.done) done();
         else partly();
-      };
+      });
       if (each.sent.size > 0) partly();
       return;
     }
@@ -437,55 +331,200 @@ export function runEach<T>(
   });
 }
 
-/**
- * Reads back once whether the change `error` failed with was done, sending nothing to Aula but a
- * read: `done` where it was, else `failed` with what to say now, that it was not done, or still
- * that it cannot be seen. The ledger `changes`, where given, holds it as read back meanwhile, and
- * is settled by what was found. Returns what was found.
- */
-export async function recheck(
-  callWS: CallWS,
-  error: unknown,
-  done: () => void,
-  failed: (error: unknown) => void,
-  changes?: Ledger<AulaChange>,
-): Promise<CheckResult> {
-  if (!(error instanceof ChangeFailed)) {
-    failed(error);
-    return "unknown";
-  }
-  const check = changes?.checking(error.sent);
-  const found = await checkChange(callWS, error.sent, check?.listing);
-  if (check) changes?.checked(check, found);
-  const { result } = found;
-  // While Aula Connect still lists it, its list decides: what was found is only of the children
-  // of the login it was read through.
-  const held = changes !== undefined && changes.of(error.sent).length > 0;
-  if (result === "done" && !held) done();
-  else failed(error.withCode(held ? "unknown" : result));
-  return result;
+// The failure of the step's change with another code, as what became of it was found.
+function failureWith(step: Step, code: string): ChangeFailed {
+  return step.error instanceof ChangeFailed
+    ? step.error.withCode(code)
+    : new ChangeFailed({ code, message: "" }, { type: "" });
 }
 
-/** Reads back the change `step` failed with, settles the card's ledger by it, and shows what it found. */
-export function checkStep(state: CardState, step: Step): void {
-  step.checking = true;
-  state.requestUpdate();
-  void recheck(
-    state.callWS,
-    step.error,
-    () => {
-      step.checking = false;
-      step.error = undefined;
-      step.found?.();
-      state.requestUpdate();
-    },
-    (error) => {
-      step.checking = false;
+// Takes in that the step's own change was found done or not done: done, the window's change is
+// done; not done, it is offered again.
+function settleOwn(step: Step, status: "done" | "not_done", afterError?: boolean): void {
+  const failure = failureWith(step, status);
+  if (step.held !== undefined) step.own = [...(step.own ?? []), step.held.id];
+  step.held = undefined;
+  step.lost = false;
+  if (status === "done") {
+    step.error = undefined;
+    step.found?.(afterError ?? failure.answered);
+  } else step.error = failure;
+}
+
+// Takes in what Aula Connect kept of the step's tap.
+function took(state: CardState, step: Step, answer: RequestAnswer): void {
+  switch (answer.status) {
+    case "preparing":
+      // Still made ready: asked again after a while.
+      step.asking = true;
+      setTimeout(() => {
+        step.asking = false;
+        state.requestUpdate();
+      }, ASK_AGAIN_MS);
+      return;
+    case "unknown":
+      // Never made ready: nothing was sent.
+      step.lost = false;
+      step.held = undefined;
+      step.error = new ChangeFailed(new NotConnected(), failureWith(step, "").sent);
+      return;
+    case "done":
+      settleOwn(step, "done", answer.result.after_error === true);
+      return;
+    case "failed": {
+      const error = new ChangeFailed(answer.error, failureWith(step, "").sent);
       step.error = error;
+      step.held = error.held;
+      step.lost = false;
+      return;
+    }
+    case "unsettled":
+      step.lost = false;
+      step.held = answer.held;
+      // Its own tap is said as it failed until it is read back.
+      if (!answer.held.same) step.error = failureWith(step, "unsettled");
+      if (answer.change === "done" || answer.change === "not_done") {
+        if (answer.held.same) settleOwn(step, answer.change, false);
+        else release(step);
+      } else if (answer.change === null) release(step);
+      else step.askedAt = state.waiting.version;
+  }
+}
+
+// Offers the step's change again: what held it is settled, or listed no more.
+function release(step: Step): void {
+  step.held = undefined;
+  step.error = undefined;
+}
+
+// Asks what became of the step's tap, once connected, and not again until the list has changed
+// since an answer that did not settle it.
+function ask(state: CardState, step: Step): void {
+  const { request } = step;
+  if (step.asking === true || request === undefined || !state.online()) return;
+  if (step.askedAt === state.waiting.version) return;
+  step.asking = true;
+  askRequest(state.callWS, request).then(
+    (answer) => {
+      step.asking = false;
+      // An answer that comes once the tap is settled otherwise is left untaken.
+      if (step.request === request && (step.lost === true || step.held !== undefined))
+        took(state, step, answer);
       state.requestUpdate();
     },
-    state.changes,
+    () => {
+      step.asking = false;
+      step.askedAt = state.waiting.version;
+      state.requestUpdate();
+    },
   );
+}
+
+/**
+ * Follows what holds `step` by what Aula Connect lists now: its own change found done makes it
+ * done, and found not done offers it again; another change it clashes with offers it again once
+ * that is settled or listed no more. Where its own change is listed no more, or the answer to its
+ * tap was lost, Aula Connect is asked what became of the tap. The open window is kept open while
+ * it waits.
+ */
+export function follow(state: CardState, step: Step): void {
+  if (step.done || step.busy) return;
+  if (step.lost === true) {
+    state.keep();
+    ask(state, step);
+    return;
+  }
+  const by = step.held;
+  if (by === undefined) return;
+  state.keep();
+  const listed = state.waiting.get(by.id);
+  if (listed !== undefined && !settled(listed)) return;
+  if (!by.same) release(step);
+  else if (listed !== undefined) settleOwn(step, listed.status === "done" ? "done" : "not_done");
+  else ask(state, step);
+}
+
+const FOUND: Readonly<Record<CheckResult, TextKey>> = {
+  done: "kgChangeDone",
+  not_done: "kgChangeNotDone",
+  unknown: "kgChangeStillUnknown",
+};
+
+/** Says what reading back a change found, in the words of Komme/gå's list. */
+export function foundText(result: CheckResult, t: Translate): string {
+  return t(FOUND[result]);
+}
+
+/**
+ * Says what reading back a listed change found of each of the user's children of it, by name, as
+ * `found` tells it; nothing where it found nothing of any.
+ */
+export function partsText(
+  found: ListedChange["found"],
+  state: Pick<CardState, "naming">,
+  ctx: ViewContext,
+): string {
+  const { children, name } = state.naming();
+  const named = (result: "done" | "not_done"): string[] =>
+    Object.entries(found).flatMap(([id, part]) => {
+      const child = children.find((each) => String(each.child_id) === id);
+      return part === result && child ? [name(child)] : [];
+    });
+  return joinSentences(
+    (["done", "not_done"] as const).flatMap((result) => {
+      const names = named(result);
+      return names.length === 0
+        ? []
+        : [
+            ctx.t(result === "done" ? "kgFoundDoneFor" : "kgFoundNotDoneFor", {
+              names: listOf(names, ctx),
+            }),
+          ];
+    }),
+  );
+}
+
+/** Says a listed change, in its own words, from what Aula Connect tells of it. */
+export function listedWhat(
+  state: Pick<CardState, "naming">,
+  change: ListedChange,
+  ctx: ViewContext,
+): string {
+  return listedWords(change, ctx, state.naming()) ?? "";
+}
+
+/**
+ * Reads back the listed change `change`, sending nothing to Aula, and says through the live region
+ * what was found; the list then tells where it stands.
+ */
+export async function checkListedChange(
+  state: Pick<CardState, "callWS" | "waiting" | "naming" | "say" | "requestUpdate">,
+  change: ListedChange,
+  ctx: ViewContext,
+): Promise<ListedCheck> {
+  const found = await state.waiting.check(state.callWS, change.id);
+  const parts = found.result === "unknown" ? partsText(found.found, state, ctx) : "";
+  state.say(
+    joinSentences([listedWhat(state, change, ctx), parts || foundText(found.result, ctx.t)]),
+  );
+  state.requestUpdate();
+  return found;
+}
+
+// **Tjek igen** of the listed change that is `step`'s own: read back and still unknown, the
+// window says so in place of how its answer was lost.
+function checkOf(state: CardState, step: Step, change: ListedChange, ctx: ViewContext): Check {
+  return {
+    checking: state.waiting.checking(change.id),
+    run: () => {
+      void checkListedChange(state, change, ctx).then(({ result }) => {
+        if (result !== "unknown" || step.held?.id !== change.id) return;
+        step.error = failureWith(step, "unknown");
+        state.requestUpdate();
+      });
+    },
+    go: whileOnline(state, WINDOW_WAIT),
+  };
 }
 
 /**
@@ -518,53 +557,54 @@ export function changeFailure(
   }`;
 }
 
-/** Shows why `step`'s change failed, with the button that reads it back where it is unsure. */
+/**
+ * Shows why `step`'s change failed: held by another change it clashes with, that change in its own
+ * words; held as its own change, what was found of it, and **Tjek igen**.
+ */
 export function stepFailure(
   state: CardState,
   step: Step,
   ctx: ViewContext,
   text?: string,
 ): TemplateResult | typeof nothing {
-  const { t } = ctx;
   forgetUnsent(state, step);
-  const { blocked, waited } = step;
-  // What reading back the change it waited for found is said where the step shows its state.
-  const said = waited && state.changes.said().find((found) => found.entry.same === waited.same);
-  const note = said ? alert("info", foundText(said.result, t)) : nothing;
-  if (blocked) return html`${note}${heldNote(state, blocked, ctx)}`;
-  if (step.partly) return heldNote(state, step.partly, ctx);
-  if (said) return note;
-  return changeFailure(
+  const by = step.held;
+  const listed = by && state.waiting.get(by.id);
+  if (by === undefined || listed === undefined || settled(listed))
+    return changeFailure(step.error, ctx.t, undefined, text);
+  if (!by.same) return listedNote(state, listed, ctx);
+  const parts = partsText(listed.found, state, ctx);
+  return html`${parts === "" ? nothing : alert("info", parts)}${changeFailure(
     step.error,
-    t,
-    {
-      checking: step.checking === true,
-      run: () => {
-        checkStep(state, step);
-      },
-      go: whileOnline(state, WINDOW_WAIT),
-    },
+    ctx.t,
+    checkOf(state, step, listed, ctx),
     text,
-  );
+  )}`;
 }
 
 /**
- * Shows the change in Aula, not settled, that a window's change waits for, in its own words, with
- * **Tjek igen** where it cannot be seen whether it was done.
+ * Shows a listed change in Aula a window's change may clash with, in its own words: on its way;
+ * not known done, with what was found of it and **Tjek igen**; or, for the minute it stays listed
+ * once settled, what was found.
  */
-export function heldNote(
+export function listedNote(
   state: CardState,
-  entry: Pending<AulaChange>,
+  change: ListedChange,
   ctx: ViewContext,
 ): TemplateResult {
   const { t } = ctx;
-  const what = entry.words(ctx);
-  if (entry.status === "sending") return alert("info", t("kgHeldAway", { what }));
+  const what = listedWhat(state, change, ctx);
+  if (change.status === "sending") return alert("info", t("kgHeldAway", { what }));
+  if (settled(change))
+    return alert(
+      "info",
+      joinSentences([what, foundText(change.status === "done" ? "done" : "not_done", t)]),
+    );
   const go = whileOnline(state, WINDOW_WAIT);
-  const checking = entry.status === "checking";
-  const said = entry.partly
-    ? `${partlyText(entry.partly, ctx)} ${t("kgHeldPartly", { what })}`
-    : t("kgHeldUnsure", { what });
+  const checking = state.waiting.checking(change.id);
+  const parts = partsText(change.found, state, ctx);
+  const said =
+    parts === "" ? t("kgHeldUnsure", { what }) : `${parts} ${t("kgHeldPartly", { what })}`;
   return html`${alert("info", `${said} ${t("kgHeldWait")}`)}
     <div class="window-actions check-again">
       <button
@@ -574,12 +614,32 @@ export function heldNote(
         aria-disabled=${go.disabled}
         aria-describedby=${go.describedBy}
         @click=${go.click(() => {
-          void checkEntry(state, entry, ctx);
+          void checkListedChange(state, change, ctx);
         })}
       >
         ${checking ? t("checking") : t("checkAgain")}
       </button>
     </div>`;
+}
+
+/**
+ * Shows the listed changes `changes` that concern a window, each once, but those that hold
+ * `steps`, which their failures show; keeps the window open while there is any.
+ */
+export function listedNotes(
+  state: CardState,
+  changes: readonly ListedChange[],
+  ctx: ViewContext,
+  ...steps: readonly Step[]
+): unknown {
+  // A step on its way shows its own change as being sent, not as a change listed.
+  if (steps.some((step) => step.busy)) return nothing;
+  const holding = new Set(steps.flatMap((step) => [step.held?.id, ...(step.own ?? [])]));
+  const shown = [...new Map(changes.map((change) => [change.id, change])).values()].filter(
+    (change) => !holding.has(change.id),
+  );
+  if (shown.length > 0) state.keep();
+  return shown.map((change) => listedNote(state, change, ctx));
 }
 
 /** Shows that Aula answered with an error, but the change was done: `what` says it was. */

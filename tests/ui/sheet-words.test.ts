@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { Ledger, sameInAula } from "../../src/ui/ledger.ts";
+import { Waiting } from "../../src/ui/waiting.ts";
 import { nestedState } from "../../src/ui/nested.ts";
 import { problemText } from "../../src/ui/sheet.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -71,7 +71,8 @@ describe("a window over another", () => {
       navigate: vi.fn(),
       callWS: vi.fn(),
       online: vi.fn(() => false),
-      changes: new Ledger(() => undefined, sameInAula),
+      waiting: new Waiting(),
+      naming: vi.fn(() => ({ children: [], name: () => "" })),
       keep: vi.fn(),
       say: vi.fn(),
     };
@@ -99,7 +100,8 @@ describe("a window over another", () => {
     nested.navigate("fravaer");
     expect(nested.callWS).toBe(state.callWS);
     expect(nested.online()).toBe(false);
-    expect(nested.changes).toBe(state.changes);
+    expect(nested.waiting).toBe(state.waiting);
+    expect(nested.naming()).toEqual({ children: [], name: expect.any(Function) as unknown });
     nested.keep();
     nested.say("Ændringen gik igennem.");
     expect(state.keep).toHaveBeenCalled();

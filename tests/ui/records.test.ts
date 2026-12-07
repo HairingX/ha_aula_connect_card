@@ -152,34 +152,21 @@ describe("Komme/gå's memory", () => {
     const listed = [
       listedChange({
         id: "u-1",
-        change: "sick/report",
-        arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id },
-        // A sick report is held only while its day lasts.
+        change: "plan/save",
+        arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id, date: "2099-11-02" },
         sent: new Date().toISOString(),
         status: "unknown",
       }),
     ];
     records.listing(IDA.entry_id, listed);
-    expect(records.aula.entries()).toEqual([]);
+    expect(records.ledger.entries()).toEqual([]);
     records.useAbout(() => ({
       children: [IDA],
       name: (child) => child.first_name,
       zone: "Europe/Copenhagen",
       days: () => [],
     }));
-    expect(records.aula.entries().map((entry) => entry.unsettledId)).toEqual(["u-1"]);
-  });
-
-  it("tells of a child's vacations only where they changed", () => {
-    const records = new PlanRecords();
-    const changed = vi.fn();
-    records.onChange(changed);
-    const vacations = [
-      { id: 71, start: "2026-12-21", end: "2026-12-23", comment: "", editable: true },
-    ];
-    records.vacationsRead(IDA.child_id, vacations);
-    records.vacationsRead(IDA.child_id, [...vacations]);
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(records.ledger.entries().map((entry) => entry.unsettledId)).toEqual(["u-1"]);
   });
 
   it("forgets a settled add no time points to, and settles nothing of it after", () => {

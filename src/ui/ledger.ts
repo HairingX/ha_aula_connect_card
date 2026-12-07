@@ -2,15 +2,12 @@
  * The ledgers of the changes sent to Aula that are not settled: each is entered before it is sent,
  * one entry for each child, and stays while it is on its way, while it cannot be seen whether it
  * was done, and while that is read back. A ledger's rule tells whether a new change touches what
- * an entry touches - {@link conflicts} for Komme/gå's, {@link sameInAula} for every other change
- * in Aula; it is asked right before every send and by every window that offers one, so that
- * nothing is sent twice, nor beside a change not settled. A change in Aula is told from another
- * by what it sends, and clashes with another by what it changes there.
+ * an entry touches - {@link conflicts} for Komme/gå's; it is asked right before every send and by
+ * every window that offers one, so that nothing is sent twice, nor beside a change not settled.
  *
  * @packageDocumentation
  */
 
-import type { Paths } from "../config/family.ts";
 import {
   mayHaveGone,
   type ChangeFailed,
@@ -18,11 +15,9 @@ import {
   type Checked,
   type CheckResult,
 } from "../core/api.ts";
-import type { ViewContext } from "../core/context.ts";
 import { addDays, daysBetween } from "../core/dates.ts";
 import type { Day, Plan, PlanRepeat, PlanRequest, UnsettledChange } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
-import type { Address } from "./address.ts";
 import { sameKey } from "./same.ts";
 
 /**
@@ -82,80 +77,6 @@ export interface Change extends Keyed {
   readonly touch: Touch;
 }
 
-/** What a change in Aula outside Komme/gå does, by its command. */
-export type AulaAction =
-  | "sick/report"
-  | "sick/undo"
-  | "message/reply"
-  | "vacation/add"
-  | "vacation/delete"
-  | "vacation_request/answer"
-  | "event/answer"
-  | "meeting/book"
-  | "meeting/move"
-  | "meeting/decline"
-  | "thread/reply"
-  | "thread/read"
-  | "thread/unread"
-  | "post/seen"
-  | "album/seen"
-  | "notifications/clear";
-
-/**
- * What a change in Aula changes, which another change clashes with: `key` names the thing, `part`
- * a part of it (none for the whole), and `from` and `to` the days of it, both included (none for
- * a thing with no days).
- */
-export interface Clash {
-  /** The thing changed. */
-  readonly key: string;
-  /** The part of it changed; the whole where undefined. */
-  readonly part?: string;
-  /** The first day of it changed. */
-  readonly from?: Day;
-  /** The last day of it changed. */
-  readonly to?: Day;
-}
-
-/** What a page shows a change in Aula in: its window, where one has an address, on a page. */
-export interface Opens {
-  /** The page. */
-  readonly page: keyof Paths;
-  /** The window's address on it, where it has one. */
-  readonly address?: Address;
-  /** The rest of the page's address, such as the area of Aula it shows. */
-  readonly query?: string;
-}
-
-/**
- * A change in Aula outside Komme/gå: the change as it is sent, which is what it is, what it
- * changes in Aula, which a different change clashes with, how it is said, and where it is shown.
- */
-export interface AulaChange extends Keyed {
-  /** What it does. */
-  readonly action: AulaAction;
-  /** The change as it is sent. */
-  readonly message: ChangeMessage;
-  /** What it does in Aula: the same change, whoever sends it, and however. */
-  readonly same: string;
-  /** What it changes in Aula. */
-  readonly clash: readonly Clash[];
-  /** Says it, as a heading would; a message's text only where `quote`, as it is by default. */
-  readonly words: (ctx: ViewContext, quote?: boolean) => string;
-  /** Where its window is opened. */
-  readonly opens: Opens;
-}
-
-/** Tells whether two messages are the same: the same command, with the same arguments. */
-export function sameMessage(a: ChangeMessage | undefined, b: ChangeMessage): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/** Tells whether two changes are the same change: they do the same in Aula. */
-export function sameChange(a: AulaChange, b: AulaChange): boolean {
-  return a.same === b.same;
-}
-
 /**
  * Returns what an entry does in Aula: what its change says of itself, else what was sent of it;
  * undefined for a change on its way that says nothing of itself.
@@ -164,14 +85,6 @@ export function identity(
   entry: Keyed & { readonly sent: ChangeMessage | undefined },
 ): string | undefined {
   return entry.same ?? (entry.sent === undefined ? undefined : sameKey(entry.sent, entry.on));
-}
-
-function collide(a: Clash, b: Clash): boolean {
-  if (a.key !== b.key) return false;
-  if (a.part !== undefined && b.part !== undefined && a.part !== b.part) return false;
-  if (a.from === undefined || a.to === undefined || b.from === undefined || b.to === undefined)
-    return true;
-  return a.from <= b.to && b.from <= a.to;
 }
 
 // The change `sent` without the fields `untold`.
@@ -192,15 +105,6 @@ export function sameSent(
   on?: Day,
 ): boolean {
   return sameKey(told(a, untold), on) === sameKey(told(b, untold), on);
-}
-
-/**
- * Tells whether two changes in Aula may not both be sent while one may have gone: the same
- * change, or two that change the same in Aula - the same thing, or a part of it, on days that
- * overlap.
- */
-export function sameInAula(a: AulaChange, b: AulaChange): boolean {
-  return sameChange(a, b) || a.clash.some((x) => b.clash.some((y) => collide(x, y)));
 }
 
 /** An entry on its way. */
@@ -502,33 +406,6 @@ export class Ledger<C extends Keyed = Change> {
     this.#changed = changed;
     this.#clash = clash;
     this.#rules = rules ?? NO_RULES;
-  }
-
-  #asked: { readonly entry: Pending<C>; readonly still: () => boolean } | undefined;
-
-  /**
-   * Asks the window `entry` is shown in to be opened next with it filled in, while `still` tells
-   * that the page is where it was asked to be.
-   */
-  ask(entry: Pending<C>, still: () => boolean = () => true): void {
-    this.#asked = { entry, still };
-  }
-
-  /**
-   * Returns the entry asked to be filled in where `test` takes it, which forgets it. One settled
-   * since, or asked for a page left since, is forgotten, and fills in nothing.
-   */
-  take(test: (entry: Pending<C>) => boolean): Pending<C> | undefined {
-    const asked = this.#asked;
-    if (asked === undefined) return undefined;
-    const key = identity(asked.entry);
-    if (!asked.still() || !this.entries().some((entry) => identity(entry) === key)) {
-      this.#asked = undefined;
-      return undefined;
-    }
-    if (!test(asked.entry)) return undefined;
-    this.#asked = undefined;
-    return asked.entry;
   }
 
   /**
