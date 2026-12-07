@@ -158,6 +158,42 @@ describe("a change of the sheet Aula Connect never had", () => {
   });
 });
 
+describe("a save refused as another change of the day clashes with it", () => {
+  it("is held, following that change, and offered again once it is listed no more", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw Object.assign(wsError("unsettled", "Another change is not settled"), {
+            translation_placeholders: { unsettled_id: "u-9", same: "false" },
+          });
+        },
+      }),
+    });
+    hass.connection.unsettled.push(
+      listed({
+        id: "u-9",
+        command: "plan/save",
+        children: [1001],
+        about: { from: TODAY, to: TODAY, repeat: "never" },
+      }),
+    );
+    hass.connection.listUnsettled();
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15");
+    await save(card);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toBeUndefined();
+    expect(texts(card, "dialog .kg-held .check-again button")).toEqual(["Tjek igen"]);
+    hass.connection.unsettled.length = 0;
+    hass.connection.listUnsettled();
+    await settled(card);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "notSent" });
+    expect(texts(card, "dialog .kg-result p")).toEqual([
+      "Ikke gemt for Ida: Idas tider blev ikke sendt.",
+    ]);
+  });
+});
+
 describe("a save whose answer the connection lost", () => {
   it("is said saved, with no error of Aula's, once Aula Connect finds it done", async () => {
     const { card } = await presence({

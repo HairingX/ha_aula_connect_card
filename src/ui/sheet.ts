@@ -2257,9 +2257,11 @@ class Sheet {
         continue;
       }
       records.forget(this.#recordOf(kid, "saving"));
-      if (followed(step.error)) {
+      // A save held by another change is followed as one that may have gone through, offered
+      // again once that change lets it go.
+      if (unsure(step.error)) {
         this.#steps.set(kid.child.child_id, { step, kid, request });
-        open.push(kid);
+        (clashed(step.error) ? failed : open).push(kid);
       } else {
         this.#failed(kid, step.error);
         failed.push(kid);
@@ -2442,14 +2444,10 @@ function writtenName(kid: Ready): string {
   return kid.values.type === "picked_up_by" ? kid.values.who.trim() : "";
 }
 
-// Whether a save that failed is followed rather than kept with its day: it may have gone through,
-// or the same change not settled held it. One another change held was surely not sent.
-function followed(error: unknown): boolean {
-  if (!unsure(error)) return false;
-  return !(
-    errorCode(error) === "unsettled" &&
-    !(error instanceof ChangeFailed && error.held?.same === true)
-  );
+// Whether a save that failed is held by a change Aula Connect lists: another change it clashes
+// with, which it was surely not sent for, rather than one that may have gone through.
+function clashed(error: unknown): boolean {
+  return error instanceof ChangeFailed && error.held?.same === false;
 }
 
 /** What a change of the sheet says where it failed, by how. */
