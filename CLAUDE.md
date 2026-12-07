@@ -158,64 +158,40 @@ set up: the README.
     the meetings' times, the replies, the read marks, a post, an album and a picture seen, and the
     notifications cleared - is read back by Aula Connect where Aula answers it with an error: found
     done, it answers with its own fields and `after_error: true`; found not done, its error is
-    `not_done`; where that cannot be read, `unknown`. `aula_connect/check` with the change's own
-    arguments, unchanged, and `change`, its command without `aula_connect/` (`sick/report`,
-    `notifications/clear`), reads it back again on a tap of **Tjek igen**, with the right of that
-    change, and answers `result`: `done`, `not_done` or `unknown`; it sends nothing to Aula. An
-    album opened and a picture shown, sent by themselves, say nothing of how they went.
-  - A change is the same as another where it does the same in Aula, as Aula Connect tells them
-    apart: a sick report or taking it back by its command, child and day; a vacation registered
-    by its children in any order, days and comment trimmed; a vacation deleted by its id; a
-    vacation request's answer by the request, child, days and comment trimmed; a day's plan saved
-    by its child, day and every field (`exit_type`, `entry`, `exit`, `exit_with`,
-    `self_decider_start`, `self_decider_end`, the comment trimmed, `spare_time` with its comment
-    trimmed, `repeat`, `never` where none, and `repeat_to`); a series deleted by its child, plan and
-    day; a name to collect added by its children sorted and the name with its spacing collapsed,
-    and deleted by its id; a meeting's time booked or moved by its command, event, child, slot and
-    time, and declined by its event and child - each through any login; and through the
-    same login only, a reply by its thread and text trimmed, whichever command sent it, a read mark
-    by its command and thread, notifications cleared by their kind, a post or an album seen by its
-    id, an invitation's answer by its event, time, answer and numbers, and an album opened, a
-    picture shown or any other by its command and arguments, without the empty ones and
-    `page`. A listed change is the same as another by every field but those its `untold` names:
-    a comment not told is never the same as one written, and clashes all the same. `aula_connect/unsettled/subscribe` with `entry_id` sends `changes`, those Aula
-    Connect cannot yet see went through or is sending: the changes sent through the entry, and
-    those of its enabled children sent through any login, where the user has that change's right
-    through it; each with `id`, `change` (the command without `aula_connect/`), `arguments` (as
-    sent, in the subscribing login's terms: its `entry_id`, `child_ids` only its enabled
-    children, and `comment` null unless every child of the change is its), `sent`
-    (ISO), `status` (`sending`, `unknown` or `checking`), and in the same login's terms
-    `children` (its enabled children of the change; for a vacation or a name deleted, the
-    vacation's or the name's children read when it was made ready; none for a change of the
-    login's own), `whole` (whether a check through it settles the change) and `untold` (the
-    fields of `arguments` it nulled, such as `comment`, or `text` for a user who may not read the
-    messages). A listing without these three, as an older Aula Connect sends, is for the
-    children its arguments name, whole, telling every field. It sends
-    them at once and at each change, and `{"ended": true}` like the others. What every login
-    lists by one `id` is one change to the cards, for the children every login's `children` tell
-    together, never worked out from the arguments, and with what any of them tells; each child's
-    part is held through the login the child's day is read through, whichever login listed it. The cards hold every listed change as their own, in every window that
-    would send it and in the lists of what waits for Aula, after a reload too; a change sent from
-    this tab is held as on its way until its answer, after which the list holds it. A listed sick report, or a day or series planned,
-    whose days are over by Home Assistant's time zone is held no longer. `aula_connect/check` with `entry_id` and
-    `unsettled_id` reads back that listed change, where it is listed through that entry (else
-    `not_found`), and settles it; through a login with only some of its children, it reads back
-    and answers for those alone and leaves it listed until checks have covered every child of it,
-    then settles it: done where every part was found done, not done where any was not. **Tjek
-    igen** reads it back through a login listing it `whole`, else once through each login listing it,
-    each read saying only what it found of the children that login listed when it was tapped: a
-    listed change read back stays held until the list drops it, saying meanwhile what was found
-    for those children ("Fundet gennemført for Ida og Oskar."), never offered again; dropped,
-    whenever that is, what was found is said for a moment - in the overview, on Tider, on
-    Henteansvarlige and in Komme/gå's snackbar alike - and one found not done is offered again. A
-    name found added or deleted is remembered through the login each child's day is read through. Checks of one listed change at the same time read it once and answer alike. A
-    change or check whose entry is unloaded while it is made ready is `not_found`, nothing sent:
-    a sure failure, offered again. A change sent while the same is listed is refused with
-    `unsettled`: it is held as that change is, with its **Tjek igen**, never shown as a failure
-    nor offered again. A change Aula Connect could not note before sending it is refused with
-    `home_assistant_error` and the translation key `not_written`: nothing was sent, and it is
-    offered again. Every window says both in the same words, Tider's sheet included. An older Aula Connect that answers `unknown_command` to the subscription
-    leaves the cards to hold what they sent themselves, in memory.
+    `not_done`; where that cannot be read, `unknown`, with `unsettled_id`, the listed change it
+    is, among its translation placeholders. Each tap of a window outside Komme/gå sends its change
+    with `request`, a key of its own, new for every tap and for every item a retry sends again;
+    `aula_connect/request` with that key answers what became of the tap: `preparing` (asked again
+    after a second), `unknown` (never made ready, nothing sent: offered again), `done` with its
+    `result`, `failed` with its `error`, or `unsettled` with `unsettled_id`, `same` and `change`,
+    the listed change's status. It is asked where a change's answer was lost, once connected, and
+    where the window's own listed change is listed no more. An album opened and a picture shown,
+    sent by themselves, say nothing of how they went, and are not listed.
+  - Aula Connect tells which changes are the same and which clash; the cards tell nothing apart
+    themselves. `aula_connect/unsettled/subscribe`, with no `entry_id`, sends `changes`, those of
+    the user's logins Aula Connect cannot yet see went through, or is sending or has just settled:
+    each with `id`, `command` (without `aula_connect/`), `entry_id`, `status` (`sending`,
+    `unknown`, `checking`, and for a moment `done` or `not_done`), `sent` (ISO), `about` (`from`
+    and `to`, its days or null, and where told `event_id`, `occurrence`, `thread_id`, `post_id`,
+    `album_id`, `media_id`, `request_id` and `kind`), `same`, `children` (none for a change of the
+    login's own), `found` (by child, `done` or `not_done`, what reading it back found of each so
+    far), `title`, `comment`, `text` and `untold`, the fields it does not tell, of which the cards
+    say nothing. It is subscribed once per connection, again once the connection is ready, and
+    sends `{"ended": true}` like the others. A window shows the listed changes that concern it: of
+    a command that can clash with its own, as Aula Connect groups them, then of one of its
+    children, or of its login for a change of a login's own, then about what it is about; each in
+    words made from the listing's own fields. A window's own change refused or unsure is followed
+    by the listed change it names: found done, the window's change is done; found not done, it is
+    offered again; a change it clashed with offers it again once that one is settled or listed no
+    more. **Tjek igen** is `aula_connect/check` with `unsettled_id` alone; it answers `result` and
+    `found`, sends nothing to Aula, and what it found is said in the change's own words. A change
+    sent while the same is listed is refused with `unsettled` and `same`: it is held as that
+    change is, with its **Tjek igen**, never shown as a failure nor offered again. A change Aula
+    Connect could not note before sending it is refused with `home_assistant_error` and the
+    translation key `not_written`: nothing was sent, and it is offered again. "Venter på Aula" on
+    the overview lists every listed change the cards have words for but one being sent, each
+    opening its page and window, with **Tjek igen** until it is settled. Komme/gå - Tider, Fravær's
+    plans and Henteansvarlige - holds the changes it sent itself, in memory.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula
     has a badge of it, and only for a user who may see what is unread), `important` with

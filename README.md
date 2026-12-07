@@ -583,10 +583,8 @@ since and the times are not sent yet, Aula refused it, or the institution's hour
 change went through, the row and the sheet offer **Tjek igen**, which only reads it back and
 sends nothing; the change is not offered again meanwhile, nor another that touches the same day,
 series or name: the sheet or the window that would send it says why, with that change's own
-**Tjek igen**. A day, a series or a name who collects that Aula Connect lists as not yet seen to
-go through - after a reload, or sent from another device - is held the same way, and its **Tjek
-igen** reads it back by its id, until its day is over, as Home Assistant's time zone counts it:
-a day gone by, or a series with none of its days left, is no longer held. A change is marked on the one day it touches, or for a series, saved or deleted,
+**Tjek igen**, until its day is over, as Home Assistant's time zone counts it: a day gone by, or a
+series with none of its days left, is no longer held. A change is marked on the one day it touches, or for a series, saved or deleted,
 on the first day from today the series covers, as long as a day of it is left: at midnight it
 moves on to the next, with what was found of it, even while it is read back, and a series not
 saved, held back by a name or found not done, is sent from there. It never takes the place of
@@ -933,102 +931,45 @@ same words, Tider's sheet and Henteansvarlige included:
 - A change Aula Connect could not note before sending it: "Aula Connect kunne ikke notere
   ændringen, så intet blev sendt. Prøv igen." Nothing was sent, and the window offers it again.
 
-Every change sent to Aula is held, not only while its window is open: the dashboard keeps it, for
-every card on the same connection, from the moment it is sent until it is done, found not done, or
-read back. Aula Connect keeps them too, whoever sent them and from where, and lists them to the
-dashboard (`aula_connect/unsettled/subscribe`): after a reload, on another device, or sent by the
-other guardian, a change not yet seen to go through is held the same way, in every window that
-would send it. A change sent from this tab is held as on its way until it is answered; from then on
-Aula Connect's list holds it. With an Aula Connect that lists none, the dashboard holds only what
-it sent itself, in memory, until a reload. A window asks two questions of what is held.
+Every change sent to Aula is held, not only while its window is open. Aula Connect keeps every
+change it cannot yet see went through, whoever sent it and from where, and lists them to the
+dashboard once per connection (`aula_connect/unsettled/subscribe`): after a reload, on another
+device, or sent by the other guardian, a change not yet seen to go through is held the same way.
+Aula Connect alone tells which changes are the same and which clash; the dashboard asks it, and
+tells nothing apart itself. Each tap sends its change with a key of its own, and where its answer
+was lost, the window asks Aula Connect what became of that tap (`aula_connect/request`) once the
+connection is back: never made ready, it is offered again; done, the window says so; listed, the
+window follows that listed change. A window shows every listed change that concerns it - of the
+same part of Aula, then of one of its children, or of its login for a change of a login's own, then
+about the same thing - in that change's own words, made from what Aula Connect tells of it.
 
-- **Is it this window's own change?** Only the same change is: one that does the same in Aula as
-  the change the window would send now, as Aula Connect tells them apart. Then the window shows
-  that change: on its way, or that it cannot be seen whether it went, with its **Tjek igen**; found
-  done, there or anywhere else, the window says what it did, and found not done, it offers it
-  again.
-- **Does it clash with a change held?** A different change clashes where Aula would not take both
-  while the other may have gone. The window's button is then off, and the window says which change
-  it waits for, in that change's own words ("Det kan ikke ses, om dette gik igennem: Sygemelding af
-  Ida i dag, sendt som Lise Testesen."), with that change's **Tjek igen**. Once that change is
-  settled, the window reads its own state again; it never says its own change was done because the
-  other one was.
-
-What is the same change:
-
-| Change                                   | The same where it has the same                                                                    | Through        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------- |
-| A sick report, taking it back            | Command, child and day                                                                            | Any login      |
-| Registering a vacation                   | Children in any order, days, comment trimmed                                                      | Any login      |
-| Deleting a vacation                      | The vacation                                                                                      | Any login      |
-| Answering a vacation request             | Request, child, days, comment trimmed                                                             | Any login      |
-| Saving a day or a series                 | Child, day, every field of the plan, its comments trimmed, the repeat (never where none is given) | Any login      |
-| Deleting a series from a day             | Child, series and day                                                                             | Any login      |
-| Adding a name who collects               | Children in any order, and the name, its spacing aside                                            | Any login      |
-| Deleting a name who collects             | The name                                                                                          | Any login      |
-| Booking or moving a meeting's time       | Command, event, child, slot and time                                                              | Any login      |
-| Declining a meeting                      | Event and child, whatever time was booked                                                         | Any login      |
-| A reply, or a message about a sick child | Thread and text trimmed, whichever sent it                                                        | The same login |
-| Marking a thread read or unread          | Command and thread                                                                                | The same login |
-| Clearing notifications                   | The part of Aula, or every part                                                                   | The same login |
-| Marking a post or an album seen          | Command, and the post or the album                                                                | The same login |
-| An album opened, a picture shown         | Command, and its arguments, without empty ones                                                    | The same login |
-| Answering an invitation                  | Event, time, answer, adults and children                                                          | The same login |
-
-The page a thread was read on, further back, is never part of a change. Aula Connect lists a change
-sent through another login as the login listing it has it: through that login, for those of its
-children it has, and with the comment only where every child of the change is that login's. What
-the logins list of one change is held as that one change, for every child any of them lists, and
-with what any of them tells, such as the comment. A comment none of them tells is never the same
-as one written here: such a vacation is held as a different change, and clashes with a vacation of
-those children on those days.
-
-What clashes:
-
-| Change                                        | Clashes with a change of                               |
-| --------------------------------------------- | ------------------------------------------------------ |
-| A sick report, and taking it back             | The child's sick day, through any login and sender     |
-| A message about a sick child, a reply         | The same text in the same thread, and its read mark    |
-| Registering or deleting a vacation            | The same child, where the days overlap                 |
-| Answering a vacation request                  | The request, for the same child                        |
-| Answering an invitation                       | The event, the whole or the same time of it, the login |
-| Booking, moving or declining a meeting's time | The event and the child                                |
-| Marking a thread read or unread               | The thread's read mark, through the login              |
-| Marking a post or an album seen               | The post or the album, through the login               |
-| Clearing notifications                        | The same part of Aula, or every part, the login        |
+- **Its own change:** on its way, or that it cannot be seen whether it went, with its **Tjek igen**;
+  found done, the window says what it did, and found not done, it offers it again.
+- **Another change it clashes with:** the window says which change it waits for, in that change's
+  own words ("Det kan ikke ses, om dette gik igennem: Sygemelding af Ida i dag, sendt som Lise
+  Testesen."), with that change's **Tjek igen**. Once that change is settled or listed no more,
+  the window offers its own again; it never says its own change was done because the other one
+  was.
 
 Two different replies in a thread do not clash. Nothing typed or chosen in a window lets go of what
 is held, and what is filled in stays editable meanwhile. A window whose own change is on its way,
-cannot be seen to have gone, or is being read back stays open after ten minutes without a touch;
-closed by its X, it forgets nothing, and opened again for the same change it shows it again.
+cannot be seen to have gone, or is being read back stays open after ten minutes without a touch.
 
-The overview shows, under **Venter på Aula**, every change sent to Aula that cannot be seen to have
-gone - those this tab sent and those Aula Connect lists - in its own words, each with its **Tjek
-igen**, which reads it back, a listed one by its id through a login Aula Connect says a check
-settles it through, else once through each login listing it, and sends nothing. What it found is said in the change's place for a moment, and to a screen reader: "Ændringen
-gik igennem.", "Ændringen gik ikke igennem og kan laves igen." or "Det kan stadig ikke ses, om
-ændringen gik igennem."; a window opened then shows it done, or offers it again. A login with only
-some of a change's children reads back only theirs, so a listed change stays held until Aula
-Connect lists it no more: meanwhile its row, its window and Komme/gå say what each read found of
-the children it read ("Fundet gennemført for Ida og Oskar." or "Fundet ikke gennemført for Ida."),
-nothing of a child none of them read, with its **Tjek igen**, and never offer it again. Once the
-list drops it, however long after, what was found is said as above for a moment - in the overview,
-on **Tider**, on **Henteansvarlige** and in Komme/gå's snackbar alike - and a change found not done
-is offered again. A change several logins list is one change, for every child any of them tells
-it is for, each child's part held where that child's day is read; a name found added or deleted
-is remembered there too. Only the changes
-the user may make now, through a login of the children concerned, are listed, and a message's text
-is quoted only to a user who may read the messages; a change another window knew more of, such as
-the event's title, is said in general words ("Svar på en invitation"). A change for none of the
-children listed to the user is left out.
+The overview shows, under **Venter på Aula**, every change Aula Connect lists that cannot be seen
+to have gone, but one being sent, in its own words, each with its **Tjek igen**, which reads it
+back by its id and sends nothing. What it found is said for a moment, and to a screen reader:
+"Ændringen gik igennem.", "Ændringen gik ikke igennem og kan laves igen." or "Det kan stadig ikke
+ses, om ændringen gik igennem."; a change Aula Connect found done or not done is said so in its
+row for as long as it lists it, without **Tjek igen**. Where a read found something of only some
+of the children, the row says what was found of each ("Fundet gennemført for Ida. Fundet ikke
+gennemført for Oskar."). A field Aula Connect does not tell, such as a message's text to a user
+who may not read the messages, is never said; a change it tells too little of is said in general
+words ("Svar på en invitation"). A sick report, and taking it back, is said for its day: "i dag",
+"i går", or the date.
 
-A sick report, and taking it back, is said for its day: "i dag", "i går", or the date. Aula tells
-only today's sickness, so once its day is over, as Home Assistant's time zone counts it, such a
-change can no longer be read back, and it leaves the list, even before Aula Connect's list drops it.
-
-A tap on one opens its window on its page, filled with that change: the children, the days, the
-comment, the sender, the thread and the text, for as long as the change waits and the page is the
-one asked for. A change whose page the dashboard leaves out is listed without opening.
+A tap on one opens its window on its page. A change whose page the dashboard leaves out is listed
+without opening. Komme/gå - Tider, Fravær's plans and Henteansvarlige - holds the changes it sent
+itself, in memory, and says them on its own pages.
 
 A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
 again, as an add carries its window's `request` and is kept once, and deleting a change no longer
@@ -1164,32 +1105,25 @@ login it reads that kind through, your own first.
   when an area is shown and again when what is unread of it changes; an item naming a time of a
   repeating event has its day as `occurrence`, which its window opens;
   `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
-- `aula_connect/check` with the arguments of a change Aula answered with an error and `change`,
-  its command without `aula_connect/` (such as `sick/report`), on a tap of **Tjek igen**: it reads
-  back whether the change was done, and sends nothing to Aula. A change answers `after_error: true`
-  where Aula answered with an error and it was found done, and fails with `not_done` or `unknown`,
-  `unsettled` where the same change is listed as not settled, or `home_assistant_error` with the
+- `aula_connect/check` with `unsettled_id`, the id of a change Aula Connect lists, on a tap of
+  **Tjek igen**: it reads back whether the change was done, and sends nothing to Aula; it answers
+  `result` and `found`, what was found of each child. Komme/gå reads back a change it sent itself
+  with that change's arguments and `change`, its command without `aula_connect/`. A change answers
+  `after_error: true` where Aula answered with an error and it was found done, and fails with
+  `not_done`, `unknown` with the listed change's `unsettled_id`, `unsettled` with the
+  `unsettled_id` and `same` of the listed change that holds it, or `home_assistant_error` with the
   translation key `not_written` where nothing was sent; `not_found`, as where its login was
-  unloaded while it was made ready, sent nothing, and the change is offered again. For a change
-  Aula Connect lists, the check is `unsettled_id`, its id, and `entry_id`, the login that lists
-  every child of it, else one check through each login listing it; through a login with only some
-  of its children, it answers for those alone and leaves the change listed until checks have
-  covered every child of it - done where every part was found done, not done where any was not -
-  and checks of one change at the same time read it once.
-- `aula_connect/unsettled/subscribe` with an `entry_id`, for each login the user reads, by every
-  card: the changes sent through it and those of its children sent through any login that cannot
-  yet be seen to go through, each with its `id`, `change`, `arguments`, `sent`, `status`
-  (`sending`, `unknown` or `checking`), and as that login has it: `children`, the change's
-  children whose device is enabled in it (for a deleted vacation or name, those it was read for
-  when the change was made ready; none for a change of the login's own), `whole`, whether a check
-  through it settles the change, and `untold`, the fields of `arguments` it does not tell, such as
-  a `comment` that is not every child's or a message's `text` to a user who may not read the
-  messages. The `arguments` are as that login has the change: its own `entry_id` and `child_ids`
-  holding only its children whose device is enabled. A change is the same as another by every
-  field but those untold. Without `children`, `whole` and `untold`, a change is taken to be for
-  the children its arguments name, settled by a check through the login listing it, and telling
-  every field. An Aula Connect that answers `unknown_command` leaves the cards to their own
-  memory.
+  unloaded while it was made ready, sent nothing, and the change is offered again.
+- `aula_connect/request` with `request`, the key a window outside Komme/gå sent its change with,
+  where the change's answer was lost, or its listed change is listed no more: `preparing`,
+  `unknown`, `done` with its `result`, `failed` with its `error`, or `unsettled` with the listed
+  change's `unsettled_id`, `same` and status. It sends nothing to Aula.
+- `aula_connect/unsettled/subscribe`, with no `entry_id`, once per connection, by every card: the
+  changes of the user's logins Aula Connect cannot yet see went through, or is sending, or has
+  just settled, each with its `id`, `command`, `entry_id`, `status` (`sending`, `unknown`,
+  `checking`, `done` or `not_done`), `sent`, `about` (its days, and what it is about), `same`,
+  `children`, `found`, `title`, `comment`, `text`, and `untold`, the fields it does not tell, such
+  as a message's `text` to a user who may not read the messages.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the overview and **Uge** once a day, and by **Tider** and its
   sheet 62 days at a time from today, once a day and again after Aula refused a save for the
