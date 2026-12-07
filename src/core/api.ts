@@ -1134,10 +1134,16 @@ function unsettledChange(item: Fields): UnsettledChange | undefined {
   const args = fields(item.arguments);
   if (!text(item.id) || !text(item.change) || !args || !text(item.sent) || status === undefined)
     return undefined;
+  // An Aula Connect that tells none of whom a listing is for lists it whole, as it was sent.
   return {
     id: item.id,
     change: item.change,
     arguments: args,
+    children: ids(
+      Array.isArray(item.children) ? item.children : [args.child_ids, args.child_id].flat(),
+    ),
+    whole: typeof item.whole === "boolean" ? item.whole : true,
+    untold: list(item.untold).filter(text),
     sent: item.sent,
     status,
   };

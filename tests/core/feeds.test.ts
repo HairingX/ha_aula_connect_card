@@ -437,7 +437,40 @@ describe("the changes Aula Connect keeps as not settled", () => {
           "x",
         ],
       }),
-    ).toEqual([change, { ...change, id: "u-2", status: "checking" }]);
+    ).toEqual([
+      { ...change, children: [1001], whole: true, untold: [] },
+      { ...change, id: "u-2", status: "checking", children: [1001], whole: true, untold: [] },
+    ]);
     expect(unsettledOf({})).toEqual([]);
+  });
+
+  it("are read with whom each is for, whether a check settles it, and what it does not tell", () => {
+    const change = {
+      id: "u-1",
+      change: "vacation/add",
+      arguments: { entry_id: "entry-a", child_ids: [1002], comment: null },
+      children: [1002, "x"],
+      whole: false,
+      untold: ["comment", 3],
+      sent: "2026-10-29T08:00:00+00:00",
+      status: "unknown",
+    };
+    expect(unsettledOf({ changes: [change] })).toEqual([
+      { ...change, children: [1002], untold: ["comment"] },
+    ]);
+  });
+
+  it("are each for the children their arguments name, and read back whole, where none is told", () => {
+    // An Aula Connect that tells none of the three lists each change as it was sent.
+    const change = {
+      id: "u-1",
+      change: "vacation/delete",
+      arguments: { entry_id: "entry-a", vacation_id: 7 },
+      sent: "2026-10-29T08:00:00+00:00",
+      status: "unknown",
+    };
+    expect(unsettledOf({ changes: [change] })).toEqual([
+      { ...change, children: [], whole: true, untold: [] },
+    ]);
   });
 });

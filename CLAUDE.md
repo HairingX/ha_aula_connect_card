@@ -177,29 +177,38 @@ set up: the README.
     by its command and thread, notifications cleared by their kind, a post or an album seen by its
     id, an invitation's answer by its event, time, answer and numbers, and an album opened, a
     picture shown or any other by its command and arguments, without the empty ones and
-    `page`. A comment Aula Connect lists as null is not told: never the same as one written, it
-    clashes all the same. `aula_connect/unsettled/subscribe` with `entry_id` sends `changes`, those Aula
+    `page`. A listed change is the same as another by every field but those its `untold` names:
+    a comment not told is never the same as one written, and clashes all the same. `aula_connect/unsettled/subscribe` with `entry_id` sends `changes`, those Aula
     Connect cannot yet see went through or is sending: the changes sent through the entry, and
     those of its enabled children sent through any login, where the user has that change's right
     through it; each with `id`, `change` (the command without `aula_connect/`), `arguments` (as
     sent, in the subscribing login's terms: its `entry_id`, `child_ids` only its enabled
     children, and `comment` null unless every child of the change is its), `sent`
-    (ISO) and `status` (`sending`, `unknown` or `checking`). It sends
+    (ISO), `status` (`sending`, `unknown` or `checking`), and in the same login's terms
+    `children` (its enabled children of the change; for a vacation or a name deleted, the
+    vacation's or the name's children read when it was made ready; none for a change of the
+    login's own), `whole` (whether a check through it settles the change) and `untold` (the
+    fields of `arguments` it nulled, such as `comment`, or `text` for a user who may not read the
+    messages). A listing without these three, as an older Aula Connect sends, is for the
+    children its arguments name, whole, telling every field. It sends
     them at once and at each change, and `{"ended": true}` like the others. What every login
-    lists by one `id` is one change to the cards, for every child any of them lists and with what
-    any of them tells. The cards hold every listed change as their own, in every window that
+    lists by one `id` is one change to the cards, for the children every login's `children` tell
+    together, never worked out from the arguments, and with what any of them tells; each child's
+    part is held through the login the child's day is read through, whichever login listed it. The cards hold every listed change as their own, in every window that
     would send it and in the lists of what waits for Aula, after a reload too; a change sent from
     this tab is held as on its way until its answer, after which the list holds it. A listed sick report, or a day or series planned,
     whose days are over by Home Assistant's time zone is held no longer. `aula_connect/check` with `entry_id` and
     `unsettled_id` reads back that listed change, where it is listed through that entry (else
     `not_found`), and settles it; through a login with only some of its children, it reads back
-    and answers for those alone and leaves it listed, so the list decides. **Tjek igen** reads it
-    back through the login that lists every child of it, else once through each login listing it,
+    and answers for those alone and leaves it listed until checks have covered every child of it,
+    then settles it: done where every part was found done, not done where any was not. **Tjek
+    igen** reads it back through a login listing it `whole`, else once through each login listing it,
     each read saying only what it found of the children that login listed when it was tapped: a
     listed change read back stays held until the list drops it, saying meanwhile what was found
     for those children ("Fundet gennemført for Ida og Oskar."), never offered again; dropped,
-    whenever that is, what was found is said for a moment, and one found not done is offered
-    again. Checks of one listed change at the same time read it once and answer alike. A
+    whenever that is, what was found is said for a moment - in the overview, on Tider, on
+    Henteansvarlige and in Komme/gå's snackbar alike - and one found not done is offered again. A
+    name found added or deleted is remembered through the login each child's day is read through. Checks of one listed change at the same time read it once and answer alike. A
     change or check whose entry is unloaded while it is made ready is `not_found`, nothing sent:
     a sure failure, offered again. A change sent while the same is listed is refused with
     `unsettled`: it is held as that change is, with its **Tjek igen**, never shown as a failure

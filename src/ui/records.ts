@@ -234,6 +234,8 @@ export interface PendingItem {
   readonly sent: ChangeMessage | undefined;
   /** What holds it. */
   readonly holder: Holder;
+  /** What reading it back found, said for a while once Aula Connect lists it no more. */
+  readonly found?: CheckResult;
 }
 
 const RECORD_STATUS: Readonly<Record<RecordStatus, PendingStatus>> = {
@@ -606,22 +608,23 @@ export class PlanRecords {
         holder: { kind: "delete", delete: each },
       });
     }
+    // The changes the ledger alone holds, and for a while what reading one back found once it was
+    // listed no more.
     const found = new Map<string, PendingItem>();
-    for (const entry of this.ledger.unsettled()) {
-      const { touch } = entry;
+    const ledger = [
+      ...this.ledger.unsettled().map((entry) => ({ entry, result: undefined })),
+      ...this.ledger.said(),
+    ];
+    for (const { entry, result } of ledger) {
       const key = JSON.stringify(entry.sent);
       if (held.has(key) || found.has(key)) continue;
-      found.set(key, {
-        id: `change|${key}`,
-        action: entry.action,
-        childId: entry.childId,
-        touch,
-        status: entry.status,
-        day: touch.kind === "name" ? undefined : firstDay(touch, today),
-        hidden: entry.hidden === true,
-        sent: entry.sent,
-        holder: { kind: "entry", entry },
-      });
+      const item = itemOf(entry, today);
+      found.set(
+        key,
+        result === undefined
+          ? item
+          : { ...item, id: `found|${key}`, status: "failed", found: result },
+      );
     }
     // The names, with no day, come last.
     return [...items, ...found.values()].sort((a, b) => (a.day ?? "~").localeCompare(b.day ?? "~"));
@@ -933,14 +936,14 @@ export class PlanRecords {
   // delete once the plans of every child it was sent for are known and no plans of the entry list
   // its id. Shown for some children alone, it stays not confirmed for all of them.
   #settleShown(): void {
-    const changes = new Map<string, { entry: Unsettled; name: string; children: number[] }>();
+    const changes = new Map<string, { name: string; entries: Unsettled[] }>();
     for (const entry of this.ledger.unsettled()) {
       const { touch } = entry;
       if (touch.kind !== "name") continue;
       const key = JSON.stringify(entry.sent);
       const found = changes.get(key);
-      if (found) found.children.push(entry.childId);
-      else changes.set(key, { entry, name: touch.name, children: [entry.childId] });
+      if (found) found.entries.push(entry);
+      else changes.set(key, { name: touch.name, entries: [entry] });
     }
     const ids = (entryId: string): Set<number> =>
       new Set(
@@ -948,14 +951,20 @@ export class PlanRecords {
           .filter(([key]) => key.startsWith(`${entryId}|`))
           .flatMap(([, others]) => others.map((other) => other.id)),
       );
-    for (const { entry, name, children } of changes.values())
+    // Each child's part is told by the plans of the entry its day is read through.
+    for (const { name, entries } of changes.values()) {
+      const [{ sent, action }] = entries as [Unsettled, ...Unsettled[]];
       if (
-        entry.action === "pickup/add"
-          ? children.every((child) => hasName(this.names(entry.entryId, child), name))
-          : children.every((child) => this.#listed.has(childKey(entry.entryId, child))) &&
-            !ids(entry.entryId).has(Number(entry.sent.pickup_id))
+        action === "pickup/add"
+          ? entries.every((entry) => hasName(this.names(entry.entryId, entry.childId), name))
+          : entries.every(
+              (entry) =>
+                this.#listed.has(childKey(entry.entryId, entry.childId)) &&
+                !ids(entry.entryId).has(Number(sent.pickup_id)),
+            )
       )
-        this.#found(entry.sent);
+        this.#found(sent);
+    }
   }
 
   /** Hides changes from the snackbar, leaving them where they are shown. */
@@ -1032,6 +1041,22 @@ export class PlanRecords {
       this.region.textContent = text;
     }, delay);
   }
+}
+
+// The item of a change the ledger alone holds.
+function itemOf(entry: Unsettled, today: Day): PendingItem {
+  const { touch } = entry;
+  return {
+    id: `change|${JSON.stringify(entry.sent)}`,
+    action: entry.action,
+    childId: entry.childId,
+    touch,
+    status: entry.status,
+    day: touch.kind === "name" ? undefined : firstDay(touch, today),
+    hidden: entry.hidden === true,
+    sent: entry.sent,
+    holder: { kind: "entry", entry },
+  };
 }
 
 // A name's add as an item, shown on `record`, the times it holds back, where it holds any.

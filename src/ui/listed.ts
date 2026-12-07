@@ -82,12 +82,6 @@ function anId(value: unknown): string | number {
   return typeof value === "number" ? value : str(value);
 }
 
-function numbers(value: unknown): number[] {
-  return Array.isArray(value)
-    ? (value as unknown[]).filter((each): each is number => typeof each === "number")
-    : [];
-}
-
 function days(value: unknown): VacationDay[] {
   return Array.isArray(value)
     ? (value as unknown[]).flatMap((each) => {
@@ -213,7 +207,7 @@ const MAKE: Readonly<Record<string, Make>> = {
   },
   "vacation/add": (listed, about) => {
     const args = listed.arguments;
-    const ids = numbers(args.child_ids);
+    const ids = listed.children;
     const known = about.children.filter(
       (child, at, all) =>
         ids.includes(child.child_id) &&
@@ -233,7 +227,7 @@ const MAKE: Readonly<Record<string, Make>> = {
     const id = anId(args.vacation_id);
     const children = about.children.filter(
       (child, at, all) =>
-        child.entry_id === entry.entry_id &&
+        listed.children.includes(child.child_id) &&
         all.findIndex((each) => each.child_id === child.child_id) === at,
     );
     const known = children.flatMap((child) => {
@@ -331,25 +325,31 @@ const MAKE: Readonly<Record<string, Make>> = {
   },
 };
 
-// The entry a ledger holds of a listed change: on its way, or not confirmed, or read back now.
-// The children a listed change is for, with their names: those of the change made of it where it
-// is several children's, else those its arguments name, else its own child; none for a change of
-// the login's own.
-function namesFor(listed: UnsettledChange, change: Keyed, about: ListedAbout): ListedChild[] {
-  const args = listed.arguments;
-  const named = [
-    ...numbers(args.child_ids),
-    ...(args.child_id === undefined ? [] : [num(args.child_id)]),
-  ];
-  const ids = change.children ?? (named.length > 0 ? named : [change.childId]);
-  return [...new Set(ids)]
-    .filter((id) => id !== 0)
-    .map((id) => {
-      const child = about.children.find((each) => each.child_id === id);
-      return { id, name: child ? about.name(child) : "" };
-    });
+// The children a listed change is for, with their names.
+function namesFor(listed: UnsettledChange, about: ListedAbout): ListedChild[] {
+  return listed.children.map((id) => {
+    const child = about.children.find((each) => each.child_id === id);
+    return { id, name: child ? about.name(child) : "" };
+  });
 }
 
+// The entry a child's day is read through, which holds what is listed of the child; `listed`
+// for a child the user is listed no entry of.
+function readingOf(about: ListedAbout, childId: number, listed: unknown): string {
+  return about.children.find((child) => child.child_id === childId)?.entry_id ?? str(listed);
+}
+
+// A listed change as it is held: through the entry its first child's day is read through, where
+// it is a child's.
+function heldOf(listed: UnsettledChange, about: ListedAbout): UnsettledChange {
+  const [first] = listed.children;
+  const args = listed.arguments;
+  return first === undefined
+    ? listed
+    : { ...listed, arguments: { ...args, entry_id: readingOf(about, first, args.entry_id) } };
+}
+
+// The entry a ledger holds of a listed change: on its way, or not confirmed, or read back now.
 function pendingOf<C extends Keyed>(
   listed: UnsettledChange,
   change: C,
@@ -359,7 +359,8 @@ function pendingOf<C extends Keyed>(
   const keyed = {
     ...change,
     unsettledId: listed.id,
-    listedFor: namesFor(listed, change, about),
+    listedFor: namesFor(listed, about),
+    untold: listed.untold,
   };
   return listed.status === "sending"
     ? { ...keyed, status: "sending", sent: undefined }
@@ -376,11 +377,14 @@ export function listedAula(
   listed: readonly UnsettledChange[],
   about: ListedAbout,
 ): Listed<AulaChange>[] {
-  return listed.flatMap((each) => {
-    const made = MAKE[each.change]?.(each, about);
+  return listed.flatMap((listing) => {
+    // Said as made through the login that lists it, held through the one the child is read through.
+    const made = MAKE[listing.change]?.(listing, about);
     if (made === undefined) return [];
+    const each = heldOf(listing, about);
     const sent = listedMessage(each);
-    return [pendingOf(each, { ...made, message: sent, same: sameKey(sent, made.on) }, sent, about)];
+    const held = { ...made, entryId: str(each.arguments.entry_id), message: sent };
+    return [pendingOf(each, { ...held, same: sameKey(sent, made.on) }, sent, about)];
   });
 }
 
@@ -415,15 +419,15 @@ function planChanges(listed: UnsettledChange, about: ListedAbout): Change[] {
       return [deleteChange(entryId, childId, { ...series, id }, str(args.date))];
     }
     case "pickup/add":
-      return numbers(args.child_ids).map((id) => nameChange(entryId, id, str(args.name)));
+      return listed.children.map((id) =>
+        nameChange(readingOf(about, id, entryId), id, str(args.name)),
+      );
     case "pickup/delete":
       // The name is told by the children's lists of who collects, where it is in one.
-      return about.children.flatMap((child) => {
-        if (child.entry_id !== entryId) return [];
-        const name = about
-          .names(entryId, child.child_id)
-          .find((each) => each.id === num(args.pickup_id))?.name;
-        return name === undefined ? [] : [nameDeleteChange(entryId, child.child_id, name)];
+      return listed.children.flatMap((id) => {
+        const through = readingOf(about, id, entryId);
+        const name = about.names(through, id).find((each) => each.id === num(args.pickup_id))?.name;
+        return name === undefined ? [] : [nameDeleteChange(through, id, name)];
       });
     default:
       return [];
@@ -432,7 +436,8 @@ function planChanges(listed: UnsettledChange, about: ListedAbout): Change[] {
 
 /** Returns the changes of Komme/gå among `listed`, as its ledger holds them, one for each child. */
 export function listedPlans(listed: readonly UnsettledChange[], about: ListedAbout): Listed[] {
-  return listed.flatMap((each) => {
+  return listed.flatMap((listing) => {
+    const each = heldOf(listing, about);
     const sent = listedMessage(each);
     return planChanges(each, about).map((change) =>
       pendingOf(each, { ...change, same: sameKey(sent) }, sent, about),

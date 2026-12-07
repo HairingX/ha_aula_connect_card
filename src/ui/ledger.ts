@@ -58,10 +58,10 @@ export interface Keyed {
   readonly on?: Day;
   /** Aula Connect's id of it, where Aula Connect lists it as not settled. */
   readonly unsettledId?: string;
-  /** The entry Aula Connect lists it through, where it does: the one it is read back through. */
-  readonly listedThrough?: string;
   /** The children Aula Connect lists it for, with their names, where it lists it. */
   readonly listedFor?: readonly ListedChild[];
+  /** The fields of it Aula Connect does not tell, where it lists it. */
+  readonly untold?: readonly string[];
   /** The children it is a change of, where it is one of several children's at once. */
   readonly children?: readonly number[];
 }
@@ -174,20 +174,24 @@ function collide(a: Clash, b: Clash): boolean {
   return a.from <= b.to && b.from <= a.to;
 }
 
-// The change `a` with what `b` does not tell: a field `b` lists as null, as Aula Connect lists a
-// comment or a text it may not tell the login listing it.
-function untold(a: ChangeMessage, b: ChangeMessage): ChangeMessage {
+// The change `sent` without the fields `untold`.
+function told(sent: ChangeMessage, untold: readonly string[]): ChangeMessage {
   return Object.fromEntries(
-    Object.entries(a).map(([name, value]) => [name, b[name] === null ? null : value]),
+    Object.entries(sent).map(([name, value]) => [name, untold.includes(name) ? null : value]),
   ) as ChangeMessage;
 }
 
 /**
  * Tells whether the changes `a` and `b` are the same change sent, `on` the day it is for where its
- * command does not say it: what one does not tell is not compared.
+ * command does not say it, the fields `untold` not compared.
  */
-export function sameSent(a: ChangeMessage, b: ChangeMessage, on?: Day): boolean {
-  return sameKey(untold(a, b), on) === sameKey(untold(b, a), on);
+export function sameSent(
+  a: ChangeMessage,
+  b: ChangeMessage,
+  untold: readonly string[],
+  on?: Day,
+): boolean {
+  return sameKey(told(a, untold), on) === sameKey(told(b, untold), on);
 }
 
 /**
@@ -237,6 +241,7 @@ export type Pending<C extends Keyed = Change> = Sending<C> | Unsettled<C>;
 /** An entry made of what Aula Connect lists, with the children it is listed for. */
 export type Listed<C extends Keyed = Change> = Pending<C> & {
   readonly listedFor: readonly ListedChild[];
+  readonly untold: readonly string[];
 };
 
 /** The error a change is refused with, unsent, as `by` touches what it touches. */
@@ -370,8 +375,7 @@ export const FOUND_MS = 10_000;
 
 /**
  * How Aula Connect lists a change not settled: its id, and the entries it is read back through -
- * the one that lists every child of it, which settles it, else every one listing it, each for its
- * own children.
+ * one whose check settles it, else every one listing it, each for its own children.
  */
 export interface Listing {
   /** Aula Connect's id of it. */
@@ -395,12 +399,10 @@ export interface Checking<C extends Keyed = Change> {
   readonly covers: ReadonlyMap<string, readonly number[]>;
 }
 
-// One listed change, merged from what every login lists of it: its children, the fields one tells
-// that another does not, the entry it is held through, and the entries it is read back through,
-// each with the children it lists of it.
+// One listed change, as every login lists it together: for every child any lists it for, with
+// every field any tells, and the entries it is read back through, each with its children of it.
 interface Merged {
   readonly change: UnsettledChange;
-  readonly through: string;
   readonly reads: ReadonlyMap<string, readonly number[]>;
 }
 
@@ -410,37 +412,37 @@ interface Read {
   readonly children: readonly number[];
 }
 
-function named(args: Readonly<Record<string, unknown>>): number[] {
-  const ids = [
-    ...(Array.isArray(args.child_ids) ? (args.child_ids as unknown[]) : []),
-    args.child_id,
-  ];
-  return ids.filter((id): id is number => typeof id === "number");
-}
-
 type Projection = readonly [string, UnsettledChange];
 
-// Merges what every login lists of one change, `first` and the rest of `each`, by the entry it is
-// listed through.
-function merge(first: Projection, each: readonly Projection[]): Merged {
-  const children = new Map(each.map(([entryId, listed]) => [entryId, named(listed.arguments)]));
-  const all = [...new Set([...children.values()].flat())];
-  const whole = each.find(([entryId]) => all.every((id) => children.get(entryId)?.includes(id)));
-  const [through, base] = whole ?? first;
-  const told = Object.fromEntries(
-    each.flatMap(([, listed]) =>
-      Object.entries(listed.arguments).filter(([, value]) => value !== null),
-    ),
+function merge(each: readonly [Projection, ...Projection[]]): Merged {
+  const [[, first]] = each;
+  const children = [...new Set(each.flatMap(([, listed]) => listed.children))].sort(
+    (a, b) => a - b,
   );
-  const args = { ...base.arguments };
-  for (const name of Object.keys(args))
-    if (args[name] === null && name in told) args[name] = told[name];
-  if (Array.isArray(args.child_ids)) args.child_ids = all;
+  const untold = first.untold.filter((name) =>
+    each.every(([, listed]) => listed.untold.includes(name)),
+  );
+  // Every field any login tells, a login a check settles it through having the last word.
+  const told = [...each].sort(([, a], [, b]) => Number(a.whole) - Number(b.whole));
+  const args: Record<string, unknown> = {};
+  for (const [, listed] of told) Object.assign(args, listed.arguments);
+  for (const [, listed] of told) Object.assign(args, tellsOf(listed));
+  if (Array.isArray(args.child_ids)) args.child_ids = children;
+  const [whole] = each
+    .filter(([, listed]) => listed.whole)
+    .map(([entryId, listed]) => [entryId, listed.children] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
   return {
-    change: { ...base, arguments: args },
-    through,
-    reads: whole ? new Map([[through, all]]) : children,
+    change: { ...first, arguments: args, children, untold, whole: whole !== undefined },
+    reads: new Map(whole ? [whole] : each.map(([entryId, listed]) => [entryId, listed.children])),
   };
+}
+
+// The fields of its arguments a listing tells.
+function tellsOf(listed: UnsettledChange): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(listed.arguments).filter(([name]) => !listed.untold.includes(name)),
+  );
 }
 
 /** What reading back a change not settled found, said for a while where it was listed. */
@@ -567,21 +569,17 @@ export class Ledger<C extends Keyed = Change> {
         if (known) known.push([entryId, each]);
         else byId.set(each.id, [[entryId, each]]);
       }
-    return [...byId.values()].map((each) => merge(each[0], each));
+    return [...byId.values()].map(merge);
   }
 
   // The entries listed, with what this tab knows newer than the listing: one it saw settled is
   // left out, one it reads back now is so until the answer comes, and one it read back says what
   // each entry it was read through found of its own children until the listing drops it.
-  #listed(): Pending<C>[] {
+  #listed(): Listed<C>[] {
     return this.#merged().flatMap((merged) =>
-      this.#rules.entries([merged.change]).map((entry): Pending<C> => {
+      this.#rules.entries([merged.change]).map((entry): Listed<C> => {
         const id = merged.change.id;
-        const held = {
-          ...entry,
-          listedThrough: merged.through,
-          ...(this.#hiddenListed.has(id) ? { hidden: true } : {}),
-        };
+        const held = { ...entry, ...(this.#hiddenListed.has(id) ? { hidden: true } : {}) };
         if (held.status !== "unknown") return held;
         if (this.#checkingListed.has(id)) return { ...held, status: "checking" };
         const found = this.#partlyListed.get(id);
@@ -605,12 +603,6 @@ export class Ledger<C extends Keyed = Change> {
     });
   }
 
-  // Every entry, those Aula Connect lists through several entries as often as they are listed,
-  // and those whose every day is gone by.
-  #all(): Pending<C>[] {
-    return [...this.#entries.values(), ...this.#listed()];
-  }
-
   /**
    * Returns every entry, each change once, the first entered first and those listed after; none
    * whose every day is gone by.
@@ -622,13 +614,13 @@ export class Ledger<C extends Keyed = Change> {
     const local = [...this.#entries.values()];
     const seen = new Set(local.map((entry) => of(entry, identity(entry))));
     // What a listing does not tell, such as a text, does not tell a change sent from here apart.
-    const sentHere = (entry: Pending<C>): boolean =>
+    const sentHere = (entry: Listed<C>): boolean =>
       entry.sent !== undefined &&
       local.some(
         (own) =>
           own.childId === entry.childId &&
           own.sent !== undefined &&
-          sameSent(own.sent, entry.sent, entry.on),
+          sameSent(own.sent, entry.sent, entry.untold, entry.on),
       );
     const listed: Pending<C>[] = [];
     for (const entry of this.#listed()) {
@@ -685,20 +677,23 @@ export class Ledger<C extends Keyed = Change> {
     this.#changed();
   }
 
-  // Tells, of the change `sent`, which entries hold it: those sent as it, and every entry that
-  // does the same in Aula as one of them.
+  // Tells, of the change `sent`, which entries hold it: those sent as it, every entry that does
+  // the same in Aula as one of them, and, where none is listed as it, one listed the same but for
+  // what Aula Connect does not tell.
   #holds(sent: ChangeMessage): (entry: Pending<C>) => entry is Unsettled<C> {
     const message = JSON.stringify(sent);
     const literal = (entry: Pending<C>): boolean =>
       entry.status !== "sending" && JSON.stringify(entry.sent) === message;
+    const listed = this.#listed();
     const keys = new Set(
-      this.#all()
-        .filter(literal)
-        .map((entry) => identity(entry)),
+      [...this.#entries.values(), ...listed].filter(literal).map((entry) => identity(entry)),
     );
+    const untold = !listed.some(literal);
     return (entry): entry is Unsettled<C> =>
       entry.status !== "sending" &&
-      (literal(entry) || keys.has(identity(entry)) || sameSent(entry.sent, sent, entry.on));
+      (literal(entry) ||
+        keys.has(identity(entry)) ||
+        (untold && sameSent(entry.sent, sent, entry.untold ?? [], entry.on)));
   }
 
   /** Returns the entries not confirmed of the change `sent`. */

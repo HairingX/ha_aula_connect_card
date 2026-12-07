@@ -14,6 +14,7 @@ import {
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 import { readBack } from "./outcome-helpers.ts";
 
 // Lise's login F has Ida and Oskar; Peter's login M, in the same Home Assistant, has Oskar and
@@ -48,13 +49,16 @@ function aula(known: ListedAbout = about([IDA, OSKAR, OSKAR_M, EMIL])): Ledger<A
   });
 }
 
+// A login that is not told the comment lists the change for only some of its children, so a
+// check through it does not settle it.
 function vacation(
   entryId: string,
   childIds: readonly number[],
   comment: string | null,
   id = "u-1",
+  whole = comment !== null,
 ): UnsettledChange {
-  return {
+  return listedChange({
     id,
     change: "vacation/add",
     arguments: {
@@ -64,9 +68,11 @@ function vacation(
       end: "2026-12-23",
       comment,
     },
+    whole,
+    untold: comment === null ? ["comment"] : [],
     sent: SENT,
     status: "unknown",
-  };
+  });
 }
 
 function vacationOf(entryId: string, child: Child) {
@@ -109,7 +115,7 @@ describe("a change listed through two logins with different children", () => {
   it("is read back through each login where none lists every child, naming what each read", () => {
     // Ida and Oskar through F, Oskar and Emil through M: no login has all three.
     const ledger = aula();
-    ledger.listing(F, [vacation(F, [IDA.child_id, OSKAR.child_id], "Jul", "u-7")]);
+    ledger.listing(F, [vacation(F, [IDA.child_id, OSKAR.child_id], "Jul", "u-7", false)]);
     ledger.listing(M, [vacation(M, [OSKAR.child_id, EMIL.child_id], null, "u-7")]);
     const [entry] = ledger.unsettled();
     if (!entry) throw new Error("not held");
@@ -131,22 +137,24 @@ describe("a change listed through two logins with different children", () => {
     // Sent through F, whose Oskar is disabled, so that F lists Ida alone; M lists Oskar first.
     const ledger = aula();
     ledger.listing(M, [vacation(M, [OSKAR.child_id], null, "u-9")]);
-    ledger.listing(F, [vacation(F, [IDA.child_id], "Jul", "u-9")]);
+    ledger.listing(F, [vacation(F, [IDA.child_id], "Jul", "u-9", false)]);
     const [entry] = ledger.unsettled();
     expect(entry?.sent).toMatchObject({
-      child_ids: [OSKAR.child_id, IDA.child_id],
+      child_ids: [IDA.child_id, OSKAR.child_id],
       comment: "Jul",
     });
   });
 
   it("says nothing found of a child the read did not cover", () => {
-    const add = (entryId: string, childIds: readonly number[]): UnsettledChange => ({
-      id: "u-3",
-      change: "pickup/add",
-      arguments: { entry_id: entryId, child_ids: [...childIds], name: "Faster Ruth" },
-      sent: SENT,
-      status: "unknown",
-    });
+    const add = (entryId: string, childIds: readonly number[]): UnsettledChange =>
+      listedChange({
+        id: "u-3",
+        change: "pickup/add",
+        arguments: { entry_id: entryId, child_ids: [...childIds], name: "Faster Ruth" },
+        whole: false,
+        sent: SENT,
+        status: "unknown",
+      });
     const ledger = new Ledger(() => undefined, conflicts, {
       entries: (raw) => listedPlans(raw, about([IDA, OSKAR, OSKAR_M, EMIL])),
       gone: () => false,
@@ -177,13 +185,15 @@ describe("a change read back through a login with only some of its children", ()
     const held = { id: 71, start: "2026-12-21", end: "2026-12-23" } as Vacation;
     const ledger = aula(about([OSKAR_M], [held]));
     ledger.listing(M, [
-      {
+      listedChange({
         id: "u-5",
         change: "vacation/delete",
         arguments: { entry_id: M, vacation_id: 71 },
+        children: [OSKAR.child_id],
+        whole: false,
         sent: SENT,
         status: "unknown",
-      },
+      }),
     ]);
     const [row] = ledger.unsettled();
     if (!row) throw new Error("not held");
@@ -223,13 +233,14 @@ describe("a change sent from this tab, its answer lost, listed through every log
       Object.entries(own.message).filter(([name]) => name !== "type"),
     );
     ledger.listing(F, [
-      {
+      listedChange({
         id: "u-8",
         change: "message/reply",
         arguments: { ...args, text: null },
+        untold: ["text"],
         sent: SENT,
         status: "unknown",
-      },
+      }),
     ]);
     expect(ledger.unsettled()).toHaveLength(1);
     expect(ledger.listedId(own.message)).toEqual({ id: "u-8", through: [F] });
@@ -265,15 +276,20 @@ describe("a name to collect listed through two logins", () => {
 
   it("stays held for Ida while only Oskar's plans through the other login show the name", () => {
     const made = records([IDA, OSKAR, OSKAR_M]);
-    const add: UnsettledChange = {
+    const add = listedChange({
       id: "u-4",
       change: "pickup/add",
       arguments: { entry_id: F, child_ids: [IDA.child_id, OSKAR.child_id], name: "Faster Ruth" },
       sent: SENT,
       status: "unknown",
-    };
+    });
     made.listing(M, [
-      { ...add, arguments: { ...add.arguments, entry_id: M, child_ids: [OSKAR.child_id] } },
+      {
+        ...add,
+        arguments: { ...add.arguments, entry_id: M, child_ids: [OSKAR.child_id] },
+        children: [OSKAR.child_id],
+        whole: false,
+      },
     ]);
     made.listing(F, [add]);
     made.listed(M, OSKAR.child_id, [{ id: 9, name: "Faster Ruth" }]);
@@ -282,13 +298,13 @@ describe("a name to collect listed through two logins", () => {
 
   it("is remembered when found done, though the list drops it before the answer", async () => {
     const made = records([IDA, OSKAR]);
-    const add: UnsettledChange = {
+    const add = listedChange({
       id: "u-10",
       change: "pickup/add",
       arguments: { entry_id: F, child_ids: [IDA.child_id], name: "Faster Ruth" },
       sent: SENT,
       status: "unknown",
-    };
+    });
     made.listing(F, [add]);
     const [entry] = made.ledger.unsettled();
     if (!entry) throw new Error("not held");

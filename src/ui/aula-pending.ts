@@ -50,9 +50,7 @@ function addressOf(entry: Pending<AulaChange>, paths: Paths): string | undefined
 // The entries a change is made through, as the user is listed them: its own login's, and for a
 // change of the child's in Aula, every login of the children it is for.
 function through(entry: AulaChange, children: readonly Child[]): Child[] {
-  const ids = Array.isArray(entry.message.child_ids)
-    ? (entry.message.child_ids as unknown[])
-    : [entry.childId];
+  const ids = entry.children ?? [entry.childId];
   return children.filter(
     (child) => child.entry_id === entry.entryId || ids.includes(child.child_id),
   );

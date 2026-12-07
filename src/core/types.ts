@@ -1138,6 +1138,15 @@ export interface UnsettledChange {
    * alone, and with a field null where that login may not be told it.
    */
   readonly arguments: Readonly<Record<string, unknown>>;
+  /**
+   * The children of it the login listing it has enabled; for a delete, those of the vacation or
+   * the name when it was made ready; none for a change of the login's own.
+   */
+  readonly children: readonly number[];
+  /** Whether reading it back through the login listing it settles it. */
+  readonly whole: boolean;
+  /** The fields of its arguments the login listing it is not told, each null there. */
+  readonly untold: readonly string[];
   /** When it was sent, ISO. */
   readonly sent: string;
   /** Where it stands. */

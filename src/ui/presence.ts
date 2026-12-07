@@ -539,6 +539,12 @@ function checksOf(item: PendingItem): boolean {
   return item.status === "unknown" || item.status === "checking";
 }
 
+// The icon of a row's change: waiting, found done a moment ago, or else to be seen to.
+function markOf(waits: boolean, change: PendingItem | undefined): string {
+  if (waits) return "mdi:progress-clock";
+  return change?.found === "done" ? "mdi:check-circle" : "mdi:alert-circle";
+}
+
 /** What the rows of a day open. */
 export interface RowActions {
   /** Komme/gå's memory. */
@@ -587,7 +593,7 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
       <span class="kg-row-line">${line}</span>
       ${note ? html`<span class="kg-row-note">${note}</span>` : nothing}
     </span>
-    ${record || change ? icon(waits ? "mdi:progress-clock" : "mdi:alert-circle", "kg-row-mark") : nothing}`;
+    ${record || change ? icon(markOf(waits, change), "kg-row-mark") : nothing}`;
   const cls = `kg-row${marked ? " marked" : ""}${lit ? " lit" : ""}`;
   if (!plannable(row) && !pending) return html`<li class=${cls}>${content}</li>`;
   const disabled = !actions.online || waits;
@@ -624,7 +630,7 @@ function editable(rows: readonly DayRow[]): DayRow[] {
     (row) =>
       !row.item.hidden &&
       plannable(row) &&
-      !row.change &&
+      (!row.change || row.change.found !== undefined) &&
       (row.pending === undefined || row.pending.status === "failed"),
   );
 }

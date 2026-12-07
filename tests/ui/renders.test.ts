@@ -10,6 +10,7 @@ import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { settled, tap, texts } from "./family-helpers.ts";
 import { checks } from "./outcome-helpers.ts";
 import { usePresenceTests } from "./presence-helpers.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 usePresenceTests();
 
@@ -32,13 +33,13 @@ function listed(
   args: Record<string, unknown>,
   sent = "2026-10-29T08:00:00+00:00",
 ): UnsettledChange {
-  return {
+  return listedChange({
     id,
     change,
     arguments: { entry_id: IDA.entry_id, ...args },
     sent,
     status: "unknown",
-  };
+  });
 }
 
 /** Yesterday's sick report, still listed, as just before Aula Connect drops it at its midnight. */

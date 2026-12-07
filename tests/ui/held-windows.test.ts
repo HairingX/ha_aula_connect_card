@@ -25,6 +25,7 @@ import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes, sentOf, unconfirmed, type Outcome } from "./outcome-helpers.ts";
 import { type Commands, usePresenceTests } from "./presence-helpers.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 usePresenceTests();
 
@@ -687,13 +688,14 @@ describe("a change in Aula held by the ledger", () => {
 /** Returns `own` as Aula Connect lists a change not settled, sent from another device. */
 function listedOf(own: AulaChange): UnsettledChange {
   const { type, ...args } = own.message;
-  return {
+  return listedChange({
     id: "u-1",
     change: type.replace(/^aula_connect\//, ""),
     arguments: args,
+    ...(own.children && { children: own.children }),
     sent: "2026-10-29T08:00:00+00:00",
     status: "unknown",
-  };
+  });
 }
 
 // A window holding its own change shows it in place of the choices that lead to it.

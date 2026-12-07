@@ -15,6 +15,7 @@ import { contextOf } from "../fixtures/snapshot.ts";
 import { VACATIONS } from "../fixtures/family.ts";
 import { FRIDAY, THURSDAYS } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 const CTX = contextOf(scenarioNamed("thu-1000"));
 
@@ -44,14 +45,16 @@ function listed(
   change: string,
   args: Record<string, unknown>,
   status: UnsettledChange["status"] = "unknown",
+  told: Partial<Pick<UnsettledChange, "children" | "whole" | "untold">> = {},
 ): UnsettledChange {
-  return {
+  return listedChange({
     id: `u-${change}`,
     change,
     arguments: { entry_id: IDA.entry_id, ...args },
     sent: "2026-10-29T08:00:00+00:00",
     status,
-  };
+    ...told,
+  });
 }
 
 function one<C extends AulaChange | Change>(entries: readonly Pending<C>[]): Pending<C> {
@@ -60,9 +63,15 @@ function one<C extends AulaChange | Change>(entries: readonly Pending<C>[]): Pen
   return entry;
 }
 
-function aula(change: string, args: Record<string, unknown>): Pending<AulaChange> {
-  return one(listedAula([listed(change, args)], ABOUT));
+function aula(
+  change: string,
+  args: Record<string, unknown>,
+  children?: readonly number[],
+): Pending<AulaChange> {
+  return one(listedAula([listed(change, args, "unknown", children && { children })], ABOUT));
 }
+
+const BOTH = [IDA.child_id, OSKAR.child_id];
 
 describe("a change Aula Connect lists as not settled, as the ledger holds it", () => {
   it("is the change the cards would make of its command and arguments, sent as it was kept", () => {
@@ -92,8 +101,12 @@ describe("a change Aula Connect lists as not settled, as the ledger holds it", (
   });
 
   it("says in general words what only the window that sent it knew", () => {
-    const words = (change: string, args: Record<string, unknown>, quote?: boolean): string =>
-      plain(aula(change, args).words(CTX, quote));
+    const words = (
+      change: string,
+      args: Record<string, unknown>,
+      quote?: boolean,
+      children?: readonly number[],
+    ): string => plain(aula(change, args, children).words(CTX, quote));
     expect(words("message/reply", { child_id: IDA.child_id, thread_id: 501, text: "Feber." })).toBe(
       "Besked om Ida: “Feber.”, sendt som Lise Testesen",
     );
@@ -108,8 +121,10 @@ describe("a change Aula Connect lists as not settled, as the ledger holds it", (
         comment: "",
       }),
     ).toBe("Ferie/fri for Ida, Oskar, 2.–4. november, sendt som Lise Testesen");
-    expect(words("vacation/delete", { vacation_id: 77 })).toBe("Sletning af en ferie/fri");
-    expect(words("vacation/delete", { vacation_id: 71 })).toBe(
+    expect(words("vacation/delete", { vacation_id: 77 }, true, BOTH)).toBe(
+      "Sletning af en ferie/fri",
+    );
+    expect(words("vacation/delete", { vacation_id: 71 }, true, BOTH)).toBe(
       "Sletning af ferien/fri for Oskar, 21.–23. december, sendt som Lise Testesen",
     );
     expect(
@@ -213,20 +228,22 @@ describe("a change Aula Connect lists as not settled, as the ledger holds it", (
   });
 
   it("deletes a vacation read as the cards delete it, with the days and the children it was read for", () => {
-    const entry = aula("vacation/delete", { vacation_id: 71 });
+    const entry = aula("vacation/delete", { vacation_id: 71 }, BOTH);
     expect(entry.clash).toEqual([
       { key: `vacation|${String(OSKAR.child_id)}`, from: "2026-12-21", to: "2026-12-23" },
     ]);
   });
 
-  it("holds a vacation not read for every vacation of the login's children, whatever its days", () => {
-    expect(aula("vacation/delete", { vacation_id: 77 }).clash).toEqual([
+  it("holds a vacation not read for every vacation of the children it is listed for, whatever its days", () => {
+    expect(aula("vacation/delete", { vacation_id: 77 }, BOTH).clash).toEqual([
       { key: `vacation|${String(IDA.child_id)}` },
       { key: `vacation|${String(OSKAR.child_id)}` },
     ]);
-    expect(
-      listedAula([listed("vacation/delete", { entry_id: "entry-x", vacation_id: 77 })], ABOUT),
-    ).toEqual([]);
+    expect(aula("vacation/delete", { vacation_id: 77 }, [OSKAR.child_id]).clash).toEqual([
+      { key: `vacation|${String(OSKAR.child_id)}` },
+    ]);
+    // Aula Connect tells no children of a delete it lists for none of the user's.
+    expect(listedAula([listed("vacation/delete", { vacation_id: 77 })], ABOUT)).toEqual([]);
   });
 
   it("leaves out a change the cards make none of", () => {
@@ -306,14 +323,16 @@ describe("a change of Komme/gå Aula Connect lists as not settled, one for each 
   });
 
   it("deletes a name who collects for the children whose list has it", () => {
-    const entries = listedPlans([listed("pickup/delete", { pickup_id: 41 })], ABOUT);
-    expect(entries.map((entry) => [entry.childId, entry.touch])).toEqual([
+    const deleted = (pickupId: number, children: readonly number[]) =>
+      listedPlans(
+        [listed("pickup/delete", { pickup_id: pickupId }, "unknown", { children })],
+        ABOUT,
+      );
+    expect(deleted(41, BOTH).map((entry) => [entry.childId, entry.touch])).toEqual([
       [IDA.child_id, { kind: "name", name: "Mormor" }],
     ]);
-    expect(listedPlans([listed("pickup/delete", { pickup_id: 99 })], ABOUT)).toEqual([]);
-    expect(
-      listedPlans([listed("pickup/delete", { entry_id: "entry-x", pickup_id: 41 })], ABOUT),
-    ).toEqual([]);
+    expect(deleted(99, BOTH)).toEqual([]);
+    expect(deleted(41, [OSKAR.child_id])).toEqual([]);
   });
 
   it("leaves out every other change", () => {

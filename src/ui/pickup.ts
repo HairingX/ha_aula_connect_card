@@ -697,6 +697,7 @@ function heldNames(
   return html`<div class="kg-result kg-held pickup-held">
     ${held.map((item) => {
       const text = itemText(item, ctx, name);
+      if (item.found === "done") return html`<p class="kg-found">${text}</p>`;
       return item.status === "failed"
         ? html`<p class="kg-error">${icon("mdi:alert-circle")}<span>${text}</span></p>`
         : heldCheck(item, text, ctx, state.online(), (root) => {

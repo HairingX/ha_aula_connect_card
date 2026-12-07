@@ -1005,16 +1005,19 @@ closed by its X, it forgets nothing, and opened again for the same change it sho
 
 The overview shows, under **Venter på Aula**, every change sent to Aula that cannot be seen to have
 gone - those this tab sent and those Aula Connect lists - in its own words, each with its **Tjek
-igen**, which reads it back, a listed one by its id through the login that lists every child of
-it, else through each login listing it, and sends nothing. What it found is said in the change's place for a moment, and to a screen reader: "Ændringen
+igen**, which reads it back, a listed one by its id through a login Aula Connect says a check
+settles it through, else once through each login listing it, and sends nothing. What it found is said in the change's place for a moment, and to a screen reader: "Ændringen
 gik igennem.", "Ændringen gik ikke igennem og kan laves igen." or "Det kan stadig ikke ses, om
 ændringen gik igennem."; a window opened then shows it done, or offers it again. A login with only
 some of a change's children reads back only theirs, so a listed change stays held until Aula
 Connect lists it no more: meanwhile its row, its window and Komme/gå say what each read found of
 the children it read ("Fundet gennemført for Ida og Oskar." or "Fundet ikke gennemført for Ida."),
 nothing of a child none of them read, with its **Tjek igen**, and never offer it again. Once the
-list drops it, however long after, what was found is said as above for a moment, and a change
-found not done is offered again. Only the changes
+list drops it, however long after, what was found is said as above for a moment - in the overview,
+on **Tider**, on **Henteansvarlige** and in Komme/gå's snackbar alike - and a change found not done
+is offered again. A change several logins list is one change, for every child any of them tells
+it is for, each child's part held where that child's day is read; a name found added or deleted
+is remembered there too. Only the changes
 the user may make now, through a login of the children concerned, are listed, and a message's text
 is quoted only to a user who may read the messages; a change another window knew more of, such as
 the event's title, is said in general words ("Svar på en invitation"). A change for none of the
@@ -1171,15 +1174,23 @@ login it reads that kind through, your own first.
   unloaded while it was made ready, sent nothing, and the change is offered again. For a change
   Aula Connect lists, the check is `unsettled_id`, its id, and `entry_id`, the login that lists
   every child of it, else one check through each login listing it; through a login with only some
-  of its children, it answers for those alone and leaves the change listed, and checks of one
-  change at the same time read it once.
+  of its children, it answers for those alone and leaves the change listed until checks have
+  covered every child of it - done where every part was found done, not done where any was not -
+  and checks of one change at the same time read it once.
 - `aula_connect/unsettled/subscribe` with an `entry_id`, for each login the user reads, by every
   card: the changes sent through it and those of its children sent through any login that cannot
-  yet be seen to go through, each with its `id`, `change`, `arguments`, `sent` and
-  `status` (`sending`, `unknown` or `checking`). The `arguments` are as that login has the change:
-  its own `entry_id`, `child_ids` holding only its children whose device is enabled, and a
-  `comment` that is null, not told, unless every child of the change is the login's. An Aula Connect that answers `unknown_command`
-  leaves the cards to their own memory.
+  yet be seen to go through, each with its `id`, `change`, `arguments`, `sent`, `status`
+  (`sending`, `unknown` or `checking`), and as that login has it: `children`, the change's
+  children whose device is enabled in it (for a deleted vacation or name, those it was read for
+  when the change was made ready; none for a change of the login's own), `whole`, whether a check
+  through it settles the change, and `untold`, the fields of `arguments` it does not tell, such as
+  a `comment` that is not every child's or a message's `text` to a user who may not read the
+  messages. The `arguments` are as that login has the change: its own `entry_id` and `child_ids`
+  holding only its children whose device is enabled. A change is the same as another by every
+  field but those untold. Without `children`, `whole` and `untold`, a change is taken to be for
+  the children its arguments name, settled by a check through the login listing it, and telling
+  every field. An Aula Connect that answers `unknown_command` leaves the cards to their own
+  memory.
 - `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
   the days asked, both included, by the overview and **Uge** once a day, and by **Tider** and its
   sheet 62 days at a time from today, once a day and again after Aula refused a save for the

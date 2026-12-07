@@ -35,6 +35,7 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { readBack, unconfirmed } from "./outcome-helpers.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 function change(touch: Touch, childId = 1001, entryId = "entry-a"): Change {
   return { action: "plan/save", entryId, childId, touch };
@@ -401,13 +402,13 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     args: Record<string, unknown>,
     sent = "2026-10-29T08:00:00+00:00",
   ): UnsettledChange {
-    return {
+    return listedChange({
       id,
       change,
       arguments: { entry_id: "entry-a", ...args },
       sent,
       status: "unknown",
-    };
+    });
   }
   const sick = (id = "u-1", entryId = "entry-a", sent?: string): UnsettledChange[] => [
     listed(id, "sick/report", { entry_id: entryId, child_id: CHILD.child_id }, sent),
@@ -441,7 +442,7 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     const { ledger: other } = ledgerOf();
     other.listing("entry-a", sick("u-1", "entry-a"));
     other.listing("entry-b", sick("u-1", "entry-b"));
-    expect(other.entries()).toMatchObject([{ unsettledId: "u-1", listedThrough: "entry-a" }]);
+    expect(other.entries()).toMatchObject([{ unsettledId: "u-1", entryId: "entry-a" }]);
   });
 
   it("reads a listed change back through the entry it is listed through, by its id", () => {

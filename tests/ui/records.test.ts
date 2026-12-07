@@ -12,6 +12,7 @@ import {
 } from "../../src/ui/records.ts";
 import { FakeConnection, present } from "../fake-hass.ts";
 import { CHILDREN } from "../fixtures/week.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 const IDA = present(CHILDREN[0]);
 const OSKAR = present(CHILDREN[1]);
@@ -149,14 +150,14 @@ describe("Komme/gå's memory", () => {
   it("holds what Aula Connect lists only once a card has told whom it is for", () => {
     const records = new PlanRecords();
     const listed = [
-      {
+      listedChange({
         id: "u-1",
         change: "sick/report",
         arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id },
         // A sick report is held only while its day lasts.
         sent: new Date().toISOString(),
-        status: "unknown" as const,
-      },
+        status: "unknown",
+      }),
     ];
     records.listing(IDA.entry_id, listed);
     expect(records.aula.entries()).toEqual([]);

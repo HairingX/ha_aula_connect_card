@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import type { Child, UnsettledChange } from "../../src/core/types.ts";
+import { Ledger } from "../../src/ui/ledger.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf, VACATIONS } from "../fixtures/family.ts";
@@ -10,6 +11,7 @@ import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { checks, outcomes, sentOf } from "./outcome-helpers.ts";
 import { commands, presence, usePresenceTests } from "./presence-helpers.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 usePresenceTests();
 
@@ -27,13 +29,13 @@ const EVERY: Child[] = CHILDREN.map((child) => ({
 }));
 
 /** Ida's sick report today, as Aula Connect lists it sent from another device. */
-const SICK: UnsettledChange = {
+const SICK: UnsettledChange = listedChange({
   id: "u-7",
   change: "sick/report",
   arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id },
   sent: "2026-10-29T08:00:00+00:00",
   status: "unknown",
-};
+});
 
 function notSick(child: Child): Record<string, unknown> {
   return {
@@ -208,13 +210,14 @@ describe("the changes Aula Connect lists as not settled", () => {
         "aula_connect/vacation/add": () => null,
       },
       setup: listing([
-        {
+        listedChange({
           id: "u-del",
           change: "vacation/delete",
           arguments: { entry_id: OSKAR.entry_id, vacation_id: 71 },
+          children: [OSKAR.child_id],
           sent: "2026-10-29T08:00:00+00:00",
           status: "unknown",
-        },
+        }),
       ]),
     });
     await tap(card, '[data-detail="vacation-add"]');
@@ -342,8 +345,72 @@ describe("the changes Aula Connect lists as not settled", () => {
     expect(texts(card, ".pickup-held .kg-error")).toEqual([
       "Fundet ikke gennemført for Ida. Det kan ikke ses, om Faster Ruth blev tilføjet.",
     ]);
+    // Dropped, what was found is said for a moment.
     await pushListed(card, hass, []);
-    expect(texts(card, ".pickup-held .kg-error")).toEqual([]);
+    expect(texts(card, ".pickup-held .kg-error")).toEqual([
+      "Faster Ruth blev ikke tilføjet og kan tilføjes igen.",
+    ]);
+  });
+
+  it.each([
+    ["not_done", "Ændringen gik ikke igennem og kan laves igen.", "mdi:alert-circle"],
+    ["done", "Ændringen gik igennem.", "mdi:check-circle"],
+  ] as const)(
+    "say on Tider and in the snackbar what was found of a day once the list drops it: %s",
+    async (result, said, mark) => {
+      const save = listedChange({
+        ...SICK,
+        id: "u-11",
+        change: "plan/save",
+        arguments: {
+          entry_id: IDA.entry_id,
+          child_id: IDA.child_id,
+          date: "2026-10-29",
+          exit_type: "picked_up_by",
+          entry: "08:00",
+          exit: "15:10",
+          exit_with: "Mormor Grethe",
+          self_decider_start: null,
+          self_decider_end: null,
+          comment: "",
+          spare_time: null,
+          repeat: "never",
+          repeat_to: null,
+        },
+      });
+      const { card, hass } = await presence({
+        config: { children: [IDA.child_id] },
+        commands: commands({ "aula_connect/check": checks([result]) }),
+        setup: listing([save]),
+      });
+      await tap(card, ".kg-snack-check");
+      await pushListed(card, hass, []);
+      const row = '[data-row="1001|2026-10-29"]';
+      expect(texts(card, ".kg-snack-text")).toEqual([said]);
+      expect(find(card, row).getAttribute("aria-label")).toContain(said);
+      expect(find(card, `${row} .kg-row-mark`, undefined, HTMLElement).getAttribute("icon")).toBe(
+        mark,
+      );
+    },
+  );
+
+  it("say what every ledger found, each read where its changes are shown", async () => {
+    const read = new Set<unknown>();
+    const said = vi.spyOn(Ledger.prototype, "said");
+    said.mockImplementation(function (this: Ledger) {
+      read.add(this);
+      return [];
+    });
+    try {
+      const { hass } = await presence({ config: { children: [IDA.child_id] } });
+      await pageOf(hass, OVERVIEW);
+      const records = recordsFor(hass.connection);
+      const ledgers = Object.values(records).filter((each) => each instanceof Ledger);
+      expect(ledgers).toHaveLength(2);
+      expect(ledgers.filter((each) => !read.has(each))).toEqual([]);
+    } finally {
+      said.mockRestore();
+    }
   });
 
   it("hold a name deleted on Henteansvarlige, named by the list of who collects", async () => {

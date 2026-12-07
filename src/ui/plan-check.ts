@@ -260,6 +260,7 @@ export function itemText(
   if (holder.kind === "delete")
     return t(unsureDelete(holder.delete), { name: possessive(name(holder.delete.child), ctx) });
   if (holder.kind === "entry") {
+    if (item.found) return foundText(holder.entry, item.found, ctx);
     const said =
       touch.kind === "name"
         ? t(item.action === "pickup/add" ? "kgNameAddUnknown" : "kgNameDeleteUnknown", {

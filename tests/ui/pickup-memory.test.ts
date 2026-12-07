@@ -23,6 +23,7 @@ import {
   write,
   type Commands,
 } from "./presence-helpers.ts";
+import { listedChange } from "../fixtures/unsettled.ts";
 
 usePresenceTests();
 
@@ -1933,13 +1934,13 @@ describe("Henteansvarlige's delete lost with the connection, read back as not do
 describe("a listed add of a name, found done by Tjek igen on Henteansvarlige", () => {
   const UNSETTLED = "aula_connect/unsettled/subscribe";
   const [IDA] = CHILDREN;
-  const ADD: UnsettledChange = {
+  const ADD: UnsettledChange = listedChange({
     id: "u-11",
     change: "pickup/add",
     arguments: { entry_id: IDA?.entry_id, child_ids: [IDA?.child_id], name: RUTH },
     sent: "2026-10-29T08:00:00+00:00",
     status: "unknown",
-  };
+  });
 
   it("is not offered again, though the list drops it before the answer", async () => {
     let listed: FakeHass | undefined;
