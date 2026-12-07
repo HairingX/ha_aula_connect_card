@@ -40,7 +40,7 @@ const KINDS: Readonly<Record<string, readonly string[]>> = {
   "post/seen": ["post"],
   "album/seen": ["album"],
   "notifications/clear": ["notifications"],
-  "plan/save": ["plan"],
+  "plan/save": ["plan", "pickup"],
   "plan/delete_repeat": ["plan"],
   "pickup/add": ["pickup"],
   "pickup/delete": ["pickup"],

@@ -490,6 +490,9 @@ function pickupRow(
   </li>`;
 }
 
+/** The commands that change a name, which the card lists: a plan naming one changes the times. */
+const NAME_COMMANDS: ReadonlySet<string> = new Set(["pickup/add", "pickup/delete"]);
+
 /**
  * Renders each change of a name of `every` child Aula Connect lists, in its own words: on its way,
  * found, or not confirmed with its **Tjek igen**, where it stays until it is settled.
@@ -498,7 +501,7 @@ function listedNames(every: readonly Child[], ctx: ViewContext, state: CardState
   const listed = concerning(state.waiting.list(), {
     commands: ["pickup/add"],
     children: every.map((child) => child.child_id),
-  });
+  }).filter((change) => NAME_COMMANDS.has(change.command));
   if (listed.length === 0) return nothing;
   return html`<div class="kg-result kg-held pickup-held">
     ${listed.map((change) => listedNote(state, change, ctx))}

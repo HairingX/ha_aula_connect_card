@@ -729,7 +729,10 @@ one fails, the window says what Aula Connect found reading it back and offers ag
 left. Where it cannot be seen whether one went, the window follows the change Aula Connect lists,
 in its own words, with its **Tjek igen**, which reads it back by its id alone; Henteansvarlige
 lists every change of a name Aula Connect lists, of a child the children's bar hides as well, each
-with its **Tjek igen**, until it is settled. Without a connection, **Tilføj henteansvarlig** and
+with its **Tjek igen**, until it is settled. A plan saved as fetched by a name clashes with that
+name added or deleted while either is not settled, as Aula Connect groups them: the windows that
+add and delete a name show a change of the children's times Aula Connect lists, which Tider shows
+on its days, and a save or a name's change refused for the other is held until it is settled. Without a connection, **Tilføj henteansvarlig** and
 **Slet henteansvarlig** are turned off, as every button that changes something in Aula is, and the
 window says that the change waits for the connection, or, where reading back is all it offers, that
 it can be checked then; its **Tjek igen** is turned off. A refusal because the connection was down

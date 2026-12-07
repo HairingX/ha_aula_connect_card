@@ -221,6 +221,43 @@ describe("a save refused as another change of the day clashes with it", () => {
   });
 });
 
+describe("a save naming who collects, refused as a change of that name is not settled", () => {
+  it("is held, showing that change, and offered again once it is settled", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw Object.assign(wsError("unsettled", "Another change is not settled"), {
+            translation_placeholders: { unsettled_id: "u-name", same: "false" },
+          });
+        },
+      }),
+    });
+    hass.connection.unsettled.push(
+      listed({ id: "u-name", command: "pickup/delete", children: [1001], title: "Mormor Grethe" }),
+    );
+    hass.connection.listUnsettled();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-option", "Mormor Grethe");
+    await save(card);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
+    expect(texts(card, "dialog .kg-held .check-again button")).toEqual(["Tjek igen"]);
+    expect(texts(card, "dialog .kg-foot").join(" ")).toContain(
+      "Mormor Grethe slettet som henteansvarlig for Ida",
+    );
+    hass.connection.unsettled[0] = { ...present(hass.connection.unsettled[0]), status: "done" };
+    hass.connection.listUnsettled();
+    await settled(card);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "notSent" });
+    expect(texts(card, "dialog .kg-result p")).toEqual([
+      "Ikke gemt for Ida: Idas tider blev ikke sendt.",
+    ]);
+    await save(card);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+});
+
 describe("a save whose answer was lost, the sheet closed", () => {
   let answer: Record<string, unknown> = { status: "preparing" };
 

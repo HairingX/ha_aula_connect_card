@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection } from "../../src/core/selection.ts";
-import type { Change, Child } from "../../src/core/types.ts";
-import { wsError, type FakeHass } from "../fake-hass.ts";
+import type { Change, Child, ListedChange } from "../../src/core/types.ts";
+import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
+import { listed } from "../fixtures/listed.ts";
 import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
@@ -508,5 +509,58 @@ describe("a name's change Aula Connect has forgotten", () => {
     expect(sent(hass, "request")).toEqual([
       expect.objectContaining({ type: "aula_connect/request", age: expect.any(Number) as unknown }),
     ]);
+  });
+});
+
+/** A plan of Ida's today Aula Connect lists while it is not settled, as one naming who collects. */
+function listPlan(hass: FakeHass, fields: Partial<ListedChange> = {}): void {
+  hass.connection.unsettled.push(
+    listed({
+      id: "u-plan",
+      command: "plan/save",
+      children: [IDA.child_id],
+      about: { from: "2026-10-29", to: "2026-10-29", repeat: "never" },
+      ...fields,
+    }),
+  );
+  hass.connection.listUnsettled();
+}
+
+describe("a plan of a child's not settled, which may name who collects it", () => {
+  it("is shown in the windows that add and delete a name for the child, not among the names", async () => {
+    const { card, hass } = await mountPickup("thu-1000", { commands: commands() });
+    listPlan(hass);
+    await settled(card);
+    expect(all(card, ".pickup-held")).toHaveLength(0);
+    await tap(card, ".window-actions .filled-button");
+    expect(windowText(card)).toContain("Tider for Ida i dag");
+    await tap(card, "dialog .detail-close");
+    await tap(card, ".family-row .icon-button", undefined);
+    expect(windowText(card)).toContain("Tider for Ida i dag");
+  });
+
+  it("holds a name's add it clashes with, and offers it again once it is settled", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          throw Object.assign(wsError("unsettled", "Another change is not settled"), {
+            translation_placeholders: { unsettled_id: "u-plan", same: "false" },
+          });
+        },
+      }),
+    });
+    listPlan(hass);
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, SAVE);
+    expect(all(card, 'dialog .alert.error[role="alert"]')).toEqual([]);
+    expect(windowText(card)).toContain("Tider for Ida i dag");
+    expect(find(card, SAVE).disabled).toBe(true);
+    hass.connection.unsettled[0] = { ...present(hass.connection.unsettled[0]), status: "done" };
+    hass.connection.listUnsettled();
+    await settled(card);
+    expect(find(card, SAVE).disabled).toBe(false);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
   });
 });
