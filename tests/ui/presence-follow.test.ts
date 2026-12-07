@@ -5,12 +5,15 @@ import { lostCommand, present, wsError } from "../fake-hass.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { listed } from "../fixtures/listed.ts";
-import { all } from "../fixtures/mount.ts";
+import { all, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
+import { valuesOf } from "../../src/model/presence.ts";
 import {
   choose,
   commands,
+  FRIDAY,
+  lines,
   pickName,
   presence,
   row,
@@ -182,7 +185,7 @@ describe("a save refused as another change of the day clashes with it", () => {
     await choose(card, "Send hjem");
     await write(card, "#kg-exit", "15");
     await save(card);
-    expect(recordsFor(hass.connection).get(IDA, TODAY)).toBeUndefined();
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
     expect(texts(card, "dialog .kg-held .check-again button")).toEqual(["Tjek igen"]);
     hass.connection.unsettled.length = 0;
     hass.connection.listUnsettled();
@@ -191,6 +194,154 @@ describe("a save refused as another change of the day clashes with it", () => {
     expect(texts(card, "dialog .kg-result p")).toEqual([
       "Ikke gemt for Ida: Idas tider blev ikke sendt.",
     ]);
+  });
+});
+
+describe("a save whose answer was lost, the sheet closed", () => {
+  let answer: Record<string, unknown> = { status: "preparing" };
+
+  async function lostAndClosed() {
+    answer = { status: "preparing" };
+    const mounted = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request": () => answer,
+      }),
+    });
+    const { card } = mounted;
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15");
+    await save(card);
+    await tap(card, "dialog .kg-head .detail-close");
+    return mounted;
+  }
+
+  async function answered(card: Card, now: Record<string, unknown>): Promise<void> {
+    answer = now;
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settled(card);
+  }
+
+  it("is kept on its day with what was written, asked of Aula Connect until it answers", async () => {
+    const { card, hass } = await lostAndClosed();
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
+    expect(lines(card)[0]).toBe(
+      "I Aula nu: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17. dec. " +
+        "Ikke bekræftet: Kommer 08.00 · Sendes hjem 15.00 – tryk for at åbne",
+    );
+    expect(snack(card)).toBe("Ikke bekræftet for Ida i dag");
+    expect(texts(card, ".kg-tider > .kg-edit .kg-edit-all")).toEqual(["Ret for Oskar i dag"]);
+    const asked = sent(hass, "request").length;
+    await answered(card, { status: "preparing" });
+    expect(sent(hass, "request").length).toBeGreaterThan(asked);
+  });
+
+  it("is kept as not saved, and offered again, where Aula Connect never had it", async () => {
+    const { card, hass } = await lostAndClosed();
+    await answered(card, { status: "unknown" });
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({
+      status: "notSent",
+      reason: "notReady",
+    });
+    expect(lines(card)[0]).toBe(
+      "I Aula nu: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17. dec. " +
+        "Ikke gemt: Kommer 08.00 · Sendes hjem 15.00 – tryk for at åbne",
+    );
+    await tap(card, row(1001, TODAY));
+    await save(card);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+
+  it("is kept outside the institution's hours, read again, once Aula Connect answers so", async () => {
+    const { card, hass } = await lostAndClosed();
+    const asked = sent(hass, "opening_hours").length;
+    await answered(card, {
+      status: "failed",
+      error: {
+        code: "invalid_format",
+        message: "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
+      },
+    });
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "outside" });
+    expect(sent(hass, "opening_hours").length).toBeGreaterThan(asked);
+  });
+
+  it("of a series, forgets the days it covers once found done, saying Aula answered with an error", async () => {
+    answer = { status: "preparing" };
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request": () => answer,
+      }),
+    });
+    const records = recordsFor(hass.connection);
+    records.set({
+      child: IDA,
+      entry: IDA,
+      day: "2026-11-06",
+      values: { ...valuesOf(null), type: "send_home", exit: "15:00" },
+      scope: undefined,
+      status: "notSent",
+      progress: undefined,
+      hidden: true,
+      lost: false,
+      lock: undefined,
+    });
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
+    more.open = true;
+    more.dispatchEvent(new Event("toggle"));
+    await settled(card);
+    await choose(card, "Hver uge");
+    await settled(card);
+    await save(card);
+    await tap(card, "dialog .kg-head .detail-close");
+    expect(records.get(IDA, FRIDAY)).toMatchObject({ status: "unsure" });
+    await answered(card, { status: "done", result: { saved: true, after_error: true } });
+    expect(records.all(TODAY)).toEqual([]);
+    expect(snack(card)).toBe("Gemt for Ida fredag. Aula svarede med en fejl, men tiderne er gemt.");
+  });
+
+  it("is gone, said saved, once Aula Connect answers it was done", async () => {
+    const { card, hass } = await lostAndClosed();
+    await answered(card, { status: "done", result: { saved: true } });
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toBeUndefined();
+    expect(snack(card)).toBe("Gemt for Ida i dag.");
+  });
+
+  it("follows its listed change, kept as not saved once that is found not done", async () => {
+    const { card, hass } = await lostAndClosed();
+    hass.connection.unsettled.push(
+      listed({
+        id: "u-own",
+        command: "plan/save",
+        children: [1001],
+        about: { from: TODAY, to: TODAY, repeat: "never" },
+      }),
+    );
+    hass.connection.listUnsettled();
+    await answered(card, {
+      status: "unsettled",
+      unsettled_id: "u-own",
+      same: true,
+      change: "unknown",
+    });
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
+    hass.connection.unsettled[0] = { ...present(hass.connection.unsettled[0]), status: "not_done" };
+    hass.connection.listUnsettled();
+    await settled(card);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({
+      status: "notSent",
+      reason: "notDone",
+    });
   });
 });
 

@@ -1,23 +1,41 @@
 /**
  * What Komme/gå remembers of the times it saved, for every card of one connection: a child's day
- * whose save is on its way, or was surely not done, with what was written for it, until a save of
- * the day succeeds, it is discarded or the day passes; and the one polite live region the cards
- * speak through. A save that may have gone through is Aula Connect's to list, never kept here. It
- * is kept in memory alone, never in the browser's storage, as it is a child's data, and is gone at
- * a reload.
+ * whose save is on its way, may have gone through, or was surely not done, with what was written
+ * for it, until a save of the day succeeds, it is discarded or the day passes; and the one polite
+ * live region the cards speak through. A save that may have gone through is kept with how it is
+ * followed, by its tap's key and the change Aula Connect lists, until it is settled. It is kept in
+ * memory alone, never in the browser's storage, as it is a child's data, and is gone at a reload.
  *
  * @packageDocumentation
  */
 
 import { addDays, daysBetween } from "../core/dates.ts";
-import type { Child, Day, HassConnection, PlanLock, PlanRepeat } from "../core/types.ts";
+import type {
+  Child,
+  Day,
+  HassConnection,
+  PlanLock,
+  PlanRepeat,
+  PlanRequest,
+} from "../core/types.ts";
 import type { PlanScope, PlanValues } from "../model/presence.ts";
+import type { Step } from "./outcome.ts";
 
 /**
- * Where a child's day stands: its save on its way; not sent, or found not done; refused by Aula,
- * or by Aula Connect for a time outside the institution's hours or a day that cannot be planned.
+ * Where a child's day stands: its save on its way; not known to have gone through, as its answer
+ * was lost, Aula Connect could not tell, or another change holds it; not sent, or found not done;
+ * refused by Aula, or by Aula Connect for a time outside the institution's hours or a day that
+ * cannot be planned.
  */
-export type RecordStatus = "saving" | "notSent" | "refused" | "outside" | "locked";
+export type RecordStatus = "saving" | "unsure" | "notSent" | "refused" | "outside" | "locked";
+
+/** A save of a child's day that may have gone through, followed until it is settled. */
+export interface FollowedSave {
+  /** Its step, which holds its tap's key and the listed change that holds it. */
+  readonly step: Step;
+  /** The save as it was sent. */
+  readonly request: PlanRequest;
+}
 
 /**
  * Why a change was not done where Aula was reached: Aula answered, or was found, not to have done
@@ -69,6 +87,8 @@ export interface PlanRecord {
    * was made otherwise, for its day alone.
    */
   readonly touch?: DayTouch;
+  /** How its save is followed, for a day `unsure`; else undefined. */
+  readonly followed?: FollowedSave | undefined;
 }
 
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */

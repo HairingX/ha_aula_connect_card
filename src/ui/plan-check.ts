@@ -8,9 +8,19 @@
 import { ChangeFailed, errorCode, mayHaveGone, NOT_READY, notWritten } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
-import { PLAN_LOCKS, type Child, type Day, type Plan, type PlanLock } from "../core/types.ts";
+import {
+  PLAN_LOCKS,
+  type Child,
+  type Day,
+  type Plan,
+  type PlanLock,
+  type PlanRequest,
+} from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
-import { possessive } from "./plan-lines.ts";
+import { rememberSender } from "../core/selection.ts";
+import type { CardState } from "./card.ts";
+import { follow, held } from "./outcome.ts";
+import { dayWord, joinSentences, possessive } from "./plan-lines.ts";
 import {
   recordKey,
   type FailReason,
@@ -138,4 +148,82 @@ export function deletedSeries(
     .join(" ");
   records.saved(new Set([recordKey(child, day)]), text);
   records.say(text);
+}
+
+/**
+ * Returns a child's day as it is kept after its save surely failed with `error`: where it stands,
+ * and why, as the failure says; with no failure, it was held by another change, now settled, and
+ * its times were not sent.
+ */
+export function failedRecord(record: PlanRecord, error: unknown): PlanRecord {
+  const kept = { ...record, followed: undefined, progress: undefined };
+  if (error === undefined)
+    return { ...kept, status: "notSent", reason: "stopped", lost: false, lock: undefined };
+  const failure = failureOf(error);
+  return {
+    ...kept,
+    status: failedStatus(failure),
+    reason: reasonOf(failure),
+    lost: failure.lost,
+    lock: lockOf(failure),
+  };
+}
+
+/**
+ * Settles a child's day saved: forgets what was kept of it, and of the series' days it covers,
+ * lights it up and says it, saying too where Aula answered with an error though it was saved.
+ * `name` names the child as it is shown.
+ */
+export function savedDay(
+  records: PlanRecords,
+  record: PlanRecord,
+  request: PlanRequest,
+  afterError: boolean,
+  ctx: ViewContext,
+  name: string,
+): void {
+  const { t } = ctx;
+  const { child } = record;
+  rememberSender(child.child_id, record.entry.entry_id);
+  records.forget(record);
+  if (request.repeat !== "never")
+    records.deleteCovered(child, request.date, (other) =>
+      seriesCovers(request.repeat, request.repeat_to, request.date, other),
+    );
+  const text = joinSentences([
+    t("kgSavedFor", { names: name, day: dayWord(record.day, ctx) }),
+    afterError ? t("doneAfterError", { what: t("afterPlanSaved") }) : "",
+  ]);
+  records.saved(new Set([recordKey(child, record.day)]), text);
+  records.say(text);
+}
+
+/**
+ * Follows every save Komme/gå keeps that may have gone through, by what Aula Connect lists and
+ * answers of its tap, wherever it is shown: found done, its day is saved; found not done, never
+ * had by Aula Connect, or let go by another change, its day is kept as not saved, with what was
+ * written, and offered again. `refreshHours` reads the institutions' hours again where a save is
+ * found refused by them.
+ */
+export function followSaves(
+  state: CardState,
+  records: PlanRecords,
+  ctx: ViewContext,
+  refreshHours: () => void,
+): void {
+  for (const record of records.all(ctx.today)) {
+    const { followed } = record;
+    if (followed === undefined) continue;
+    const { step } = followed;
+    follow(state, step);
+    if (held(step)) continue;
+    if (step.done) {
+      const name = state.face(record.child).name;
+      savedDay(records, record, followed.request, step.afterError === true, ctx, name);
+      continue;
+    }
+    const failed = failedRecord(record, step.error);
+    if (failed.status === "outside" || failed.lock === "closed") refreshHours();
+    records.set(failed);
+  }
 }

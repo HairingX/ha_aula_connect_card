@@ -193,8 +193,8 @@ set up: the README.
     translation key `not_written`: nothing was sent, and it is offered again. "Venter på Aula" on
     the overview lists every listed change the cards have words for but one being sent, each
     opening its page and window, with **Tjek igen** until it is settled. Komme/gå follows its
-    changes the same way, and keeps in memory only a child's day surely not saved, with what was
-    written for it; Tider shows each listed change of the times on each day it covers, and Henteansvarlige
+    changes the same way, and keeps in memory only a child's day surely not saved, or whose
+    save's answer was lost until Aula Connect answers its `request`, with what was written for it; Tider shows each listed change of the times on each day it covers, and Henteansvarlige
     each listed change of a name.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula

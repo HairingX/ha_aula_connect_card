@@ -587,12 +587,17 @@ what was said of the day it was on - a lock, the institution's hours, Aula refus
 said of the day it moves to: there its times are said not sent, and **Gem** sends them. It is kept
 in memory alone, never in the browser's storage, and is gone at a reload.
 
-A save, a series' delete or a name's add that cannot be seen to have gone through is not kept by
-the card: Aula Connect lists it, and the sheet follows it by its id while it is open, saying it in
-the listing's own words with its **Tjek igen**, which reads it back by that id alone and sends
-nothing. Found done, it is said done ("Gemt for Ida i dag.", or "Aula svarede med en fejl, men
-tiderne er gemt." where Aula answered with an error); found not done, the times are kept as not
-saved and **Gem** sends them again. Tider places every change of the times Aula Connect lists on
+A save whose answer was lost is kept on its day too, with what was written, whether the sheet is
+closed or not: its row says it is not confirmed ("I Aula nu: Hentes 15.30 af Mor. Ikke bekræftet:
+Sendes hjem 15.00"), and the day is not offered to be changed meanwhile. Wherever Komme/gå's days
+are shown, its tap is asked of Aula Connect by its `request` key once connected, until it answers:
+done, the day is said saved and is gone; never had (`unknown`), nothing was sent, and the times are
+kept as not saved, offered again; listed (`unsettled`), that listed change is followed. A save, a
+series' delete or a name's add that cannot be seen to have gone through is listed by Aula Connect,
+and followed by its id, the sheet saying it in the listing's own words with its **Tjek igen**,
+which reads it back by that id alone and sends nothing. Found done, it is said done ("Gemt for Ida
+i dag.", or "Aula svarede med en fejl, men tiderne er gemt." where Aula answered with an error);
+found not done, the times are kept as not saved and **Gem** sends them again. Tider places every change of the times Aula Connect lists on
 each of its days Tider shows, for each child of it - a series' by how Aula Connect says it repeats,
 from its first day to its end - and the row says it, with its mark; a day it does not cover is
 neither marked nor kept from being changed: a tap opens the sheet where the day can be planned, which says it with its
@@ -608,7 +613,8 @@ sheet asks before discarding what no save has tried, and **Kassér det, du skrev
 what was kept.
 
 A snackbar, on every tab and on the overview, says what is not saved: a child's own times by child
-and day, one or two by name, else how many. With **Vis**, the snackbar brings the first such day
+and day, one or two by name, else how many; where every one of them is not confirmed, it says so
+("Ikke bekræftet for Ida i dag"). With **Vis**, the snackbar brings the first such day
 into sight on Tider, and **Luk** closes the snackbar alone. What it said stays where it is shown:
 the row of its day, a day that cannot be planned included. Once the snackbar is closed, the
 overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider at it; the changes Aula Connect

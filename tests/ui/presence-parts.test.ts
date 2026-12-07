@@ -90,6 +90,17 @@ describe("the snackbar", () => {
     );
   });
 
+  it("says the days not confirmed apart from those not saved, where every one is such", () => {
+    const records = new PlanRecords();
+    records.set(record(IDA, TODAY, { status: "unsure" }));
+    expect(plain(snack(records))).toBe("Ikke bekræftet for Mus i dag Luk");
+    records.set(record(OSKAR, TODAY, { status: "unsure" }));
+    records.set(record(IDA, "2026-10-30", { status: "unsure" }));
+    expect(plain(snack(records))).toBe("3 ændringer er ikke bekræftet Luk");
+    records.set(record(OSKAR, "2026-10-30"));
+    expect(plain(snack(records))).toBe("4 ændringer blev ikke gemt Luk");
+  });
+
   it("counts a day's own record and a series' shown on it as two changes", () => {
     const records = new PlanRecords();
     records.set(record(IDA, TODAY));

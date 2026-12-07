@@ -73,7 +73,7 @@ describe("a save as the connection drops", () => {
     await sendHomeForAll(card);
     await save(card);
     expect(sent(hass, "plan/save").map((message) => message.child_id)).toEqual([1001]);
-    expect(status(hass, IDA)).toBeUndefined();
+    expect(status(hass, IDA)).toBe("unsure");
     expect(status(hass, OSKAR)).toBe("notSent");
     expect(result(card)).toBe(
       "Ikke gemt for Oskar: forbindelsen til Home Assistant er afbrudt, så Oskars tider blev ikke sendt. | " +

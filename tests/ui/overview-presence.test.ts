@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
-import { present, wsError, type FakeHass } from "../fake-hass.ts";
+import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -17,6 +17,7 @@ import {
   save,
   snack,
   TODAY,
+  sent,
   usePresenceTests,
   write,
 } from "./presence-helpers.ts";
@@ -101,6 +102,37 @@ describe("the overview's times", () => {
     );
     await tap(card, ".kg-snack-close");
     expect(all(card, ".kg-elsewhere")).toHaveLength(0);
+  });
+
+  it("follows a save whose answer was lost, its sheet reading the hours again where it is found outside them", async () => {
+    let answer: Record<string, unknown> = { status: "preparing" };
+    const { card, hass } = await overview({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request": () => answer,
+      }),
+    });
+    await tap(card, ".ov-plan .pack-edit");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15");
+    await save(card);
+    await tap(card, "dialog .kg-head .detail-close");
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
+    const asked = sent(hass, "opening_hours").length;
+    answer = {
+      status: "failed",
+      error: {
+        code: "invalid_format",
+        message: "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
+      },
+    };
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settled(card);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "outside" });
+    await tap(card, ".ov-plan .pack-edit");
+    expect(sent(hass, "opening_hours").length).toBeGreaterThan(asked);
   });
 
   it("shows in its sheet a child's day as it is now, such as a sick report taken back", async () => {

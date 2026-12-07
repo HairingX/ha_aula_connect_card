@@ -211,13 +211,17 @@ export function marksOf(
     childId: record.child.child_id,
     day: record.day,
     id: recordId(record),
-    unsure: false,
+    unsure: record.status === "unsure",
     busy: record.status === "saving",
     hidden: record.hidden,
     record: true,
   }));
+  // A child's day is one change, as its row is: a record of it before a change listed on it.
+  const dayOf = (childId: number, day: Day): string => `${String(childId)}|${day}`;
+  const recorded = new Set(kept.map((mark) => dayOf(mark.childId, mark.day)));
   const placed: Mark[] = placedPlans(listed, today)
     .filter(({ change }) => !settled(change))
+    .filter(({ childId, day }) => !recorded.has(dayOf(childId, day)))
     .map(({ change, childId, day }) => ({
       childId,
       day,
@@ -260,12 +264,14 @@ export function snackbar(
     t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
   // Records are said by name where each is a day of its own: a day may hold its own and a series'.
   const days = new Set(open.map((record) => recordKey(record.child, record.day))).size;
+  // Saves not known to have gone through are said not confirmed, where every one is such.
+  const unsure = open.every((record) => record.status === "unsure");
   const text =
     open.length === 0
       ? undefined
       : open.length === days && days <= 2
-        ? t("kgSnackNotSaved", { what: listOf(open.map(named), ctx) })
-        : t("kgSnackMany", { n: open.length });
+        ? t(unsure ? "kgSnackUnsure" : "kgSnackNotSaved", { what: listOf(open.map(named), ctx) })
+        : t(unsure ? "kgSnackManyUnsure" : "kgSnackMany", { n: open.length });
   const saving = all.find(
     (record) => record.status === "saving" && (record.progress?.index ?? 0) > 0,
   );
@@ -383,6 +389,13 @@ function writtenLine(record: PlanRecord, on: PlanOn, day: Day, ctx: ViewContext)
   return dayLine(writtenPlan(record, on, day), on.data, day, ctx);
 }
 
+// What a record's line says of what was written, by where its save stands.
+const RECORD_LINES = {
+  saving: "kgSavingLine",
+  unsure: "kgUnsureLine",
+  notSent: "kgNotSavedLine",
+} as const;
+
 /** A row's text: what it shows, the same in words for its button's name, and a note under it. */
 interface RowText {
   readonly line: TemplateResult | string;
@@ -390,7 +403,7 @@ interface RowText {
   readonly note: string | undefined;
 }
 
-/** Returns what a record says beside Aula's plan: saving, or not saved. */
+/** Returns what a record says beside Aula's plan: saving, not confirmed, or not saved. */
 function recordLine(
   record: PlanRecord,
   now: string,
@@ -402,10 +415,14 @@ function recordLine(
 } {
   const { t } = ctx;
   const head = t("kgInAulaNow", { line: now });
-  const tail =
-    record.status === "saving"
-      ? t("kgSavingLine", { line: written })
-      : t("kgNotSavedLine", { line: written });
+  const tail = t(
+    RECORD_LINES[
+      record.status === "saving" || record.status === "unsure" ? record.status : "notSent"
+    ],
+    {
+      line: written,
+    },
+  );
   return {
     line: html`<span class="kg-now">${glue(head)}</span>
       <span class="kg-written">${glue(tail)}</span>`,
@@ -556,6 +573,7 @@ function editable(rows: readonly DayRow[]): DayRow[] {
       !row.item.hidden &&
       plannable(row) &&
       row.record?.status !== "saving" &&
+      row.record?.status !== "unsure" &&
       (row.listed === undefined || settled(row.listed)),
   );
 }

@@ -970,6 +970,7 @@ const TEXTS = {
   kgInAulaNow: ["In Aula now: {line}", "I Aula nu: {line}"],
   kgNotSavedLine: ["Not saved: {line}", "Ikke gemt: {line}"],
   kgSavingLine: ["Saving: {line}", "Gemmer: {line}"],
+  kgUnsureLine: ["Not confirmed: {line}", "Ikke bekræftet: {line}"],
   kgTapOpen: ["– tap to open", "– tryk for at åbne"],
   kgTapCheck: ["– tap to check", "– tryk for at tjekke"],
   kgSuffixSaving: [" – saving", " – gemmer"],
@@ -1126,6 +1127,11 @@ const TEXTS = {
   // The snackbar
   kgNamedDay: ["{name} {day}", "{name} {day}"],
   kgSnackNotSaved: ["Not saved for {what}", "Ikke gemt for {what}"],
+  kgSnackUnsure: ["Not confirmed for {what}", "Ikke bekræftet for {what}"],
+  kgSnackManyUnsure: [
+    { one: "{n} change was not confirmed", other: "{n} changes were not confirmed" },
+    { one: "{n} ændring er ikke bekræftet", other: "{n} ændringer er ikke bekræftet" },
+  ],
   kgSnackMany: [
     { one: "{n} change was not saved", other: "{n} changes were not saved" },
     { one: "{n} ændring blev ikke gemt", other: "{n} ændringer blev ikke gemt" },

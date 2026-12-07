@@ -24,6 +24,7 @@ import { AulaCard } from "../ui/card.ts";
 import { renderPickup } from "../ui/pickup.ts";
 import { padForSnackbar, placeRegion, settleFocus } from "../ui/presence-dom.ts";
 import { checkListedChange } from "../ui/outcome.ts";
+import { followSaves } from "../ui/plan-check.ts";
 import {
   applyTheme,
   hoursAround,
@@ -133,6 +134,10 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   ): TemplateResult {
     const { t } = ctx;
     const records = this.#link.of(this.connection);
+    // A save that may have gone through is followed wherever Komme/gå's days are shown.
+    followSaves(this, records, ctx, () => {
+      this.#hours.refresh();
+    });
     const tabs = this.#tabs(config);
     const address = currentAddress();
     if (address && this.windows.includes(address.kind) && tabs.includes("absence"))

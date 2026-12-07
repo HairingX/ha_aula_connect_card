@@ -32,14 +32,7 @@ import {
 } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { rememberSender } from "../core/selection.ts";
-import {
-  deletedSeries,
-  failedStatus,
-  failureOf,
-  lockOf,
-  notSentText,
-  reasonOf,
-} from "./plan-check.ts";
+import { deletedSeries, failedRecord, failureOf, notSentText } from "./plan-check.ts";
 import {
   hasName,
   recordKey,
@@ -200,13 +193,6 @@ interface Deleting {
   open: boolean;
 }
 
-/** A child's save that may have gone through, followed while the sheet is open. */
-interface Followed {
-  readonly step: Step;
-  readonly kid: Ready;
-  readonly request: PlanRequest;
-}
-
 /** A name's add the times waited for, which failed. */
 interface Added {
   readonly step: Step;
@@ -280,7 +266,6 @@ class Sheet {
   // The names the sheet added, so that it adds none twice before the plans list it.
   #added: { readonly name: string; readonly ids: readonly number[]; readonly names: string[] }[] =
     [];
-  readonly #steps = new Map<number, Followed>();
   #adds: Added[] = [];
   /** The names added from the window over the sheet, for the children they were added for. */
   readonly #named: { readonly name: string; readonly ids: readonly number[] }[] = [];
@@ -343,7 +328,7 @@ class Sheet {
                 ? ctx.t("kgNoCustody")
                 : record?.status === "saving"
                   ? ctx.t("kgSavingShort")
-                  : this.#steps.has(child.child_id)
+                  : record?.status === "unsure"
                     ? ctx.t("kgCheckFirst")
                     : undefined;
         const chosen = lock === undefined && on !== undefined && this.#chosen.has(child.child_id);
@@ -1834,7 +1819,7 @@ class Sheet {
     const saving = records.find((kid) => kid.record?.status === "saving");
     const discardable = records.filter((kid) => kid.chosen && kid.record?.status !== "saving");
     const steps = [
-      ...[...this.#steps.values()].map(({ step }) => step),
+      ...kids.flatMap((kid) => (kid.record?.followed ? [kid.record.followed.step] : [])),
       ...this.#adds.map(({ step }) => step),
       ...(this.#deleting ? [this.#deleting.step] : []),
     ];
@@ -1992,7 +1977,7 @@ class Sheet {
     const unadded = new Set(this.#adds.flatMap((add) => add.ids));
     for (const kid of kids) {
       const record = kid.record;
-      if (!record || record.status === "saving") continue;
+      if (!record || record.status === "saving" || record.status === "unsure") continue;
       if (record.reason === "stopped" && unadded.has(kid.child.child_id)) continue;
       const name = kid.name;
       const owner = possessive(name, ctx);
@@ -2029,7 +2014,9 @@ class Sheet {
       }
     }
     const day = dayWord(this.#day, ctx);
-    const steps = [...this.#steps.values()].map(({ step, kid }) => {
+    const steps = kids.flatMap((kid) => {
+      const step = kid.record?.followed?.step;
+      if (step === undefined) return [];
       const name = kid.name;
       const owner = possessive(name, ctx);
       return html`<div class="kg-result kg-held">
@@ -2087,21 +2074,11 @@ class Sheet {
     };
   }
 
-  // A save surely not done is kept with its day as its failure says, offered again; with no
-  // failure, it was held by another change, now settled, and was not sent.
+  // A save surely not done is kept with its day as its failure says, offered again.
   #failed(kid: Ready, error: unknown): void {
-    const { records } = this.#host;
-    if (error === undefined) {
-      records.set(this.#recordOf(kid, "notSent", { reason: "stopped" }));
-      return;
-    }
-    const failure = failureOf(error);
-    const status = failedStatus(failure);
-    const lock = lockOf(failure);
-    if (status === "outside" || lock === "closed") this.#host.refreshHours();
-    records.set(
-      this.#recordOf(kid, status, { lost: failure.lost, lock, reason: reasonOf(failure) }),
-    );
+    const record = failedRecord(this.#recordOf(kid, "notSent"), error);
+    if (record.status === "outside" || record.lock === "closed") this.#host.refreshHours();
+    this.#host.records.set(record);
   }
 
   // A child's day saved: what was kept of it, and of the series' days it covers, goes.
@@ -2116,29 +2093,16 @@ class Sheet {
     this.#saved.add(kid.child.child_id);
   }
 
-  // Follows the sheet's changes that may have gone through, by what Aula Connect lists: a save
-  // found done is saved, and one found not done, or offered again, is kept with its day; an add
-  // found done is the name added; a delete found done deletes the series.
+  // Follows the changes that may have gone through, by what Aula Connect lists: a save found done
+  // is marked saved; an add found done is the name added; a delete found done deletes the series.
   #follow(kids: readonly Kid[], ctx: ViewContext): void {
-    const { state, records } = this.#host;
-    const { t } = ctx;
-    for (const [id, kept] of [...this.#steps]) {
-      follow(state, kept.step);
-      if (held(kept.step)) continue;
-      this.#steps.delete(id);
-      if (!kept.step.done) {
-        this.#failed(kept.kid, kept.step.error);
-        continue;
-      }
-      this.#done(kept.kid, kept.request);
-      const text = joinSentences([
-        t("kgSavedFor", { names: kept.kid.name, day: dayWord(this.#day, ctx) }),
-        kept.step.afterError === true ? t("doneAfterError", { what: t("afterPlanSaved") }) : "",
-      ]);
-      records.saved(new Set([recordKey(kept.kid.child, this.#day)]), text);
-      records.say(text);
-      this.#closeIfDone(ctx);
-    }
+    const { state } = this.#host;
+    // The card showing the days follows the saves kept with them: the sheet tells by their steps.
+    const saved = this.#last.flatMap((kid) =>
+      kid.record?.followed?.step.done ? [kid.child.child_id] : [],
+    );
+    for (const id of saved) this.#saved.add(id);
+    if (saved.length > 0) this.#closeIfDone(ctx);
     // A name found added is taken in by its step, once, and may be named for the times when
     // they are saved again.
     for (const add of this.#adds) follow(state, add.step);
@@ -2157,7 +2121,6 @@ class Sheet {
       if (
         this.#open &&
         !this.#saving &&
-        this.#steps.size === 0 &&
         this.#nothingUntried(ctx) &&
         !this.#kids(ctx).some((kid) => kid.record)
       )
@@ -2260,7 +2223,7 @@ class Sheet {
       // A save held by another change is followed as one that may have gone through, offered
       // again once that change lets it go.
       if (unsure(step.error)) {
-        this.#steps.set(kid.child.child_id, { step, kid, request });
+        records.set(this.#recordOf(kid, "unsure", { followed: { step, request } }));
         (clashed(step.error) ? failed : open).push(kid);
       } else {
         this.#failed(kid, step.error);

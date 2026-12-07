@@ -31,6 +31,7 @@ import { waitingEvents } from "../model/invitation.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
+import { followSaves } from "../ui/plan-check.ts";
 import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
@@ -247,6 +248,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   ): Pick<OverviewOptions, "plan" | "elsewhere"> &
     Pick<ChildLinks, "times"> & { readonly open: ChildLinks["plan"] } {
     const records = this.#link.of(this.connection);
+    // A save that may have gone through is followed wherever Komme/gå's days are shown.
+    followSaves(this, records, ctx, () => {
+      this.#sheetHours.refresh();
+    });
     this.#sheetItems = view.children.map((item) => ({
       family: {
         child: item.child,
