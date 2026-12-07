@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import { ChangeFailed, errorCode, mayHaveGone, notWritten } from "../core/api.ts";
+import { ChangeFailed, errorCode, mayHaveGone, NOT_READY, notWritten } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import { PLAN_LOCKS, type Child, type Day, type Plan, type PlanLock } from "../core/types.ts";
@@ -49,6 +49,7 @@ export function failureOf(error: unknown): Failure {
 /** Returns why a change of Komme/gå was not done, by how it failed, where it says. */
 export function reasonOf(failure: Failure): FailReason | undefined {
   if (failure.notWritten) return "notWritten";
+  if (failure.code === NOT_READY) return "notReady";
   if (failure.code === "unsettled") return "waits";
   return failure.code === "not_done" ? "notDone" : undefined;
 }
@@ -74,6 +75,7 @@ export function failedStatus(failure: Failure): RecordStatus {
   if (
     failure.lost ||
     failure.notWritten ||
+    failure.code === NOT_READY ||
     failure.code === "home_assistant_error" ||
     failure.code === "not_done" ||
     failure.code === "unsettled"
@@ -93,6 +95,7 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
   const { t } = ctx;
   const owner = possessive(name, ctx);
   if (record.reason === "notWritten") return t("changeNotWritten");
+  if (record.reason === "notReady") return t("changeNotReady");
   if (record.reason === "notDone") return t("kgCheckedNotDone", { name: owner });
   if (record.reason === "stopped" && !record.lost) return t("kgTimesNotSent", { name, owner });
   if (record.reason === "moved")

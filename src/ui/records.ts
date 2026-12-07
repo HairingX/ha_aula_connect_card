@@ -24,9 +24,10 @@ export type RecordStatus = "saving" | "notSent" | "refused" | "outside" | "locke
  * it; another change of the child's days was not settled, so it was not sent; it moved from a day
  * gone by, where what was said of that day no longer holds; or its times were not sent, as the
  * save stopped at a name a child needed, or another change held them until it was settled. Or Aula
- * Connect refused it before sending it, as it could not write it down, so nothing was sent.
+ * Connect refused it before sending it, as it could not write it down, or never had it, its answer
+ * lost on the way, so nothing was sent.
  */
-export type FailReason = "notDone" | "waits" | "moved" | "stopped" | "notWritten";
+export type FailReason = "notDone" | "waits" | "moved" | "stopped" | "notWritten" | "notReady";
 
 /** What a save of a child's day touches: the day, or the series from it. */
 export type DayTouch =

@@ -1001,6 +1001,12 @@ export class NotConnected extends Error {
 }
 
 /**
+ * The code a tap's failure takes where Aula Connect has nothing of it: it never made the change
+ * ready, so nothing was sent.
+ */
+export const NOT_READY = "not_ready";
+
+/**
  * The listed change a failed change names: its own, where it went without telling whether it was
  * done (`unknown`); or the one that held it back unsent (`unsettled`), and whether that is the same
  * change.
@@ -1333,6 +1339,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
       );
     case "unknown":
       return t("changeUnknown");
+    case NOT_READY:
+      return t("changeNotReady");
     default:
       return t("actionFailed");
   }

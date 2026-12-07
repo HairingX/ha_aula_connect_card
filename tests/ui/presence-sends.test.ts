@@ -13,6 +13,7 @@ import {
   choose,
   allowing,
   commands,
+  pickName,
   presence,
   row,
   save,
@@ -47,16 +48,6 @@ async function sendHomeForAll(card: Card): Promise<void> {
   await choose(card, "Send hjem");
   await write(card, "#kg-exit", "1500");
   await write(card, "#kg-entry", "8");
-}
-
-async function pickName(card: Card, name: string): Promise<void> {
-  const who = find(card, "#kg-who", undefined, HTMLInputElement);
-  who.dispatchEvent(new Event("focus"));
-  who.value = name;
-  who.dispatchEvent(new Event("input"));
-  await settled(card);
-  who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  await settled(card);
 }
 
 function result(card: Card): string {

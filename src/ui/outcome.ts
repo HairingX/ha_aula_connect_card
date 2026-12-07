@@ -16,7 +16,7 @@ import {
   errorCode,
   mayHaveGone,
   newRequest,
-  NotConnected,
+  NOT_READY,
   withRequest,
   type CheckResult,
   type HeldBy,
@@ -356,7 +356,7 @@ function took(state: CardState, step: Step, answer: RequestAnswer): void {
       // Never made ready: nothing was sent.
       step.lost = false;
       step.held = undefined;
-      step.error = new ChangeFailed(new NotConnected(), failureWith(step, "").sent);
+      step.error = failureWith(step, NOT_READY);
       return;
     case "done":
       settleOwn(step, "done", answer.result.after_error === true);

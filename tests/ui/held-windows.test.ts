@@ -334,6 +334,7 @@ const WINDOWS: readonly Held[] = [
 ];
 
 const OWN = "u-own";
+const NOT_READY = "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.";
 const OTHER = "u-other";
 
 /** Opens `window` and fills it in, as it is before its change is sent. */
@@ -427,13 +428,15 @@ describe("every window that sends a change in Aula, its answer lost", () => {
   );
 
   it.each(EACH)(
-    "%s: offers the change again where Aula Connect never had it",
+    "%s: offers the change again where Aula Connect never had it, saying nothing was sent",
     async (_name, window) => {
       request = { status: "unknown" };
       try {
         const { card } = await sentAs(window, "lost");
         expect(texts(card, CHECK)).toEqual([]);
         expect(offered(card, window)).toBe(true);
+        expect(windowText(card)).toContain(NOT_READY);
+        expect(windowText(card)).not.toContain("forbindelsen til Home Assistant er afbrudt");
       } finally {
         request = { status: "preparing" };
       }

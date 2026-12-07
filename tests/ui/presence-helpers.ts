@@ -83,6 +83,17 @@ export async function choose(card: Card, label: string): Promise<void> {
   await settled(card);
 }
 
+/** Writes `name` as the one who collects, and takes it as a person does, with Enter. */
+export async function pickName(card: Card, name: string): Promise<void> {
+  const who = present(root(card).querySelector<HTMLInputElement>("#kg-who"));
+  who.dispatchEvent(new Event("focus"));
+  who.value = name;
+  who.dispatchEvent(new Event("input"));
+  await settled(card);
+  who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await settled(card);
+}
+
 export async function save(card: Card): Promise<void> {
   await tap(card, "dialog .kg-save");
   await settled(card);

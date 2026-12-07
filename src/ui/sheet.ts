@@ -18,6 +18,7 @@ import {
   fetchContacts,
   fetchGoHomeWith,
   fetchPlanOverlap,
+  NOT_READY,
   savePlan,
 } from "../core/api.ts";
 import type { Stacked, ViewContext } from "../core/context.ts";
@@ -2468,6 +2469,7 @@ function failedKey(error: unknown, keys: FailKeys): TextKey {
   if (failure.code === "unsettled") return "changeUnsettled";
   if (failure.unsure) return failure.lost ? keys.lost : keys.unknown;
   if (failure.notWritten) return "changeNotWritten";
+  if (failure.code === NOT_READY) return "changeNotReady";
   if (failure.code === "not_done") return keys.notDone;
   return failure.lost ? keys.offline : keys.notSent;
 }

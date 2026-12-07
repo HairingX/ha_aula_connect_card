@@ -681,6 +681,10 @@ const TEXTS = {
     "Aula Connect could not note the change, so nothing was sent. Try again.",
     "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
   ],
+  changeNotReady: [
+    "The change did not reach Aula Connect, so nothing was sent. Try again.",
+    "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.",
+  ],
   changeUnknown: [
     "Aula is not answering just now, so we cannot see whether it went through.",
     "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",

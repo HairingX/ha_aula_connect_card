@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
-import { lostCommand, wsError } from "../fake-hass.ts";
+import { lostCommand, present, wsError } from "../fake-hass.ts";
+import { recordsFor } from "../../src/ui/records.ts";
+import { CHILDREN } from "../fixtures/week.ts";
 import { listed } from "../fixtures/listed.ts";
 import { all } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
-import { root, settled, tap, texts } from "./family-helpers.ts";
+import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
   choose,
   commands,
+  pickName,
   presence,
   row,
   save,
@@ -21,6 +24,8 @@ import {
 } from "./presence-helpers.ts";
 
 usePresenceTests();
+
+const IDA = present(CHILDREN[0]);
 
 // An answer that cannot tell whether the change went, naming the change Aula Connect lists.
 function unknownListed(): Error {
@@ -104,6 +109,52 @@ describe("a series delete that may have gone, left for the sheet", () => {
     await settled(card);
     await settled(card);
     expect(snack(card)).toContain("Idas gentagelse er slettet");
+  });
+});
+
+const NOT_READY = "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.";
+
+describe("a change of the sheet Aula Connect never had", () => {
+  it("keeps a save as not saved, saying nothing was sent, and offers it again", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request": () => ({ status: "unknown" }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15");
+    await save(card);
+    await settled(card);
+    expect(texts(card, "dialog .kg-result p")).toEqual([NOT_READY]);
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({
+      status: "notSent",
+      reason: "notReady",
+    });
+    await save(card);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+
+  it("says a name's add was not sent, and offers it again", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request": () => ({ status: "unknown" }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Faster Ruth");
+    await save(card);
+    await settled(card);
+    expect(texts(card, "dialog .kg-held")).toEqual([NOT_READY]);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
   });
 });
 
