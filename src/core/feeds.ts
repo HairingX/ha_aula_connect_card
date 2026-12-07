@@ -26,6 +26,7 @@ import {
   groupsOf,
   postsOf,
   threadsPageOf,
+  listedOf,
   unreadOf,
   unsettledOf,
 } from "./api.ts";
@@ -33,6 +34,7 @@ import type {
   Album,
   ContactGroup,
   HassConnection,
+  ListedChange,
   Post,
   ThreadsPage,
   Unread,
@@ -185,6 +187,32 @@ export function applyEntries(previous: Entries | undefined, message: unknown): E
     next.set(id, { loaded, loads });
   }
   return next;
+}
+
+/**
+ * Returns the collection of what Aula Connect lists to the user as sent to Aula and not yet
+ * settled, through every entry, as its one subscription without an entry sends it, made again
+ * once the connection is ready after it was lost; its state is undefined until it has answered,
+ * and stays so where it is refused.
+ */
+export function unsettledCollection(
+  connection: HassConnection,
+): Collection<readonly ListedChange[]> {
+  return collection<readonly ListedChange[]>(connection, "_aula_connect:unsettled", (store) => {
+    const followed = renewed(connection, (current) =>
+      connection
+        .subscribeMessage(
+          (message) => {
+            if (current()) store.setState(listedOf(message), true);
+          },
+          { type: "aula_connect/unsettled/subscribe" },
+          { resubscribe: false },
+        )
+        .catch(() => undefined),
+    );
+    followed.renew();
+    return followed.stop;
+  });
 }
 
 /** Returns the collection of Aula Connect's entries on `connection`. */

@@ -1,0 +1,289 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { Child, ListedAbout } from "../../src/core/types.ts";
+import { listedOpens, listedWords, type Naming } from "../../src/ui/aula-changes.ts";
+import { concerning, meetsDays, settled, Waiting, waitingFor } from "../../src/ui/waiting.ts";
+import { FakeConnection, settle, wsError } from "../fake-hass.ts";
+import { listed, listing } from "../fixtures/listed.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { contextOf } from "../fixtures/snapshot.ts";
+import { CHILDREN } from "../fixtures/week.ts";
+
+const [IDA, OSKAR] = CHILDREN as [Child, Child];
+const SUBSCRIBE = "aula_connect/unsettled/subscribe";
+
+describe("the user's list of changes not settled", () => {
+  it("is one subscription without an entry, shared by the connection, answered once it sends", async () => {
+    const connection = new FakeConnection();
+    const waiting = waitingFor(connection);
+    expect(waitingFor(connection)).toBe(waiting);
+    expect(waiting.answered).toBe(false);
+    await settle();
+    expect(connection.subscriptions.map((each) => each.message)).toEqual([{ type: SUBSCRIBE }]);
+    const before = waiting.version;
+    connection.last(SUBSCRIBE).callback(listing({ id: "u1", command: "sick/report" }));
+    expect(waiting.answered).toBe(true);
+    expect(waiting.version).toBeGreaterThan(before);
+    expect(waiting.list().map((each) => each.id)).toEqual(["u1"]);
+    expect(waiting.get("u1")?.command).toBe("sick/report");
+    expect(waiting.get("u2")).toBeUndefined();
+  });
+
+  it("is made again once the connection is ready, what the old one sends ignored", async () => {
+    const connection = new FakeConnection();
+    const waiting = waitingFor(connection);
+    await settle();
+    const first = connection.last(SUBSCRIBE);
+    connection.emit("ready");
+    await settle();
+    expect(first.unsubscribe).toHaveBeenCalled();
+    const second = connection.last(SUBSCRIBE);
+    expect(second).not.toBe(first);
+    first.callback(listing({ id: "old", command: "sick/report" }));
+    expect(waiting.answered).toBe(false);
+    second.callback(listing());
+    expect(waiting.answered).toBe(true);
+    expect(waiting.list()).toEqual([]);
+  });
+
+  it("stays unanswered where it is refused", async () => {
+    const connection = new FakeConnection();
+    connection.refuse = wsError("unknown_command", "Unknown command");
+    const waiting = waitingFor(connection);
+    await settle();
+    expect(waiting.answered).toBe(false);
+  });
+
+  it("is never answered for a card without a connection", () => {
+    expect(waitingFor(undefined).answered).toBe(false);
+    expect(waitingFor(undefined)).toBe(waitingFor(undefined));
+  });
+
+  it("reads a listed change back by its id, marked read back meanwhile", async () => {
+    const waiting = new Waiting();
+    const told = vi.fn();
+    const stop = waiting.onChange(told);
+    let answer: (value: unknown) => void = () => undefined;
+    const callWS = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const check = waiting.check(callWS, "u1");
+    expect(callWS).toHaveBeenCalledWith({ type: "aula_connect/check", unsettled_id: "u1" });
+    expect(waiting.checking("u1")).toBe(true);
+    answer({ result: "done", found: { "1001": "done" } });
+    await expect(check).resolves.toEqual({ result: "done", found: { "1001": "done" } });
+    expect(waiting.checking("u1")).toBe(false);
+    expect(told).toHaveBeenCalledTimes(2);
+    stop();
+    waiting.take([listed({ id: "u1", command: "sick/report", status: "checking" })]);
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(waiting.checking("u1")).toBe(true);
+  });
+
+  it("tells a change found done or not done as settled", () => {
+    expect(settled({ status: "done" })).toBe(true);
+    expect(settled({ status: "not_done" })).toBe(true);
+    expect(settled({ status: "unknown" })).toBe(false);
+  });
+});
+
+describe("the listed changes that concern a window", () => {
+  const sick = listed({
+    id: "sick",
+    command: "sick/report",
+    children: [IDA.child_id],
+    about: { from: "2026-10-29", to: "2026-10-29" },
+  });
+  const read = listed({
+    id: "read",
+    command: "thread/read",
+    entry_id: "entry-b",
+    about: { from: null, to: null, thread_id: 7 },
+  });
+  const reply = listed({
+    id: "reply",
+    command: "thread/reply",
+    about: { from: null, to: null, thread_id: 7 },
+  });
+  const plan = listed({ id: "plan", command: "plan/save", children: [IDA.child_id] });
+  const odd = listed({ id: "odd", command: "album/opened" });
+  const list = [sick, read, reply, plan, odd];
+
+  it("are those whose command can clash with one of its own", () => {
+    expect(concerning(list, { commands: ["sick/undo"] })).toEqual([sick]);
+    expect(concerning(list, { commands: ["thread/unread"] })).toEqual([read, reply]);
+    expect(concerning(list, { commands: ["message/reply"] })).toEqual([read, reply]);
+    expect(concerning(list, { commands: ["album/opened"] })).toEqual([]);
+  });
+
+  it("of one of its children, or its login for a login's own", () => {
+    expect(concerning(list, { commands: ["sick/report"], children: [OSKAR.child_id] })).toEqual([]);
+    expect(concerning(list, { commands: ["sick/report"], children: [IDA.child_id] })).toEqual([
+      sick,
+    ]);
+    expect(concerning(list, { commands: ["thread/read"], entryId: "entry-a" })).toEqual([reply]);
+  });
+
+  it("about what it is about", () => {
+    const thread = (id: number) => (about: ListedAbout) => about.thread_id === id;
+    expect(concerning(list, { commands: ["thread/read"], about: thread(8) })).toEqual([]);
+    expect(concerning(list, { commands: ["thread/read"], about: thread(7) })).toEqual([
+      read,
+      reply,
+    ]);
+  });
+
+  it("meet its days where either has none", () => {
+    const days = { from: "2026-10-28", to: "2026-10-30" };
+    expect(meetsDays(days, "2026-10-30", "2026-11-02")).toBe(true);
+    expect(meetsDays(days, "2026-10-31", "2026-11-02")).toBe(false);
+    expect(meetsDays({ from: null, to: null }, "2026-10-31", "2026-11-02")).toBe(true);
+  });
+});
+
+describe("a listed change's words", () => {
+  const ctx = contextOf(scenarioNamed("thu-1000"));
+  const naming: Naming = {
+    children: [...CHILDREN, { ...IDA, entry_id: "entry-b", guardian: "" }],
+    name: (child) => child.first_name,
+  };
+  const say = (fields: Parameters<typeof listed>[0]) => listedWords(listed(fields), ctx, naming);
+  const of = { children: [IDA.child_id] };
+  const days = (from: string, to: string) => ({ from, to });
+
+  it("say a child's day from what is listed", () => {
+    expect(
+      say({ id: "a", command: "sick/report", ...of, about: days("2026-10-29", "2026-10-29") }),
+    ).toBe("Sygemelding af Ida i dag, sendt som Lise Testesen");
+    expect(
+      say({ id: "a", command: "sick/undo", ...of, about: days("2026-10-28", "2026-10-28") }),
+    ).toBe("Tilbagetrækning af sygemeldingen af Ida i går, sendt som Lise Testesen");
+    expect(
+      say({
+        id: "a",
+        command: "vacation/add",
+        children: [IDA.child_id, OSKAR.child_id, 9999],
+        about: days("2026-11-02", "2026-11-04"),
+      }),
+    ).toContain("Ferie/fri for Ida, Oskar,");
+    expect(
+      say({ id: "a", command: "vacation/delete", ...of, about: days("2026-11-02", "2026-11-02") }),
+    ).toContain("Sletning af ferien/fri for Ida,");
+    expect(say({ id: "a", command: "vacation/delete", ...of, entry_id: "entry-b" })).toBe(
+      "Sletning af en ferie/fri",
+    );
+  });
+
+  it("say a title only where it is told", () => {
+    const request = { id: "a", command: "vacation_request/answer", ...of };
+    expect(say(request)).toBe("Svar på en ferieanmodning for Ida, sendt som Lise Testesen");
+    expect(say({ ...request, title: "Efterårsferie" })).toBe(
+      "Svar på “Efterårsferie” for Ida, sendt som Lise Testesen",
+    );
+    expect(say({ id: "a", command: "event/answer" })).toBe(
+      "Svar på en invitation, sendt som Lise Testesen",
+    );
+    expect(say({ id: "a", command: "event/answer", title: "Juletræ" })).toContain(
+      "Svar på “Juletræ”",
+    );
+    expect(say({ id: "a", command: "meeting/book", ...of })).toContain(
+      "Tid booket til Ida i en samtale",
+    );
+    expect(say({ id: "a", command: "meeting/move", ...of, title: "Samtale" })).toContain(
+      "Tid flyttet for Ida i “Samtale”",
+    );
+    expect(say({ id: "a", command: "meeting/decline", ...of })).toContain(
+      "En samtale afslået for Ida",
+    );
+    expect(say({ id: "a", command: "post/seen" })).toContain("Et opslag markeret som set");
+    expect(say({ id: "a", command: "album/seen", title: "Tur" })).toContain(
+      "“Tur” markeret som set",
+    );
+    expect(say({ id: "a", command: "album/seen" })).toContain("Et album markeret som set");
+  });
+
+  it("say a thread's subject and a reply's text only where they are told", () => {
+    expect(say({ id: "a", command: "thread/reply", title: "Tur", text: "Fint" })).toContain(
+      "Svar i “Tur”: “Fint”",
+    );
+    expect(say({ id: "a", command: "message/reply", text: "Fint" })).toContain(
+      "Svar i en tråd: “Fint”",
+    );
+    expect(say({ id: "a", command: "thread/reply", untold: ["title", "text"] })).toContain(
+      "Svar i en tråd",
+    );
+    expect(say({ id: "a", command: "thread/read", title: "Tur" })).toContain(
+      "“Tur” markeret som læst",
+    );
+    expect(say({ id: "a", command: "thread/unread", title: "Tur" })).toContain(
+      "“Tur” markeret som ulæst",
+    );
+    expect(say({ id: "a", command: "thread/read" })).toContain("En tråd markeret som læst");
+    expect(say({ id: "a", command: "thread/unread" })).toContain("En tråd markeret som ulæst");
+  });
+
+  it("say the part of Aula notifications are cleared from, and leave the guardian unsaid where none", () => {
+    expect(
+      say({
+        id: "a",
+        command: "notifications/clear",
+        about: { from: null, to: null, kind: "posts" },
+      }),
+    ).toBe("Rydning af notifikationerne fra Overblik, sendt som Lise Testesen");
+    expect(say({ id: "a", command: "notifications/clear", entry_id: "entry-b" })).toBe(
+      "Rydning af alle notifikationer",
+    );
+  });
+
+  it("say today for a change of a child's day told no days", () => {
+    expect(say({ id: "a", command: "sick/report", ...of, entry_id: "entry-z" })).toBe(
+      "Sygemelding af Ida i dag",
+    );
+    expect(say({ id: "a", command: "vacation/add", ...of, entry_id: "entry-z" })).toContain(
+      "Ferie/fri for Ida,",
+    );
+  });
+
+  it("are none for a change the cards have no words for", () => {
+    expect(say({ id: "a", command: "album/opened" })).toBeUndefined();
+  });
+});
+
+describe("where a listed change's window is opened", () => {
+  const at = (command: string, about: Partial<ListedAbout> = {}) =>
+    listedOpens(listed({ id: "a", command, about: { from: null, to: null, ...about } }));
+
+  it("is its page, and its window where it has one", () => {
+    expect(at("sick/report")).toEqual({ page: "absence", address: { kind: "sygemeld", ids: [] } });
+    expect(at("message/reply")?.address?.kind).toBe("sygemeld");
+    expect(at("sick/undo")).toEqual({ page: "absence" });
+    expect(at("vacation/delete")).toEqual({ page: "absence" });
+    expect(at("vacation/add")?.address?.kind).toBe("ferie");
+    expect(at("vacation_request/answer", { request_id: 5 })?.address).toEqual({
+      kind: "anmodning",
+      ids: ["5"],
+    });
+    expect(at("vacation_request/answer")?.address?.ids).toEqual([]);
+    expect(at("event/answer", { event_id: 3, occurrence: "2026-11-02" })?.address).toEqual({
+      kind: "begivenhed",
+      ids: ["3", "2026-11-02"],
+    });
+    expect(at("meeting/book", { event_id: 3 })?.address?.ids).toEqual(["3"]);
+    expect(at("meeting/move")?.page).toBe("week");
+    expect(at("meeting/decline")?.page).toBe("week");
+    expect(at("thread/reply", { thread_id: 7 })?.address).toEqual({ kind: "traad", ids: ["7"] });
+    expect(at("thread/read")?.page).toBe("messages");
+    expect(at("thread/unread")?.page).toBe("messages");
+    expect(at("post/seen", { post_id: 2 })?.address).toEqual({ kind: "opslag", ids: ["2"] });
+    expect(at("album/seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
+    expect(at("notifications/clear", { kind: "pictures" })).toEqual({
+      page: "notifications",
+      query: "omraade=galleri",
+    });
+    expect(at("notifications/clear")).toEqual({ page: "notifications" });
+    expect(at("plan/save")).toBeUndefined();
+  });
+});
