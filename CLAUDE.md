@@ -159,7 +159,7 @@ set up: the README.
     notifications cleared - is read back by Aula Connect where Aula answers it with an error: found
     done, it answers with its own fields and `after_error: true`; found not done, its error is
     `not_done`; where that cannot be read, `unknown`, with `unsettled_id`, the listed change it
-    is, among its translation placeholders. Each tap of a window outside Komme/gå sends its change
+    is, among its translation placeholders. Each tap of a window sends its change
     with `request`, a key of its own, new for every tap and for every item a retry sends again;
     `aula_connect/request` with that key answers what became of the tap: `preparing` (asked again
     after a second), `unknown` (never made ready, nothing sent: offered again), `done` with its
@@ -190,8 +190,10 @@ set up: the README.
     Connect could not note before sending it is refused with `home_assistant_error` and the
     translation key `not_written`: nothing was sent, and it is offered again. "Venter på Aula" on
     the overview lists every listed change the cards have words for but one being sent, each
-    opening its page and window, with **Tjek igen** until it is settled. Komme/gå - Tider, Fravær's
-    plans and Henteansvarlige - holds the changes it sent itself, in memory.
+    opening its page and window, with **Tjek igen** until it is settled. Komme/gå follows its
+    changes the same way, and keeps in memory only a child's day surely not saved, with what was
+    written for it; Tider shows each listed change of the times on its day, and Henteansvarlige
+    each listed change of a name.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula
     has a badge of it, and only for a user who may see what is unread), `important` with

@@ -574,75 +574,51 @@ dag**, **Gem for Ida og Oskar i dag**, **Gem Idas serie fra torsdag 29. okt.**, 
 og overskriv fra torsdag 12. nov.** Where something is missing or wrong, the field says what, as
 Aula checks it, and the focus goes to the first.
 
-The children are saved one after the other, a new name who collects first, saying how far it is.
-What could not be saved is kept for that day, in Home Assistant's connection, whether the sheet is
-closed or not: its row says what Aula has now and what was not saved ("I Aula nu: Hentes 15.30 af
-Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written. The sheet says
-why it was not saved: Aula could not be reached, Aula did not do it, a name who collects was added
-since and the times are not sent yet, Aula refused it, or the institution's hours changed. Where it cannot be seen whether a
-change went through, the row and the sheet offer **Tjek igen**, which only reads it back and
-sends nothing; the change is not offered again meanwhile, nor another that touches the same day,
-series or name: the sheet or the window that would send it says why, with that change's own
-**Tjek igen**, until its day is over, as Home Assistant's time zone counts it: a day gone by, or a
-series with none of its days left, is no longer held. A change is marked on the one day it touches, or for a series, saved or deleted,
-on the first day from today the series covers, as long as a day of it is left: at midnight it
-moves on to the next, with what was found of it, even while it is read back, and a series not
-saved, held back by a name or found not done, is sent from there. It never takes the place of
-what was kept for that day itself: the series is then shown by its own change, and the row shows
-the one not confirmed, with its **Tjek igen**, while the snackbar and the overview say the other. It moves by what
-is written now, a repeat changed and kept included, and what was said of the day it was on - a
-lock, the institution's hours, Aula refusing it - is not said of the day it moves to: there its
-times are said not sent, and **Gem** sends them.
-A row with such a change stays in sight on a day that cannot be planned - closed, a vacation, or
-without custody - saying both, and reads the change back on a tap. Closing the sheet
-asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards what
-was kept.
+The children are saved one after the other, a new name who collects first, saying how far it is,
+each with a `request` key of its own. What was surely not saved is kept for that day, in Home
+Assistant's connection, whether the sheet is closed or not, until a save of it succeeds, it is
+discarded or its day is over: its row says what Aula has now and what was not saved ("I Aula nu:
+Hentes 15.30 af Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written.
+The sheet says why it was not saved: Aula could not be reached, Aula did not do it, a name who
+collects was not added and the times were not sent, another change held them until it was settled,
+Aula refused it, or the institution's hours changed. A series not saved is kept on the first day
+from today it covers, as long as a day of it is left: at midnight it moves on to the next, and
+what was said of the day it was on - a lock, the institution's hours, Aula refusing it - is not
+said of the day it moves to: there its times are said not sent, and **Gem** sends them. It is kept
+in memory alone, never in the browser's storage, and is gone at a reload.
 
-A snackbar, on every tab and on the overview, says what is not saved or not confirmed: a child's
-own times by child and day, and a change of a name who collects in its own words: one change, or
-the first not confirmed with how many more there are ("Og 1 ændring mere."). Each add is a change
-of its own, even of the same name for the same child on the same day, so that it never counts
-without its **Tjek igen**, but two changes that say the same words are said once. With **Vis**,
-the snackbar brings the first such day into sight on Tider, and **Luk** closes the snackbar alone.
-What it said stays where it is shown: the row of its day, a day that cannot be planned included.
+A save, a series' delete or a name's add that cannot be seen to have gone through is not kept by
+the card: Aula Connect lists it, and the sheet follows it by its id while it is open, saying it in
+the listing's own words with its **Tjek igen**, which reads it back by that id alone and sends
+nothing. Found done, it is said done ("Gemt for Ida i dag.", or "Aula svarede med en fejl, men
+tiderne er gemt." where Aula answered with an error); found not done, the times are kept as not
+saved and **Gem** sends them again. Tider places every change of the times Aula Connect lists on
+its day, for each child of it, a series' on the first school day from today it covers, and the row
+says it, with its mark: a tap opens the sheet where the day can be planned, which says it with its
+**Tjek igen**, and else reads it back, a day that cannot be planned included; while it reads, the
+row says so. The card holds nothing back itself: a save, an add or a delete that clashes with a
+change Aula Connect lists is refused by it (`unsettled`), and the sheet follows that change
+instead, as its own, offering the save again once that change is settled. One series' delete is
+followed at a time: while one cannot be seen to have gone, the sheet offers no other. Closing the
+sheet asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards
+what was kept.
 
-A name added from a day's sheet is one change, for the children it was sent for in the children's
-bar's order, whatever days their times are on: not confirmed, being read back, found added or found
-not added. The times that waited for it only point to it, and are held back by it while they still
-name it and the add is not confirmed or the child lacks the name, as worked out each time they are
-shown: times written otherwise since are only times not saved, and so are the times of a child who
-has the name once the add is settled, however it came, until it loses it again. Where it cannot be seen whether the add went, it names every
-child it was sent for, even once their days part at midnight; where it was not done, the children
-whose times it still holds back, each once. The row, the overview, the snackbar, the sheet and
-Henteansvarlige say it in the same words, with its one **Tjek igen**, which reads the pickup
-people of those children and sends nothing; while it reads, a row says so ("Tjekker
-henteansvarlige i Aula…"), a day that cannot be planned included, and offers no tap.
-Henteansvarlige has a line for every add not confirmed or not done, whether it was sent from there
-or from a day's sheet, of a child the children's bar hides as well, and for every delete not
-confirmed. What the plans show settles a name's add or delete not confirmed only whole, however it
-was sent and sending nothing: an add once they list the name for every child it was sent for, a
-delete once none of the entry's plans lists it. Shown for some of the children alone, it stays not
-confirmed for all of them, its times held back and its **Tjek igen** reading every one; a read-back
-answered after the plans settled it says it done. An add is kept from before it is sent, so that
-plans settling it while it is on its way settle it too: answered then without an answer, it is
-added, and the sheet saves the times. Whether a change is not confirmed is only ever what is still
-waiting to be settled; nothing keeps saying it once it is settled. Found added by **Tjek igen**, an add says that
-**Gem** sends the times only where it held some back. A save
-naming a name whose add or delete is not confirmed keeps **Gem** in sight but turned off, saying
-which it waits for: to check the add or the delete first, or to wait while it is on its way or
-read back.
-Once the snackbar is closed, the overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider
-at it, and the **Tjek igen** of the day it shows keeps the focus while it reads back. The names who
-collect are those Aula has as far as the card knows: those the plans list, but for one deleted,
-which is not offered to be deleted again, and with one added that they do not list yet, which the
-sheet offers. A save naming a name Aula does not have adds it first, once: the next save naming it
-does not add it again, even while the plans still list it under the id deleted, and one the plans
-no longer list is added again. Where the add fails, only the times of the children who needed the name wait for it, and once a
-child has the name, however it came, its times are said only not sent, and held back again should
-it lose the name; the other children's times are said not sent. A save naming a name whose add or delete is not confirmed waits
-for that change's **Tjek igen**, whether the plans list it or not. What is saved is said for a moment, and every outcome is read by a screen
-reader. Without a connection to Home Assistant, Tider says since when the times are, the sheet
-keeps what is written, and nothing is sent or checked until the connection is back.
+A snackbar, on every tab and on the overview, says what is not saved: a child's own times by child
+and day, one or two by name, else how many. With **Vis**, the snackbar brings the first such day
+into sight on Tider, and **Luk** closes the snackbar alone. What it said stays where it is shown:
+the row of its day, a day that cannot be planned included. Once the snackbar is closed, the
+overview says "1 dag ikke gemt i Komme/gå", a tap opening Tider at it; the changes Aula Connect
+lists are on the overview under **Venter på Aula**, and the week's head counts them with the days
+not saved ("1 dag ikke bekræftet").
+
+The names who collect are those the plans list, with a name the sheet added that they do not list
+yet, which the sheet offers. A save naming a name Aula does not have adds it first, once in that
+sheet, for the children who need it; where the add is not done, none of the times is sent, and the
+sheet says why. Where it cannot be seen whether the add went, the sheet and Henteansvarlige say it
+in the listing's own words, with its **Tjek igen**. What is saved is said for a moment, and every
+outcome is read by a screen reader. Without a connection to Home Assistant, Tider says since when
+the times are, the sheet keeps what is written, and nothing is sent or checked until the connection
+is back.
 
 #### Fravær
 
@@ -735,23 +711,23 @@ children whose entry does; otherwise they are not offered.
 the others the family added, each once with the faces of the children it may collect. **Tilføj
 henteansvarlig** adds a name, 2 to 100 characters, for the children chosen, all of them at first;
 the trash can by one of the others deletes it, for the children chosen of those it may collect.
-Each is sent once, through each guardian's login once, and where one fails, the window says what
-Aula Connect found reading it back and offers again only what is left. A window left open follows
-the plans: where they settle its change not confirmed, it says the name added or deleted, or offers
-what is left, and its **Tjek igen** reads back through Komme/gå, as every other. Without a
-connection, **Tilføj henteansvarlig** and **Slet henteansvarlig** are turned off, as every button
-that changes something in Aula is, and the window says that the change waits for the connection,
-or, where reading back is all it offers, that it can be checked then; its **Tjek igen** is turned
-off. A refusal because the connection was down goes once the connection is back. What the delete
-window says follows the names Aula has as far as the card knows, for each child chosen: a name is
-deleted by every id Aula has for it now, even where Aula gave it another since the window opened or
-while its delete was on its way. Once a delete went, or may have, the children chosen stay chosen.
-The window says "Mormor Grethe er slettet" only where every child it was chosen for no longer has
-the name; where some have it and others no longer do, it says "Slettet for Ida.", names only those
-left, and does not offer the others again. When it is done, by **Slet** or by the plans, the focus
-goes to **Færdig**. A name added again that the plans do not list yet has no
-id to delete it by: **Slet henteansvarlig** is off, and the window says "Mormor Grethe kan
-slettes, når Aula viser navnet." A parent is never deleted here.
+Each is sent once, through each guardian's login once, with a `request` key of its own, and where
+one fails, the window says what Aula Connect found reading it back and offers again only what is
+left. Where it cannot be seen whether one went, the window follows the change Aula Connect lists,
+in its own words, with its **Tjek igen**, which reads it back by its id alone; Henteansvarlige
+lists every change of a name Aula Connect lists, of a child the children's bar hides as well, each
+with its **Tjek igen**, until it is settled. Without a connection, **Tilføj henteansvarlig** and
+**Slet henteansvarlig** are turned off, as every button that changes something in Aula is, and the
+window says that the change waits for the connection, or, where reading back is all it offers, that
+it can be checked then; its **Tjek igen** is turned off. A refusal because the connection was down
+goes once the connection is back. What the delete window says follows the names the plans list now,
+for each child chosen: a name is deleted by every id Aula has for it now, even where Aula gave it
+another since the window opened or while its delete was on its way. Once a delete went, or may
+have, the children chosen stay chosen. The window says "Mormor Grethe er slettet" only where every
+child it was chosen for no longer has the name; where some have it and others no longer do, it
+says "Slettet for Ida.", names only those left, and does not offer the others again. When it is
+done, by **Slet** or by the plans, the focus goes to **Færdig**. A name the plans do not list has
+no id to delete it by, and is not offered. A parent is never deleted here.
 Adding and deleting show only where Aula Connect's options allow planning coming and going, and for
 a child Aula lets the guardian plan for.
 
@@ -968,8 +944,8 @@ words ("Svar på en invitation"). A sick report, and taking it back, is said for
 "i går", or the date.
 
 A tap on one opens its window on its page. A change whose page the dashboard leaves out is listed
-without opening. Komme/gå - Tider, Fravær's plans and Henteansvarlige - holds the changes it sent
-itself, in memory, and says them on its own pages.
+without opening. Komme/gå - Tider, Fravær's plans and Henteansvarlige - says the changes of times
+and of names on its own pages too: Tider on their days, Henteansvarlige in its list.
 
 A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
 again, as an add carries its window's `request` and is kept once, and deleting a change no longer
@@ -1107,14 +1083,13 @@ login it reads that kind through, your own first.
   `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
 - `aula_connect/check` with `unsettled_id`, the id of a change Aula Connect lists, on a tap of
   **Tjek igen**: it reads back whether the change was done, and sends nothing to Aula; it answers
-  `result` and `found`, what was found of each child. Komme/gå reads back a change it sent itself
-  with that change's arguments and `change`, its command without `aula_connect/`. A change answers
+  `result` and `found`, what was found of each child. A change answers
   `after_error: true` where Aula answered with an error and it was found done, and fails with
   `not_done`, `unknown` with the listed change's `unsettled_id`, `unsettled` with the
   `unsettled_id` and `same` of the listed change that holds it, or `home_assistant_error` with the
   translation key `not_written` where nothing was sent; `not_found`, as where its login was
   unloaded while it was made ready, sent nothing, and the change is offered again.
-- `aula_connect/request` with `request`, the key a window outside Komme/gå sent its change with,
+- `aula_connect/request` with `request`, the key a window sent its change with,
   where the change's answer was lost, or its listed change is listed no more: `preparing`,
   `unknown`, `done` with its `result`, `failed` with its `error`, or `unsettled` with the listed
   change's `unsettled_id`, `same` and status. It sends nothing to Aula.
