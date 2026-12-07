@@ -323,6 +323,7 @@ describe("a name who collects as the connection drops", () => {
         "aula_connect/pickup/add": () => {
           throw lostCommand();
         },
+        "aula_connect/check": () => ({ result: "not_done" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -335,6 +336,8 @@ describe("a name who collects as the connection drops", () => {
     expect(result(card)).toBe(
       "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt. Tjek igen",
     );
+    await tap(card, "dialog .check-again button");
+    await settled(card);
     recordsFor(hass.connection).delete(IDA, TODAY);
     await settled(card);
     hass.connection.connected = false;
@@ -369,6 +372,57 @@ describe("a name's add whose answer was lost, found done", () => {
     await settled(card);
     expect(sent(hass, "check")).toHaveLength(1);
     expect(result(card).split("Faster Ruth er tilføjet")).toHaveLength(2);
+  });
+});
+
+describe("the times waiting for a name's add that may have gone", () => {
+  async function lostAdd(found: "done" | "not_done") {
+    const mounted = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": (message) => {
+          if (message.name === "Faster Ruth") throw lostCommand();
+          return { added: true };
+        },
+        "aula_connect/check": () => ({ result: found }),
+      }),
+    });
+    const { card } = mounted;
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Faster Ruth");
+    await save(card);
+    return mounted;
+  }
+
+  it("are not offered while the add is not settled, its Tjek igen shown", async () => {
+    const { card, hass } = await lostAdd("not_done");
+    expect(texts(card, "dialog .kg-held .check-again button")).toEqual(["Tjek igen"]);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
+    expect(texts(card, "#kg-save-note")).toEqual([
+      "Kan gemmes, når det er tjekket, om Faster Ruth blev tilføjet.",
+    ]);
+    await pickName(card, "Moster Ane");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+  });
+
+  it("are offered again with the add once it is found not done", async () => {
+    const { card, hass } = await lostAdd("not_done");
+    await tap(card, "dialog .check-again button");
+    await settled(card);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
+    await save(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+  });
+
+  it("go alone once the add is found done", async () => {
+    const { card, hass } = await lostAdd("done");
+    await tap(card, "dialog .check-again button");
+    await settled(card);
+    await save(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 });
 

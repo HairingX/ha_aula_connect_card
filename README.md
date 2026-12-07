@@ -600,7 +600,10 @@ neither marked nor kept from being changed: a tap opens the sheet where the day 
 row says so. The card holds nothing back itself: a save, an add or a delete that clashes with a
 change Aula Connect lists is refused by it (`unsettled`), and the sheet follows that change
 instead, as its own, offering the save again once that change is settled. One series' delete is
-followed at a time: while one cannot be seen to have gone, the sheet offers no other. Closing the
+followed at a time: while one cannot be seen to have gone, the sheet offers no other. A name's add
+the times wait for that cannot be seen to have gone holds **Gem** ("Kan gemmes, når det er tjekket,
+om Faster Ruth blev tilføjet."), with its **Tjek igen**, so that the name is never added twice:
+found added, **Gem** sends the times alone; found not added, or never sent, it sends both again. Closing the
 sheet asks before discarding what no save has tried, and **Kassér det, du skrev for …** discards
 what was kept.
 

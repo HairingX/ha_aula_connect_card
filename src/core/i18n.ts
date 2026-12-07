@@ -990,6 +990,10 @@ const TEXTS = {
     "Can be changed when the connection is back.",
     "Kan rettes, når forbindelsen er tilbage.",
   ],
+  kgWaitPickup: [
+    "Can be saved once it is checked whether {who} was added.",
+    "Kan gemmes, når det er tjekket, om {who} blev tilføjet.",
+  ],
   kgWaitSave: [
     "Can be saved when the connection is back.",
     "Kan gemmes, når forbindelsen er tilbage.",

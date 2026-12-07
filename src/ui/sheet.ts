@@ -1758,7 +1758,7 @@ class Sheet {
     const found = overlaps.flatMap(({ kid, load }) =>
       !load.loading && load.data ? [{ kid, overlap: load.data }] : [],
     );
-    const held = targets.filter(
+    const refused = targets.filter(
       (kid) =>
         (kid.record?.status === "refused" ||
           kid.record?.status === "outside" ||
@@ -1800,31 +1800,35 @@ class Sheet {
           : targets.length > 2
             ? t("kgSaveMany", { n: targets.length, day })
             : t(again ? "kgSaveAgainFor" : "kgSaveFor", { names, day });
+    // The times wait for a name's add that may be in Aula, so that it is never sent twice.
+    const adding = this.#adds.find((add) => held(add.step));
     const reason = !online
       ? t("kgWaitSave")
       : this.#saving
         ? undefined
-        : chosen.length === 0
-          ? t("kgChooseOne")
-          : targets.length === 0
-            ? unreadable
-              ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
-              : t("kgNothingChanged")
-            : held.length > 0
-              ? t("kgFixToSave", {
-                  name: possessive(
-                    listOf(
-                      held.map((kid) => kid.name),
+        : adding
+          ? t("kgWaitPickup", { who: adding.name })
+          : chosen.length === 0
+            ? t("kgChooseOne")
+            : targets.length === 0
+              ? unreadable
+                ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
+                : t("kgNothingChanged")
+              : refused.length > 0
+                ? t("kgFixToSave", {
+                    name: possessive(
+                      listOf(
+                        refused.map((kid) => kid.name),
+                        ctx,
+                      ),
                       ctx,
                     ),
-                    ctx,
-                  ),
-                })
-              : asking.length > 0
-                ? t("kgOverlapWait")
-                : failed.length > 0
-                  ? t("kgOverlapFailedWait")
-                  : undefined;
+                  })
+                : asking.length > 0
+                  ? t("kgOverlapWait")
+                  : failed.length > 0
+                    ? t("kgOverlapFailedWait")
+                    : undefined;
     const first = problems[0];
     const records = kids.flatMap((kid) => (kid.record ? [kid] : []));
     const saving = records.find((kid) => kid.record?.status === "saving");
