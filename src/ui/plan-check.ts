@@ -5,7 +5,14 @@
  * @packageDocumentation
  */
 
-import { ChangeFailed, errorCode, mayHaveGone, NOT_READY, notWritten } from "../core/api.ts";
+import {
+  ChangeFailed,
+  errorCode,
+  FORGOTTEN,
+  mayHaveGone,
+  NOT_READY,
+  notWritten,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import {
@@ -77,11 +84,12 @@ export function lockOf(failure: Failure): PlanLock | undefined {
 }
 
 /**
- * Returns where a child's day stands after its save surely failed: not sent, found not done, or
- * held back by another change, which is offered again; outside the institution's hours; a day that
- * cannot be planned; or refused.
+ * Returns where a child's day stands after its save failed: too old for Aula Connect to tell
+ * whether it went through; not sent, found not done, or held back by another change, which is
+ * offered again; outside the institution's hours; a day that cannot be planned; or refused.
  */
 export function failedStatus(failure: Failure): RecordStatus {
+  if (failure.code === FORGOTTEN) return "forgotten";
   if (
     failure.lost ||
     failure.notWritten ||
@@ -202,7 +210,8 @@ export function savedDay(
  * Follows every save Komme/gå keeps that may have gone through, by what Aula Connect lists and
  * answers of its tap, wherever it is shown: found done, its day is saved; found not done, never
  * had by Aula Connect, or let go by another change, its day is kept as not saved, with what was
- * written, and offered again. `refreshHours` reads the institutions' hours again where a save is
+ * written, and offered again; too old for Aula Connect to tell, it is kept as not confirmed, and
+ * offered again. `refreshHours` reads the institutions' hours again where a save is
  * found refused by them.
  */
 export function followSaves(

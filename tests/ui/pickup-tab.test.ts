@@ -183,7 +183,7 @@ describe("Henteansvarlige", () => {
     ]);
     expect(windowText(card)).toContain("Mormor Grethe er slettet.");
     await tap(card, "dialog .detail-close");
-    await tap(card, ".family-row .icon-button", undefined);
+    await tap(card, ".family-row .icon-button");
     await tap(card, "dialog .detail-close");
     const [, nabo] = all(card, ".family-row .icon-button") as HTMLButtonElement[];
     nabo?.click();
@@ -466,5 +466,47 @@ describe("a name Aula answered with an error", () => {
       501, 601, 601,
     ]);
     expect(windowText(card)).toContain("Mormor Grethe er slettet.");
+  });
+});
+
+const FORGOTTEN =
+  "Det er for længe siden, så vi kan ikke længere se, om det gik igennem. Se efter i Aula, før du sender det igen.";
+
+describe("a name's change Aula Connect has forgotten", () => {
+  it("is offered again in the window that adds it, saying to look in Aula first", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      commands: commands({
+        "aula_connect/pickup/add": outcomes(["lost", "ok"]),
+        "aula_connect/request": () => ({ status: "forgotten" }),
+      }),
+    });
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, SAVE);
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([FORGOTTEN]);
+    expect(all(card, "dialog .check-again button")).toHaveLength(0);
+    expect(find(card, SAVE).disabled).toBe(false);
+    await tap(card, SAVE);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(windowText(card)).toContain("Moster Ane er tilføjet.");
+  });
+
+  it("is offered again in the window that deletes it, saying to look in Aula first", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/delete": outcomes(["lost"]),
+        "aula_connect/request": () => ({ status: "forgotten" }),
+      }),
+    });
+    await tap(card, ".family-row .icon-button");
+    await tap(card, SAVE);
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([FORGOTTEN]);
+    expect(find(card, SAVE).disabled).toBe(false);
+    expect(sent(hass, "request")).toEqual([
+      expect.objectContaining({ type: "aula_connect/request", age: expect.any(Number) as unknown }),
+    ]);
   });
 });

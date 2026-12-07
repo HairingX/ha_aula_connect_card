@@ -685,6 +685,10 @@ const TEXTS = {
     "The change did not reach Aula Connect, so nothing was sent. Try again.",
     "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.",
   ],
+  changeForgotten: [
+    "It was too long ago, so we can no longer see whether it went through. Look in Aula before you send it again.",
+    "Det er for længe siden, så vi kan ikke længere se, om det gik igennem. Se efter i Aula, før du sender det igen.",
+  ],
   changeUnknown: [
     "Aula is not answering just now, so we cannot see whether it went through.",
     "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
@@ -1416,6 +1420,10 @@ const TEXTS = {
   kgRefusedFor: [
     "Aula refused {name} times. Change them, or try in Aula.",
     "Aula afviste {name} tider. Ret dem, eller prøv i Aula.",
+  ],
+  kgForgottenFor: [
+    "Not confirmed for {name}: it was too long ago to see whether {owner} times {day} were saved. Look in Aula before you save them again.",
+    "Ikke bekræftet for {name}: det er for længe siden til at se, om {owner} tider {day} blev gemt. Se efter i Aula, før du gemmer dem igen.",
   ],
   kgUnknownFor: [
     "Aula did not answer for {name}, so it cannot be seen whether {owner} times {day} were saved.",

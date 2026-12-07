@@ -335,6 +335,8 @@ const WINDOWS: readonly Held[] = [
 
 const OWN = "u-own";
 const NOT_READY = "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.";
+const FORGOTTEN =
+  "Det er for længe siden, så vi kan ikke længere se, om det gik igennem. Se efter i Aula, før du sender det igen.";
 const OTHER = "u-other";
 
 /** Opens `window` and fills it in, as it is before its change is sent. */
@@ -407,7 +409,11 @@ describe("every window that sends a change in Aula, its answer lost", () => {
         { type: `aula_connect/${window.command}`, request: expect.any(String) as unknown },
       ]);
       expect(sentOf(hass, "request")).toEqual([
-        { type: "aula_connect/request", request: sent?.request },
+        {
+          type: "aula_connect/request",
+          request: sent?.request,
+          age: expect.any(Number) as unknown,
+        },
       ]);
       expect(sendOn(card, window)).toBe(false);
     },
@@ -444,13 +450,31 @@ describe("every window that sends a change in Aula, its answer lost", () => {
   );
 
   it.each(EACH)(
-    "%s: holds the change while Aula Connect still makes it ready, and asks again after a while",
+    "%s: offers the change again where Aula Connect has forgotten the tap, saying to look in Aula first",
+    async (_name, window) => {
+      request = { status: "forgotten" };
+      try {
+        const { card } = await sentAs(window, "lost");
+        expect(texts(card, CHECK)).toEqual([]);
+        expect(offered(card, window)).toBe(true);
+        expect(windowText(card)).toContain(FORGOTTEN);
+        expect(windowText(card)).not.toContain("intet blev sendt");
+      } finally {
+        request = { status: "preparing" };
+      }
+    },
+  );
+
+  it.each(EACH)(
+    "%s: holds the change while Aula Connect still makes it ready, and asks again after a while, older",
     async (_name, window) => {
       const { card, hass } = await sentAs(window, "lost");
       expect(sentOf(hass, "request")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(1_000);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(2);
+      const ages = sentOf(hass, "request").map((message) => Number(message.age));
+      expect(ages).toHaveLength(2);
+      expect((ages[1] ?? 0) - (ages[0] ?? 0)).toBeGreaterThanOrEqual(1);
       expect(sendOn(card, window)).toBe(false);
     },
   );

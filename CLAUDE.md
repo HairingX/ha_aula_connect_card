@@ -161,10 +161,13 @@ set up: the README.
     `not_done`; where that cannot be read, `unknown`, with `unsettled_id`, the listed change it
     is, among its translation placeholders. Each tap of a window sends its change
     with `request`, a key of its own, new for every tap and for every item a retry sends again;
-    `aula_connect/request` with that key answers what became of the tap: `preparing` (asked again
-    after a second), `unknown` (never made ready, nothing sent: offered again), `done` with its
-    `result`, `failed` with its `error`, or `unsettled` with `unsettled_id`, `same` and `change`,
-    the listed change's status. It is asked where a change's answer was lost, once connected, and
+    `aula_connect/request` with that key and `age`, the seconds since the tap by the wall clock,
+    whose time is kept with its key wherever the key is kept, answers what became of the tap:
+    `preparing` (asked again after a second), `unknown` (never made ready, nothing sent: offered
+    again), `forgotten` (older than Aula Connect keeps a tap, so that it cannot be told whether it
+    went: the window says so, and to look in Aula before sending it again, and offers it again),
+    `done` with its `result`, `failed` with its `error`, or `unsettled` with `unsettled_id`, `same`
+    and `change`, the listed change's status. It is asked where a change's answer was lost, once connected, and
     where the window's own listed change is listed no more. An album opened and a picture shown,
     sent by themselves, say nothing of how they went, and are not listed.
   - Aula Connect tells which changes are the same and which clash; the cards tell nothing apart

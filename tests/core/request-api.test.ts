@@ -6,6 +6,7 @@ import {
   checkListed,
   listedOf,
   newRequest,
+  newTap,
   withRequest,
 } from "../../src/core/api.ts";
 import { wsError } from "../fake-hass.ts";
@@ -86,25 +87,34 @@ describe("reading back a listed change", () => {
   });
 });
 
+/** A tap made now, under the key `key`. */
+const TAP = { key: "t", at: Date.now() };
+
 describe("what became of a tap", () => {
   it("is asked by its key, and told as Aula Connect keeps it", async () => {
     const callWS = vi.fn(() => Promise.resolve({ status: "preparing" }));
-    await expect(askRequest(callWS, "tap-1")).resolves.toEqual({ status: "preparing" });
-    expect(callWS).toHaveBeenCalledWith({ type: "aula_connect/request", request: "tap-1" });
+    await expect(askRequest(callWS, { key: "tap-1", at: Date.now() })).resolves.toEqual({
+      status: "preparing",
+    });
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/request",
+      request: "tap-1",
+      age: expect.any(Number) as unknown,
+    });
     const answering = (answer: unknown) => () => Promise.resolve(answer);
     await expect(
-      askRequest(answering({ status: "done", result: { marked: 2 } }), "t"),
+      askRequest(answering({ status: "done", result: { marked: 2 } }), TAP),
     ).resolves.toEqual({ status: "done", result: { marked: 2 } });
-    await expect(askRequest(answering({ status: "done" }), "t")).resolves.toEqual({
+    await expect(askRequest(answering({ status: "done" }), TAP)).resolves.toEqual({
       status: "done",
       result: {},
     });
     const error = { code: "not_found", message: "No", translation_key: "x" };
-    await expect(askRequest(answering({ status: "failed", error }), "t")).resolves.toEqual({
+    await expect(askRequest(answering({ status: "failed", error }), TAP)).resolves.toEqual({
       status: "failed",
       error,
     });
-    await expect(askRequest(answering({ status: "failed" }), "t")).resolves.toEqual({
+    await expect(askRequest(answering({ status: "failed" }), TAP)).resolves.toEqual({
       status: "failed",
       error: {},
     });
@@ -115,32 +125,60 @@ describe("what became of a tap", () => {
     await expect(
       askRequest(
         answering({ status: "unsettled", unsettled_id: "u1", same: true, change: "unknown" }),
-        "t",
+        TAP,
       ),
     ).resolves.toEqual({ status: "unsettled", held: { id: "u1", same: true }, change: "unknown" });
     await expect(
       askRequest(
         answering({ status: "unsettled", unsettled_id: "u2", same: false, change: "done" }),
-        "t",
+        TAP,
       ),
     ).resolves.toEqual({ status: "unsettled", held: { id: "u2", same: false }, change: "done" });
     await expect(
-      askRequest(answering({ status: "unsettled", unsettled_id: "u3", change: null }), "t"),
+      askRequest(answering({ status: "unsettled", unsettled_id: "u3", change: null }), TAP),
     ).resolves.toEqual({ status: "unsettled", held: { id: "u3", same: true }, change: null });
     await expect(
-      askRequest(answering({ status: "unsettled", same: true, change: "done" }), "t"),
+      askRequest(answering({ status: "unsettled", same: true, change: "done" }), TAP),
     ).resolves.toEqual({ status: "unknown" });
   });
 
+  it("tells how long ago the tap was made by the wall clock, never less than nothing", async () => {
+    vi.useFakeTimers();
+    try {
+      const asked: unknown[] = [];
+      const callWS = (message: unknown): Promise<unknown> => {
+        asked.push(message);
+        return Promise.resolve({ status: "preparing" });
+      };
+      const tap = newTap();
+      vi.setSystemTime(tap.at + 90_500);
+      await askRequest(callWS, tap);
+      vi.setSystemTime(tap.at - 5_000);
+      await askRequest(callWS, tap);
+      expect(asked).toEqual([
+        { type: "aula_connect/request", request: tap.key, age: 90.5 },
+        { type: "aula_connect/request", request: tap.key, age: 0 },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is too old to tell where Aula Connect has forgotten it", async () => {
+    await expect(askRequest(() => Promise.resolve({ status: "forgotten" }), TAP)).resolves.toEqual({
+      status: "forgotten",
+    });
+  });
+
   it("is never seen where nothing is kept of it, and fails as the connection does", async () => {
-    await expect(askRequest(() => Promise.resolve({ status: "unknown" }), "t")).resolves.toEqual({
+    await expect(askRequest(() => Promise.resolve({ status: "unknown" }), TAP)).resolves.toEqual({
       status: "unknown",
     });
-    await expect(askRequest(() => Promise.resolve(null), "t")).resolves.toEqual({
+    await expect(askRequest(() => Promise.resolve(null), TAP)).resolves.toEqual({
       status: "unknown",
     });
     const lost = wsError("3", "Connection lost");
-    await expect(askRequest(() => Promise.reject(lost), "t")).rejects.toBe(lost);
+    await expect(askRequest(() => Promise.reject(lost), TAP)).rejects.toBe(lost);
   });
 });
 

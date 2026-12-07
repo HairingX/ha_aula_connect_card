@@ -590,9 +590,12 @@ in memory alone, never in the browser's storage, and is gone at a reload.
 A save whose answer was lost is kept on its day too, with what was written, whether the sheet is
 closed or not: its row says it is not confirmed ("I Aula nu: Hentes 15.30 af Mor. Ikke bekræftet:
 Sendes hjem 15.00"), and the day is not offered to be changed meanwhile. Wherever Komme/gå's days
-are shown, its tap is asked of Aula Connect by its `request` key once connected, until it answers:
-done, the day is said saved and is gone; never had (`unknown`), nothing was sent, and the times are
-kept as not saved, offered again; listed (`unsettled`), that listed change is followed. A save, a
+are shown, its tap is asked of Aula Connect by its `request` key, with how long ago it was made,
+once connected, until it answers: done, the day is said saved and is gone; never had (`unknown`),
+nothing was sent, and the times are kept as not saved, offered again; too old for Aula Connect to
+tell (`forgotten`), the times are kept as not confirmed ("Ikke bekræftet for Ida: det er for længe
+siden til at se, om Idas tider i dag blev gemt. Se efter i Aula, før du gemmer dem igen."), offered
+again; listed (`unsettled`), that listed change is followed. A save, a
 series' delete or a name's add that cannot be seen to have gone through is listed by Aula Connect,
 and followed by its id, the sheet saying it in the listing's own words with its **Tjek igen**,
 which reads it back by that id alone and sends nothing. Found done, it is said done ("Gemt for Ida
@@ -924,8 +927,12 @@ device, or sent by the other guardian, a change not yet seen to go through is he
 Aula Connect alone tells which changes are the same and which clash; the dashboard asks it, and
 tells nothing apart itself. Each tap sends its change with a key of its own, and where its answer
 was lost, the window asks Aula Connect what became of that tap (`aula_connect/request`) once the
-connection is back: never made ready, it is offered again; done, the window says so; listed, the
-window follows that listed change. A window shows every listed change that concerns it - of the
+connection is back, telling it how many seconds ago the tap was, by the device's own clock: never
+made ready, it is offered again; done, the window says so; listed, the window follows that listed
+change. A tap older than Aula Connect keeps what became of one, 24 hours, and of which it keeps
+nothing, cannot be told: the window does not say that nothing was sent, but "Det er for længe
+siden, så vi kan ikke længere se, om det gik igennem. Se efter i Aula, før du sender det igen.",
+and offers it again, for the user to send once they have looked. A window shows every listed change that concerns it - of the
 same part of Aula, then of one of its children, or of its login for a change of a login's own, then
 about the same thing - in that change's own words, made from what Aula Connect tells of it.
 

@@ -116,6 +116,8 @@ describe("a series delete that may have gone, left for the sheet", () => {
 });
 
 const NOT_READY = "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.";
+const FORGOTTEN =
+  "Det er for længe siden, så vi kan ikke længere se, om det gik igennem. Se efter i Aula, før du sender det igen.";
 
 describe("a change of the sheet Aula Connect never had", () => {
   it("keeps a save as not saved, saying nothing was sent, and offers it again", async () => {
@@ -158,6 +160,28 @@ describe("a change of the sheet Aula Connect never had", () => {
     expect(texts(card, "dialog .kg-held")).toEqual([NOT_READY]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
     expect(sent(hass, "pickup/add")).toHaveLength(1);
+  });
+});
+
+describe("a name's add of the sheet Aula Connect has forgotten", () => {
+  it("says to look in Aula before it is sent again, and offers it again", async () => {
+    const { card, hass } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request": () => ({ status: "forgotten" }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await pickName(card, "Faster Ruth");
+    await save(card);
+    await settled(card);
+    expect(texts(card, "dialog .kg-held")).toEqual([FORGOTTEN]);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
+    await save(card);
+    expect(sent(hass, "pickup/add")).toHaveLength(2);
   });
 });
 
@@ -254,6 +278,34 @@ describe("a save whose answer was lost, the sheet closed", () => {
     await tap(card, row(1001, TODAY));
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+
+  it("is kept as not confirmed, saying to look in Aula, and offered again, where Aula Connect has forgotten it", async () => {
+    const { card, hass } = await lostAndClosed();
+    await answered(card, { status: "forgotten" });
+    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "forgotten" });
+    expect(lines(card)[0]).toBe(
+      "I Aula nu: Kommer 08.00 · Hentes 15.30 af Mor · hver uge til 17. dec. " +
+        "Ikke bekræftet: Kommer 08.00 · Sendes hjem 15.00 – tryk for at åbne",
+    );
+    expect(snack(card)).toBe("Ikke bekræftet for Ida i dag");
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-result p")).toEqual([
+      "Ikke bekræftet for Ida: det er for længe siden til at se, om Idas tider i dag blev gemt. " +
+        "Se efter i Aula, før du gemmer dem igen.",
+    ]);
+    expect(texts(card, "dialog .check-again button")).toEqual([]);
+    await save(card);
+    expect(sent(hass, "plan/save")).toHaveLength(2);
+  });
+
+  it("is asked with the seconds since its tap, by the wall clock, while it is kept", async () => {
+    const { card, hass } = await lostAndClosed();
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    await answered(card, { status: "preparing" });
+    const ages = sent(hass, "request").map((message) => Number(message.age));
+    expect(ages[0]).toBeLessThan(60);
+    expect(ages.at(-1)).toBeGreaterThanOrEqual(30 * 60);
   });
 
   it("is kept outside the institution's hours, read again, once Aula Connect answers so", async () => {

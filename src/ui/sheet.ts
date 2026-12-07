@@ -18,6 +18,7 @@ import {
   fetchContacts,
   fetchGoHomeWith,
   fetchPlanOverlap,
+  FORGOTTEN,
   NOT_READY,
   savePlan,
 } from "../core/api.ts";
@@ -1985,6 +1986,9 @@ class Sheet {
         case "notSent":
           lines.push(notSentText(record, name, ctx));
           break;
+        case "forgotten":
+          lines.push(t("kgForgottenFor", { name, owner, day: dayWord(this.#day, ctx) }));
+          break;
         case "locked":
           lines.push(
             record.lock
@@ -2434,6 +2438,7 @@ function failedKey(error: unknown, keys: FailKeys): TextKey {
   if (failure.unsure) return failure.lost ? keys.lost : keys.unknown;
   if (failure.notWritten) return "changeNotWritten";
   if (failure.code === NOT_READY) return "changeNotReady";
+  if (failure.code === FORGOTTEN) return "changeForgotten";
   if (failure.code === "not_done") return keys.notDone;
   return failure.lost ? keys.offline : keys.notSent;
 }

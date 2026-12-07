@@ -23,7 +23,14 @@ import {
   startOfWeek,
   weekNumber,
 } from "../core/dates.ts";
-import { recordId, recordKey, recordsFor, type PlanRecord, type PlanRecords } from "./records.ts";
+import {
+  recordId,
+  recordKey,
+  recordsFor,
+  unconfirmed,
+  type PlanRecord,
+  type PlanRecords,
+} from "./records.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
@@ -211,7 +218,7 @@ export function marksOf(
     childId: record.child.child_id,
     day: record.day,
     id: recordId(record),
-    unsure: record.status === "unsure",
+    unsure: unconfirmed(record),
     busy: record.status === "saving",
     hidden: record.hidden,
     record: true,
@@ -265,7 +272,7 @@ export function snackbar(
   // Records are said by name where each is a day of its own: a day may hold its own and a series'.
   const days = new Set(open.map((record) => recordKey(record.child, record.day))).size;
   // Saves not known to have gone through are said not confirmed, where every one is such.
-  const unsure = open.every((record) => record.status === "unsure");
+  const unsure = open.every(unconfirmed);
   const text =
     open.length === 0
       ? undefined
@@ -417,7 +424,7 @@ function recordLine(
   const head = t("kgInAulaNow", { line: now });
   const tail = t(
     RECORD_LINES[
-      record.status === "saving" || record.status === "unsure" ? record.status : "notSent"
+      record.status === "saving" ? "saving" : unconfirmed(record) ? "unsure" : "notSent"
     ],
     {
       line: written,
@@ -454,7 +461,9 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions
     const locked = t(LOCKS[on.day.locked]);
     // What was not saved, or a change listed, stays in sight on a day that cannot be planned.
     const note = record
-      ? t("kgSnackNotSaved", { what: t("kgNamedDay", { name, day: dayWord(day, ctx) }) })
+      ? t(unconfirmed(record) ? "kgSnackUnsure" : "kgSnackNotSaved", {
+          what: t("kgNamedDay", { name, day: dayWord(day, ctx) }),
+        })
       : said;
     if (note === undefined) return { line: locked, label: locked, note: t("kgCannotPlan") };
     return { line: locked, label: joinSentences([locked, `${note}${hint}${offline}`]), note };

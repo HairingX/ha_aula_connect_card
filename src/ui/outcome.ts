@@ -2,7 +2,8 @@
  * How a window acts in Aula, and what it says of a change that did not go well: that it was done
  * all the same, that it was not, or that it cannot be seen whether it was, as Aula Connect lists
  * it, with **Tjek igen**, which reads it back and sends nothing. Each tap sends its change with a
- * key of its own, by which Aula Connect tells what became of it where its answer was lost.
+ * key of its own, by which Aula Connect tells what became of it where its answer was lost, for as
+ * long as it keeps that.
  *
  * @packageDocumentation
  */
@@ -14,8 +15,9 @@ import {
   askRequest,
   ChangeFailed,
   errorCode,
+  FORGOTTEN,
   mayHaveGone,
-  newRequest,
+  newTap,
   NOT_READY,
   withRequest,
   type CheckResult,
@@ -23,6 +25,7 @@ import {
   type ListedCheck,
   type RequestAnswer,
   type Sent,
+  type Tap,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey, Translate } from "../core/i18n.ts";
@@ -132,8 +135,11 @@ export interface Step {
    * Aula answered it with an error.
    */
   found?: (afterError: boolean) => void;
-  /** The key of the tap whose change failed last, by which Aula Connect tells what became of it. */
-  request?: string | undefined;
+  /**
+   * The tap whose change failed last: its key, by which Aula Connect tells what became of it, and
+   * when it was made.
+   */
+  request?: Tap | undefined;
   /** The listed change that holds the step: its own change, or another it clashes with. */
   held?: HeldBy | undefined;
   /** The listed changes found to be its own taps', which the window does not show apart. */
@@ -188,7 +194,7 @@ function answeredAfterError(answer: unknown): boolean {
 function failedWith(
   step: Step,
   error: unknown,
-  request: string,
+  request: Tap,
   found: (afterError: boolean) => void,
 ): void {
   step.error = error;
@@ -217,10 +223,10 @@ export async function attempt(
   step.afterError = false;
   step.held = undefined;
   step.lost = false;
-  const request = newRequest();
+  const request = newTap();
   let answer: unknown;
   try {
-    answer = await action(withRequest(state.callWS, request));
+    answer = await action(withRequest(state.callWS, request.key));
   } catch (error: unknown) {
     const found =
       outcomes.found ??
@@ -293,7 +299,11 @@ export function runEach<T>(
   const waiting = items.filter((item) => !each.sent.has(each.key(item)));
   const says = each.says ?? ((): boolean => true);
   const before = each.sent.size > 0 && step.afterError === true;
-  let failing = { key: "", says: false, request: "" };
+  let failing: { key: string; says: boolean; request: Tap } = {
+    key: "",
+    says: false,
+    request: { key: "", at: 0 },
+  };
   busy(state, step, async () => {
     step.error = undefined;
     step.held = undefined;
@@ -301,8 +311,8 @@ export function runEach<T>(
     step.afterError = before;
     try {
       for (const item of waiting) {
-        failing = { key: each.key(item), says: says(item), request: newRequest() };
-        const answer = await each.send(item, withRequest(state.callWS, failing.request));
+        failing = { key: each.key(item), says: says(item), request: newTap() };
+        const answer = await each.send(item, withRequest(state.callWS, failing.request.key));
         step.afterError ||= answer.afterError && failing.says;
         each.sent.add(failing.key);
       }
@@ -359,6 +369,12 @@ function took(state: CardState, step: Step, answer: RequestAnswer): void {
       step.lost = false;
       step.held = undefined;
       step.error = failureWith(step, NOT_READY);
+      return;
+    case "forgotten":
+      // Too old for Aula Connect to tell: offered again, for the user to look in Aula first.
+      step.lost = false;
+      step.held = undefined;
+      step.error = failureWith(step, FORGOTTEN);
       return;
     case "done":
       settleOwn(step, "done", answer.result.after_error === true);

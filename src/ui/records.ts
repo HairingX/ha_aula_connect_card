@@ -23,11 +23,13 @@ import type { Step } from "./outcome.ts";
 
 /**
  * Where a child's day stands: its save on its way; not known to have gone through, as its answer
- * was lost, Aula Connect could not tell, or another change holds it; not sent, or found not done;
- * refused by Aula, or by Aula Connect for a time outside the institution's hours or a day that
- * cannot be planned.
+ * was lost, Aula Connect could not tell, or another change holds it; not known and no longer to be
+ * told, as its tap is older than Aula Connect keeps what became of one, offered again; not sent, or
+ * found not done; refused by Aula, or by Aula Connect for a time outside the institution's hours or
+ * a day that cannot be planned.
  */
-export type RecordStatus = "saving" | "unsure" | "notSent" | "refused" | "outside" | "locked";
+export type RecordStatus =
+  "saving" | "unsure" | "forgotten" | "notSent" | "refused" | "outside" | "locked";
 
 /** A save of a child's day that may have gone through, followed until it is settled. */
 export interface FollowedSave {
@@ -130,6 +132,11 @@ export function firstDay(touch: DayTouch, today: Day): Day {
 /** Tells whether every day a save touches is gone by `today`. */
 export function pastBy(touch: DayTouch, today: Day): boolean {
   return firstDay(touch, today) < today;
+}
+
+/** Tells whether it is not known whether a record's save went through. */
+export function unconfirmed(record: Pick<PlanRecord, "status">): boolean {
+  return record.status === "unsure" || record.status === "forgotten";
 }
 
 function sameName(a: string, b: string): boolean {

@@ -1007,6 +1007,12 @@ export class NotConnected extends Error {
 export const NOT_READY = "not_ready";
 
 /**
+ * The code a tap's failure takes where Aula Connect has nothing of it and the tap is older than
+ * it keeps what became of one: it cannot be told whether the change went through.
+ */
+export const FORGOTTEN = "forgotten";
+
+/**
  * The listed change a failed change names: its own, where it went without telling whether it was
  * done (`unknown`); or the one that held it back unsent (`unsettled`), and whether that is the same
  * change.
@@ -1100,6 +1106,20 @@ export function newRequest(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${requests.toString(36)}`;
 }
 
+/** A tap that sends a change: its key, and when it was made, in milliseconds since the epoch. */
+export interface Tap {
+  /** The key the change is sent with. */
+  readonly key: string;
+  /** When it was made, by the wall clock. */
+  readonly at: number;
+}
+
+/** Returns a new tap, made now. */
+export function newTap(): Tap {
+  // The wall clock, as a monotonic clock may stand still while a phone sleeps.
+  return { key: newRequest(), at: Date.now() };
+}
+
 /** How many of Aula's notifications a change deleted, and how it went. */
 export interface Marked extends Sent {
   /** How many of Aula's notifications went. */
@@ -1164,12 +1184,12 @@ export async function checkListed(callWS: CallWS, unsettledId: string): Promise<
 
 /**
  * What became of a tap's change, as Aula Connect kept it: still made ready; never seen, so nothing
- * was sent; done, with its answer; failed, with the error it failed with; or a listed change - its
- * own, or the one that held it back - with that change's status, or what it was settled as, null
- * where neither is kept.
+ * was sent; too old to tell, as nothing is kept of it any more; done, with its answer; failed,
+ * with the error it failed with; or a listed change - its own, or the one that held it back - with
+ * that change's status, or what it was settled as, null where neither is kept.
  */
 export type RequestAnswer =
-  | { readonly status: "preparing" | "unknown" }
+  | { readonly status: "preparing" | "unknown" | "forgotten" }
   | { readonly status: "done"; readonly result: Fields }
   | { readonly status: "failed"; readonly error: unknown }
   | {
@@ -1181,16 +1201,21 @@ export type RequestAnswer =
 const STATUSES: readonly ListedStatus[] = ["sending", "unknown", "checking", "done", "not_done"];
 
 /**
- * Asks Aula Connect what became of the tap `request`, reading nothing; `unknown` where the answer
- * cannot be read.
+ * Asks Aula Connect what became of `tap`, telling how long ago it was made, reading nothing;
+ * `unknown` where the answer cannot be read.
  *
  * @throws The websocket error, as where the connection is lost again.
  */
-export async function askRequest(callWS: CallWS, request: string): Promise<RequestAnswer> {
-  const answer = fields(await callWS({ type: "aula_connect/request", request })) ?? {};
+export async function askRequest(callWS: CallWS, tap: Tap): Promise<RequestAnswer> {
+  // A wall clock set back since the tap would make its age negative, which Aula Connect refuses.
+  const age = Math.max(0, (Date.now() - tap.at) / 1000);
+  const answer =
+    fields(await callWS({ type: "aula_connect/request", request: tap.key, age })) ?? {};
   switch (answer.status) {
     case "preparing":
       return { status: "preparing" };
+    case "forgotten":
+      return { status: "forgotten" };
     case "done":
       return { status: "done", result: fields(answer.result) ?? {} };
     case "failed": {
@@ -1341,6 +1366,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
       return t("changeUnknown");
     case NOT_READY:
       return t("changeNotReady");
+    case FORGOTTEN:
+      return t("changeForgotten");
     default:
       return t("actionFailed");
   }

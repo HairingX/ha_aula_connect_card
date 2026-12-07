@@ -494,6 +494,26 @@ describe("Tider's rows of a day that cannot be planned", () => {
     await settled(card);
     expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual(["Ikke gemt for Ida i dag"]);
   });
+
+  it("say a day not known to be saved there as not confirmed", async () => {
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) => {
+          const answer = plansOf(message);
+          const days = answer.days as Record<string, unknown>[];
+          return {
+            ...answer,
+            days: days.map((day) => (day.date === TODAY ? { ...day, locked: "vacation" } : day)),
+          };
+        },
+      }),
+    });
+    recordsFor(hass.connection).set(record(IDA, TODAY, { hidden: true, status: "forgotten" }));
+    await settled(card);
+    expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual([
+      "Ikke bekræftet for Ida i dag",
+    ]);
+  });
 });
 
 describe("Tider's row of a child with two changes listed on its day", () => {

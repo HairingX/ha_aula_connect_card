@@ -254,8 +254,13 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
       commandId += 1;
       message.id = commandId;
       const asks = options.commands?.["aula_connect/request"] !== undefined;
-      if (message.type === "aula_connect/request" && !asks)
-        return Promise.resolve(asked(connection, requests, message.request));
+      if (message.type === "aula_connect/request") {
+        const { age } = message;
+        // Aula Connect's schema requires the tap's age, in seconds, not below nothing.
+        if (typeof age !== "number" || age < 0)
+          return rejectedWith(wsError("invalid_format", "required key not provided @ data['age']"));
+        if (!asks) return Promise.resolve(asked(connection, requests, message.request, age));
+      }
       keyedBy = keyed ? { request, listsLost: !asks } : undefined;
       try {
         return Reflect.apply<unknown, [Record<string, unknown>], Promise<unknown>>(target, self, [
@@ -358,16 +363,20 @@ function checkedListed(
   connection.listUnsettled();
 }
 
-// What Aula Connect answers of the tap `request`: the listed change it made, else that it never
-// had it.
+/** How long Aula Connect keeps what became of a tap, in seconds. */
+export const KEPT_SECONDS = 24 * 60 * 60;
+
+// What Aula Connect answers of the tap `request`, made `age` seconds ago: the listed change it
+// made, else that it never had it, or, older than it keeps a tap, that it cannot tell.
 function asked(
   connection: FakeConnection,
   requests: FakeHass["requests"],
   request: unknown,
+  age: number,
 ): Record<string, unknown> {
   const known = requests.some((each) => each.request === request);
   const held = connection.unsettled.find((each) => each.same === String(request));
-  if (!known || held === undefined) return { status: "unknown" };
+  if (!known || held === undefined) return { status: age > KEPT_SECONDS ? "forgotten" : "unknown" };
   return { status: "unsettled", unsettled_id: held.id, same: true, change: held.status };
 }
 
