@@ -216,7 +216,7 @@ describe("the changes to a child's coming and going", () => {
 
   it("says what failed, and that a change Aula did not take was not done", () => {
     const plan = actionErrorText;
-    expect(plan(wsError("unknown_command", "x"), t)).toBe(t("actionNeedsUpdate"));
+    expect(plan(wsError("unknown_command", "x"), t)).toBe(t("actionFailed"));
     expect(plan(wsError("not_supported", "x"), t)).toBe(t("actionNotSupported"));
     expect(plan(wsError("not_allowed", "x"), t)).toBe(t("actionNotAllowed"));
     expect(plan(wsError("not_found", "x"), t)).toBe(t("actionNotFound"));

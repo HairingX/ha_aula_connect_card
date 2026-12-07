@@ -52,8 +52,8 @@ describe("the children's listing", () => {
     expect(listed.map((child) => child.allowed)).toEqual([["sick_reports", "messages"], [], []]);
   });
 
-  it("takes whose a login is and what the user may read through it, and every read from an Aula Connect that does not say", async () => {
-    const [shared, older] = await fetchChildren(
+  it("takes whose a login is and what the user may read through it, and nothing it does not say", async () => {
+    const [shared, untold] = await fetchChildren(
       answering({
         children: [
           { ...IDA, own: false, reads: ["news", "teleport", "day"], allowed: [] },
@@ -62,10 +62,7 @@ describe("the children's listing", () => {
       }),
     );
     expect([shared?.own, shared?.reads, shared?.allowed]).toEqual([false, ["day", "news"], []]);
-    expect([older?.own, older?.reads]).toEqual([
-      true,
-      ["day", "unread", "news", "gallery", "messages", "contacts"],
-    ]);
+    expect([untold?.own, untold?.reads]).toEqual([false, []]);
   });
 });
 
@@ -336,7 +333,6 @@ describe("the commands that act", () => {
 
 describe("actionErrorText", () => {
   it.each([
-    [wsError("unknown_command", "Unknown command."), "Update Aula Connect to do this from here."],
     [wsError("not_supported", "No"), "Aula Connect can't do this for this child yet."],
     [
       wsError("not_allowed", "Off"),

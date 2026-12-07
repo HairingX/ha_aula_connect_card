@@ -191,7 +191,6 @@ describe("an event's window", () => {
   it.each([
     ["not_found", "Begivenheden findes ikke længere i Aula."],
     ["home_assistant_error", "Resten kunne ikke hentes fra Aula lige nu. Prøv igen senere."],
-    ["unknown_command", "Opdatér Aula Connect for at se mere om begivenheder."],
   ])("says kindly when Aula answers %s, still showing what the week gave", async (code, says) => {
     const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);

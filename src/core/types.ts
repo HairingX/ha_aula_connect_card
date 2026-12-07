@@ -1152,3 +1152,69 @@ export interface UnsettledChange {
   /** Where it stands. */
   readonly status: UnsettledStatus;
 }
+
+/**
+ * Where a change Aula Connect lists stands: out, sent without telling whether it was done, read
+ * back now, or settled - found done or not done, for the minute it stays listed after.
+ */
+export type ListedStatus = "sending" | "unknown" | "checking" | "done" | "not_done";
+
+/** What a listed change is about, for placing it: its days, and what else it concerns. */
+export interface ListedAbout {
+  /** Its first day; null where it has no days. */
+  readonly from: Day | null;
+  /** Its last day; null where it has no days, or no end. */
+  readonly to: Day | null;
+  /** The event it answers or books a time in. */
+  readonly event_id?: number | null;
+  /** The day of the time of the event it answers, where it answers one time of it. */
+  readonly occurrence?: Day | null;
+  /** The thread it replies in or marks. */
+  readonly thread_id?: number | null;
+  /** The post it marks seen. */
+  readonly post_id?: number | null;
+  /** The album it marks seen or opened. */
+  readonly album_id?: number | null;
+  /** The picture it marks shown. */
+  readonly media_id?: number | null;
+  /** The vacation request it answers. */
+  readonly request_id?: number | null;
+  /** The kind of notifications it clears; null for every kind. */
+  readonly kind?: string | null;
+}
+
+/** What a read back found of a child's part of a listed change. */
+export type FoundPart = "done" | "not_done";
+
+/**
+ * A change sent to Aula that Aula Connect lists until it is settled, whoever sent it and from
+ * where, as it is told to the user: Aula Connect decides who is told it and what of it.
+ */
+export interface ListedChange {
+  /** Aula Connect's id of it. */
+  readonly id: string;
+  /** Its command, without `aula_connect/`. */
+  readonly command: string;
+  /** The login it went through. */
+  readonly entry_id: string;
+  /** Where it stands. */
+  readonly status: ListedStatus;
+  /** When it was sent, ISO. */
+  readonly sent: string;
+  /** What it is about. */
+  readonly about: ListedAbout;
+  /** Equal for two changes that do the same in Aula. */
+  readonly same: string;
+  /** The children of it the user is told it for; none for a change of the login's own. */
+  readonly children: readonly number[];
+  /** What a read back found of each of those children, by the child's id as text. */
+  readonly found: Readonly<Record<string, FoundPart>>;
+  /** What Aula calls what it changes, such as a thread's subject; null where not told. */
+  readonly title: string | null;
+  /** Its comment; null where it has none, or the user is not told it. */
+  readonly comment: string | null;
+  /** Its text, such as a reply's; null where it has none, or the user is not told it. */
+  readonly text: string | null;
+  /** Which of `title`, `comment` and `text` the user is not told. */
+  readonly untold: readonly string[];
+}

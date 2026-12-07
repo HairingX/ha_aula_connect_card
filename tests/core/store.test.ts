@@ -973,43 +973,6 @@ describe("the children's coming and going", () => {
     expect(store.snapshot.plans.get(plansKey(IDA_KEY))?.error).toBeUndefined();
   });
 
-  it("is not tried again where Aula Connect does not have it", async () => {
-    const { connection, hass, store } = setup();
-    const unknown = wsError("unknown_command", "Unknown command.");
-    refusePlans(connection, unknown);
-    store.watch({ children: [1001], onChange: vi.fn(), plans: true });
-    await settle();
-    expect(store.snapshot.plans.get(plansKey(IDA_KEY))).toEqual({
-      range: { start: "2026-10-26", end: "2026-11-09" },
-      data: undefined,
-      error: unknown,
-      stale: false,
-    });
-    await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS);
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
-  });
-
-  it("is not asked again at a later listing where Aula Connect does not have it", async () => {
-    const { connection, hass, store } = setup();
-    let asked = 0;
-    const subscribe = connection.subscribeMessage.bind(connection);
-    connection.subscribeMessage = (callback, message, options) => {
-      if (message.type !== "aula_connect/plans/subscribe")
-        return subscribe(callback, message, options);
-      asked++;
-      return Promise.reject(wsError("unknown_command", "Unknown command."));
-    };
-    store.watch({ children: [1001], onChange: vi.fn(), plans: true });
-    await settle();
-    const week = connection.active.find(
-      (item) => item.message.type === "aula_connect/week/subscribe",
-    );
-    week?.callback({ ended: true });
-    await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
-    expect(asked).toBe(1);
-  });
-
   it("ignores what comes after the subscription was given up", async () => {
     const { connection, store } = setup();
     let refuse: (error: Error) => void = () => undefined;

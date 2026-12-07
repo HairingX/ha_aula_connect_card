@@ -169,16 +169,11 @@ describe("a collection of what an entry keeps", () => {
     const { states } = posts();
     await settle();
     expect(states.at(-1)?.status).toBe("unavailable");
-    code = "unknown_command";
     const entries = connection.last("config_entries/subscribe");
     entries.callback([changed("entry-a", "loaded")]);
     await settle();
     // Loaded all along, the entry gives no reason to ask again.
     expect(subscriptionsOf("config_entries/subscribe")).toHaveLength(1);
-    entries.callback([changed("entry-a", "not_loaded")]);
-    entries.callback([changed("entry-a", "loaded")]);
-    await settle();
-    expect(states.at(-1)?.status).toBe("unavailable");
     code = "home_assistant_error";
     entries.callback([changed("entry-a", "not_loaded")]);
     entries.callback([changed("entry-a", "loaded")]);

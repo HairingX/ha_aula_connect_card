@@ -562,10 +562,7 @@ export class AulaStore {
     ).catch((error: unknown) => {
       if (subscription.alive) {
         subscription.alive = false;
-        // An Aula Connect without the coming and going will not have it at the next listing
-        // either: the subscription is kept as given up, so none is made again.
-        const unknown = errorCode(error) === "unknown_command";
-        subscription.retry = !unknown;
+        subscription.retry = true;
         const current = this.#plans.get(key);
         this.#plans.set(key, {
           ...current,
@@ -575,7 +572,6 @@ export class AulaStore {
           stale: current?.data !== undefined,
         });
         this.#changed();
-        if (unknown) return undefined;
         this.#refused.add(key);
         this.#retry();
       }

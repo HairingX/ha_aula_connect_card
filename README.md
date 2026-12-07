@@ -24,8 +24,7 @@ The screenshots show made-up data; no real child, school or teacher.
 ## Installation
 
 You need [Aula Connect](https://github.com/HairingX/ha_aula_connect) set up, with the commands
-[listed below](#the-api-it-uses); with an older one, a page says that Aula Connect needs an
-update. The dashboard needs Home Assistant 2026.11 or later.
+[listed below](#the-api-it-uses); the cards work with no older Aula Connect. The dashboard needs Home Assistant 2026.11 or later.
 
 Through HACS:
 
@@ -1198,7 +1197,7 @@ login it reads that kind through, your own first.
 - `aula_connect/plans/subscribe`, with a child's `entry_id` and `child_id` and the days from the
   Monday of this week to the end of the next, for the overview and **Tider**; each week further on
   that **Kommende dage** unfolds, or that holds a day not saved, **Tider** subscribes for apart,
-  for as long as it shows it and a minute after. An Aula Connect without it leaves the times out.
+  for as long as it shows it and a minute after.
 - `aula_connect/plan/overlap` with a child's `entry_id` and `child_id`, the `date`, the `repeat`
   and its `repeat_to`, for each child a day's window would save with a repeat or an end other than
   the day's own, the save button waiting for it; it only reads.

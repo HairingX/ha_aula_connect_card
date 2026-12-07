@@ -71,8 +71,8 @@ set up: the README.
     allows is not offered, nor said to be off; a page of what the user may read through no entry is left out of the dashboard, and a page
     whose whole purpose no entry allows, as where the children could not be listed when the
     dashboard was made, says it is turned off. Without `unread`,
-    nothing is unread through a login. Without `own` and `reads`, as an older Aula
-    Connect answers, a login is the user's own and read for all.
+    nothing is unread through a login; a login without `own` is not the user's own, and one
+    without `reads` reads nothing.
   - Every subscription sends its data at once and then each time it changed, never the same
     twice, and `{"ended": true}` once when the entry is unloaded - reloaded, as when its options
     change, or removed - and nothing after; it never outlives a reload, and the user's rights are
@@ -362,9 +362,8 @@ set up: the README.
     `fields` (`entry`, `exit`, `spare_time`), what the family may set; `custody`, whether the
     guardian may plan for the child; and `pickup`, `parents` (`name`, `relation`) and `others`
     (`id`, `name`). The store subscribes each child for this week and next; Tider browsed to other
-    weeks subscribes for that week apart, kept a minute after it moves on. One refused with
-    `unknown_command`, as an older Aula Connect answers, is not asked again, and the times are
-    left out. A day is planned only where the entry allows `presence_plans`, `custody` is true and
+    weeks subscribes for that week apart, kept a minute after it moves on; one refused is asked
+    again as the others are. A day is planned only where the entry allows `presence_plans`, `custody` is true and
     it is not `locked`; every change goes through the entry the plans are read through.
   - `aula_connect/plan/overlap` with `entry_id`, `child_id`, `date`, `repeat` and `repeat_to`
     answers `overlap`, null or the `start` and `end` (null for none) of the times saved before

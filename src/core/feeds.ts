@@ -265,11 +265,9 @@ function feedKey(entryId: string, kind: FeedKind): string {
   return `_aula_connect:${entryId}:${kind}`;
 }
 
-// Refused for want of its entry, which an older Aula Connect without the command is too, a
-// subscription waits for the entry to load.
+// Refused for want of its entry, a subscription waits for the entry to load.
 function refusedStatus(error: unknown): FeedStatus {
-  const code = errorCode(error);
-  return code === "not_found" || code === "unknown_command" ? "unavailable" : "error";
+  return errorCode(error) === "not_found" ? "unavailable" : "error";
 }
 
 /**

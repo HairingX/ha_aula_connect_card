@@ -232,9 +232,7 @@ describe("the commands that change what is packed", () => {
   });
 
   it("say what went wrong without blaming Aula, which is never asked", () => {
-    expect(packErrorText(wsError("unknown_command", "x"), t)).toBe(
-      "Update Aula Connect to do this from here.",
-    );
+    expect(packErrorText(wsError("unknown_command", "x"), t)).toBe(t("packFailed"));
     expect(packErrorText(wsError("not_allowed", "x"), t)).toBe(
       "Aula Connect's options don't allow this. Turn it on there, and try again.",
     );

@@ -356,7 +356,7 @@ describe("the sick card", () => {
       }),
     });
     await choose(failing, "Ida");
-    expect(windowText(failing)).toContain("Opdatér Aula Connect");
+    expect(windowText(failing)).toContain("Det kunne ikke gøres i Aula lige nu.");
   });
 
   it("says why a report failed, and reports nothing where Aula Connect cannot", async () => {

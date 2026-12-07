@@ -345,7 +345,7 @@ describe("fetchEventById", () => {
 
 describe("an event's errors", () => {
   it.each([
-    [{ code: "unknown_command", message: "Unknown command." }, t("eventNotSupported")],
+    [{ code: "unknown_command", message: "Unknown command." }, t("eventUnavailable")],
     [{ code: "not_found", message: "Event not found" }, t("eventNotFound")],
     [{ code: "home_assistant_error", message: "Timeout" }, t("eventUnavailable")],
     ["Connection lost", t("eventUnavailable")],

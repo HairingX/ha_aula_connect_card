@@ -74,6 +74,10 @@ import {
   type Unread,
   type UnreadItem,
   type UnreadKind,
+  type FoundPart,
+  type ListedAbout,
+  type ListedChange,
+  type ListedStatus,
   type UnsettledChange,
   type UnsettledStatus,
   type Cleared,
@@ -240,11 +244,8 @@ function child(value: unknown): Child | undefined {
     institution_name: item.institution_name,
     picture_entity: or(item.picture_entity, null),
     guardian: or(item.guardian, ""),
-    // An Aula Connect that does not say whose a login is, or what it is read for, lets every user
-    // read all of it.
-    own: item.own !== false,
-    reads:
-      item.reads === undefined ? READS : READS.filter((read) => list(item.reads).includes(read)),
+    own: item.own === true,
+    reads: READS.filter((read) => list(item.reads).includes(read)),
     allowed: CHANGES.filter((change) => list(item.allowed).includes(change)),
   };
 }
@@ -972,6 +973,12 @@ function errorField(
   return typeof value === "string" ? value : undefined;
 }
 
+// The values an error's text names, as Home Assistant's websocket error carries them.
+function placeholders(error: unknown): Readonly<Record<string, unknown>> {
+  if (typeof error !== "object" || error === null) return {};
+  return fields((error as Record<string, unknown>).translation_placeholders) ?? {};
+}
+
 /** A change sent to Aula, as Aula Connect was asked it: what `aula_connect/check` asks again. */
 export type ChangeMessage = Readonly<Record<string, unknown>> & { readonly type: string };
 
@@ -995,7 +1002,19 @@ export class NotConnected extends Error {
   }
 }
 
-/** A change that failed, with the change as it was sent, so that it can be checked again. */
+/**
+ * The listed change a failed change names: its own, where it went without telling whether it was
+ * done (`unknown`); or the one that held it back unsent (`unsettled`), and whether that is the same
+ * change.
+ */
+export interface HeldBy {
+  /** Aula Connect's id of the listed change. */
+  readonly id: string;
+  /** Whether it is the same change as the one that failed. */
+  readonly same: boolean;
+}
+
+/** A change that failed, with the change as it was sent. */
 export class ChangeFailed extends Error {
   /** The error's code, such as `not_done` or `unknown`; undefined for one without. */
   readonly code: string | undefined;
@@ -1009,6 +1028,8 @@ export class ChangeFailed extends Error {
   readonly answered: boolean;
   /** The key of Aula Connect's own words for the error, such as `not_written`; undefined for none. */
   readonly key: string | undefined;
+  /** The listed change the error names, where it names one. */
+  readonly held: HeldBy | undefined;
 
   /**
    * Takes in `error`, which the change `sent` failed with; `answered` says whether the change had
@@ -1022,6 +1043,12 @@ export class ChangeFailed extends Error {
     this.lost = !this.unsent && isConnectionLost(error);
     this.answered = answered ?? (!this.unsent && !this.lost);
     this.key = errorField(error, "translation_key");
+    const named = placeholders(error);
+    const id = named.unsettled_id;
+    this.held =
+      (this.code === "unknown" || this.code === "unsettled") && text(id)
+        ? { id, same: this.code === "unknown" || named.same !== "false" }
+        : undefined;
   }
 
   /**
@@ -1034,8 +1061,8 @@ export class ChangeFailed extends Error {
 }
 
 /**
- * Sends a change to Aula once, and returns its answer and whether Aula answered with an error
- * though the change was found done.
+ * Sends a change to Aula once, with `request`, the key of the tap that sends it, where given, and
+ * returns its answer and whether Aula answered with an error though the change was found done.
  *
  * @throws ChangeFailed for any error, with the change as it was sent.
  */
@@ -1051,6 +1078,22 @@ export async function sendChange(
   }
   const found = fields(answer) ?? {};
   return { answer: found, afterError: found.after_error === true };
+}
+
+/**
+ * Returns `callWS` sending each command with `request`, the key of the tap that sends it, so that
+ * Aula Connect sends the change once and can tell what became of it.
+ */
+export function withRequest(callWS: CallWS, request: string): CallWS {
+  return (message) => callWS({ ...message, request });
+}
+
+let requests = 0;
+
+/** Returns a new key for a tap that sends a change, unlike any other of this page's. */
+export function newRequest(): string {
+  requests += 1;
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${requests.toString(36)}`;
 }
 
 /** How many of Aula's notifications a change deleted, and how it went. */
@@ -1166,6 +1209,140 @@ export function mayHaveGone(error: unknown): error is ChangeFailed {
   );
 }
 
+/** What reading back a listed change found: in all, and of each of the user's children of it. */
+export interface ListedCheck {
+  /** What was found: `unknown` too where it is still on its way, or no longer listed. */
+  readonly result: CheckResult;
+  /** What was found of each of the user's children of it, by the child's id as text. */
+  readonly found: Readonly<Record<string, FoundPart>>;
+}
+
+function foundParts(value: unknown): Record<string, FoundPart> {
+  return Object.fromEntries(
+    Object.entries(fields(value) ?? {}).filter(
+      (each): each is [string, FoundPart] => each[1] === "done" || each[1] === "not_done",
+    ),
+  );
+}
+
+/**
+ * Reads back the listed change `unsettledId`, sending nothing to Aula but a read: `unknown` where
+ * it cannot be told, where it is still on its way, and where it is listed no more.
+ */
+export async function checkListed(callWS: CallWS, unsettledId: string): Promise<ListedCheck> {
+  try {
+    const answer = fields(await callWS({ type: "aula_connect/check", unsettled_id: unsettledId }));
+    const result = answer?.result;
+    return {
+      result: result === "done" || result === "not_done" ? result : "unknown",
+      found: foundParts(answer?.found),
+    };
+  } catch {
+    return { result: "unknown", found: {} };
+  }
+}
+
+/**
+ * What became of a tap's change, as Aula Connect kept it: still made ready; never seen, so nothing
+ * was sent; done, with its answer; failed, with the error it failed with; or a listed change - its
+ * own, or the one that held it back - with that change's status, or what it was settled as, null
+ * where neither is kept.
+ */
+export type RequestAnswer =
+  | { readonly status: "preparing" | "unknown" }
+  | { readonly status: "done"; readonly result: Fields }
+  | { readonly status: "failed"; readonly error: unknown }
+  | {
+      readonly status: "unsettled";
+      readonly held: HeldBy;
+      readonly change: ListedStatus | null;
+    };
+
+const STATUSES: readonly ListedStatus[] = ["sending", "unknown", "checking", "done", "not_done"];
+
+/**
+ * Asks Aula Connect what became of the tap `request`, reading nothing; `unknown` where the answer
+ * cannot be read.
+ *
+ * @throws The websocket error, as where the connection is lost again.
+ */
+export async function askRequest(callWS: CallWS, request: string): Promise<RequestAnswer> {
+  const answer = fields(await callWS({ type: "aula_connect/request", request })) ?? {};
+  switch (answer.status) {
+    case "preparing":
+      return { status: "preparing" };
+    case "done":
+      return { status: "done", result: fields(answer.result) ?? {} };
+    case "failed": {
+      const error = fields(answer.error) ?? {};
+      return { status: "failed", error };
+    }
+    case "unsettled":
+      return text(answer.unsettled_id)
+        ? {
+            status: "unsettled",
+            held: { id: answer.unsettled_id, same: answer.same !== false },
+            change: STATUSES.find((each) => each === answer.change) ?? null,
+          }
+        : { status: "unknown" };
+    default:
+      return { status: "unknown" };
+  }
+}
+
+const NO_ABOUT: ListedAbout = { from: null, to: null };
+
+function aboutOf(value: unknown): ListedAbout {
+  const item = fields(value);
+  if (!item) return NO_ABOUT;
+  const id = (name: string): number | null => {
+    const value = item[name];
+    return typeof value === "number" ? value : null;
+  };
+  const word = (name: string): string | null => or(item[name], null);
+  return {
+    from: word("from"),
+    to: word("to"),
+    event_id: id("event_id"),
+    occurrence: word("occurrence"),
+    thread_id: id("thread_id"),
+    post_id: id("post_id"),
+    album_id: id("album_id"),
+    media_id: id("media_id"),
+    request_id: id("request_id"),
+    kind: word("kind"),
+  };
+}
+
+function listedChange(item: Fields): ListedChange | undefined {
+  const status = STATUSES.find((known) => known === item.status);
+  if (!text(item.id) || !text(item.command) || !text(item.sent) || status === undefined)
+    return undefined;
+  return {
+    id: item.id,
+    command: item.command,
+    entry_id: or(item.entry_id, ""),
+    status,
+    sent: item.sent,
+    about: aboutOf(item.about),
+    same: or(item.same, item.id),
+    children: ids(item.children),
+    found: foundParts(item.found),
+    title: or(item.title, null),
+    comment: or(item.comment, null),
+    text: or(item.text, null),
+    untold: list(item.untold).filter(text),
+  };
+}
+
+/**
+ * Returns the listed changes that the user's `aula_connect/unsettled/subscribe`, without an entry,
+ * sends, the oldest first.
+ */
+export function listedOf(message: unknown): ListedChange[] {
+  return items(fields(message)?.changes, listedChange);
+}
+
 /** Tells whether Aula Connect refused a change as it could not write it down: nothing was sent. */
 export function notWritten(error: unknown): boolean {
   const key = error instanceof ChangeFailed ? error.key : errorField(error, "translation_key");
@@ -1224,8 +1401,6 @@ export function actionErrorText(error: unknown, t: Translate): string {
   const refusal = refusalOf(error);
   if (refusal) return refusalText(refusal, t);
   switch (errorCode(error)) {
-    case "unknown_command":
-      return t("actionNeedsUpdate");
     case "not_supported":
       return t("actionNotSupported");
     case "not_allowed":
@@ -1263,8 +1438,6 @@ export function packErrorText(error: unknown, t: Translate): string {
         : "packNoAnswerSave",
     );
   switch (errorCode(error)) {
-    case "unknown_command":
-      return t("actionNeedsUpdate");
     case "not_allowed":
       return t("actionNotAllowed");
     case "not_found":
@@ -1291,14 +1464,7 @@ export function eventChangeErrorText(error: unknown, t: Translate): string {
 
 /** Returns the text to show for an error fetching an event: short, as it stands beside it. */
 export function eventErrorText(error: unknown, t: Translate): string {
-  switch (errorCode(error)) {
-    case "unknown_command":
-      return t("eventNotSupported");
-    case "not_found":
-      return t("eventNotFound");
-    default:
-      return t("eventUnavailable");
-  }
+  return t(errorCode(error) === "not_found" ? "eventNotFound" : "eventUnavailable");
 }
 
 function attachment(item: Fields): PostAttachment | undefined {

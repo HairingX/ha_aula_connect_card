@@ -530,7 +530,7 @@ describe("the vacation card", () => {
         },
       }),
     });
-    expect(text(failing)).toContain("opdatér integrationen");
+    expect(text(failing)).toContain("Installér integrationen");
   });
 
   it("deletes a vacation once confirmed", async () => {

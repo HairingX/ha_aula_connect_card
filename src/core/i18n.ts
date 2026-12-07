@@ -18,8 +18,8 @@ const TEXTS = {
   refresh: ["Refresh", "Opdater"],
   refreshingNow: ["Refreshing…", "Opdaterer…"],
   notLoaded: [
-    "Aula Connect is not loaded, or is too old for this card. Install or update the Aula Connect integration.",
-    "Aula Connect er ikke indlæst, eller for gammel til dette kort. Installér eller opdatér integrationen Aula Connect.",
+    "Aula Connect is not loaded. Install the Aula Connect integration.",
+    "Aula Connect er ikke indlæst. Installér integrationen Aula Connect.",
   ],
   noChildren: [
     "Aula Connect has no children set up, or shares none with you.",
@@ -132,10 +132,6 @@ const TEXTS = {
   eventUnavailable: [
     "The rest could not be fetched from Aula just now. Try again later.",
     "Resten kunne ikke hentes fra Aula lige nu. Prøv igen senere.",
-  ],
-  eventNotSupported: [
-    "Update Aula Connect to see more about events.",
-    "Opdatér Aula Connect for at se mere om begivenheder.",
   ],
   // Answering an invitation and booking a meeting's time
   answerNew: ["New answer", "Nyt svar"],
@@ -519,10 +515,6 @@ const TEXTS = {
   allHidden: [
     "Every child of this card is hidden in the children's bar.",
     "Alle kortets børn er slået fra i børnebjælken.",
-  ],
-  actionNeedsUpdate: [
-    "Update Aula Connect to do this from here.",
-    "Opdatér Aula Connect for at gøre det herfra.",
   ],
   actionNotSupported: [
     "Aula Connect can't do this for this child yet.",
