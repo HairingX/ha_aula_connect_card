@@ -1152,6 +1152,8 @@ export interface ListedAbout {
   readonly request_id?: number | null;
   /** The kind of notifications it clears; null for every kind. */
   readonly kind?: string | null;
+  /** How a change of a child's plans repeats from its first day; null where not told. */
+  readonly repeat?: PlanRepeat | null;
 }
 
 /** What a read back found of a child's part of a listed change. */

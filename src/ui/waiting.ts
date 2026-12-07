@@ -9,8 +9,15 @@
  */
 
 import { checkListed, type ListedCheck } from "../core/api.ts";
+import { daysBetween } from "../core/dates.ts";
 import { unsettledCollection } from "../core/feeds.ts";
-import type { CallWS, HassConnection, ListedAbout, ListedChange } from "../core/types.ts";
+import type {
+  CallWS,
+  HassConnection,
+  ListedAbout,
+  ListedChange,
+  PlanRepeat,
+} from "../core/types.ts";
 
 /**
  * The kinds of thing each change in Aula touches there, as Aula Connect groups them: two changes
@@ -77,12 +84,24 @@ export function concerning(
   );
 }
 
+// How many days lie between two days of a series, by how it repeats; one that does not repeat
+// has its first day alone.
+const REPEAT_DAYS: Readonly<Record<PlanRepeat, number>> = {
+  never: 0,
+  weekly: 7,
+  every_2_weeks: 14,
+};
+
 /**
  * Tells whether `day` is one of a listed change's days: from its first, to its last where it has
- * one; a change without days covers every day.
+ * one, and of a change of a child's plans that repeats only the days it repeats on, every day
+ * where it does not tell; a change without days covers every day.
  */
 export function covers(about: ListedAbout, day: string): boolean {
-  return about.from === null || (about.from <= day && (about.to === null || day <= about.to));
+  if (about.from === null) return true;
+  if (day < about.from || (about.to !== null && day > about.to)) return false;
+  const step = about.repeat ? REPEAT_DAYS[about.repeat] : 1;
+  return step === 0 ? day === about.from : daysBetween(about.from, day) % step === 0;
 }
 
 /** Tells whether the days `from` to `to` meet a listed change's, either without days meeting all. */

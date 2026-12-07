@@ -1225,6 +1225,7 @@ function aboutOf(value: unknown): ListedAbout {
     media_id: id("media_id"),
     request_id: id("request_id"),
     kind: word("kind"),
+    repeat: PLAN_REPEATS.find((repeat) => repeat === item.repeat) ?? null,
   };
 }
 

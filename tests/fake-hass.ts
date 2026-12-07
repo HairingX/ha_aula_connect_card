@@ -11,6 +11,7 @@ import type {
   ConnectionEvent,
   HomeAssistant,
   ListedChange,
+  PlanRepeat,
   Unsubscribe,
 } from "../src/core/types.ts";
 import { listed } from "./fixtures/listed.ts";
@@ -289,16 +290,24 @@ function namedHeld(error: unknown): string | undefined {
 }
 
 // What a listed change of Komme/gå is about, and whom it names, as Aula Connect tells them: a
-// plan's days, its series' to its end; a name's add by the name. A name's delete names none here,
+// plan's days, its series' to its end, and how it repeats, a series deleted as the fixtures' are,
+// weekly; a name's add by the name. A name's delete names none here,
 // as Aula Connect reads it from the plans.
 function toldOf(message: Record<string, unknown>): Pick<ListedChange, "about" | "title"> {
   const day = typeof message.date === "string" ? message.date : null;
   const to = typeof message.repeat_to === "string" ? message.repeat_to : null;
   switch (message.type) {
     case "aula_connect/plan/save":
-      return { about: { from: day, to: message.repeat === "never" ? day : to }, title: null };
+      return {
+        about: {
+          from: day,
+          to: message.repeat === "never" ? day : to,
+          repeat: message.repeat as PlanRepeat,
+        },
+        title: null,
+      };
     case "aula_connect/plan/delete_repeat":
-      return { about: { from: day, to: null }, title: null };
+      return { about: { from: day, to: null, repeat: "weekly" }, title: null };
     case "aula_connect/pickup/add":
       return { about: { from: null, to: null }, title: String(message.name) };
     default:

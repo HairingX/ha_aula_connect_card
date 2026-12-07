@@ -172,8 +172,9 @@ set up: the README.
     the user's logins Aula Connect cannot yet see went through, or is sending or has just settled:
     each with `id`, `command` (without `aula_connect/`), `entry_id`, `status` (`sending`,
     `unknown`, `checking`, and for a moment `done` or `not_done`), `sent` (ISO), `about` (`from`
-    and `to`, its days or null, and where told `event_id`, `occurrence`, `thread_id`, `post_id`,
-    `album_id`, `media_id`, `request_id` and `kind`), `same`, `children` (none for a change of the
+    and `to`, its days or null, for a change of a child's plans `repeat` (`never`, `weekly`,
+    `every_2_weeks`), how its days repeat from `from`, and where told `event_id`, `occurrence`,
+    `thread_id`, `post_id`, `album_id`, `media_id`, `request_id` and `kind`), `same`, `children` (none for a change of the
     login's own), `found` (by child, `done` or `not_done`, what reading it back found of each so
     far), `title`, `comment`, `text` and `untold`, the fields it does not tell, of which the cards
     say nothing. It is subscribed once per connection, again once the connection is ready, and
@@ -192,7 +193,7 @@ set up: the README.
     the overview lists every listed change the cards have words for but one being sent, each
     opening its page and window, with **Tjek igen** until it is settled. Komme/gå follows its
     changes the same way, and keeps in memory only a child's day surely not saved, with what was
-    written for it; Tider shows each listed change of the times on its day, and Henteansvarlige
+    written for it; Tider shows each listed change of the times on each day it covers, and Henteansvarlige
     each listed change of a name.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula

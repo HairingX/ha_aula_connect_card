@@ -70,7 +70,7 @@ import {
   type SheetHost,
 } from "./sheet.ts";
 import type { SickTarget } from "./sick.ts";
-import { settled } from "./waiting.ts";
+import { covers, settled } from "./waiting.ts";
 
 /** How many days one request for an institution's hours covers. */
 const HOURS_CHUNK_DAYS = 62;
@@ -150,15 +150,20 @@ export interface Mark extends DayOf {
 /** The commands of Komme/gå's times, as Aula Connect lists them. */
 const PLAN_COMMANDS: ReadonlySet<string> = new Set(["plan/save", "plan/delete_repeat"]);
 
+// How many days on from a listed change's first day, or today, its first school day is looked
+// for: a series repeats at least every second week.
+const PLACE_DAYS = 15;
+
 /**
- * Returns the day a listed change of a child's times is shown on: its own, or for a series the
- * first school day of it from `today`; undefined where none is left, or it has no days.
+ * Returns the day a listed change of a child's times is shown on: the first school day of it from
+ * `today`, by the days it covers; undefined where none is left, or it has no days.
  */
 export function placedDay(about: ListedAbout, today: Day): Day | undefined {
   if (about.from === null) return undefined;
-  let day = about.from > today ? about.from : today;
-  while (isWeekend(day)) day = addDays(day, 1);
-  return about.to === null || day <= about.to ? day : undefined;
+  const start = about.from > today ? about.from : today;
+  return Array.from({ length: PLACE_DAYS }, (_, n) => addDays(start, n)).find(
+    (day) => !isWeekend(day) && covers(about, day),
+  );
 }
 
 /**
@@ -173,6 +178,23 @@ export function placedPlans(
     const day = PLAN_COMMANDS.has(change.command) ? placedDay(change.about, today) : undefined;
     return day === undefined ? [] : change.children.map((childId) => ({ change, childId, day }));
   });
+}
+
+// The changes of the children's times Aula Connect lists that cover `day`, from `today` on, for
+// each child of them.
+function listedOn(
+  list: readonly ListedChange[],
+  day: Day,
+  today: Day,
+): { readonly change: ListedChange; readonly childId: number }[] {
+  return list.flatMap((change) =>
+    PLAN_COMMANDS.has(change.command) &&
+    change.about.from !== null &&
+    day >= today &&
+    covers(change.about, day)
+      ? change.children.map((childId) => ({ change, childId }))
+      : [],
+  );
 }
 
 /**
@@ -906,7 +928,7 @@ function comingDay(
 
 /**
  * Makes the rows of a day of the children `items`, as the store, Komme/gå's records and the changes
- * Aula Connect lists, `listed`, hold them: each change on the day it is shown on, so that a row is
+ * Aula Connect lists, `listed`, hold them: each change on every day it covers, so that a row is
  * marked only where the change touches its day; a child the children's bar hides only on a day with
  * a change, so that what was not saved is never out of sight.
  */
@@ -919,7 +941,7 @@ export function rowsFor(
 ): (day: Day) => DayRow[] {
   return (day) => {
     const kept = records.all(today).filter((record) => record.day === day);
-    const placed = placedPlans(listed, today).filter((each) => each.day === day);
+    const placed = listedOn(listed, day, today);
     return items.flatMap((item) => {
       const { child } = item.family;
       // A row is one change: what it says, and what a tap on it does, are that change's.

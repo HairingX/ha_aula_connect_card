@@ -593,8 +593,9 @@ the listing's own words with its **Tjek igen**, which reads it back by that id a
 nothing. Found done, it is said done ("Gemt for Ida i dag.", or "Aula svarede med en fejl, men
 tiderne er gemt." where Aula answered with an error); found not done, the times are kept as not
 saved and **Gem** sends them again. Tider places every change of the times Aula Connect lists on
-its day, for each child of it, a series' on the first school day from today it covers, and the row
-says it, with its mark: a tap opens the sheet where the day can be planned, which says it with its
+each of its days Tider shows, for each child of it - a series' by how Aula Connect says it repeats,
+from its first day to its end - and the row says it, with its mark; a day it does not cover is
+neither marked nor kept from being changed: a tap opens the sheet where the day can be planned, which says it with its
 **Tjek igen**, and else reads it back, a day that cannot be planned included; while it reads, the
 row says so. The card holds nothing back itself: a save, an add or a delete that clashes with a
 change Aula Connect lists is refused by it (`unsettled`), and the sheet follows that change

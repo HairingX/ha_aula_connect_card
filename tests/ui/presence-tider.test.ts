@@ -519,3 +519,48 @@ describe("a plan change listed from a weekend", () => {
     expect(placedDay({ from: null, to: null }, TODAY)).toBeUndefined();
   });
 });
+
+describe("a listed series of a child's times", () => {
+  it("is placed on the first day of it from today, by how it repeats, and on none past its end", () => {
+    expect(placedDay({ from: "2026-10-26", to: null, repeat: "weekly" }, TODAY)).toBe("2026-11-02");
+    expect(placedDay({ from: "2026-10-19", to: null, repeat: "every_2_weeks" }, TODAY)).toBe(
+      "2026-11-02",
+    );
+    expect(placedDay({ from: "2026-10-26", to: "2026-10-30", repeat: "weekly" }, TODAY)).toBe(
+      undefined,
+    );
+    expect(placedDay({ from: "2026-10-31", to: null, repeat: "weekly" }, TODAY)).toBeUndefined();
+  });
+
+  it("marks only the days it covers, and keeps no other day from being changed", async () => {
+    const { card, hass } = await presence();
+    list(
+      hass,
+      {
+        id: "u-series",
+        command: "plan/save",
+        children: [IDA.child_id],
+        about: { from: "2026-10-26", to: null, repeat: "weekly" },
+      },
+      {
+        id: "u-none",
+        command: "plan/save",
+        children: [OSKAR.child_id],
+        about: { from: null, to: null },
+      },
+    );
+    await settled(card);
+    expect(all(card, `${row(1001, TODAY)} .kg-row-mark`)).toHaveLength(0);
+    expect(all(card, `${row(1002, TODAY)} .kg-row-mark`)).toHaveLength(0);
+    expect(texts(card, ".kg-tider > .kg-edit .kg-edit-all")).toEqual(["Ret for alle i dag"]);
+    expect(all(card, `${row(1001, "2026-11-02")} .kg-row-mark`)).toHaveLength(1);
+    list(hass, {
+      id: "u-series",
+      command: "plan/save",
+      children: [IDA.child_id],
+      about: { from: "2026-10-26", to: null, repeat: "weekly" },
+    });
+    await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .check-again button")).toEqual([]);
+  });
+});

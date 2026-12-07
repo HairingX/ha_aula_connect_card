@@ -180,6 +180,7 @@ describe("the user's listed changes", () => {
           media_id: null,
           request_id: null,
           kind: null,
+          repeat: null,
         },
         same: "abc",
         children: [1001, 1002],
@@ -237,5 +238,24 @@ describe("the user's listed changes", () => {
       untold: [],
     });
     expect(listedOf(null)).toEqual([]);
+  });
+
+  it("tell how a change of a child's plans repeats, and nothing of a repeat they do not know", () => {
+    const [weekly, odd] = listedOf({
+      changes: [
+        {
+          ...change,
+          command: "plan/save",
+          about: { from: "2026-11-02", to: null, repeat: "weekly" },
+        },
+        {
+          ...change,
+          command: "plan/save",
+          about: { from: "2026-11-02", to: null, repeat: "daily" },
+        },
+      ],
+    });
+    expect(weekly?.about.repeat).toBe("weekly");
+    expect(odd?.about.repeat).toBeNull();
   });
 });
