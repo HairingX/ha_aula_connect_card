@@ -184,7 +184,8 @@ set up: the README.
     words made from the listing's own fields. A window's own change refused or unsure is followed
     by the listed change it names: found done, the window's change is done; found not done, it is
     offered again; a change it clashed with offers it again once that one is settled or listed no
-    more. **Tjek igen** is `aula_connect/check` with `unsettled_id` alone; it answers `result` and
+    more, or each of the window's children it has is found `done` or `not_done`, as Aula Connect
+    holds a change back per child. **Tjek igen** is `aula_connect/check` with `unsettled_id` alone; it answers `result` and
     `found`, sends nothing to Aula, and what it found is said in the change's own words. A change
     sent while the same is listed is refused with `unsettled` and `same`: it is held as that
     change is, with its **Tjek igen**, never shown as a failure nor offered again. A change Aula

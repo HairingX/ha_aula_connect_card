@@ -360,6 +360,8 @@ export function openDeleteVacation(
     return [...ids.values()];
   };
   const remove = (): void => {
+    // Aula Connect reads a deleted vacation's children from it: the window names them.
+    step.children = [...chosen];
     runEach(
       state,
       step,

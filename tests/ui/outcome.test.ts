@@ -153,6 +153,19 @@ describe("a tap whose answer was lost, asked of Aula Connect", () => {
   });
 });
 
+describe("a step held by another change it clashes with", () => {
+  it("of no child it names, waits for that change as a whole", () => {
+    const { state, waiting } = stateOf(() => Promise.resolve({}));
+    list(waiting, { ...SICK, found: { "1001": "done" } });
+    const made = step({ error: new Error("x"), held: { id: "u1", same: false } });
+    follow(state, made);
+    expect(made.held).toEqual({ id: "u1", same: false });
+    list(waiting, { ...SICK, status: "done" });
+    follow(state, made);
+    expect(made.held).toBeUndefined();
+  });
+});
+
 describe("a step held by its own listed change", () => {
   it("is offered again where it is found not done, whatever it failed with", () => {
     const { state, waiting } = stateOf(() => Promise.resolve({}));

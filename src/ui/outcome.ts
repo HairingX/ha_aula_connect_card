@@ -144,6 +144,8 @@ export interface Step {
   asking?: boolean;
   /** The list's count when what became of its tap was last asked without settling it. */
   askedAt?: number | undefined;
+  /** The children its change is of, where the change as sent does not name them. */
+  children?: readonly number[];
 }
 
 /** What a step does besides being done, where its change fails. */
@@ -410,12 +412,29 @@ function ask(state: CardState, step: Step): void {
   );
 }
 
+// The children the step's change is of, as the window or the change sent names them; none for a
+// change of a login's own.
+function childrenOf(step: Step): readonly number[] {
+  if (step.children) return step.children;
+  if (!(step.error instanceof ChangeFailed)) return [];
+  const { child_id: one, child_ids: many } = step.error.sent;
+  return (Array.isArray(many) ? many : [one]).filter((id): id is number => typeof id === "number");
+}
+
+// Whether another change the step clashes with holds none of the step's children back any more:
+// Aula Connect holds a change back per child, and a child found done or not done holds nothing.
+// Of a change without children of the step's, the whole change decides.
+function freed(step: Step, listed: ListedChange): boolean {
+  const shared = childrenOf(step).filter((id) => listed.children.includes(id));
+  return shared.length > 0 && shared.every((id) => listed.found[String(id)] !== undefined);
+}
+
 /**
  * Follows what holds `step` by what Aula Connect lists now: its own change found done makes it
  * done, and found not done offers it again; another change it clashes with offers it again once
- * that is settled or listed no more. Where its own change is listed no more, or the answer to its
- * tap was lost, Aula Connect is asked what became of the tap. The open window is kept open while
- * it waits.
+ * that is settled or listed no more, or once each of the step's children it has is found done or
+ * not done. Where its own change is listed no more, or the answer to its tap was lost, Aula
+ * Connect is asked what became of the tap. The open window is kept open while it waits.
  */
 export function follow(state: CardState, step: Step): void {
   if (step.done || step.busy) return;
@@ -428,7 +447,7 @@ export function follow(state: CardState, step: Step): void {
   if (by === undefined) return;
   state.keep();
   const listed = state.waiting.get(by.id);
-  if (listed !== undefined && !settled(listed)) return;
+  if (listed !== undefined && !settled(listed) && (by.same || !freed(step, listed))) return;
   if (!by.same) release(step);
   else if (listed !== undefined) settleOwn(step, listed.status === "done" ? "done" : "not_done");
   else ask(state, step);

@@ -525,6 +525,57 @@ describe("every window that sends a change in Aula, refused by Aula Connect", ()
     },
   );
 
+  it.each(EACH.filter(([, window]) => window.listed?.children !== undefined))(
+    "%s: is offered again once its own children are settled in the change it clashes with",
+    async (_name, window) => {
+      const own = window.listed?.children ?? [];
+      const other = own.includes(IDA.child_id) ? OSKAR.child_id : IDA.child_id;
+      const both = [IDA.child_id, OSKAR.child_id];
+      refused = "clash";
+      const { card, hass } = await opened(window);
+      refused = "lost";
+      await list(card, hass, { id: OTHER, command: window.command, children: both });
+      await tap(card, ...window.send);
+      await list(card, hass, {
+        id: OTHER,
+        command: window.command,
+        children: both,
+        found: { [String(other)]: "done" },
+      });
+      expect(sendOn(card, window)).toBe(false);
+      await list(card, hass, {
+        id: OTHER,
+        command: window.command,
+        children: both,
+        found: {
+          [String(other)]: "done",
+          ...Object.fromEntries(own.map((id) => [String(id), "not_done"])),
+        },
+      });
+      expect(offered(card, window)).toBe(true);
+    },
+  );
+
+  it.each(EACH.filter(([, window]) => window.listed?.children === undefined))(
+    "%s: of no child, is held until the change it clashes with is settled as a whole",
+    async (_name, window) => {
+      refused = "clash";
+      const { card, hass } = await opened(window);
+      refused = "lost";
+      await list(card, hass, { id: OTHER, command: window.command, children: [IDA.child_id] });
+      await tap(card, ...window.send);
+      await list(card, hass, {
+        id: OTHER,
+        command: window.command,
+        children: [IDA.child_id],
+        found: { [String(IDA.child_id)]: "done" },
+      });
+      expect(sendOn(card, window)).toBe(false);
+      await list(card, hass, { id: OTHER, command: window.command, status: "done" });
+      expect(offered(card, window)).toBe(true);
+    },
+  );
+
   it.each(EACH)(
     "%s: offers a change refused unsent again, saying nothing was sent",
     async (_name, window) => {

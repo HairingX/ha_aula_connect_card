@@ -925,8 +925,9 @@ about the same thing - in that change's own words, made from what Aula Connect t
 - **Another change it clashes with:** the window says which change it waits for, in that change's
   own words ("Det kan ikke ses, om dette gik igennem: Sygemelding af Ida i dag, sendt som Lise
   Testesen."), with that change's **Tjek igen**. Once that change is settled or listed no more,
-  the window offers its own again; it never says its own change was done because the other one
-  was.
+  or each of the window's children it has is found done or not done - Aula Connect holds a change
+  back per child - the window offers its own again; it never says its own change was done because
+  the other one was.
 
 Two different replies in a thread do not clash. Nothing typed or chosen in a window lets go of what
 is held, and what is filled in stays editable meanwhile. A window whose own change is on its way,
