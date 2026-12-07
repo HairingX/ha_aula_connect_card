@@ -1071,29 +1071,60 @@ function marked({ answer, afterError }: { answer: Fields; afterError: boolean })
 export type CheckResult = "done" | "not_done" | "unknown";
 
 /**
- * Reads back whether the change `sent` was done, sending nothing to Aula but a read: `unknown`
- * where it cannot be told. Where Aula Connect lists it as not settled, by `listed`'s id through
- * the entry it lists it through, it reads back the change as it kept it.
+ * What reading back a change found: in all, and where it was read back through the logins Aula
+ * Connect lists it through, what each found of its own children.
  */
-export async function checkChange(
-  callWS: CallWS,
-  sent: ChangeMessage,
-  listed?: { readonly id: string; readonly through: string },
-): Promise<CheckResult> {
-  const { type, ...args } = sent;
+export interface Checked {
+  /** What was found: done where every read found it done, not done where one found it not. */
+  readonly result: CheckResult;
+  /** What each login it was read back through found. */
+  readonly reads: readonly { readonly through: string; readonly result: CheckResult }[];
+}
+
+async function checkOnce(callWS: CallWS, message: Record<string, unknown>): Promise<CheckResult> {
   try {
-    const answer = fields(
-      await callWS(
-        listed === undefined
-          ? { ...args, type: "aula_connect/check", change: type.replace(/^aula_connect\//, "") }
-          : { type: "aula_connect/check", entry_id: listed.through, unsettled_id: listed.id },
-      ),
-    );
-    const result = answer?.result;
+    const result = fields(await callWS(message))?.result;
     return result === "done" || result === "not_done" ? result : "unknown";
   } catch {
     return "unknown";
   }
+}
+
+/**
+ * Reads back whether the change `sent` was done, sending nothing to Aula but a read: `unknown`
+ * where it cannot be told. Where Aula Connect lists it as not settled, by `listed`'s id through
+ * each entry it is to be read back through, it reads back the change as it kept it, once each.
+ */
+export async function checkChange(
+  callWS: CallWS,
+  sent: ChangeMessage,
+  listed?: { readonly id: string; readonly through: readonly string[] },
+): Promise<Checked> {
+  const { type, ...args } = sent;
+  if (listed === undefined) {
+    const change = type.replace(/^aula_connect\//, "");
+    return {
+      result: await checkOnce(callWS, { ...args, type: "aula_connect/check", change }),
+      reads: [],
+    };
+  }
+  const reads = await Promise.all(
+    listed.through.map(async (through) => ({
+      through,
+      result: await checkOnce(callWS, {
+        type: "aula_connect/check",
+        entry_id: through,
+        unsettled_id: listed.id,
+      }),
+    })),
+  );
+  const results = reads.map((read) => read.result);
+  const result = results.includes("not_done")
+    ? "not_done"
+    : results.every((each) => each === "done")
+      ? "done"
+      : "unknown";
+  return { result, reads };
 }
 
 const UNSETTLED_STATUS: readonly UnsettledStatus[] = ["sending", "unknown", "checking"];
@@ -1107,7 +1138,6 @@ function unsettledChange(item: Fields): UnsettledChange | undefined {
     id: item.id,
     change: item.change,
     arguments: args,
-    user_id: or(item.user_id, null),
     sent: item.sent,
     status,
   };

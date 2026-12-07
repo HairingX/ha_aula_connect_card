@@ -125,7 +125,7 @@ export function aulaPending(
         const sub = checking
           ? t("checking")
           : entry.partly
-            ? partlyText(entry.partly, t)
+            ? partlyText(entry.partly, ctx)
             : found
               ? foundText(found.result, t)
               : t("kgHeldNotSeen");

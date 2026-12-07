@@ -5,7 +5,8 @@
  * @packageDocumentation
  */
 
-import { ChangeFailed, type ChangeMessage } from "../../src/core/api.ts";
+import { ChangeFailed, type ChangeMessage, type CheckResult } from "../../src/core/api.ts";
+import type { Keyed, Ledger } from "../../src/ui/ledger.ts";
 import { lostCommand, wsError } from "../fake-hass.ts";
 
 /**
@@ -87,4 +88,18 @@ export function sentOf(
 /** Returns the failure of the change `sent` that Aula Connect could not read back. */
 export function unconfirmed(sent: ChangeMessage): ChangeFailed {
   return new ChangeFailed(wsError("unknown", "Unknown"), sent);
+}
+
+/**
+ * Reads back the change `sent` a ledger holds, as **Tjek igen** does: through each login listing
+ * it, each finding `result`.
+ */
+export function readBack<C extends Keyed>(
+  ledger: Ledger<C>,
+  sent: ChangeMessage,
+  result: CheckResult,
+): void {
+  const check = ledger.checking(sent);
+  const reads = (check.listing?.through ?? []).map((through) => ({ through, result }));
+  ledger.checked(check, { result, reads });
 }

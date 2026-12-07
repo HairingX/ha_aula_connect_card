@@ -15,6 +15,7 @@ import {
   mayHaveGone,
   type ChangeFailed,
   type ChangeMessage,
+  type Checked,
   type CheckResult,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
@@ -59,8 +60,18 @@ export interface Keyed {
   readonly unsettledId?: string;
   /** The entry Aula Connect lists it through, where it does: the one it is read back through. */
   readonly listedThrough?: string;
-  /** The names of the children Aula Connect lists it for, joined, where it lists it. */
-  readonly listedFor?: string;
+  /** The children Aula Connect lists it for, with their names, where it lists it. */
+  readonly listedFor?: readonly ListedChild[];
+  /** The children it is a change of, where it is one of several children's at once. */
+  readonly children?: readonly number[];
+}
+
+/** A child a listed change is for, with its name as it is shown. */
+export interface ListedChild {
+  /** The child's id. */
+  readonly id: number;
+  /** Its name; empty where the user is listed no such child. */
+  readonly name: string;
 }
 
 /** A change of one child in Komme/gå, as its ledger tells it from another. */
@@ -163,6 +174,22 @@ function collide(a: Clash, b: Clash): boolean {
   return a.from <= b.to && b.from <= a.to;
 }
 
+// The change `a` with what `b` does not tell: a field `b` lists as null, as Aula Connect lists a
+// comment or a text it may not tell the login listing it.
+function untold(a: ChangeMessage, b: ChangeMessage): ChangeMessage {
+  return Object.fromEntries(
+    Object.entries(a).map(([name, value]) => [name, b[name] === null ? null : value]),
+  ) as ChangeMessage;
+}
+
+/**
+ * Tells whether the changes `a` and `b` are the same change sent, `on` the day it is for where its
+ * command does not say it: what one does not tell is not compared.
+ */
+export function sameSent(a: ChangeMessage, b: ChangeMessage, on?: Day): boolean {
+  return sameKey(untold(a, b), on) === sameKey(untold(b, a), on);
+}
+
 /**
  * Tells whether two changes in Aula may not both be sent while one may have gone: the same
  * change, or two that change the same in Aula - the same thing, or a part of it, on days that
@@ -180,15 +207,15 @@ export type Sending<C extends Keyed = Change> = C & {
 };
 
 /**
- * What reading back a listed change through this tab's login found of the login's children,
- * `names`, while Aula Connect still lists the change: a login with only some of its children reads
- * back only theirs, so only the list tells when the change is settled.
+ * What reading back a listed change through one login found of that login's children, `names`,
+ * while Aula Connect still lists the change: a login with only some of its children reads back
+ * only theirs, so only the list tells when the change is settled.
  */
 export interface Partly {
   /** What was found. */
   readonly result: "done" | "not_done";
-  /** The names of the children it was found for, joined; none for a change of the login's own. */
-  readonly names?: string | undefined;
+  /** The names of the children it was found for; none for a change of the login's own. */
+  readonly names: readonly string[];
 }
 
 /**
@@ -201,11 +228,16 @@ export type Unsettled<C extends Keyed = Change> = C & {
   readonly status: "unknown" | "checking";
   readonly sent: ChangeMessage;
   readonly error: ChangeFailed;
-  readonly partly?: Partly;
+  readonly partly?: readonly Partly[];
 };
 
 /** A change entered in a ledger: on its way, or not confirmed, or read back now. */
 export type Pending<C extends Keyed = Change> = Sending<C> | Unsettled<C>;
+
+/** An entry made of what Aula Connect lists, with the children it is listed for. */
+export type Listed<C extends Keyed = Change> = Pending<C> & {
+  readonly listedFor: readonly ListedChild[];
+};
 
 /** The error a change is refused with, unsent, as `by` touches what it touches. */
 export class Blocked extends Error {
@@ -336,12 +368,79 @@ export function nameDeleteChange(entryId: string, childId: number, name: string)
 /** How long what reading a change back found is said where the change was listed, in milliseconds. */
 export const FOUND_MS = 10_000;
 
-/** How Aula Connect lists a change not settled: its id, and the entry it is listed through. */
+/**
+ * How Aula Connect lists a change not settled: its id, and the entries it is read back through -
+ * the one that lists every child of it, which settles it, else every one listing it, each for its
+ * own children.
+ */
 export interface Listing {
   /** Aula Connect's id of it. */
   readonly id: string;
-  /** The entry it is listed through. */
+  /** The entries it is read back through. */
+  readonly through: readonly string[];
+}
+
+/**
+ * A change read back, as it was held when its **Tjek igen** was tapped: the change sent, the
+ * entries that held it, and how Aula Connect listed it then.
+ */
+export interface Checking<C extends Keyed = Change> {
+  /** The change as it was sent. */
+  readonly sent: ChangeMessage;
+  /** The entries that held it. */
+  readonly held: readonly Unsettled<C>[];
+  /** How Aula Connect listed it, where it did. */
+  readonly listing: Listing | undefined;
+  /** The children each entry it is read back through lists of it; none where it names none. */
+  readonly covers: ReadonlyMap<string, readonly number[]>;
+}
+
+// One listed change, merged from what every login lists of it: its children, the fields one tells
+// that another does not, the entry it is held through, and the entries it is read back through,
+// each with the children it lists of it.
+interface Merged {
+  readonly change: UnsettledChange;
   readonly through: string;
+  readonly reads: ReadonlyMap<string, readonly number[]>;
+}
+
+// What reading back a listed change through one entry found, of the children it listed then.
+interface Read {
+  readonly result: Partly["result"];
+  readonly children: readonly number[];
+}
+
+function named(args: Readonly<Record<string, unknown>>): number[] {
+  const ids = [
+    ...(Array.isArray(args.child_ids) ? (args.child_ids as unknown[]) : []),
+    args.child_id,
+  ];
+  return ids.filter((id): id is number => typeof id === "number");
+}
+
+type Projection = readonly [string, UnsettledChange];
+
+// Merges what every login lists of one change, `first` and the rest of `each`, by the entry it is
+// listed through.
+function merge(first: Projection, each: readonly Projection[]): Merged {
+  const children = new Map(each.map(([entryId, listed]) => [entryId, named(listed.arguments)]));
+  const all = [...new Set([...children.values()].flat())];
+  const whole = each.find(([entryId]) => all.every((id) => children.get(entryId)?.includes(id)));
+  const [through, base] = whole ?? first;
+  const told = Object.fromEntries(
+    each.flatMap(([, listed]) =>
+      Object.entries(listed.arguments).filter(([, value]) => value !== null),
+    ),
+  );
+  const args = { ...base.arguments };
+  for (const name of Object.keys(args))
+    if (args[name] === null && name in told) args[name] = told[name];
+  if (Array.isArray(args.child_ids)) args.child_ids = all;
+  return {
+    change: { ...base, arguments: args },
+    through,
+    reads: whole ? new Map([[through, all]]) : children,
+  };
 }
 
 /** What reading back a change not settled found, said for a while where it was listed. */
@@ -361,7 +460,7 @@ export interface Found<C extends Keyed = Change> {
  */
 export interface ListedRules<C extends Keyed> {
   /** Makes the entries of what is listed. */
-  readonly entries: (listed: readonly UnsettledChange[]) => Pending<C>[];
+  readonly entries: (listed: readonly UnsettledChange[]) => Listed<C>[];
   /** Tells whether every day an entry is for is gone by now. */
   readonly gone: (entry: Pending<C>) => boolean;
 }
@@ -382,7 +481,8 @@ export class Ledger<C extends Keyed = Change> {
   readonly #listings = new Map<string, readonly UnsettledChange[]>();
   readonly #hiddenListed = new Set<string>();
   readonly #checkingListed = new Set<string>();
-  readonly #partlyListed = new Map<string, Partly["result"]>();
+  // What reading back a listed change through each entry found, while Aula Connect lists it.
+  readonly #partlyListed = new Map<string, Map<string, Read>>();
   // Aula Connect settles a listing for good once it is read back; until its list tells so, the
   // listing is not held again.
   readonly #settledListed = new Set<string>();
@@ -431,14 +531,22 @@ export class Ledger<C extends Keyed = Change> {
 
   /**
    * Takes what Aula Connect lists as not settled through the entry `entryId`, in place of what it
-   * listed before; nothing with `listed` undefined, as where it lists nothing.
+   * listed before; nothing with `listed` undefined, as where it lists nothing. What reading back a
+   * change it lists no more found is said for a while from then on.
    */
   listing(entryId: string, listed: readonly UnsettledChange[] | undefined): void {
     const before = JSON.stringify(this.#listings.get(entryId) ?? []);
+    const read = this.#partlyListed.size > 0 ? this.#listed() : [];
     if (listed === undefined || listed.length === 0) this.#listings.delete(entryId);
     else this.#listings.set(entryId, listed);
     // What this tab knows of a listing lasts as long as some entry lists it.
     const ids = new Set([...this.#listings.values()].flat().map((each) => each.id));
+    for (const entry of read)
+      if (entry.status !== "sending" && entry.partly && !ids.has(String(entry.unsettledId)))
+        this.#say(
+          entry,
+          entry.partly.some((part) => part.result === "not_done") ? "not_done" : "done",
+        );
     for (const known of [
       this.#hiddenListed,
       this.#checkingListed,
@@ -449,28 +557,52 @@ export class Ledger<C extends Keyed = Change> {
     if (JSON.stringify(listed ?? []) !== before) this.#changed();
   }
 
+  // Every change listed, once, merged from what each entry lists of it, the first listed first.
+  #merged(): Merged[] {
+    const byId = new Map<string, [Projection, ...Projection[]]>();
+    for (const [entryId, listed] of this.#listings)
+      for (const each of listed) {
+        if (this.#settledListed.has(each.id)) continue;
+        const known = byId.get(each.id);
+        if (known) known.push([entryId, each]);
+        else byId.set(each.id, [[entryId, each]]);
+      }
+    return [...byId.values()].map((each) => merge(each[0], each));
+  }
+
   // The entries listed, with what this tab knows newer than the listing: one it saw settled is
   // left out, one it reads back now is so until the answer comes, and one it read back says what
-  // it found until the listing drops it.
+  // each entry it was read through found of its own children until the listing drops it.
   #listed(): Pending<C>[] {
-    return [...this.#listings].flatMap(([entryId, listed]) =>
-      this.#rules
-        .entries(listed.filter((each) => !this.#settledListed.has(each.id)))
-        .map((entry): Pending<C> => {
-          const id = String(entry.unsettledId);
-          const held = {
-            ...entry,
-            listedThrough: entryId,
-            ...(this.#hiddenListed.has(id) ? { hidden: true } : {}),
-          };
-          if (held.status !== "unknown") return held;
-          if (this.#checkingListed.has(id)) return { ...held, status: "checking" };
-          const result = this.#partlyListed.get(id);
-          return result === undefined
-            ? held
-            : { ...held, partly: { result, names: held.listedFor } };
-        }),
+    return this.#merged().flatMap((merged) =>
+      this.#rules.entries([merged.change]).map((entry): Pending<C> => {
+        const id = merged.change.id;
+        const held = {
+          ...entry,
+          listedThrough: merged.through,
+          ...(this.#hiddenListed.has(id) ? { hidden: true } : {}),
+        };
+        if (held.status !== "unknown") return held;
+        if (this.#checkingListed.has(id)) return { ...held, status: "checking" };
+        const found = this.#partlyListed.get(id);
+        const partly = found && this.#parts(held, found);
+        return partly && partly.length > 0 ? { ...held, partly } : held;
+      }),
     );
+  }
+
+  // What each read back `found` found of the children of `entry` it read.
+  #parts(entry: Listed<C>, found: ReadonlyMap<string, Read>): Partly[] {
+    const listed = entry.listedFor;
+    const mine = entry.childId !== 0 ? [entry.childId] : listed.map((child) => child.id);
+    return [...found.values()].flatMap(({ result, children }) => {
+      const read = children.length === 0 ? mine : mine.filter((id) => children.includes(id));
+      if (mine.length > 0 && read.length === 0) return [];
+      const names = listed
+        .filter((child) => read.includes(child.id) && child.name !== "")
+        .map((child) => child.name);
+      return [{ result, names }];
+    });
   }
 
   // Every entry, those Aula Connect lists through several entries as often as they are listed,
@@ -489,10 +621,19 @@ export class Ledger<C extends Keyed = Change> {
       `${String(entry.childId)}|${String(key)}`;
     const local = [...this.#entries.values()];
     const seen = new Set(local.map((entry) => of(entry, identity(entry))));
+    // What a listing does not tell, such as a text, does not tell a change sent from here apart.
+    const sentHere = (entry: Pending<C>): boolean =>
+      entry.sent !== undefined &&
+      local.some(
+        (own) =>
+          own.childId === entry.childId &&
+          own.sent !== undefined &&
+          sameSent(own.sent, entry.sent, entry.on),
+      );
     const listed: Pending<C>[] = [];
     for (const entry of this.#listed()) {
       const keys = [of(entry, identity(entry)), of(entry, entry.unsettledId)];
-      if (keys.some((key) => seen.has(key))) continue;
+      if (keys.some((key) => seen.has(key)) || sentHere(entry)) continue;
       for (const key of keys) seen.add(key);
       listed.push(entry);
     }
@@ -556,7 +697,8 @@ export class Ledger<C extends Keyed = Change> {
         .map((entry) => identity(entry)),
     );
     return (entry): entry is Unsettled<C> =>
-      entry.status !== "sending" && (literal(entry) || keys.has(identity(entry)));
+      entry.status !== "sending" &&
+      (literal(entry) || keys.has(identity(entry)) || sameSent(entry.sent, sent, entry.on));
   }
 
   /** Returns the entries not confirmed of the change `sent`. */
@@ -569,10 +711,14 @@ export class Ledger<C extends Keyed = Change> {
    * lists the change as not settled.
    */
   listedId(sent: ChangeMessage): Listing | undefined {
-    const [found] = this.#listed().filter(this.#holds(sent));
-    return found?.unsettledId === undefined || found.listedThrough === undefined
-      ? undefined
-      : { id: found.unsettledId, through: found.listedThrough };
+    const merged = this.#mergedOf(sent);
+    return merged && { id: merged.change.id, through: [...merged.reads.keys()] };
+  }
+
+  // The listed change that holds the change `sent`, where one does.
+  #mergedOf(sent: ChangeMessage): Merged | undefined {
+    const holds = this.#holds(sent);
+    return this.#merged().find((each) => this.#rules.entries([each.change]).some(holds));
   }
 
   /** Returns the entries not confirmed, or read back now, the first entered first. */
@@ -614,43 +760,60 @@ export class Ledger<C extends Keyed = Change> {
     this.#changed();
   }
 
-  /** Marks the entries of the change `sent` read back now, until it is answered. */
-  checking(sent: ChangeMessage): void {
+  /**
+   * Marks the entries of the change `sent` read back now, until it is answered, and returns what
+   * is read back: the change as it is held now.
+   */
+  checking(sent: ChangeMessage): Checking<C> {
+    const held = this.unsettled().filter(this.#holds(sent));
+    const merged = this.#mergedOf(sent);
+    const listing = this.listedId(sent);
     this.#each(
       sent,
       (entry) => ({ ...entry, status: "checking" }),
       (id) => this.#checkingListed.add(id),
     );
     this.#changed();
+    return { sent, held, listing, covers: merged?.reads ?? new Map() };
   }
 
   /**
-   * Settles the entries of the change `sent` by what reading it back found: still not confirmed,
-   * now that it cannot be told, where it found nothing to tell by. Found done or not done, those
-   * sent from here are forgotten, and those listed are held until Aula Connect lists them no more,
-   * saying what was found meanwhile, and once they go, for a while.
+   * Settles the entries of the change `check` read back by what reading it back `found`: still not
+   * confirmed where it found nothing to tell by. Found done or not done, those sent from here are
+   * forgotten; one listed is held until Aula Connect lists it no more, saying meanwhile what each
+   * entry it was read through found of its own children, and once it goes, for a while; one the
+   * list dropped while it was read back is said for a while now.
    */
-  checked(sent: ChangeMessage, result: CheckResult): void {
-    if (result === "unknown") {
-      this.#each(
-        sent,
-        (entry) => ({ ...entry, status: "unknown", error: entry.error.withCode("unknown") }),
-        (id) => this.#checkingListed.delete(id),
+  checked(check: Checking<C>, found: Checked): void {
+    const { sent, listing } = check;
+    if (listing) {
+      const known = this.#partlyListed.get(listing.id) ?? new Map<string, Read>();
+      const reads = new Map(found.reads.map((read) => [read.through, read.result]));
+      for (const [through, children] of check.covers) {
+        const result = reads.get(through);
+        if (result === "done" || result === "not_done") known.set(through, { result, children });
+      }
+      const listed = [...this.#listings.values()].some((each) =>
+        each.some((change) => change.id === listing.id),
       );
-      this.#changed();
-      return;
+      if (known.size > 0 && listed) this.#partlyListed.set(listing.id, known);
+      this.#checkingListed.delete(listing.id);
     }
-    const [listed] = this.#listed().filter(this.#holds(sent));
+    const unknown = found.result === "unknown";
     this.#each(
       sent,
-      () => undefined,
-      (id) => {
-        this.#checkingListed.delete(id);
-        this.#partlyListed.set(id, result);
-      },
+      (entry) =>
+        unknown
+          ? { ...entry, status: "unknown", error: entry.error.withCode("unknown") }
+          : undefined,
+      (id) => this.#checkingListed.delete(id),
     );
-    if (listed === undefined) this.#changed();
-    else this.found(listed, result);
+    const [first] = check.held;
+    const listedNow =
+      listing !== undefined && this.#listed().some((entry) => entry.unsettledId === listing.id);
+    if (!unknown && listing !== undefined && !listedNow && first !== undefined)
+      this.#say(first, found.result);
+    else this.#changed();
   }
 
   /** Forgets the entries of the change `sent`, as it is settled: read back, or seen done. */
@@ -679,6 +842,10 @@ export class Ledger<C extends Keyed = Change> {
 
   /** Says, for a while, what reading back the change `entry` holds found. */
   found(entry: Unsettled<C>, result: CheckResult): void {
+    this.#say(entry, result);
+  }
+
+  #say(entry: Unsettled<C>, result: CheckResult): void {
     const key = identity(entry);
     const now = Date.now();
     this.#found = [

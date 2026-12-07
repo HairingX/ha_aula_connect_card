@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import type { Child, UnsettledChange } from "../../src/core/types.ts";
@@ -31,7 +31,6 @@ const SICK: UnsettledChange = {
   id: "u-7",
   change: "sick/report",
   arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id },
-  user_id: "user-2",
   sent: "2026-10-29T08:00:00+00:00",
   status: "unknown",
 };
@@ -113,6 +112,15 @@ describe("the changes Aula Connect lists as not settled", () => {
     await pushListed(card, hass, []);
     expect(texts(card, `${ROW} .family-sub`)).toEqual(["Ændringen gik igennem."]);
     expect(texts(card, ".aula-pending-check")).toEqual([]);
+  });
+
+  it("say what was found once the list drops it, however long after the check", async () => {
+    const { card, hass } = await overview("done");
+    await tap(card, ".aula-pending-check");
+    // The rest is read back from another login's phone a minute later.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await pushListed(card, hass, []);
+    expect(texts(card, `${ROW} .family-sub`)).toEqual(["Ændringen gik igennem."]);
   });
 
   it("hold one read back from here while Aula Connect still lists it, saying what was found for the login's children", async () => {
@@ -204,7 +212,6 @@ describe("the changes Aula Connect lists as not settled", () => {
           id: "u-del",
           change: "vacation/delete",
           arguments: { entry_id: OSKAR.entry_id, vacation_id: 71 },
-          user_id: "user-1",
           sent: "2026-10-29T08:00:00+00:00",
           status: "unknown",
         },

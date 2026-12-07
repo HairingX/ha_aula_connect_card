@@ -645,17 +645,20 @@ export class PlanRecords {
     const adds = (): KeptAdd[] =>
       [...this.#adds.values()].filter((add) => holds(add) && add.outcome === undefined);
     this.#reading.set(message, false);
-    this.ledger.checking(sent);
+    const check = this.ledger.checking(sent);
     for (const record of records()) this.set({ ...record, status: "checking" });
     for (const each of deletes())
       this.setDeleting(each.child, each.planId, { ...each, status: "checking" });
-    const result = await checkChange(callWS, sent, this.ledger.listedId(sent));
+    const found = await checkChange(callWS, sent, check.listing);
+    const { result } = found;
     const meanwhile = this.#reading.get(message);
     this.#reading.delete(message);
     // Settled meanwhile, as the plans showed it done: the late answer changes and says nothing.
     if (meanwhile === true) return "done";
-    if (result === "done") this.#found(sent, true);
-    else this.ledger.checked(sent, result);
+    // What was read back is remembered from the change as it was held when it was asked, as Aula
+    // Connect's list may drop it before the answer comes.
+    if (result === "done") this.#found(sent, check.held);
+    this.ledger.checked(check, found);
     // Found done, an add is settled with its entries; not done, it is settled here; and not
     // confirmed, the ledger tells it so, now with no lost connection to say.
     for (const add of adds())
@@ -679,17 +682,16 @@ export class PlanRecords {
   }
 
   // Settles the change `sent` as done, whole, sending nothing: what it did is remembered for every
-  // child it was sent for, its entries are forgotten, and an add of it kept is done. Found by
-  // reading it back, a listing of it is held until Aula Connect lists it no more.
-  #found(sent: ChangeMessage, read = false): void {
+  // child of the entries `held`, and an add of it kept is done. Seen done in the plans, its
+  // entries are forgotten; read back, the ledger is left as it is.
+  #found(sent: ChangeMessage, held?: readonly Pending[]): void {
     const message = JSON.stringify(sent);
     if (this.#reading.has(message)) this.#reading.set(message, true);
-    for (const entry of this.ledger.of(sent)) this.#done(entry, sent);
+    for (const entry of held ?? this.ledger.of(sent)) this.#done(entry, sent);
     for (const add of this.#adds.values())
       if (JSON.stringify(add.sent) === message && add.outcome === undefined)
         this.#adds.set(add.id, { ...add, outcome: "done", lost: false });
-    if (read) this.ledger.checked(sent, "done");
-    else this.ledger.settled(sent);
+    if (!held) this.ledger.settled(sent);
   }
 
   #done(entry: Pending, sent: ChangeMessage): void {

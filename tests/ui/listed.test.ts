@@ -49,7 +49,6 @@ function listed(
     id: `u-${change}`,
     change,
     arguments: { entry_id: IDA.entry_id, ...args },
-    user_id: "user-1",
     sent: "2026-10-29T08:00:00+00:00",
     status,
   };

@@ -418,12 +418,11 @@ describe("what is unread", () => {
 });
 
 describe("the changes Aula Connect keeps as not settled", () => {
-  it("are read with their id, command, arguments, sender, time and status, the rest left out", () => {
+  it("are read with their id, command, arguments, time and status, the rest left out", () => {
     const change = {
       id: "u-1",
       change: "sick/report",
       arguments: { entry_id: "entry-a", child_id: 1001 },
-      user_id: "user-1",
       sent: "2026-10-29T08:00:00+00:00",
       status: "unknown",
     };
@@ -431,14 +430,14 @@ describe("the changes Aula Connect keeps as not settled", () => {
       unsettledOf({
         changes: [
           change,
-          { ...change, id: "u-2", user_id: null, status: "checking" },
+          { ...change, id: "u-2", user_id: "user-2", status: "checking" },
           { ...change, status: "done" },
           { ...change, arguments: null },
           { ...change, id: 3 },
           "x",
         ],
       }),
-    ).toEqual([change, { ...change, id: "u-2", user_id: null, status: "checking" }]);
+    ).toEqual([change, { ...change, id: "u-2", status: "checking" }]);
     expect(unsettledOf({})).toEqual([]);
   });
 });

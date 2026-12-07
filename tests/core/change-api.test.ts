@@ -86,7 +86,7 @@ describe("reading a change back", () => {
         entry_id: "entry-a",
         kind: "calendar",
       }),
-    ).resolves.toBe("not_done");
+    ).resolves.toEqual({ result: "not_done", reads: [] });
     expect(callWS.mock.calls[0]?.[0]).toEqual({
       type: "aula_connect/check",
       change: "notifications/clear",
@@ -101,9 +101,9 @@ describe("reading a change back", () => {
       checkChange(
         callWS,
         { type: "aula_connect/sick/report", entry_id: "entry-x", child_id: 1001 },
-        { id: "u-1", through: "entry-a" },
+        { id: "u-1", through: ["entry-a"] },
       ),
-    ).resolves.toBe("done");
+    ).resolves.toEqual({ result: "done", reads: [{ through: "entry-a", result: "done" }] });
     expect(callWS.mock.calls[0]?.[0]).toEqual({
       type: "aula_connect/check",
       entry_id: "entry-a",
@@ -113,16 +113,26 @@ describe("reading a change back", () => {
 
   it("takes an answer it does not know, and a check that fails, as not knowing", async () => {
     const change = { type: "aula_connect/sick/report", entry_id: "entry-a" };
-    await expect(checkChange(() => Promise.resolve({ result: "done" }), change)).resolves.toBe(
-      "done",
-    );
-    await expect(checkChange(() => Promise.resolve({ result: "maybe" }), change)).resolves.toBe(
+    const result = async (answer: () => Promise<unknown>): Promise<string> =>
+      (await checkChange(answer, change)).result;
+    await expect(result(() => Promise.resolve({ result: "done" }))).resolves.toBe("done");
+    await expect(result(() => Promise.resolve({ result: "maybe" }))).resolves.toBe("unknown");
+    await expect(result(() => Promise.resolve(null))).resolves.toBe("unknown");
+    await expect(result(() => Promise.reject(wsError("not_allowed", "No")))).resolves.toBe(
       "unknown",
     );
-    await expect(checkChange(() => Promise.resolve(null), change)).resolves.toBe("unknown");
-    await expect(
-      checkChange(() => Promise.reject(wsError("not_allowed", "No")), change),
-    ).resolves.toBe("unknown");
+  });
+
+  it("reads a listed change back through each login listing it, not done where one found it not", async () => {
+    const answers: Record<string, string> = { "entry-a": "done", "entry-m": "not_done" };
+    const callWS = vi.fn<CallWS>((message) =>
+      Promise.resolve({ result: answers[String(message.entry_id)] ?? "unknown" }),
+    );
+    const change = { type: "aula_connect/vacation/add", entry_id: "entry-a" };
+    const listed = (through: string[]) => checkChange(callWS, change, { id: "u-1", through });
+    await expect(listed(["entry-a", "entry-m"])).resolves.toMatchObject({ result: "not_done" });
+    await expect(listed(["entry-a", "entry-x"])).resolves.toMatchObject({ result: "unknown" });
+    await expect(listed(["entry-a"])).resolves.toMatchObject({ result: "done" });
   });
 
   it("asks nothing of an error that is no change's, and says it again", async () => {

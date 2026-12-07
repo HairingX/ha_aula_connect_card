@@ -172,8 +172,7 @@ set up: the README.
     trimmed, `repeat`, `never` where none, and `repeat_to`); a series deleted by its child, plan and
     day; a name to collect added by its children sorted and the name with its spacing collapsed,
     and deleted by its id; a meeting's time booked or moved by its command, event, child, slot and
-    time, and declined by its event and child - each through any login, a vacation or a name
-    deleted through the login's own where Aula Connect read none of its children; and through the
+    time, and declined by its event and child - each through any login; and through the
     same login only, a reply by its thread and text trimmed, whichever command sent it, a read mark
     by its command and thread, notifications cleared by their kind, a post or an album seen by its
     id, an invitation's answer by its event, time, answer and numbers, and an album opened, a
@@ -184,19 +183,23 @@ set up: the README.
     those of its enabled children sent through any login, where the user has that change's right
     through it; each with `id`, `change` (the command without `aula_connect/`), `arguments` (as
     sent, in the subscribing login's terms: its `entry_id`, `child_ids` only its enabled
-    children, and `comment` null unless every child of the change is its), `user_id`, `sent`
+    children, and `comment` null unless every child of the change is its), `sent`
     (ISO) and `status` (`sending`, `unknown` or `checking`). It sends
-    them at once and at each change, and `{"ended": true}` like the others. The cards hold every
-    listed change as their own, in every window that would send it and in the lists of what
-    waits for Aula, after a reload too; a change sent from this tab is held as on its way until
-    its answer, after which the list holds it. A listed sick report, or a day or series planned,
+    them at once and at each change, and `{"ended": true}` like the others. What every login
+    lists by one `id` is one change to the cards, for every child any of them lists and with what
+    any of them tells. The cards hold every listed change as their own, in every window that
+    would send it and in the lists of what waits for Aula, after a reload too; a change sent from
+    this tab is held as on its way until its answer, after which the list holds it. A listed sick report, or a day or series planned,
     whose days are over by Home Assistant's time zone is held no longer. `aula_connect/check` with `entry_id` and
     `unsettled_id` reads back that listed change, where it is listed through that entry (else
     `not_found`), and settles it; through a login with only some of its children, it reads back
-    and answers for those alone and leaves it listed, so the list decides: a listed change read
-    back stays held until the list drops it, saying meanwhile what was found for the login's
-    children ("Fundet gennemført for Ida."), never offered again; dropped, one found not done is
-    offered again. Checks of one listed change at the same time read it once and answer alike. A
+    and answers for those alone and leaves it listed, so the list decides. **Tjek igen** reads it
+    back through the login that lists every child of it, else once through each login listing it,
+    each read saying only what it found of the children that login listed when it was tapped: a
+    listed change read back stays held until the list drops it, saying meanwhile what was found
+    for those children ("Fundet gennemført for Ida og Oskar."), never offered again; dropped,
+    whenever that is, what was found is said for a moment, and one found not done is offered
+    again. Checks of one listed change at the same time read it once and answer alike. A
     change or check whose entry is unloaded while it is made ready is `not_found`, nothing sent:
     a sure failure, offered again. A change sent while the same is listed is refused with
     `unsettled`: it is held as that change is, with its **Tjek igen**, never shown as a failure

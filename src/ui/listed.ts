@@ -46,7 +46,8 @@ import {
   type AulaChange,
   type Change,
   type Keyed,
-  type Pending,
+  type Listed,
+  type ListedChild,
 } from "./ledger.ts";
 import type { PickupName } from "./records.ts";
 import { sameKey } from "./same.ts";
@@ -331,23 +332,22 @@ const MAKE: Readonly<Record<string, Make>> = {
 };
 
 // The entry a ledger holds of a listed change: on its way, or not confirmed, or read back now.
-// The names of the children a listed change is for, as its arguments name them, else as the
-// change made of it does; none for a change of the login's own.
-function namesFor(listed: UnsettledChange, childId: number, about: ListedAbout): string {
+// The children a listed change is for, with their names: those of the change made of it where it
+// is several children's, else those its arguments name, else its own child; none for a change of
+// the login's own.
+function namesFor(listed: UnsettledChange, change: Keyed, about: ListedAbout): ListedChild[] {
   const args = listed.arguments;
   const named = [
     ...numbers(args.child_ids),
     ...(args.child_id === undefined ? [] : [num(args.child_id)]),
   ];
-  const ids = named.length > 0 ? named : [childId];
-  return about.children
-    .filter(
-      (child, at, all) =>
-        ids.includes(child.child_id) &&
-        all.findIndex((each) => each.child_id === child.child_id) === at,
-    )
-    .map(about.name)
-    .join(", ");
+  const ids = change.children ?? (named.length > 0 ? named : [change.childId]);
+  return [...new Set(ids)]
+    .filter((id) => id !== 0)
+    .map((id) => {
+      const child = about.children.find((each) => each.child_id === id);
+      return { id, name: child ? about.name(child) : "" };
+    });
 }
 
 function pendingOf<C extends Keyed>(
@@ -355,11 +355,11 @@ function pendingOf<C extends Keyed>(
   change: C,
   sent: ChangeMessage,
   about: ListedAbout,
-): Pending<C> {
+): Listed<C> {
   const keyed = {
     ...change,
     unsettledId: listed.id,
-    listedFor: namesFor(listed, change.childId, about),
+    listedFor: namesFor(listed, change, about),
   };
   return listed.status === "sending"
     ? { ...keyed, status: "sending", sent: undefined }
@@ -375,7 +375,7 @@ function pendingOf<C extends Keyed>(
 export function listedAula(
   listed: readonly UnsettledChange[],
   about: ListedAbout,
-): Pending<AulaChange>[] {
+): Listed<AulaChange>[] {
   return listed.flatMap((each) => {
     const made = MAKE[each.change]?.(each, about);
     if (made === undefined) return [];
@@ -431,7 +431,7 @@ function planChanges(listed: UnsettledChange, about: ListedAbout): Change[] {
 }
 
 /** Returns the changes of Komme/gå among `listed`, as its ledger holds them, one for each child. */
-export function listedPlans(listed: readonly UnsettledChange[], about: ListedAbout): Pending[] {
+export function listedPlans(listed: readonly UnsettledChange[], about: ListedAbout): Listed[] {
   return listed.flatMap((each) => {
     const sent = listedMessage(each);
     return planChanges(each, about).map((change) =>

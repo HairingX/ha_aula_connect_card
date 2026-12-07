@@ -153,7 +153,6 @@ describe("Komme/gå's memory", () => {
         id: "u-1",
         change: "sick/report",
         arguments: { entry_id: IDA.entry_id, child_id: IDA.child_id },
-        user_id: null,
         // A sick report is held only while its day lasts.
         sent: new Date().toISOString(),
         status: "unknown" as const,

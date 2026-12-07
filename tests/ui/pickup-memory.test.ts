@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
+import type { UnsettledChange } from "../../src/core/types.ts";
 import { toggleChild } from "../../src/core/selection.ts";
 import { changeKey, recordsFor, SAY_MS, shownRecord } from "../../src/ui/records.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
@@ -1926,5 +1927,46 @@ describe("Henteansvarlige's delete lost with the connection, read back as not do
     await settled(card);
     expect(windowText(card)).toContain(NOT_DONE_UNANSWERED);
     expect(windowText(card)).not.toContain("Aula svarede med en fejl");
+  });
+});
+
+describe("a listed add of a name, found done by Tjek igen on Henteansvarlige", () => {
+  const UNSETTLED = "aula_connect/unsettled/subscribe";
+  const [IDA] = CHILDREN;
+  const ADD: UnsettledChange = {
+    id: "u-11",
+    change: "pickup/add",
+    arguments: { entry_id: IDA?.entry_id, child_ids: [IDA?.child_id], name: RUTH },
+    sent: "2026-10-29T08:00:00+00:00",
+    status: "unknown",
+  };
+
+  it("is not offered again, though the list drops it before the answer", async () => {
+    let listed: FakeHass | undefined;
+    const drop = (): void => {
+      for (const sub of listed?.connection.subscriptions ?? [])
+        if (sub.message.type === UNSETTLED) sub.callback({ changes: [] });
+    };
+    const { card, hass } = await presence({
+      tab: "pickup",
+      config: { children: [IDA?.child_id] },
+      commands: commands({
+        // Aula Connect settles a whole check before it answers.
+        "aula_connect/check": () => {
+          drop();
+          return { result: "done" };
+        },
+      }),
+      setup: (made: FakeHass) => {
+        listed = made;
+        made.connection.feeds = {
+          ...made.connection.feeds,
+          [UNSETTLED]: () => ({ changes: [ADD] }),
+        };
+      },
+    });
+    await tap(card, ".pickup-held .kg-check-held");
+    await addName(card, RUTH);
+    expect(sent(hass, "pickup/add")).toEqual([]);
   });
 });

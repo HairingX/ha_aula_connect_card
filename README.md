@@ -957,30 +957,32 @@ it sent itself, in memory, until a reload. A window asks two questions of what i
 
 What is the same change:
 
-| Change                                   | The same where it has the same                                                                    | Through                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| A sick report, taking it back            | Command, child and day                                                                            | Any login                                                   |
-| Registering a vacation                   | Children in any order, days, comment trimmed                                                      | Any login                                                   |
-| Deleting a vacation                      | The vacation                                                                                      | Any login; the login's own where its children are not known |
-| Answering a vacation request             | Request, child, days, comment trimmed                                                             | Any login                                                   |
-| Saving a day or a series                 | Child, day, every field of the plan, its comments trimmed, the repeat (never where none is given) | Any login                                                   |
-| Deleting a series from a day             | Child, series and day                                                                             | Any login                                                   |
-| Adding a name who collects               | Children in any order, and the name, its spacing aside                                            | Any login                                                   |
-| Deleting a name who collects             | The name                                                                                          | Any login; the login's own where its child is not known     |
-| Booking or moving a meeting's time       | Command, event, child, slot and time                                                              | Any login                                                   |
-| Declining a meeting                      | Event and child, whatever time was booked                                                         | Any login                                                   |
-| A reply, or a message about a sick child | Thread and text trimmed, whichever sent it                                                        | The same login                                              |
-| Marking a thread read or unread          | Command and thread                                                                                | The same login                                              |
-| Clearing notifications                   | The part of Aula, or every part                                                                   | The same login                                              |
-| Marking a post or an album seen          | Command, and the post or the album                                                                | The same login                                              |
-| An album opened, a picture shown         | Command, and its arguments, without empty ones                                                    | The same login                                              |
-| Answering an invitation                  | Event, time, answer, adults and children                                                          | The same login                                              |
+| Change                                   | The same where it has the same                                                                    | Through        |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------- |
+| A sick report, taking it back            | Command, child and day                                                                            | Any login      |
+| Registering a vacation                   | Children in any order, days, comment trimmed                                                      | Any login      |
+| Deleting a vacation                      | The vacation                                                                                      | Any login      |
+| Answering a vacation request             | Request, child, days, comment trimmed                                                             | Any login      |
+| Saving a day or a series                 | Child, day, every field of the plan, its comments trimmed, the repeat (never where none is given) | Any login      |
+| Deleting a series from a day             | Child, series and day                                                                             | Any login      |
+| Adding a name who collects               | Children in any order, and the name, its spacing aside                                            | Any login      |
+| Deleting a name who collects             | The name                                                                                          | Any login      |
+| Booking or moving a meeting's time       | Command, event, child, slot and time                                                              | Any login      |
+| Declining a meeting                      | Event and child, whatever time was booked                                                         | Any login      |
+| A reply, or a message about a sick child | Thread and text trimmed, whichever sent it                                                        | The same login |
+| Marking a thread read or unread          | Command and thread                                                                                | The same login |
+| Clearing notifications                   | The part of Aula, or every part                                                                   | The same login |
+| Marking a post or an album seen          | Command, and the post or the album                                                                | The same login |
+| An album opened, a picture shown         | Command, and its arguments, without empty ones                                                    | The same login |
+| Answering an invitation                  | Event, time, answer, adults and children                                                          | The same login |
 
 The page a thread was read on, further back, is never part of a change. Aula Connect lists a change
 sent through another login as the login listing it has it: through that login, for those of its
-children it has, and with the comment only where every child of the change is that login's. A
-comment it does not tell is never the same as one written here: such a vacation is held as a
-different change, and clashes with a vacation of those children on those days.
+children it has, and with the comment only where every child of the change is that login's. What
+the logins list of one change is held as that one change, for every child any of them lists, and
+with what any of them tells, such as the comment. A comment none of them tells is never the same
+as one written here: such a vacation is held as a different change, and clashes with a vacation of
+those children on those days.
 
 What clashes:
 
@@ -1003,15 +1005,16 @@ closed by its X, it forgets nothing, and opened again for the same change it sho
 
 The overview shows, under **Venter på Aula**, every change sent to Aula that cannot be seen to have
 gone - those this tab sent and those Aula Connect lists - in its own words, each with its **Tjek
-igen**, which reads it back, a listed one by its id through the login listing it, and sends
-nothing. What it found is said in the change's place for a moment, and to a screen reader: "Ændringen
+igen**, which reads it back, a listed one by its id through the login that lists every child of
+it, else through each login listing it, and sends nothing. What it found is said in the change's place for a moment, and to a screen reader: "Ændringen
 gik igennem.", "Ændringen gik ikke igennem og kan laves igen." or "Det kan stadig ikke ses, om
 ændringen gik igennem."; a window opened then shows it done, or offers it again. A login with only
 some of a change's children reads back only theirs, so a listed change stays held until Aula
-Connect lists it no more: meanwhile its row, its window and Komme/gå say what was found for that
-login's children ("Fundet gennemført for Ida." or "Fundet ikke gennemført for Ida."), with its
-**Tjek igen**, and never offer it again. Once the list drops it, what was found is said as above,
-and a change found not done is offered again. Only the changes
+Connect lists it no more: meanwhile its row, its window and Komme/gå say what each read found of
+the children it read ("Fundet gennemført for Ida og Oskar." or "Fundet ikke gennemført for Ida."),
+nothing of a child none of them read, with its **Tjek igen**, and never offer it again. Once the
+list drops it, however long after, what was found is said as above for a moment, and a change
+found not done is offered again. Only the changes
 the user may make now, through a login of the children concerned, are listed, and a message's text
 is quoted only to a user who may read the messages; a change another window knew more of, such as
 the event's title, is said in general words ("Svar på en invitation"). A change for none of the
@@ -1166,12 +1169,13 @@ login it reads that kind through, your own first.
   `unsettled` where the same change is listed as not settled, or `home_assistant_error` with the
   translation key `not_written` where nothing was sent; `not_found`, as where its login was
   unloaded while it was made ready, sent nothing, and the change is offered again. For a change
-  Aula Connect lists, the check is `entry_id`, the login it is listed through, and
-  `unsettled_id`, its id; through a login with only some of its children, it answers for those
-  alone and leaves the change listed, and checks of one change at the same time read it once.
+  Aula Connect lists, the check is `unsettled_id`, its id, and `entry_id`, the login that lists
+  every child of it, else one check through each login listing it; through a login with only some
+  of its children, it answers for those alone and leaves the change listed, and checks of one
+  change at the same time read it once.
 - `aula_connect/unsettled/subscribe` with an `entry_id`, for each login the user reads, by every
   card: the changes sent through it and those of its children sent through any login that cannot
-  yet be seen to go through, each with its `id`, `change`, `arguments`, `user_id`, `sent` and
+  yet be seen to go through, each with its `id`, `change`, `arguments`, `sent` and
   `status` (`sending`, `unknown` or `checking`). The `arguments` are as that login has the change:
   its own `entry_id`, `child_ids` holding only its children whose device is enabled, and a
   `comment` that is null, not told, unless every child of the change is the login's. An Aula Connect that answers `unknown_command`

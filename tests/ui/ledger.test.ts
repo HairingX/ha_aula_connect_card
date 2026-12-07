@@ -34,7 +34,7 @@ import { wsError } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { unconfirmed } from "./outcome-helpers.ts";
+import { readBack, unconfirmed } from "./outcome-helpers.ts";
 
 function change(touch: Touch, childId = 1001, entryId = "entry-a"): Change {
   return { action: "plan/save", entryId, childId, touch };
@@ -145,14 +145,14 @@ describe("the ledger", () => {
     expect(ledger.of(SENT)).toMatchObject([{ status: "unknown", sent: SENT }]);
     ledger.checking(SENT);
     expect(ledger.entries()).toMatchObject([{ status: "checking" }]);
-    ledger.checked(SENT, "unknown");
+    readBack(ledger, SENT, "unknown");
     expect(ledger.entries()).toMatchObject([{ status: "unknown", error: { code: "unknown" } }]);
     const other = { ...SENT, child_id: 1002 };
     ledger.settle(ledger.begin([change(day("2026-10-29"), 1002)]), unconfirmed(other));
     ledger.checking(SENT);
-    ledger.checked(SENT, "done");
+    readBack(ledger, SENT, "done");
     expect(ledger.entries()).toMatchObject([{ status: "unknown", sent: other }]);
-    ledger.checked(other, "not_done");
+    readBack(ledger, other, "not_done");
     expect(ledger.entries()).toEqual([]);
     expect(changed).toHaveBeenCalled();
     await expect(
@@ -405,7 +405,6 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
       id,
       change,
       arguments: { entry_id: "entry-a", ...args },
-      user_id: "user-2",
       sent,
       status: "unknown",
     };
@@ -451,7 +450,7 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     ledger.settle(ledger.begin([own]), unconfirmed(own.message));
     expect(ledger.listedId(own.message)).toBeUndefined();
     ledger.listing("entry-b", sick("u-1", "entry-b"));
-    expect(ledger.listedId(own.message)).toEqual({ id: "u-1", through: "entry-b" });
+    expect(ledger.listedId(own.message)).toEqual({ id: "u-1", through: ["entry-b"] });
   });
 
   it("tells of a change only where what is listed changed, and forgets what is listed no more", () => {
@@ -500,7 +499,7 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
       ["u-2", "unknown"],
       ["u-1", "checking"],
     ]);
-    ledger.checked(SICK, "unknown");
+    readBack(ledger, SICK, "unknown");
     expect(ledger.entries().map((entry) => entry.status)).toEqual(["unknown", "unknown"]);
   });
 
@@ -538,19 +537,23 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     const { ledger } = ledgerOf();
     ledger.listing("entry-a", [...sick(), ...read("u-2", 7)]);
     ledger.checking(SICK);
-    ledger.checked(SICK, "done");
+    readBack(ledger, SICK, "done");
     const held = (): unknown[] =>
       ledger.unsettled().map((entry) => [entry.unsettledId, entry.status, entry.partly ?? null]);
     expect(held()).toEqual([
-      ["u-1", "unknown", { result: "done", names: CHILD.first_name }],
+      ["u-1", "unknown", [{ result: "done", names: [CHILD.first_name] }]],
       ["u-2", "unknown", null],
     ]);
-    ledger.checked(SICK, "not_done");
-    expect(held()[0]).toEqual(["u-1", "unknown", { result: "not_done", names: CHILD.first_name }]);
-    ledger.checked(THREAD_READ, "done");
-    expect(held()[1]).toEqual(["u-2", "unknown", { result: "done", names: "" }]);
+    readBack(ledger, SICK, "not_done");
+    expect(held()[0]).toEqual([
+      "u-1",
+      "unknown",
+      [{ result: "not_done", names: [CHILD.first_name] }],
+    ]);
+    readBack(ledger, THREAD_READ, "done");
+    expect(held()[1]).toEqual(["u-2", "unknown", [{ result: "done", names: [] }]]);
     ledger.listing("entry-a", read("u-2", 7));
-    expect(held()).toEqual([["u-2", "unknown", { result: "done", names: "" }]]);
+    expect(held()).toEqual([["u-2", "unknown", [{ result: "done", names: [] }]]]);
   });
 
   it("says a listed change found not done once Aula Connect lists it no more, so that it is offered again", () => {
@@ -558,7 +561,7 @@ describe("the ledger, with what Aula Connect lists as not settled", () => {
     try {
       const { ledger } = ledgerOf();
       ledger.listing("entry-a", sick());
-      ledger.checked(SICK, "not_done");
+      readBack(ledger, SICK, "not_done");
       ledger.listing("entry-a", undefined);
       expect(ledger.entries()).toEqual([]);
       expect(ledger.said().map((found) => [found.entry.unsettledId, found.result])).toEqual([

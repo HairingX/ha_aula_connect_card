@@ -691,7 +691,6 @@ function listedOf(own: AulaChange): UnsettledChange {
     id: "u-1",
     change: type.replace(/^aula_connect\//, ""),
     arguments: args,
-    user_id: "user-2",
     sent: "2026-10-29T08:00:00+00:00",
     status: "unknown",
   };

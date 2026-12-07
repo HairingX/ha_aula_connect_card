@@ -7,7 +7,7 @@ import type { FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { mount, type Card } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
-import { settled, tap } from "./family-helpers.ts";
+import { settled, tap, texts } from "./family-helpers.ts";
 import { checks } from "./outcome-helpers.ts";
 import { usePresenceTests } from "./presence-helpers.ts";
 
@@ -36,7 +36,6 @@ function listed(
     id,
     change,
     arguments: { entry_id: IDA.entry_id, ...args },
-    user_id: "user-2",
     sent,
     status: "unknown",
   };
@@ -191,5 +190,41 @@ describe("a card holding what Aula Connect lists as not settled", () => {
       () => pushListed(hass, []),
     ];
     for (const input of inputs) expect(await rendersFor(counter, card, input)).toBeLessThan(BOUND);
+  });
+
+  it("renders a change listed through two logins a bounded number of times, as one row", async () => {
+    const M = "entry-m";
+    const counter = counting(OVERVIEW);
+    const days = { start: "2026-12-21", end: "2026-12-23" };
+    const { card } = await mounted(OVERVIEW, [], {
+      children: [...EVERY, { ...EVERY[1], entry_id: M, guardian: "Peter Testesen" }],
+      setup: (hass: FakeHass) => {
+        hass.connection.feeds = {
+          ...hass.connection.feeds,
+          [UNSETTLED]: (message: Record<string, unknown>) => ({
+            changes: [
+              message.entry_id === M
+                ? listed("u-5", "vacation/add", {
+                    entry_id: M,
+                    child_ids: [OSKAR.child_id],
+                    ...days,
+                    comment: null,
+                  })
+                : listed("u-5", "vacation/add", {
+                    child_ids: [IDA.child_id, OSKAR.child_id],
+                    ...days,
+                    comment: "Jul",
+                  }),
+            ],
+          }),
+        };
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(counter.count()).toBeLessThan(BOUND);
+    expect(texts(card, ".aula-pending .family-title")).toHaveLength(1);
+    expect(await rendersFor(counter, card, () => tap(card, ".aula-pending-check"))).toBeLessThan(
+      BOUND,
+    );
   });
 });

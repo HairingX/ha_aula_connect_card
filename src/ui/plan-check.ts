@@ -267,7 +267,7 @@ export function itemText(
           })
         : t("kgChangeUnknown");
     const { partly } = holder.entry;
-    return partly ? joinSentences([partlyText(partly, t), said]) : said;
+    return partly ? joinSentences([partlyText(partly, ctx), said]) : said;
   }
   if (holder.kind === "add") return nameAddText(holder.add, name, ctx);
   const { record } = holder;

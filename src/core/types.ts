@@ -1133,10 +1133,11 @@ export interface UnsettledChange {
   readonly id: string;
   /** Its command, without `aula_connect/`. */
   readonly change: string;
-  /** Its arguments, as Aula Connect kept them, with the entry it was sent through. */
+  /**
+   * Its arguments, as the login listing it has them: through that login, for its own children
+   * alone, and with a field null where that login may not be told it.
+   */
   readonly arguments: Readonly<Record<string, unknown>>;
-  /** The Home Assistant user who sent it; null for an automation. */
-  readonly user_id: string | null;
   /** When it was sent, ISO. */
   readonly sent: string;
   /** Where it stands. */

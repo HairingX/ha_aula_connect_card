@@ -33,7 +33,7 @@ import {
   type Unsettled,
 } from "./ledger.ts";
 import { joinSentences } from "./plan-lines.ts";
-import { alert, icon } from "./primitives.ts";
+import { alert, icon, listOf } from "./primitives.ts";
 
 /** The id of the note saying that a card's changes in Aula wait for the connection. */
 export const WAIT_NOTE = "wait-connection";
@@ -267,11 +267,17 @@ export function foundText(result: CheckResult, t: Translate): string {
  * Says what reading back a change Aula Connect still lists found of the children of the login it
  * was read through; of a change of the login's own, as any change found.
  */
-export function partlyText(partly: Partly, t: Translate): string {
-  if (!partly.names) return foundText(partly.result, t);
-  return t(partly.result === "done" ? "kgFoundDoneFor" : "kgFoundNotDoneFor", {
-    names: partly.names,
-  });
+export function partlyText(partly: readonly Partly[], ctx: ViewContext): string {
+  const { t } = ctx;
+  return joinSentences(
+    partly.map(({ result, names }) =>
+      names.length === 0
+        ? foundText(result, t)
+        : t(result === "done" ? "kgFoundDoneFor" : "kgFoundNotDoneFor", {
+            names: listOf(names, ctx),
+          }),
+    ),
+  );
 }
 
 /**
@@ -294,7 +300,7 @@ export async function checkEntry(
   );
   state.changes.found(entry, result);
   const still = state.changes.of(entry.sent).find((each) => each.partly !== undefined)?.partly;
-  const said = still ? partlyText(still, ctx.t) : foundText(result, ctx.t);
+  const said = still ? partlyText(still, ctx) : foundText(result, ctx.t);
   state.say(joinSentences([entry.words(ctx, quote), said]));
   state.requestUpdate();
   return result;
@@ -448,9 +454,10 @@ export async function recheck(
     failed(error);
     return "unknown";
   }
-  changes?.checking(error.sent);
-  const result = await checkChange(callWS, error.sent, changes?.listedId(error.sent));
-  changes?.checked(error.sent, result);
+  const check = changes?.checking(error.sent);
+  const found = await checkChange(callWS, error.sent, check?.listing);
+  if (check) changes?.checked(check, found);
+  const { result } = found;
   // While Aula Connect still lists it, its list decides: what was found is only of the children
   // of the login it was read through.
   const held = changes !== undefined && changes.of(error.sent).length > 0;
@@ -556,7 +563,7 @@ export function heldNote(
   const go = whileOnline(state, WINDOW_WAIT);
   const checking = entry.status === "checking";
   const said = entry.partly
-    ? `${partlyText(entry.partly, t)} ${t("kgHeldPartly", { what })}`
+    ? `${partlyText(entry.partly, ctx)} ${t("kgHeldPartly", { what })}`
     : t("kgHeldUnsure", { what });
   return html`${alert("info", `${said} ${t("kgHeldWait")}`)}
     <div class="window-actions check-again">

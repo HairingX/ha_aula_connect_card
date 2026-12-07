@@ -8,7 +8,7 @@ import { nameChange } from "../../src/ui/ledger.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { present } from "../fake-hass.ts";
 import { find, settled, tap, texts, type, windowText } from "./family-helpers.ts";
-import { unconfirmed } from "./outcome-helpers.ts";
+import { readBack, unconfirmed } from "./outcome-helpers.ts";
 import {
   commands,
   presence,
@@ -123,7 +123,7 @@ describe("a change of a name begun elsewhere", () => {
     ]);
     expect(texts(card, "dialog .kg-check-held")).toEqual(["Tjek igen"]);
     expect(find(card, SAVE).disabled).toBe(true);
-    ledger.checked(other, "not_done");
+    readBack(ledger, other, "not_done");
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([
       "Mormor Grethe blev ikke slettet: en anden ændring af Mormor Grethe var ikke afklaret, så intet blev sendt.",
