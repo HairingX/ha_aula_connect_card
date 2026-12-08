@@ -34,16 +34,31 @@ describe("the times sheet at a glance", () => {
   it("shows both times side by side, how the day ends, and a row for each rarer choice", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-section-title")).toEqual(["Tider", "Sådan kommer Ida hjem"]);
+    expect(texts(card, "dialog .kg-section-title")).toEqual(["Sådan kommer Ida hjem"]);
+    expect(find(card, "#kg-times-title", undefined, HTMLElement).className).toBe("sr");
+    expect(texts(card, "#kg-times-title")).toEqual(["Tider"]);
     expect(texts(card, "dialog .kg-times .field-label")).toEqual(["Kommer kl.", "Hentes kl."]);
     expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
-    expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual(["Fritidsaktivitet"]);
-    expect(texts(card, "dialog .kg-step-row .kg-step-value")).toEqual(["Ingen"]);
+    expect(texts(card, "dialog .kg-who .kg-label-row > *")).toEqual(["Hvem henter", "Tilføj"]);
+    expect(find(card, "dialog .kg-add-name").getAttribute("aria-label")).toBe(
+      "Tilføj henteansvarlig",
+    );
+    expect(texts(card, "#kg-who-help")).toEqual(["Mor"]);
+    expect(all(card, "#kg-comment")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual([
+      "Fritidsaktivitet",
+      "Bemærkninger",
+    ]);
+    expect(texts(card, "dialog .kg-step-row .kg-step-value")).toEqual([
+      "Ingen",
+      "Tager cyklen med",
+    ]);
     expect(all(card, "dialog details")).toHaveLength(0);
     await tap(card, "dialog .kg-scope-open");
     expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual([
       "Gentag",
       "Fritidsaktivitet",
+      "Bemærkninger",
     ]);
     expect(texts(card, "dialog .kg-step-row .kg-step-value")[0]).toBe(
       "Hver uge, til torsdag 17. dec.",
@@ -211,6 +226,7 @@ describe("a time chosen", () => {
   it("says a part emptied as none", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
+    await tap(card, 'dialog .kg-step-row[data-step="comment"]');
     await write(card, "#kg-comment", "");
     expect(texts(card, "dialog .kg-changes li")).toEqual([
       "Bemærkninger: ”Tager cyklen med” → ingen",
@@ -257,7 +273,7 @@ describe("a rarer choice", () => {
   it("is a row of a class of its own, not one of Tider's days", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(all(card, "dialog .kg-step-row")).toHaveLength(1);
+    expect(all(card, "dialog .kg-step-row")).toHaveLength(2);
     expect(all(card, "dialog .kg-row, dialog .kg-rows")).toHaveLength(0);
   });
 
@@ -336,7 +352,7 @@ describe("a rarer choice", () => {
 });
 
 describe("the rows of the rarer choices", () => {
-  it("are left out where the day neither repeats nor has an activity", async () => {
+  it("leave only the remarks where the day neither repeats nor has an activity", async () => {
     const { card } = await presence({
       commands: commands({
         "aula_connect/plans/subscribe": (message) => ({
@@ -346,7 +362,7 @@ describe("the rows of the rarer choices", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    expect(all(card, "dialog .kg-step-rows")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual(["Bemærkninger"]);
   });
 
   it("say each their own where the children's series and activities differ", async () => {
@@ -379,7 +395,10 @@ describe("the rows of the rarer choices", () => {
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
     await tap(card, 'dialog .kg-scope-open[data-scope="1002"]');
-    expect(texts(card, "dialog .kg-step-row .kg-step-value")).toEqual(["Hver sin", "Hver sin"]);
+    expect(texts(card, "dialog .kg-step-row .kg-step-value").slice(0, 2)).toEqual([
+      "Hver sin",
+      "Hver sin",
+    ]);
   });
 });
 

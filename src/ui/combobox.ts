@@ -44,6 +44,8 @@ export interface ComboKid {
 export interface ComboOptions {
   /** A button set in the field, and what it opens under it. */
   readonly adorn: { readonly button: unknown; readonly list: unknown };
+  /** A button set at the end of the field's label. */
+  readonly action: unknown;
   /** What the combobox holds while the sheet is open, changed as the user types and moves. */
   readonly combo: Combo;
   /** The children chosen. */
@@ -264,8 +266,27 @@ export function comboField(options: ComboOptions): TemplateResult {
         </div>`;
   const parentsShown = saved.filter((option) => option.kind === "parent");
   const othersShown = saved.filter((option) => option.kind === "other");
+  const help = joinSentences(
+    [
+      mixed
+        ? t("kgBefore", {
+            list: kids
+              .map((kid) => `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`)
+              .join(" · "),
+          })
+        : "",
+      contacts ? t("kgSearchContacts") : "",
+      adding.length > 0 && options.value !== ""
+        ? kids.length === adding.length
+          ? t("kgNewNameAll", { names: names(adding) })
+          : t("kgAddedFor", { names: names(adding) })
+        : "",
+    ].filter(Boolean),
+  );
   return html`<div class="kg-field kg-who">
-    <label class="field-label" for="kg-who">${t("kgWho")}</label>
+    <div class="kg-label-row">
+      <label class="field-label" for="kg-who">${t("kgWho")}</label>${options.action}
+    </div>
     <div class="kg-adorned">
       <input
         id="kg-who"
@@ -318,27 +339,10 @@ export function comboField(options: ComboOptions): TemplateResult {
         }}
       />${options.adorn.button}${options.adorn.list}
     </div>
-    ${parentOf ? html`<span class="kg-who-hint">${parentOf.relation}</span>` : nothing}
-    <p class="field-help" id="kg-who-help">
-      ${joinSentences(
-        [
-          mixed
-            ? t("kgBefore", {
-                list: kids
-                  .map(
-                    (kid) => `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`,
-                  )
-                  .join(" · "),
-              })
-            : "",
-          contacts ? t("kgSearchContacts") : "",
-          adding.length > 0 && options.value !== ""
-            ? kids.length === adding.length
-              ? t("kgNewNameAll", { names: names(adding) })
-              : t("kgAddedFor", { names: names(adding) })
-            : "",
-        ].filter(Boolean),
-      )}
+    <p class="field-help" id="kg-who-help" ?hidden=${!parentOf && help === ""}>
+      ${parentOf ? html`<span class="kg-who-hint">${parentOf.relation}</span>` : nothing}${
+        parentOf && help !== "" ? " · " : ""
+      }${help}
     </p>
     ${open && status !== "" ? html`<p class="kg-status">${status}</p>` : nothing}
     <div

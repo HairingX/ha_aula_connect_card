@@ -31,6 +31,7 @@ describe("the sheet in English", () => {
     const { card } = await presence({ language: "en" });
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     expect(find(card, "dialog .detail-back").textContent.trim()).toBe("Back");
   });
@@ -47,10 +48,15 @@ describe("the sheet in English", () => {
   it("quotes as English does, and says the verb of the children left alone", async () => {
     const { card } = await presence({ language: "en" });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    expect(texts(card, 'dialog .kg-step-row[data-step="comment"] .kg-step-value')).toEqual([
+      "Each their own",
+    ]);
+    await tap(card, 'dialog .kg-step-row[data-step="comment"]');
     await write(card, "#kg-comment", "Tager cyklen med");
     expect(texts(card, "dialog .kg-changes li")).toEqual([
       "Remarks: Each their own → “Tager cyklen med”",
     ]);
+    await tap(card, "dialog .kg-step-done");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     expect(plain(texts(card, "dialog .field-help"))).toContain(
       "Applies only to Oskar. Ida's times are saved for Thursday, Oct 29 alone.",

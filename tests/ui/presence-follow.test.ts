@@ -59,6 +59,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     const { card } = await deleteIdas();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
@@ -70,6 +71,8 @@ describe("a series delete that may have gone, left for the sheet", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.textContent.trim()).toBe("Tjek igen");
     await tap(card, 'dialog .kg-scope-open[data-scope="1002"]');
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    expect(all(card, "dialog .kg-repeat")).toHaveLength(1);
     expect(all(card, "dialog .kg-delete-open")).toHaveLength(0);
   });
 
@@ -77,23 +80,27 @@ describe("a series delete that may have gone, left for the sheet", () => {
     const { card } = await deleteIdas();
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
     await tap(card, "dialog .kg-head .detail-back");
     await tap(card, "dialog .kg-scope-day");
-    expect(texts(card, "dialog .kg-scope-title")).toEqual(["Idas dag hører til en gentagelse"]);
+    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
+      "Idas dag gentages hver torsdag til 17. dec.",
+    ]);
     expect(texts(card, "dialog .kg-scope .alert")).toEqual([
       "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
     ]);
-    expect(all(card, "dialog .kg-scope-day")).toHaveLength(0);
-    expect(all(card, "dialog .kg-scope-open")).toHaveLength(0);
+    expect(find(card, "dialog .kg-scope-day").getAttribute("aria-pressed")).toBe("true");
+    expect(find(card, "dialog .kg-scope-open").disabled).toBe(true);
   });
 
   it("is said in the results once its child is not chosen, and deleted once found done", async () => {
     const { card, hass } = await deleteIdas();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
@@ -121,6 +128,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     });
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await tap(card, "dialog .kg-head .detail-back");

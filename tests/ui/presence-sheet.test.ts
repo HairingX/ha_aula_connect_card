@@ -66,7 +66,7 @@ function options(card: Card): string[] {
   return texts(card, "dialog .kg-option .kg-option-label");
 }
 
-async function openStep(card: Card, step: "repeat" | "spare"): Promise<void> {
+async function openStep(card: Card, step: "repeat" | "spare" | "comment"): Promise<void> {
   await tap(card, `dialog .kg-step-row[data-step="${step}"]`);
 }
 
@@ -74,7 +74,7 @@ async function back(card: Card): Promise<void> {
   await tap(card, "dialog .kg-step-back");
 }
 
-function rowValue(card: Card, step: "repeat" | "spare"): string[] {
+function rowValue(card: Card, step: "repeat" | "spare" | "comment"): string[] {
   return texts(card, `dialog .kg-step-row[data-step="${step}"] .kg-step-value`);
 }
 
@@ -346,6 +346,10 @@ describe("more about the day", () => {
     await tap(card, row(1001, TODAY));
     expect(rowValue(card, "spare")).toEqual(["Ingen"]);
     expect(all(card, 'dialog .kg-step-row[data-step="repeat"]')).toHaveLength(0);
+    expect(all(card, "#kg-comment")).toHaveLength(0);
+    expect(rowValue(card, "comment")).toEqual(["Tager cyklen med"]);
+    await openStep(card, "comment");
+    expect(texts(card, "#kg-step-title")).toEqual(["Bemærkninger"]);
     expect(texts(card, "#kg-comment-help")).toEqual(["16 af 250 tegn"]);
     await tap(card, "dialog .kg-remove");
     expect(texts(card, "#kg-comment-help")).toEqual(["Fjernes for Ida. 0 af 250 tegn"]);
@@ -360,6 +364,8 @@ describe("more about the day", () => {
     expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
       "false",
     );
+    await tap(card, "dialog .kg-step-done");
+    expect(rowValue(card, "comment")).toEqual(["Hentes tidligt"]);
     await openStep(card, "spare");
     expect(texts(card, "#kg-step-title")).toEqual(["Fritidsaktivitet"]);
     const spare = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
@@ -521,14 +527,21 @@ describe("a repeat", () => {
   it("is changed for the day alone, or the series from it", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-scope-open")).toEqual([
-      "Ret Idas gentagelse, hver torsdag til 17. dec.",
+    expect(texts(card, "dialog .kg-scope .kg-segment")).toEqual(["Kun i dag", "Hele gentagelsen"]);
+    expect(find(card, "dialog .kg-scope-day").getAttribute("aria-pressed")).toBe("true");
+    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
+      "Idas dag gentages hver torsdag til 17. dec.",
     ]);
-    expect(windowText(card)).not.toContain("gentagelse hver");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem i dag"]);
     await tap(card, "dialog .kg-scope-open");
-    expect(texts(card, "dialog .kg-scope-title")).toEqual(["Du retter Idas gentagelse"]);
+    expect(find(card, "dialog .kg-scope-open").getAttribute("aria-pressed")).toBe("true");
+    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
+      "Det, du gemmer, gælder fra torsdag 29. okt. og hver torsdag til 17. dec.",
+    ]);
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
     await tap(card, "dialog .kg-scope-day");
-    expect(all(card, "dialog .kg-scope")).toHaveLength(0);
+    expect(find(card, "dialog .kg-scope-day").getAttribute("aria-pressed")).toBe("true");
+    expect(all(card, "dialog .kg-scope")).toHaveLength(1);
     await tap(card, "dialog .kg-scope-open");
     await write(card, "#kg-exit", "16:00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
@@ -551,6 +564,7 @@ describe("a repeat", () => {
     });
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     expect(texts(card, "dialog .detail-title")).toEqual(["Slet gentagelse"]);
     await tap(card, "dialog .detail-back");
@@ -610,6 +624,7 @@ describe("a repeat", () => {
       });
       await tap(card, row(1001, TODAY));
       await tap(card, "dialog .kg-scope-open");
+      await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
       await tap(card, "dialog .kg-delete-open");
       await tap(card, "dialog .kg-delete");
       await settled(card);
@@ -620,6 +635,7 @@ describe("a repeat", () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
@@ -859,6 +875,7 @@ describe("the sheet's head", () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     const head = find(card, "dialog .kg-head", undefined, HTMLElement);
     expect(head.firstElementChild?.classList.contains("detail-back")).toBe(true);

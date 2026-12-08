@@ -70,6 +70,7 @@ function unknownListed(): Error {
 async function openDelete(card: Card): Promise<void> {
   await tap(card, row(1001, TODAY));
   await tap(card, "dialog .kg-scope-open");
+  await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
   await tap(card, "dialog .kg-delete-open");
 }
 
@@ -671,6 +672,7 @@ describe("the sheets of other pages", () => {
     await settled(card);
     expect(sent(hass, "contacts").length).toBeGreaterThan(0);
     await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .detail-back");
     await vi.advanceTimersByTimeAsync(0);

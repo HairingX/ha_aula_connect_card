@@ -4665,6 +4665,9 @@ export const presence = css`
     cursor: pointer;
     --mdc-icon-size: 16px;
   }
+  .kg-segment ha-icon {
+    color: inherit;
+  }
   .kg-segment[aria-pressed="true"] {
     background: var(--kg-primary);
     color: var(--kg-filled-text);
@@ -4880,6 +4883,7 @@ export const presence = css`
   .kg-body {
     min-height: 100%;
     box-sizing: border-box;
+    gap: var(--aula-space-3);
   }
   .kg-head .kg-sick-button {
     flex: none;
@@ -4925,25 +4929,18 @@ export const presence = css`
     text-transform: none;
     letter-spacing: 0;
   }
+  /* A day of a series: the day alone or the whole series, the switch kept in place either way. */
   .kg-scope {
-    position: relative;
-    padding: var(--aula-space-3);
-    border-radius: var(--aula-radius);
-    background: var(--aula-fill-faint);
-  }
-  .kg-scope-title {
     display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    margin: 0;
-    font-weight: var(--aula-medium);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--aula-space-1);
   }
   .kg-scope-plan {
     display: flex;
+    align-items: center;
     gap: var(--aula-space-2);
-    margin: 0;
-    color: var(--aula-text-2);
-    --aula-face: 24px;
+    --aula-face: 20px;
   }
   .kg-radio,
   .kg-tick {
@@ -4969,13 +4966,13 @@ export const presence = css`
   .kg-section {
     display: flex;
     flex-direction: column;
-    gap: var(--aula-space-3);
+    gap: var(--aula-space-2);
   }
   /* A part of the day is named above its fields' own labels, so it reads as theirs. */
   .kg-section-title {
     margin: 0;
     color: var(--aula-text);
-    font-size: var(--aula-font-l);
+    font-size: var(--aula-font-m);
     font-weight: var(--aula-medium);
   }
   .kg-times {
@@ -5066,7 +5063,7 @@ export const presence = css`
   }
   .kg-types .kg-radio {
     flex-wrap: wrap;
-    padding: var(--aula-space-1) var(--aula-space-2);
+    padding: 0 var(--aula-space-2);
     border: 1px solid var(--aula-line);
     border-radius: var(--aula-radius);
     background: var(--aula-surface);
@@ -5086,7 +5083,7 @@ export const presence = css`
     flex-wrap: wrap;
     align-items: center;
     gap: 0 var(--aula-space-3);
-    min-height: 48px;
+    min-height: 44px;
     padding: var(--aula-space-1) 0;
     border: 0;
     border-bottom: 1px solid var(--aula-line);
@@ -5134,6 +5131,10 @@ export const presence = css`
   }
   .kg-step-back {
     margin-inline-start: calc(-1 * var(--aula-space-3));
+  }
+  .kg-delete-open {
+    align-self: flex-start;
+    margin-inline-start: calc(-1 * var(--aula-space-4));
   }
   .kg-step-done {
     align-self: flex-end;
@@ -5193,10 +5194,16 @@ export const presence = css`
     position: relative;
   }
   /* Under who collects, where its name is added, set in at the field's edge as its words are. */
+  /* A field's label with a button of its own at the label's end. */
+  .kg-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-2);
+    margin-block: calc(-1 * var(--aula-space-2));
+  }
   .kg-add-name {
-    justify-self: start;
-    align-self: flex-start;
-    margin-inline-start: calc(-1 * var(--aula-space-4));
+    margin-inline-end: calc(-1 * var(--aula-space-4));
   }
   .kg-who-hint,
   .kg-status {

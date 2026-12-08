@@ -263,8 +263,8 @@ describe("the sheet", () => {
     await tap(card, row(1001, TODAY));
     expect(windowText(card)).toContain("Ret tider I dag, torsdag 29. oktober");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda"]);
-    expect(texts(card, "dialog .kg-scope-open")).toEqual([
-      "Ret Idas gentagelse, hver torsdag til 17. dec.",
+    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
+      "Idas dag gentages hver torsdag til 17. dec.",
     ]);
     expect(texts(card, "#kg-save-note")).toEqual(["Intet er ændret endnu."]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");

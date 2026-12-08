@@ -408,7 +408,7 @@ takes the focus, and closing it gives the focus back to what was tapped.
 From the child's window, each in one tap, where the child's logins allow it: **Ret tider**, Tider's
 sheet for the day that matters; **Tilføj henteansvarlig**; **Meld ferie/fri**; and **Meld syg**, or
 **Skriv en besked** once the child is reported. From Tider's sheet: **Meld syg** for today, and
-**Tilføj henteansvarlig** beside who collects: once the name is added, it is offered among the
+**Tilføj** at the end of who collects' label: once the name is added, it is offered among the
 names, and chosen only by a tap. Once a child is reported sick, the sick window offers **Ret tider
 for de kommende dage**, the sheet of the next school day. A change not allowed is not offered.
 
@@ -565,7 +565,9 @@ The sheet asks what Aula asks, as far as each child's institution lets the famil
 for all the children chosen, all on one page. Where their values differ, a field says what each had,
 a row says **Hver sin**, and left empty, each keeps its own:
 
-- **Tider**: **Kommer kl.** and the time the day ends side by side - **Hentes kl.**, **Sendes hjem
+- For a day of a series, a switch above the times: **Kun i dag** or **Hele gentagelsen** (see
+  below).
+- **Tider**, unnamed: **Kommer kl.** and the time the day ends side by side - **Hentes kl.**, **Sendes hjem
   kl.** or **Går kl.**, or for **Selvbestemmer** its from and to - with the institutions' hours
   under them, "Åbent 06.30–17.00." Until the way home is chosen, it says to choose it to set the
   time it ends, where the family sets that time.
@@ -574,13 +576,14 @@ a row says **Hver sin**, and left empty, each keeps its own:
   from it at once: for **Hentes af**, who collects - the parents and the others who may collect
   them, filtered as you type, and, from two letters, the classes' contact lists where the login
   reads them; a name not saved before is added for the children who have it not before the times
-  are saved, once - and for **Gå hjem med**, the children each child may go home with, asked of
-  Aula only once it is chosen. Under it, **Bemærkninger**, up to 250 characters.
+  are saved, once, and **Tilføj** at the end of its label adds a name who may collect - and for
+  **Gå hjem med**, the children each child may go home with, asked of Aula only once it is chosen.
 - A row for each rarer choice, saying what it is now, which opens it as a step of its own, with
   **Tilbage** and **Færdig** back to the day: **Gentag**, "Kun denne dag", where the day may
   repeat - **Aldrig**, **Hver uge** or **Hver anden uge**, "Gentages i lige uger fra uge 44.", with
-  a **Slutdato for gentagelse**, written or picked, or **Ingen slutdato** - and **Fritidsaktivitet**,
-  **Skal sendes til fritidsaktivitet** with its times and a comment, where the institution has it.
+  a **Slutdato for gentagelse**, written or picked, or **Ingen slutdato** - **Fritidsaktivitet**,
+  **Skal sendes til fritidsaktivitet** with its times and a comment, where the institution has it,
+  and **Bemærkninger**, up to 250 characters, the row saying the remark or "Ingen".
 
 ![The times used most behind the pick-up time's ✦](docs/presence-thu-1000-380-light-blue-da-2child-sheet-suggest.png)
 
@@ -607,11 +610,11 @@ reported sick today is listed with **Fortryd**.
 
 ![A repeat that overwrites times saved before](docs/presence-thu-1000-380-light-blue-da-2child-overlap.png)
 
-A day of a series is changed for that day alone, and the sheet says nothing of the series but
-its button, **Ret Idas gentagelse, hver torsdag til 17. dec.**, which chooses the whole series
-from that day: "Du retter Idas gentagelse", with **Ret kun i dag i stedet** back to the day alone, and
-**Slet Idas gentagelse fra torsdag 29. okt.**, which deletes the series from that day on, in a
-step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
+A day of a series is changed for that day alone, **Kun i dag**, with "Idas dag gentages hver
+torsdag til 17. dec." under the switch; **Hele gentagelsen** chooses the whole series from that
+day, "Det, du gemmer, gælder fra torsdag 29. okt. og hver torsdag til 17. dec.", and the switch
+stays where it is either way. The step **Gentag** then offers **Slet Idas gentagelse fra torsdag 29. okt.**, which deletes the series from that day on, in a step of its own, while nothing is
+written. A plan on its own day is never deleted, only changed, as in Aula. Where a
 repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
 so before the tap: "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra torsdag 12.
 nov. til torsdag 17. dec. Gemmer du, overskrives de." Its one button says what it does: **Gem i
