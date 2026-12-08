@@ -285,6 +285,17 @@ see where it is closed (**Lukket · Planlægningsdag**); on a narrow screen it e
 tap opens the child's window, which has it all, or a pointer resting on it shows it whole. A
 child away or sick has no times. Beside the next school day it says that it is today's.
 
+![The day before, browsed to](docs/overview-thu-1000-380-light-blue-da-2child-yesterday.png)
+
+**‹ ›** beside the day's title go to the days beside it that hold something - lessons, notes,
+events, birthdays, or a child's coming and going - from Monday this week to the first school day
+after Sunday, a weekend with something on it among them. The day's word is underlined while
+another day than the one that matters is shown, and **I dag** (or the name of the day that
+matters) beside the arrows goes back to it, as the overview does by itself after ten minutes
+without a touch. A day gone by says when each child came and went as Aula Connect kept it
+(**⌂ Gået 15.20**, **I skole 8 t 10 min**); a day ahead says nothing of today's presence. Nothing
+more is read from Aula for it.
+
 With `clock: analog`, the clock beside it marks the school hours on its rim and the time now, and
 a dot on the rim marks what comes next: the time it is due, amber once it is late, and the time
 it goes home.

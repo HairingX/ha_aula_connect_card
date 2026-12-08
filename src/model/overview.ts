@@ -7,7 +7,7 @@
  */
 
 import type { ViewContext } from "../core/context.ts";
-import { addDays, instant, localTime } from "../core/dates.ts";
+import { addDays, instant, localTime, startOfWeek } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import type {
@@ -20,7 +20,7 @@ import type {
   TodayData,
 } from "../core/types.ts";
 import { dayContent, type DayContent } from "./blocks.ts";
-import { eventKey } from "./days.ts";
+import { eventKey, isSchoolDay, type DayView } from "./days.ts";
 import { entriesOf } from "./family.ts";
 import {
   childBases,
@@ -51,8 +51,6 @@ export interface PresenceView {
   readonly key: TextKey;
   /** The time the text names, "HH:MM", where it names one. */
   readonly time: string | undefined;
-  /** The child's day it is read from. */
-  readonly data: TodayData;
 }
 
 /** An important note, and the day it is for. */
@@ -159,12 +157,24 @@ export interface OverviewView {
   readonly missing: readonly number[];
   /** The focus day every child shares; undefined when they differ or have none. */
   readonly sameDay: Day | undefined;
+  /** The days the overview can be browsed to, and the one it was browsed to; none where the children do not share the day that matters. */
+  readonly browse: OverviewDays | undefined;
   /** What is coming the next seven days, from today. */
   readonly coming: readonly ComingItem[];
   /** How many important notes are for the next seven days. */
   readonly importantSoon: number;
   /** The card's height in units of 50 pixels, roughly. */
   readonly size: number;
+}
+
+/** The days the overview can be browsed to. */
+export interface OverviewDays {
+  /** The days with something to show, in order, from Monday this week. */
+  readonly days: readonly Day[];
+  /** The day that matters now, which the overview comes back to. */
+  readonly now: Day;
+  /** The day browsed to, where the overview shows another than the day that matters. */
+  readonly browsed: Day | undefined;
 }
 
 /** How far ahead "Det sker" and the count of important notes look, in days from today. */
@@ -197,7 +207,6 @@ export function presenceOf(
     kind,
     key,
     time: time ?? undefined,
-    data,
   });
   if (data.sick.today) return view("sick", "presenceSick");
   const presence = data.presence;
@@ -233,6 +242,15 @@ export function presenceOf(
         ? view("here", "presenceArrived", presence.check_in)
         : view("here", "presenceHere");
   }
+}
+
+// A day gone by says only what was kept of it: when the child came and went.
+function keptPresence(tile: TileView): PresenceView | undefined {
+  if (tile.checkOut !== undefined)
+    return { kind: "home", key: "presenceGone", time: tile.checkOut };
+  return tile.checkIn === undefined
+    ? undefined
+    : { kind: "here", key: "presenceArrived", time: tile.checkIn };
 }
 
 // Away from the institution on a trip or at an activity, a child is still in its day.
@@ -313,6 +331,7 @@ function childOf(
   list: readonly Child[],
   ctx: ViewContext,
   showsInstitution: boolean,
+  browsed: boolean,
 ): OverviewChild {
   const view = dayIn(basis, basis.focus.day);
   const content =
@@ -323,6 +342,13 @@ function childOf(
   const from = basis.focus.day ?? ctx.today;
   const plans = plansFor(snapshot, basis.child)?.data;
   const hoursToday = schoolHours(dayIn(basis, ctx.today)?.lessons ?? []);
+  const day = basis.focus.day;
+  const tile = tileOf(
+    day,
+    today,
+    { day: plans?.days.find((found) => found.date === day), plans },
+    ctx,
+  );
   return {
     basis,
     child: basis.child,
@@ -332,13 +358,14 @@ function childOf(
     important: importantFrom(basis, from),
     upcoming: importantFrom(basis, ctx.today),
     today,
-    presence: presenceOf(today, ctx, basis.focus.todayOver),
-    tile: tileOf(
-      basis.focus.day,
-      today,
-      { day: plans?.days.find((found) => found.date === basis.focus.day), plans },
-      ctx,
-    ),
+    // A day gone by has what was kept of it, and a day ahead browsed to has nothing yet.
+    presence:
+      day !== undefined && day < ctx.today
+        ? keptPresence(tile)
+        : basis.focus.reason === "browsed" || (basis.focus.reason === "tomorrow" && browsed)
+          ? undefined
+          : presenceOf(today, ctx, basis.focus.todayOver),
+    tile,
     hoursToday,
     entries: entriesOf(list, basis.child.child_id),
     showsInstitution,
@@ -379,20 +406,84 @@ function coming(children: readonly OverviewChild[], ctx: ViewContext): ComingIte
   return [...items.values()].sort((a, b) => a.day.localeCompare(b.day));
 }
 
-/** Builds the overview. */
+function hasContent(view: DayView): boolean {
+  return (
+    view.known &&
+    view.lessons.length + view.notes.length + view.events.length + view.birthdays.length > 0
+  );
+}
+
+// The days from Monday this week to the first school day after its Sunday that hold something:
+// what the data has of them, or what was kept of the child's coming and going; and the day that
+// matters.
+function browseDays(
+  bases: readonly ChildBasis[],
+  snapshot: StoreSnapshot,
+  ctx: ViewContext,
+  now: Day,
+): Day[] {
+  const first = startOfWeek(ctx.today);
+  const sunday = addDays(first, 6);
+  const after = bases
+    .flatMap((basis) =>
+      basis.days.filter(
+        (view) => view.known && view.day > sunday && isSchoolDay(view, basis.rules.timetabled),
+      ),
+    )
+    .map((view) => view.day)
+    .sort()[0];
+  // The day that matters is never later than the first school day after Sunday.
+  const last = after ?? sunday;
+  const days = new Set<Day>([now]);
+  const within = (day: Day): boolean => day >= first && day <= last;
+  for (const basis of bases) {
+    for (const view of basis.days) if (within(view.day) && hasContent(view)) days.add(view.day);
+    for (const day of plansFor(snapshot, basis.child)?.data?.days ?? []) {
+      if (within(day.date) && (day.plan !== null || day.presence !== null)) days.add(day.date);
+    }
+  }
+  return [...days].sort();
+}
+
+function browsedReason(day: Day, today: Day): Focus["reason"] {
+  return day === today ? "today" : day === addDays(today, 1) ? "tomorrow" : "browsed";
+}
+
+/**
+ * Builds the overview, of `browsed` where it is a day it can be browsed to and another than the
+ * day that matters.
+ */
 export function overviewView(
   snapshot: StoreSnapshot,
   options: ViewOptions,
   ctx: ViewContext,
   hold: Hold,
   hours?: HoursOf,
+  browsed?: Day,
 ): OverviewView {
-  const { bases, missing } = childBases(snapshot, options, ctx, hold, hours);
+  const found = childBases(snapshot, options, ctx, hold, hours);
+  const { missing } = found;
+  const natural = new Set(found.bases.map((basis) => basis.focus.day));
+  const [first] = natural;
+  // The days are browsed only where the children share the day that matters.
+  const now = natural.size === 1 ? first : undefined;
+  const days = now === undefined ? [] : browseDays(found.bases, snapshot, ctx, now);
+  const shown =
+    browsed !== undefined && browsed !== now && days.includes(browsed) ? browsed : undefined;
+  const bases =
+    shown === undefined
+      ? found.bases
+      : found.bases.map((basis) => ({
+          ...basis,
+          focus: { ...basis.focus, day: shown, reason: browsedReason(shown, ctx.today) },
+        }));
   const list = snapshot.children.list ?? [];
   const several = new Set(bases.map((basis) => basis.child.institution_name)).size > 1;
-  const children = bases.map((basis) => childOf(basis, snapshot, list, ctx, several));
-  const days = new Set(children.map((item) => item.focus.day));
-  const [shared] = days;
+  const children = bases.map((basis) =>
+    childOf(basis, snapshot, list, ctx, several, shown !== undefined),
+  );
+  const focused = new Set(children.map((item) => item.focus.day));
+  const [shared] = focused;
   const last = addDays(ctx.today, AHEAD_DAYS - 1);
   const importantSoon = children.reduce(
     (sum, item) => sum + item.important.filter((due) => due.day <= last).length,
@@ -402,7 +493,8 @@ export function overviewView(
   return {
     children,
     missing,
-    sameDay: days.size === 1 ? shared : undefined,
+    sameDay: focused.size === 1 ? shared : undefined,
+    browse: now === undefined ? undefined : { days, now, browsed: shown },
     coming: items,
     importantSoon,
     size: 4 + 4 * children.length + Math.min(items.length, 6),

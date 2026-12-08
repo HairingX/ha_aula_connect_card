@@ -15,6 +15,7 @@ import type { StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
   type Child,
+  type Day,
   type NotificationItems,
   type OpeningHours,
   type Read,
@@ -93,6 +94,15 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     return { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 };
   }
 
+  // The day the overview was browsed to; it comes back to the day that matters once no one
+  // touched it for a while.
+  #browsed: Day | undefined;
+
+  protected override idle(): void {
+    super.idle();
+    this.#browsed = undefined;
+  }
+
   protected override wantsToday = true;
   protected override wantsPlans = true;
 
@@ -106,10 +116,17 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
     hold: Hold,
   ): OverviewView {
-    return overviewView(snapshot, config, ctx, hold, (child, day) => {
-      const { data } = this.#hoursOf(child, ctx);
-      return data && dayHours(data, day);
-    });
+    return overviewView(
+      snapshot,
+      config,
+      ctx,
+      hold,
+      (child, day) => {
+        const { data } = this.#hoursOf(child, ctx);
+        return data && dayHours(data, day);
+      },
+      this.#browsed,
+    );
   }
 
   protected override content(
@@ -182,6 +199,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         changed: absence.answered,
       },
       contacts: reading("contacts"),
+      browse: (day) => {
+        this.#browsed = day;
+        this.requestUpdate();
+      },
       plan,
       elsewhere,
       links,
@@ -455,7 +476,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const vacations = children.map(({ family, entry, load, answers }) => {
       const registered = load.data ?? [];
       const away = [...registered, ...answeredAway(answers, registered)];
-      const now = vacationOn(away, ctx.today);
+      const now = vacationOn(away, view.browse?.browsed ?? ctx.today);
       if (now) ongoing.set(family.child.child_id, now);
       return { child: family.child, entry, data: away };
     });

@@ -244,6 +244,7 @@ const TEXTS = {
     { one: "{n} important thing for {when}", other: "{n} important things for {when}" },
     { one: "{n} vigtig ting til {when}", other: "{n} vigtige ting til {when}" },
   ],
+  whenYesterday: ["yesterday", "i går"],
   whenToday: ["today", "i dag"],
   whenTomorrow: ["tomorrow", "i morgen"],
   inDays: [
@@ -343,6 +344,10 @@ const TEXTS = {
   galleryMarkSeen: ["Mark as seen", "Markér som set"],
   galleryMarkedSeen: ["Marked as seen", "Markeret som set"],
   yesterday: ["Yesterday", "I går"],
+  dayPrevious: ["Previous day, {day}", "Forrige dag, {day}"],
+  dayNext: ["Next day, {day}", "Næste dag, {day}"],
+  dayPreviousNone: ["No earlier day to show", "Ingen tidligere dag at vise"],
+  dayNextNone: ["No later day to show", "Ingen senere dag at vise"],
   newsUnread: ["Unread", "Ulæst"],
   newsImportant: ["Important", "Vigtigt"],
   newsImportantUntil: ["Important until {day}", "Vigtigt til {day}"],

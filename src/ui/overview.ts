@@ -146,6 +146,8 @@ export interface OverviewOptions {
   readonly attention: AttentionView;
   /** Whether a login allows the contact lists. */
   readonly contacts: boolean;
+  /** Shows another day, or the day that matters again for none. */
+  readonly browse: (day: Day | undefined) => void;
   /** What each child's institution tells of its hours, by child id; none for a child not told. */
   readonly hours: ReadonlyMap<number, OpeningHours>;
   /** The periods the institutions are closed within the week, once with the children each concerns. */
@@ -202,12 +204,18 @@ export function subjectIcon(subject: SubjectLabel): string {
   return SUBJECT_ICONS[subjectKey(subject.name)] ?? "mdi:book-outline";
 }
 
-/** Returns when a day is, from today: "i dag", "i morgen", a weekday, or a date further on. */
+/**
+ * Returns when a day is, from today: "i går", "i dag", "i morgen", a weekday within a week either
+ * way, or a date further on.
+ */
 export function whenText(day: Day, ctx: ViewContext): string {
   const ahead = daysBetween(ctx.today, day);
-  if (ahead <= 0) return ctx.t("whenToday");
+  if (ahead === -1) return ctx.t("whenYesterday");
+  if (ahead === 0) return ctx.t("whenToday");
   if (ahead === 1) return ctx.t("whenTomorrow");
-  return ahead < 7 ? formatWeekday(day, ctx.language) : formatShortDate(day, ctx.language);
+  return Math.abs(ahead) < 7
+    ? formatWeekday(day, ctx.language)
+    : formatShortDate(day, ctx.language);
 }
 
 /** Returns a day's heading among the important: "I morgen · 30. okt.", or its weekday. */
@@ -293,7 +301,9 @@ function presenceText(
   own = false,
 ): string {
   const text = ctx.t(presence.key, { time: presence.time ? clockText(presence.time, ctx) : "" });
-  return own || item.focus.day === ctx.today ? text : ctx.t("presenceToday", { state: text });
+  // A day ahead says that its presence is today's; a day gone by has its own.
+  const ahead = item.focus.day !== undefined && item.focus.day > ctx.today;
+  return own || !ahead ? text : ctx.t("presenceToday", { state: text });
 }
 
 function presencePill(
@@ -514,7 +524,7 @@ function sickMark(
   state: CardState,
   options: OverviewOptions,
 ): unknown {
-  if (item.today?.sick.today !== true) return nothing;
+  if (item.today?.sick.today !== true || gone(item, ctx)) return nothing;
   const key = `sick|${String(item.child.child_id)}`;
   return html`<button
     class="ov-sick"
@@ -531,6 +541,11 @@ function sickMark(
   >
     ${sickLabel(item, ctx)}
   </button>`;
+}
+
+// A day gone by, browsed to.
+function gone(item: OverviewChild, ctx: ViewContext): boolean {
+  return item.focus.day !== undefined && item.focus.day < ctx.today;
 }
 
 function waiting(item: OverviewChild, ctx: ViewContext): unknown {
@@ -1243,13 +1258,73 @@ function requestBand(ctx: ViewContext, state: CardState, options: OverviewOption
   </section>`;
 }
 
-// Today and tomorrow are named, with the date beside; another day is its weekday and date.
-function sharedTitle(day: Day, ctx: ViewContext): unknown {
+// Yesterday, today and tomorrow are named; another day by its weekday.
+function dayName(day: Day, ctx: ViewContext): string | undefined {
   const ahead = daysBetween(ctx.today, day);
+  if (ahead === 0) return ctx.t("today");
+  if (ahead === 1) return ctx.t("tomorrow");
+  return ahead === -1 ? ctx.t("yesterday") : undefined;
+}
+
+// A day named has its date beside; another day is its weekday and date.
+function sharedTitle(day: Day, ctx: ViewContext): unknown {
   const date = formatDay(day, ctx.language);
-  if (ahead > 1) return capitalize(date, ctx.language);
-  return html`${ahead === 0 ? ctx.t("today") : ctx.t("tomorrow")}
-    <span class="quiet">${date}</span>`;
+  const word = dayName(day, ctx);
+  if (word === undefined)
+    return html`<span class="ov-day-word">${capitalize(date, ctx.language)}</span>`;
+  return html`<span class="ov-day-word">${word}</span> <span class="quiet">${date}</span>`;
+}
+
+// The day shown, with ‹ › to the days beside it that hold something, and the way back to the
+// day that matters once another is shown.
+function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptions): unknown {
+  if (view.browse === undefined) return nothing;
+  const { days, now, browsed } = view.browse;
+  const shown = browsed ?? now;
+  const at = days.indexOf(shown);
+  const previous = days[at - 1];
+  const next = days[at + 1];
+  const go = (day: Day | undefined): void => {
+    options.browse(day === now ? undefined : day);
+  };
+  const step = (day: Day | undefined, which: "previous" | "next"): unknown =>
+    html`<button
+      class="ov-step"
+      type="button"
+      data-detail="day-${which}"
+      ?disabled=${day === undefined}
+      aria-label=${
+        day === undefined
+          ? ctx.t(which === "previous" ? "dayPreviousNone" : "dayNextNone")
+          : ctx.t(which === "previous" ? "dayPrevious" : "dayNext", {
+              day: formatDay(day, ctx.language),
+            })
+      }
+      @click=${() => {
+        go(day);
+      }}
+    >
+      ${icon(which === "previous" ? "mdi:chevron-left" : "mdi:chevron-right")}
+    </button>`;
+  const back =
+    browsed === undefined
+      ? nothing
+      : html`<button
+          class="ov-back"
+          type="button"
+          data-detail="day-back"
+          @click=${() => {
+            go(undefined);
+          }}
+        >
+          ${dayName(now, ctx) ?? capitalize(formatWeekday(now, ctx.language), ctx.language)}
+        </button>`;
+  return html`<div class="ov-title-row">
+    <h2 class="ov-title ${browsed === undefined ? "" : "is-browsed"}">
+      ${sharedTitle(shown, ctx)}
+    </h2>
+    ${days.length > 1 ? html`<span class="ov-days">${back}${step(previous, "previous")}${step(next, "next")}</span>` : nothing}
+  </div>`;
 }
 
 /** Renders the overview. */
@@ -1267,13 +1342,11 @@ export function renderOverview(
       ctx,
     ),
   });
-  const shared = view.sameDay;
   // The children's day, and what needs the family, are the overview's own; the pages and what
   // is coming lead elsewhere, beside it where the card is wide.
   return html`<section class="overview look-${options.look}" aria-label=${label}>
     <div class="ov-main">
-      ${renderAttentionStrip(options.attention, ctx, state)}
-      ${shared ? html`<h2 class="ov-title">${sharedTitle(shared, ctx)}</h2>` : nothing}
+      ${renderAttentionStrip(options.attention, ctx, state)} ${dayHeading(view, ctx, options)}
       ${
         options.look === "rows"
           ? rows(view, ctx, state, options, axis, bars)

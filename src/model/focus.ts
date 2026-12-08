@@ -10,8 +10,11 @@ import { addDays, localTime } from "../core/dates.ts";
 import type { Day } from "../core/types.ts";
 import { isSchoolDay, isTimetabled, type DayView } from "./days.ts";
 
-/** Why a day is in focus, as its title says: "I dag", "I morgen", or its weekday. */
-export type FocusReason = "today" | "tomorrow" | "next_school_day" | "none";
+/**
+ * Why a day is in focus, as its title says: "I dag", "I morgen", or its weekday; `browsed` is
+ * another day the user went to.
+ */
+export type FocusReason = "today" | "tomorrow" | "next_school_day" | "browsed" | "none";
 
 /** The focus day of a child at one moment. */
 export interface Focus {

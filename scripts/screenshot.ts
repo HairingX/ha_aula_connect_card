@@ -1215,6 +1215,18 @@ const SETS: Record<string, () => Shot[]> = {
         ),
       ),
     ),
+    // The day before, browsed to with ‹: when the children came and went, as it was kept.
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).map((locale) =>
+        shot("overview", "thu-1000", 380, {
+          children: 2,
+          theme,
+          locale,
+          click: '[data-detail="day-previous"]',
+          tag: "yesterday",
+        }),
+      ),
+    ),
     shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
     shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
     shot("overview", "thu-1000", 1920, { ...INVITED, tag: "attention-invitations" }),

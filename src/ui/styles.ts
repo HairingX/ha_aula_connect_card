@@ -2539,6 +2539,56 @@ export const family = css`
     font-size: var(--aula-font-s);
     font-weight: var(--aula-normal);
   }
+  .ov-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+  }
+  .ov-title-row .ov-title {
+    flex: 1;
+    min-width: 0;
+  }
+  .ov-title.is-browsed .ov-day-word {
+    text-decoration: underline 3px var(--aula-accent);
+    text-underline-offset: 4px;
+  }
+  .ov-days {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+    flex: none;
+    margin-block: -4px;
+  }
+  .ov-step {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--aula-fill-faint);
+    color: var(--aula-text);
+    cursor: pointer;
+  }
+  .ov-step:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .ov-step ha-icon {
+    --mdc-icon-size: 20px;
+  }
+  .ov-back {
+    height: 28px;
+    padding: 0 var(--aula-space-3);
+    border: 1.5px solid var(--aula-accent);
+    border-radius: 14px;
+    background: transparent;
+    color: var(--aula-text);
+    font: inherit;
+    font-size: var(--aula-font-s);
+    cursor: pointer;
+  }
   .ov-rows,
   .ov-row,
   .ov-col,

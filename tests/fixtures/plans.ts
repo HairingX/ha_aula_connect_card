@@ -99,7 +99,15 @@ export function plansOf(message: Record<string, unknown>): Record<string, unknow
         : ida && day === "2026-10-30"
           ? FRIDAY
           : null;
-    days.push({ date: day, plan, locked: lockOf(day) });
+    // When the child came and went on each day before the Thursday the scenarios are on, as
+    // Aula Connect kept it.
+    const presence =
+      day < "2026-10-29"
+        ? ida
+          ? { check_in: "07:10", check_out: "15:20" }
+          : { check_in: "07:50", check_out: "14:35" }
+        : null;
+    days.push({ date: day, plan, presence, locked: lockOf(day) });
   }
   return {
     start,
