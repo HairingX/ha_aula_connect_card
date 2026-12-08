@@ -62,7 +62,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    await tap(card, "dialog .kg-head .detail-close");
+    await tap(card, "dialog .kg-head .detail-back");
     expect(texts(card, "dialog .kg-scope .alert")).toEqual([
       "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
     ]);
@@ -80,7 +80,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
     await settled(card);
-    await tap(card, "dialog .kg-head .detail-close");
+    await tap(card, "dialog .kg-head .detail-back");
     await tap(card, "dialog .kg-for .face-choice", "Ida");
     expect(texts(card, "dialog .kg-delete-result .alert")).toEqual([
       "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
@@ -106,7 +106,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     await tap(card, "dialog .kg-scope-open");
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
-    await tap(card, "dialog .kg-head .detail-close");
+    await tap(card, "dialog .kg-head .detail-back");
     expect(texts(card, "dialog .kg-scope .window-note")).toEqual(["Sletter Idas gentagelse …"]);
     release({ deleted: true });
     await settled(card);

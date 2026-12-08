@@ -682,7 +682,7 @@ describe("the sheets of other pages", () => {
     expect(sent(hass, "contacts").length).toBeGreaterThan(0);
     await tap(card, "dialog .kg-scope-open");
     await tap(card, "dialog .kg-delete-open");
-    await tap(card, "dialog .detail-close");
+    await tap(card, "dialog .detail-back");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.classList.contains("kg-delete-open")).toBe(true);
   });

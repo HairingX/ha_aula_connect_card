@@ -27,12 +27,12 @@ describe("the sheet in English", () => {
     ]);
   });
 
-  it("names its back arrow Back on the delete step", async () => {
+  it("names its back button Back on the delete step", async () => {
     const { card } = await presence({ language: "en" });
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-open");
     await tap(card, "dialog .kg-delete-open");
-    expect(find(card, "dialog .detail-close").getAttribute("aria-label")).toBe("Back");
+    expect(find(card, "dialog .detail-back").textContent.trim()).toBe("Back");
   });
 
   it("says a verb that agrees with the children it names", async () => {

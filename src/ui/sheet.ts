@@ -725,16 +725,6 @@ class Sheet {
               </button>`
             : nothing
         }
-        <button
-          class="detail-close"
-          type="button"
-          aria-label=${t("close")}
-          @click=${() => {
-            this.#ask(kids, true);
-          }}
-        >
-          ${icon("mdi:close")}
-        </button>
         <div class="detail-titles">
           <h2 id="kg-title" class="detail-title" tabindex="-1">${t("kgEditTitle")}</h2>
           <p class="detail-meta">${meta}</p>
@@ -757,6 +747,16 @@ class Sheet {
               </button>`
             : nothing
         }
+        <button
+          class="detail-close"
+          type="button"
+          aria-label=${t("close")}
+          @click=${() => {
+            this.#ask(kids, true);
+          }}
+        >
+          ${icon("mdi:close")}
+        </button>
       </header>
       ${
         sick && sick.length > 0 && !online
@@ -2356,8 +2356,8 @@ class Sheet {
       about: (about) => covers(about, this.#day),
     });
     return html`<header class="detail-head kg-head">
-        <button class="detail-close" type="button" aria-label=${t("kgBack")} @click=${back}>
-          ${icon("mdi:arrow-left")}
+        <button class="detail-back text-button" type="button" @click=${back}>
+          ${icon("mdi:arrow-left")}<span>${t("kgBack")}</span>
         </button>
         <div class="detail-titles">
           <h2 id="kg-title" class="detail-title" tabindex="-1">${t("kgDeleteTitle")}</h2>

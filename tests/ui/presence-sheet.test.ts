@@ -549,7 +549,7 @@ describe("a repeat", () => {
     await tap(card, "dialog .kg-scope-open");
     await tap(card, "dialog .kg-delete-open");
     expect(texts(card, "dialog .detail-title")).toEqual(["Slet gentagelse"]);
-    await tap(card, "dialog .detail-close");
+    await tap(card, "dialog .detail-back");
     expect(texts(card, "dialog .detail-title")).toEqual(["Ret tider"]);
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
@@ -835,5 +835,26 @@ describe("the sheet without a connection", () => {
     await choose(card, "Send hjem");
     await save(card);
     expect(sent(hass, "plan/save")).toEqual([]);
+  });
+});
+
+describe("the sheet's head", () => {
+  it("has its title first and its close button last, as every window has", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    const head = find(card, "dialog .kg-head", undefined, HTMLElement);
+    const parts = [...head.children].map((part) => part.className);
+    expect(parts.indexOf("detail-titles")).toBe(0);
+    expect(parts.at(-1)).toBe("detail-close");
+  });
+
+  it("goes back from deleting a series by Tilbage, leading the head", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    const head = find(card, "dialog .kg-head", undefined, HTMLElement);
+    expect(head.firstElementChild?.classList.contains("detail-back")).toBe(true);
+    expect(all(card, "dialog .kg-head .detail-close")).toHaveLength(0);
   });
 });
