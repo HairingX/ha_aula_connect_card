@@ -242,7 +242,7 @@ const WINDOWS: readonly Opened[] = [
     open: () =>
       opened(
         mount("aula-connect-overview-card", "thu-1000", { today: todayOf, commands: ABSENCE }),
-        [".presence", "I skole"],
+        [".presence", "Mødt 07.05"],
       ),
     buttons: ["dialog .window-actions .filled-button"],
   },

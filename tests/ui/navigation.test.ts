@@ -85,6 +85,7 @@ describe("the overview's child", () => {
     expect(topText(card)).toContain("Tider i dag Hentes 15.30 af Mor");
     expect(texts(card, "dialog .window-actions button")).toEqual([
       "Ret tider",
+      "Åbningstider",
       "Tilføj henteansvarlig",
       "Meld ferie/fri",
       "Meld syg",
@@ -109,7 +110,7 @@ describe("the overview's child", () => {
   it("leaves out what the child's logins do not allow, and says nothing of it", async () => {
     const { card } = await overview({ children: allowing([]) });
     await tap(card, '[data-detail="child|1001"]');
-    expect(all(card, "dialog .window-actions button")).toHaveLength(0);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Åbningstider"]);
     expect(topText(card)).toContain("Tider i dag Hentes 15.30 af Mor");
     expect(topText(card)).not.toContain("Kan ikke planlægges");
   });
@@ -201,37 +202,45 @@ describe("the overview's child", () => {
 });
 
 describe("the overview's times", () => {
-  it("open Tider's sheet for the child and today from the presence, and from the line of the day", async () => {
+  it("open Tider's sheet for the child and today from the time the day waits for", async () => {
     const { card, hass } = await overview();
-    expect(label(card, '[data-detail="presence|1001"]')).toBe("I skole – ret tider i dag");
-    await tap(card, '[data-detail="presence|1001"]');
+    expect(label(card, '[data-detail="big|1001"]')).toBe("Hentes 15.30 – ret Idas tider");
+    await tap(card, '[data-detail="big|1001"]');
     expect(texts(card, "dialog #kg-title")).toEqual(["Ret tider"]);
     expect(texts(card, "dialog .kg-head .detail-meta")[0]).toContain("29. oktober");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda"]);
     expect(all(card, "dialog .detail-back")).toHaveLength(0);
     await tap(card, "dialog .detail-close");
-    expect(focused(card)?.getAttribute("data-detail")).toBe("presence|1001");
-    await tap(card, '[data-detail="times|1001|2026-10-29"]');
-    expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda"]);
+    expect(focused(card)?.getAttribute("data-detail")).toBe("big|1001");
+    expect(all(card, '[data-detail^="times|"]')).toEqual([]);
     expect(changes(hass)).toEqual([]);
+  });
+
+  it("open the child's window from its presence and from the line under the time", async () => {
+    const { card } = await overview();
+    expect(label(card, '[data-detail="presence|1001"]')).toBe("Mødt 07.05 – åbn Ida i dag");
+    await tap(card, '[data-detail="presence|1001"]');
+    expect(titles(card)).toEqual(["Ida i dag"]);
+    await tap(card, "dialog .detail-close");
+    const small = find(card, '[data-detail="small|1001"]');
+    expect(small.getAttribute("title")).toBe("af Mor · skole 08.00–\u206012.55 · åbent til 17.00");
+    await tap(card, '[data-detail="small|1001"]');
+    expect(titles(card)).toEqual(["Ida i dag"]);
   });
 
   it("open the child's window where the day is locked, which says why in Tider's words", async () => {
     const { card } = await overview({ commands: lockedToday("past") });
-    expect(label(card, '[data-detail="presence|1001"]')).toBe("I skole – åbn Ida i dag");
-    await tap(card, '[data-detail="presence|1001"]');
+    expect(label(card, '[data-detail="big|1001"]')).toBe("Hentes 15.30 – åbn Ida i dag");
+    await tap(card, '[data-detail="big|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
     expect(topText(card)).toContain("Overstået. Kan ikke planlægges.");
     expect(texts(card, "dialog .window-actions button")).not.toContain("Ret tider");
-    await tap(card, "dialog .detail-close");
-    await tap(card, '[data-detail="times|1001|2026-10-29"]');
-    expect(titles(card)).toEqual(["Ida i dag"]);
   });
 
-  it("open the child's window from the line of a locked day in the columns look too", async () => {
+  it("open the child's window from the time of a locked day in the columns look too", async () => {
     setLook("columns");
     const { card } = await overview({ commands: lockedToday("past") });
-    await tap(card, '[data-detail="times|1001|2026-10-29"]');
+    await tap(card, '[data-detail="big|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
     expect(topText(card)).toContain("Overstået. Kan ikke planlægges.");
   });
@@ -262,7 +271,7 @@ describe("the overview's times", () => {
         return { ...day, presence: { ...shown, planned_in: null, planned_out: null } };
       },
     });
-    expect(texts(card, ".presence")).toEqual(["I skole", "Ikke kommet"]);
+    expect(texts(card, ".presence")).toEqual(["Mødt 07.05"]);
     await tap(card, '[data-detail="child|1002"]');
     expect(topText(card)).not.toContain("Planlagt");
     expect(topText(card)).not.toContain("Kommer");
@@ -270,16 +279,29 @@ describe("the overview's times", () => {
 });
 
 describe("the overview's hours", () => {
-  it("open the institution's hours from the school hours and the hours open, the day marked", async () => {
+  it("open the institution's hours from the child's window, the day marked", async () => {
     const { card } = await overview();
+    await tap(card, '[data-detail="small|1001"]');
+    await tap(card, '[data-detail="child-hours|1001"]');
+    expect(titles(card)).toEqual(["Åbningstider"]);
+    expect(texts(card, 'dialog [aria-current="date"] .hours-when')).toEqual(["Man–Tors"]);
+  });
+
+  it("open the institution's hours from the school hours where they are the time shown", async () => {
+    // With neither a plan nor Aula's day, nothing is waited for at a time.
+    const { card } = await overview({
+      today: (child) => ({ ...todayOf(child), presence: null }),
+      commands: commands({
+        "aula_connect/plans/subscribe": () => {
+          throw wsError("unknown_command", "Unknown command.");
+        },
+      }),
+    });
     expect(label(card, '[data-detail="school|1001"]')).toBe("08.00–12.55 – åbningstider");
     await tap(card, '[data-detail="school|1001"]');
     expect(titles(card)).toEqual(["Åbningstider"]);
-    expect(texts(card, 'dialog [aria-current="date"] .hours-when')).toEqual(["Man–Tors"]);
     await tap(card, "dialog .detail-close");
     expect(focused(card)?.getAttribute("data-detail")).toBe("school|1001");
-    await tap(card, '[data-detail="hours|1001"]');
-    expect(texts(card, 'dialog [aria-current="date"] .hours-when')).toEqual(["Man–Tors"]);
   });
 
   it("open the institution's hours from a closed day coming, that day marked", async () => {
@@ -310,10 +332,12 @@ describe("the overview's hours", () => {
         },
       }),
     });
-    expect(all(card, ".ov-school").map((button) => button.getAttribute("data-detail"))).toEqual([
-      "school|1002",
+    expect(texts(card, ".ov-small")).toEqual([
+      "af Mor · skole 08.00–12.55",
+      "går 14.30 · skole 08.00–14.30 · åbent til 17.00",
     ]);
-    expect(texts(card, ".ov-hours")[0]).toContain("08.00–12.55");
+    await tap(card, '[data-detail="small|1001"]');
+    expect(all(card, '[data-detail^="child-hours|"]')).toEqual([]);
   });
 });
 
@@ -439,7 +463,7 @@ describe("windows opened from the child's window", () => {
 describe("Tider's sheet", () => {
   it("opens the window that adds a name, whose name is offered on return and chosen only by a tap", async () => {
     const { card, hass } = await overview();
-    await tap(card, '[data-detail="times|1001|2026-10-29"]');
+    await tap(card, '[data-detail="big|1001"]');
     await choose(card, "Hentes af");
     await write(card, "#kg-exit", "15:00");
     const who = find(card, "#kg-who", undefined, HTMLInputElement).value;
@@ -461,7 +485,7 @@ describe("Tider's sheet", () => {
 
   it("closes with every window from the X of a window over it", async () => {
     const { card } = await overview();
-    await tap(card, '[data-detail="times|1001|2026-10-29"]');
+    await tap(card, '[data-detail="big|1001"]');
     await choose(card, "Hentes af");
     await tap(card, "dialog .kg-add-name");
     await tap(card, "dialog dialog .detail-close");
@@ -479,7 +503,7 @@ describe("Tider's sheet", () => {
 
   it("waits for the connection before it opens the window that adds a name", async () => {
     const { card, hass } = await overview();
-    await tap(card, '[data-detail="times|1001|2026-10-29"]');
+    await tap(card, '[data-detail="big|1001"]');
     await choose(card, "Hentes af");
     hass.connection.emit("disconnected");
     await settled(card);

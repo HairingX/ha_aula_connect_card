@@ -5,16 +5,26 @@
  * @packageDocumentation
  */
 
-import { html, svg, type TemplateResult } from "lit/html.js";
+import { html, nothing, svg, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import { arcPath, clockFace, pointAt } from "../model/clock.ts";
-import { clockOf } from "../model/overview.ts";
+import { arcPath, clockAngle, clockFace, pointAt } from "../model/clock.ts";
+import { clockOf, type ClockMark } from "../model/overview.ts";
 
 const HOURS = Array.from({ length: 12 }, (_, index) => index + 1);
 
-/** Shows the school hours from `start` to `end`, ISO 8601 times, on a clock at the time now. */
-export function schoolClock(start: string, end: string, ctx: ViewContext): TemplateResult {
+const GLYPHS: Readonly<Record<ClockMark["kind"], string>> = { due: "", late: "!", home: "⌂" };
+
+/**
+ * Shows the school hours from `start` to `end`, ISO 8601 times, on a clock at the time now, with
+ * `mark` on its rim where one is given.
+ */
+export function schoolClock(
+  start: string,
+  end: string,
+  ctx: ViewContext,
+  mark?: ClockMark,
+): TemplateResult {
   const face = clockFace(clockOf(start, ctx.zone), clockOf(end, ctx.zone), ctx.minute);
   const line = (angle: number, from: number, to: number, cls: string): TemplateResult => {
     const [inner, outer] = [pointAt(angle, from), pointAt(angle, to)];
@@ -34,5 +44,15 @@ export function schoolClock(start: string, end: string, ctx: ViewContext): Templ
     })}
     ${line(face.hour, 0, 18, "clock-hour-hand")} ${line(face.minute, 0, 28, "clock-minute-hand")}
     <circle class="clock-pin" cx="50" cy="50" r="3"></circle>
+    ${mark ? markAt(mark) : nothing}
   </svg>`;
+}
+
+// A dot on the rim at the time, over the band, so that it reads whether or not school goes on.
+function markAt(mark: ClockMark): TemplateResult {
+  const at = pointAt(clockAngle(mark.time), 44);
+  return svg`<g class="clock-dot ${mark.kind}">
+    <circle cx=${at.x} cy=${at.y} r="7"></circle>
+    <text x=${at.x} y=${at.y}>${GLYPHS[mark.kind]}</text>
+  </g>`;
 }

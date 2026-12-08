@@ -33,6 +33,8 @@ export const base = css`
     --aula-accent: var(--primary-color, #009ac7);
     --aula-warning: var(--warning-color, #ffa600);
     --aula-warning-fill: rgba(var(--rgb-warning-color, 255, 166, 0), 0.15);
+    --aula-success: var(--success-color, #43a047);
+    --aula-success-fill: rgba(var(--rgb-success-color, 67, 160, 71), 0.15);
     --aula-font-xs: var(--ha-font-size-xs, 10px);
     --aula-font-s: var(--ha-font-size-s, 12px);
     --aula-font-m: var(--ha-font-size-m, 14px);
@@ -2553,98 +2555,94 @@ export const family = css`
     padding-top: var(--aula-space-3);
     border-top: 1px solid var(--aula-line);
   }
-  .ov-top,
-  .ov-col-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--aula-space-2);
+  .ov-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--aula-space-2);
+    row-gap: var(--aula-space-1);
   }
-  .ov-ident {
+  .ov-head-main {
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-2);
     min-width: 0;
   }
-  /* The hours and the presence share a line, the presence at its end. */
-  /* The institution's hours on the day shown: quiet as usual, marked where it closes early or
-     is closed. */
-  .ov-open {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--aula-space-1);
-    min-height: 28px;
-    padding: 0 var(--aula-space-2);
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--aula-text-2);
-    font: inherit;
-    font-size: var(--aula-font-s);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    --mdc-icon-size: 16px;
+  /* The presence stands under the name, beside the face. */
+  .ov-head-who {
+    display: grid;
+    grid-template-columns: var(--ov-face) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: var(--aula-space-3);
+    --ov-face: 48px;
   }
-  /* As usual it reads on with the school hours, after a dot. */
-  .ov-open:not(.is-early, .is-closed) {
-    min-height: 0;
-    padding: 0;
+  .ov-head-who > .ov-who {
+    grid-area: 1 / 1 / 3 / 3;
+    align-self: center;
+    gap: var(--aula-space-3);
   }
-  .ov-hours:has(> .ov-open:not(.is-early, .is-closed)) {
-    align-items: baseline;
+  .ov-head-who > .ov-who .face {
+    --aula-face: var(--ov-face);
   }
-  .ov-hours:has(> :is(.is-early, .is-closed)) {
-    align-items: center;
-  }
-  .ov-hours > * + .ov-open:not(.is-early, .is-closed)::before {
-    content: "·";
-    margin-inline-end: var(--aula-space-1);
-  }
-  .ov-open.is-early,
-  .ov-open.is-closed {
-    background: var(--aula-warning-fill);
-    color: var(--aula-text);
-  }
-  .ov-open.is-closed {
-    font-weight: var(--aula-medium);
-  }
-  .ov-panel-main > .ov-open {
-    align-self: flex-start;
-  }
-  .ov-status {
+  .ov-head-state {
     display: flex;
-    flex: 1 1 auto;
     flex-wrap: wrap;
+    grid-area: 2 / 2;
     align-items: center;
     gap: var(--aula-space-1) var(--aula-space-2);
     min-width: 0;
   }
-  .ov-status > .presence,
-  .ov-col-head > :is(.presence, .ov-clock) {
-    margin-inline-start: auto;
+  .ov-head-state:empty {
+    display: none;
   }
-  /* A row's name shares its line with the presence and a sick report, the hours their own line
-     under it, so that the line of the hours never pushes the presence onto a line apart. */
-  .look-rows .ov-status {
-    display: contents;
+  /* With the presence under it, the name keeps to the top half of the face. */
+  .ov-head-who:has(> .ov-head-state:not(:empty)) .ov-name {
+    margin-bottom: 34px;
   }
-  .look-rows .ov-status > :is(.label, .presence) {
-    order: 1;
+  .ov-head-state > .presence {
+    min-height: 28px;
   }
-  .look-rows .ov-break {
-    order: 2;
-    flex-basis: 100%;
-    height: 0;
+  /* What the day waits for, large: the word light, the time bold. */
+  .ov-big {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 var(--aula-space-2);
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
   }
-  /* The break between the lines is a line of its own: half the gap on each side of it. */
-  .look-rows .ov-top {
-    row-gap: var(--aula-space-1);
+  .ov-big-label {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-l);
   }
-  .look-rows .ov-status > .ov-hours {
-    order: 3;
+  .ov-big-value {
+    font-size: var(--aula-font-xl);
+    font-weight: var(--aula-bold);
+  }
+  /* The rest in one line across the whole head, ending in an ellipsis; a tap shows it whole. */
+  .ov-head > .ov-small {
+    grid-column: 1 / -1;
+    display: block;
+    overflow: hidden;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ov-small > .is-day {
+    color: var(--aula-text);
+    font-weight: var(--aula-medium);
+  }
+  .ov-small > :is(.is-early, .is-closed) {
+    padding: 0 var(--aula-space-1);
+    border-radius: 4px;
+    background: var(--aula-warning-fill);
+    color: var(--aula-text);
+    font-weight: var(--aula-medium);
   }
   /* What the overview shows opens its window at a tap, looking as the text it is. */
-  :is(.ov-who, .ov-school, .ov-sick, .ov-plan-open) {
+  :is(.ov-who, .ov-school, .ov-sick, .ov-plan-open, .ov-big, .ov-small) {
     margin: 0;
     padding: 0;
     border: 0;
@@ -2657,7 +2655,7 @@ export const family = css`
     -webkit-tap-highlight-color: transparent;
   }
   @media (hover: hover) {
-    :is(.ov-who, .ov-school, .ov-plan-open):hover :is(.ov-name, span) {
+    :is(.ov-who, .ov-school, .ov-plan-open, .ov-big, .ov-small):hover :is(.ov-name, span) {
       text-decoration: underline;
     }
   }
@@ -2689,23 +2687,6 @@ export const family = css`
     font-weight: var(--aula-medium);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .ov-hours {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--aula-space-2);
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    font-variant-numeric: tabular-nums;
-  }
-  .ov-free {
-    display: none;
-    font-size: var(--aula-font-xl);
-    font-weight: var(--aula-bold);
-    font-variant-numeric: tabular-nums;
-  }
-  .ov-panel .ov-free {
-    display: block;
   }
   .ov-clock {
     flex: none;
@@ -2787,6 +2768,24 @@ export const family = css`
   }
   .clock-pin {
     fill: var(--aula-text);
+  }
+  .clock-dot circle {
+    fill: var(--aula-text-2);
+    stroke: var(--aula-surface);
+    stroke-width: 2.5;
+  }
+  .clock-dot.late circle {
+    fill: var(--aula-warning);
+  }
+  .clock-dot.home circle {
+    fill: var(--aula-success);
+  }
+  .clock-dot text {
+    fill: var(--aula-surface);
+    font-size: 9px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
   }
   .ov-pack {
     display: flex;
@@ -2878,8 +2877,19 @@ export const family = css`
   .presence ha-icon {
     color: var(--aula-text);
   }
+  .presence.here {
+    background: var(--aula-success-fill);
+  }
+  .presence.here ha-icon {
+    color: var(--aula-success);
+  }
+  .presence.late {
+    background: var(--aula-warning-fill);
+  }
+  .presence.late ha-icon {
+    color: var(--aula-warning);
+  }
   .presence.home,
-  .presence.coming,
   .presence.away {
     background: none;
     box-shadow: inset 0 0 0 1px var(--aula-line);
@@ -2896,9 +2906,6 @@ export const family = css`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: var(--aula-space-4) var(--aula-space-6);
-  }
-  .ov-col-head .face {
-    --aula-face: 48px;
   }
   .board-head {
     color: var(--aula-text-2);
@@ -2937,27 +2944,21 @@ export const family = css`
   .ov-panel {
     gap: var(--aula-space-3);
   }
-  .ov-panel-top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--aula-space-3);
-    align-items: start;
-  }
-  .ov-panel-main {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-3);
-    min-width: 0;
-  }
-  /* A presence beside the face stands level with the name. */
-  .ov-panel-side > .presence {
-    margin-top: 16px;
-  }
-  .ov-panel .ov-who .face {
-    --aula-face: 64px;
+  .ov-panel .ov-head-who {
+    --ov-face: 64px;
   }
   .ov-panel .ov-name {
     font-size: var(--aula-font-2xl);
+  }
+  .ov-panel .ov-big-label {
+    font-size: var(--aula-font-xl);
+  }
+  .ov-panel .ov-big-value {
+    font-size: var(--aula-font-2xl);
+  }
+  .ov-panel .ov-clock {
+    width: 104px;
+    height: 104px;
   }
   .board-tiles {
     display: flex;
@@ -4365,7 +4366,7 @@ export const family = css`
        as wide as the widest; the hours, the bar and what to bring; and what is important. */
     .look-rows .ov-rows {
       display: grid;
-      grid-template-columns: fit-content(220px) minmax(0, 1fr);
+      grid-template-columns: fit-content(280px) minmax(0, 1fr);
       column-gap: var(--aula-space-6);
     }
     .look-rows .ov-row {
@@ -4376,28 +4377,14 @@ export const family = css`
       row-gap: var(--aula-space-2);
       align-items: start;
     }
-    .look-rows .ov-top {
-      display: contents;
-    }
-    .look-rows .ov-top > .ov-ident {
-      grid-row: 1 / span 3;
+    .look-rows .ov-row > .ov-head {
+      grid-row: 1 / span 4;
       grid-column: 1;
     }
-    .look-rows .ov-top > .ov-status {
-      display: flex;
-      grid-row: 1;
-      grid-column: 2;
+    .look-rows .ov-head > .ov-small {
+      white-space: normal;
     }
-    .look-rows .ov-break {
-      display: none;
-    }
-    .look-rows .ov-status > .presence {
-      margin-inline-start: 0;
-    }
-    .look-rows .ov-top .face {
-      --aula-face: 48px;
-    }
-    .look-rows .ov-row > :not(.ov-top) {
+    .look-rows .ov-row > :not(.ov-head) {
       grid-column: 2;
     }
     .ov-nav {

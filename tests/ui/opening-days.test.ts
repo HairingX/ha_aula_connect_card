@@ -133,14 +133,10 @@ describe("the hours on the overview", () => {
       today: todayOf,
       commands: hours({ [IDA.child_id]: EARLY, [OSKAR.child_id]: CLOSED }),
     });
-    expect(texts(card, ".ov-hours .ov-open")).toEqual([
-      "Åbent til 14.00",
-      "Lukket · Planlægningsdag",
-    ]);
-    expect(all(card, ".ov-open")).toHaveLength(2);
-    expect(all(card, ".ov-hours .ov-open.is-early")).toHaveLength(1);
-    expect(all(card, ".ov-hours .ov-open.is-closed")).toHaveLength(1);
-    await tap(card, ".ov-hours .ov-open", "Åbent til 14.00");
+    expect(texts(card, ".ov-small .is-early")).toEqual(["åbent til 14.00"]);
+    expect(texts(card, ".ov-small .is-closed")).toEqual(["Lukket · Planlægningsdag"]);
+    await tap(card, '[data-detail="small|1001"]');
+    await tap(card, '[data-detail="child-hours|1001"]');
     expect(windowText(card)).toContain("Åbningstider Bakkedal Skole");
     expect(windowText(card)).toContain("I dag 06.30–14.00");
   });
@@ -153,8 +149,11 @@ describe("the hours on the overview", () => {
         [OSKAR.child_id]: { closed_days: [], days: [day(TODAY, null)] },
       }),
     });
-    expect(texts(card, ".ov-hours .ov-open")).toEqual(["Åbent til 17.00"]);
-    expect(all(card, ".ov-open.is-early, .ov-open.is-closed")).toEqual([]);
+    expect(texts(card, ".ov-small")).toEqual([
+      "af Mor · skole 08.00–12.55 · åbent til 17.00",
+      "går 14.30 · skole 08.00–14.30",
+    ]);
+    expect(all(card, ".ov-small :is(.is-early, .is-closed)")).toEqual([]);
   });
 
   it("shows the hours in every look", async () => {
@@ -164,7 +163,7 @@ describe("the hours on the overview", () => {
         today: todayOf,
         commands: hours({ [IDA.child_id]: EARLY }),
       });
-      expect(texts(card, ".ov-open")).toEqual(["Åbent til 14.00"]);
+      expect(texts(card, ".ov-small .is-early")).toEqual(["åbent til 14.00"]);
       unmountAll();
     }
   });

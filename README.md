@@ -263,21 +263,31 @@ nothing to choose.
 
 ![The overview as a board of large tiles](docs/overview-thu-1000-800-light-blue-da-2child-board.png)
 
-The overview shows each child's day that matters now at a glance: its
-hours, its day as a bar on one axis for all the children, what to bring with an icon for each
+The overview shows each child's day that matters now at a glance: what comes next for it, its
+day as a bar on one axis for all the children, what to bring with an icon for each
 thing, and what the week plan marks as important from that day on. Each note is said whole, its title first and every
 line of it: on one line in the rows and columns, on up to three on the board, ending in "…" where
-it is longer, and a tap opens them all. Beside the name, the child's
-presence today as the institution registers it: at school, here since a time,
-coming, gone home, or sick; **Ferie/fri til fre. 30. okt.** on a vacation registered; and
-**Syg i går – stadig syg?** for a child sick the school day before, until it is checked in or
-the children's day is over, as Aula takes a report back by itself the next day. Beside the next
-school day it says that it is today's.
+it is longer, and a tap opens them all.
 
-Beside the hours, quietly, until when the child's institution is open that day as Aula tells it
-(**Åbent til 16.00**); marked where it closes earlier than on the same weekday the other week, and
-plain to see where it is closed (**Lukket · Planlægningsdag**). A tap shows its hours this week
-and next and the days it is closed ahead.
+Each child is headed the same way in every look. Under the name, its presence as the institution
+registers it, always shown: **✓ Mødt 07.32** in green once it is checked in, **! Ikke tjekket
+ind** in amber only once the time it was planned to come has passed, and **⌂ Gået 15.47** once it
+has gone home; **Syg**, **Ferie/fri til fre. 30. okt.** on a vacation registered, and **Syg i
+går – stadig syg?** for a child sick the school day before, until it is checked in or the
+children's day is over, as Aula takes a report back by itself the next day. Under it, in large,
+what comes next: **Kommer 07.30** before it comes, **Hentes 15.45** (or **Går selv
+14.00–15.00**, **Sendes hjem 14.30**, **Går hjem 15.30**) while it is there, and **I skole 7
+t 15 min** once it has gone. The day's plan in Komme/gå says it, and Aula's own planned times
+where there is none. A small line under it says the rest, the name first: who collects it, the
+school hours, and until when its institution is open that day as Aula tells it (**åbent til
+16.00**), marked where it closes earlier than on the same weekday the other week, and plain to
+see where it is closed (**Lukket · Planlægningsdag**); on a narrow screen it ends in "…", and a
+tap opens the child's window, which has it all, or a pointer resting on it shows it whole. A
+child away or sick has no times. Beside the next school day it says that it is today's.
+
+With `clock: analog`, the clock beside it marks the school hours on its rim and the time now, and
+a dot on the rim marks what comes next: the time it is due, amber once it is late, and the time
+it goes home.
 
 ![A vacation request awaiting an answer, on the overview](docs/overview-thu-1000-380-light-blue-da-2child-request.png)
 
@@ -326,13 +336,13 @@ it: a wall screen without that right shows the requests alone.
 
 Three looks, chosen in the children's bar:
 
-- **Rækker** (`rows`): a row per child: its hours and presence on one line over its bar, what
+- **Rækker** (`rows`): a row per child: its head over its bar, what
   to bring under it, and what is important under that. On a wide screen the face and the name
   stand at the left, as wide as the longest name up to a limit, a longer one ending in "…", and
   the children's bars lined up beside them, as wide as the row.
 - **Kolonner** (`columns`): a column per child, with what is important under it.
 - **Tavle** (`board`): large tiles for the children themselves, read from across the room: the
-  school hours, from and to, in large under the name; today's subjects in the order of the day,
+  head in large; today's subjects in the order of the day,
   a tap on one opening its lesson; and the things to pack, each in its subject's colour and with
   its icon, so that a child who cannot read sees what it is for. A tile's icon is large beside
   its word, which is the board's own large text and always whole: a tile is as wide as its word
@@ -364,25 +374,25 @@ Each tap below opens its window and sends nothing: what is sent to Aula is sent 
 window's own button. Every one is a button named for what it opens; the window's title
 takes the focus, and closing it gives the focus back to what was tapped.
 
-| On the overview                                                             | Opens                                                                                                                                                                                            |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The child's face or name                                                    | The child's window, **Ida i dag**: its presence today, its times, the times of the day that matters, and the windows of what can be done about it.                                               |
-| The presence (**I skole**, **Kommer 08.00**)                                | [Tider](#tider)'s sheet for the child and today, where today can be planned; else the child's window, which says why in Tider's words ("Lukket. Kan ikke planlægges.").                          |
-| A vacation in place of the presence, and **Syg**                            | The child's window.                                                                                                                                                                              |
-| The day's times (**Hentes 15.30 af Mor**)                                   | Tider's sheet for the child and that day, where it can be planned; else the child's window. **Ret** beside it opens the same sheet, and **Tjek igen** reads back a change whose answer was lost. |
-| The school hours (**08.00–12.55**) and **Åbent til 16.00**                  | The institution's hours this week and next, that day marked.                                                                                                                                     |
-| The clock on the board                                                      | The clock, large.                                                                                                                                                                                |
-| A lesson or an event in a child's bar, a subject on the board               | [Its window](#a-lesson-or-an-event-in-full).                                                                                                                                                     |
-| An event of the whole day under the bar (**Skolefoto**)                     | Its window.                                                                                                                                                                                      |
-| A thing to bring                                                            | [Its window](#things-to-bring), with what it holds for the child.                                                                                                                                |
-| What is important                                                           | All of it from today on, day by day.                                                                                                                                                             |
-| The other notes (**2 noter til i morgen**)                                  | Nothing: they unfold where they are.                                                                                                                                                             |
-| A vacation request                                                          | Its answer.                                                                                                                                                                                      |
-| A row of **Mangler jer**                                                    | The request's, the invitation's, the meeting's or the thread's window; a count, its area of [Notifikationer](#notifikationer).                                                                   |
-| A tile                                                                      | Its page.                                                                                                                                                                                        |
-| An event in **Det sker**                                                    | Its window.                                                                                                                                                                                      |
-| A day an institution is closed in **Det sker**                              | The institution's hours, that day marked.                                                                                                                                                        |
-| A vacation or a birthday in **Det sker**, the day's title, the shared title | Nothing: they have no window of their own. The vacations are in [Fravær](#fravær).                                                                                                               |
+| On the overview                                                             | Opens                                                                                                                                                                   |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The child's face or name                                                    | The child's window, **Ida i dag**: its presence today, its times, the times of the day that matters, and the windows of what can be done about it.                      |
+| The presence (**Mødt 07.05**, **Syg**, a vacation)                          | The child's window.                                                                                                                                                     |
+| What comes next (**Hentes 15.30**, **Kommer 08.00**)                        | [Tider](#tider)'s sheet for the child and that day, where it can be planned; else the child's window, which says why in Tider's words ("Lukket. Kan ikke planlægges."). |
+| The small line under it (**af Mor · skole 08.00–12.55 · åbent til 16.00**)  | The child's window, whose **Åbningstider** shows the institution's hours this week and next, that day marked.                                                           |
+| A change of the times not saved                                             | Tider's sheet for the child and that day. **Ret** beside it opens the same sheet, and **Tjek igen** reads back a change whose answer was lost.                          |
+| The clock on the board                                                      | The clock, large.                                                                                                                                                       |
+| A lesson or an event in a child's bar, a subject on the board               | [Its window](#a-lesson-or-an-event-in-full).                                                                                                                            |
+| An event of the whole day under the bar (**Skolefoto**)                     | Its window.                                                                                                                                                             |
+| A thing to bring                                                            | [Its window](#things-to-bring), with what it holds for the child.                                                                                                       |
+| What is important                                                           | All of it from today on, day by day.                                                                                                                                    |
+| The other notes (**2 noter til i morgen**)                                  | Nothing: they unfold where they are.                                                                                                                                    |
+| A vacation request                                                          | Its answer.                                                                                                                                                             |
+| A row of **Mangler jer**                                                    | The request's, the invitation's, the meeting's or the thread's window; a count, its area of [Notifikationer](#notifikationer).                                          |
+| A tile                                                                      | Its page.                                                                                                                                                               |
+| An event in **Det sker**                                                    | Its window.                                                                                                                                                             |
+| A day an institution is closed in **Det sker**                              | The institution's hours, that day marked.                                                                                                                               |
+| A vacation or a birthday in **Det sker**, the day's title, the shared title | Nothing: they have no window of their own. The vacations are in [Fravær](#fravær).                                                                                      |
 
 From the child's window, each in one tap, where the child's logins allow it: **Ret tider**, Tider's
 sheet for the day that matters; **Tilføj henteansvarlig**; **Meld ferie/fri**; and **Meld syg**, or
@@ -514,13 +524,10 @@ goes and who collects it; **Fravær**, sickness, vacations and vacation requests
 **Henteansvarlige**, who may collect the children. The tabs are moved between by a tap or the arrow
 keys. Its address stays `fravaer`. Its colours are the Home Assistant theme's.
 
-![The overview's line of how a child goes home](docs/overview-thu-1000-380-light-blue-da-2child-plans.png)
-
-The overview says under each child how it goes home on the day it shows, as the plan says:
-**Hentes 15.30 af Mor**, **Selvbestemmer 14.00–15.00**, **Sendes hjem 14.30**, **Går hjem med
-Alma Jensen (3.B) 15.30**, or when it comes where nothing tells how it goes; with **Ret**, which
-opens Tider's sheet for that day with the child chosen, where the day may be planned. A screen
-reader reads it as "Ida, i dag: Hentes 15.30 af Mor – ret".
+The overview's head of each child says when it comes and how it goes home on the day it shows,
+as the plan says, and a tap on it opens Tider's sheet for that day with the child chosen, where
+the day may be planned. A change of the times not saved, or whose answer was lost, has a line of
+its own under the child, with **Ret** and **Tjek igen**.
 
 #### Tider
 

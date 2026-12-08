@@ -322,7 +322,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
           day === undefined
             ? undefined
             : rows(day).find((each) => each.item.family.child.child_id === child.child_id);
-        return day && row ? overviewTimes(row, day, ctx, actions, show) : undefined;
+        // The child's head says the times; what was not saved has a line of its own.
+        return day && row?.record ? overviewTimes(row, day, ctx, actions, show) : undefined;
       },
       elsewhere: html`${
         away.length > 0 && away.every((record) => record.hidden)

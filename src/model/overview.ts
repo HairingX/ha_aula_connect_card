@@ -10,7 +10,15 @@ import type { ViewContext } from "../core/context.ts";
 import { addDays, instant, localTime } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { CalendarEvent, Child, Day, TodayData } from "../core/types.ts";
+import type {
+  CalendarEvent,
+  Child,
+  Day,
+  Plan,
+  PlanDay,
+  PlansData,
+  TodayData,
+} from "../core/types.ts";
 import { dayContent, type DayContent } from "./blocks.ts";
 import { eventKey } from "./days.ts";
 import { entriesOf } from "./family.ts";
@@ -26,10 +34,14 @@ import {
 import type { Focus } from "./focus.ts";
 import { schoolHours } from "./lessons.ts";
 import { isImportant, noteView, type NoteView } from "./notes.ts";
+import { plansFor } from "./plans.ts";
 
-/** How a child's presence is shown. */
-/** `ask` is a child sick the school day before, not yet checked in: perhaps still sick. */
-export type PresenceKind = "sick" | "ask" | "school" | "here" | "coming" | "home" | "away";
+/**
+ * How a child's presence is shown. `ask` is a child sick the school day before, not yet checked
+ * in: perhaps still sick; `late` is a child not checked in once the time it was to come has
+ * passed.
+ */
+export type PresenceKind = "sick" | "ask" | "late" | "here" | "home" | "away";
 
 /** A child's presence today, in a word or two. */
 export interface PresenceView {
@@ -71,12 +83,49 @@ export interface OverviewChild {
   readonly today: TodayData | undefined;
   /** The child's presence today, where the institution registers one. */
   readonly presence: PresenceView | undefined;
+  /** Where the child is in the focus day, and the times it is to come and go. */
+  readonly tile: TileView;
   /** Today's school hours, as ISO 8601 times. */
   readonly hoursToday: { readonly start: string; readonly end: string } | undefined;
   /** The child as each entry has it: one per guardian. */
   readonly entries: readonly Child[];
   /** Whether the institution is named beside the child: only where the children shown are at more than one. */
   readonly showsInstitution: boolean;
+}
+
+/** Where a child is in a day: still to come, there, or gone again. */
+export type TilePhase = "coming" | "here" | "gone";
+
+/** A time marked on the clock: when the child is due, is late since, or goes home. */
+export interface ClockMark {
+  /** The time, "HH:MM". */
+  readonly time: string;
+  /** What it marks. */
+  readonly kind: "due" | "late" | "home";
+}
+
+/** A child's focus day as its tile says it: where it is, and when it comes and goes. */
+export interface TileView {
+  /** Where the child is in the day. */
+  readonly phase: TilePhase;
+  /** The day's plan, as Komme/gå has it; null for none, or none read. */
+  readonly plan: Plan | null;
+  /** The child's coming and going it is read from, which names who collects it. */
+  readonly plans: PlansData | undefined;
+  /** When the child is to come, "HH:MM". */
+  readonly entry: string | undefined;
+  /** When the child is to go, "HH:MM". */
+  readonly exit: string | undefined;
+  /** Who collects the child, as Aula's day says it; undefined where a plan says it. */
+  readonly exitWith: string | undefined;
+  /** When the child came, "HH:MM". */
+  readonly checkIn: string | undefined;
+  /** When the child went, "HH:MM". */
+  readonly checkOut: string | undefined;
+  /** How long the child was there, in minutes, once it came and went. */
+  readonly stayed: number | undefined;
+  /** The time marked on the clock, today alone. */
+  readonly mark: ClockMark | undefined;
 }
 
 /** Something coming: an event, or a classmate's birthday. */
@@ -134,12 +183,12 @@ function minutes(clock: string): number {
 
 /**
  * Returns a child's presence in a word or two. A child reported sick is sick; one sick the school
- * day before is asked about until it is checked in or today is over; while the
- * school day goes on a child present is at school; otherwise the institution's own status says.
+ * day before is asked about until it is checked in or today is over; one not checked in is late
+ * once the time it was to come has passed, until today is over; otherwise the institution's own
+ * status says, with the time it came or went.
  */
 export function presenceOf(
   data: TodayData | undefined,
-  hours: { readonly start: string; readonly end: string } | undefined,
   ctx: ViewContext,
   todayOver = false,
 ): PresenceView | undefined {
@@ -161,28 +210,16 @@ export function presenceOf(
     return view("ask", "presenceSickYesterday");
   const status = presence?.status ?? null;
   if (presence === null || status === null) return undefined;
-  const span = hours && {
-    start: clockOf(hours.start, ctx.zone),
-    end: clockOf(hours.end, ctx.zone),
-  };
   switch (status) {
     case 0:
       if (presence.check_out) return view("home", "presenceGone", presence.check_out);
-      return presence.planned_in
-        ? view("coming", "presenceComing", presence.planned_in)
-        : view("coming", "presenceNotArrived");
+      return presence.planned_in && !todayOver && ctx.minute >= minutes(presence.planned_in)
+        ? view("late", "presenceNotIn")
+        : undefined;
     case 1:
       return view("sick", "presenceSick");
     case 2:
       return view("away", "presenceAbsent");
-    case 3:
-      if (span && ctx.minute >= minutes(span.start) && ctx.minute < minutes(span.end))
-        return view("school", "presenceSchool");
-      if (span && ctx.minute >= minutes(span.end) && presence.planned_out)
-        return view("here", "presenceUntil", presence.planned_out);
-      return presence.check_in
-        ? view("here", "presenceSince", presence.check_in)
-        : view("here", "presenceHere");
     case 4:
       return view("away", "presenceTrip");
     case 5:
@@ -192,8 +229,71 @@ export function presenceOf(
     case 8:
       return view("home", "presenceGone", presence.check_out);
     default:
-      return view("here", "presenceHere");
+      return presence.check_in
+        ? view("here", "presenceArrived", presence.check_in)
+        : view("here", "presenceHere");
   }
+}
+
+// Away from the institution on a trip or at an activity, a child is still in its day.
+const THERE = new Set([3, 4, 5, 6]);
+
+/**
+ * Returns where a child is in a day and when it comes and goes: today by Aula's day as it is now,
+ * another day by what was kept of it; the times by the day's plan, else by Aula's day.
+ */
+export function tileOf(
+  day: Day | undefined,
+  data: TodayData | undefined,
+  planned: { readonly day: PlanDay | undefined; readonly plans: PlansData | undefined },
+  ctx: ViewContext,
+): TileView {
+  const today = day === ctx.today;
+  const now = today ? (data?.presence ?? null) : null;
+  const kept = planned.day?.presence ?? null;
+  const checkIn = (today ? now?.check_in : kept?.check_in) ?? undefined;
+  const checkOut = (today ? now?.check_out : kept?.check_out) ?? undefined;
+  const status = now?.status ?? null;
+  const phase: TilePhase =
+    checkOut !== undefined || status === 8
+      ? "gone"
+      : checkIn !== undefined || THERE.has(status ?? -1)
+        ? "here"
+        : "coming";
+  // A plan says the whole of the day's coming and going; Aula's day says it only without one.
+  const plan = planned.day?.plan ?? null;
+  const told = plan ?? {
+    entry: now?.planned_in ?? null,
+    exit: now?.planned_out ?? null,
+    exit_with: null,
+  };
+  const entry = told.entry ?? undefined;
+  const exit = told.exit ?? undefined;
+  const stayed =
+    checkIn !== undefined && checkOut !== undefined
+      ? Math.max(0, minutes(checkOut) - minutes(checkIn))
+      : undefined;
+  // The clock marks what is waited for: the child, where its day registers one, then going home.
+  const mark: ClockMark | undefined =
+    now === null
+      ? undefined
+      : phase === "coming" && entry !== undefined
+        ? { time: entry, kind: ctx.minute >= minutes(entry) ? "late" : "due" }
+        : phase === "here" && exit !== undefined
+          ? { time: exit, kind: "home" }
+          : undefined;
+  return {
+    phase,
+    plan,
+    plans: planned.plans,
+    entry,
+    exit,
+    exitWith: plan === null ? (now?.exit_with ?? undefined) : undefined,
+    checkIn,
+    checkOut,
+    stayed,
+    mark,
+  };
 }
 
 function importantFrom(basis: ChildBasis, from: Day): ImportantDue[] {
@@ -221,6 +321,7 @@ function childOf(
       : undefined;
   const today = snapshot.today.get(basis.key)?.data;
   const from = basis.focus.day ?? ctx.today;
+  const plans = plansFor(snapshot, basis.child)?.data;
   const hoursToday = schoolHours(dayIn(basis, ctx.today)?.lessons ?? []);
   return {
     basis,
@@ -231,7 +332,13 @@ function childOf(
     important: importantFrom(basis, from),
     upcoming: importantFrom(basis, ctx.today),
     today,
-    presence: presenceOf(today, hoursToday, ctx, basis.focus.todayOver),
+    presence: presenceOf(today, ctx, basis.focus.todayOver),
+    tile: tileOf(
+      basis.focus.day,
+      today,
+      { day: plans?.days.find((found) => found.date === basis.focus.day), plans },
+      ctx,
+    ),
     hoursToday,
     entries: entriesOf(list, basis.child.child_id),
     showsInstitution,

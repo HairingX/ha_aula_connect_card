@@ -277,10 +277,21 @@ describe("the overview", () => {
   it("puts what is important under what to bring in a wide row, beside nothing", () => {
     const wide = "@container aula (min-width: 840px)";
     expect(declared(family, ".look-rows .ov-rows", wide)).toContain(
-      "grid-template-columns: fit-content(220px) minmax(0, 1fr)",
+      "grid-template-columns: fit-content(280px) minmax(0, 1fr)",
     );
-    expect(declared(family, ".look-rows .ov-row > :not(.ov-top)", wide)).toContain(
+    expect(declared(family, ".look-rows .ov-row > :not(.ov-head)", wide)).toContain(
       "grid-column: 2",
+    );
+  });
+
+  it("ends a child's line under its time in an ellipsis, a tap showing it whole", () => {
+    expect(declared(family, ".ov-head > .ov-small")).toEqual(
+      expect.arrayContaining([
+        "grid-column: 1 / -1",
+        "overflow: hidden",
+        "text-overflow: ellipsis",
+        "white-space: nowrap",
+      ]),
     );
   });
 

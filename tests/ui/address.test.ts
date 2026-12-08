@@ -227,7 +227,7 @@ describe("a window opened by a tap", () => {
   it("keeps its step under a window opened over it, whose X takes both away", async () => {
     at("/aula");
     const card = await mountOn("overview");
-    await tap(card, ".presence", "I skole");
+    await tap(card, ".presence", "Mødt 07.05");
     expect(location.search).toBe("?aula=fremmoede-1001");
     await tap(card, "dialog .filled-button");
     expect(windowText(card)).toContain("Hvem er syg?");
@@ -241,7 +241,7 @@ describe("a window opened by a tap", () => {
   it("closes every window when the back button leaves the address of the one under them", async () => {
     at("/aula");
     const card = await mountOn("overview");
-    await tap(card, ".presence", "I skole");
+    await tap(card, ".presence", "Mødt 07.05");
     await tap(card, "dialog .filled-button");
     expect(windowText(card)).toContain("Hvem er syg?");
     history.back();

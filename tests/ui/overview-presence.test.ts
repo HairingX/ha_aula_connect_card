@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
+import { setLook } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
-import { all, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { all, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { find, settled, tap, texts } from "./family-helpers.ts";
+import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 import {
   choose,
   commands,
@@ -60,10 +62,10 @@ async function remember(hass: FakeHass, ...records: PlanRecord[]): Promise<void>
 }
 
 describe("Komme/gå's live region on the overview", () => {
-  it("speaks after an opening-hours window and an event window have closed", async () => {
+  it("speaks after a child's window and an event window have closed", async () => {
     const { card, hass } = await overview();
     const records = recordsFor(hass.connection);
-    for (const opener of ['[data-detail="hours|1001"]', '[data-detail="coming|e1"]']) {
+    for (const opener of ['[data-detail="small|1001"]', '[data-detail="coming|e1"]']) {
       await tap(card, opener);
       expect(records.region.closest("dialog")).not.toBeNull();
       await tap(card, "dialog .detail-close");
@@ -85,9 +87,9 @@ describe("the overview's times", () => {
         },
       }),
     });
-    expect(texts(card, ".ov-plan")).toEqual(["Hentes 15.30 af Mor Ret"]);
-    expect(label(card)).toBe("Ida, i dag: Hentes 15.30 af Mor – ret");
-    await tap(card, ".ov-plan .pack-edit");
+    expect(all(card, ".ov-plan")).toEqual([]);
+    expect(texts(card, ".ov-big")[0]).toBe("Hentes 15.30");
+    await tap(card, '[data-detail="big|1001"]');
     expect(texts(card, "dialog .detail-title")[0]).toBe("Ret tider");
     await choose(card, "Send hjem");
     await write(card, "#kg-exit", "15:00");
@@ -114,7 +116,7 @@ describe("the overview's times", () => {
         "aula_connect/request": () => answer,
       }),
     });
-    await tap(card, ".ov-plan .pack-edit");
+    await tap(card, '[data-detail="big|1001"]');
     await choose(card, "Send hjem");
     await write(card, "#kg-exit", "15:00");
     await save(card);
@@ -140,7 +142,7 @@ describe("the overview's times", () => {
     const { card, hass } = await overview({
       today: (child) => (child.child_id === 1002 ? { ...todayOf(child), sick } : todayOf(child)),
     });
-    await tap(card, ".ov-plan .pack-edit");
+    await tap(card, '[data-detail="big|1001"]');
     expect(all(card, "dialog [data-undo]")).toHaveLength(1);
     for (const item of hass.connection.active) {
       if (item.message.type !== "aula_connect/today/subscribe") continue;
@@ -177,6 +179,29 @@ describe("the overview's times", () => {
     await settled(card);
     expect(texts(card, ".ov-plan .pack-edit")).toEqual(["Ret"]);
     expect(texts(card, ".kg-elsewhere")).toEqual(["1 dag ikke gemt i Komme/gå"]);
+  });
+
+  it("opens the child's window from what was not saved of a day that may not be planned, in each look", async () => {
+    for (const look of ["rows", "columns"] as const) {
+      setLook(look);
+      const { card, hass } = await overview({
+        commands: commands({
+          "aula_connect/plans/subscribe": (message) => {
+            const plans = plansOf(message);
+            const days = plans.days as Record<string, unknown>[];
+            return {
+              ...plans,
+              days: days.map((day) => (day.date === TODAY ? { ...day, locked: "past" } : day)),
+            };
+          },
+        }),
+      });
+      await remember(hass, record(IDA, TODAY, { hidden: true }));
+      await settled(card);
+      await tap(card, `[data-detail="times|1001|${TODAY}"]`);
+      expect(windowText(card)).toContain("Ida i dag");
+      unmountAll();
+    }
   });
 
   it("shows nothing to change where the day may not be planned, and waits while it is saved", async () => {

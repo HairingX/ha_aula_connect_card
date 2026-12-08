@@ -1003,7 +1003,8 @@ function family(width: number): Shot[] {
     shot("overview", "thu-1000", width, {
       ...look,
       answers: HOURS_ANSWERS,
-      dialog: '[data-detail^="hours|1001"]:visible',
+      dialog: '[data-detail^="small|1001"]:visible',
+      then: ['[data-detail^="child-hours|1001"]'],
       tag: "hours-open",
     }),
     shot("overview", "thu-1530", width, { ...look, dialog: PRESENCE, tag: "presence" }),
@@ -1199,6 +1200,21 @@ const SETS: Record<string, () => Shot[]> = {
     }),
     shot("overview", "thu-1000", 1216, { children: 2, tag: "rows" }),
     shot("overview", "thu-1000", 800, { children: 2, look: "board", tag: "board" }),
+    ...([380, 800] as const).flatMap((width) =>
+      (["light", "dark"] as const).flatMap((theme) =>
+        (["da", "en-US"] as const).map((locale) =>
+          shot("overview", "thu-1000", width, {
+            children: 2,
+            theme,
+            locale,
+            look: "board",
+            config: { board: { clock: "analog" } },
+            answers: HOURS_ANSWERS,
+            tag: "board-analog",
+          }),
+        ),
+      ),
+    ),
     shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
     shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
     shot("overview", "thu-1000", 1920, { ...INVITED, tag: "attention-invitations" }),
@@ -1272,7 +1288,6 @@ const SETS: Record<string, () => Shot[]> = {
     }),
     shot("presence", "thu-1000", 380, { children: 2, ...ABSENCE, tag: "absence" }),
     shot("presence", "thu-1000", 380, { ...PLANNING, ...PICKUP, tag: "pickup" }),
-    shot("overview", "thu-1000", 380, { ...PLANNING, tag: "plans" }),
   ],
   family: () => [
     ...family(380),

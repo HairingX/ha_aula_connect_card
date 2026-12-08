@@ -514,7 +514,7 @@ describe("the sheet's children who may not be planned", () => {
           message.child_id === 1002 ? undefined : plansOf(message),
       }),
     });
-    await tap(card, ".ov-plan .pack-edit");
+    await tap(card, '[data-detail="big|1001"]');
     expect(texts(card, "dialog .window-note")).toContain("Henter tider fra Aula…");
   });
 });
@@ -659,7 +659,7 @@ describe("the sheets of other pages", () => {
         "aula_connect/contacts": () => CONTACTS,
       }),
     });
-    await tap(card, ".ov-plan .pack-edit");
+    await tap(card, '[data-detail="big|1001"]');
     const who = find(card, "#kg-who", undefined, HTMLInputElement);
     who.dispatchEvent(new Event("focus"));
     who.value = "sam";

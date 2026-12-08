@@ -259,7 +259,12 @@ describe("the overview", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf, states: STATES });
     expect(texts(card, ".ov-title")).toEqual(["I dag torsdag 29. oktober"]);
     expect(texts(card, ".ov-name")).toEqual(["Ida", "Oskar"]);
-    expect(texts(card, ".presence")).toEqual(["I skole", "Kommer 07.45"]);
+    expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Ikke tjekket ind"]);
+    expect(texts(card, ".ov-big")).toEqual(["Hentes 15.30", "Kommer 07.45"]);
+    expect(texts(card, ".ov-small")).toEqual([
+      "af Mor · skole 08.00–12.55",
+      "går 14.30 · skole 08.00–14.30",
+    ]);
     expect(texts(card, ".ov-important-sum")).toEqual([
       "1 vigtig ting til i dag",
       "1 vigtig ting til mandag",
@@ -313,8 +318,8 @@ describe("the overview", () => {
       today: (child) => (child.child_id === 1001 ? goneHomeOf(child) : sickToday(child)),
     });
     expect(texts(card, ".ov-title")).toEqual(["I morgen fredag 30. oktober"]);
-    expect(texts(card, ".presence")).toEqual(["I dag: Gået hjem 15.10", "I dag: Syg"]);
-    expect(texts(card, ".ov-top .label.warning")).toEqual(["Meldt syg i dag"]);
+    expect(texts(card, ".presence")).toEqual(["I dag: Gået 15.10", "I dag: Syg"]);
+    expect(texts(card, ".ov-head .label.warning")).toEqual(["Meldt syg i dag"]);
   });
 
   it("opens a child's important notes, and goes from them to the Important page", async () => {
@@ -442,9 +447,9 @@ describe("the overview", () => {
         "aula_connect/threads": () => ({ threads: [] }),
       },
     });
-    await tap(card, ".presence", "I skole");
+    await tap(card, ".presence", "Mødt 07.05");
     expect(windowText(card)).toContain("Ida i dag");
-    expect(windowText(card)).toContain("Nu I skole");
+    expect(windowText(card)).toContain("Nu Mødt 07.05");
     expect(windowText(card)).toContain("Planlagt 07.00–15.30");
     expect(windowText(card)).toContain("I dag kom 07.05");
     expect(windowText(card)).toContain("Hentes af Mor");
@@ -574,9 +579,9 @@ describe("the overview", () => {
   it("says on the board from when to when, and opens a subject's first lesson from its tile", async () => {
     setLook("board");
     const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    expect(texts(card, ".ov-free")).toEqual(["08.00–12.55", "08.00–14.30"]);
+    expect(texts(card, ".ov-big")).toEqual(["Hentes 15.30", "Kommer 07.45"]);
     expect(all(card, ".ov-clock")).toEqual([]);
-    expect(texts(card, ".presence")).toEqual(["I skole", "Kommer 07.45"]);
+    expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Ikke tjekket ind"]);
     expect(texts(card, "button.board-subject")).toEqual([
       "Idræt",
       "Dansk",
@@ -601,7 +606,9 @@ describe("the overview", () => {
       "Skole 08.00–\u206012.55; klokken er 10.00",
     ]);
     expect(all(card, ".ov-clock .clock-hour")).toHaveLength(12);
-    expect(texts(card, ".presence")).toEqual(["Syg"]);
+    expect(all(card, ".ov-clock .clock-dot.home")).toHaveLength(1);
+    expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Syg"]);
+    expect(texts(card, ".ov-big")).toEqual(["Hentes 15.30", "08.00–14.30"]);
     await tap(card, "button.ov-clock");
     expect(texts(card, "dialog .clock-zoom-hours")).toEqual(["08.00–12.55"]);
     expect(all(card, "dialog .clock-zoom .clock-hour")).toHaveLength(12);
@@ -731,18 +738,21 @@ describe("the overview's other days", () => {
     expect(texts(card, ".ov-coming-row .sr")[0]).toBe("Ida og Oskar");
     const { card: apart } = await mount(OVERVIEW, "empty-tue");
     expect(texts(apart, ".ov-title")).toEqual([]);
-    expect(texts(apart, ".ov-day")).toEqual(["Onsdag 28. oktober", "Tirsdag 27. oktober"]);
+    expect(texts(apart, ".ov-small .is-day")).toEqual([
+      "Onsdag 28. oktober",
+      "Tirsdag 27. oktober",
+    ]);
   });
 
   it("says when every lesson is cancelled, or a day has no timetable", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930-allcancelled");
-    expect(texts(card, ".ov-hours")[0]).toBe("Alle timer aflyst");
+    expect(texts(card, ".ov-small")[0]).toBe("Alle timer aflyst");
     const { card: none } = await mount(OVERVIEW, "thu-1000", {
       week: (_child, start) => bare(start, true, true),
     });
-    expect(texts(none, ".ov-hours")).toEqual(["Intet skema", "Intet skema"]);
+    expect(texts(none, ".ov-small")).toEqual(["Intet skema", "Intet skema"]);
     expect(all(none, ".ov-bar")).toEqual([]);
-    expect(all(none, ".ov-free")).toEqual([]);
+    expect(all(none, ".ov-big")).toEqual([]);
   });
 
   it("says when a child has no school days", async () => {
@@ -916,13 +926,13 @@ describe("a child's presence window", () => {
             }
           : { presence: { status: 0, planned_in: "07:45" }, sick: { route: "none" } },
     });
-    await tap(card, ".presence", "Gået hjem");
+    await tap(card, ".presence", "Gået 14.10");
     expect(windowText(card)).toContain("Planlagt 15.00");
     expect(windowText(card)).toContain("I dag gik 14.10");
     expect(windowText(card)).not.toContain("Hentes af");
     expect(texts(card, "dialog .filled-button")).toContain("Meld syg");
     await tap(card, ".detail-close");
-    await tap(card, ".presence", "Kommer");
+    await tap(card, ".presence", "Ikke tjekket ind");
     expect(windowText(card)).toContain("Planlagt 07.45");
     expect(windowText(card)).not.toContain("I dag kom");
     expect(windowText(card)).toContain("Oskar kan ikke meldes syg herfra. Meld syg i Aula.");
@@ -935,7 +945,7 @@ describe("a child's presence window", () => {
       children: only(["messages"]),
       today: todayOf,
     });
-    await tap(card, ".presence", "I skole");
+    await tap(card, ".presence", "Mødt 07.05");
     expect(all(card, "dialog .window-actions button")).toEqual([]);
     expect(all(card, "dialog .off")).toEqual([]);
     unmountAll();
@@ -1074,7 +1084,7 @@ describe("Fravær on the overview", () => {
       sick: { route: "aula", today: false, since: "2026-10-28", wrote_yesterday: false },
     });
     const { card } = await mount(OVERVIEW, "thu-1000", { today: yesterday, commands: quiet });
-    expect(texts(card, ".presence")).toEqual(["I skole", "Syg i går – stadig syg?"]);
+    expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Syg i går – stadig syg?"]);
     await tap(card, ".presence.ask");
     expect(texts(card, "dialog .filled-button")).toEqual(["Meld syg"]);
     unmountAll();

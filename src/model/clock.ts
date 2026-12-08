@@ -28,6 +28,11 @@ function minuteOf(clock: string): number {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 }
 
+/** Returns where the hour hand points at `clock`, "HH:MM". */
+export function clockAngle(clock: string): number {
+  return hourAngle(minuteOf(clock));
+}
+
 /**
  * Returns the clock face of a school day from `begins` to `ends`, each "HH:MM", at `now`, a
  * minute of the day.

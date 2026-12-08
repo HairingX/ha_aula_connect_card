@@ -18,8 +18,9 @@ import {
   formatWeekday,
   formatWeekdayShort,
 } from "../core/dates.ts";
+import type { TextKey } from "../core/i18n.ts";
 import type { Look } from "../core/selection.ts";
-import type { Child, Day, OpeningHours, PackItem, Vacation } from "../core/types.ts";
+import type { Child, Day, OpeningHours, PackItem, PlanType, Vacation } from "../core/types.ts";
 import {
   ABSENCE_ICON,
   GALLERY_ICON,
@@ -43,6 +44,7 @@ import type {
   OverviewChild,
   OverviewView,
   PresenceView,
+  TileView,
 } from "../model/overview.ts";
 import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
 import { packIcon } from "../model/things.ts";
@@ -68,7 +70,7 @@ import {
   weekdayWord,
 } from "./primitives.ts";
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
-import { dayWord } from "./plan-lines.ts";
+import { dayWord, leaveText, whoText } from "./plan-lines.ts";
 import type { DayTimes } from "./presence.ts";
 import { nextSchoolDay } from "../model/presence.ts";
 import { requestRow } from "./vacation-requests.ts";
@@ -151,8 +153,8 @@ export interface OverviewOptions {
   /** Whether a child's institution's hours could not be read, and none had been. */
   readonly hoursFailed: boolean;
   /**
-   * Renders the coming and going of a child's day that matters, with what was not saved; `show`
-   * opens the child's window.
+   * Renders what was not saved of the coming and going of a child's day that matters, beside what
+   * Aula has; `show` opens the child's window.
    */
   readonly plan: (child: Child, show: (key: string) => void) => unknown;
   /** What a child's window links to, as the card has it at the time asked. */
@@ -323,19 +325,11 @@ function presencePill(
   }
   if (!presence) return nothing;
   const text = presenceText(presence, item, ctx);
-  // The presence is today's: it opens today's times, where they may be changed now, else the
-  // child's window, which says why. A child sick has its window, where sickness is acted on.
-  const times =
-    presence.kind === "sick" || presence.kind === "ask"
-      ? undefined
-      : options.links.times(item.child, ctx.today);
-  const opens = times?.opens === true && state.online();
   const marks = {
     sick: "mdi:thermometer",
     ask: "mdi:thermometer-alert",
-    school: "mdi:school-outline",
-    here: "mdi:account-check-outline",
-    coming: "mdi:clock-outline",
+    late: "mdi:alert-circle-outline",
+    here: "mdi:check",
     home: "mdi:home-outline",
     away: "mdi:map-marker-outline",
   } as const;
@@ -343,11 +337,10 @@ function presencePill(
     class="presence ${presence.kind}"
     type="button"
     aria-haspopup="dialog"
-    aria-label=${ctx.t(opens ? "pillOpenSheet" : "pillOpenChild", { state: text, name })}
+    aria-label=${ctx.t("pillOpenChild", { state: text, name })}
     data-detail=${key}
     @click=${() => {
-      if (opens) options.links.plan(item.child, ctx.today, key);
-      else openChild(item, state, options, key);
+      openChild(item, state, options, key);
     }}
   >
     ${icon(marks[presence.kind])}<span>${text}</span>
@@ -465,17 +458,12 @@ function importantBlock(
 // The school hours open the institution's hours, where they are told, for the day shown.
 function hoursOf(
   item: OverviewChild,
+  span: { readonly start: string; readonly end: string },
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-  shown = (span: unknown): unknown => span,
+  shown: (span: unknown) => unknown,
 ): unknown {
-  const span = item.content?.hours;
-  if (!span) {
-    return item.content
-      ? ctx.t(item.content.view.lessons.length > 0 ? "allCancelled" : "noTimetable")
-      : nothing;
-  }
   const text = timeSpan(span.start, span.end, ctx);
   const data = options.hours.get(item.child.child_id);
   if (!data) return shown(text);
@@ -494,14 +482,6 @@ function hoursOf(
   >
     ${shown(text)}
   </button>`;
-}
-
-function dayLine(item: OverviewChild, ctx: ViewContext, shared: boolean): unknown {
-  const day = item.focus.day;
-  if (shared || day === undefined) return nothing;
-  return html`<span class="ov-day"
-    >${capitalize(formatDay(day, ctx.language), ctx.language)}</span
-  > `;
 }
 
 // The child's face and name open its window.
@@ -560,53 +540,219 @@ function waiting(item: OverviewChild, ctx: ViewContext): unknown {
     : childState(item.state, ctx.t);
 }
 
-// The institution's hours on the day shown: quiet while it is open as usual, marked where it
-// closes early, and plain to see where it is closed. A tap shows the weeks' hours, the day marked.
-function openChip(
+// The first letter made small, so that a sentence reads on after another: "hentes 15.30 af Mor".
+function lowerFirst(text: string, ctx: ViewContext): string {
+  return text.charAt(0).toLocaleLowerCase(ctx.lang) + text.slice(1);
+}
+
+/** The large line of a child's tile: what it is waiting for, or how long the child was there. */
+interface BigLine {
+  /** The word before it. */
+  readonly label: string;
+  /** The time, or the time span, or how long. */
+  readonly value: string;
+}
+
+const GOES: Readonly<Record<PlanType, TextKey>> = {
+  picked_up_by: "tileCollected",
+  send_home: "tileSentHome",
+  go_home_with: "tileGoesHome",
+  self_decider: "tileSelf",
+};
+
+function stayedText(minutes: number, ctx: ViewContext): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours === 0
+    ? ctx.t("tileMinutes", { m: rest })
+    : ctx.t("tileHours", { h: hours, m: rest });
+}
+
+function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
+  const { t } = ctx;
+  const { plan } = tile;
+  if (tile.phase === "gone") {
+    return tile.stayed === undefined
+      ? undefined
+      : { label: t("tileStayed"), value: stayedText(tile.stayed, ctx) };
+  }
+  if (tile.phase === "here") {
+    if (plan?.type === "self_decider" && plan.self_decider_start && plan.self_decider_end) {
+      return {
+        label: t("tileSelf"),
+        value: `${clockText(plan.self_decider_start, ctx)}–${clockText(plan.self_decider_end, ctx)}`,
+      };
+    }
+    if (tile.exit === undefined) return undefined;
+    const key = plan?.type ? GOES[plan.type] : tile.exitWith ? "tileCollected" : "tileLeaves";
+    return { label: t(key), value: clockText(tile.exit, ctx) };
+  }
+  return tile.entry === undefined
+    ? undefined
+    : { label: t("tileComes"), value: clockText(tile.entry, ctx) };
+}
+
+/** A part of a tile's small line, and how it is marked. */
+interface SmallPart {
+  readonly text: string;
+  readonly mark?: "early" | "closed" | "day";
+}
+
+// Who collects the child, or whom it goes home with, as the line after "Hentes 15.30" says it.
+function whoPart(tile: TileView, ctx: ViewContext): string | undefined {
+  const { plan, plans } = tile;
+  if (plan?.exit_with && plans) {
+    const name = whoText(plan.exit_with, plans);
+    if (plan.type === "picked_up_by") return ctx.t("tileBy", { name });
+    if (plan.type === "go_home_with") return ctx.t("tileWith", { name });
+    return undefined;
+  }
+  return tile.exitWith ? ctx.t("tileBy", { name: tile.exitWith }) : undefined;
+}
+
+// How the child goes home, as a part of the line under "Kommer 07.30".
+function leavePart(tile: TileView, ctx: ViewContext): string | undefined {
+  const { plan, plans } = tile;
+  const text =
+    plan && plans
+      ? leaveText(plan, plans, ctx)
+      : tile.exit === undefined
+        ? undefined
+        : tile.exitWith
+          ? ctx.t("planPickedUpAt", { time: clockText(tile.exit, ctx), name: tile.exitWith })
+          : ctx.t("planLeaves", { time: clockText(tile.exit, ctx) });
+  return text === undefined ? undefined : lowerFirst(text, ctx);
+}
+
+// When the child came and went, or how it goes home where the large line does not say it.
+function goingParts(
+  tile: TileView,
+  big: BigLine | undefined,
+  ctx: ViewContext,
+): (string | undefined)[] {
+  const { t } = ctx;
+  switch (tile.phase) {
+    case "gone":
+      return tile.checkIn && tile.checkOut && tile.stayed !== undefined
+        ? [
+            t("tileArrived", { time: clockText(tile.checkIn, ctx) }),
+            t("tileWent", { time: clockText(tile.checkOut, ctx) }),
+          ]
+        : [];
+    case "here":
+      return [big ? whoPart(tile, ctx) : leavePart(tile, ctx)];
+    case "coming":
+      return [leavePart(tile, ctx)];
+  }
+}
+
+function smallParts(
   item: OverviewChild,
+  big: BigLine | undefined,
+  ctx: ViewContext,
+  options: OverviewOptions,
+  { shared, resting }: { readonly shared: boolean; readonly resting: boolean },
+): SmallPart[] {
+  const { t } = ctx;
+  const parts: (SmallPart | undefined)[] = [];
+  const day = item.focus.day;
+  if (!shared && day !== undefined)
+    parts.push({ text: capitalize(formatDay(day, ctx.language), ctx.language), mark: "day" });
+  const text = (value: string | undefined): SmallPart | undefined =>
+    value === undefined ? undefined : { text: value };
+  if (!resting) parts.push(...goingParts(item.tile, big, ctx).map(text));
+  // The school hours are the large line where nothing else is.
+  const span = item.content?.hours;
+  if (big !== undefined && span)
+    parts.push(
+      text(t("tileSchool", { span: `${timeText(span.start, ctx)}–${timeText(span.end, ctx)}` })),
+    );
+  else if (!span && item.content)
+    parts.push(text(t(item.content.view.lessons.length > 0 ? "allCancelled" : "noTimetable")));
+  const data = options.hours.get(item.child.child_id);
+  const told = data && day ? dayHours(data, day) : undefined;
+  if (told?.closed)
+    parts.push({ text: [t("hoursClosed"), told.name].filter(Boolean).join(" · "), mark: "closed" });
+  else if (told?.close)
+    parts.push({
+      text: lowerFirst(t("openUntil", { time: clockText(told.close, ctx) }), ctx),
+      ...(told.early ? { mark: "early" as const } : {}),
+    });
+  return parts.filter((part): part is SmallPart => part !== undefined);
+}
+
+// What the focus day waits for at a time, where the child is waited for.
+function waitedFor(
+  item: OverviewChild,
+  ctx: ViewContext,
+): { readonly day: Day; readonly big: BigLine } | undefined {
+  const day = item.focus.day;
+  if (day === undefined) return undefined;
+  const big = bigLine(item.tile, ctx);
+  return big && { day, big };
+}
+
+// The large line opens the day's times where they may be changed, else the child's window.
+function bigButton(
+  item: OverviewChild,
+  { day, big }: { readonly day: Day; readonly big: BigLine },
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-): unknown {
-  const data = options.hours.get(item.child.child_id);
-  const day = item.focus.day;
-  const told = data && day ? dayHours(data, day) : undefined;
-  if (!data || !told) return nothing;
-  const { t } = ctx;
-  let text: string;
-  if (told.closed) text = [t("hoursClosed"), told.name].filter(Boolean).join(" · ");
-  else if (told.close !== null) text = t("openUntil", { time: clockText(told.close, ctx) });
-  else return nothing;
-  const key = `hours|${String(item.child.child_id)}`;
+): TemplateResult {
+  const name = state.face(item.child).name;
+  const opens = options.links.times(item.child, day)?.opens === true && state.online();
+  const key = `big|${String(item.child.child_id)}`;
+  const line = `${big.label} ${big.value}`;
   return html`<button
-    class="ov-open ${told.closed ? "is-closed" : told.early ? "is-early" : ""}"
+    class="ov-big"
     type="button"
     aria-haspopup="dialog"
+    aria-label=${ctx.t(opens ? "tileOpenSheet" : "pillOpenChild", { state: line, name })}
     data-detail=${key}
     @click=${() => {
-      openHours(state, item.child, data, key, day);
+      if (opens) options.links.plan(item.child, day, key);
+      else openChild(item, state, options, key);
     }}
   >
-    ${told.closed || told.early ? icon(told.closed ? "mdi:door-closed" : "mdi:clock-alert-outline") : nothing}<span
-      >${aula(text, ctx)}</span
-    >
+    <span class="ov-big-label">${big.label}</span>
+    <span class="ov-big-value">${big.value}</span>
   </button>`;
 }
 
-// From when to when, in large: what a child reads first.
-function hoursBig(
+// What the large line leaves out, in a line that ends in an ellipsis; a tap shows it whole.
+function smallLine(
   item: OverviewChild,
+  parts: readonly SmallPart[],
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
 ): unknown {
-  return item.content?.hours
-    ? hoursOf(item, ctx, state, options, (text) => html`<span class="ov-free">${text}</span>`)
-    : nothing;
+  if (parts.length === 0) return nothing;
+  const whole = parts.map((part) => part.text).join(" · ");
+  const key = `small|${String(item.child.child_id)}`;
+  return html`<button
+    class="ov-small"
+    type="button"
+    title=${whole}
+    aria-haspopup="dialog"
+    aria-label=${ctx.t("pillOpenChild", { state: whole, name: state.face(item.child).name })}
+    data-detail=${key}
+    @click=${() => {
+      openChild(item, state, options, key);
+    }}
+  >
+    ${parts.map(
+      (part, index) =>
+        html`${index > 0 ? " · " : ""}<span class=${part.mark ? `is-${part.mark}` : ""}
+            >${aula(part.text, ctx)}</span
+          >`,
+    )}
+  </button>`;
 }
 
-// A clock of the school hours stands in for the presence where the child has school and is not
-// away from it; a tap shows it large, and any tap closes it again.
+// A clock of the school hours stands beside the child where it has school and is not away from
+// it, with the time waited for marked on its rim; a tap shows it large, and any tap closes it.
 function boardClock(
   item: OverviewChild,
   ctx: ViewContext,
@@ -619,8 +765,8 @@ function boardClock(
     options.absence.ongoing.has(item.child.child_id) ||
     presence?.kind === "sick" ||
     presence?.kind === "ask";
-  if (options.looks.board.clock !== "analog" || !span || away)
-    return presencePill(item, ctx, state, options);
+  if (!span || away) return nothing;
+  const { mark } = item.tile;
   const label = (now: ViewContext): string =>
     now.t("clockLabel", {
       span: `${timeText(span.start, now)}–${timeText(span.end, now)}`,
@@ -639,7 +785,7 @@ function boardClock(
         modal(
           html`<h2 id="detail-title" class="sr">${name}</h2>
             <button class="clock-zoom" type="button" aria-label=${label(now)} @click=${close}>
-              ${schoolClock(span.start, span.end, now)}
+              ${schoolClock(span.start, span.end, now, mark)}
               <span class="clock-zoom-hours">${timeSpan(span.start, span.end, now)}</span>
             </button>`,
           close,
@@ -647,8 +793,49 @@ function boardClock(
       );
     }}
   >
-    ${schoolClock(span.start, span.end, ctx)}
+    ${schoolClock(span.start, span.end, ctx, mark)}
   </button>`;
+}
+
+/**
+ * A child's head, the same in every look: its face and name with its presence under the name, the
+ * large line of what the day waits for or the school hours, the clock beside them on the board,
+ * and under them a line of the rest.
+ */
+function childHead(
+  item: OverviewChild,
+  ctx: ViewContext,
+  state: CardState,
+  options: OverviewOptions,
+  { clock, shared }: { readonly clock: boolean; readonly shared: boolean },
+): TemplateResult {
+  // A child sick or on a vacation is not waited for: its day says the school hours alone.
+  const resting =
+    options.absence.ongoing.has(item.child.child_id) ||
+    item.presence?.kind === "sick" ||
+    item.presence?.kind === "ask";
+  const waited = resting ? undefined : waitedFor(item, ctx);
+  const span = item.content?.hours;
+  const marks = html`${sickMark(item, ctx, state, options)}${presencePill(item, ctx, state, options)}`;
+  return html`<div class="ov-head">
+    <div class="ov-head-main">
+      <div class="ov-head-who">
+        ${who(item, ctx, state, options)}
+        <div class="ov-head-state">${marks}</div>
+      </div>
+      ${
+        waited
+          ? bigButton(item, waited, ctx, state, options)
+          : span
+            ? html`<div class="ov-big">
+                ${hoursOf(item, span, ctx, state, options, (text) => html`<span class="ov-big-value">${text}</span>`)}
+              </div>`
+            : nothing
+      }
+    </div>
+    ${clock ? boardClock(item, ctx, state, options) : nothing}
+    ${smallLine(item, smallParts(item, waited?.big, ctx, options, { shared, resting }), ctx, state, options)}
+  </div>`;
 }
 
 // The lessons held, a subject once, in the order of the timetable: each tile opens its first.
@@ -740,17 +927,7 @@ function rows(
     ${view.children.map(
       (item, index) =>
         html`<section class="ov-row">
-          <div class="ov-top">
-            <div class="ov-ident">${who(item, ctx, state, options)}</div>
-            <span class="ov-status"
-              ><span class="ov-hours"
-                >${dayLine(item, ctx, view.sameDay !== undefined)}${hoursOf(item, ctx, state, options)}${openChip(item, ctx, state, options)}</span
-              >
-              ${sickMark(item, ctx, state, options)} ${presencePill(item, ctx, state, options)}<span
-                class="ov-break"
-              ></span
-            ></span>
-          </div>
+          ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined })}
           ${waiting(item, ctx)}
           ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
           ${packChips(
@@ -783,13 +960,7 @@ function columns(
     ${view.children.map(
       (item, index) =>
         html`<section class="ov-col">
-          <div class="ov-col-head">
-            ${who(item, ctx, state, options)} ${sickMark(item, ctx, state, options)}
-            ${presencePill(item, ctx, state, options)}
-          </div>
-          <span class="ov-hours"
-            >${dayLine(item, ctx, view.sameDay !== undefined)}${hoursOf(item, ctx, state, options)}${openChip(item, ctx, state, options)}</span
-          >
+          ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined })}
           ${waiting(item, ctx)}
           ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
           ${packChips(
@@ -823,23 +994,15 @@ function panel(
     packed.items.map((thing) => ({ thing, subject: packed.subject })),
   );
   const today = item.focus.day === ctx.today;
-  // The name, the hours and the first heading stand in a column of their own, the clock or the
-  // presence beside them, so that children side by side line up whatever stands at the right.
   return html`<section class="ov-panel">
-    <div class="ov-panel-top">
-      <div class="ov-panel-main">
-        ${who(item, ctx, state, options)} ${hoursBig(item, ctx, state, options)}
-        ${openChip(item, ctx, state, options)} ${sickMark(item, ctx, state, options)}
-        ${
-          content
-            ? html`<span class="board-head"
-                >${today ? ctx.t("boardToday") : ctx.t("boardTomorrow", { day: capitalize(formatWeekday(content.view.day, ctx.language), ctx.language) })}</span
-              >`
-            : nothing
-        }
-      </div>
-      <div class="ov-panel-side">${boardClock(item, ctx, state, options)}</div>
-    </div>
+    ${childHead(item, ctx, state, options, { clock: options.looks.board.clock === "analog", shared: true })}
+    ${
+      content
+        ? html`<span class="board-head"
+            >${today ? ctx.t("boardToday") : ctx.t("boardTomorrow", { day: capitalize(formatWeekday(content.view.day, ctx.language), ctx.language) })}</span
+          >`
+        : nothing
+    }
     ${waiting(item, ctx)}
     ${
       content
@@ -1316,6 +1479,7 @@ function childWindow(
   };
   const pickup = links.pickup(child);
   const away = links.vacation(child);
+  const hours = options.hours.get(child.child_id);
   const link = (key: string, text: string, open: () => void, cls = "text-button"): TemplateResult =>
     html`<button
       class=${cls}
@@ -1372,6 +1536,13 @@ function childWindow(
           day !== undefined && times?.opens
             ? link(`child-plan|${id}|${day}`, t("kgEditTitle"), () => {
                 links.plan(child, day, `child-plan|${id}|${day}`);
+              })
+            : nothing
+        }
+        ${
+          hours
+            ? link(`child-hours|${id}`, t("hoursTitle"), () => {
+                openHours(state, child, hours, `child-hours|${id}`, day);
               })
             : nothing
         }
