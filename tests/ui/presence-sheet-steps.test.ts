@@ -158,7 +158,7 @@ describe("deleting a repeat", () => {
 });
 
 describe("the live region", () => {
-  it("is on the page from the first render, and says a save once the sheet is gone", async () => {
+  it("is on the page from the first render, says a save, and stays once the sheet is gone", async () => {
     const { card, hass } = await presence({ config: { children: [1001] } });
     const region = recordsFor(hass.connection).region;
     expect(region.isConnected).toBe(true);
@@ -167,11 +167,13 @@ describe("the live region", () => {
     await write(card, "#kg-exit", "15:10");
     await tap(card, "dialog .kg-save");
     await settled(card);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(region.parentElement).toBe(document.body);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
     expect(region.textContent).not.toBe("Gemt for Ida i dag.");
     await vi.advanceTimersByTimeAsync(SAY_MS);
     expect(region.textContent).toBe("Gemt for Ida i dag.");
+    await tap(card, "dialog .kg-done");
+    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(region.parentElement).toBe(document.body);
   });
 });
 
@@ -352,7 +354,7 @@ describe("the sheet's checks", () => {
     ]);
   });
 
-  it("says a day still not known after a check, and closes once it is found saved", async () => {
+  it("says a day still not known after a check, and that it is saved once found so", async () => {
     const results = ["unknown", "done"];
     const { card } = await presence({
       commands: commands({
@@ -373,7 +375,7 @@ describe("the sheet's checks", () => {
     ]);
     await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
     expect(snack(card)).toBe("Gemt for Ida i dag. Aula svarede med en fejl, men tiderne er gemt.");
   });
 
@@ -441,10 +443,7 @@ describe("the sheet's fields", () => {
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem fredag"]);
-    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-    more.open = true;
-    more.dispatchEvent(new Event("toggle"));
-    await settled(card);
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await choose(card, "Hver anden uge");
     await settled(card);
     expect(texts(card, "dialog .kg-repeat .field-help")[1]).toBe(
@@ -464,10 +463,7 @@ describe("the sheet's fields", () => {
     });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-    more.open = true;
-    more.dispatchEvent(new Event("toggle"));
-    await settled(card);
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await choose(card, "Hver uge");
     await settled(card);
     await offline(card, hass);
@@ -568,10 +564,7 @@ describe("the sheet's saves", () => {
     records.set(record(IDA, "2026-11-05", { hidden: true }));
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-    more.open = true;
-    more.dispatchEvent(new Event("toggle"));
-    await settled(card);
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await choose(card, "Hver uge");
     await settled(card);
     await save(card);
@@ -638,10 +631,7 @@ describe("the sheet's saves", () => {
     const { card } = await presence();
     await tap(card, ".kg-more-weeks");
     await tap(card, row(1001, "2026-11-03"));
-    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-    more.open = true;
-    more.dispatchEvent(new Event("toggle"));
-    await settled(card);
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await choose(card, "Hver anden uge");
     expect(texts(card, "dialog .kg-repeat .field-help")[1]).toBe(
       "Gentages i ulige uger fra uge 45.",
@@ -715,10 +705,7 @@ describe("an error of the sheet", () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
     await write(card, "#kg-entry", "08:00");
-    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-    more.open = true;
-    more.dispatchEvent(new Event("toggle"));
-    await settled(card);
+    await tap(card, 'dialog .kg-step-row[data-step="spare"]');
     const spare = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
     spare.checked = true;
     spare.dispatchEvent(new Event("change"));
@@ -732,6 +719,7 @@ describe("an error of the sheet", () => {
     expect(
       find(card, "#kg-spareComment", undefined, HTMLElement).getAttribute("aria-invalid"),
     ).toBe("true");
+    await tap(card, "dialog .kg-step-back");
     await tap(card, "dialog .face-choice", "Ida");
     expect(spoken(card, root(card).querySelector("#kg-for"))).toEqual(["Vælg mindst ét barn."]);
   });

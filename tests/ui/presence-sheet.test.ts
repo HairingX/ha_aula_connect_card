@@ -66,11 +66,16 @@ function options(card: Card): string[] {
   return texts(card, "dialog .kg-option .kg-option-label");
 }
 
-async function openMore(card: Card): Promise<void> {
-  const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-  more.open = true;
-  more.dispatchEvent(new Event("toggle"));
-  await settled(card);
+async function openStep(card: Card, step: "repeat" | "spare"): Promise<void> {
+  await tap(card, `dialog .kg-step-row[data-step="${step}"]`);
+}
+
+async function back(card: Card): Promise<void> {
+  await tap(card, "dialog .kg-step-back");
+}
+
+function rowValue(card: Card, step: "repeat" | "spare"): string[] {
+  return texts(card, `dialog .kg-step-row[data-step="${step}"] .kg-step-value`);
 }
 
 describe("who collects", () => {
@@ -327,10 +332,8 @@ describe("more about the day", () => {
   it("says of the times, not of the children, what is saved and what repeats", async () => {
     const { card } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
-      "Gentages: Ida kun torsdag 29. okt. · Oskar aldrig",
-    );
-    await openMore(card);
+    expect(rowValue(card, "repeat")).toEqual(["Kun denne dag"]);
+    await openStep(card, "repeat");
     expect(texts(card, "dialog .field-help")).toContain(
       "Gælder kun Oskar. Idas tider gemmes kun for torsdag 29. okt.",
     );
@@ -341,10 +344,8 @@ describe("more about the day", () => {
   it("changes the remarks and the activity, and says what they are", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-part-more .kg-part-value")).toEqual([
-      "Bemærkninger: ”Tager cyklen med” · Ingen fritidsaktivitet · Gentages: Ida kun torsdag 29. okt.",
-    ]);
-    await openMore(card);
+    expect(rowValue(card, "spare")).toEqual(["Ingen"]);
+    expect(all(card, 'dialog .kg-step-row[data-step="repeat"]')).toHaveLength(0);
     expect(texts(card, "#kg-comment-help")).toEqual(["16 af 250 tegn"]);
     await tap(card, "dialog .kg-remove");
     expect(texts(card, "#kg-comment-help")).toEqual(["Fjernes for Ida. 0 af 250 tegn"]);
@@ -359,6 +360,8 @@ describe("more about the day", () => {
     expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
       "false",
     );
+    await openStep(card, "spare");
+    expect(texts(card, "#kg-step-title")).toEqual(["Fritidsaktivitet"]);
     const spare = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
     spare.checked = true;
     spare.dispatchEvent(new Event("change"));
@@ -366,9 +369,8 @@ describe("more about the day", () => {
     await write(card, "#kg-spareStart", "13:00");
     await write(card, "#kg-spareEnd", "14:30");
     await write(card, "#kg-spareComment", "Svømning");
-    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
-      "Fritidsaktivitet: Ida 13.00–14.30",
-    );
+    await tap(card, "dialog .kg-step-done");
+    expect(rowValue(card, "spare")).toEqual(["13.00–14.30"]);
     await save(card);
     expect(sent(hass, "plan/save")[0]).toMatchObject({
       comment: "Hentes tidligt",
@@ -379,12 +381,9 @@ describe("more about the day", () => {
   it("offers the activity only where a child's institution has it", async () => {
     const { card } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    await openMore(card);
+    await openStep(card, "spare");
     expect(texts(card, "dialog .kg-spare .kg-tag")).toEqual(["kun Ida"]);
     expect(texts(card, "dialog .kg-spare .field-help")[0]).toContain("Oskar");
-    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
-      "Bemærkninger: Ida – ”Tager cyklen med” · Oskar – ingen",
-    );
   });
 
   it("repeats a day from it, to an end written, picked or none", async () => {
@@ -399,7 +398,7 @@ describe("more about the day", () => {
     });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    await openMore(card);
+    await openStep(card, "repeat");
     expect(texts(card, "dialog .kg-repeat .field-help")[0]).toContain("Ida");
     await choose(card, "Hver uge");
     expect(texts(card, "dialog .kg-repeat .field-help")[1]).toContain("44");
@@ -437,6 +436,7 @@ describe("more about the day", () => {
     await choose(card, "Hver anden uge");
     await settled(card);
     await choose(card, "Aldrig");
+    await back(card);
     await write(card, "#kg-entry", "08:30");
     await save(card);
     expect(sent(hass, "plan/overlap").length).toBeGreaterThan(0);
@@ -447,7 +447,7 @@ describe("more about the day", () => {
     const { card, hass } = await presence({ config: { children: [1001] } });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    await openMore(card);
+    await openStep(card, "repeat");
     await choose(card, "Hver uge");
     await write(card, "#kg-repeatTo", "nu");
     expect(texts(card, "#kg-repeatTo-error")).toEqual(["Skriv datoen som 18.12 eller 18.12.2026."]);
@@ -456,6 +456,7 @@ describe("more about the day", () => {
     await choose(card, "Hver uge");
     expect(find(card, "#kg-repeatTo", undefined, HTMLInputElement).value).not.toBe("nu");
     await choose(card, "Aldrig");
+    await back(card);
     await write(card, "#kg-entry", "08:30");
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(1);
@@ -465,7 +466,7 @@ describe("more about the day", () => {
     const { card, hass } = await presence({ config: { children: [1001] } });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    await openMore(card);
+    await openStep(card, "repeat");
     await choose(card, "Hver uge");
     const end = find(card, "#kg-repeatTo", undefined, HTMLInputElement);
     end.value = "18.13";
@@ -485,7 +486,7 @@ describe("more about the day", () => {
     const { card } = await presence();
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    await openMore(card);
+    await openStep(card, "repeat");
     await choose(card, "Hver uge");
     expect(all(card, "dialog .kg-pick, dialog .kg-picker")).toHaveLength(0);
     expect(texts(card, "#kg-repeatTo-help")[0]).toContain(
@@ -500,7 +501,7 @@ describe("more about the day", () => {
     });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    await openMore(card);
+    await openStep(card, "repeat");
     await choose(card, "Hver uge");
     expect(texts(card, "#kg-save-note")).toEqual(["Venter på svaret om overlap."]);
     answer = () => {
@@ -520,13 +521,15 @@ describe("a repeat", () => {
   it("is changed for the day alone, or the series from it", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
+    expect(texts(card, "dialog .kg-scope-open")).toEqual([
+      "Ret Idas gentagelse, hver torsdag til 17. dec.",
+    ]);
+    expect(windowText(card)).not.toContain("gentagelse hver");
     await tap(card, "dialog .kg-scope-open");
-    expect(texts(card, "dialog .kg-scope legend")[0]).toContain("Idas torsdag");
-    await tap(card, "dialog .kg-scope-close");
+    expect(texts(card, "dialog .kg-scope-title")).toEqual(["Du retter Idas gentagelse"]);
+    await tap(card, "dialog .kg-scope-day");
     expect(all(card, "dialog .kg-scope")).toHaveLength(0);
     await tap(card, "dialog .kg-scope-open");
-    await choose(card, "Hele Idas serie");
-    expect(all(card, "dialog .kg-scope-close")).toHaveLength(0);
     await write(card, "#kg-exit", "16:00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
     await save(card);
@@ -575,8 +578,8 @@ describe("a repeat", () => {
     await settled(card);
     await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
-    expect(snack(card)).toContain("Idas gentagelse er slettet");
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
+    expect(windowText(card)).toContain("Idas gentagelse er slettet");
     expect(sent(hass, "check")).toEqual([
       { type: "aula_connect/check", unsettled_id: "u-own" },
       { type: "aula_connect/check", unsettled_id: "u-own" },
@@ -629,7 +632,10 @@ describe("a repeat", () => {
         date: TODAY,
       },
     ]);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
+    expect(texts(card, "dialog .kg-receipt-list li")).toEqual([
+      "I Ida Idas gentagelse er slettet fra torsdag 29. okt.",
+    ]);
     expect(snack(card)).toBe("Idas gentagelse er slettet fra torsdag 29. okt.");
   });
 });

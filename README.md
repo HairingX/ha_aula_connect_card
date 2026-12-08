@@ -543,48 +543,57 @@ A tap on a child's row opens the sheet **Ret tider** for that day with the child
 alle i dag** opens it with every child whose day may be planned. **For** chooses the children; a
 child that cannot be chosen says why, and one the children's bar hides is offered but not chosen.
 
-The sheet shows the day at a glance: a bar for each child of its time within its institution's
-hours, and a folded row for each part of the day, saying what it is now - **Kommer** "08.00",
-**Hjem** "Hentes af · 15.30", **Henter** "Lise Testesen (Mor)" and **Flere valg**. A tap opens one
-part and closes the one open; where Save finds something missing or wrong, its part opens. The
-sheet asks what Aula asks, as far as each child's institution lets the family set it, one field
-for all the children chosen - where their values differ, the part says **Hver sin**, the field
-says what each had, and left empty, each keeps its own:
+The sheet asks what Aula asks, as far as each child's institution lets the family set it, one field
+for all the children chosen, all on one page. Where their values differ, a field says what each had,
+a row says **Hver sin**, and left empty, each keeps its own:
 
-![Hjem opened, its time picked or chosen from the times used most](docs/presence-thu-1000-380-light-blue-da-2child-sheet-home.png)
-
-- **Kommer**: **Kommer kl.**, where the institutions let the family set it.
-- **Hjem**: **Sådan kommer … hjem**, **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem
-  med**, those the institutions offer, each saying for which children it is not offered; then
-  **Hentes kl.**, **Sendes hjem kl.** or **Går kl.**, or for **Selvbestemmer** its from and to,
-  and for **Gå hjem med** the children each child may go home with, asked of Aula only once it is
-  chosen.
-- **Henter**, only where the children are collected: the parents and the others who may collect
+- **Tider**: **Kommer kl.** and the time the day ends side by side - **Hentes kl.**, **Sendes hjem
+  kl.** or **Går kl.**, or for **Selvbestemmer** its from and to - with the institutions' hours
+  under them, "Åbent 06.30–17.00." Until the way home is chosen, it says to choose it to set the
+  time it ends, where the family sets that time.
+- **Sådan kommer … hjem**: **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem med**,
+  those the institutions offer, each saying for which children it is not offered, and what follows
+  from it at once: for **Hentes af**, who collects - the parents and the others who may collect
   them, filtered as you type, and, from two letters, the classes' contact lists where the login
-  reads them; **Ofte brugte**, on a tap, lists the names who collected them most in the last 60
-  days, each chosen on a tap. A name not saved before is added for the children who have it not
-  before the times are saved, once.
-- **Flere valg**: **Bemærkninger**, up to 250 characters, **Skal sendes til fritidsaktivitet** with
-  its times and a comment where the institution has it, and **Gentag**: **Aldrig**, **Hver uge**
-  or **Hver anden uge** - "Gentages i lige uger fra uge 44." - with a **Slutdato for gentagelse**,
-  written or picked, or **Ingen slutdato**.
+  reads them; a name not saved before is added for the children who have it not before the times
+  are saved, once - and for **Gå hjem med**, the children each child may go home with, asked of
+  Aula only once it is chosen. Under it, **Bemærkninger**, up to 250 characters.
+- A row for each rarer choice, saying what it is now, which opens it as a step of its own, with
+  **Tilbage** and **Færdig** back to the day: **Gentag**, "Kun denne dag", where the day may
+  repeat - **Aldrig**, **Hver uge** or **Hver anden uge**, "Gentages i lige uger fra uge 44.", with
+  a **Slutdato for gentagelse**, written or picked, or **Ingen slutdato** - and **Fritidsaktivitet**,
+  **Skal sendes til fritidsaktivitet** with its times and a comment, where the institution has it.
 
-A time is chosen with the device's own time picker, with the hours the institutions are open, and
-under the time a child comes or goes, **Mest brugt** offers the other times it came or went most
-in the last 60 days, within the hours, each set on a tap. A time before the institutions open or
-after they close is set to their opening or closing time once the field is left, and the field
-says so: "Lukker 17.00, så tiden er sat til 17.00." Where children of several institutions are
-chosen, it is held to the hours they all keep open. Above its button, the sheet's foot says what
-each part changes, only what changed of it: "Hjem: 15.30 → 16.00".
+![The times used most behind the pick-up time's ✦](docs/presence-thu-1000-380-light-blue-da-2child-sheet-suggest.png)
+
+A time is chosen with the device's own time picker. The ✦ in the field of the time a child comes
+or goes lists, on a tap, the other times it came or went most in the last 60 days, within the
+hours, each set on a tap; the ✦ in who collects lists the names who collected it most. The list
+closes on Escape or once the focus leaves the field. A time before the institutions open or after
+they close is set to their opening or closing time once the field is left, and the field says so:
+"Lukker 17.00, så tiden er sat til 17.00." Where children of several institutions are chosen, it
+is held to the hours they all keep open. Above its button, the sheet's foot says what each part
+changes, only what changed of it: "Hjem: 15.30 → 16.00". Where Save finds something missing or
+wrong, the field says what, as Aula checks it, and the focus goes to the first; a field in a step
+opens its step, and its row says **Skal rettes** once back.
+
+![What was saved, said in the sheet](docs/presence-thu-1000-380-light-blue-da-2child-sheet-saved.png)
+
+Once every child's change is done, the sheet says so, **Gemt i Aula**, with a line for each child
+
+- "Ida i dag" or "Ida fra i dag", and the day as Aula has it now - until **Luk** closes it, or **Ret
+  igen** offers the day again as Aula has it now.
 
 **Meld syg** in the sheet's head opens the [sick window](#reporting-sick) over it, and a child
 reported sick today is listed with **Fortryd**.
 
 ![A repeat that overwrites times saved before](docs/presence-thu-1000-380-light-blue-da-2child-overlap.png)
 
-A day of a series is changed for that day alone, "Du retter kun denne torsdag", until **Skift**
-chooses the whole series from it; there, **Slet Idas gentagelse fra torsdag 29. okt.** deletes the
-series from that day on, in a step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
+A day of a series is changed for that day alone, and the sheet says nothing of the series but
+its button, **Ret Idas gentagelse, hver torsdag til 17. dec.**, which chooses the whole series
+from that day: "Du retter Idas gentagelse", with **Ret kun i dag i stedet** back to the day alone, and
+**Slet Idas gentagelse fra torsdag 29. okt.**, which deletes the series from that day on, in a
+step of its own. A plan on its own day is never deleted, only changed, as in Aula. Where a
 repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
 so before the tap: "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra torsdag 12.
 nov. til torsdag 17. dec. Gemmer du, overskrives de." Its one button says what it does: **Gem i

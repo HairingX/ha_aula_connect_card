@@ -111,7 +111,7 @@ describe("a save Aula Connect found not done", () => {
     code = undefined;
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(2);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
   });
 });
 

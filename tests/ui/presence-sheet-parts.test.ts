@@ -5,6 +5,7 @@ import "../../src/index.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import { OPENING_HOURS } from "../fixtures/family.ts";
 import { all, unmountAll } from "../fixtures/mount.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import {
   choose,
   commands,
@@ -17,74 +18,71 @@ import {
 
 usePresenceTests();
 
-function parts(card: Parameters<typeof all>[0]): HTMLDetailsElement[] {
-  return all(card, "dialog details.kg-part").map((part) => part as HTMLDetailsElement);
-}
-
-async function open(card: Parameters<typeof all>[0], name: string): Promise<void> {
-  const part = find(card, `dialog details.kg-part-${name}`, undefined, HTMLDetailsElement);
-  part.open = true;
-  part.dispatchEvent(new Event("toggle"));
+/** Lets the focus leave an element for another, as a browser says it. */
+async function leave(
+  card: Parameters<typeof all>[0],
+  from: string,
+  to: Element | null,
+): Promise<void> {
+  find(card, from, undefined, HTMLElement).dispatchEvent(
+    new FocusEvent("focusout", { bubbles: true, relatedTarget: to }),
+  );
   await settled(card);
 }
 
 describe("the times sheet at a glance", () => {
-  it("shows the day as a folded part each for coming, going home, who collects and more", async () => {
+  it("shows both times side by side, how the day ends, and a row for each rarer choice", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-part > summary .kg-part-label")).toEqual([
-      "Kommer",
-      "Hjem",
-      "Henter",
-      "Flere valg",
+    expect(texts(card, "dialog .kg-section-title")).toEqual(["Tider", "Sådan kommer Ida hjem"]);
+    expect(texts(card, "dialog .kg-times .field-label")).toEqual(["Kommer kl.", "Hentes kl."]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
+    expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual(["Fritidsaktivitet"]);
+    expect(texts(card, "dialog .kg-step-row .kg-step-value")).toEqual(["Ingen"]);
+    expect(all(card, "dialog details")).toHaveLength(0);
+    await tap(card, "dialog .kg-scope-open");
+    expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual([
+      "Gentag",
+      "Fritidsaktivitet",
     ]);
-    expect(texts(card, "dialog .kg-part > summary .kg-part-value").slice(0, 3)).toEqual([
-      "08.00",
-      "Hentes af · 15.30",
-      "Lise Testesen (Mor)",
-    ]);
-    expect(parts(card).every((part) => !part.open)).toBe(true);
+    expect(texts(card, "dialog .kg-step-row .kg-step-value")[0]).toBe(
+      "Hver uge, til torsdag 17. dec.",
+    );
   });
 
-  it("opens one part at a time", async () => {
+  it("asks how the day ends before it offers the time it ends, where the family sets it", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await open(card, "home");
-    await open(card, "entry");
-    expect(parts(card).map((part) => part.open)).toEqual([true, false, false, false]);
-    // The browser tells of the part the sheet closed too, which changes nothing.
-    const home = find(card, "dialog details.kg-part-home", undefined, HTMLDetailsElement);
-    home.dispatchEvent(new Event("toggle"));
-    await settled(card);
-    expect(parts(card).map((part) => part.open)).toEqual([true, false, false, false]);
-    const entry = find(card, "dialog details.kg-part-entry", undefined, HTMLDetailsElement);
-    entry.open = false;
-    entry.dispatchEvent(new Event("toggle"));
-    await settled(card);
-    expect(parts(card).every((part) => !part.open)).toBe(true);
+    await tap(card, ".face-choice", "Oskar");
+    expect(texts(card, "dialog .kg-times .field-label")).toEqual(["Kommer kl."]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual([
+      "Åbent 06.30–17.00. Vælg, hvordan dagen slutter, for at sætte tiden for den.",
+    ]);
+    await choose(card, "Send hjem");
+    expect(texts(card, "dialog .kg-times .field-label")).toEqual([
+      "Kommer kl.",
+      "Sendes hjem kl. kun Ida",
+    ]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
   });
 
-  it("leaves out who collects where the child is not collected", async () => {
+  it("says nothing of how the day ends where the institution sets its time", async () => {
+    const { card } = await presence();
+    await tap(card, row(1002, TODAY));
+    expect(texts(card, "dialog .kg-times .field-label")).toEqual(["Kommer kl."]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
+  });
+
+  it("leaves out who collects where the child is not collected, and asks for its two times", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await open(card, "home");
     await choose(card, "Selvbestemmer");
-    expect(all(card, "dialog details.kg-part-who")).toHaveLength(0);
-    expect(texts(card, "dialog .kg-part-home > summary .kg-part-value")).toEqual([
-      "Selvbestemmer · Ikke sat",
+    expect(all(card, "#kg-who")).toHaveLength(0);
+    expect(all(card, "#kg-selfStart")).toHaveLength(1);
+    expect(all(card, "#kg-selfEnd")).toHaveLength(1);
+    expect(texts(card, "dialog .kg-changes li")).toEqual([
+      "Hjem: Hentes af · 15.30 → Selvbestemmer · Ikke sat",
     ]);
-  });
-
-  it("draws the child's time within its institution's hours", async () => {
-    const { card } = await presence();
-    await tap(card, row(1001, TODAY));
-    const span = find(card, "dialog .kg-day-bar .kg-day-span", undefined, HTMLElement);
-    expect(span.style.left).toBe("14.29%");
-    expect(span.style.right).toBe("14.29%");
-    expect(texts(card, "dialog .kg-day-bar .kg-day-ends span")).toEqual(["06.30", "17.00"]);
-    expect(
-      find(card, "dialog .kg-day-bar", undefined, HTMLElement).getAttribute("aria-hidden"),
-    ).toBe("true");
   });
 });
 
@@ -145,52 +143,262 @@ describe("a time chosen", () => {
     }
   });
 
-  it("offers the other times used most, and sets one on a tap", async () => {
+  it("offers the other times used most only on a tap of its ✦, and sets one on a tap", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await open(card, "home");
-    expect(texts(card, "dialog .kg-part-home .kg-picks button")).toEqual(["14.00", "16.00"]);
-    await tap(card, "dialog .kg-part-home .kg-picks button", "16.00");
+    const open = find(card, '.kg-suggest-open[data-suggest="exit"]', undefined, HTMLButtonElement);
+    expect(open.getAttribute("aria-label")).toBe("Brugt oftest til Hentes kl.");
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    expect(all(card, "dialog .kg-suggest")).toHaveLength(0);
+    await tap(card, '.kg-suggest-open[data-suggest="exit"]');
+    await vi.advanceTimersByTimeAsync(0);
+    const opened = find(card, '.kg-suggest-open[data-suggest="exit"]', undefined, HTMLElement);
+    expect(opened.getAttribute("aria-expanded")).toBe("true");
+    expect(texts(card, "#kg-suggest-exit .kg-suggest-item")).toEqual(["14.00", "16.00"]);
+    expect(root(card).activeElement?.textContent.trim()).toBe("14.00");
+    await tap(card, "#kg-suggest-exit .kg-suggest-item", "16.00");
     expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16:00");
-    expect(texts(card, "dialog .kg-changes li")).toEqual(["Hjem: 15.30 → 16.00"]);
+    expect(all(card, "dialog .kg-suggest")).toHaveLength(0);
+  });
+
+  it("offers no ✦ where nothing else is used", async () => {
+    const { card } = await presence();
+    await tap(card, row(1002, TODAY));
+    expect(all(card, "dialog .kg-suggest-open")).toHaveLength(0);
+  });
+
+  it("closes the times used most on a second tap, on Escape, or once the focus leaves the field", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    const button = '.kg-suggest-open[data-suggest="entry"]';
+    await tap(card, button);
+    expect(texts(card, "#kg-suggest-entry .kg-suggest-item")).toEqual(["07.45"]);
+    await tap(card, button);
+    expect(all(card, "#kg-suggest-entry")).toHaveLength(0);
+    await tap(card, button);
+    find(card, "#kg-suggest-entry", undefined, HTMLElement).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+    );
+    await settled(card);
+    expect(all(card, "#kg-suggest-entry")).toHaveLength(1);
+    find(card, "#kg-suggest-entry", undefined, HTMLElement).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(all(card, "#kg-suggest-entry")).toHaveLength(0);
+    expect(all(card, "dialog[open]")).toHaveLength(1);
+    expect(root(card).activeElement?.getAttribute("data-suggest")).toBe("entry");
+    await tap(card, button);
+    await leave(card, "#kg-entry", root(card).querySelector(button));
+    expect(all(card, "#kg-suggest-entry")).toHaveLength(1);
+    await leave(card, "#kg-entry", root(card).querySelector("#kg-exit"));
+    expect(all(card, "#kg-suggest-entry")).toHaveLength(0);
+    await leave(card, "#kg-entry", null);
+    expect(all(card, "#kg-suggest-entry")).toHaveLength(0);
   });
 
   it("says in its foot what each part changes from and to, only what changed of it", async () => {
     const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, '.kg-suggest-open[data-suggest="exit"]');
+    await tap(card, "#kg-suggest-exit .kg-suggest-item", "16.00");
+    expect(texts(card, "dialog .kg-changes li")).toEqual(["Hjem: 15.30 → 16.00"]);
+    await choose(card, "Send hjem");
+    expect(texts(card, "dialog .kg-changes li")[0]).toContain("Hjem: ");
+  });
+
+  it("says a part emptied as none", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-comment", "");
+    expect(texts(card, "dialog .kg-changes li")).toEqual([
+      "Bemærkninger: ”Tager cyklen med” → ingen",
+    ]);
+  });
+
+  it("says a part that had nothing by what it becomes alone", async () => {
+    const { card } = await presence();
     await tap(card, row(1002, TODAY));
     await choose(card, "Hentes af");
-    expect(texts(card, "dialog .kg-changes li")).toEqual(["Hjem: Ikke sat → Hentes af · Ikke sat"]);
-    await choose(card, "Send hjem");
-    expect(texts(card, "dialog .kg-changes li")).toEqual(["Hjem: Ikke sat → Send hjem · Ikke sat"]);
+    expect(texts(card, "dialog .kg-changes li")).toEqual(["Hjem: Hentes af"]);
   });
 });
 
 describe("who collects", () => {
-  it("offers the names used most only on a tap, and chooses one on a tap", async () => {
+  it("is asked as soon as the child is collected, with the names used most behind its ✦", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await open(card, "who");
-    expect(all(card, "dialog .kg-often-name")).toHaveLength(0);
-    const button = find(card, "dialog .kg-often-open", undefined, HTMLButtonElement);
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    await tap(card, "dialog .kg-often-open");
-    expect(texts(card, "dialog .kg-often-name")).toEqual(["Mormor Grethe"]);
-    await tap(card, "dialog .kg-often-name", "Mormor Grethe");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Lise Testesen");
+    expect(all(card, "dialog .kg-adorned #kg-who")).toHaveLength(1);
+    await tap(card, '.kg-suggest-open[data-suggest="who"]');
+    expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(["Mormor Grethe"]);
+    await tap(card, "#kg-suggest-who .kg-suggest-item", "Mormor Grethe");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Mormor Grethe");
-    expect(all(card, "dialog .kg-often-name")).toHaveLength(0);
+    expect(all(card, "#kg-suggest-who")).toHaveLength(0);
+    await tap(card, '.kg-suggest-open[data-suggest="who"]');
+    expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(["Lise Testesen (Mor)"]);
+    await leave(card, "dialog .kg-suggest-scope", null);
+    expect(all(card, "#kg-suggest-who")).toHaveLength(0);
   });
 
-  it("opens its part where Save finds it empty", async () => {
+  it("is where Save takes the focus when it is empty", async () => {
     const { card } = await presence();
     await tap(card, row(1002, TODAY));
     await choose(card, "Hentes af");
     await write(card, "#kg-entry", "09:00");
-    expect(find(card, "dialog details.kg-part-who", undefined, HTMLDetailsElement).open).toBe(
-      false,
-    );
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
-    expect(find(card, "dialog details.kg-part-who", undefined, HTMLDetailsElement).open).toBe(true);
     expect(root(card).activeElement?.id).toBe("kg-who");
+  });
+});
+
+describe("a rarer choice", () => {
+  it("is a row of a class of its own, not one of Tider's days", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    expect(all(card, "dialog .kg-step-row")).toHaveLength(1);
+    expect(all(card, "dialog .kg-row, dialog .kg-rows")).toHaveLength(0);
+  });
+
+  it("opens as a step of its own, and goes back by Back, Done or Escape to its row", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, 'dialog .kg-step-row[data-step="spare"]');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.id).toBe("kg-step-title");
+    expect(texts(card, "#kg-step-title")).toEqual(["Fritidsaktivitet"]);
+    expect(all(card, "#kg-entry")).toHaveLength(0);
+    await tap(card, "dialog .kg-step-done");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.getAttribute("data-step")).toBe("spare");
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    find(card, "dialog .kg-step", undefined, HTMLElement).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    await settled(card);
+    expect(all(card, "dialog .kg-step")).toHaveLength(1);
+    find(card, "dialog .kg-step", undefined, HTMLElement).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(all(card, "dialog .kg-step")).toHaveLength(0);
+    expect(all(card, "dialog[open]")).toHaveLength(1);
+    expect(root(card).activeElement?.getAttribute("data-step")).toBe("repeat");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    await tap(card, "dialog .kg-step-back");
+    expect(all(card, "#kg-entry")).toHaveLength(1);
+  });
+
+  it("says on its row what it is, and that it needs a look once Save found it wrong", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, 'dialog .kg-step-row[data-step="spare"]');
+    const tick = find(card, "dialog .kg-spare input", undefined, HTMLInputElement);
+    tick.checked = true;
+    tick.dispatchEvent(new Event("change"));
+    await settled(card);
+    await write(card, "#kg-spareStart", "13:00");
+    await write(card, "#kg-spareEnd", "14:00");
+    await tap(card, "dialog .kg-step-back");
+    expect(texts(card, 'dialog .kg-step-row[data-step="spare"] .kg-step-value')).toEqual([
+      "13.00–14.00",
+    ]);
+    expect(all(card, "dialog .kg-step-error")).toHaveLength(0);
+    await tap(card, 'dialog .kg-step-row[data-step="spare"]');
+    await write(card, "#kg-spareEnd", "");
+    await tap(card, "dialog .kg-step-back");
+    await tap(card, "dialog .kg-save");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(texts(card, "#kg-step-title")).toEqual(["Fritidsaktivitet"]);
+    expect(texts(card, "dialog .kg-step .kg-error")).toEqual(["Skriv, hvornår aktiviteten er."]);
+    expect(root(card).activeElement?.id).toBe("kg-spareStart");
+    await tap(card, "dialog .kg-step-back");
+    const spare = find(card, 'dialog .kg-step-row[data-step="spare"]', undefined, HTMLElement);
+    expect(spare.getAttribute("aria-describedby")).toBe("kg-step-spare-error");
+    expect(texts(card, "#kg-step-spare-error")).toEqual(["Skal rettes"]);
+    await tap(card, "dialog .kg-scope-open");
+    expect(all(card, "dialog .kg-step-row[aria-describedby]")).toHaveLength(1);
+  });
+
+  it("says a repeat on its row", async () => {
+    const { card } = await presence();
+    await tap(card, row(1002, TODAY));
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    await choose(card, "Hver uge");
+    await tap(card, "dialog .kg-step-back");
+    expect(texts(card, 'dialog .kg-step-row[data-step="repeat"] .kg-step-value')[0]).toMatch(
+      /^Hver uge/,
+    );
+  });
+});
+
+describe("the rows of the rarer choices", () => {
+  it("are left out where the day neither repeats nor has an activity", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) => ({
+          ...plansOf(message),
+          fields: { entry: true, exit: true, spare_time: false },
+        }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    expect(all(card, "dialog .kg-step-rows")).toHaveLength(0);
+  });
+
+  it("say each their own where the children's series and activities differ", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plans/subscribe": (message) => {
+          const plans = plansOf({ ...message, child_id: 1001 });
+          const oskar = message.child_id === 1002;
+          const days = plans.days as Record<string, unknown>[];
+          return {
+            ...plans,
+            days: days.map((day) =>
+              day.plan === null
+                ? day
+                : {
+                    ...day,
+                    plan: {
+                      ...(day.plan as Record<string, unknown>),
+                      spare_time: oskar
+                        ? { start: "14:00", end: "15:00", comment: null }
+                        : { start: "13:00", end: "14:00", comment: null },
+                      ...(oskar ? { repeat: "every_2_weeks" } : {}),
+                    },
+                  },
+            ),
+          };
+        },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
+    await tap(card, 'dialog .kg-scope-open[data-scope="1002"]');
+    expect(texts(card, "dialog .kg-step-row .kg-step-value")).toEqual(["Hver sin", "Hver sin"]);
+  });
+});
+
+describe("the receipt", () => {
+  it("says what was saved, and offers the day again on Ret igen", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Send hjem");
+    await write(card, "#kg-exit", "15:00");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
+    expect(root(card).activeElement?.id).toBe("kg-title");
+    expect(all(card, "dialog .kg-receipt-list li")).toHaveLength(1);
+    await tap(card, "dialog .kg-again");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(all(card, "dialog .kg-receipt")).toHaveLength(0);
+    expect(all(card, "#kg-entry")).toHaveLength(1);
+    expect(root(card).activeElement?.id).toBe("kg-title");
   });
 });

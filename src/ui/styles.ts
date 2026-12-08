@@ -4888,29 +4888,18 @@ export const presence = css`
     text-transform: none;
     letter-spacing: 0;
   }
-  .kg-scope-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--aula-space-1) var(--aula-space-2);
-    margin: 0;
-    padding: var(--aula-space-2) var(--aula-space-3);
-    border-radius: var(--aula-radius);
-    background: var(--aula-fill-faint);
-  }
-  .kg-scope-line span {
-    flex: 1 1 200px;
-  }
   .kg-scope {
     position: relative;
     padding: var(--aula-space-3);
     border-radius: var(--aula-radius);
     background: var(--aula-fill-faint);
   }
-  .kg-scope-close {
-    position: absolute;
-    top: var(--aula-space-1);
-    right: var(--aula-space-1);
+  .kg-scope-title {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    font-weight: var(--aula-medium);
   }
   .kg-scope-plan {
     display: flex;
@@ -4939,148 +4928,222 @@ export const presence = css`
     font-size: var(--aula-font-l);
     font-variant-numeric: tabular-nums;
   }
-  /* The day at a glance: a line in the hours, then one folded row for each part of it. */
-  .kg-day-bars {
+  /* The day as it is changed: its times side by side, how it ends, then the rarer choices. */
+  .kg-section {
     display: flex;
     flex-direction: column;
-    gap: var(--aula-space-2);
-  }
-  .kg-day-name {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-  }
-  .kg-day-track {
-    position: relative;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--aula-fill-muted);
-  }
-  .kg-day-span {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--aula-space-1);
-    padding: 0 var(--aula-space-2);
-    overflow: hidden;
-    border-radius: 8px;
-    background: var(--kg-primary);
-    color: var(--kg-filled-text);
-    font-size: var(--aula-font-s);
-    font-weight: var(--aula-medium);
-    white-space: nowrap;
-  }
-  .kg-day-ends {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 2px;
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-  }
-  .kg-parts {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--aula-line);
-    border-radius: var(--aula-radius);
-    overflow: hidden;
-  }
-  .kg-part + .kg-part {
-    border-top: 1px solid var(--aula-line);
-  }
-  .kg-part > summary {
-    display: flex;
-    align-items: center;
     gap: var(--aula-space-3);
-    min-height: 48px;
-    padding: 0 var(--aula-space-3);
-    cursor: pointer;
-    list-style: none;
   }
-  .kg-part > summary::-webkit-details-marker {
+  /* A part of the day is named above its fields' own labels, so it reads as theirs. */
+  .kg-section-title {
+    margin: 0;
+    color: var(--aula-text);
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-medium);
+  }
+  .kg-times {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr));
+    gap: var(--aula-space-3);
+    align-items: start;
+  }
+  .kg-times .field-help:empty,
+  .kg-time-field .field-help:empty {
     display: none;
   }
-  .kg-part-label {
-    flex: none;
-    color: var(--aula-text-2);
+  .kg-times-help {
+    margin-top: calc(-1 * var(--aula-space-1));
   }
-  .kg-part-value {
+  .kg-time-field .kg-time {
+    max-width: none;
+    width: 100%;
+  }
+  /* A button set in its field's end, and the short list it opens under the field. */
+  .kg-adorned {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .kg-adorned > .text-input {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-align: end;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: var(--aula-medium);
+    padding-inline-end: 48px;
   }
-  .kg-part > summary .chevron {
-    flex: none;
-    color: var(--aula-text-2);
-    transition: transform 0.15s;
+  .kg-suggest-open {
+    position: absolute;
+    inset-inline-end: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--kg-primary);
   }
-  .kg-part[open] > summary .chevron {
-    transform: rotate(180deg);
+  .kg-suggest-open[aria-expanded="true"] {
+    background: var(--aula-fill-strong);
   }
-  .kg-part[open] {
-    background: var(--aula-fill-faint);
-  }
-  .kg-part-body {
+  .kg-suggest {
+    position: absolute;
+    z-index: 2;
+    top: calc(100% + var(--aula-space-1));
+    inset-inline-end: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--aula-space-4);
-    padding: var(--aula-space-1) var(--aula-space-3) var(--aula-space-4);
+    min-width: 11em;
+    max-width: 100%;
+    padding: var(--aula-space-1);
+    border: 1px solid var(--aula-line);
+    border-radius: var(--aula-radius);
+    background: var(--aula-surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   }
-  /* How the child goes home: tiles two by two, the one chosen marked. */
-  .kg-part .kg-types {
+  .kg-suggest-title {
+    margin: 0;
+    padding: var(--aula-space-1) var(--aula-space-2);
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-suggest-item {
+    min-height: 40px;
+    padding: 0 var(--aula-space-2);
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .kg-suggest-item:hover,
+  .kg-suggest-item:focus-visible {
+    background: var(--aula-fill-strong);
+  }
+  /* How the day ends: tiles two by two, the one chosen marked, what it takes right under them. */
+  .kg-types {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--aula-space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
-  .kg-part .kg-types > :not(.kg-radio) {
+  .kg-types > :not(.kg-radio) {
     grid-column: 1 / -1;
   }
-  .kg-part .kg-types .kg-radio {
+  .kg-types .kg-radio {
     flex-wrap: wrap;
     padding: var(--aula-space-1) var(--aula-space-2);
     border: 1px solid var(--aula-line);
     border-radius: var(--aula-radius);
     background: var(--aula-surface);
   }
-  .kg-part .kg-types .kg-radio:has(input:checked) {
+  .kg-types .kg-radio:has(input:checked) {
     border-color: var(--kg-primary);
     box-shadow: inset 0 0 0 1px var(--kg-primary);
   }
-  /* The times and names used most: small, beside the field, never in its place. */
-  .kg-picks {
+  /* The rarer choices: a row each, saying what it is, opening a step of its own. */
+  .kg-step-rows {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--aula-line);
+  }
+  .kg-step-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--aula-space-1) var(--aula-space-2);
-  }
-  .kg-picks-label {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-  }
-  .kg-pick-time {
-    min-height: 32px;
-    padding: 0 var(--aula-space-3);
-    border: 1px solid var(--aula-line);
-    border-radius: 999px;
-    background: var(--aula-surface);
+    gap: 0 var(--aula-space-3);
+    min-height: 48px;
+    padding: var(--aula-space-1) 0;
+    border: 0;
+    border-bottom: 1px solid var(--aula-line);
+    background: none;
     color: inherit;
     font: inherit;
-    font-size: var(--aula-font-s);
+    text-align: start;
     cursor: pointer;
   }
-  .kg-often {
+  .kg-step-label {
+    flex: none;
+  }
+  .kg-step-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--aula-text-2);
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kg-step-row .chevron {
+    flex: none;
+    color: var(--aula-text-2);
+  }
+  .kg-step-error {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: var(--aula-space-1);
+    color: var(--error-color, #db4437);
+    font-size: var(--aula-font-s);
+    --mdc-icon-size: 16px;
+  }
+  .kg-step {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .kg-step-head {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    gap: var(--aula-space-1);
+  }
+  .kg-step-back {
+    margin-inline-start: calc(-1 * var(--aula-space-3));
+  }
+  .kg-step-done {
+    align-self: flex-end;
+  }
+  .kg-repeat {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  /* What was saved, shown in the window until it is closed or changed again. */
+  .kg-receipt {
+    display: flex;
+    flex-direction: column;
     gap: var(--aula-space-2);
   }
-  .kg-often .choices {
-    flex-wrap: wrap;
+  .kg-receipt-title {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-medium);
+  }
+  .kg-receipt-title ha-icon {
+    color: var(--success-color, #43a047);
+  }
+  .kg-receipt-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    --aula-face: 36px;
+  }
+  .kg-receipt-list li {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    padding: var(--aula-space-2) 0;
+    border-top: 1px solid var(--aula-line);
+  }
+  .kg-receipt-text {
+    display: flex;
+    flex-direction: column;
+    color: var(--aula-text-2);
+  }
+  .kg-receipt-who {
+    color: var(--aula-text);
+    font-weight: var(--aula-medium);
   }
   .kg-changes {
     margin: 0;

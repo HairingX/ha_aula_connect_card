@@ -258,13 +258,13 @@ describe("Tider", () => {
 });
 
 describe("the sheet", () => {
-  it("opens a child's day, saves what changed, and closes with the day lit up", async () => {
+  it("opens a child's day, saves what changed, says so, and closes with the day lit up", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
     expect(windowText(card)).toContain("Ret tider I dag, torsdag 29. oktober");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda"]);
-    expect(texts(card, "dialog .kg-scope-line span")).toEqual([
-      "Ida: hver torsdag til 17. dec. Du retter kun denne torsdag.",
+    expect(texts(card, "dialog .kg-scope-open")).toEqual([
+      "Ret Idas gentagelse, hver torsdag til 17. dec.",
     ]);
     expect(texts(card, "#kg-save-note")).toEqual(["Intet er ændret endnu."]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
@@ -294,8 +294,10 @@ describe("the sheet", () => {
         repeat_to: "2026-12-17",
       },
     ]);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
     expect(snack(card)).toBe("Gemt for Ida i dag.");
+    await tap(card, "dialog .kg-done");
+    expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(find(card, row(1001, TODAY)).classList.contains("lit")).toBe(true);
     await vi.advanceTimersByTimeAsync(6_000);
     await settled(card);
@@ -306,7 +308,7 @@ describe("the sheet", () => {
     const { card, hass } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda", "OOskar"]);
-    expect(texts(card, "dialog .kg-types legend")).toEqual(["Sådan kommer de hjem"]);
+    expect(texts(card, "#kg-end-title")).toEqual(["Sådan kommer de hjem"]);
     expect(texts(card, "dialog .kg-types .kg-tag")).toEqual([
       "Tilbydes ikke for Oskar",
       "Tilbydes ikke for Oskar",
@@ -315,13 +317,17 @@ describe("the sheet", () => {
       "Før: Ida – Hentes af · Oskar – ingen. Intet valgt: hver beholder sin.",
     ]);
     expect(texts(card, "#kg-entry-notes")).toEqual([
-      "Før: Ida – 08.00 · Oskar – ingen. Tomt felt: hver beholder sin. Åbent 06.30–17.00.",
+      "Før: Ida – 08.00 · Oskar – ingen. Tomt felt: hver beholder sin.",
+    ]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual([
+      "Åbent 06.30–17.00. Vælg, hvordan dagen slutter, for at sætte tiden for den.",
     ]);
     await choose(card, "Hentes af");
     expect(texts(card, "dialog label[for=kg-exit]")).toEqual(["Hentes kl. kun Ida"]);
     expect(texts(card, "#kg-exit-notes")).toEqual([
-      "Åbent 06.30–17.00. Oskars institution sætter selv, hvornår barnet går.",
+      "Oskars institution sætter selv, hvornår barnet går.",
     ]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
     await tap(card, "dialog .kg-option", "Mormor Grethe");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Mormor Grethe");
     await save(card);

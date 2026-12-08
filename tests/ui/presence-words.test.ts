@@ -39,21 +39,21 @@ describe("the sheet in English", () => {
     const { card } = await presence({ language: "en" });
     await tap(card, row(1001, TODAY));
     await choose(card, "Decides");
-    expect(texts(card, "dialog .field-help")).toContain(
-      "Ida goes home alone between the two times.",
-    );
+    expect(texts(card, "dialog .kg-times-help")).toEqual([
+      "Open 06:30–17:00. Ida goes home alone between the two times.",
+    ]);
   });
 
   it("quotes as English does, and says the verb of the children left alone", async () => {
     const { card } = await presence({ language: "en" });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    expect(plain(texts(card, "dialog .field-help"))).toEqual(
-      expect.arrayContaining([
-        "Applies only to Oskar. Ida's times are saved for Thursday, Oct 29 alone.",
-      ]),
-    );
-    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
-      "Remarks: Ida – “Tager cyklen med” · Oskar – none",
+    await write(card, "#kg-comment", "Tager cyklen med");
+    expect(texts(card, "dialog .kg-changes li")).toEqual([
+      "Remarks: Each their own → “Tager cyklen med”",
+    ]);
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    expect(plain(texts(card, "dialog .field-help"))).toContain(
+      "Applies only to Oskar. Ida's times are saved for Thursday, Oct 29 alone.",
     );
   });
 
@@ -63,7 +63,10 @@ describe("the sheet in English", () => {
     await write(card, "#kg-entry", "");
     await settled(card);
     expect(texts(card, "#kg-entry-notes")).toEqual([
-      "Before: Ida – 08:00 · Oskar – none. Empty field: each keeps their own. Open 06:30–17:00.",
+      "Before: Ida – 08:00 · Oskar – none. Empty field: each keeps their own.",
+    ]);
+    expect(texts(card, "dialog .kg-times-help")).toEqual([
+      "Open 06:30–17:00. Choose how the day ends to set the time it ends.",
     ]);
   });
 });

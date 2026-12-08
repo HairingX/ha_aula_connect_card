@@ -468,11 +468,14 @@ describe("Komme/gå left alone", () => {
 });
 
 describe("Komme/gå's folds", () => {
-  it("each show a chevron that turns as it opens", async () => {
+  it("each show a chevron, as do the rows of a day's window", async () => {
     const { card } = await presence();
     expect(all(card, ".kg-coming > summary .chevron")).toHaveLength(1);
     await tap(card, row(1001, TODAY));
-    expect(all(card, "dialog .kg-more > summary .chevron")).toHaveLength(1);
+    expect(all(card, "dialog .kg-step-row")).not.toHaveLength(0);
+    expect(all(card, "dialog .kg-step-row .chevron")).toHaveLength(
+      all(card, "dialog .kg-step-row").length,
+    );
   });
 });
 

@@ -321,14 +321,21 @@ const SICK_ONLY = { ...ABSENCE, config: { vacation: false } } as const;
 const VACATION_ONLY = { ...ABSENCE, config: { sick: false } } as const;
 const PICKUP = { click: "#kg-tab-pickup" } as const;
 
-// Ida's weekly Thursday, today, in Tider's sheet; a series is changed as a whole, every other
-// week, over times saved before.
+// Ida's weekly Thursday, today, in Tider's sheet: the times used most behind the pick-up time's
+// button, sent home and saved, and the series changed as a whole, every other week, over times
+// saved before.
 const IDA_THURSDAY = '[data-row="1001|2026-10-29"]';
+const PLAN_SUGGEST = 'dialog .kg-suggest-open[data-suggest="exit"]';
+const PLAN_SEND_HOME = "dialog .kg-types label.kg-radio:nth-of-type(3)";
+const PLAN_SAVE = "dialog .kg-save";
 const PLAN_SCOPE = "dialog .kg-scope-open";
-const PLAN_SERIES = "dialog .kg-scope label.kg-radio:nth-of-type(2)";
-const PLAN_MORE = "dialog details.kg-more summary";
-const PLAN_HOME = "dialog details.kg-part-home summary";
+const PLAN_REPEAT = 'dialog .kg-step-row[data-step="repeat"]';
 const PLAN_EVERY_2_WEEKS = "dialog .kg-repeat label.kg-radio:nth-of-type(3)";
+const SHEET_SHOTS = [
+  { tag: "sheet" },
+  { then: [PLAN_SUGGEST], tag: "sheet-suggest" },
+  { then: [PLAN_SEND_HOME, PLAN_SAVE], tag: "sheet-saved" },
+] as const;
 const PLANNING = { children: 2, allow: ["presence_plans"] } as const;
 
 // Ida's institution closes early today, and Oskar's is closed for a planning day.
@@ -1237,17 +1244,13 @@ const SETS: Record<string, () => Shot[]> = {
       tag: "clear",
     }),
     shot("presence", "thu-1000", 380, PLANNING),
-    shot("presence", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, tag: "sheet" }),
+    ...SHEET_SHOTS.map((sheet) =>
+      shot("presence", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, ...sheet }),
+    ),
     shot("presence", "thu-1000", 380, {
       ...PLANNING,
       dialog: IDA_THURSDAY,
-      then: [PLAN_HOME],
-      tag: "sheet-home",
-    }),
-    shot("presence", "thu-1000", 380, {
-      ...PLANNING,
-      dialog: IDA_THURSDAY,
-      then: [PLAN_SCOPE, PLAN_SERIES, PLAN_MORE, PLAN_EVERY_2_WEEKS],
+      then: [PLAN_SCOPE, PLAN_REPEAT, PLAN_EVERY_2_WEEKS],
       scroll: "dialog .kg-foot",
       answers: {
         "aula_connect/plan/overlap": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
@@ -1290,6 +1293,19 @@ const SETS: Record<string, () => Shot[]> = {
     shot("week", "thu-1010", 380, { primary: "orange" }),
     shot("week", "thu-1010", 304, { primary: "indigo" }),
     shot("week", "thu-1010", 380, { locale: "en-US" }),
+    ...SHEET_SHOTS.flatMap((sheet) =>
+      (["light", "dark"] as const).flatMap((theme) =>
+        (["da", "en-US"] as const).map((locale) =>
+          shot("presence", "thu-1000", 380, {
+            ...PLANNING,
+            dialog: IDA_THURSDAY,
+            ...sheet,
+            theme,
+            locale,
+          }),
+        ),
+      ),
+    ),
   ],
   // The review rounds' matrix: each card at the moments that matter, as the brief asks.
   round: () => [

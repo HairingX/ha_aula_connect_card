@@ -7,7 +7,7 @@ import { CHILDREN } from "../fixtures/week.ts";
 import { listed } from "../fixtures/listed.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
-import { find, root, settled, tap, texts } from "./family-helpers.ts";
+import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import {
   choose,
@@ -71,6 +71,23 @@ describe("a series delete that may have gone, left for the sheet", () => {
     expect(root(card).activeElement?.textContent.trim()).toBe("Tjek igen");
     await tap(card, 'dialog .kg-scope-open[data-scope="1002"]');
     expect(all(card, "dialog .kg-delete-open")).toHaveLength(0);
+  });
+
+  it("stays said at its child once the day alone is chosen again", async () => {
+    const { card } = await deleteIdas();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await tap(card, "dialog .kg-head .detail-back");
+    await tap(card, "dialog .kg-scope-day");
+    expect(texts(card, "dialog .kg-scope-title")).toEqual(["Idas dag hører til en gentagelse"]);
+    expect(texts(card, "dialog .kg-scope .alert")).toEqual([
+      "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
+    ]);
+    expect(all(card, "dialog .kg-scope-day")).toHaveLength(0);
+    expect(all(card, "dialog .kg-scope-open")).toHaveLength(0);
   });
 
   it("is said in the results once its child is not chosen, and deleted once found done", async () => {
@@ -385,10 +402,7 @@ describe("a save whose answer was lost, the sheet closed", () => {
     });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
-    more.open = true;
-    more.dispatchEvent(new Event("toggle"));
-    await settled(card);
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await choose(card, "Hver uge");
     await settled(card);
     await save(card);
@@ -450,7 +464,8 @@ describe("a save whose answer the connection lost", () => {
     await save(card);
     await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(all(card, "dialog[open]")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
+    expect(windowText(card)).not.toContain("Aula svarede med en fejl");
     expect(snack(card)).toBe("Gemt for Ida i dag.");
   });
 

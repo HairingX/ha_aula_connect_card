@@ -42,6 +42,8 @@ export interface ComboKid {
 
 /** What the combobox is given at each render. */
 export interface ComboOptions {
+  /** A button set in the field, and what it opens under it. */
+  readonly adorn: { readonly button: unknown; readonly list: unknown };
   /** What the combobox holds while the sheet is open, changed as the user types and moves. */
   readonly combo: Combo;
   /** The children chosen. */
@@ -264,56 +266,58 @@ export function comboField(options: ComboOptions): TemplateResult {
   const othersShown = saved.filter((option) => option.kind === "other");
   return html`<div class="kg-field kg-who">
     <label class="field-label" for="kg-who">${t("kgWho")}</label>
-    <input
-      id="kg-who"
-      class="text-input"
-      role="combobox"
-      autocomplete="off"
-      aria-autocomplete="list"
-      aria-expanded=${open && all.length > 0 ? "true" : "false"}
-      aria-controls="kg-who-list"
-      aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
-      aria-describedby="kg-who-help kg-who-error"
-      aria-invalid=${options.errors.length > 0 ? "true" : "false"}
-      .value=${combo.query ?? shownValue}
-      ?disabled=${options.busy}
-      @focus=${() => {
-        if (combo.query === undefined) {
-          combo.query = shownValue;
+    <div class="kg-adorned">
+      <input
+        id="kg-who"
+        class="text-input"
+        role="combobox"
+        autocomplete="off"
+        aria-autocomplete="list"
+        aria-expanded=${open && all.length > 0 ? "true" : "false"}
+        aria-controls="kg-who-list"
+        aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
+        aria-describedby="kg-who-help kg-who-error"
+        aria-invalid=${options.errors.length > 0 ? "true" : "false"}
+        .value=${combo.query ?? shownValue}
+        ?disabled=${options.busy}
+        @focus=${() => {
+          if (combo.query === undefined) {
+            combo.query = shownValue;
+            options.changed();
+          }
+        }}
+        @input=${(event: Event) => {
+          combo.query = (event.target as HTMLInputElement).value;
+          combo.active = -1;
           options.changed();
-        }
-      }}
-      @input=${(event: Event) => {
-        combo.query = (event.target as HTMLInputElement).value;
-        combo.active = -1;
-        options.changed();
-      }}
-      @keydown=${(event: KeyboardEvent) => {
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          combo.query ??= shownValue;
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          combo.active = all.length === 0 ? -1 : (combo.active + step + all.length) % all.length;
-          options.changed();
-          const input = event.target as HTMLElement;
-          const root = input.getRootNode() as ParentNode;
-          root.querySelector(`#${id(combo.active)}`)?.scrollIntoView({ block: "nearest" });
-        } else if (event.key === "Enter") {
-          event.preventDefault();
-          const chosen = all[combo.active] ?? extra.find((option) => option.kind === "add");
-          if (chosen) pick(chosen);
-        } else if (event.key === "Escape" && combo.query !== undefined) {
-          event.preventDefault();
+        }}
+        @keydown=${(event: KeyboardEvent) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            combo.query ??= shownValue;
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            combo.active = all.length === 0 ? -1 : (combo.active + step + all.length) % all.length;
+            options.changed();
+            const input = event.target as HTMLElement;
+            const root = input.getRootNode() as ParentNode;
+            root.querySelector(`#${id(combo.active)}`)?.scrollIntoView({ block: "nearest" });
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            const chosen = all[combo.active] ?? extra.find((option) => option.kind === "add");
+            if (chosen) pick(chosen);
+          } else if (event.key === "Escape" && combo.query !== undefined) {
+            event.preventDefault();
+            combo.query = undefined;
+            options.changed();
+          }
+        }}
+        @blur=${() => {
           combo.query = undefined;
+          combo.active = -1;
           options.changed();
-        }
-      }}
-      @blur=${() => {
-        combo.query = undefined;
-        combo.active = -1;
-        options.changed();
-      }}
-    />
+        }}
+      />${options.adorn.button}${options.adorn.list}
+    </div>
     ${parentOf ? html`<span class="kg-who-hint">${parentOf.relation}</span>` : nothing}
     <p class="field-help" id="kg-who-help">
       ${joinSentences(
