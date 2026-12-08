@@ -809,7 +809,7 @@ class Sheet {
     if (this.#step !== undefined && !this.#steps(chosen).includes(this.#step))
       this.#step = undefined;
     const step = this.#step;
-    return html`${this.#head(kids, ctx)}
+    return html`${this.#head(kids, ctx, chosen)}
     ${online ? nothing : html`<p class="kg-banner">${icon("mdi:lan-disconnect")}<span>${t("kgOfflineSheet")}</span></p>`}
     ${
       kept.length > 0
@@ -839,21 +839,23 @@ class Sheet {
       step === undefined
         ? html`${this.#sickChips(kids, ctx)}
           ${loading ? html`<p class="window-note">${t("kgLoading")}</p>` : nothing}
-          ${this.#forChips(kids, ctx, problems)}
-          ${chosen.map((kid) => this.#scopeLine(kid, chosen.length > 1, ctx))}
+          ${this.#forChips(kids, ctx, problems)} ${chosen.map((kid) => this.#scopeLine(kid, ctx))}
           ${chosen.length > 0 ? this.#fields(chosen, problems, ctx) : nothing}`
         : this.#stepView(step, kids, chosen, problems, ctx)
     }
     ${this.#foot(kids, chosen, targets, problems, ctx)}`;
   }
 
-  #head(kids: readonly Kid[], ctx: ViewContext): TemplateResult {
+  #head(kids: readonly Kid[], ctx: ViewContext, chosen: readonly Ready[] = []): TemplateResult {
     const { t } = ctx;
     const today = this.#day === ctx.today;
     const date = capitalize(formatDay(this.#day, ctx.language), ctx.language);
-    const meta = today
-      ? t("kgTodayDate", { day: ctx.lang === "da" ? date.toLocaleLowerCase(ctx.language) : date })
-      : date;
+    const scope = this.#scopeButton(chosen, ctx);
+    const meta =
+      scope?.meta ??
+      (today
+        ? t("kgTodayDate", { day: ctx.lang === "da" ? date.toLocaleLowerCase(ctx.language) : date })
+        : date);
     const sick = today ? this.#host.sick()?.filter(reportable) : undefined;
     const online = this.#host.online();
     return html`<header class="detail-head kg-head">
@@ -872,7 +874,10 @@ class Sheet {
         }
         <div class="detail-titles">
           <h2 id="kg-title" class="detail-title" tabindex="-1">${t("kgEditTitle")}</h2>
-          <p class="detail-meta">${meta}</p>
+        </div>
+        <div class="kg-meta-row">
+          <p class="detail-meta" id="kg-meta">${meta}</p>
+          ${scope?.button ?? nothing}
         </div>
         ${
           sick && sick.length > 0
@@ -999,63 +1004,57 @@ class Sheet {
     </fieldset>`;
   }
 
-  // A day of a series is changed alone or with the whole series, two choices side by side that
-  // stay where they are, with what the choice means under them.
-  #scopeLine(kid: Ready, several: boolean, ctx: ViewContext): unknown {
-    const plan = kid.on.day.plan;
-    if (!inSeries(plan)) return nothing;
+  // A day of a series is changed alone, as most often; the head's one button changes the whole
+  // series instead, of every child chosen whose day is one, and the line under the title says which.
+  #scopeButton(
+    chosen: readonly Ready[],
+    ctx: ViewContext,
+  ): { button: TemplateResult; meta: string | undefined } | undefined {
+    const plans = chosen.flatMap((kid) => {
+      const plan = kid.on.day.plan;
+      return inSeries(plan) ? [{ kid, plan }] : [];
+    });
+    if (plans.length === 0) return undefined;
+    const series = plans.map(({ kid }) => kid);
     const { t } = ctx;
-    const id = kid.child.child_id;
-    const scope = kid.scope === "series" ? "series" : "day";
-    const series = seriesText(plan, this.#day, ctx);
-    // While its delete may have gone, the series is not offered to be changed.
-    const pending = this.#deletePending(kid, ctx);
-    const set = (value: PlanScope): void => {
-      this.#scopes.set(id, value);
-      this.#update();
+    // While a child's delete may have gone, its series is not offered to be changed.
+    const free = series.filter((kid) => this.#deletePending(kid, ctx) === undefined);
+    const whole = series.some((kid) => kid.scope === "series");
+    const day = dayWord(this.#day, ctx);
+    const from = formatWeekdayShortDate(this.#day, ctx.language);
+    const texts = new Set(
+      plans
+        .filter(({ kid }) => kid.scope === "series")
+        .map(({ plan }) => seriesText(plan, this.#day, ctx)),
+    );
+    const [only = ""] = texts;
+    return {
+      meta: whole
+        ? texts.size === 1
+          ? t("kgSeriesMeta", { day: from, series: only })
+          : t("kgSeriesMetaEach", { day: from })
+        : undefined,
+      button: html`<button
+        class="text-button kg-scope-toggle"
+        type="button"
+        aria-label=${whole ? t("kgToDay", { day }) : t("kgToSeries", { day: capitalize(day, ctx.language) })}
+        ?disabled=${this.#saving || (!whole && free.length === 0)}
+        @click=${() => {
+          for (const kid of whole ? series : free)
+            this.#scopes.set(kid.child.child_id, whole ? "day" : "series");
+          this.#update();
+        }}
+      >
+        <span>${whole ? t("kgScopeSeries") : capitalize(day, ctx.language)}</span
+        >${icon("mdi:pencil-outline")}
+      </button>`,
     };
-    const line = `kg-scope-${String(id)}`;
-    return html`<div class="kg-scope" role="group" aria-labelledby=${line}>
-      <div class="kg-switch">
-        <button
-          class="kg-segment kg-scope-day"
-          type="button"
-          data-scope=${String(id)}
-          aria-pressed=${scope === "day" ? "true" : "false"}
-          ?disabled=${this.#saving}
-          @click=${() => {
-            set("day");
-          }}
-        >
-          ${t("kgScopeDay", { day: dayWord(this.#day, ctx) })}
-        </button>
-        <button
-          class="kg-segment kg-scope-open"
-          type="button"
-          data-scope=${String(id)}
-          aria-pressed=${scope === "series" ? "true" : "false"}
-          ?disabled=${this.#saving || (pending !== undefined && scope === "day")}
-          @click=${() => {
-            set("series");
-          }}
-        >
-          ${icon("mdi:repeat")}${t("kgScopeSeries")}
-        </button>
-      </div>
-      <p class="field-help kg-scope-plan" id=${line}>
-        ${several ? faceImage(this.#host.state.face(kid.child)) : nothing}<span
-          >${
-            scope === "series"
-              ? t("kgSeriesFrom", {
-                  series,
-                  day: formatWeekdayShortDate(this.#day, ctx.language),
-                })
-              : t("kgScopeDayLine", { name: possessive(kid.name, ctx), series })
-          }</span
-        >
-      </p>
-      ${pending ?? nothing}
-    </div>`;
+  }
+
+  // A child's series delete that may have gone through, said where its series was chosen.
+  #scopeLine(kid: Ready, ctx: ViewContext): unknown {
+    const pending = this.#deletePending(kid, ctx);
+    return pending === undefined ? nothing : html`<div class="kg-scope">${pending}</div>`;
   }
 
   // Deleting a series is offered only while nothing is written, so that it takes nothing else,
@@ -1135,7 +1134,12 @@ class Sheet {
         ? t("kgEndFirst")
         : undefined,
     ].filter((line): line is string => line !== undefined);
-    const typeError = shown("type").length > 0 ? "kg-type-error" : nothing;
+    const typeNotes = [
+      typeLine === undefined ? "" : "kg-type-help",
+      shown("type").length > 0 ? "kg-type-error" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const entry = chosen.some((kid) => hasField(kid.on.data, "entry"));
     const end =
       type === null
@@ -1156,56 +1160,63 @@ class Sheet {
         </div>
         ${help.length > 0 ? html`<p class="field-help kg-times-help">${glue(joinSentences(help))}</p>` : nothing}
       </section>
-      <section class="kg-section" aria-labelledby="kg-end-title">
-        <h3 class="kg-section-title" id="kg-end-title">
-          ${several ? t("kgHowTheyGo") : t("kgHowGoes", { name: names })}
-        </h3>
+      <div class="kg-section">
         ${
           types.length > 0
-            ? html`<fieldset
-                class="kg-field kg-types"
-                id="kg-type"
-                tabindex="-1"
-                aria-labelledby="kg-end-title"
-                aria-describedby=${typeError}
-              >
-                ${types.map((value) => {
-                  const lacking = chosen.filter((kid) => !kid.on.data.types.includes(value));
-                  return html`<label class="kg-radio">
-                    <input
-                      type="radio"
-                      name="kg-type"
-                      aria-describedby=${typeError}
-                      .checked=${type === value}
-                      ?disabled=${lacking.length > 0 || this.#saving}
-                      @change=${() => {
-                        this.#touched = { ...this.#touched, type: value };
-                        this.#update();
-                      }}
-                    />
-                    <span>${t(TYPES[value])}</span>
+            ? html`<div class="kg-field kg-type-field">
+                <label class="field-label" for="kg-type"
+                  >${several ? t("kgHowTheyGo") : t("kgHowGoes", { name: names })}</label
+                >
+                <div class="kg-select">
+                  <select
+                    id="kg-type"
+                    class="text-input"
+                    aria-invalid=${shown("type").length > 0 ? "true" : "false"}
+                    aria-describedby=${typeNotes || nothing}
+                    ?disabled=${this.#saving}
+                    @change=${(event: Event) => {
+                      const value = (event.target as HTMLSelectElement).value as PlanType;
+                      this.#touched = { ...this.#touched, type: value };
+                      this.#update();
+                    }}
+                  >
                     ${
-                      lacking.length > 0
-                        ? html`<span class="kg-tag"
-                            >${t("kgNotOffered", {
-                              names: listOf(
-                                lacking.map((kid) => kid.name),
-                                ctx,
-                              ),
-                            })}</span
-                          >`
+                      type === null
+                        ? html`<option value="" disabled .selected=${true}>
+                            ${t("kgChoose")}
+                          </option>`
                         : nothing
                     }
-                  </label>`;
-                })}
-                ${typeLine ? html`<p class="field-help">${glue(typeLine)}</p>` : nothing}
+                    ${types.map((value) => {
+                      const lacking = chosen.filter((kid) => !kid.on.data.types.includes(value));
+                      return html`<option
+                        value=${value}
+                        .selected=${type === value}
+                        ?disabled=${lacking.length > 0}
+                      >
+                        ${t(TYPES[value])}${
+                          lacking.length > 0
+                            ? ` (${t("kgNotOffered", {
+                                names: listOf(
+                                  lacking.map((kid) => kid.name),
+                                  ctx,
+                                ),
+                              })})`
+                            : ""
+                        }
+                      </option>`;
+                    })}
+                  </select>
+                  ${icon("mdi:chevron-down", "kg-select-chevron")}
+                </div>
+                ${typeLine ? html`<p class="field-help" id="kg-type-help">${glue(typeLine)}</p>` : nothing}
                 ${this.#errors(shown("type"), ctx, "kg-type-error")}
-              </fieldset>`
+              </div>`
             : nothing
         }
         ${type === "picked_up_by" ? this.#who(chosen, shown("who"), ctx) : nothing}
         ${type === "go_home_with" ? chosen.map((kid) => this.#with(kid, shown, ctx)) : nothing}
-      </section>
+      </div>
       ${this.#rows(chosen, problems, ctx)}`;
   }
 
@@ -1581,6 +1592,14 @@ class Sheet {
           aria-describedby=${`${id}-notes ${id}-error`}
           .value=${raw ?? value}
           ?disabled=${this.#saving}
+          @click=${(event: Event) => {
+            // The field shows no picker button of its own, so a tap opens the device's picker.
+            try {
+              (event.target as HTMLInputElement).showPicker();
+            } catch {
+              // A browser that opens it by itself, or not at all, leaves the field to be typed in.
+            }
+          }}
           @input=${(event: Event) => {
             this.#clamped.delete(field);
             this.#setTime(field, (event.target as HTMLInputElement).value, mixed);
@@ -2977,9 +2996,8 @@ const REPEAT_CHOICES: Readonly<Record<PlanRepeat, TextKey>> = {
   every_2_weeks: "planRepeatEvery2Weeks",
 };
 
-// A field's own control has the focus where it is a problem; the first way home a child has for its type.
+// A field's own control has the focus where it is a problem.
 function focusOf(field: string): string {
-  if (field === "type") return 'input[name="kg-type"]:not(:disabled)';
   return `#kg-${field}`;
 }
 

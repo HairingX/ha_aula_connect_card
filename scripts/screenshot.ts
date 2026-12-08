@@ -175,7 +175,7 @@ interface Shot {
   readonly browse?: number;
   /** A lesson's or an event's button to open the window of, after `click`: a shot of the screen. */
   readonly dialog?: string;
-  /** Buttons in the window to tap, in order, after it opened. */
+  /** Buttons in the window to tap, or options of a list to choose, in order, after it opened. */
   readonly then?: readonly string[];
   /** The children's day as it is now, when not the made-up one. */
   readonly today?: (child: Child) => Record<string, unknown>;
@@ -326,9 +326,9 @@ const PICKUP = { click: "#kg-tab-pickup" } as const;
 // saved before.
 const IDA_THURSDAY = '[data-row="1001|2026-10-29"]';
 const PLAN_SUGGEST = 'dialog .kg-suggest-open[data-suggest="exit"]';
-const PLAN_SEND_HOME = "dialog .kg-types label.kg-radio:nth-of-type(3)";
+const PLAN_SEND_HOME = 'dialog #kg-type option[value="send_home"]';
 const PLAN_SAVE = "dialog .kg-save";
-const PLAN_SCOPE = "dialog .kg-scope-open";
+const PLAN_SCOPE = "dialog .kg-scope-toggle";
 const PLAN_REPEAT = 'dialog .kg-step-row[data-step="repeat"]';
 const PLAN_EVERY_2_WEEKS = "dialog .kg-repeat label.kg-radio:nth-of-type(3)";
 const SHEET_SHOTS = [
@@ -2012,7 +2012,11 @@ for (const item of shots) {
           const card = document.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
             selector,
           );
-          card?.shadowRoot?.querySelector<HTMLElement>(button)?.click();
+          const target = card?.shadowRoot?.querySelector<HTMLElement>(button);
+          if (target instanceof HTMLOptionElement) {
+            target.selected = true;
+            target.closest("select")?.dispatchEvent(new Event("change"));
+          } else target?.click();
           // What the window sends is answered after a task, and its threads after another.
           await new Promise((resolve) => setTimeout(resolve, 100));
           await card?.updateComplete;

@@ -263,9 +263,8 @@ describe("the sheet", () => {
     await tap(card, row(1001, TODAY));
     expect(windowText(card)).toContain("Ret tider I dag, torsdag 29. oktober");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda"]);
-    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
-      "Idas dag gentages hver torsdag til 17. dec.",
-    ]);
+    expect(texts(card, "#kg-meta")).toEqual(["I dag, torsdag 29. oktober"]);
+    expect(texts(card, "dialog .kg-scope-toggle")).toEqual(["I dag"]);
     expect(texts(card, "#kg-save-note")).toEqual(["Intet er ændret endnu."]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
     await tap(card, "dialog .kg-save");
@@ -308,12 +307,13 @@ describe("the sheet", () => {
     const { card, hass } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda", "OOskar"]);
-    expect(texts(card, "#kg-end-title")).toEqual(["Sådan kommer de hjem"]);
-    expect(texts(card, "dialog .kg-types .kg-tag")).toEqual([
-      "Tilbydes ikke for Oskar",
-      "Tilbydes ikke for Oskar",
+    expect(texts(card, "dialog label[for=kg-type]")).toEqual(["Sådan kommer de hjem"]);
+    expect(texts(card, "#kg-type option:disabled")).toEqual([
+      "Vælg",
+      "Selvbestemmer (Tilbydes ikke for Oskar)",
+      "Gå hjem med (Tilbydes ikke for Oskar)",
     ]);
-    expect(texts(card, "dialog .kg-types .field-help")).toEqual([
+    expect(texts(card, "#kg-type-help")).toEqual([
       "Før: Ida – Hentes af · Oskar – ingen. Intet valgt: hver beholder sin.",
     ]);
     expect(texts(card, "#kg-entry-notes")).toEqual([

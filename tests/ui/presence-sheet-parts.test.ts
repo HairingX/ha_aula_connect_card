@@ -34,7 +34,7 @@ describe("the times sheet at a glance", () => {
   it("shows both times side by side, how the day ends, and a row for each rarer choice", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-section-title")).toEqual(["Sådan kommer Ida hjem"]);
+    expect(texts(card, "dialog label[for=kg-type]")).toEqual(["Sådan kommer Ida hjem"]);
     expect(find(card, "#kg-times-title", undefined, HTMLElement).className).toBe("sr");
     expect(texts(card, "#kg-times-title")).toEqual(["Tider"]);
     expect(texts(card, "dialog .kg-times .field-label")).toEqual(["Kommer kl.", "Hentes kl."]);
@@ -54,7 +54,7 @@ describe("the times sheet at a glance", () => {
       "Tager cyklen med",
     ]);
     expect(all(card, "dialog details")).toHaveLength(0);
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual([
       "Gentag",
       "Fritidsaktivitet",
@@ -63,6 +63,24 @@ describe("the times sheet at a glance", () => {
     expect(texts(card, "dialog .kg-step-row .kg-step-value")[0]).toBe(
       "Hver uge, til torsdag 17. dec.",
     );
+  });
+
+  it("opens the device's picker on a tap of a time, leaving it to be typed where none opens", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    const input = find(card, "#kg-exit", undefined, HTMLInputElement);
+    const opened: string[] = [];
+    input.showPicker = () => {
+      opened.push(input.id);
+    };
+    input.click();
+    expect(opened).toEqual(["kg-exit"]);
+    input.showPicker = () => {
+      throw new DOMException("Not now", "NotAllowedError");
+    };
+    expect(() => {
+      input.click();
+    }).not.toThrow();
   });
 
   it("asks how the day ends before it offers the time it ends, where the family sets it", async () => {
@@ -288,7 +306,7 @@ describe("a rarer choice", () => {
     await tap(card, "dialog .kg-step-done");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.getAttribute("data-step")).toBe("spare");
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     find(card, "dialog .kg-step", undefined, HTMLElement).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
@@ -335,7 +353,7 @@ describe("a rarer choice", () => {
     const spare = find(card, 'dialog .kg-step-row[data-step="spare"]', undefined, HTMLElement);
     expect(spare.getAttribute("aria-describedby")).toBe("kg-step-spare-error");
     expect(texts(card, "#kg-step-spare-error")).toEqual(["Skal rettes"]);
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     expect(all(card, "dialog .kg-step-row[aria-describedby]")).toHaveLength(1);
   });
 
@@ -393,8 +411,8 @@ describe("the rows of the rarer choices", () => {
       }),
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    await tap(card, 'dialog .kg-scope-open[data-scope="1001"]');
-    await tap(card, 'dialog .kg-scope-open[data-scope="1002"]');
+    await tap(card, "dialog .kg-scope-toggle");
+    expect(texts(card, "#kg-meta")).toEqual(["Fra torsdag 29. okt., hver sin gentagelse"]);
     expect(texts(card, "dialog .kg-step-row .kg-step-value").slice(0, 2)).toEqual([
       "Hver sin",
       "Hver sin",

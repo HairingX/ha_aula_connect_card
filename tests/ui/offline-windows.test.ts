@@ -110,7 +110,7 @@ const SHEET_DELETE: Opened = {
         }),
       }),
       [row(IDA.child_id, TODAY)],
-      ["dialog .kg-scope-open"],
+      ["dialog .kg-scope-toggle"],
       ['dialog .kg-step-row[data-step="repeat"]'],
       ["dialog .kg-delete-open"],
       ["dialog .kg-delete"],

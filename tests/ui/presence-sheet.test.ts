@@ -527,22 +527,20 @@ describe("a repeat", () => {
   it("is changed for the day alone, or the series from it", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-scope .kg-segment")).toEqual(["Kun i dag", "Hele gentagelsen"]);
-    expect(find(card, "dialog .kg-scope-day").getAttribute("aria-pressed")).toBe("true");
-    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
-      "Idas dag gentages hver torsdag til 17. dec.",
-    ]);
+    const toggle = (): HTMLElement => find(card, "dialog .kg-scope-toggle", undefined, HTMLElement);
+    expect(texts(card, "dialog .kg-scope-toggle")).toEqual(["I dag"]);
+    expect(toggle().getAttribute("aria-label")).toBe("I dag: ret hele serien i stedet");
+    expect(texts(card, "#kg-meta")).toEqual(["I dag, torsdag 29. oktober"]);
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem i dag"]);
-    await tap(card, "dialog .kg-scope-open");
-    expect(find(card, "dialog .kg-scope-open").getAttribute("aria-pressed")).toBe("true");
-    expect(texts(card, "dialog .kg-scope-plan")).toEqual([
-      "Det, du gemmer, gælder fra torsdag 29. okt. og hver torsdag til 17. dec.",
-    ]);
+    await tap(card, "dialog .kg-scope-toggle");
+    expect(texts(card, "dialog .kg-scope-toggle")).toEqual(["Serien"]);
+    expect(toggle().getAttribute("aria-label")).toBe("Serien: ret kun i dag i stedet");
+    expect(texts(card, "#kg-meta")).toEqual(["Fra torsdag 29. okt., hver torsdag til 17. dec."]);
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
-    await tap(card, "dialog .kg-scope-day");
-    expect(find(card, "dialog .kg-scope-day").getAttribute("aria-pressed")).toBe("true");
-    expect(all(card, "dialog .kg-scope")).toHaveLength(1);
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
+    expect(texts(card, "dialog .kg-scope-toggle")).toEqual(["I dag"]);
+    expect(all(card, "dialog .kg-scope")).toHaveLength(0);
+    await tap(card, "dialog .kg-scope-toggle");
     await write(card, "#kg-exit", "16:00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
     await save(card);
@@ -563,7 +561,7 @@ describe("a repeat", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     expect(texts(card, "dialog .detail-title")).toEqual(["Slet gentagelse"]);
@@ -623,7 +621,7 @@ describe("a repeat", () => {
         }),
       });
       await tap(card, row(1001, TODAY));
-      await tap(card, "dialog .kg-scope-open");
+      await tap(card, "dialog .kg-scope-toggle");
       await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
       await tap(card, "dialog .kg-delete-open");
       await tap(card, "dialog .kg-delete");
@@ -634,7 +632,7 @@ describe("a repeat", () => {
   it("is deleted at once where Aula takes it", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .kg-delete");
@@ -874,7 +872,7 @@ describe("the sheet's head", () => {
   it("goes back from deleting a series by Tilbage, leading the head", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     const head = find(card, "dialog .kg-head", undefined, HTMLElement);

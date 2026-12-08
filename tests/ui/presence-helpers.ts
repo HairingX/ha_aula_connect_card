@@ -73,14 +73,21 @@ export async function write(card: Card, selector: string, value: string): Promis
   await settled(card);
 }
 
-/** Chooses the radio button of the sheet whose label says `label`. */
+/** Chooses the option of the sheet whose text says `label`: a way home, or a radio button. */
 export async function choose(card: Card, label: string): Promise<void> {
-  const option = present(
-    all(card, "dialog .kg-radio").find((item) => item.textContent.includes(label)),
-  );
-  const input = present(option.querySelector("input"));
-  input.checked = true;
-  input.dispatchEvent(new Event("change"));
+  const select = root(card).querySelector<HTMLSelectElement>("dialog #kg-type");
+  const option = [...(select?.options ?? [])].find((item) => item.text.includes(label));
+  if (select && option) {
+    select.value = option.value;
+    select.dispatchEvent(new Event("change"));
+  } else {
+    const radio = present(
+      all(card, "dialog .kg-radio").find((item) => item.textContent.includes(label)),
+    );
+    const input = present(radio.querySelector("input"));
+    input.checked = true;
+    input.dispatchEvent(new Event("change"));
+  }
   await settled(card);
 }
 

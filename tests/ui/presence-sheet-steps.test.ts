@@ -69,7 +69,7 @@ function unknownListed(): Error {
 
 async function openDelete(card: Card): Promise<void> {
   await tap(card, row(1001, TODAY));
-  await tap(card, "dialog .kg-scope-open");
+  await tap(card, "dialog .kg-scope-toggle");
   await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
   await tap(card, "dialog .kg-delete-open");
 }
@@ -416,7 +416,7 @@ describe("the sheet's fields", () => {
       "Oskars institution sætter selv, hvornår barnet kommer.",
     );
     await tap(card, "dialog .face-choice", "Ida");
-    expect(all(card, 'dialog input[name="kg-type"]')).toHaveLength(0);
+    expect(all(card, "dialog #kg-type")).toHaveLength(0);
   });
 
   it("keeps a mixed time where it is emptied, asks how a child goes home, and counts the errors", async () => {
@@ -427,7 +427,7 @@ describe("the sheet's fields", () => {
     await write(card, "#kg-entry", "08:00");
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
-    expect(root(card).activeElement?.getAttribute("name")).toBe("kg-type");
+    expect(root(card).activeElement?.id).toBe("kg-type");
     await tap(card, "dialog .face-choice", "Ida");
     await write(card, "#kg-entry", "18:00");
     expect(texts(card, "dialog .kg-summary")[0]).toContain("fejl mere");
@@ -671,7 +671,7 @@ describe("the sheets of other pages", () => {
     await tap(card, "dialog .kg-option", "Prøv igen");
     await settled(card);
     expect(sent(hass, "contacts").length).toBeGreaterThan(0);
-    await tap(card, "dialog .kg-scope-open");
+    await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
     await tap(card, "dialog .detail-back");
@@ -698,8 +698,8 @@ describe("an error of the sheet", () => {
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
     const type = root(card).activeElement;
-    expect(type?.getAttribute("name")).toBe("kg-type");
-    expect(spoken(card, type)).toEqual(texts(card, "#kg-type .kg-error"));
+    expect(type?.id).toBe("kg-type");
+    expect(spoken(card, type)).toEqual(texts(card, "#kg-type-error"));
     expect(spoken(card, type)).toHaveLength(1);
   });
 

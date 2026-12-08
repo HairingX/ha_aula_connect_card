@@ -4665,9 +4665,6 @@ export const presence = css`
     cursor: pointer;
     --mdc-icon-size: 16px;
   }
-  .kg-segment ha-icon {
-    color: inherit;
-  }
   .kg-segment[aria-pressed="true"] {
     background: var(--kg-primary);
     color: var(--kg-filled-text);
@@ -4929,18 +4926,30 @@ export const presence = css`
     text-transform: none;
     letter-spacing: 0;
   }
-  /* A day of a series: the day alone or the whole series, the switch kept in place either way. */
-  .kg-scope {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--aula-space-1);
+  /* What is changed, the day or its series, said under the title with the button that changes it. */
+  .kg-head {
+    flex-wrap: wrap;
+    row-gap: 0;
   }
-  .kg-scope-plan {
+  /* Read after the title, shown under the head's buttons. */
+  .kg-meta-row {
+    order: 1;
+    flex-basis: 100%;
+    margin-top: calc(-1 * var(--aula-space-3));
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: var(--aula-space-2);
-    --aula-face: 20px;
+  }
+  .kg-scope-toggle {
+    flex: none;
+    gap: var(--aula-space-1);
+    min-height: 32px;
+    padding: 0 var(--aula-space-3);
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px var(--aula-line);
+    font-size: var(--aula-font-s);
+    --mdc-icon-size: 16px;
   }
   .kg-radio,
   .kg-tick {
@@ -4991,6 +5000,10 @@ export const presence = css`
   .kg-time-field .kg-time {
     max-width: none;
     width: 100%;
+  }
+  /* A tap on the field opens the picker; its own button beside the ✦ would be one too many. */
+  .kg-time::-webkit-calendar-picker-indicator {
+    display: none;
   }
   /* A button set in its field's end, and the short list it opens under the field. */
   .kg-adorned {
@@ -5049,28 +5062,23 @@ export const presence = css`
   .kg-suggest-item:focus-visible {
     background: var(--aula-fill-strong);
   }
-  /* How the day ends: tiles two by two, the one chosen marked, what it takes right under them. */
-  .kg-types {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--aula-space-2);
-    margin: 0;
-    padding: 0;
-    border: 0;
+  /* How the day ends: one choice, the device's own list, with what it takes right under it. */
+  .kg-select {
+    position: relative;
+    display: flex;
+    align-items: center;
   }
-  .kg-types > :not(.kg-radio) {
-    grid-column: 1 / -1;
+  .kg-select > select {
+    flex: 1;
+    min-width: 0;
+    appearance: none;
+    padding-inline-end: 40px;
   }
-  .kg-types .kg-radio {
-    flex-wrap: wrap;
-    padding: 0 var(--aula-space-2);
-    border: 1px solid var(--aula-line);
-    border-radius: var(--aula-radius);
-    background: var(--aula-surface);
-  }
-  .kg-types .kg-radio:has(input:checked) {
-    border-color: var(--kg-primary);
-    box-shadow: inset 0 0 0 1px var(--kg-primary);
+  .kg-select-chevron {
+    position: absolute;
+    inset-inline-end: var(--aula-space-3);
+    color: var(--aula-text-2);
+    pointer-events: none;
   }
   /* The rarer choices: a row each, saying what it is, opening a step of its own. */
   .kg-step-rows {

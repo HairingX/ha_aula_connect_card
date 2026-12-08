@@ -565,15 +565,13 @@ The sheet asks what Aula asks, as far as each child's institution lets the famil
 for all the children chosen, all on one page. Where their values differ, a field says what each had,
 a row says **Hver sin**, and left empty, each keeps its own:
 
-- For a day of a series, a switch above the times: **Kun i dag** or **Hele gentagelsen** (see
-  below).
 - **Tider**, unnamed: **Kommer kl.** and the time the day ends side by side - **Hentes kl.**, **Sendes hjem
   kl.** or **Går kl.**, or for **Selvbestemmer** its from and to - with the institutions' hours
   under them, "Åbent 06.30–17.00." Until the way home is chosen, it says to choose it to set the
   time it ends, where the family sets that time.
-- **Sådan kommer … hjem**: **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem med**,
-  those the institutions offer, each saying for which children it is not offered, and what follows
-  from it at once: for **Hentes af**, who collects - the parents and the others who may collect
+- **Sådan kommer … hjem**, one field that opens the device's own list of **Hentes af**,
+  **Selvbestemmer**, **Send hjem** and **Gå hjem med**, those the institutions offer, each saying
+  for which children it is not offered, and what follows from it right under it: for **Hentes af**, who collects - the parents and the others who may collect
   them, filtered as you type, and, from two letters, the classes' contact lists where the login
   reads them; a name not saved before is added for the children who have it not before the times
   are saved, once, and **Tilføj** at the end of its label adds a name who may collect - and for
@@ -587,7 +585,7 @@ a row says **Hver sin**, and left empty, each keeps its own:
 
 ![The times used most behind the pick-up time's ✦](docs/presence-thu-1000-380-light-blue-da-2child-sheet-suggest.png)
 
-A time is chosen with the device's own time picker. The ✦ in the field of the time a child comes
+A time is chosen with the device's own time picker, which a tap on the field opens. The ✦ in the field of the time a child comes
 or goes lists, on a tap, the other times it came or went most in the last 60 days, within the
 hours, each set on a tap; the ✦ in who collects lists the names who collected it most. The list
 closes on Escape or once the focus leaves the field. A time before the institutions open or after
@@ -610,11 +608,12 @@ reported sick today is listed with **Fortryd**.
 
 ![A repeat that overwrites times saved before](docs/presence-thu-1000-380-light-blue-da-2child-overlap.png)
 
-A day of a series is changed for that day alone, **Kun i dag**, with "Idas dag gentages hver
-torsdag til 17. dec." under the switch; **Hele gentagelsen** chooses the whole series from that
-day, "Det, du gemmer, gælder fra torsdag 29. okt. og hver torsdag til 17. dec.", and the switch
-stays where it is either way. The step **Gentag** then offers **Slet Idas gentagelse fra torsdag 29. okt.**, which deletes the series from that day on, in a step of its own, while nothing is
-written. A plan on its own day is never deleted, only changed, as in Aula. Where a
+A day of a series is changed for that day alone, as most often: the head says "I dag, torsdag 29.
+oktober" with **I dag ✎** beside it. A tap on it changes the whole series from that day instead, of
+every child chosen whose day is one, **Serien ✎**, and the head says "Fra torsdag 29. okt., hver
+torsdag til 17. dec."; a tap again goes back to the day. The step **Gentag** then offers **Slet
+Idas gentagelse fra torsdag 29. okt.**, which deletes the series from that day on, in a step of
+its own, while nothing is written. A plan on its own day is never deleted, only changed, as in Aula. Where a
 repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
 so before the tap: "Gentagelsen overlapper tider, der allerede er gemt for Ida, fra torsdag 12.
 nov. til torsdag 17. dec. Gemmer du, overskrives de." Its one button says what it does: **Gem i
