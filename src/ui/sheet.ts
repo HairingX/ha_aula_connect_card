@@ -24,13 +24,7 @@ import {
 } from "../core/api.ts";
 import type { Stacked, ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
-import {
-  capitalize,
-  formatDay,
-  formatWeekday,
-  formatWeekdayShortDate,
-  weekNumber,
-} from "../core/dates.ts";
+import { capitalize, formatDay, formatWeekdayShortDate, weekNumber } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { rememberSender } from "../core/selection.ts";
 import { deletedSeries, failedRecord, failureOf, notSentText } from "./plan-check.ts";
@@ -81,6 +75,7 @@ import {
   lastPlanDay,
   parseClock,
   parseDay,
+  planOf,
   problemsOf,
   requestOf,
   sameRequest,
@@ -268,16 +263,28 @@ function clampedText(
   return ctx.t(clamped.edge === "open" ? "kgClampedOpen" : "kgClampedClose", { time });
 }
 
-// Of two summaries of a part, the items that differ, where both have the same items.
+// Of two summaries of a part, the items only one of them has, in their order.
 function changedOf(from: string, to: string): { from: string; to: string } {
   const before = from.split(" · ");
   const after = to.split(" · ");
-  if (before.length !== after.length) return { from, to };
-  const differ = before.flatMap((item, at) => (item === after[at] ? [] : [at]));
   return {
-    from: differ.map((at) => before[at]).join(" · "),
-    to: differ.map((at) => after[at]).join(" · "),
+    from: before.filter((item) => !after.includes(item)).join(" · "),
+    to: after.filter((item) => !before.includes(item)).join(" · "),
   };
+}
+
+/** A child's line in what the sheet says was done. */
+interface ReceiptLine {
+  readonly child: Child;
+  readonly name: string;
+  /** The plan saved, with what the child's plans say of how it goes home; none for a delete. */
+  readonly saved?: { readonly plan: Plan; readonly data: PlansData };
+}
+
+/** What the sheet says was done, once every change it sent is done. */
+interface Receipt {
+  readonly lines: readonly ReceiptLine[];
+  readonly note: string | undefined;
 }
 
 class Sheet {
@@ -288,13 +295,15 @@ class Sheet {
   readonly #raw = new Map<string, string>();
   readonly #withs = new Map<number, string>();
   readonly #scopes = new Map<number, PlanScope>();
-  readonly #scopeOpen = new Set<number>();
   readonly #visited = new Set<string>();
   // Each field's label as the last render showed it, to name a field whose text cannot be read.
   readonly #labels = new Map<string, string>();
   // The fields of a time or a day the render draws, so that the text of one gone goes with it.
   readonly #drawn = new Set<string>();
   readonly #saved = new Set<number>();
+  // What each change done says it did, by child, shown once every change is done.
+  readonly #finished = new Map<number, ReceiptLine>();
+  #receipt: Receipt | undefined;
   #tried = false;
   /** The part of the day open, one at a time; undefined where none is. */
   #part: PartKey | undefined;
@@ -476,8 +485,9 @@ class Sheet {
     const deleting = kids.find(
       (kid): kid is Ready => kid.on !== undefined && kid.child.child_id === this.#deleting?.id,
     );
-    const content =
-      deleting && this.#deleting?.open === true
+    const content = this.#receipt
+      ? this.#receiptView(this.#receipt, kids, ctx)
+      : deleting && this.#deleting?.open === true
         ? this.#deleteStep(deleting, this.#deleting, ctx)
         : this.#edit(kids, chosen, targets, problems, ctx);
     // A field gone takes what was written in it along, and the sheet is drawn again without it;
@@ -706,6 +716,73 @@ class Sheet {
     </dialog>`;
   }
 
+  // What the sheet's changes did, child by child, until the user closes it or changes more.
+  #receiptView(receipt: Receipt, kids: readonly Kid[], ctx: ViewContext): TemplateResult {
+    const { t } = ctx;
+    const day = dayWord(this.#day, ctx);
+    return html`${this.#head(kids, ctx)}
+      <div class="kg-receipt">
+        <p class="kg-receipt-title">
+          ${icon("mdi:check-circle")}<span>${t("kgSavedInAula")}</span>
+        </p>
+        <ul class="kg-receipt-list">
+          ${receipt.lines.map(
+            ({ child, name, saved }) =>
+              html`<li>
+                ${faceImage(this.#host.state.face(child))}
+                <span class="kg-receipt-text">
+                  <span class="kg-receipt-who"
+                    >${
+                      saved === undefined
+                        ? name
+                        : t(saved.plan.repeat === "never" ? "kgReceiptDay" : "kgReceiptFrom", {
+                            name,
+                            day,
+                          })
+                    }</span
+                  >
+                  <span
+                    >${
+                      saved === undefined
+                        ? t("kgDeleted", {
+                            name: possessive(name, ctx),
+                            day: formatWeekdayShortDate(this.#day, ctx.language),
+                          })
+                        : dayLine(saved.plan, saved.data, this.#day, ctx)
+                    }</span
+                  >
+                </span>
+              </li>`,
+          )}
+        </ul>
+        ${receipt.note ? html`<p class="window-note">${receipt.note}</p>` : nothing}
+      </div>
+      <div class="kg-foot">
+        <div class="window-actions">
+          <button
+            class="text-button kg-again"
+            type="button"
+            @click=${() => {
+              this.#receipt = undefined;
+              this.#update();
+              this.#focusLater("#kg-title");
+            }}
+          >
+            ${t("kgChangeAgain")}
+          </button>
+          <button
+            class="filled-button kg-done"
+            type="button"
+            @click=${() => {
+              this.#close?.();
+            }}
+          >
+            ${t("close")}
+          </button>
+        </div>
+      </div>`;
+  }
+
   #edit(
     kids: readonly Kid[],
     chosen: readonly Ready[],
@@ -903,93 +980,73 @@ class Sheet {
     </fieldset>`;
   }
 
-  // A day of a series is changed alone unless the user chooses the series from it.
+  // A day of a series is changed alone, saying nothing of the series but the button that changes
+  // it instead; chosen, the series says plainly that it is what is changed, from this day on.
   #scopeLine(kid: Ready, kids: readonly Kid[], ctx: ViewContext): unknown {
     const plan = kid.on.day.plan;
     if (!inSeries(plan)) return nothing;
     const { t } = ctx;
     const id = kid.child.child_id;
     const weekday = formatWeekdayShortDate(this.#day, ctx.language);
-    const short = formatWeekday(this.#day, ctx.language);
     const scope = kid.scope === "series" ? "series" : "day";
     const pending = this.#deletePending(kid, ctx);
-    const open = this.#scopeOpen.has(id) || scope === "series" || pending !== undefined;
     const series = seriesText(plan, this.#day, ctx);
-    if (!open)
-      return html`<p class="kg-scope-line">
-        <span
-          >${t("kgScopeLine", {
-            name: kid.name,
-            series,
-            day: short,
-          })}</span
-        >
-        <button
-          class="text-button kg-scope-open"
-          type="button"
-          data-scope=${String(id)}
-          @click=${() => {
-            this.#scopeOpen.add(id);
-            this.#update();
-            this.#focusLater(`input[name="kg-scope-${String(id)}"]:checked`);
-          }}
-        >
-          ${t("kgChange")}
-        </button>
-      </p>`;
+    const set = (value: PlanScope, focus: string): void => {
+      this.#scopes.set(id, value);
+      this.#update();
+      this.#focusLater(focus);
+    };
+    if (scope === "day" && pending === undefined)
+      return html`<button
+        class="text-button kg-scope-open"
+        type="button"
+        data-scope=${String(id)}
+        ?disabled=${this.#saving}
+        @click=${() => {
+          set("series", `.kg-scope-day[data-scope="${String(id)}"]`);
+        }}
+      >
+        ${icon("mdi:repeat")}${t("kgEditSeries", { name: possessive(kid.name, ctx), series })}
+      </button>`;
     // Deleting the series is offered only while nothing is written, so that it takes nothing else.
     const unwritten =
       Object.values(this.#touched).every((value) => value === undefined) &&
       this.#withs.size === 0 &&
       kids.every((each) => !each.record);
-    const set = (value: PlanScope): void => {
-      this.#scopes.set(id, value);
-      this.#update();
-    };
-    return html`<fieldset class="kg-field kg-scope">
-      <legend class="field-label">
-        ${t("kgScopeTitle", { name: possessive(kid.name, ctx), day: short })}
-      </legend>
+    return html`<div class="kg-scope" role="group" aria-labelledby=${`kg-scope-${String(id)}`}>
+      <p class="kg-scope-title" id=${`kg-scope-${String(id)}`}>
+        ${icon("mdi:repeat")}<span
+          >${
+            scope === "series"
+              ? t("kgEditingSeries", { name: possessive(kid.name, ctx) })
+              : t("kgScopeTitle", { name: possessive(kid.name, ctx) })
+          }</span
+        >
+      </p>
+      <p class="kg-scope-plan">
+        ${faceImage(this.#host.state.face(kid.child))}<span
+          >${
+            scope === "series"
+              ? t("kgSeriesFrom", { series, day: weekday })
+              : planLine(plan, kid.on.data, this.#day, ctx)
+          }</span
+        >
+      </p>
       ${
-        scope === "day"
+        scope === "series"
           ? html`<button
-              class="text-button kg-scope-close"
+              class="text-button kg-scope-day"
               type="button"
+              data-scope=${String(id)}
+              ?disabled=${this.#saving}
               @click=${() => {
-                this.#scopeOpen.delete(id);
-                this.#update();
-                this.#focusLater(`.kg-scope-open[data-scope="${String(id)}"]`);
+                set("day", `.kg-scope-open[data-scope="${String(id)}"]`);
               }}
             >
-              ${t("kgHide")}
+              ${t("kgOnlyDayInstead", { day: dayWord(this.#day, ctx) })}
             </button>`
           : nothing
       }
-      <p class="kg-scope-plan">
-        ${faceImage(this.#host.state.face(kid.child))}<span
-          >${planLine(plan, kid.on.data, this.#day, ctx)}</span
-        >
-      </p>
-      ${(["day", "series"] as const).map(
-        (value) =>
-          html`<label class="kg-radio">
-            <input
-              type="radio"
-              name=${`kg-scope-${String(id)}`}
-              .checked=${scope === value}
-              @change=${() => {
-                set(value);
-              }}
-            />
-            <span
-              >${
-                value === "day"
-                  ? t("kgOnlyDay", { name: possessive(kid.name, ctx), day: short })
-                  : t("kgWholeSeries", { name: possessive(kid.name, ctx), day: weekday })
-              }</span
-            >
-          </label>`,
-      )}
       ${
         pending ??
         // The sheet follows one series delete that may have gone through at a time.
@@ -1012,7 +1069,7 @@ class Sheet {
             </button>`
           : nothing)
       }
-    </fieldset>`;
+    </div>`;
   }
 
   #fields(
@@ -1666,6 +1723,7 @@ class Sheet {
       chosen.map((kid) => pick(kid).comment),
       "",
     );
+    const repeats = chosen.filter((kid) => kid.scope !== "day" && pick(kid).repeat !== "never");
     return [
       commentSame
         ? comment.trim() === ""
@@ -1690,21 +1748,17 @@ class Sheet {
               .join(" · "),
           })
         : t("kgNoSpare"),
-      chosen.every((kid) => kid.scope !== "day" && pick(kid).repeat === "never")
-        ? t("kgNoRepeat")
+      // A day saved alone says nothing of repeating, as nothing repeats.
+      repeats.length === 0
+        ? undefined
         : t("kgRepeats", {
-            list: chosen
-              .map(
-                (kid) =>
-                  `${kid.name} ${
-                    kid.scope === "day"
-                      ? t("kgOnlyOn", { day: formatWeekdayShortDate(this.#day, ctx.language) })
-                      : t(REPEAT_WORDS[pick(kid).repeat])
-                  }`,
-              )
+            list: repeats
+              .map((kid) => `${kid.name} ${t(REPEAT_WORDS[pick(kid).repeat])}`)
               .join(" · "),
           }),
-    ].join(" · ");
+    ]
+      .filter((part) => part !== undefined)
+      .join(" · ");
   }
 
   #more(
@@ -1726,7 +1780,6 @@ class Sheet {
       undefined,
     );
     const alone = chosen.filter((kid) => kid.scope === "day");
-    const day = formatWeekdayShortDate(this.#day, ctx.language);
     const withComment = chosen.filter((kid) => kid.own.comment.trim() !== "");
     return this.#partView(
       "more",
@@ -1784,60 +1837,38 @@ class Sheet {
           ${this.#errors(shown("comment"), ctx, "kg-comment-error")}
         </div>
         ${spare.length > 0 ? this.#spare(chosen, spare, shown, ctx) : nothing}
-        <fieldset class="kg-field kg-repeat">
-          <legend class="field-label">${t("planRepeat")}</legend>
-          ${
-            repeating.length === 0
-              ? html`<p class="field-help">
-                  ${t("kgRepeatOff", {
+        ${
+          repeating.length === 0
+            ? nothing
+            : html`<fieldset class="kg-field kg-repeat">
+                <legend class="field-label">${t("planRepeat")}</legend>
+                <p class="field-help">
+                  ${t(alone.length > 0 ? "kgRepeatOnly" : "kgRepeatFor", {
                     names: listOf(
-                      alone.map((kid) => possessive(kid.name, ctx)),
+                      repeating.map((kid) => kid.name),
                       ctx,
                     ),
-                    day: dayWord(this.#day, ctx),
                   })}
-                </p>`
-              : html`<p class="field-help">
-                    ${
-                      alone.length > 0
-                        ? t("kgRepeatOnly", {
-                            names: listOf(
-                              repeating.map((kid) => kid.name),
-                              ctx,
-                            ),
-                            others: listOf(
-                              alone.map((kid) => possessive(kid.name, ctx)),
-                              ctx,
-                            ),
-                            day,
-                          })
-                        : t("kgRepeatFor", {
-                            names: listOf(
-                              repeating.map((kid) => kid.name),
-                              ctx,
-                            ),
-                          })
-                    }
-                  </p>
-                  ${PLAN_REPEATS.map(
-                    (value) =>
-                      html`<label class="kg-radio">
-                        <input
-                          type="radio"
-                          name="kg-repeat"
-                          .checked=${repeatValue === value}
-                          ?disabled=${this.#saving}
-                          @change=${() => {
-                            this.#touched = { ...this.#touched, repeat: value };
-                            this.#update();
-                          }}
-                        />
-                        <span>${t(REPEAT_CHOICES[value])}</span>
-                      </label>`,
-                  )}
-                  ${repeatValue !== undefined && repeatValue !== "never" ? this.#end(repeating, repeatValue, shown, ctx) : nothing}`
-          }
-        </fieldset>`,
+                </p>
+                ${PLAN_REPEATS.map(
+                  (value) =>
+                    html`<label class="kg-radio">
+                      <input
+                        type="radio"
+                        name="kg-repeat"
+                        .checked=${repeatValue === value}
+                        ?disabled=${this.#saving}
+                        @change=${() => {
+                          this.#touched = { ...this.#touched, repeat: value };
+                          this.#update();
+                        }}
+                      />
+                      <span>${t(REPEAT_CHOICES[value])}</span>
+                    </label>`,
+                )}
+                ${repeatValue !== undefined && repeatValue !== "never" ? this.#end(repeating, repeatValue, shown, ctx) : nothing}
+              </fieldset>`
+        }`,
       ctx,
       " kg-more",
     );
@@ -2168,7 +2199,17 @@ class Sheet {
           ? html`<ul class="kg-changes">
               ${changes.map(
                 ({ key, from, to }) =>
-                  html`<li>${t("kgChangedPart", { part: t(PART_LABELS[key]), from, to })}</li>`,
+                  html`<li>
+                    ${
+                      from === ""
+                        ? t("kgChangedPartTo", { part: t(PART_LABELS[key]), to })
+                        : t("kgChangedPart", {
+                            part: t(PART_LABELS[key]),
+                            from,
+                            to: to === "" ? t("kgNone") : to,
+                          })
+                    }
+                  </li>`,
               )}
             </ul>`
           : nothing
@@ -2433,6 +2474,11 @@ class Sheet {
         seriesCovers(request.repeat, request.repeat_to, this.#day, other),
       );
     this.#saved.add(kid.child.child_id);
+    this.#finished.set(kid.child.child_id, {
+      child: kid.child,
+      name: kid.name,
+      saved: { plan: planOf(request), data: kid.on.data },
+    });
   }
 
   // Follows the changes that may have gone through, by what Aula Connect lists: a save found done
@@ -2440,10 +2486,19 @@ class Sheet {
   #follow(kids: readonly Kid[], ctx: ViewContext): void {
     const { state } = this.#host;
     // The card showing the days follows the saves kept with them: the sheet tells by their steps.
-    const saved = this.#last.flatMap((kid) =>
-      kid.record?.followed?.step.done ? [kid.child.child_id] : [],
+    const saved = this.#last.filter(
+      (kid): kid is Ready => kid.on !== undefined && kid.record?.followed?.step.done === true,
     );
-    for (const id of saved) this.#saved.add(id);
+    for (const kid of saved) {
+      this.#saved.add(kid.child.child_id);
+      const request = kid.record?.followed?.request;
+      if (request)
+        this.#finished.set(kid.child.child_id, {
+          child: kid.child,
+          name: kid.name,
+          saved: { plan: planOf(request), data: kid.on.data },
+        });
+    }
     if (saved.length > 0) this.#closeIfDone(ctx);
     // A name found added is taken in by its step, once, and may be named for the times when
     // they are saved again.
@@ -2456,9 +2511,9 @@ class Sheet {
     if (deleting.step.done && kid) this.#deleted(kid, deleting.plan, deleting.step, ctx);
   }
 
-  // The sheet closes once a change found done leaves nothing written untried and no child's save
-  // failed; not while it renders.
-  #closeIfDone(ctx: ViewContext): void {
+  // The sheet says what was done once a change found done leaves nothing written untried and no
+  // child's save failed; not while it renders.
+  #closeIfDone(ctx: ViewContext, note?: string): void {
     void Promise.resolve().then(() => {
       if (
         this.#open &&
@@ -2466,8 +2521,25 @@ class Sheet {
         this.#nothingUntried(ctx) &&
         !this.#kids(ctx).some((kid) => kid.record)
       )
-        this.#close?.();
+        this.#showReceipt(note);
     });
+  }
+
+  // What was done stays in the sheet until the user closes it or changes the day again.
+  #showReceipt(note: string | undefined): void {
+    this.#receipt = { lines: [...this.#finished.values()], note };
+    this.#finished.clear();
+    // Changed again, the day starts from what Aula has now.
+    this.#touched = {};
+    this.#raw.clear();
+    this.#withs.clear();
+    this.#scopes.clear();
+    this.#visited.clear();
+    this.#clamped.clear();
+    this.#part = undefined;
+    this.#oftenOpen = false;
+    this.#update();
+    this.#focusLater("#kg-title");
   }
 
   // Each child is sent once, one after the other, a new name who collects first, each with a key
@@ -2481,6 +2553,7 @@ class Sheet {
     const total = targets.length;
     this.#saving = true;
     this.#saved.clear();
+    this.#finished.clear();
     this.#adds = [];
     records.say(
       t("kgSavingFor", {
@@ -2609,7 +2682,9 @@ class Sheet {
         .join(" "),
     );
     if (failed.length === 0 && open.length === 0 && this.#open) {
-      this.#close?.();
+      this.#showReceipt(
+        answeredWithError ? t("doneAfterError", { what: t("afterPlanSaved") }) : undefined,
+      );
       return;
     }
     this.#touched = {};
@@ -2629,7 +2704,13 @@ class Sheet {
       kid.name,
     );
     this.#deleting = undefined;
-    this.#closeIfDone(ctx);
+    this.#finished.set(kid.child.child_id, { child: kid.child, name: kid.name });
+    this.#closeIfDone(
+      ctx,
+      step.afterError === true
+        ? ctx.t("doneAfterError", { what: ctx.t("afterRepeatDeleted") })
+        : undefined,
+    );
     this.#update();
   }
 

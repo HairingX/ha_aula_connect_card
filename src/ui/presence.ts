@@ -53,6 +53,7 @@ import {
   leavesAt,
   mattersDay,
   nextSchoolDay,
+  planOf,
   requestOf,
 } from "../model/presence.ts";
 import type { CardState } from "./card.ts";
@@ -364,31 +365,9 @@ function plannable(row: DayRow): boolean {
 
 /** Returns the plan a record says was written for a child's day. */
 function writtenPlan(record: PlanRecord, on: PlanOn, day: Day): Plan {
-  const plan = on.day.plan;
-  const request = requestOf(
-    effective(record.values, {}, on.data),
-    on.data,
-    day,
-    record.scope,
-    plan,
+  return planOf(
+    requestOf(effective(record.values, {}, on.data), on.data, day, record.scope, on.day.plan),
   );
-  return {
-    id: null,
-    type: request.exit_type,
-    entry: request.entry,
-    exit: request.exit,
-    exit_with: request.exit_with,
-    self_decider_start: request.self_decider_start,
-    self_decider_end: request.self_decider_end,
-    comment: request.comment,
-    spare_time: request.spare_time,
-    repeat: record.scope === "day" ? "never" : request.repeat,
-    repeat_from: null,
-    repeat_to: request.repeat_to,
-    default_entry: false,
-    default_exit: false,
-    outside_opening_hours: false,
-  };
 }
 
 /** Returns what a record says was written, in a line. */

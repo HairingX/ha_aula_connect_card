@@ -97,9 +97,6 @@ describe("the sheet's texts", () => {
   });
 
   it("say whose times a day keeps, and quote in each language's marks", () => {
-    expect(da("kgRepeatOff", { names: "Idas", day: "i dag" })).toBe(
-      "Tilbydes ikke, når kun Idas tider i dag gemmes.",
-    );
     expect(da("kgDiscardKeeps", { name: "Idas", day: "i dag", line: "Kommer 08.00" })).toBe(
       "Idas tider i dag beholder det, Aula har: Kommer 08.00.",
     );

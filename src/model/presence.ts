@@ -215,6 +215,27 @@ export function requestOf(
   };
 }
 
+/** Returns the plan a request saves, as Aula Connect sends a plan; what Aula adds is unset. */
+export function planOf(request: PlanRequest): Plan {
+  return {
+    id: null,
+    type: request.exit_type,
+    entry: request.entry,
+    exit: request.exit,
+    exit_with: request.exit_with,
+    self_decider_start: request.self_decider_start,
+    self_decider_end: request.self_decider_end,
+    comment: request.comment,
+    spare_time: request.spare_time,
+    repeat: request.repeat,
+    repeat_from: null,
+    repeat_to: request.repeat_to,
+    default_entry: false,
+    default_exit: false,
+    outside_opening_hours: false,
+  };
+}
+
 /** Tells whether two plans of a day send the same. */
 export function sameRequest(a: PlanRequest, b: PlanRequest): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
