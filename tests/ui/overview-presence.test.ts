@@ -182,9 +182,14 @@ describe("the overview's times", () => {
   });
 
   it("opens the child's window from what was not saved of a day that may not be planned, in each look", async () => {
-    for (const look of ["rows", "columns"] as const) {
+    for (const [look, config] of [
+      ["rows", {}],
+      ["columns", {}],
+      ["rows", { new_overview: true }],
+    ] as const) {
       setLook(look);
       const { card, hass } = await overview({
+        config,
         commands: commands({
           "aula_connect/plans/subscribe": (message) => {
             const plans = plansOf(message);

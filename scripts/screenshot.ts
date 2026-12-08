@@ -201,7 +201,12 @@ interface Shot {
   readonly shared?: readonly Read[];
   /** What Aula Connect sends of what a child brings, from its data; the standard's sports and swimming unless given. */
   readonly pack?: Packed;
+  /** What the family ticked, from the child's data with what it brings: the tasks and the things. */
+  readonly ticked?: Ticked;
 }
+
+/** What the family ticked done and packed, from a child's data. */
+type Ticked = (child: Child, data: WeekData) => Pick<WeekData, "tasks" | "pack">;
 
 /** What Aula Connect sends of what a child brings, worked out from the child's data. */
 type Packed = (child: Child, data: WeekData) => Pick<WeekData, "pack" | "changes" | "things">;
@@ -865,6 +870,38 @@ const BAGGED = {
   })) satisfies Packed,
 };
 
+// The new overview, with Ida's first task done and the first thing of every day packed.
+const TICKED = {
+  ...BAGGED,
+  config: { new_overview: true },
+  ticked: ((_child, data) => {
+    const first = data.tasks.find((task) => task.type === "task");
+    return {
+      tasks: data.tasks.map((task) => (task === first ? { ...task, done: true } : task)),
+      pack: Object.fromEntries(
+        Object.entries(data.pack).map(([day, items]) => [
+          day,
+          items.map((item, index) => (index === 0 ? { ...item, packed: true } : item)),
+        ]),
+      ),
+    };
+  }) satisfies Ticked,
+};
+
+// The new overview with everything of every day packed.
+const ALL_PACKED = {
+  ...TICKED,
+  ticked: ((_child, data) => ({
+    tasks: data.tasks,
+    pack: Object.fromEntries(
+      Object.entries(data.pack).map(([day, items]) => [
+        day,
+        items.map((item) => ({ ...item, packed: true })),
+      ]),
+    ),
+  })) satisfies Ticked,
+};
+
 // The changes Lise and an automation made: Ida's indoor shoes swapped this Thursday, a bike
 // helmet every day from Monday, and no packed lunch next week.
 const SHOES = packChange("c1", {
@@ -1158,6 +1195,26 @@ function family(width: number): Shot[] {
 }
 
 const SETS: Record<string, () => Shot[]> = {
+  fresh: () => [
+    shot("overview", "thu-1000", 380, { ...TICKED, tag: "new-rows" }),
+    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "new-columns" }),
+    shot("overview", "thu-1000", 800, { ...TICKED, look: "board", tag: "new-board" }),
+    shot("overview", "thu-1000", 800, { ...ALL_PACKED, look: "board", tag: "new-board-packed" }),
+    shot("overview", "thu-1000", 380, {
+      ...TICKED,
+      theme: "dark",
+      locale: "en-US",
+      tag: "new-rows-dark-en",
+    }),
+    shot("overview", "thu-1000", 1216, { ...TICKED, tag: "new-rows-wide" }),
+    shot("overview", "thu-1000", 800, {
+      ...TICKED,
+      look: "board",
+      config: { new_overview: true, board: { clock: "analog" } },
+      answers: HOURS_ANSWERS,
+      tag: "new-board-analog",
+    }),
+  ],
   docs: () => [
     shot("week", "thu-1010", 380),
     shot("week", "thu-1930", 800),
@@ -1215,6 +1272,20 @@ const SETS: Record<string, () => Shot[]> = {
         ),
       ),
     ),
+    // The new overview, in trial: what is brought and the homework, each ticked.
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).flatMap((locale) => [
+        shot("overview", "thu-1000", 380, { ...TICKED, theme, locale, tag: "new-rows" }),
+        shot("overview", "thu-1000", 800, {
+          ...TICKED,
+          theme,
+          locale,
+          look: "board",
+          tag: "new-board",
+        }),
+      ]),
+    ),
+    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "new-columns" }),
     // The day before, browsed to with ‹: when the children came and went, as it was kept.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).map((locale) =>
@@ -1861,7 +1932,8 @@ for (const item of shots) {
     data: Object.fromEntries(
       children.map((child) => {
         const data = scenario.data(child);
-        return [childKey(child), { ...data, ...(item.pack ?? STANDARD)(child, data) }];
+        const brought = { ...data, ...(item.pack ?? STANDARD)(child, data) };
+        return [childKey(child), { ...brought, ...item.ticked?.(child, brought) }];
       }),
     ),
     range,

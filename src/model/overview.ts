@@ -77,6 +77,11 @@ export interface OverviewChild {
   readonly important: readonly ImportantDue[];
   /** The important notes from today on, in the order of their days. */
   readonly upcoming: readonly ImportantDue[];
+  /**
+   * The next days the week plan has notes for, from the focus day on, at most `NEXT_DAYS`; none
+   * until the child can be shown, or without a week plan.
+   */
+  readonly next: readonly DayContent[];
   /** The child's day as it is now, once it has come. */
   readonly today: TodayData | undefined;
   /** The child's presence today, where the institution registers one. */
@@ -314,6 +319,17 @@ export function tileOf(
   };
 }
 
+/** How many of the next days with notes the new overview shows. */
+export const NEXT_DAYS = 5;
+
+function nextDays(basis: ChildBasis, from: Day, ctx: ViewContext): DayContent[] {
+  if (basis.state.kind !== "ready" || !basis.rules.weekPlan) return [];
+  return basis.days
+    .filter((view) => view.day >= from && view.notes.length > 0)
+    .slice(0, NEXT_DAYS)
+    .map((view) => dayContent(view, basis.rules, ctx.now, view.day === ctx.today));
+}
+
 function importantFrom(basis: ChildBasis, from: Day): ImportantDue[] {
   if (!basis.rules.weekPlan) return [];
   return basis.days
@@ -357,6 +373,7 @@ function childOf(
     content,
     important: importantFrom(basis, from),
     upcoming: importantFrom(basis, ctx.today),
+    next: nextDays(basis, from, ctx),
     today,
     // A day gone by has what was kept of it, and a day ahead browsed to has nothing yet.
     presence:

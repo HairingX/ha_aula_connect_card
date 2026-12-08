@@ -18,8 +18,9 @@ set up: the README.
   visual editor or a stub; the dashboard's settings, set in its own editor, are given to every
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
-- The overview, Vigtigt, Uge and Kontakter only show, but for an event's window and for **Ret**
-  and **Slet** of what is brought, which change only what Aula Connect keeps, on a tap. Komme/gå,
+- The overview, Vigtigt, Uge and Kontakter only show, but for an event's window, for **Ret**
+  and **Slet** of what is brought, and for the new overview's ticks of homework done and things
+  packed, which change only what Aula Connect keeps, on a tap. Komme/gå,
   the overview's presence, request and plan windows, an event's window, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,
@@ -37,6 +38,11 @@ set up: the README.
   being shown, with one exception, as Aula does: a picture opened is marked seen, and an album
   opened has its own notifications deleted. What is
   opened closes again by itself.
+- The dashboard's setting `new_overview` (**Ny visning (beta)**, off by default) shows the
+  overview's new look, in trial: in Rækker and Kolonner each child's day with what to bring and
+  the next school days' homework and notes, ticked; on Tavle the children's own view - their
+  day, what to pack and their homework - and nothing that is the family's: no **Mangler jer**,
+  no requests, no tiles and no **Det sker**.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. When the children come and go, who may collect them,
   sickness, vacations and vacation requests are Komme/gå, a page of their own with Aula's three
@@ -84,10 +90,12 @@ set up: the README.
     with `occurrence`, the local day of its start where Aula marks it repeating, else null; a
     repeating event is listed once for each of its times, with the same `id`, and the card tells
     them apart by `id` and `occurrence` together),
-    `tasks`, `birthdays`, and what is brought: `pack`, by day, the things the child brings, each
+    `tasks` (each with `done`, whether the family ticked it done), `birthdays`, and what is
+    brought: `pack`, by day, the things the child brings, each
     with `name`, `icon` (null without one), `text`, `subject` (the lesson's title it is brought
-    for, null for the day itself), `contents` (`name` and `icon`, what it holds for the child) and
-    `changed` (whether a change made it what it is); `changes`, every change that can apply to the
+    for, null for the day itself), `contents` (`name` and `icon`, what it holds for the child),
+    `changed` (whether a change made it what it is) and `packed` (whether the family ticked it
+    packed that day); `changes`, every change that can apply to the
     child in the range, each with `id`, `children`, `from`, `to` (null until further notice),
     `ends` (where a later change ends it), `kind` (`replace`, `add`, `remove`), `where` (`kind`
     `thing`, `subject` or `day`, and `name`), `thing`, `replaces`, `author` (null for an
@@ -106,6 +114,13 @@ set up: the README.
     `request` a kept change has answers with that change and adds nothing; deleting a change not
     kept is done. So one whose answer was lost is offered again in its window, not held.
     Their errors are those of the other changes.
+  - `aula_connect/task/tick` with `entry_id`, `child_id`, `task_id` (text), `date` and `done`
+    ticks a task of the week plan done or not, and `aula_connect/pack/tick` with `entry_id`,
+    `child_id`, `date`, `thing` (its name) and `done` ticks a thing packed or not on the day it is
+    brought, each on a tap, through the entry the child's day is read through. Every user ticks,
+    with no right, and nothing of a tick goes to Aula; the week's subscription sends `done` and
+    `packed` anew. A tick shows at once and is taken back where it fails: `not_found`
+    (`task_not_found`, `thing_not_brought`) says the task or the thing is no longer there.
   - `aula_connect/event` with `entry_id`, `event_id` and, where the card knows it, `child_id`
     answers with what Aula tells of one event alone, as it concerns the guardian, the entry's
     children it invites and the child asked for: its description (HTML), place, creator and

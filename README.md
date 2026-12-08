@@ -62,6 +62,7 @@ strategy:
   people:
     - child: 1001
       person: person.ida
+  new_overview: false # true shows the overview's new look, in trial
   board: # each look of the overview set apart
     important: list
     important_max: 3
@@ -83,6 +84,7 @@ strategy:
 | `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Komme/gå; with `sick: false` too, Komme/gå has no Fravær.  |
 | `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                              |
 | `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).        |
+| `new_overview`         | `false`       | `true` shows [the overview's new look](#the-new-overview-beta), still in trial: **Ny visning (beta)**.               |
 | `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                             |
 | `rows`, `columns`      | `list`, 3     | How the overview's look shows what is important: `important` (`list` or `button`) and `important_max` (3, up to 99). |
 | `board`                | as `rows`     | As `rows`, and `clock`: the school hours `digital`, the default, or on an `analog` clock.                            |
@@ -378,6 +380,30 @@ grey.
 Under it, the plan's other notes of the day shown are a line saying how many - **2 noter til i
 morgen** - left out where there are none; a tap unfolds them where they are, each whole with its
 subject and its text, and they fold again after ten minutes without a touch.
+
+#### The new overview (beta)
+
+![The new overview in Rækker](docs/overview-thu-1000-380-light-blue-da-2child-new-rows.png)
+![The new overview in Kolonner](docs/overview-thu-1000-1216-light-blue-da-2child-new-columns.png)
+![The new overview on Tavle](docs/overview-thu-1000-800-light-blue-da-2child-new-board.png)
+
+**Ny visning (beta)** in the dashboard's settings (`new_overview: true`) shows the overview's new
+look. In **Rækker** and **Kolonner** each child has its head - its presence, and at the end of
+its row what the day waits for, such as "Mor henter 15.30" - its day's bar, **Husk** with what
+it brings, by subject, and **De næste skoledage**: the next days the week plan has notes for,
+each day's homework as a card and the rest of its notes folded after two lines. A tap on a
+thing's circle ticks it packed, and on a homework's circle ticks it done; a second tap takes it
+back. The first day with homework left has its count flagged. A child on a vacation shows its
+vacation alone, without its lessons or anything to bring.
+
+On **Tavle** it is the children's own view, made to be read and tapped on a wall: each child's
+day, its subjects as tiles, what to pack as large tiles, ticked by a tap anywhere on them and
+folded into "Alt er pakket" once all is, and its homework and notes, homework done on one green
+line. A child on a vacation is "Fri i dag". Nothing of the family's is on it: no **Mangler jer**,
+no requests, no tiles to the pages and no **Det sker**.
+
+Everyone may tick, on a wall screen too, and a tick is kept by Aula Connect, never told to Aula:
+it is the same on every screen. A thing is ticked for the day it is brought alone.
 
 #### What each tap opens
 
@@ -1095,6 +1121,9 @@ login it reads that kind through, your own first.
   it can have changed; the cards move to a new day and week by their own clock. A repeating event
   comes once for each of its times, all with its id and each with its own day as `occurrence`:
   each time is shown, and opens a window of its own time.
+- `aula_connect/task/tick` and `aula_connect/pack/tick`, on a tap of the new overview's circles,
+  to tick a homework done or a thing packed, or take it back; the week's subscription sends the
+  ticks, as `done` on its tasks and `packed` on what is brought.
 - `aula_connect/event`, with an `entry_id`, an event's `event_id` and, where the card knows it,
   a `child_id`, when an event's window is opened, and again after an answer or a time booked,
   moved or declined; without a child, as from an address or the overview, its answer says which

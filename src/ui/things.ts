@@ -86,6 +86,15 @@ export function changedMark(item: PackItem, ctx: ViewContext): unknown {
     : nothing;
 }
 
+/** Tells whether a thing to bring has a window: it holds something, says something or was changed. */
+export function opensThing(item: PackItem, scope: PackScope): boolean {
+  return (
+    item.contents.length > 0 ||
+    item.text !== null ||
+    touching(scope.content.changes, item.name).length > 0
+  );
+}
+
 /**
  * Shows a thing to bring, `content`, with the class `cls` and the style `style`, marked where a
  * change made it what it is: as the button that opens its window where it holds something, says
@@ -102,10 +111,7 @@ export function packThing(
   ctx: ViewContext,
   tiles = false,
 ): TemplateResult {
-  const opens =
-    item.contents.length > 0 ||
-    item.text !== null ||
-    touching(scope.content.changes, item.name).length > 0;
+  const opens = opensThing(item, scope);
   const shown = html`${content}${changedMark(item, ctx)}`;
   if (!opens) return html`<span class=${cls} style=${style || nothing}>${shown}</span>`;
   const render = thingWindow(item, scope, key, tiles);

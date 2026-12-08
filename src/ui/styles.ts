@@ -771,6 +771,9 @@ export const blocks = css`
   .bar-item ha-icon {
     color: inherit;
   }
+  .bar-item > span {
+    text-box: trim-both cap alphabetic;
+  }
   /* Its name where it has room, else its abbreviation, else its colour alone. */
   .bar-short,
   .bar-item[data-fit="short"] > .bar-name,
@@ -5331,5 +5334,516 @@ export const presence = css`
   .kg-elsewhere {
     align-self: flex-start;
     color: var(--kg-bad);
+  }
+`;
+
+/** The new overview's own parts: what to bring and the homework, each ticked by a tap. */
+export const next = css`
+  /* Text is centred by its capitals, as a font's line box leaves more room under the letters than
+     over them, and a word looks set high in its pill. */
+  :is(
+    .nx-chip-name,
+    .nx-chip-holds,
+    .nx-pack-for,
+    .nx-action > span,
+    .nx-day-head > span,
+    .nx-day-count > span,
+    .nx-all-packed > span,
+    .nx-child .presence > span,
+    .nx-panel .presence > span
+  ) {
+    text-box: trim-both cap alphabetic;
+  }
+  /* The large line stands at the end of the name's row, its word over its time, where the head
+     has nothing else there. */
+  .ov-head.is-side .ov-head-main {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--aula-space-3);
+  }
+  .ov-head.is-side .ov-head-who {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ov-head.is-side .ov-big {
+    flex: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 2px;
+    max-width: 50%;
+    text-align: end;
+  }
+  .ov-head.is-side .ov-big-label {
+    font-size: var(--aula-font-s);
+  }
+  .ov-head.is-side .ov-big-value {
+    font-size: var(--aula-font-xl);
+    line-height: 1.1;
+  }
+  .nx-panel .ov-head.is-side .ov-big-label {
+    font-size: var(--aula-font-l);
+  }
+  .nx-panel .ov-head.is-side .ov-big-value {
+    font-size: var(--aula-font-2xl);
+  }
+  /* A section's head: its name and count at the start, its one action at the very end. */
+  .nx-pack-head,
+  .nx-days-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-height: 32px;
+    margin: 0;
+    font: inherit;
+  }
+  .nx-action {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-height: 32px;
+    margin: 0;
+    margin-inline: auto calc(-1 * var(--aula-space-2));
+    padding: 0 var(--aula-space-2);
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--aula-text-2);
+    font: inherit;
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-medium);
+    letter-spacing: normal;
+    text-transform: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    --mdc-icon-size: 18px;
+  }
+  @media (hover: hover) {
+    .nx-action:hover {
+      background: var(--aula-fill-muted);
+    }
+  }
+  .nx-label {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+  }
+  .nx-count {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .nx-count::before {
+    content: "· ";
+  }
+  .nx-pack,
+  .nx-board-pack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  /* Each subject's things under its name, the same however many there are. */
+  .nx-pack-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--aula-space-2);
+    min-width: 0;
+  }
+  /* A subject's things are told by a dot in its colour before its name. */
+  .nx-pack-for {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--subject, var(--aula-text-2));
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+  }
+  .nx-pack-for::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--subject, var(--aula-text-2));
+  }
+  .nx-chips,
+  .nx-tiles,
+  .nx-tasks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--aula-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nx-chip {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    border-radius: 18px;
+    background: var(--aula-fill-faint);
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in srgb, var(--subject, var(--aula-text-2)) 45%, transparent);
+  }
+  .nx-chip-tick {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-height: 40px;
+    padding: 6px 14px 6px 8px;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--aula-text);
+    min-width: 0;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nx-chip-text {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .nx-chip:has(.nx-chip-more) .nx-chip-tick {
+    padding-inline-end: 0;
+  }
+  .nx-chip-name {
+    font-weight: var(--aula-medium);
+  }
+  .nx-chip-holds {
+    overflow: hidden;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nx-chip.is-packed .nx-chip-name {
+    color: var(--aula-text-2);
+    text-decoration: line-through;
+  }
+  .nx-chip.is-packed {
+    opacity: 0.7;
+  }
+  .nx-chip-more,
+  .nx-tile-more {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 36px;
+    min-height: 40px;
+    border: 0;
+    background: none;
+    color: var(--aula-text-2);
+    cursor: pointer;
+  }
+  /* A tick's circle wears the colour of what it is for, filled green once ticked. */
+  .nx-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--aula-surface);
+    box-shadow: inset 0 0 0 2px var(--subject, var(--aula-text-2));
+  }
+  .nx-mark ha-icon {
+    --mdc-icon-size: 15px;
+    color: #fff;
+  }
+  .nx-mark.is-ticked {
+    background: var(--aula-success);
+    box-shadow: none;
+  }
+  .nx-tick-error {
+    display: flex;
+    gap: var(--aula-space-2);
+    margin: 0;
+    color: var(--error-color, #db4437);
+    font-size: var(--aula-font-s);
+    --mdc-icon-size: 16px;
+  }
+  .nx-days {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-3);
+  }
+  .nx-day {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .nx-day-head {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    margin: 0;
+  }
+  .nx-day-word {
+    font-weight: var(--aula-bold);
+  }
+  .nx-day-date {
+    color: var(--aula-text-2);
+  }
+  /* The first day with homework left is flagged at its count, out of the way of its name. */
+  .nx-day-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
+    padding: 4px 0;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+    --mdc-icon-size: 15px;
+  }
+  .nx-day.is-flagged .nx-day-count {
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    background: var(--aula-warning);
+    color: lch(from var(--aula-warning) calc((49.4 - l) * 1e9) 0 0);
+  }
+  .nx-day.is-flagged .nx-day-count ha-icon {
+    color: inherit;
+  }
+  .nx-tasks {
+    flex-direction: column;
+  }
+  .nx-chips {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .nx-task {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    padding: var(--aula-space-2) var(--aula-space-2) var(--aula-space-2) var(--aula-space-3);
+    border-radius: 12px;
+    background: var(--aula-fill-muted);
+    box-shadow: inset 4px 0 0 var(--subject, var(--aula-text-2));
+  }
+  .nx-task-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .nx-task-subject {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+  }
+  .nx-task-title {
+    font-weight: var(--aula-bold);
+  }
+  .nx-task-body {
+    font-size: var(--aula-font-l);
+    line-height: 1.35;
+  }
+  .nx-task-body p {
+    margin: 0;
+  }
+  .nx-task.is-done .nx-task-text {
+    color: var(--aula-text-2);
+    text-decoration: line-through;
+  }
+  .nx-task-tick,
+  .nx-done-tick {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: var(--aula-target);
+    min-height: var(--aula-target);
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nx-task-tick .nx-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .nx-task-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--subject, var(--aula-fill-strong));
+    color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
+  }
+  .nx-task-icon > ha-icon {
+    --mdc-icon-size: 28px;
+    color: inherit;
+  }
+  .nx-done-tick {
+    display: flex;
+    gap: var(--aula-space-2);
+    min-height: 36px;
+    padding: 0;
+    color: var(--aula-success);
+    font: inherit;
+    font-weight: var(--aula-medium);
+    text-align: start;
+  }
+  /* The children's board: large tiles a finger ticks, in the colours they know their subjects by. */
+  .nx-panel .ov-big-label,
+  .nx-panel .ov-big-value {
+    font-size: var(--aula-font-l);
+  }
+  .nx-panel .ov-big-value {
+    font-weight: var(--aula-bold);
+  }
+  .nx-tile {
+    position: relative;
+    display: flex;
+  }
+  .nx-tile-tick {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--aula-space-2);
+    box-sizing: border-box;
+    min-width: 104px;
+    min-height: 104px;
+    padding: var(--aula-space-6) var(--aula-space-3);
+    border: 0;
+    border-radius: 16px;
+    background: var(--aula-surface);
+    box-shadow: inset 0 0 0 3px var(--subject, var(--aula-text-2));
+    color: var(--aula-text);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nx-tile-tick > .board-thing-for {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--subject, var(--aula-fill-strong));
+    color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
+  }
+  .nx-tile-tick > .board-thing-for ha-icon {
+    --mdc-icon-size: 14px;
+    color: inherit;
+  }
+  .nx-tile-tick > .nx-mark {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+  }
+  .nx-tile-main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--aula-space-1);
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-bold);
+  }
+  .nx-tile-main > ha-icon {
+    --mdc-icon-size: 44px;
+    color: var(--aula-text);
+  }
+  .nx-tile-holds {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-inline-start: var(--aula-space-2);
+    border-inline-start: 2px dashed
+      color-mix(in srgb, var(--subject, var(--aula-text-2)) 40%, transparent);
+    font-size: var(--aula-font-s);
+    text-align: start;
+  }
+  .nx-tile-holds ha-icon {
+    --mdc-icon-size: 20px;
+    color: var(--aula-text);
+  }
+  .nx-tile-held {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .nx-tile.is-packed .nx-tile-tick {
+    background: var(--aula-success-fill);
+    box-shadow: inset 0 0 0 3px var(--aula-success);
+  }
+  .nx-tile.is-packed .nx-tile-main,
+  .nx-tile.is-packed .nx-tile-holds {
+    opacity: 0.5;
+  }
+  /* A tile's window opens from a round button of its own in the corner, apart from its name. */
+  .nx-tile-more {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 50%;
+    background: var(--aula-fill-muted);
+    color: var(--aula-text);
+    --mdc-icon-size: 20px;
+  }
+  .nx-tile-tick:has(+ .nx-tile-more) {
+    padding-bottom: calc(var(--aula-space-6) + 12px);
+  }
+  .nx-all-packed {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-height: var(--aula-target);
+    padding: 0 var(--aula-space-3);
+    border: 0;
+    border-radius: 14px;
+    background: var(--aula-success-fill);
+    color: var(--aula-success);
+    font: inherit;
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-bold);
+    cursor: pointer;
+  }
+  .nx-all-packed > ha-icon {
+    margin-inline-start: auto;
+  }
+  .nx-away {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    margin: 0;
+    padding: var(--aula-space-4);
+    border-radius: 16px;
+    background: var(--aula-fill-muted);
+  }
+  .nx-away > ha-icon {
+    --mdc-icon-size: 40px;
+    color: var(--aula-text);
+  }
+  .nx-away > span {
+    display: flex;
+    flex-direction: column;
+  }
+  .nx-away-title {
+    font-size: var(--aula-font-xl);
+    font-weight: var(--aula-bold);
+  }
+  .nx-away-until {
+    color: var(--aula-text-2);
   }
 `;

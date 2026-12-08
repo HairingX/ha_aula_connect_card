@@ -35,6 +35,7 @@ const note: Task = {
   subject: "",
   group: "",
   author: "",
+  done: false,
 };
 
 function event(type: string): CalendarEvent {

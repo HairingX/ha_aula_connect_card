@@ -48,6 +48,7 @@ import {
   type OverviewOptions,
 } from "../ui/overview.ts";
 import type { OverviewChild } from "../model/overview.ts";
+import { renderNewLook } from "../ui/overview-next.ts";
 import { plansFor } from "../model/plans.ts";
 import { changesPickup, openAddPickup } from "../ui/pickup.ts";
 import { openAddVacation } from "../ui/vacation.ts";
@@ -68,12 +69,12 @@ import { recordId, type PlanRecords } from "../ui/records.ts";
 import type { SheetChild } from "../ui/sheet.ts";
 import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts";
 import { sickOptions } from "../ui/sick.ts";
-import { base, blocks, details, family, presence } from "../ui/styles.ts";
+import { base, blocks, details, family, next, presence } from "../ui/styles.ts";
 
 /** The overview. */
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
-  static override styles = base + blocks + details + family + presence;
+  static override styles = base + blocks + details + family + presence + next;
   protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
   readonly #link = new RecordsLink(() => {
     this.requestUpdate();
@@ -219,7 +220,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       options,
       new Set(hours.flatMap(({ child, error }) => (error === undefined ? [] : [child.child_id]))),
     );
-    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options)}`;
+    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options, config.newOverview ? renderNewLook : undefined)}`;
   }
 
   // A child's important notes, its institution's hours or its presence the page's address names

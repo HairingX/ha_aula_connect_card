@@ -148,6 +148,7 @@ function task(item: Fields): Task | undefined {
     subject: or(item.subject, ""),
     group: or(item.group, ""),
     author: or(item.author, ""),
+    done: item.done === true,
   };
 }
 
@@ -172,6 +173,7 @@ function packItem(item: Fields): PackItem | undefined {
     subject: or(item.subject, null),
     contents: items(item.contents, packContent),
     changed: item.changed === true,
+    packed: item.packed === true,
   };
 }
 
@@ -1373,6 +1375,60 @@ export function actionErrorText(error: unknown, t: Translate): string {
     default:
       return t("actionFailed");
   }
+}
+
+/**
+ * Ticks a task of what is important done for its day, or takes the tick back. Aula Connect keeps
+ * the tick at home: nothing of it goes to Aula, and sending it again changes nothing.
+ *
+ * @throws ChangeFailed for any error, with the tick as it was sent.
+ */
+export async function tickTask(
+  callWS: CallWS,
+  entryId: string,
+  childId: number,
+  taskId: string | number,
+  date: Day,
+  done: boolean,
+): Promise<void> {
+  await sendChange(callWS, {
+    type: "aula_connect/task/tick",
+    entry_id: entryId,
+    child_id: childId,
+    task_id: String(taskId),
+    date,
+    done,
+  });
+}
+
+/**
+ * Ticks a thing packed for the day it is brought, or takes the tick back. Aula Connect keeps the
+ * tick at home: nothing of it goes to Aula, and sending it again changes nothing.
+ *
+ * @throws ChangeFailed for any error, with the tick as it was sent.
+ */
+export async function tickPacked(
+  callWS: CallWS,
+  entryId: string,
+  childId: number,
+  date: Day,
+  thing: string,
+  done: boolean,
+): Promise<void> {
+  await sendChange(callWS, {
+    type: "aula_connect/pack/tick",
+    entry_id: entryId,
+    child_id: childId,
+    date,
+    thing,
+    done,
+  });
+}
+
+/** Returns the text to show for a tick that was not kept. */
+export function tickErrorText(error: unknown, t: Translate): string {
+  if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
+  return t(errorCode(error) === "not_found" ? "tickGone" : "tickFailed");
 }
 
 /**

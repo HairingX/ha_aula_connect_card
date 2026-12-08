@@ -57,6 +57,7 @@ function note(
     subject,
     group: "6.A",
     author: "Henrik Bach",
+    done: false,
   };
 }
 

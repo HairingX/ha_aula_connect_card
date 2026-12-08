@@ -49,6 +49,7 @@ const importantTuesday = tuesdayOnly({
       subject: "Dansk",
       group: "3.B",
       author: "",
+      done: false,
     },
   ],
 });

@@ -809,6 +809,7 @@ describe("rarer days", () => {
       subject: "",
       group: "",
       author: "",
+      done: false,
     });
     const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },

@@ -278,7 +278,8 @@ export function sharedAxis(bars: readonly (DayBar | undefined)[]): BarAxis | und
   };
 }
 
-function barOf(item: OverviewChild, ctx: ViewContext): DayBar | undefined {
+/** Returns the bar of a child's day shown, where it has a timetable. */
+export function barOf(item: OverviewChild, ctx: ViewContext): DayBar | undefined {
   const { content } = item;
   if (!content || content.timetable.length === 0) return undefined;
   const allDay = content.facts.flatMap((fact) =>
@@ -306,6 +307,13 @@ function presenceText(
   return own || !ahead ? text : ctx.t("presenceToday", { state: text });
 }
 
+/** Returns the vacation a child is on today, unless it is reported sick. */
+export function vacationOf(item: OverviewChild, options: OverviewOptions): Vacation | undefined {
+  return item.presence?.key === "presenceSick"
+    ? undefined
+    : options.absence.ongoing.get(item.child.child_id);
+}
+
 function presencePill(
   item: OverviewChild,
   ctx: ViewContext,
@@ -313,9 +321,7 @@ function presencePill(
   options: OverviewOptions,
 ): unknown {
   const { presence } = item;
-  // A child on a vacation is on it, unless it is reported sick.
-  const vacation =
-    presence?.key === "presenceSick" ? undefined : options.absence.ongoing.get(item.child.child_id);
+  const vacation = vacationOf(item, options);
   const key = `presence|${String(item.child.child_id)}`;
   const name = state.face(item.child).name;
   if (vacation) {
@@ -548,7 +554,8 @@ function gone(item: OverviewChild, ctx: ViewContext): boolean {
   return item.focus.day !== undefined && item.focus.day < ctx.today;
 }
 
-function waiting(item: OverviewChild, ctx: ViewContext): unknown {
+/** Shows why a child's day cannot be shown yet, or that it has no school days ahead. */
+export function waiting(item: OverviewChild, ctx: ViewContext): unknown {
   if (item.state.kind !== "ready") return childState(item.state, ctx.t);
   return item.focus.day === undefined
     ? html`<p class="empty">${ctx.t("noSchoolDays")}</p>`
@@ -583,7 +590,15 @@ function stayedText(minutes: number, ctx: ViewContext): string {
     : ctx.t("tileHours", { h: hours, m: rest });
 }
 
-function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
+// The name of who collects the child, where the large line may say it: "Mor henter 15.30".
+function collector(tile: TileView): string | undefined {
+  const { plan, plans } = tile;
+  if (plan?.exit_with && plans)
+    return plan.type === "picked_up_by" ? whoText(plan.exit_with, plans) : undefined;
+  return plan?.type ? undefined : tile.exitWith;
+}
+
+function bigLine(tile: TileView, ctx: ViewContext, named = false): BigLine | undefined {
   const { t } = ctx;
   const { plan } = tile;
   if (tile.phase === "gone") {
@@ -599,6 +614,9 @@ function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
       };
     }
     if (tile.exit === undefined) return undefined;
+    const name = named ? collector(tile) : undefined;
+    if (name !== undefined)
+      return { label: t("tileCollectedBy", { name }), value: clockText(tile.exit, ctx) };
     const key = plan?.type ? GOES[plan.type] : tile.exitWith ? "tileCollected" : "tileLeaves";
     return { label: t(key), value: clockText(tile.exit, ctx) };
   }
@@ -644,6 +662,7 @@ function goingParts(
   tile: TileView,
   big: BigLine | undefined,
   ctx: ViewContext,
+  named: boolean,
 ): (string | undefined)[] {
   const { t } = ctx;
   switch (tile.phase) {
@@ -655,6 +674,7 @@ function goingParts(
           ]
         : [];
     case "here":
+      if (big && named && collector(tile) !== undefined) return [];
       return [big ? whoPart(tile, ctx) : leavePart(tile, ctx)];
     case "coming":
       return [leavePart(tile, ctx)];
@@ -666,7 +686,11 @@ function smallParts(
   big: BigLine | undefined,
   ctx: ViewContext,
   options: OverviewOptions,
-  { shared, resting }: { readonly shared: boolean; readonly resting: boolean },
+  {
+    shared,
+    resting,
+    named,
+  }: { readonly shared: boolean; readonly resting: boolean; readonly named: boolean },
 ): SmallPart[] {
   const { t } = ctx;
   const parts: (SmallPart | undefined)[] = [];
@@ -675,7 +699,7 @@ function smallParts(
     parts.push({ text: capitalize(formatDay(day, ctx.language), ctx.language), mark: "day" });
   const text = (value: string | undefined): SmallPart | undefined =>
     value === undefined ? undefined : { text: value };
-  if (!resting) parts.push(...goingParts(item.tile, big, ctx).map(text));
+  if (!resting) parts.push(...goingParts(item.tile, big, ctx, named).map(text));
   // The school hours are the large line where nothing else is.
   const span = item.content?.hours;
   if (big !== undefined && span)
@@ -700,10 +724,11 @@ function smallParts(
 function waitedFor(
   item: OverviewChild,
   ctx: ViewContext,
+  named: boolean,
 ): { readonly day: Day; readonly big: BigLine } | undefined {
   const day = item.focus.day;
   if (day === undefined) return undefined;
-  const big = bigLine(item.tile, ctx);
+  const big = bigLine(item.tile, ctx, named);
   return big && { day, big };
 }
 
@@ -812,27 +837,47 @@ function boardClock(
   </button>`;
 }
 
+/** How a child's head is shown. */
+export interface HeadOptions {
+  /** Whether the school hours' clock stands beside it. */
+  readonly clock: boolean;
+  /** Whether every child is shown for the same day, which the heading names. */
+  readonly shared: boolean;
+  /** Whether the large line names who collects the child: "Mor henter 15.30". */
+  readonly named?: boolean;
+  /** Whether the line of the rest is left out. */
+  readonly plain?: boolean;
+  /** Whether the large line stands at the end of the name's row rather than under it. */
+  readonly side?: boolean;
+  /** Whether a child on a vacation shows neither its school hours nor the line of the rest. */
+  readonly rest?: boolean;
+}
+
 /**
  * A child's head, the same in every look: its face and name with its presence under the name, the
  * large line of what the day waits for or the school hours, the clock beside them on the board,
  * and under them a line of the rest.
  */
-function childHead(
+export function childHead(
   item: OverviewChild,
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-  { clock, shared }: { readonly clock: boolean; readonly shared: boolean },
+  { clock, shared, named = false, plain = false, side = false, rest = false }: HeadOptions,
 ): TemplateResult {
   // A child sick or on a vacation is not waited for: its day says the school hours alone.
   const resting =
     options.absence.ongoing.has(item.child.child_id) ||
     item.presence?.kind === "sick" ||
     item.presence?.kind === "ask";
-  const waited = resting ? undefined : waitedFor(item, ctx);
+  const waited = resting ? undefined : waitedFor(item, ctx, named);
   const span = item.content?.hours;
-  const marks = html`${sickMark(item, ctx, state, options)}${presencePill(item, ctx, state, options)}`;
-  return html`<div class="ov-head">
+  const vacation = vacationOf(item, options) !== undefined;
+  // Plain, a vacation is said by the look itself; at rest, its school hours are none of the child's.
+  const away = plain && vacation;
+  const hours = span && !((plain || rest) && vacation);
+  const marks = html`${sickMark(item, ctx, state, options)}${away ? nothing : presencePill(item, ctx, state, options)}`;
+  return html`<div class="ov-head ${side ? "is-side" : ""}">
     <div class="ov-head-main">
       <div class="ov-head-who">
         ${who(item, ctx, state, options)}
@@ -841,7 +886,7 @@ function childHead(
       ${
         waited
           ? bigButton(item, waited, ctx, state, options)
-          : span
+          : hours
             ? html`<div class="ov-big">
                 ${hoursOf(item, span, ctx, state, options, (text) => html`<span class="ov-big-value">${text}</span>`)}
               </div>`
@@ -849,12 +894,12 @@ function childHead(
       }
     </div>
     ${clock ? boardClock(item, ctx, state, options) : nothing}
-    ${smallLine(item, smallParts(item, waited?.big, ctx, options, { shared, resting }), ctx, state, options)}
+    ${plain || (rest && vacation) ? nothing : smallLine(item, smallParts(item, waited?.big, ctx, options, { shared, resting, named }), ctx, state, options)}
   </div>`;
 }
 
-// The lessons held, a subject once, in the order of the timetable: each tile opens its first.
-function firstLessons(timetable: readonly TimetableRow[]): LessonRow[] {
+/** Returns the lessons held, a subject once, in the order of the timetable. */
+export function firstLessons(timetable: readonly TimetableRow[]): LessonRow[] {
   const seen = new Set<string>();
   return timetable.filter((row): row is LessonRow => {
     if (row.kind !== "lesson" || row.cancelled || seen.has(row.subject.key)) return false;
@@ -906,7 +951,8 @@ function boardPack(
     </ul>`;
 }
 
-function subjectTile(
+/** Shows a subject of the day as a tile in its colour and icon, which opens its first lesson. */
+export function subjectTile(
   item: OverviewChild,
   lesson: LessonRow,
   ctx: ViewContext,
@@ -1327,12 +1373,26 @@ function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptio
   </div>`;
 }
 
-/** Renders the overview. */
+/** Renders the children of the overview in a look of its own. */
+export type ChildrenLook = (
+  view: OverviewView,
+  ctx: ViewContext,
+  state: CardState,
+  options: OverviewOptions,
+  axis: BarAxis | undefined,
+  bars: readonly (DayBar | undefined)[],
+) => unknown;
+
+/**
+ * Renders the overview; `look`, where given, renders the children in place of the look's own. On
+ * the board it leaves out what is the family's: what needs it, the pages and what is coming.
+ */
 export function renderOverview(
   view: OverviewView,
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
+  look?: ChildrenLook,
 ): TemplateResult {
   const bars = view.children.map((item) => barOf(item, ctx));
   const axis = sharedAxis(bars);
@@ -1342,27 +1402,39 @@ export function renderOverview(
       ctx,
     ),
   });
+  // The children's own board shows them their day alone.
+  if (look !== undefined && options.look === "board")
+    return html`<section class="overview look-board is-new" aria-label=${label}>
+      <div class="ov-main">
+        ${dayHeading(view, ctx, options)} ${look(view, ctx, state, options, axis, bars)}
+      </div>
+    </section>`;
   // The children's day, and what needs the family, are the overview's own; the pages and what
   // is coming lead elsewhere, beside it where the card is wide.
-  return html`<section class="overview look-${options.look}" aria-label=${label}>
+  return html`<section
+    class="overview look-${options.look} ${look === undefined ? "" : "is-new"}"
+    aria-label=${label}
+  >
     <div class="ov-main">
       ${renderAttentionStrip(options.attention, ctx, state)} ${dayHeading(view, ctx, options)}
       ${
-        options.look === "rows"
-          ? rows(view, ctx, state, options, axis, bars)
-          : options.look === "columns"
-            ? columns(view, ctx, state, options, axis, bars)
-            : html`<div class="ov-board n-${String(Math.min(view.children.length, 3))}">
-                ${view.children.map((item) =>
-                  panel(
-                    item,
-                    ctx,
-                    state,
-                    options,
-                    view.children.map((shown) => shown.child),
-                  ),
-                )}
-              </div>`
+        look !== undefined
+          ? look(view, ctx, state, options, axis, bars)
+          : options.look === "rows"
+            ? rows(view, ctx, state, options, axis, bars)
+            : options.look === "columns"
+              ? columns(view, ctx, state, options, axis, bars)
+              : html`<div class="ov-board n-${String(Math.min(view.children.length, 3))}">
+                  ${view.children.map((item) =>
+                    panel(
+                      item,
+                      ctx,
+                      state,
+                      options,
+                      view.children.map((shown) => shown.child),
+                    ),
+                  )}
+                </div>`
       }
       ${options.elsewhere} ${requestBand(ctx, state, options)}
     </div>
@@ -1433,7 +1505,7 @@ export function openImportant(
 }
 
 /** Says a vacation a child is on today: until when it lasts. */
-function vacationText(vacation: Vacation, ctx: ViewContext): string {
+export function vacationText(vacation: Vacation, ctx: ViewContext): string {
   return vacation.end === ctx.today
     ? ctx.t("vacationToday")
     : ctx.t("vacationUntil", {

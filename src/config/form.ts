@@ -78,6 +78,7 @@ const LABELS: Readonly<Record<string, TextKey>> = {
   sender: "editorSender",
   sick: "editorDashboardSick",
   vacation: "editorDashboardVacation",
+  new_overview: "editorNewOverview",
 };
 
 const HELPERS: Readonly<Record<string, TextKey>> = {
@@ -90,6 +91,7 @@ const HELPERS: Readonly<Record<string, TextKey>> = {
   sick_message: "editorSickMessageHelper",
   sick_threads: "editorSickThreadsHelper",
   sender: "editorSenderHelper",
+  new_overview: "editorNewOverviewHelper",
 };
 
 /** The editor's fields, by name. */
@@ -105,7 +107,8 @@ export type FieldName =
   | "sick_threads"
   | "sender"
   | "sick"
-  | "vacation";
+  | "vacation"
+  | "new_overview";
 
 // The threads the children can be written about in that can be replied in, each named by its
 // children, its subject and the first of its staff.
@@ -239,6 +242,7 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
     ]),
     sick: { name: "sick", default: true, selector: { boolean: {} } },
     vacation: { name: "vacation", default: true, selector: { boolean: {} } },
+    new_overview: { name: "new_overview", default: false, selector: { boolean: {} } },
     sick_message: { name: "sick_message", selector: { text: { multiline: true } } },
     sick_write: { name: "sick_write", default: true, selector: { boolean: {} } },
     sick_threads: {

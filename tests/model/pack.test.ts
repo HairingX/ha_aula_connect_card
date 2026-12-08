@@ -20,7 +20,16 @@ function lesson(title: string, status: string | null = null): Lesson {
 }
 
 function item(name: string, subject: string | null, more: Partial<PackItem> = {}): PackItem {
-  return { name, icon: null, text: null, subject, contents: [], changed: false, ...more };
+  return {
+    name,
+    icon: null,
+    text: null,
+    subject,
+    contents: [],
+    changed: false,
+    packed: false,
+    ...more,
+  };
 }
 
 function change(more: Partial<PackChange> = {}): PackChange {

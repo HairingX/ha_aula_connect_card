@@ -45,6 +45,7 @@ describe("the dashboard's editor", () => {
       "children",
       "sick",
       "vacation",
+      "new_overview",
       "board",
       "rows",
       "columns",
@@ -116,6 +117,9 @@ describe("the dashboard's configuration", () => {
     expect(() => {
       assertDashboardConfig({ vacation: 1 });
     }).toThrow("vacation: must be true or false");
+    expect(() => {
+      assertDashboardConfig({ new_overview: "yes" });
+    }).toThrow("new_overview: must be true or false");
     expect(() => {
       assertDashboardConfig({ people: "Ida" });
     }).toThrow("people");

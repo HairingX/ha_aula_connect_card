@@ -178,6 +178,7 @@ function note(
     subject,
     group: "3.B",
     author: "Karen Lund",
+    done: false,
   };
 }
 
@@ -484,7 +485,16 @@ export function seeingUnread(children: readonly Child[]): Child[] {
 
 /** Returns a thing to bring, as Aula Connect sends it: for the day, holding nothing, unchanged. */
 export function packItem(name: string, more: Partial<PackItem> = {}): PackItem {
-  return { name, icon: null, text: null, subject: null, contents: [], changed: false, ...more };
+  return {
+    name,
+    icon: null,
+    text: null,
+    subject: null,
+    contents: [],
+    changed: false,
+    packed: false,
+    ...more,
+  };
 }
 
 /** Returns a change made by Lise from `from` alone: Indesko in place of Sko in Idrætstaske. */

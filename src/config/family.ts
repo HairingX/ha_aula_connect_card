@@ -103,6 +103,8 @@ export interface OverviewConfig extends ActionConfig {
   readonly columns: LookSettings;
   /** How the board shows what is important, and the school hours. */
   readonly board: BoardSettings;
+  /** Whether it is shown as the new overview, still in trial. */
+  readonly newOverview: boolean;
 }
 
 /** The thread a child's illness is written about in. */
@@ -182,8 +184,8 @@ export function parseSickThreads(value: unknown, lenient = false): SickThread[] 
 }
 
 /** Reads a true or false that is true unless set to false. */
-export function parseFlag(value: unknown, name: string): boolean {
-  if (absent(value)) return true;
+export function parseFlag(value: unknown, name: string, fallback = true): boolean {
+  if (absent(value)) return fallback;
   if (typeof value !== "boolean") throw new Error(`${name}: must be true or false`);
   return value;
 }
@@ -289,6 +291,7 @@ export function resolveOverviewConfig(config: unknown, lenient = false): Overvie
     rows: parseLookSettings(raw.rows, "rows"),
     columns: parseLookSettings(raw.columns, "columns"),
     board: parseLookSettings(raw.board, "board"),
+    newOverview: parseFlag(raw.new_overview, "new_overview", false),
   };
 }
 

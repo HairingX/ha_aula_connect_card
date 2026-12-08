@@ -203,6 +203,7 @@ const TEXTS = {
   presenceArrived: ["Arrived {time}", "Mødt {time}"],
   tileComes: ["Comes", "Kommer"],
   tileCollected: ["Collected", "Hentes"],
+  tileCollectedBy: ["{name} collects", "{name} henter"],
   tileSentHome: ["Sent home", "Sendes hjem"],
   tileGoesHome: ["Goes home", "Går hjem"],
   tileSelf: ["Goes alone", "Går selv"],
@@ -258,6 +259,21 @@ const TEXTS = {
   boardToday: ["Today you have", "I dag har du"],
   boardTomorrow: ["{day} you have", "{day} har du"],
   boardPack: ["Pack", "Husk at pakke"],
+  boardHomework: ["Homework and notes", "Lektier og noter"],
+  boardAway: ["Off today", "Fri i dag"],
+  packTitle: ["Remember", "Husk"],
+  packDay: ["Whole day", "Hele dagen"],
+  packedCount: ["{n} of {total} packed", "{n} af {total} pakket"],
+  allPacked: ["All packed", "Alt er pakket"],
+  thingOpen: ["Show {name}", "Vis {name}"],
+  nextSchoolDays: ["The next school days", "De næste skoledage"],
+  homeworkCount: [
+    { one: "{n} assignment", other: "{n} assignments" },
+    { one: "{n} lektie", other: "{n} lektier" },
+  ],
+  homework: ["Homework", "Lektie"],
+  taskDoneLabel: ["Done: {what}", "Lavet: {what}"],
+  taskDoneLine: ["{what} for {when} – done", "{what} til {when} – lavet"],
   coming: ["Coming up", "Det sker"],
   comingRange: ["the next 7 days", "de næste 7 dage"],
   comingNone: ["Nothing in the calendar", "Intet i kalenderen"],
@@ -593,6 +609,11 @@ const TEXTS = {
   packFailed: [
     "Aula Connect could not save it just now. Try again.",
     "Aula Connect kunne ikke gemme det lige nu. Prøv igen.",
+  ],
+  tickFailed: ["The tick was not saved. Try again.", "Fluebenet blev ikke gemt. Prøv igen."],
+  tickGone: [
+    "It can no longer be ticked. The page shows what holds now.",
+    "Det kan ikke længere få et flueben. Siden viser det, der gælder nu.",
   ],
   packDeleteFailed: [
     "Aula Connect could not delete it just now. Try again.",
@@ -948,6 +969,11 @@ const TEXTS = {
   importantButton: ["Button", "Knap"],
   editorDashboardSick: ["Reporting sick", "Sygemelding"],
   editorDashboardVacation: ["Vacations and vacation requests", "Ferie og ferieanmodninger"],
+  editorNewOverview: ["New overview (beta)", "Ny visning (beta)"],
+  editorNewOverviewHelper: [
+    "The overview as it is being made anew: what to bring and the homework, ticked off as they are done.",
+    "Oversigten, som den bliver lavet om: det, der skal med, og lektierne, krydset af, når de er klaret.",
+  ],
   editorSenderHelper: [
     "The guardian Aula is told it is from, where both have Aula Connect. Empty: the one used last.",
     "Den forælder, Aula får besked fra, hvor I begge har Aula Connect. Tomt felt: den sidst brugte.",

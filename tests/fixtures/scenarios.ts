@@ -103,6 +103,7 @@ export function emmaData(monday: string): WeekData {
         subject: "Musik",
         group: "1.A",
         author: "Sofie Nørgaard",
+        done: false,
       },
     ],
     birthdays: [],
@@ -553,7 +554,17 @@ function timed(id: string, title: string, start: string, end: string, type: stri
 }
 
 function note(date: string, id: number, type: string, subject: string, content: string): Task {
-  return { id, date, type, title: null, content, subject, group: "3.B", author: "Karen Lund" };
+  return {
+    id,
+    date,
+    type,
+    title: null,
+    content,
+    subject,
+    group: "3.B",
+    author: "Karen Lund",
+    done: false,
+  };
 }
 
 /** Removes the notes from `first` on: a week plan not yet in Aula. */

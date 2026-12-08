@@ -553,7 +553,7 @@ function eventRow(item: TimedEvent, ctx: ViewContext, open: Opener): TemplateRes
 export const NOTE_LINES = 6;
 
 /**
- * Shows the week plan's other notes in a quiet column, each folded after `NOTE_LINES` lines and
+ * Shows the week plan's other notes in a quiet column, each folded after `lines` lines and
  * opened by itself, or `whole` where they are already unfolded; `key` keeps their state.
  */
 export function planNotes(
@@ -562,6 +562,7 @@ export function planNotes(
   ctx: ViewContext,
   state: CardState,
   whole = false,
+  lines = NOTE_LINES,
 ): TemplateResult {
   // A teacher may write fifty lines.
   return html`<ul class="plan">
@@ -578,7 +579,7 @@ export function planNotes(
         }
         <div
           class="rich plan-text ${open ? "" : "clamp"}"
-          style="--lines: ${NOTE_LINES}"
+          style="--lines: ${lines}"
           data-cut=${noteKey}
           lang=${ctx.lang === "da" ? nothing : "da"}
         >

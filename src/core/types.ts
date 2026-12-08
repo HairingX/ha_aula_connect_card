@@ -212,6 +212,8 @@ export interface Task {
   group: string;
   /** Who wrote the note. */
   author: string;
+  /** Whether the family ticked the task done; a note is never done. */
+  done: boolean;
 }
 
 /** A birthday in a child's group. */
@@ -240,6 +242,8 @@ export interface PackItem extends PackContent {
   readonly contents: readonly PackContent[];
   /** Whether a change touched it, or what it holds. */
   readonly changed: boolean;
+  /** Whether the family ticked it packed for the day. */
+  readonly packed: boolean;
 }
 
 /** What a change puts in place of a thing, adds, or takes away. */
