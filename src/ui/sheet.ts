@@ -216,6 +216,31 @@ type Ready = Kid & { readonly on: PlanOn };
 
 const ready = (kid: Kid): kid is Ready => kid.chosen && kid.on !== undefined;
 
+/** A part of the day the sheet folds its fields in. */
+type PartKey = "entry" | "home" | "who" | "more";
+const PARTS: readonly PartKey[] = ["entry", "home", "who", "more"];
+
+const PART_LABELS: Readonly<Record<PartKey, TextKey>> = {
+  entry: "kgPartEntry",
+  home: "kgPartHome",
+  who: "kgPartWho",
+  more: "kgMore",
+};
+
+/** The fields each part holds, a child's own field of whom it goes home with aside. */
+const PART_FIELDS: Readonly<Record<PartKey, readonly string[]>> = {
+  entry: ["entry"],
+  home: ["type", "exit", "selfStart", "selfEnd"],
+  who: ["who"],
+  more: ["comment", "spareStart", "spareEnd", "spareComment", "repeatTo"],
+};
+
+/** The times held to the institution's hours. */
+const CLAMPED: readonly TimeField[] = ["entry", "exit", "selfStart", "selfEnd"];
+
+/** How many of the times used most are offered under a time. */
+const PICKS = 4;
+
 // The key of a child's undo-sick window, which is also its button's, so that closing it focuses it.
 const UNDO = "undo|";
 
@@ -234,6 +259,27 @@ export function openSheet(host: SheetHost, day: Day, chosen: readonly number[], 
 }
 
 /** The sheet's own state, which lives while it is open. */
+// What the sheet says of a time it set to the hours' edge.
+function clampedText(
+  clamped: { readonly time: string; readonly edge: "open" | "close" },
+  ctx: ViewContext,
+): string {
+  const time = fieldClock(clamped.time, ctx);
+  return ctx.t(clamped.edge === "open" ? "kgClampedOpen" : "kgClampedClose", { time });
+}
+
+// Of two summaries of a part, the items that differ, where both have the same items.
+function changedOf(from: string, to: string): { from: string; to: string } {
+  const before = from.split(" · ");
+  const after = to.split(" · ");
+  if (before.length !== after.length) return { from, to };
+  const differ = before.flatMap((item, at) => (item === after[at] ? [] : [at]));
+  return {
+    from: differ.map((at) => before[at]).join(" · "),
+    to: differ.map((at) => after[at]).join(" · "),
+  };
+}
+
 class Sheet {
   readonly #host: SheetHost;
   readonly #day: Day;
@@ -250,6 +296,15 @@ class Sheet {
   readonly #drawn = new Set<string>();
   readonly #saved = new Set<number>();
   #tried = false;
+  /** The part of the day open, one at a time; undefined where none is. */
+  #part: PartKey | undefined;
+  /** Each time set to its institution's hours as it was left, and the edge it was set to. */
+  readonly #clamped = new Map<
+    TimeField,
+    { readonly time: string; readonly edge: "open" | "close" }
+  >();
+  /** Whether the names used most are shown under who collects. */
+  #oftenOpen = false;
   #saving = false;
   #open = true;
   #close: (() => void) | undefined;
@@ -397,19 +452,13 @@ class Sheet {
     });
   }
 
-  // The fields whose text cannot be read as a time or a day are a problem of every child.
+  // An end day written that cannot be read is a problem of every child; a time is the browser's
+  // own field, which gives a time or nothing.
   #formats(): Problem[] {
-    return [...this.#raw]
-      .filter(([field, text]) =>
-        field === "repeatTo"
-          ? parseDay(text, this.#day) === undefined
-          : parseClock(text) === undefined,
-      )
-      .map(([field]) => ({
-        field,
-        key: field === "repeatTo" ? ("kgDateFormat" as const) : ("kgTimeFormat" as const),
-        values: {},
-      }));
+    const text = this.#raw.get("repeatTo");
+    return text !== undefined && parseDay(text, this.#day) === undefined
+      ? [{ field: "repeatTo", key: "kgDateFormat", values: {} }]
+      : [];
   }
 
   /** Renders the sheet. */
@@ -698,7 +747,7 @@ class Sheet {
     ${this.#sickChips(kids, ctx)}
     ${loading ? html`<p class="window-note">${t("kgLoading")}</p>` : nothing}
     ${this.#forChips(kids, ctx, problems)} ${chosen.map((kid) => this.#scopeLine(kid, kids, ctx))}
-    ${chosen.length > 0 ? this.#fields(chosen, problems, ctx) : nothing}
+    ${chosen.length > 0 ? html`${this.#bar(chosen, ctx)}${this.#fields(chosen, problems, ctx)}` : nothing}
     ${this.#foot(kids, chosen, targets, problems, ctx)}`;
   }
 
@@ -976,10 +1025,7 @@ class Sheet {
       problems.filter(
         (problem) =>
           problem.field === field &&
-          (this.#tried ||
-            this.#visited.has(field) ||
-            problem.key === "kgTimeFormat" ||
-            problem.key === "kgDateFormat"),
+          (this.#tried || this.#visited.has(field) || problem.key === "kgDateFormat"),
       );
     const types = PLAN_TYPES.filter((type) =>
       chosen.some((kid) => kid.on.data.types.includes(type)),
@@ -1010,7 +1056,7 @@ class Sheet {
     // A field's help is whole sentences; the hours alone stand as a line of their own elsewhere.
     const hours = open === undefined ? undefined : `${open}.`;
     const typeError = shown("type").length > 0 ? "kg-type-error" : nothing;
-    return html`${
+    const home = html`${
       types.length > 0
         ? html`<fieldset
             class="kg-field kg-types"
@@ -1070,10 +1116,214 @@ class Sheet {
               <p class="field-help">${t("kgSelfHelp", { names, n: chosen.length })}</p>`
           : nothing
     }
-    ${type === "picked_up_by" ? html`${this.#who(chosen, shown("who"), ctx)}${this.#addName(chosen, ctx)}` : nothing}
-    ${type === "go_home_with" ? chosen.map((kid) => this.#with(kid, shown, ctx)) : nothing}
-    ${this.#time("entry", t("planEntry"), chosen, shown, ctx, exits || type === "self_decider" ? undefined : hours)}
-    ${this.#more(chosen, shown, ctx)}`;
+    ${type === "go_home_with" ? chosen.map((kid) => this.#with(kid, shown, ctx)) : nothing}`;
+    const summaries = this.#summaries(chosen, (kid) => kid.values, ctx);
+    const failing = (key: PartKey): boolean =>
+      this.#tried &&
+      problems.some(
+        (problem) =>
+          PART_FIELDS[key].includes(problem.field) ||
+          (key === "home" && problem.field.startsWith("with-")),
+      );
+    return html`<div class="kg-parts">
+      ${
+        chosen.some((kid) => hasField(kid.on.data, "entry"))
+          ? this.#partView(
+              "entry",
+              summaries,
+              failing("entry"),
+              this.#time(
+                "entry",
+                t("planEntry"),
+                chosen,
+                shown,
+                ctx,
+                exits || type === "self_decider" ? undefined : hours,
+              ),
+              ctx,
+            )
+          : nothing
+      }
+      ${this.#partView("home", summaries, failing("home"), home, ctx)}
+      ${
+        type === "picked_up_by"
+          ? this.#partView(
+              "who",
+              summaries,
+              failing("who"),
+              html`${this.#who(chosen, shown("who"), ctx)}${this.#often(chosen, ctx)}${this.#addName(chosen, ctx)}`,
+              ctx,
+            )
+          : nothing
+      }
+      ${this.#more(chosen, shown, failing("more"), summaries, ctx)}
+    </div>`;
+  }
+
+  // One part of the day: its line, what it is now, and under it its fields while it is open.
+  #partView(
+    key: PartKey,
+    summaries: Readonly<Record<PartKey, string>>,
+    failing: boolean,
+    body: unknown,
+    ctx: ViewContext,
+    extra = "",
+  ): TemplateResult {
+    return html`<details
+      class=${`kg-part kg-part-${key}${extra}`}
+      .open=${this.#part === key || failing}
+      @toggle=${(event: Event) => {
+        this.#toggled(key, event);
+      }}
+    >
+      <summary>
+        <span class="kg-part-label">${ctx.t(PART_LABELS[key])}</span
+        ><span class="kg-part-value">${summaries[key]}</span>${icon("mdi:chevron-down", "chevron")}
+      </summary>
+      <div class="kg-part-body">${body}</div>
+    </details>`;
+  }
+
+  #toggled(key: PartKey, event: Event): void {
+    const open = (event.currentTarget as HTMLDetailsElement).open;
+    if (open && this.#part !== key) this.#part = key;
+    else if (!open && this.#part === key) this.#part = undefined;
+    else return;
+    this.#update();
+  }
+
+  // What each part says it is, of the values `pick` takes from each child chosen.
+  #summaries(
+    chosen: readonly Ready[],
+    pick: (kid: Ready) => PlanValues,
+    ctx: ViewContext,
+  ): Record<PartKey, string> {
+    const { t } = ctx;
+    const clock = (field: "entry" | "exit" | "selfStart" | "selfEnd"): string => {
+      const having = chosen.filter((kid) => hasField(kid.on.data, field));
+      const values = new Set(having.map((kid) => pick(kid)[field]));
+      if (values.size > 1) return t("kgEach");
+      const [value = ""] = values;
+      return value === "" ? "" : fieldClock(value, ctx);
+    };
+    const types = new Set(chosen.map((kid) => pick(kid).type));
+    const [type = null] = types;
+    const notSet = (text: string): string => (text === "" ? t("kgNotSet") : text);
+    const home =
+      types.size > 1
+        ? t("kgEach")
+        : type === null
+          ? t("kgNotSet")
+          : type === "self_decider"
+            ? `${t(TYPES[type])} · ${
+                clock("selfStart") === "" && clock("selfEnd") === ""
+                  ? t("kgNotSet")
+                  : `${clock("selfStart")}–${clock("selfEnd")}`
+              }`
+            : type === "go_home_with"
+              ? `${t(TYPES[type])} · ${notSet(
+                  common(
+                    chosen.map((kid) => pick(kid).with),
+                    t("kgEach"),
+                  ),
+                )}`
+              : `${t(TYPES[type])} · ${notSet(clock("exit"))}`;
+    const who = new Set(chosen.map((kid) => pick(kid).who));
+    const [name = ""] = who;
+    return {
+      entry: notSet(clock("entry")),
+      home,
+      who: who.size > 1 ? t("kgEach") : notSet(name),
+      more: this.#moreSummary(chosen, pick, ctx),
+    };
+  }
+
+  // A line under the day for each child, of its institution's hours, and in it the child's own
+  // time there as written now.
+  #bar(chosen: readonly Ready[], ctx: ViewContext): unknown {
+    const shown = chosen.flatMap((kid) => (kid.hours ? [{ kid, hours: kid.hours }] : []));
+    if (shown.length === 0) return nothing;
+    const minutes = (clock: string): number => {
+      const [hours = 0, mins = 0] = clock.split(":").map(Number);
+      return hours * 60 + mins;
+    };
+    return html`<div class="kg-day-bars">
+      ${shown.map(({ kid, hours }) => {
+        const open = minutes(hours.open);
+        const length = Math.max(minutes(hours.close) - open, 1);
+        const start = kid.values.entry;
+        const end = kid.values.type === "self_decider" ? kid.values.selfEnd : kid.values.exit;
+        const at = (clock: string): string =>
+          `${(Math.min(Math.max((minutes(clock) - open) / length, 0), 1) * 100).toFixed(2)}%`;
+        const tail = (clock: string): string =>
+          `${(Math.min(Math.max(1 - (minutes(clock) - open) / length, 0), 1) * 100).toFixed(2)}%`;
+        return html`<div class="kg-day-bar" aria-hidden="true">
+          ${shown.length > 1 ? html`<span class="kg-day-name">${kid.name}</span>` : nothing}
+          <div class="kg-day-track">
+            ${
+              start !== "" && end !== ""
+                ? html`<div class="kg-day-span" style=${`left: ${at(start)}; right: ${tail(end)}`}>
+                    <span>${fieldClock(start, ctx)}</span><span>${fieldClock(end, ctx)}</span>
+                  </div>`
+                : nothing
+            }
+          </div>
+          <div class="kg-day-ends">
+            <span>${fieldClock(hours.open, ctx)}</span><span>${fieldClock(hours.close, ctx)}</span>
+          </div>
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  // The names who collected the children most, shown on a tap, as a long list of names saved is
+  // searched rather than read.
+  #often(chosen: readonly Ready[], ctx: ViewContext): unknown {
+    const { t } = ctx;
+    const value = common(
+      chosen.map((kid) => kid.values.who),
+      "",
+    );
+    const names = [...new Set(chosen.flatMap((kid) => kid.on.data.often.picked_up_by))].filter(
+      (name) => name !== value,
+    );
+    if (names.length === 0) return nothing;
+    return html`<div class="kg-often">
+      <button
+        class="text-button kg-often-open"
+        type="button"
+        aria-expanded=${this.#oftenOpen ? "true" : "false"}
+        @click=${() => {
+          this.#oftenOpen = !this.#oftenOpen;
+          this.#update();
+        }}
+      >
+        ${icon("mdi:history")}<span>${t("kgOftenNames")}</span>
+      </button>
+      ${
+        this.#oftenOpen
+          ? html`<div class="choices">
+              ${names.map(
+                (name) =>
+                  html`<button
+                    class="choice kg-often-name"
+                    type="button"
+                    ?disabled=${this.#saving}
+                    @click=${() => {
+                      this.#touched = { ...this.#touched, who: name };
+                      this.#visited.add("who");
+                      this.#oftenOpen = false;
+                      this.#update();
+                      this.#focusLater("#kg-who");
+                    }}
+                  >
+                    ${name}
+                  </button>`,
+              )}
+            </div>`
+          : nothing
+      }
+    </div>`;
   }
 
   #errors(found: readonly Problem[], ctx: ViewContext, id: string): unknown {
@@ -1136,6 +1386,7 @@ class Sheet {
       ...lacking.map((kid) =>
         t(field === "entry" ? "kgSetsEntry" : "kgSetsExit", { name: possessive(kid.name, ctx) }),
       ),
+      this.#clampedNote(field, value, ctx),
     ].filter((note): note is string => note !== undefined);
     return html`<div class="kg-field">
       <label class="field-label" for=${id}
@@ -1155,25 +1406,95 @@ class Sheet {
       <input
         id=${id}
         class="text-input kg-time"
-        inputmode="decimal"
+        type="time"
         autocomplete="off"
-        placeholder=${mixed && !touched ? t("kgEach") : ""}
         aria-invalid=${errors.length > 0 ? "true" : "false"}
         aria-describedby=${`${id}-notes ${id}-error`}
-        .value=${raw ?? fieldClock(value, ctx)}
+        .value=${raw ?? value}
         ?disabled=${this.#saving}
         @input=${(event: Event) => {
+          this.#clamped.delete(field);
           this.#setTime(field, (event.target as HTMLInputElement).value, mixed);
         }}
-        @change=${() => {
+        @blur=${() => {
+          // A device's picker sets the time as it turns, so the time is held to the hours only once
+          // it is left.
           this.#visited.add(field);
-          const text = this.#raw.get(field);
-          if (text !== undefined && parseClock(text) !== undefined) this.#raw.delete(field);
+          this.#raw.delete(field);
+          this.#clamp(field, having, ctx);
           this.#update();
         }}
       />
       <p class="field-help" id=${`${id}-notes`}>${glue(joinSentences(notes))}</p>
+      ${field === "entry" || field === "exit" ? this.#picks(field, having, value, ctx) : nothing}
       ${this.#errors(errors, ctx, `${id}-error`)}
+    </div>`;
+  }
+
+  // The hours every child having the field shares: the latest opening and the earliest closing.
+  #limits(having: readonly Ready[]): { readonly open: string; readonly close: string } | undefined {
+    const hours = having.flatMap((kid) => (kid.hours ? [kid.hours] : []));
+    if (hours.length === 0) return undefined;
+    return {
+      open: hours.map((each) => each.open).reduce((a, b) => (a > b ? a : b)),
+      close: hours.map((each) => each.close).reduce((a, b) => (a < b ? a : b)),
+    };
+  }
+
+  // A time of coming or going written outside the hours is set to the hours' edge, as Aula's
+  // portal holds it there, and the sheet says so.
+  #clamp(field: TimeField, having: readonly Ready[], ctx: ViewContext): void {
+    const limits = CLAMPED.includes(field) ? this.#limits(having) : undefined;
+    const value = this.#touched[field];
+    if (limits === undefined || typeof value !== "string" || value === "") return;
+    const edge = value < limits.open ? "open" : value > limits.close ? "close" : undefined;
+    if (edge === undefined) return;
+    const time = limits[edge];
+    this.#touched = { ...this.#touched, [field]: time };
+    this.#clamped.set(field, { time, edge });
+    this.#host.records.status(clampedText({ time, edge }, ctx));
+  }
+
+  #clampedNote(field: TimeField, value: string, ctx: ViewContext): string | undefined {
+    const clamped = this.#clamped.get(field);
+    return clamped?.time === value ? clampedText(clamped, ctx) : undefined;
+  }
+
+  // The other times the children came or went most, within their hours, each set on a tap.
+  #picks(
+    field: "entry" | "exit",
+    having: readonly Ready[],
+    value: string,
+    ctx: ViewContext,
+  ): unknown {
+    const limits = this.#limits(having);
+    const times = [...new Set(having.flatMap((kid) => kid.on.data.often[field]))]
+      .filter(
+        (time) =>
+          time !== value && (limits === undefined || (time >= limits.open && time <= limits.close)),
+      )
+      .slice(0, PICKS);
+    if (times.length === 0) return nothing;
+    const label = ctx.t("kgOftenTimes");
+    return html`<div class="kg-picks" role="group" aria-label=${label}>
+      <span class="kg-picks-label" aria-hidden="true">${label}</span>
+      ${times.map(
+        (time) =>
+          html`<button
+            class="kg-pick-time"
+            type="button"
+            ?disabled=${this.#saving}
+            @click=${() => {
+              this.#raw.delete(field);
+              this.#clamped.delete(field);
+              this.#touched = { ...this.#touched, [field]: time };
+              this.#visited.add(field);
+              this.#update();
+            }}
+          >
+            ${fieldClock(time, ctx)}
+          </button>`,
+      )}
     </div>`;
   }
 
@@ -1332,20 +1653,20 @@ class Sheet {
     </div>`;
   }
 
-  #more(
+  // What the remarks, the activity and the repeat are, of the values `pick` takes.
+  #moreSummary(
     chosen: readonly Ready[],
-    shown: (field: string) => Problem[],
+    pick: (kid: Ready) => PlanValues,
     ctx: ViewContext,
-  ): TemplateResult {
+  ): string {
     const { t } = ctx;
     const spare = chosen.filter((kid) => kid.on.data.fields.spare_time);
-    const repeating = chosen.filter((kid) => kid.scope !== "day");
-    const commentSame = new Set(chosen.map((kid) => kid.values.comment)).size === 1;
+    const commentSame = new Set(chosen.map((kid) => pick(kid).comment)).size === 1;
     const comment = common(
-      chosen.map((kid) => kid.values.comment),
+      chosen.map((kid) => pick(kid).comment),
       "",
     );
-    const summary = [
+    return [
       commentSame
         ? comment.trim() === ""
           ? t("kgNoComment")
@@ -1354,22 +1675,22 @@ class Sheet {
             list: chosen
               .map(
                 (kid) =>
-                  `${kid.name} – ${kid.values.comment.trim() ? t("kgQuoted", { text: kid.values.comment.trim() }) : t("kgNone")}`,
+                  `${kid.name} – ${pick(kid).comment.trim() ? t("kgQuoted", { text: pick(kid).comment.trim() }) : t("kgNone")}`,
               )
               .join(" · "),
           }),
-      spare.some((kid) => kid.values.spare)
+      spare.some((kid) => pick(kid).spare)
         ? t("kgSpareIs", {
             list: spare
-              .filter((kid) => kid.values.spare)
+              .filter((kid) => pick(kid).spare)
               .map(
                 (kid) =>
-                  `${kid.name} ${fieldClock(kid.values.spareStart, ctx)}–${fieldClock(kid.values.spareEnd, ctx)}`,
+                  `${kid.name} ${fieldClock(pick(kid).spareStart, ctx)}–${fieldClock(pick(kid).spareEnd, ctx)}`,
               )
               .join(" · "),
           })
         : t("kgNoSpare"),
-      chosen.every((kid) => kid.scope !== "day" && kid.values.repeat === "never")
+      chosen.every((kid) => kid.scope !== "day" && pick(kid).repeat === "never")
         ? t("kgNoRepeat")
         : t("kgRepeats", {
             list: chosen
@@ -1378,18 +1699,28 @@ class Sheet {
                   `${kid.name} ${
                     kid.scope === "day"
                       ? t("kgOnlyOn", { day: formatWeekdayShortDate(this.#day, ctx.language) })
-                      : t(REPEAT_WORDS[kid.values.repeat])
+                      : t(REPEAT_WORDS[pick(kid).repeat])
                   }`,
               )
               .join(" · "),
           }),
     ].join(" · ");
-    const opened =
-      this.#host.state.isOpen("kg-more", false) ||
-      (this.#tried &&
-        ["comment", "spareStart", "spareEnd", "spareComment", "repeatTo"].some(
-          (field) => shown(field).length > 0,
-        ));
+  }
+
+  #more(
+    chosen: readonly Ready[],
+    shown: (field: string) => Problem[],
+    failing: boolean,
+    summaries: Readonly<Record<PartKey, string>>,
+    ctx: ViewContext,
+  ): TemplateResult {
+    const { t } = ctx;
+    const spare = chosen.filter((kid) => kid.on.data.fields.spare_time);
+    const repeating = chosen.filter((kid) => kid.scope !== "day");
+    const comment = common(
+      chosen.map((kid) => kid.values.comment),
+      "",
+    );
     const repeatValue = common<PlanRepeat | undefined>(
       repeating.map((kid) => kid.values.repeat),
       undefined,
@@ -1397,124 +1728,119 @@ class Sheet {
     const alone = chosen.filter((kid) => kid.scope === "day");
     const day = formatWeekdayShortDate(this.#day, ctx.language);
     const withComment = chosen.filter((kid) => kid.own.comment.trim() !== "");
-    return html`<details
-      class="kg-more"
-      .open=${opened}
-      @toggle=${this.#host.state.toggled("kg-more", false)}
-    >
-      <summary>
-        <span class="kg-more-text"
-          ><span class="kg-more-title">${t("kgMore")}</span
-          ><span class="kg-more-sum">${glue(summary)}</span></span
-        >${icon("mdi:chevron-down", "chevron")}
-      </summary>
-      <div class="kg-field">
-        <label class="field-label" for="kg-comment">${t("planComment")}</label>
-        <textarea
-          id="kg-comment"
-          class="text-input"
-          rows="2"
-          aria-describedby="kg-comment-help kg-comment-error"
-          aria-invalid=${shown("comment").length > 0 ? "true" : "false"}
-          .value=${comment}
-          ?disabled=${this.#saving}
-          @input=${(event: Event) => {
-            this.#touched = {
-              ...this.#touched,
-              comment: (event.target as HTMLTextAreaElement).value,
-            };
-            this.#update();
-          }}
-        ></textarea>
-        <p class="field-help" id="kg-comment-help">
+    return this.#partView(
+      "more",
+      summaries,
+      failing,
+      html`<div class="kg-field">
+          <label class="field-label" for="kg-comment">${t("planComment")}</label>
+          <textarea
+            id="kg-comment"
+            class="text-input"
+            rows="2"
+            aria-describedby="kg-comment-help kg-comment-error"
+            aria-invalid=${shown("comment").length > 0 ? "true" : "false"}
+            .value=${comment}
+            ?disabled=${this.#saving}
+            @input=${(event: Event) => {
+              this.#touched = {
+                ...this.#touched,
+                comment: (event.target as HTMLTextAreaElement).value,
+              };
+              this.#update();
+            }}
+          ></textarea>
+          <p class="field-help" id="kg-comment-help">
+            ${
+              this.#touched.comment === "" && withComment.length > 0
+                ? html`${t("kgRemovedFor", {
+                    names: listOf(
+                      withComment.map((kid) => kid.name),
+                      ctx,
+                    ),
+                  })} `
+                : nothing
+            }${t("kgCount", { n: comment.length, max: PLAN_COMMENT_MAX })}
+          </p>
           ${
-            this.#touched.comment === "" && withComment.length > 0
-              ? html`${t("kgRemovedFor", {
-                  names: listOf(
-                    withComment.map((kid) => kid.name),
-                    ctx,
-                  ),
-                })} `
+            withComment.length > 0 && this.#touched.comment !== ""
+              ? html`<button
+                  class="text-button kg-remove"
+                  type="button"
+                  @click=${() => {
+                    this.#touched = { ...this.#touched, comment: "" };
+                    this.#update();
+                  }}
+                >
+                  ${t("kgRemoveFor", {
+                    names: listOf(
+                      chosen.map((kid) => kid.name),
+                      ctx,
+                    ),
+                  })}
+                </button>`
               : nothing
-          }${t("kgCount", { n: comment.length, max: PLAN_COMMENT_MAX })}
-        </p>
-        ${
-          withComment.length > 0 && this.#touched.comment !== ""
-            ? html`<button
-                class="text-button kg-remove"
-                type="button"
-                @click=${() => {
-                  this.#touched = { ...this.#touched, comment: "" };
-                  this.#update();
-                }}
-              >
-                ${t("kgRemoveFor", {
-                  names: listOf(
-                    chosen.map((kid) => kid.name),
-                    ctx,
-                  ),
-                })}
-              </button>`
-            : nothing
-        }
-        ${this.#errors(shown("comment"), ctx, "kg-comment-error")}
-      </div>
-      ${spare.length > 0 ? this.#spare(chosen, spare, shown, ctx) : nothing}
-      <fieldset class="kg-field kg-repeat">
-        <legend class="field-label">${t("planRepeat")}</legend>
-        ${
-          repeating.length === 0
-            ? html`<p class="field-help">
-                ${t("kgRepeatOff", {
-                  names: listOf(
-                    alone.map((kid) => possessive(kid.name, ctx)),
-                    ctx,
-                  ),
-                  day: dayWord(this.#day, ctx),
-                })}
-              </p>`
-            : html`<p class="field-help">
-                  ${
-                    alone.length > 0
-                      ? t("kgRepeatOnly", {
-                          names: listOf(
-                            repeating.map((kid) => kid.name),
-                            ctx,
-                          ),
-                          others: listOf(
-                            alone.map((kid) => possessive(kid.name, ctx)),
-                            ctx,
-                          ),
-                          day,
-                        })
-                      : t("kgRepeatFor", {
-                          names: listOf(
-                            repeating.map((kid) => kid.name),
-                            ctx,
-                          ),
-                        })
-                  }
-                </p>
-                ${PLAN_REPEATS.map(
-                  (value) =>
-                    html`<label class="kg-radio">
-                      <input
-                        type="radio"
-                        name="kg-repeat"
-                        .checked=${repeatValue === value}
-                        ?disabled=${this.#saving}
-                        @change=${() => {
-                          this.#touched = { ...this.#touched, repeat: value };
-                          this.#update();
-                        }}
-                      />
-                      <span>${t(REPEAT_CHOICES[value])}</span>
-                    </label>`,
-                )}
-                ${repeatValue !== undefined && repeatValue !== "never" ? this.#end(repeating, repeatValue, shown, ctx) : nothing}`
-        }
-      </fieldset>
-    </details>`;
+          }
+          ${this.#errors(shown("comment"), ctx, "kg-comment-error")}
+        </div>
+        ${spare.length > 0 ? this.#spare(chosen, spare, shown, ctx) : nothing}
+        <fieldset class="kg-field kg-repeat">
+          <legend class="field-label">${t("planRepeat")}</legend>
+          ${
+            repeating.length === 0
+              ? html`<p class="field-help">
+                  ${t("kgRepeatOff", {
+                    names: listOf(
+                      alone.map((kid) => possessive(kid.name, ctx)),
+                      ctx,
+                    ),
+                    day: dayWord(this.#day, ctx),
+                  })}
+                </p>`
+              : html`<p class="field-help">
+                    ${
+                      alone.length > 0
+                        ? t("kgRepeatOnly", {
+                            names: listOf(
+                              repeating.map((kid) => kid.name),
+                              ctx,
+                            ),
+                            others: listOf(
+                              alone.map((kid) => possessive(kid.name, ctx)),
+                              ctx,
+                            ),
+                            day,
+                          })
+                        : t("kgRepeatFor", {
+                            names: listOf(
+                              repeating.map((kid) => kid.name),
+                              ctx,
+                            ),
+                          })
+                    }
+                  </p>
+                  ${PLAN_REPEATS.map(
+                    (value) =>
+                      html`<label class="kg-radio">
+                        <input
+                          type="radio"
+                          name="kg-repeat"
+                          .checked=${repeatValue === value}
+                          ?disabled=${this.#saving}
+                          @change=${() => {
+                            this.#touched = { ...this.#touched, repeat: value };
+                            this.#update();
+                          }}
+                        />
+                        <span>${t(REPEAT_CHOICES[value])}</span>
+                      </label>`,
+                  )}
+                  ${repeatValue !== undefined && repeatValue !== "never" ? this.#end(repeating, repeatValue, shown, ctx) : nothing}`
+          }
+        </fieldset>`,
+      ctx,
+      " kg-more",
+    );
   }
 
   #spare(
@@ -1753,10 +2079,7 @@ class Sheet {
     );
     // A text that cannot be read changes nothing yet, but Save shows where it is.
     const [unreadable] = problems.flatMap((problem) => {
-      const label =
-        problem.key === "kgTimeFormat" || problem.key === "kgDateFormat"
-          ? this.#labels.get(problem.field)
-          : undefined;
+      const label = problem.key === "kgDateFormat" ? this.#labels.get(problem.field) : undefined;
       return label === undefined ? [] : [{ problem, label }];
     });
     const fixFirst = targets.length === 0 && unreadable !== undefined;
@@ -1834,7 +2157,22 @@ class Sheet {
     const checks =
       unsureStep !== undefined ||
       listed.some((change) => change.status !== "sending" && !settled(change));
+    const before = this.#summaries(chosen, (kid) => kid.own, ctx);
+    const after = this.#summaries(chosen, (kid) => kid.values, ctx);
+    const changes = PARTS.flatMap((key) =>
+      before[key] === after[key] ? [] : [{ key, ...changedOf(before[key], after[key]) }],
+    );
     return html`<div class="kg-foot">
+      ${
+        changes.length > 0
+          ? html`<ul class="kg-changes">
+              ${changes.map(
+                ({ key, from, to }) =>
+                  html`<li>${t("kgChangedPart", { part: t(PART_LABELS[key]), from, to })}</li>`,
+              )}
+            </ul>`
+          : nothing
+      }
       ${this.#results(kids, ctx)}${listedNotes(this.#host.state, listed, ctx, ...steps)}
       ${checks ? windowWait(this.#host.state, t, unsureStep) : nothing}
       ${

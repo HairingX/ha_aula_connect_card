@@ -368,7 +368,7 @@ describe("a name's add", () => {
     await tap(card, row(1001, FRIDAY));
     await choose(card, "Hentes af");
     await pickInSheet(card, "Moster Ane");
-    await write(card, "#kg-exit", "1500");
+    await write(card, "#kg-exit", "15:00");
     await tap(card, "dialog .kg-save");
     await settled(card);
     expect(sent(hass, "pickup/add")).toHaveLength(1);

@@ -90,7 +90,7 @@ describe("the overview's times", () => {
     await tap(card, ".ov-plan .pack-edit");
     expect(texts(card, "dialog .detail-title")[0]).toBe("Ret tider");
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await tap(card, "dialog .detail-close");
     expect(snack(card)).toBe("Ikke gemt for Ida i dag");
@@ -116,7 +116,7 @@ describe("the overview's times", () => {
     });
     await tap(card, ".ov-plan .pack-edit");
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await tap(card, "dialog .kg-head .detail-close");
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });

@@ -164,7 +164,7 @@ describe("the live region", () => {
     expect(region.isConnected).toBe(true);
     await tap(card, row(1001, TODAY));
     expect(region.closest("dialog.kg-sheet")).not.toBeNull();
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await tap(card, "dialog .kg-save");
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
@@ -185,8 +185,8 @@ describe("the live region after a save that failed", () => {
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "1500");
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-exit", "15:00");
+    await write(card, "#kg-entry", "08:00");
     await save(card);
     await vi.advanceTimersByTimeAsync(SAY_MS);
     return recordsFor(hass.connection).region.textContent;
@@ -223,9 +223,9 @@ describe("closing the sheet", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await save(card);
-    await write(card, "#kg-exit", "1520");
+    await write(card, "#kg-exit", "15:20");
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
@@ -241,7 +241,7 @@ describe("closing the sheet", () => {
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(1);
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     sheet.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settled(card);
     expect(all(card, "dialog .kg-confirm")).toHaveLength(1);
@@ -268,7 +268,7 @@ describe("closing the sheet", () => {
     });
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     find(card, "dialog.kg-sheet", undefined, HTMLElement).dispatchEvent(new Event("close"));
     await settled(card);
@@ -312,8 +312,8 @@ describe("the sheet's checks", () => {
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await choose(card, "Send hjem");
-    await write(card, "#kg-entry", "8");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-entry", "08:00");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await offline(card, hass);
     expect(find(card, "dialog .check-again button").getAttribute("aria-disabled")).toBe("true");
@@ -344,8 +344,8 @@ describe("the sheet's checks", () => {
     await settled(card);
     who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await settled(card);
-    await write(card, "#kg-entry", "8");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-entry", "08:00");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     expect(texts(card, "dialog .kg-result .alert")).toEqual([
       "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.",
@@ -364,7 +364,7 @@ describe("the sheet's checks", () => {
     });
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await tap(card, "dialog .check-again button");
     await settled(card);
@@ -390,7 +390,7 @@ describe("the sheet's checks", () => {
     });
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     expect(texts(card, "dialog .kg-result p")).toEqual([
       "Aula afviste Idas tider. Ret dem, eller prøv i Aula.",
@@ -421,12 +421,12 @@ describe("the sheet's fields", () => {
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await write(card, "#kg-entry", "");
     await tap(card, "dialog .face-choice", "Ida");
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-entry", "08:00");
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.getAttribute("name")).toBe("kg-type");
     await tap(card, "dialog .face-choice", "Ida");
-    await write(card, "#kg-entry", "18");
+    await write(card, "#kg-entry", "18:00");
     expect(texts(card, "dialog .kg-summary")[0]).toContain("fejl mere");
     expect(sent(hass, "plan/save")).toHaveLength(0);
   });
@@ -702,7 +702,7 @@ describe("an error of the sheet", () => {
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await write(card, "#kg-entry", "");
     await tap(card, "dialog .face-choice", "Ida");
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-entry", "08:00");
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
     const type = root(card).activeElement;
@@ -714,11 +714,7 @@ describe("an error of the sheet", () => {
   it("is spoken with the children chosen and the activity's remark", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-entry", "99");
-    await tap(card, "dialog .face-choice", "Ida");
-    expect(spoken(card, root(card).querySelector("#kg-for"))).toEqual(["Vælg mindst ét barn."]);
-    await tap(card, "dialog .face-choice", "Ida");
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-entry", "08:00");
     const more = find(card, "dialog details.kg-more", undefined, HTMLDetailsElement);
     more.open = true;
     more.dispatchEvent(new Event("toggle"));
@@ -727,8 +723,8 @@ describe("an error of the sheet", () => {
     spare.checked = true;
     spare.dispatchEvent(new Event("change"));
     await settled(card);
-    await write(card, "#kg-spareStart", "13");
-    await write(card, "#kg-spareEnd", "14");
+    await write(card, "#kg-spareStart", "13:00");
+    await write(card, "#kg-spareEnd", "14:00");
     await write(card, "#kg-spareComment", "x".repeat(251));
     await tap(card, "dialog .kg-save");
     const remark = spoken(card, root(card).querySelector("#kg-spareComment"));
@@ -736,5 +732,7 @@ describe("an error of the sheet", () => {
     expect(
       find(card, "#kg-spareComment", undefined, HTMLElement).getAttribute("aria-invalid"),
     ).toBe("true");
+    await tap(card, "dialog .face-choice", "Ida");
+    expect(spoken(card, root(card).querySelector("#kg-for"))).toEqual(["Vælg mindst ét barn."]);
   });
 });

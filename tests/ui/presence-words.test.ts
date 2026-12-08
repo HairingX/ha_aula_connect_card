@@ -52,7 +52,7 @@ describe("the sheet in English", () => {
         "Applies only to Oskar. Ida's times are saved for Thursday, Oct 29 alone.",
       ]),
     );
-    expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
+    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
       "Remarks: Ida – “Tager cyklen med” · Oskar – none",
     );
   });

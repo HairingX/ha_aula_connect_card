@@ -131,7 +131,7 @@ function refuse(why: string): never {
 
 // Playwright is installed globally in the development container, not as a dependency.
 const { chromium } = createRequire(import.meta.url)("playwright") as {
-  chromium: { launch(): Promise<Browser> };
+  chromium: { launch(options: { env: Record<string, string | undefined> }): Promise<Browser> };
 };
 
 const CARDS = {
@@ -327,6 +327,7 @@ const IDA_THURSDAY = '[data-row="1001|2026-10-29"]';
 const PLAN_SCOPE = "dialog .kg-scope-open";
 const PLAN_SERIES = "dialog .kg-scope label.kg-radio:nth-of-type(2)";
 const PLAN_MORE = "dialog details.kg-more summary";
+const PLAN_HOME = "dialog details.kg-part-home summary";
 const PLAN_EVERY_2_WEEKS = "dialog .kg-repeat label.kg-radio:nth-of-type(3)";
 const PLANNING = { children: 2, allow: ["presence_plans"] } as const;
 
@@ -1240,6 +1241,12 @@ const SETS: Record<string, () => Shot[]> = {
     shot("presence", "thu-1000", 380, {
       ...PLANNING,
       dialog: IDA_THURSDAY,
+      then: [PLAN_HOME],
+      tag: "sheet-home",
+    }),
+    shot("presence", "thu-1000", 380, {
+      ...PLANNING,
+      dialog: IDA_THURSDAY,
       then: [PLAN_SCOPE, PLAN_SERIES, PLAN_MORE, PLAN_EVERY_2_WEEKS],
       scroll: "dialog .kg-foot",
       answers: {
@@ -1741,7 +1748,8 @@ const shots = (
 if (shots.length === 0) throw new Error(`no shots in set ${set}`);
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch();
+// The browser's own controls, such as a time field, follow the system's language, not the page's.
+const browser = await chromium.launch({ env: { ...process.env, LANG: "da_DK.UTF-8" } });
 const done: { file: string; item: Shot; scenario: Scenario }[] = [];
 // Every shot is taken, so that one run shows every problem; the script fails at the end.
 const failed: string[] = [];

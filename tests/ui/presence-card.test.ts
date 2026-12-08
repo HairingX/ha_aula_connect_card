@@ -272,8 +272,8 @@ describe("the sheet", () => {
     expect(sent(hass, "plan/save")).toEqual([]);
     await choose(card, "Send hjem");
     expect(texts(card, "dialog label[for=kg-exit]")).toEqual(["Sendes hjem kl."]);
-    await write(card, "#kg-exit", "1500");
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
+    await write(card, "#kg-exit", "15:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida i dag"]);
     await save(card);
     expect(sent(hass, "plan/save")).toEqual([
@@ -317,7 +317,6 @@ describe("the sheet", () => {
     expect(texts(card, "#kg-entry-notes")).toEqual([
       "Før: Ida – 08.00 · Oskar – ingen. Tomt felt: hver beholder sin. Åbent 06.30–17.00.",
     ]);
-    expect(find(card, "#kg-entry", undefined, HTMLInputElement).placeholder).toBe("Hver sin");
     await choose(card, "Hentes af");
     expect(texts(card, "dialog label[for=kg-exit]")).toEqual(["Hentes kl. kun Ida"]);
     expect(texts(card, "#kg-exit-notes")).toEqual([
@@ -328,7 +327,7 @@ describe("the sheet", () => {
     await save(card);
     expect(sent(hass, "plan/save")).toEqual([]);
     expect(texts(card, "dialog .kg-summary")).toEqual(["Skriv, hvornår Oskar kommer."]);
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-entry", "08:00");
     expect(texts(card, "#kg-entry-notes")[0]).toContain("Samme for Ida og Oskar");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida og Oskar i dag"]);
     await save(card);
@@ -364,7 +363,7 @@ describe("the sheet", () => {
 async function sendIdaHome(card: Card): Promise<void> {
   await tap(card, row(1001, TODAY));
   await choose(card, "Send hjem");
-  await write(card, "#kg-exit", "15.00");
+  await write(card, "#kg-exit", "15:00");
   await save(card);
 }
 
@@ -405,7 +404,7 @@ describe("a day not saved", () => {
     expect(texts(card, "dialog .kg-banner")).toEqual([
       "Idas tider i dag er ikke gemt. Arket viser det, du skrev.",
     ]);
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:00");
     fail = false;
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(2);
@@ -470,7 +469,7 @@ describe("a day not saved", () => {
     expect(texts(card, "#kg-save-note")).toEqual(["Ret Idas tider for at gemme igen."]);
     code = "invalid_format";
     message = "Not sent: a time is outside the institution's hours, 06:30 to 17:00";
-    await write(card, "#kg-exit", "14.00");
+    await write(card, "#kg-exit", "14:00");
     const asked = sent(hass, "opening_hours").length;
     await save(card);
     expect(texts(card, "dialog .kg-result")).toEqual([
@@ -554,7 +553,7 @@ describe("a save Aula Connect refused before sending it", () => {
       hass.connection.listUnsettled();
     }
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await save(card);
     return texts(card, "dialog .kg-result").join(" ");
   }

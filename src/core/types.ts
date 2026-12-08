@@ -1080,6 +1080,18 @@ export interface PlansData {
   readonly custody: boolean;
   /** Who may collect the child. */
   readonly pickup: Pickup;
+  /** The times and names the child's days were planned with most, the most used first. */
+  readonly often: PlanOften;
+}
+
+/** What a child's days were planned with most, as Aula Connect remembers them. */
+export interface PlanOften {
+  /** The times it came, "HH:MM". */
+  readonly entry: readonly string[];
+  /** The times it went, "HH:MM". */
+  readonly exit: readonly string[];
+  /** The names who collected it. */
+  readonly picked_up_by: readonly string[];
 }
 
 /** A plan as the cards save it for a day. */

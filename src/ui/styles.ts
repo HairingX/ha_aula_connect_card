@@ -4738,8 +4738,7 @@ export const presence = css`
   .kg-coming {
     border-top: 1px solid var(--aula-line);
   }
-  .kg-coming > summary,
-  .kg-more > summary {
+  .kg-coming > summary {
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
@@ -4754,8 +4753,7 @@ export const presence = css`
     gap: 2px;
     min-width: 0;
   }
-  .kg-coming > summary::-webkit-details-marker,
-  .kg-more > summary::-webkit-details-marker {
+  .kg-coming > summary::-webkit-details-marker {
     display: none;
   }
   .kg-more-title {
@@ -4938,6 +4936,158 @@ export const presence = css`
   }
   .kg-time {
     max-width: 10em;
+    font-size: var(--aula-font-l);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The day at a glance: a line in the hours, then one folded row for each part of it. */
+  .kg-day-bars {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .kg-day-name {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-day-track {
+    position: relative;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--aula-fill-muted);
+  }
+  .kg-day-span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-1);
+    padding: 0 var(--aula-space-2);
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--kg-primary);
+    color: var(--kg-filled-text);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-medium);
+    white-space: nowrap;
+  }
+  .kg-day-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-parts {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--aula-line);
+    border-radius: var(--aula-radius);
+    overflow: hidden;
+  }
+  .kg-part + .kg-part {
+    border-top: 1px solid var(--aula-line);
+  }
+  .kg-part > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    min-height: 48px;
+    padding: 0 var(--aula-space-3);
+    cursor: pointer;
+    list-style: none;
+  }
+  .kg-part > summary::-webkit-details-marker {
+    display: none;
+  }
+  .kg-part-label {
+    flex: none;
+    color: var(--aula-text-2);
+  }
+  .kg-part-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--aula-medium);
+  }
+  .kg-part > summary .chevron {
+    flex: none;
+    color: var(--aula-text-2);
+    transition: transform 0.15s;
+  }
+  .kg-part[open] > summary .chevron {
+    transform: rotate(180deg);
+  }
+  .kg-part[open] {
+    background: var(--aula-fill-faint);
+  }
+  .kg-part-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-4);
+    padding: var(--aula-space-1) var(--aula-space-3) var(--aula-space-4);
+  }
+  /* How the child goes home: tiles two by two, the one chosen marked. */
+  .kg-part .kg-types {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--aula-space-2);
+  }
+  .kg-part .kg-types > :not(.kg-radio) {
+    grid-column: 1 / -1;
+  }
+  .kg-part .kg-types .kg-radio {
+    flex-wrap: wrap;
+    padding: var(--aula-space-1) var(--aula-space-2);
+    border: 1px solid var(--aula-line);
+    border-radius: var(--aula-radius);
+    background: var(--aula-surface);
+  }
+  .kg-part .kg-types .kg-radio:has(input:checked) {
+    border-color: var(--kg-primary);
+    box-shadow: inset 0 0 0 1px var(--kg-primary);
+  }
+  /* The times and names used most: small, beside the field, never in its place. */
+  .kg-picks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aula-space-1) var(--aula-space-2);
+  }
+  .kg-picks-label {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-pick-time {
+    min-height: 32px;
+    padding: 0 var(--aula-space-3);
+    border: 1px solid var(--aula-line);
+    border-radius: 999px;
+    background: var(--aula-surface);
+    color: inherit;
+    font: inherit;
+    font-size: var(--aula-font-s);
+    cursor: pointer;
+  }
+  .kg-often {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--aula-space-2);
+  }
+  .kg-often .choices {
+    flex-wrap: wrap;
+  }
+  .kg-changes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
   }
   .kg-who {
     position: relative;
@@ -4984,12 +5134,6 @@ export const presence = css`
   .kg-option-hint {
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
-  }
-  .kg-more {
-    border-top: 1px solid var(--aula-line);
-  }
-  .kg-more[open] > summary {
-    margin-bottom: var(--aula-space-3);
   }
   .kg-date {
     display: flex;

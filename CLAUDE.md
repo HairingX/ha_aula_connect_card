@@ -343,8 +343,10 @@ set up: the README.
     `default_exit` and `outside_opening_hours`) and `locked` (null, `past`, `weekend`,
     `vacation`, `closed` or `too_far`); `types`, the types the child offers in Aula's order;
     `fields` (`entry`, `exit`, `spare_time`), what the family may set; `custody`, whether the
-    guardian may plan for the child; and `pickup`, `parents` (`name`, `relation`) and `others`
-    (`id`, `name`). The store subscribes each child for this week and next; Tider browsed to other
+    guardian may plan for the child; `pickup`, `parents` (`name`, `relation`) and `others`
+    (`id`, `name`); and `often`, the `entry` and `exit` times ("HH:MM") and the names who
+    collected it (`picked_up_by`) Aula Connect found used most in the last 60 days, five of each
+    at most, most used first. The store subscribes each child for this week and next; Tider browsed to other
     weeks subscribes for that week apart, kept a minute after it moves on; one refused is asked
     again as the others are. A day is planned only where the entry allows `presence_plans`, `custody` is true and
     it is not `locked`; every change goes through the entry the plans are read through.

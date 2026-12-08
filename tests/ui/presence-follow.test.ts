@@ -131,7 +131,7 @@ describe("a change of the sheet Aula Connect never had", () => {
     });
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await settled(card);
     expect(texts(card, "dialog .kg-result p")).toEqual([NOT_READY]);
@@ -207,7 +207,7 @@ describe("a save refused as another change of the day clashes with it", () => {
     hass.connection.listUnsettled();
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
     expect(texts(card, "dialog .kg-held .check-again button")).toEqual(["Tjek igen"]);
@@ -274,7 +274,7 @@ describe("a save whose answer was lost, the sheet closed", () => {
     const { card } = mounted;
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await tap(card, "dialog .kg-head .detail-close");
     return mounted;
@@ -446,7 +446,7 @@ describe("a save whose answer the connection lost", () => {
     });
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await tap(card, "dialog .check-again button");
     await settled(card);
@@ -479,7 +479,7 @@ describe("a save whose answer the connection lost", () => {
     hass.connection.listUnsettled();
     await tap(card, row(1001, TODAY));
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     await settled(card);
     hass.connection.unsettled.length = 0;

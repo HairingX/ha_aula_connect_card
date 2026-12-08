@@ -50,6 +50,11 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             parents: [{ name: "Lise Testesen", relation: "Mor" }, { name: "Uden relation" }, {}],
             others: [{ id: 501, name: "Mormor Grethe" }, { id: "502", name: "Nabo" }, { id: 503 }],
           },
+          often: {
+            entry: ["08:00", "8.15", 745],
+            exit: ["15:30"],
+            picked_up_by: ["Mormor Grethe", "", 7],
+          },
         },
         RANGE,
       ),
@@ -91,6 +96,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
         ],
         others: [{ id: 501, name: "Mormor Grethe" }],
       },
+      often: { entry: ["08:00"], exit: ["15:30"], picked_up_by: ["Mormor Grethe"] },
     });
   });
 
@@ -102,6 +108,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       fields: { entry: false, exit: false, spare_time: false },
       custody: false,
       pickup: { parents: [], others: [] },
+      often: { entry: [], exit: [], picked_up_by: [] },
     });
   });
 

@@ -47,9 +47,9 @@ describe("a problem of the sheet", () => {
         ),
       ),
     ).toBe("Slutdatoen kan højst være fredag 29. okt., et år frem.");
-    expect(
-      problemText({ field: "exit", key: "kgTimeFormat", values: { open: "06:30" } }, DAY, CTX),
-    ).toBe("Skriv tiden som 14.30.");
+    expect(problemText({ field: "repeatTo", key: "kgDateFormat", values: {} }, DAY, CTX)).toBe(
+      "Skriv datoen som 18.12 eller 18.12.2026.",
+    );
   });
 });
 

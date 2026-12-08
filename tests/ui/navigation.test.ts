@@ -440,7 +440,7 @@ describe("Tider's sheet", () => {
     const { card, hass } = await overview();
     await tap(card, '[data-detail="times|1001|2026-10-29"]');
     await choose(card, "Hentes af");
-    await write(card, "#kg-exit", "15.00");
+    await write(card, "#kg-exit", "15:00");
     const who = find(card, "#kg-who", undefined, HTMLInputElement).value;
     expect(texts(card, "dialog .kg-option-label")).not.toContain("Moster Ane");
     await tap(card, "dialog .kg-add-name");
@@ -454,7 +454,7 @@ describe("Tider's sheet", () => {
     expect(focused(card)?.getAttribute("data-detail")).toBe("kg-pickup");
     expect(texts(card, "dialog .kg-option-label")).toContain("Moster Ane");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe(who);
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:00");
     expect(sent(hass, "plan/save")).toEqual([]);
   });
 

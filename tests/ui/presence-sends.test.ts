@@ -46,8 +46,8 @@ function pickedUpBy(child: Child, who: string): PlanRecord {
 async function sendHomeForAll(card: Card): Promise<void> {
   await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
   await choose(card, "Send hjem");
-  await write(card, "#kg-exit", "1500");
-  await write(card, "#kg-entry", "8");
+  await write(card, "#kg-exit", "15:00");
+  await write(card, "#kg-entry", "08:00");
 }
 
 function result(card: Card): string {
@@ -84,7 +84,7 @@ describe("a save as the connection drops", () => {
   it("takes a change refused as the connection was down as not sent", async () => {
     const { card, hass } = await presence({ config: { children: [1001] } });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     hass.connection.connected = false;
     await save(card);
     expect(sent(hass, "plan/save")).toEqual([]);
@@ -105,7 +105,7 @@ describe("a save Aula Connect found not done", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await save(card);
     expect(result(card)).toBe("Idas tider er ikke gemt. Aula har dagen, som den var.");
     code = undefined;
@@ -126,7 +126,7 @@ describe("a save Aula Connect refused", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     const before = sent(hass, "opening_hours").length;
     await save(card);
     expect(result(card)).toBe("Ikke gemt for Ida: Idas institution holder lukket torsdag 29. okt.");
@@ -145,7 +145,7 @@ describe("a save Aula Connect refused", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     const before = sent(hass, "opening_hours").length;
     await save(card);
     expect(result(card)).toBe(
@@ -160,7 +160,7 @@ describe("a save Aula Connect refused", () => {
       await write(
         card,
         "#kg-exit",
-        each === "past" ? "1512" : each === "too_far" ? "1514" : "1516",
+        each === "past" ? "15:12" : each === "too_far" ? "15:14" : "15:16",
       );
       await save(card);
       expect(result(card)).toBe(text);
@@ -179,11 +179,11 @@ describe("a save Aula Connect refused", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await save(card);
     expect(result(card)).toContain("institution har nu åbent");
     message = "Not sent: Aula tells nothing of how the child comes and goes";
-    await write(card, "#kg-exit", "1520");
+    await write(card, "#kg-exit", "15:20");
     await save(card);
     expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
   });
@@ -202,7 +202,7 @@ describe("a save Aula Connect refused", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await save(card);
     expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
   });
@@ -240,7 +240,7 @@ describe("a name who collects", () => {
     await pickName(card, "Faster Ruth");
     await save(card);
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "1500");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     addFails = false;
     saveFails = false;

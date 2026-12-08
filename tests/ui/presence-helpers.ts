@@ -69,6 +69,7 @@ export async function write(card: Card, selector: string, value: string): Promis
   input.value = value;
   input.dispatchEvent(new Event("input"));
   input.dispatchEvent(new Event("change"));
+  input.dispatchEvent(new FocusEvent("blur"));
   await settled(card);
 }
 

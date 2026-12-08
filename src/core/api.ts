@@ -65,6 +65,7 @@ import {
   type PlanDay,
   type PlanOverlap,
   type PlanRequest,
+  type PlanOften,
   type PlansData,
   type SpareTime,
   type Post,
@@ -2057,6 +2058,20 @@ export function plansOf(message: unknown, range: DayRange): PlansData {
     },
     custody: item.custody === true,
     pickup: pickup(item.pickup),
+    often: often(item.often),
+  };
+}
+
+function often(value: unknown): PlanOften {
+  const item = fields(value) ?? {};
+  const clocks = (found: unknown): string[] =>
+    list(found).filter((clock): clock is string => text(clock) && /^\d{2}:\d{2}$/.test(clock));
+  return {
+    entry: clocks(item.entry),
+    exit: clocks(item.exit),
+    picked_up_by: list(item.picked_up_by).filter(
+      (name): name is string => text(name) && name.trim() !== "",
+    ),
   };
 }
 

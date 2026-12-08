@@ -257,7 +257,7 @@ describe("who collects, for no one saved", () => {
     const press = new Event("mousedown", { cancelable: true });
     list.dispatchEvent(press);
     expect(press.defaultPrevented).toBe(true);
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-entry", "08:00");
     await save(card);
     expect(who(card).getAttribute("aria-invalid")).toBe("true");
     expect(texts(card, "#kg-who-error")).toHaveLength(1);
@@ -327,7 +327,7 @@ describe("more about the day", () => {
   it("says of the times, not of the children, what is saved and what repeats", async () => {
     const { card } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
+    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
       "Gentages: Ida kun torsdag 29. okt. · Oskar aldrig",
     );
     await openMore(card);
@@ -341,7 +341,7 @@ describe("more about the day", () => {
   it("changes the remarks and the activity, and says what they are", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(texts(card, "dialog .kg-more-sum")).toEqual([
+    expect(texts(card, "dialog .kg-part-more .kg-part-value")).toEqual([
       "Bemærkninger: ”Tager cyklen med” · Ingen fritidsaktivitet · Gentages: Ida kun torsdag 29. okt.",
     ]);
     await openMore(card);
@@ -363,10 +363,12 @@ describe("more about the day", () => {
     spare.checked = true;
     spare.dispatchEvent(new Event("change"));
     await settled(card);
-    await write(card, "#kg-spareStart", "13");
-    await write(card, "#kg-spareEnd", "14.30");
+    await write(card, "#kg-spareStart", "13:00");
+    await write(card, "#kg-spareEnd", "14:30");
     await write(card, "#kg-spareComment", "Svømning");
-    expect(texts(card, "dialog .kg-more-sum")[0]).toContain("Fritidsaktivitet: Ida 13.00–14.30");
+    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
+      "Fritidsaktivitet: Ida 13.00–14.30",
+    );
     await save(card);
     expect(sent(hass, "plan/save")[0]).toMatchObject({
       comment: "Hentes tidligt",
@@ -380,7 +382,7 @@ describe("more about the day", () => {
     await openMore(card);
     expect(texts(card, "dialog .kg-spare .kg-tag")).toEqual(["kun Ida"]);
     expect(texts(card, "dialog .kg-spare .field-help")[0]).toContain("Oskar");
-    expect(texts(card, "dialog .kg-more-sum")[0]).toContain(
+    expect(texts(card, "dialog .kg-part-more .kg-part-value")[0]).toContain(
       "Bemærkninger: Ida – ”Tager cyklen med” · Oskar – ingen",
     );
   });
@@ -435,48 +437,47 @@ describe("more about the day", () => {
     await choose(card, "Hver anden uge");
     await settled(card);
     await choose(card, "Aldrig");
-    await write(card, "#kg-entry", "25");
-    expect(texts(card, "#kg-entry-error")).toEqual(["Skriv tiden som 14.30."]);
-    await write(card, "#kg-entry", "8.30");
+    await write(card, "#kg-entry", "08:30");
     await save(card);
     expect(sent(hass, "plan/overlap").length).toBeGreaterThan(0);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ entry: "08:30", repeat: "never" });
   });
 
-  it("forgets a time that cannot be read with its field gone, and saves without it", async () => {
+  it("forgets an end day that cannot be read with its field gone, and saves without it", async () => {
     const { card, hass } = await presence({ config: { children: [1001] } });
-    await tap(card, row(1001, TODAY));
-    await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15x");
-    expect(texts(card, "#kg-exit-error")).toEqual(["Skriv tiden som 14.30."]);
-    await choose(card, "Selvbestemmer");
-    expect(all(card, "#kg-exit")).toHaveLength(0);
-    await write(card, "#kg-selfStart", "1400");
-    await write(card, "#kg-selfEnd", "1500");
-    await choose(card, "Send hjem");
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).not.toBe("15x");
-    await choose(card, "Selvbestemmer");
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await openMore(card);
+    await choose(card, "Hver uge");
+    await write(card, "#kg-repeatTo", "nu");
+    expect(texts(card, "#kg-repeatTo-error")).toEqual(["Skriv datoen som 18.12 eller 18.12.2026."]);
+    await choose(card, "Aldrig");
+    expect(all(card, "#kg-repeatTo")).toHaveLength(0);
+    await choose(card, "Hver uge");
+    expect(find(card, "#kg-repeatTo", undefined, HTMLInputElement).value).not.toBe("nu");
+    await choose(card, "Aldrig");
+    await write(card, "#kg-entry", "08:30");
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 
-  it("names a time that cannot be read, alone, and Save shows where it is", async () => {
-    const { card, hass } = await presence();
-    await tap(card, row(1001, TODAY));
-    const entry = find(card, "#kg-entry", undefined, HTMLInputElement);
-    entry.value = "25";
-    entry.dispatchEvent(new Event("input"));
+  it("names an end day that cannot be read, alone, and Save shows where it is", async () => {
+    const { card, hass } = await presence({ config: { children: [1001] } });
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await openMore(card);
+    await choose(card, "Hver uge");
+    const end = find(card, "#kg-repeatTo", undefined, HTMLInputElement);
+    end.value = "18.13";
+    end.dispatchEvent(new Event("input"));
     await settled(card);
-    expect(texts(card, "#kg-save-note")).toEqual([
-      "Feltet ”Kommer kl.” kan ikke læses. Skriv tiden som 14.30.",
-    ]);
     const button = find(card, "dialog .kg-save", undefined, HTMLElement);
     expect(button.getAttribute("aria-disabled")).toBe("false");
     button.focus();
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
-    expect(root(card).activeElement).toBe(entry);
-    expect(texts(card, "#kg-entry-error")).toEqual(["Skriv tiden som 14.30."]);
+    expect(root(card).activeElement).toBe(end);
+    expect(texts(card, "#kg-repeatTo-error")).toEqual(["Skriv datoen som 18.12 eller 18.12.2026."]);
     expect(sent(hass, "plan/save")).toEqual([]);
   });
 
@@ -526,7 +527,7 @@ describe("a repeat", () => {
     await tap(card, "dialog .kg-scope-open");
     await choose(card, "Hele Idas serie");
     expect(all(card, "dialog .kg-scope-close")).toHaveLength(0);
-    await write(card, "#kg-exit", "16.00");
+    await write(card, "#kg-exit", "16:00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem Idas serie fra torsdag 29. okt."]);
     await save(card);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit: "16:00", repeat: "weekly" });
@@ -672,11 +673,11 @@ describe("the sheet's children", () => {
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await choose(card, "Send hjem");
-    await write(card, "#kg-entry", "8");
-    await write(card, "#kg-exit", "15");
+    await write(card, "#kg-entry", "08:00");
+    await write(card, "#kg-exit", "15:00");
     await save(card);
     expect(texts(card, "dialog .kg-result p")[0]).toContain("Gemt for Oskar.");
-    await write(card, "#kg-entry", "9");
+    await write(card, "#kg-entry", "09:00");
     await tap(card, "dialog .detail-close");
     expect(texts(card, "dialog .kg-confirm .detail-title")).toEqual([
       "Kassér ændringer for Oskar?",
@@ -696,10 +697,10 @@ describe("the sheet's children", () => {
       }),
     });
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     await save(card);
     await tap(card, "dialog .face-choice", "Oskar");
-    await write(card, "#kg-entry", "9");
+    await write(card, "#kg-entry", "09:00");
     const close = find(card, "dialog .detail-close", undefined, HTMLElement);
     close.focus();
     close.click();
@@ -719,7 +720,7 @@ describe("the sheet's children", () => {
   it("gives the focus back to the field written in after Escape asked whether to discard", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    await write(card, "#kg-exit", "1510");
+    await write(card, "#kg-exit", "15:10");
     const field = find(card, "#kg-exit", undefined, HTMLInputElement);
     field.focus();
     // Escape closes the dialog first, which moves the focus out of it.
@@ -754,7 +755,7 @@ describe("the sheet's children", () => {
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await choose(card, "Send hjem");
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-entry", "08:00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem for 3 børn i dag"]);
     await save(card);
     expect(windowText(card)).toContain("Gemmer for Oskar (2 af 3)");

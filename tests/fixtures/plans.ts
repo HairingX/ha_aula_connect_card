@@ -56,6 +56,13 @@ export const IDA_PICKUP = {
   others: [{ id: 501, name: "Mormor Grethe" }],
 };
 
+/** What Ida's days were planned with most. */
+export const IDA_OFTEN = {
+  entry: ["08:00", "07:45"],
+  exit: ["15:30", "14:00", "16:00"],
+  picked_up_by: ["Lise Testesen (Mor)", "Mormor Grethe"],
+};
+
 /** Who may collect Oskar: his parents, his grandmother, and a neighbour. */
 export const OSKAR_PICKUP = {
   parents: IDA_PICKUP.parents,
@@ -106,6 +113,7 @@ export function plansOf(message: Record<string, unknown>): Record<string, unknow
       : { entry: true, exit: false, spare_time: false },
     custody: true,
     pickup: ida ? IDA_PICKUP : OSKAR_PICKUP,
+    often: ida ? IDA_OFTEN : { entry: [], exit: [], picked_up_by: [] },
   };
 }
 

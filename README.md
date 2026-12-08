@@ -542,22 +542,40 @@ does not, the days only show.
 A tap on a child's row opens the sheet **Ret tider** for that day with the child chosen; **Ret for
 alle i dag** opens it with every child whose day may be planned. **For** chooses the children; a
 child that cannot be chosen says why, and one the children's bar hides is offered but not chosen.
-The sheet asks what Aula asks, as far as each child's institution lets the family set it, one
-field for all the children chosen - where their values differ, the field says what each had, and
-left empty, each keeps its own:
 
-- **Sådan kommer … hjem**: **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem med**,
-  those the institutions offer, each saying for which children it is not offered.
-- **Hentes kl.**, **Sendes hjem kl.**, **Går kl.** and **Kommer kl.**, those the institutions let
-  the family set, written as 14.30, with the hours they are open.
-- **Hvem henter**: the parents and the others who may collect the children, filtered as you type,
-  and, from two letters, the classes' contact lists where the login reads them; a name not saved
-  before is added for the children who have it not before the times are saved, once.
-- **Går hjem med**: the children each child may go home with, asked of Aula only once it is chosen.
+The sheet shows the day at a glance: a bar for each child of its time within its institution's
+hours, and a folded row for each part of the day, saying what it is now - **Kommer** "08.00",
+**Hjem** "Hentes af · 15.30", **Henter** "Lise Testesen (Mor)" and **Flere valg**. A tap opens one
+part and closes the one open; where Save finds something missing or wrong, its part opens. The
+sheet asks what Aula asks, as far as each child's institution lets the family set it, one field
+for all the children chosen - where their values differ, the part says **Hver sin**, the field
+says what each had, and left empty, each keeps its own:
+
+![Hjem opened, its time picked or chosen from the times used most](docs/presence-thu-1000-380-light-blue-da-2child-sheet-home.png)
+
+- **Kommer**: **Kommer kl.**, where the institutions let the family set it.
+- **Hjem**: **Sådan kommer … hjem**, **Hentes af**, **Selvbestemmer**, **Send hjem** or **Gå hjem
+  med**, those the institutions offer, each saying for which children it is not offered; then
+  **Hentes kl.**, **Sendes hjem kl.** or **Går kl.**, or for **Selvbestemmer** its from and to,
+  and for **Gå hjem med** the children each child may go home with, asked of Aula only once it is
+  chosen.
+- **Henter**, only where the children are collected: the parents and the others who may collect
+  them, filtered as you type, and, from two letters, the classes' contact lists where the login
+  reads them; **Ofte brugte**, on a tap, lists the names who collected them most in the last 60
+  days, each chosen on a tap. A name not saved before is added for the children who have it not
+  before the times are saved, once.
 - **Flere valg**: **Bemærkninger**, up to 250 characters, **Skal sendes til fritidsaktivitet** with
   its times and a comment where the institution has it, and **Gentag**: **Aldrig**, **Hver uge**
   or **Hver anden uge** - "Gentages i lige uger fra uge 44." - with a **Slutdato for gentagelse**,
   written or picked, or **Ingen slutdato**.
+
+A time is chosen with the device's own time picker, with the hours the institutions are open, and
+under the time a child comes or goes, **Mest brugt** offers the other times it came or went most
+in the last 60 days, within the hours, each set on a tap. A time before the institutions open or
+after they close is set to their opening or closing time once the field is left, and the field
+says so: "Lukker 17.00, så tiden er sat til 17.00." Where children of several institutions are
+chosen, it is held to the hours they all keep open. Above its button, the sheet's foot says what
+each part changes, only what changed of it: "Hjem: 15.30 → 16.00".
 
 **Meld syg** in the sheet's head opens the [sick window](#reporting-sick) over it, and a child
 reported sick today is listed with **Fortryd**.

@@ -89,8 +89,8 @@ const SHEET_SAVE: Opened = {
     const { card } = mounted;
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "1500");
-    await write(card, "#kg-entry", "8");
+    await write(card, "#kg-exit", "15:00");
+    await write(card, "#kg-entry", "08:00");
     await save(card);
     return mounted;
   },

@@ -156,8 +156,8 @@ describe("a name's add Aula Connect refused before sending it", () => {
       await tap(card, ".kg-edit-all");
       await choose(card, "Hentes af");
       await pickName(card, RUTH);
-      await write(card, "#kg-exit", "1500");
-      await write(card, "#kg-entry", "0800");
+      await write(card, "#kg-exit", "15:00");
+      await write(card, "#kg-entry", "08:00");
       await tap(card, "dialog .kg-save");
       await settled(card);
       await vi.advanceTimersByTimeAsync(SAY_MS);
@@ -170,8 +170,8 @@ describe("a name's add Aula Connect refused before sending it", () => {
 async function saveUnclosed(card: Card): Promise<void> {
   await choose(card, "Hentes af");
   await pickName(card, RUTH);
-  if (root(card).querySelector("dialog #kg-exit")) await write(card, "#kg-exit", "1500");
-  if (root(card).querySelector("dialog #kg-entry")) await write(card, "#kg-entry", "0800");
+  if (root(card).querySelector("dialog #kg-exit")) await write(card, "#kg-exit", "15:00");
+  if (root(card).querySelector("dialog #kg-entry")) await write(card, "#kg-entry", "08:00");
   await tap(card, "dialog .kg-save");
   await settled(card);
   await settled(card);
