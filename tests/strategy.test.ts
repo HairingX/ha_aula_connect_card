@@ -171,7 +171,7 @@ describe("the dashboard's settings", () => {
         children: [1001],
         packing,
         people,
-        switch_time: "15:00",
+        expand_abbreviations: false,
         sick_message: "{name} er syg.",
         sender: "Lise",
         pack_icons: { idrætstaske: "mdi:bag-personal" },
@@ -188,7 +188,7 @@ describe("the dashboard's settings", () => {
       {
         type: "custom:aula-connect-overview-card",
         children: [1001],
-        switch_time: "15:00",
+        expand_abbreviations: false,
         sick_message: "{name} er syg.",
         sender: "Lise",
       },
@@ -197,7 +197,7 @@ describe("the dashboard's settings", () => {
       {
         type: "custom:aula-connect-week-card",
         children: [1001],
-        switch_time: "15:00",
+        expand_abbreviations: false,
       },
     ]);
     expect(types("aula-connect-presence-card")).toEqual([

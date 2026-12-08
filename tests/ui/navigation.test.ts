@@ -6,7 +6,7 @@ import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { OPENING_HOURS, todayOf } from "../fixtures/family.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { all, mount, type Card } from "../fixtures/mount.ts";
-import { allDay, EVERY_CHANGE, plusDays, weekData } from "../fixtures/week.ts";
+import { allDay, EVERY_CHANGE, local, plusDays, weekData } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type } from "./family-helpers.ts";
 import {
   allowing,
@@ -217,11 +217,11 @@ describe("the overview's times", () => {
   });
 
   it("open the child's window where the day is locked, which says why in Tider's words", async () => {
-    const { card } = await overview({ commands: lockedToday("closed") });
+    const { card } = await overview({ commands: lockedToday("past") });
     expect(label(card, '[data-detail="presence|1001"]')).toBe("I skole – åbn Ida i dag");
     await tap(card, '[data-detail="presence|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
-    expect(topText(card)).toContain("Lukket. Kan ikke planlægges.");
+    expect(topText(card)).toContain("Overstået. Kan ikke planlægges.");
     expect(texts(card, "dialog .window-actions button")).not.toContain("Ret tider");
     await tap(card, "dialog .detail-close");
     await tap(card, '[data-detail="times|1001|2026-10-29"]');
@@ -230,10 +230,10 @@ describe("the overview's times", () => {
 
   it("open the child's window from the line of a locked day in the columns look too", async () => {
     setLook("columns");
-    const { card } = await overview({ commands: lockedToday("closed") });
+    const { card } = await overview({ commands: lockedToday("past") });
     await tap(card, '[data-detail="times|1001|2026-10-29"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
-    expect(topText(card)).toContain("Lukket. Kan ikke planlægges.");
+    expect(topText(card)).toContain("Overstået. Kan ikke planlægges.");
   });
 
   it("open the child's window where the guardian may not plan for the child", async () => {
@@ -319,7 +319,8 @@ describe("the overview's hours", () => {
 
 describe("the overview's events of the whole day", () => {
   it("open their windows", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1200", { today: todayOf });
+    // At 19:30 the institution has closed: Friday is the day shown.
+    const { card } = await overview({ clock: local("2026-10-29", "19:30") });
     expect(texts(card, ".facts .fact-open")).toEqual(["Skolefoto", "Skolefoto"]);
     await tap(card, '[data-detail="fact|1001|e1"]');
     expect(titles(card)).toEqual(["Skolefoto"]);

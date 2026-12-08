@@ -22,7 +22,6 @@ import { WEEK_CARD } from "./week.ts";
 
 /** A key the dashboard gives the cards, as written in its configuration. */
 export type SharedKey =
-  | "switch_time"
   | "subject_names"
   | "expand_abbreviations"
   | "people"
@@ -38,7 +37,6 @@ export type SharedKey =
 export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
   [CHILDREN_CARD]: ["people"],
   [OVERVIEW_CARD]: [
-    "switch_time",
     "subject_names",
     "expand_abbreviations",
     "sick_write",
@@ -49,8 +47,8 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
     "columns",
     "board",
   ],
-  [IMPORTANT_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
-  [WEEK_CARD]: ["switch_time", "subject_names", "expand_abbreviations"],
+  [IMPORTANT_CARD]: ["subject_names", "expand_abbreviations"],
+  [WEEK_CARD]: ["subject_names", "expand_abbreviations"],
   [PRESENCE_CARD]: ["sick_write", "sick_message", "sick_threads", "sender"],
 };
 
@@ -93,7 +91,6 @@ export function dashboardForm(): ConfigForm {
       "rows",
       "columns",
       "subject_names_group",
-      "switch_time",
       "people",
       "sick_write",
       "sick_message",

@@ -245,8 +245,8 @@ describe("the cards", () => {
 
 describe("a shared screen", () => {
   it("holds the day shown for a minute after a touch, then moves on", async () => {
-    // A tap at 11:59:40; the ticks at 12:00 and 12:01.
-    const halfPast = new Date(local("2026-10-29", "11:59")).getTime() + 30_000;
+    // A tap at 12:54:40, as the last lesson ends at 12:55; the ticks at 12:55 and 12:56.
+    const halfPast = new Date(local("2026-10-29", "12:54")).getTime() + 30_000;
     const { card } = await mount(
       "aula-connect-week-card",
       "thu-1200",
@@ -263,8 +263,8 @@ describe("a shared screen", () => {
     expect(text(card, ".focus-day h4")).toMatch(/^I morgen/);
   });
 
-  it("moves to the next day at the switch time when nobody touched it", async () => {
-    const halfPast = new Date(local("2026-10-29", "11:59")).getTime() + 30_000;
+  it("moves to the next day as the child's day ends when nobody touched it", async () => {
+    const halfPast = new Date(local("2026-10-29", "12:54")).getTime() + 30_000;
     const { card } = await mount(
       "aula-connect-week-card",
       "thu-1200",
@@ -276,8 +276,9 @@ describe("a shared screen", () => {
     expect(text(card, ".focus-day h4")).toMatch(/^I morgen/);
   });
 
-  it("closes what was opened for each child when that child's day moves on", async () => {
-    const halfPast = new Date(local("2026-10-29", "11:59")).getTime() + 30_000;
+  it("closes what was opened for each child when the children's day moves on", async () => {
+    // Oskar's last lesson ends at 14:30, after Ida's.
+    const halfPast = new Date(local("2026-10-29", "14:29")).getTime() + 30_000;
     const { card } = await mount(
       "aula-connect-week-card",
       "thu-1200",

@@ -1026,8 +1026,18 @@ export interface PlanDay {
   readonly date: Day;
   /** Its plan; null for none. */
   readonly plan: Plan | null;
+  /** When the child came and went, as Aula told it on the day; null where nothing is kept. */
+  readonly presence: PlanPresence | null;
   /** Why it cannot be planned; null where it can. */
   readonly locked: PlanLock | null;
+}
+
+/** When a child came and went on a day. */
+export interface PlanPresence {
+  /** When it came, "HH:MM"; null where Aula told none. */
+  readonly check_in: string | null;
+  /** When it went, "HH:MM"; null where Aula told none. */
+  readonly check_out: string | null;
 }
 
 /** Which of a plan's times the institution lets the family set. */

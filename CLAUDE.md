@@ -50,7 +50,9 @@ set up: the README.
   the pictures, the messages and the contact lists are each read through one login, the first the
   user may read them through, as Aula Connect lists the user's own first.
 - The dashboard strategy `custom:aula-connect` is defined as soon as the bundle loads.
-- The day that matters is today until `switch_time` (noon), then the next school day; the cards
+- The day that matters is today while any child's day goes on - until it is checked out, does not
+  come, has had its last lesson where Komme/gå is not used, or its institution closes - then the
+  next school day; the cards
   share one store and one clock per connection, in `src/core/`.
 - The layers stay apart: `src/model/` builds plain views from the store's data and imports no
   lit; `src/ui/` renders them with lit's templates (`lit/html.js`) from a small custom element of
@@ -340,7 +342,9 @@ set up: the README.
     `send_home`, `go_home_with` or null - `entry`, `exit`, `exit_with`, `self_decider_start`,
     `self_decider_end`, `comment`, `spare_time` (`start`, `end`, `comment`, or null), `repeat`
     (`never`, `weekly`, `every_2_weeks`), `repeat_from`, `repeat_to`, `default_entry`,
-    `default_exit` and `outside_opening_hours`) and `locked` (null, `past`, `weekend`,
+    `default_exit` and `outside_opening_hours`), `presence` (null, or `check_in` and `check_out`,
+    "HH:MM" or null, when the child came and went that day as Aula told it on the day, kept 60
+    days) and `locked` (null, `past`, `weekend`,
     `vacation`, `closed` or `too_far`); `types`, the types the child offers in Aula's order;
     `fields` (`entry`, `exit`, `spare_time`), what the family may set; `custody`, whether the
     guardian may plan for the child; `pickup`, `parents` (`name`, `relation`) and `others`

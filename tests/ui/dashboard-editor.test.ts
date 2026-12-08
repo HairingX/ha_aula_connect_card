@@ -49,7 +49,6 @@ describe("the dashboard's editor", () => {
       "rows",
       "columns",
       "subject_names_group",
-      "switch_time",
       "people",
       "sick_write",
       "sick_message",
@@ -85,7 +84,7 @@ describe("the dashboard's editor", () => {
     element.addEventListener("config-changed", changed);
     const value = {
       type: "custom:aula-connect",
-      switch_time: "07:30",
+      sender: "Lise",
     };
     form(element).dispatchEvent(new CustomEvent("value-changed", { detail: { value } }));
     expect(changed.mock.calls[0]?.[0]).toMatchObject({ detail: { config: value } });
@@ -107,8 +106,8 @@ describe("the dashboard's editor", () => {
       editor().setConfig({ type: "custom:aula-connect", sick: "no" });
     }).toThrow("sick: must be true or false");
     expect(() => {
-      dashboardForm().assertConfig({ switch_time: 1200 });
-    }).toThrow("switch_time");
+      dashboardForm().assertConfig({ subject_names: [{ aula: "UUV", color: "red" }] });
+    }).toThrow("subject_names");
   });
 });
 
@@ -135,9 +134,9 @@ describe("the dashboard's configuration", () => {
   });
 
   it("gives a card nothing it does not have", () => {
-    expect(sharedWith("aula-connect-news-card", { switch_time: "07:30" })).toEqual({});
+    expect(sharedWith("aula-connect-news-card", { expand_abbreviations: false })).toEqual({});
     expect(
-      sharedWith("aula-connect-presence-card", { sender: "Lise", switch_time: "07:30" }),
+      sharedWith("aula-connect-presence-card", { sender: "Lise", expand_abbreviations: false }),
     ).toEqual({
       sender: "Lise",
     });

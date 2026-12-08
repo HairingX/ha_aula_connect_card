@@ -33,11 +33,22 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
           start: "2026-10-26",
           end: "2026-11-02",
           days: [
-            { date: "2026-10-29", plan: THURSDAYS, locked: null },
-            { date: "2026-10-30", plan: FRIDAY, locked: "vacation" },
+            {
+              date: "2026-10-29",
+              plan: THURSDAYS,
+              presence: { check_in: "7:32", check_out: null },
+              locked: null,
+            },
+            {
+              date: "2026-10-30",
+              plan: FRIDAY,
+              presence: { check_in: null, check_out: null },
+              locked: "vacation",
+            },
             {
               date: "2026-10-31",
               plan: { type: "teleport", repeat: "daily", spare_time: { start: "13:00" } },
+              presence: { check_in: "late", check_out: "15:47" },
               locked: "moon",
             },
             { date: "29/10", plan: null },
@@ -62,10 +73,16 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       start: "2026-10-26",
       end: "2026-11-02",
       days: [
-        { date: "2026-10-29", plan: THURSDAYS, locked: null },
-        { date: "2026-10-30", plan: FRIDAY, locked: "vacation" },
+        {
+          date: "2026-10-29",
+          plan: THURSDAYS,
+          presence: { check_in: "07:32", check_out: null },
+          locked: null,
+        },
+        { date: "2026-10-30", plan: FRIDAY, presence: null, locked: "vacation" },
         {
           date: "2026-10-31",
+          presence: { check_in: null, check_out: "15:47" },
           plan: {
             id: null,
             type: null,

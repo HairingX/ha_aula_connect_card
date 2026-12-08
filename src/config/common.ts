@@ -8,15 +8,10 @@
 
 import type { MergeMode, SubjectName } from "../model/subjects.ts";
 
-/** The switch time when none is configured: noon, in minutes since midnight. */
-export const DEFAULT_SWITCH = 12 * 60;
-
 /** What every card's configuration resolves to. */
 export interface CommonConfig {
   /** The child ids to show; every child when empty. */
   readonly children: readonly number[];
-  /** The switch time in minutes since midnight; null to keep today in focus all day. */
-  readonly switchAt: number | null;
   /** Names for subjects, over the built-in ones. */
   readonly subjectNames: readonly SubjectName[];
   /** Whether the built-in names write the common abbreviations out. */
@@ -59,33 +54,6 @@ export function parseChildren(value: unknown, name = "children"): number[] {
     }
     return item;
   });
-}
-
-/**
- * Reads `switch_time`: "HH:MM", "HH.MM" or "HH:MM:SS", seconds ignored, or "HH", a whole hour;
- * or a whole number: 0 to 23 an hour, 60 to 1439 minutes after midnight, as YAML 1.1 reads an
- * unquoted 12:00 (720), and 3600 to 86399 seconds, as it reads 12:00:00 (43200). Midnight turns
- * the switch off.
- */
-export function parseSwitchTime(value: unknown): number | null {
-  if (absent(value)) return DEFAULT_SWITCH;
-  let minutes: number | undefined;
-  if (typeof value === "string") {
-    const match = /^(\d{1,2})(?:[:.](\d{2})(?::(\d{2}))?)?$/.exec(value.trim());
-    if (match) {
-      const hours = Number(match[1]);
-      const mins = Number(match[2] ?? 0);
-      if (hours < 24 && mins < 60 && Number(match[3] ?? 0) < 60) minutes = hours * 60 + mins;
-    }
-  } else if (typeof value === "number" && Number.isSafeInteger(value)) {
-    if (value >= 0 && value < 24) minutes = value * 60;
-    else if (value >= 60 && value < 1440) minutes = value;
-    else if (value >= 3600 && value < 86_400) minutes = Math.floor(value / 60);
-  }
-  if (minutes === undefined) {
-    throw new Error(`switch_time: ${JSON.stringify(value)} is not a time; write it as "12:00"`);
-  }
-  return minutes === 0 ? null : minutes;
 }
 
 /** Reads `expand_abbreviations`: true unless set to false. */
@@ -156,7 +124,6 @@ export function parseSubjectNames(value: unknown, lenient = false): SubjectName[
 export function resolveCommon(config: Record<string, unknown>, lenient = false): CommonConfig {
   return {
     children: parseChildren(config.children),
-    switchAt: parseSwitchTime(config.switch_time),
     subjectNames: parseSubjectNames(config.subject_names, lenient),
     expandAbbreviations: parseExpand(config.expand_abbreviations),
   };

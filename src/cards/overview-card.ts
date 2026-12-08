@@ -25,7 +25,7 @@ import { resolveOverviewConfig, type OverviewConfig } from "../config/family.ts"
 import { answeredAway, vacationGroups, vacationOn } from "../model/absence.ts";
 import type { Hold } from "../model/child.ts";
 import { sourceOf, sourcesOf } from "../model/family.ts";
-import { closedBetween, hoursPeriod } from "../model/hours.ts";
+import { closedBetween, dayHours, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
 import { areaCounts } from "../model/notifications.ts";
@@ -106,7 +106,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
     hold: Hold,
   ): OverviewView {
-    return overviewView(snapshot, config, ctx, hold);
+    return overviewView(snapshot, config, ctx, hold, (child, day) => {
+      const { data } = this.#hoursOf(child, ctx);
+      return data && dayHours(data, day);
+    });
   }
 
   protected override content(
@@ -424,15 +427,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   // A child's hours are read once a day, through the entry its day comes through, as every
   // guardian's login tells the same institution's hours.
   #institutions(view: OverviewView, ctx: ViewContext) {
+    return view.children.map(({ child }) => ({ child, ...this.#hoursOf(child, ctx) }));
+  }
+
+  #hoursOf(child: Child, ctx: ViewContext) {
     const { start, end } = hoursPeriod(ctx.today);
-    return view.children.map(({ child }) => {
-      const { data, error } = this.#hours.get(
-        `${child.entry_id}|${String(child.child_id)}`,
-        ctx.today,
-        () => fetchOpeningHours(this.callWS, child, start, end),
-      );
-      return { child, data, error };
-    });
+    return this.#hours.get(`${child.entry_id}|${String(child.child_id)}`, ctx.today, () =>
+      fetchOpeningHours(this.callWS, child, start, end),
+    );
   }
 
   // The days an answer says a child does not come are its vacation as much as one registered. A

@@ -56,7 +56,6 @@ strategy:
   children: [1001, 1002] # every child when left out
   sick: true # false leaves reporting sick out of Komme/gå
   vacation: true # false leaves the vacations out of Komme/gå; both false leave its Fravær out
-  switch_time: "12:00"
   subject_names:
     - aula: UUV
       name: Bevægelse
@@ -82,7 +81,6 @@ strategy:
 | `children`             | every child   | The children to show, by Aula's child id, in this order; the editor lists them by name.                              |
 | `sick`                 | `true`        | `false` leaves reporting sick out of Komme/gå.                                                                       |
 | `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Komme/gå; with `sick: false` too, Komme/gå has no Fravær.  |
-| `switch_time`          | `"12:00"`     | When the next school day takes over from today. `"00:00"` keeps today all day.                                       |
 | `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                              |
 | `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).        |
 | `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                             |
@@ -224,15 +222,17 @@ subject_names:
 
 The dashboard looks at **the school day that matters now**, for each child:
 
-- **Until noon** it is today, when today is a school day.
-- **From noon** it is the next school day, as what matters then is what is important for tomorrow, and the bag.
-  On a Friday afternoon, a Saturday and a Sunday that is Monday; before a holiday, the first day
-  after it.
+- **While the children's day goes on** it is today, when today is a school day.
+- **Once every child's day is over** it is the next school day, as what matters then is what is
+  important for tomorrow, and the bag. On a Friday afternoon, a Saturday and a Sunday that is
+  Monday; before a holiday, the first day after it. At midnight the new day is today.
+- A child's day is over at the first of these: it is checked out; it does not come - sick,
+  absent, on vacation, or its institution closed; where its institution registers no coming and
+  going, its last lesson ends; and at the latest when its institution closes, as Aula tells its
+  hours.
 - A school day is a day with lessons. A weekday without lessons counts when the week plan has a
   note for it or the school an event, as a camp or a trip has; a holiday or a weekend without
   lessons never does. Where a school keeps no timetable in Aula, every weekday is a school day.
-- `switch_time` moves noon: `switch_time: "15:00"` keeps today until three, and `"00:00"` keeps
-  today all day.
 
 While someone touches a page, the day it shows stays put for a minute. What was opened closes
 again when the day moves on, and after ten minutes without a touch, so that a shared screen is
@@ -271,8 +271,8 @@ it is longer, and a tap opens them all. Beside the name, the child's
 presence today as the institution registers it: at school, here since a time,
 coming, gone home, or sick; **Ferie/fri til fre. 30. okt.** on a vacation registered; and
 **Syg i går – stadig syg?** for a child sick the school day before, until it is checked in or
-`switch_time` comes, as Aula takes a report back by itself the next day. After `switch_time` it
-says that it is today's.
+the children's day is over, as Aula takes a report back by itself the next day. Beside the next
+school day it says that it is today's.
 
 Beside the hours, quietly, until when the child's institution is open that day as Aula tells it
 (**Åbent til 16.00**); marked where it closes earlier than on the same weekday the other week, and

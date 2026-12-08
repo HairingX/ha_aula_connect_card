@@ -19,15 +19,16 @@ import {
 } from "../core/types.ts";
 import type { ContentRules } from "./blocks.ts";
 import { buildDays, isSchoolDay, isTimetabled, type DayView } from "./days.ts";
+import { dayOver } from "./day-over.ts";
 import { chooseFocus, type Focus } from "./focus.ts";
+import type { DayHours } from "./hours.ts";
+import { plansFor } from "./plans.ts";
 import { subjectNamer, type SubjectName, type SubjectNamer } from "./subjects.ts";
 
 /** What every card's view takes from its configuration. */
 export interface ViewOptions {
   /** The child ids to show; every child when empty. */
   readonly children: readonly number[];
-  /** The switch time in minutes since midnight; null to keep today in focus all day. */
-  readonly switchAt: number | null;
   /** The configured subject names. */
   readonly subjectNames: readonly SubjectName[];
   /** Whether the built-in names write the common abbreviations out. */
@@ -126,23 +127,49 @@ export function missingPlans(days: readonly DayView[], weekPlan: boolean): Set<D
   return missing;
 }
 
-/** Returns the children a card shows, each with its days and focus, and the ids not found. */
+/** Returns what a child's institution tells of its hours on a day, where the card knows it. */
+export type HoursOf = (child: Child, day: Day) => DayHours | undefined;
+
+// A child's today goes on while it is a school day of the child's and its day is not over; while
+// the child's day as it is now is on its way, it is taken to go on, so that today does not give
+// way for a moment.
+function running(
+  snapshot: StoreSnapshot,
+  child: Child,
+  days: readonly DayView[],
+  ctx: ViewContext,
+  hours: HoursOf,
+): boolean {
+  const view = days.find((found) => found.day === ctx.today);
+  if (view?.known !== true || !isSchoolDay(view, isTimetabled(days))) return false;
+  const state = snapshot.today.get(childKey(child));
+  if (state !== undefined && state.data === undefined && state.error === undefined) return true;
+  const plan = plansFor(snapshot, child)?.data?.days.find((found) => found.date === ctx.today);
+  const facts = { view, today: state?.data, plan, hours: hours(child, ctx.today) };
+  return !dayOver(facts, ctx.minute, ctx.zone);
+}
+
+/**
+ * Returns the children a card shows, each with its days and focus, and the ids not found. Today
+ * is every child's focus, where it is a school day, while any child's day goes on.
+ */
 export function childBases(
   snapshot: StoreSnapshot,
   options: ViewOptions,
   ctx: ViewContext,
   hold: Hold,
+  hours: HoursOf = () => undefined,
 ): { bases: ChildBasis[]; missing: number[] } {
   const { shown, missing } = selectChildren(snapshot.children.list ?? [], options.children);
   const namer = namerOf(options.subjectNames, options.expandAbbreviations);
-  const bases = shown.map((child): ChildBasis => {
+  const all = shown.map((child) => {
     const key = childKey(child);
     const entry = snapshot.data.get(key);
-    const days = daysOf(entry?.data, snapshot.range, ctx.zone);
-    const focus = hold(
-      key,
-      chooseFocus({ today: ctx.today, minute: ctx.minute, switchAt: options.switchAt, days }),
-    );
+    return { child, key, entry, days: daysOf(entry?.data, snapshot.range, ctx.zone) };
+  });
+  const todayOver = !all.some(({ child, days }) => running(snapshot, child, days, ctx, hours));
+  const bases = all.map(({ child, key, entry, days }): ChildBasis => {
+    const focus = hold(key, chooseFocus({ today: ctx.today, todayOver, days }));
     let state: ChildState;
     if (entry?.data === undefined) {
       state =

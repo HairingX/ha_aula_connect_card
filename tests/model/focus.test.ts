@@ -13,7 +13,6 @@ import {
 } from "../../src/model/focus.ts";
 import { allDay, holidayFortnight, local, weekData, without, ZONE } from "../fixtures/week.ts";
 
-const NOON = 12 * 60;
 const fortnight = weekData("2026-10-26");
 const tuesdayOnly = (add: Partial<WeekData>): WeekData => {
   const empty = without(fortnight, "2026-10-27", "2026-10-27");
@@ -55,66 +54,61 @@ const importantTuesday = tuesdayOnly({
 });
 
 /** Returns the focus at `now` for data, in the store's range of that day. */
-function focus(
-  now: string,
-  data: WeekData | undefined,
-  switchAt: number | null = NOON,
-  zone = ZONE,
-): Focus {
+function focus(now: string, data: WeekData | undefined, over = false, zone = ZONE): Focus {
   const at = new Date(now);
-  return focusAt(at, zone, switchAt, buildDays(data, rangeFor(localTime(at, zone).day), zone));
+  return focusAt(at, zone, over, buildDays(data, rangeFor(localTime(at, zone).day), zone));
 }
 
 type Row = [
   moment: string,
   now: string,
   data: WeekData | undefined,
-  switchAt: number | null,
+  over: boolean,
   zone: string,
   day: string | undefined,
   reason: FocusReason,
-  afterSwitch: boolean,
+  todayOver: boolean,
 ];
 
 const thu = (time: string): string => local("2026-10-29", time);
 const ROWS: Row[] = [
-  ["Thursday morning is today", thu("07:15"), fortnight, NOON, ZONE, "2026-10-29", "today", false],
+  ["Thursday morning is today", thu("07:15"), fortnight, false, ZONE, "2026-10-29", "today", false],
   [
-    "a minute before the switch is still today",
+    "a day not over at noon is today",
     thu("11:59"),
     fortnight,
-    NOON,
+    false,
     ZONE,
     "2026-10-29",
     "today",
     false,
   ],
   [
-    "the switch moves to tomorrow",
+    "a day over moves to tomorrow",
     thu("12:00"),
     fortnight,
-    NOON,
+    true,
     ZONE,
     "2026-10-30",
     "tomorrow",
     true,
   ],
-  ["the evening is tomorrow", thu("19:30"), fortnight, NOON, ZONE, "2026-10-30", "tomorrow", true],
+  ["the evening is tomorrow", thu("19:30"), fortnight, true, ZONE, "2026-10-30", "tomorrow", true],
   [
-    "no switch keeps today all evening",
+    "a day not over keeps today all evening",
     thu("19:30"),
     fortnight,
-    null,
+    false,
     ZONE,
     "2026-10-29",
     "today",
     false,
   ],
   [
-    "a later switch keeps today after noon",
+    "a day not over keeps today after noon",
     thu("13:00"),
     fortnight,
-    15 * 60,
+    false,
     ZONE,
     "2026-10-29",
     "today",
@@ -124,17 +118,17 @@ const ROWS: Row[] = [
     "Friday morning is today",
     local("2026-10-30", "07:15"),
     fortnight,
-    NOON,
+    false,
     ZONE,
     "2026-10-30",
     "today",
     false,
   ],
   [
-    "Friday after the switch passes the weekend to Monday",
+    "Friday once over passes the weekend to Monday",
     local("2026-10-30", "12:40"),
     fortnight,
-    NOON,
+    true,
     ZONE,
     "2026-11-02",
     "next_school_day",
@@ -144,7 +138,7 @@ const ROWS: Row[] = [
     "Saturday looks to Monday",
     local("2026-10-31", "10:00"),
     fortnight,
-    NOON,
+    false,
     ZONE,
     "2026-11-02",
     "next_school_day",
@@ -154,7 +148,7 @@ const ROWS: Row[] = [
     "Sunday morning is Monday tomorrow",
     local("2026-11-01", "09:00"),
     fortnight,
-    NOON,
+    false,
     ZONE,
     "2026-11-02",
     "tomorrow",
@@ -164,7 +158,7 @@ const ROWS: Row[] = [
     "Sunday evening is Monday tomorrow",
     local("2026-11-01", "18:00"),
     fortnight,
-    NOON,
+    true,
     ZONE,
     "2026-11-02",
     "tomorrow",
@@ -174,7 +168,7 @@ const ROWS: Row[] = [
     "a Saturday with a lesson is a school day",
     local("2026-10-31", "10:00"),
     saturdayLesson,
-    NOON,
+    false,
     ZONE,
     "2026-10-31",
     "today",
@@ -184,7 +178,7 @@ const ROWS: Row[] = [
     "an empty Tuesday is passed over",
     local("2026-10-26", "19:30"),
     tuesdayOnly({}),
-    NOON,
+    true,
     ZONE,
     "2026-10-28",
     "next_school_day",
@@ -194,7 +188,7 @@ const ROWS: Row[] = [
     "a sports day without lessons is a school day",
     local("2026-10-26", "19:30"),
     tuesdayOnly({ events: [allDay("m", "Motionsdag", "event", "2026-10-27", "2026-10-27")] }),
-    NOON,
+    true,
     ZONE,
     "2026-10-27",
     "tomorrow",
@@ -204,7 +198,7 @@ const ROWS: Row[] = [
     "a day with only important is a school day",
     local("2026-10-26", "19:30"),
     importantTuesday,
-    NOON,
+    true,
     ZONE,
     "2026-10-27",
     "tomorrow",
@@ -216,7 +210,7 @@ const ROWS: Row[] = [
     tuesdayOnly({
       events: [allDay("v", "Ferie", "vacation_registration", "2026-10-27", "2026-10-27")],
     }),
-    NOON,
+    true,
     ZONE,
     "2026-10-28",
     "next_school_day",
@@ -226,7 +220,7 @@ const ROWS: Row[] = [
     "a school without a timetable has today",
     thu("07:15"),
     noLessons,
-    NOON,
+    false,
     ZONE,
     "2026-10-29",
     "today",
@@ -236,7 +230,7 @@ const ROWS: Row[] = [
     "a school without a timetable passes the weekend",
     local("2026-10-30", "14:00"),
     noLessons,
-    NOON,
+    true,
     ZONE,
     "2026-11-02",
     "next_school_day",
@@ -249,7 +243,7 @@ const ROWS: Row[] = [
       ...noLessons,
       events: [...noLessons.events, allDay("f", "Fridag", "holiday", "2026-11-02", "2026-11-02")],
     },
-    NOON,
+    true,
     ZONE,
     "2026-11-03",
     "next_school_day",
@@ -259,7 +253,7 @@ const ROWS: Row[] = [
     "inside a holiday is the Monday after",
     local("2026-10-14", "10:00"),
     holidayFortnight("2026-10-12"),
-    NOON,
+    false,
     ZONE,
     "2026-10-19",
     "next_school_day",
@@ -269,7 +263,7 @@ const ROWS: Row[] = [
     "the last evening of a holiday is Monday tomorrow",
     local("2026-10-18", "18:00"),
     holidayFortnight("2026-10-12"),
-    NOON,
+    true,
     ZONE,
     "2026-10-19",
     "tomorrow",
@@ -279,7 +273,7 @@ const ROWS: Row[] = [
     "the morning before a holiday is today",
     local("2026-10-09", "07:15"),
     holidayFortnight("2026-10-05"),
-    NOON,
+    false,
     ZONE,
     "2026-10-09",
     "today",
@@ -289,7 +283,7 @@ const ROWS: Row[] = [
     "the afternoon before a holiday has no school day ahead",
     local("2026-10-09", "14:00"),
     holidayFortnight("2026-10-05"),
-    NOON,
+    true,
     ZONE,
     undefined,
     "none",
@@ -299,7 +293,7 @@ const ROWS: Row[] = [
     "no data for today has no focus yet",
     thu("07:15"),
     weekData("2026-10-12"),
-    NOON,
+    false,
     ZONE,
     undefined,
     "none",
@@ -309,7 +303,7 @@ const ROWS: Row[] = [
     "the day summer time ends counts its hours right",
     local("2026-10-25", "18:00"),
     weekData("2026-10-19"),
-    NOON,
+    true,
     ZONE,
     "2026-10-26",
     "tomorrow",
@@ -319,7 +313,7 @@ const ROWS: Row[] = [
     "after midnight in Copenhagen is the next day",
     "2026-10-29T23:30:00Z",
     fortnight,
-    NOON,
+    false,
     ZONE,
     "2026-10-30",
     "today",
@@ -329,7 +323,7 @@ const ROWS: Row[] = [
     "the same instant in New York is still the evening",
     "2026-10-29T23:30:00Z",
     fortnight,
-    NOON,
+    true,
     "America/New_York",
     "2026-10-30",
     "tomorrow",
@@ -338,19 +332,21 @@ const ROWS: Row[] = [
 ];
 
 describe("the focus day", () => {
-  it.each(ROWS)("%s (%s)", (_moment, now, data, switchAt, zone, day, reason, afterSwitch) => {
-    const chosen = focus(now, data, switchAt, zone);
-    expect(chosen).toMatchObject({ day, reason, afterSwitch });
+  it.each(ROWS)("%s (%s)", (_moment, now, data, over, zone, day, reason, todayOver) => {
+    const chosen = focus(now, data, over, zone);
+    expect(chosen).toMatchObject({ day, reason, todayOver });
   });
 
   it("looks up to the range's last day when no day ahead is a school day", () => {
-    expect(focus(local("2026-10-09", "14:00"), holidayFortnight("2026-10-05")).horizon).toBe(
+    expect(focus(local("2026-10-09", "14:00"), holidayFortnight("2026-10-05"), true).horizon).toBe(
       "2026-10-18",
     );
   });
 
   it("looks no further than the data reaches", () => {
-    expect(focus(local("2026-10-30", "14:00"), { ...fortnight, end: "2026-11-02" })).toMatchObject({
+    expect(
+      focus(local("2026-10-30", "14:00"), { ...fortnight, end: "2026-11-02" }, true),
+    ).toMatchObject({
       day: undefined,
       reason: "none",
       horizon: "2026-11-01",
@@ -366,7 +362,7 @@ describe("the focus day", () => {
   });
 
   it("names the days it passed over", () => {
-    expect(focus(local("2026-10-30", "14:00"), fortnight).skipped).toEqual([
+    expect(focus(local("2026-10-30", "14:00"), fortnight, true).skipped).toEqual([
       "2026-10-30",
       "2026-10-31",
       "2026-11-01",
@@ -378,8 +374,8 @@ describe("holding the focus while the card is touched", () => {
   // A tap at Thursday 11:59:40; the ticks at 12:00 and 12:01.
   const tap = new Date(local("2026-10-29", "11:59")).getTime() + 40_000;
   const before = focus(thu("11:59"), fortnight);
-  const atNoon = focus(thu("12:00"), fortnight);
-  const after = focus(thu("12:01"), fortnight);
+  const atNoon = focus(thu("12:00"), fortnight, true);
+  const after = focus(thu("12:01"), fortnight, true);
 
   it("keeps Thursday at the 12:00 tick, 20 seconds after the tap", () => {
     expect(heldFocus(before, atNoon, tap, new Date(thu("12:00")).getTime() + 50).day).toBe(
@@ -395,7 +391,7 @@ describe("holding the focus while the card is touched", () => {
 
   it("takes the chosen focus when nothing was shown, or the day is the same", () => {
     expect(heldFocus(undefined, atNoon, tap, tap)).toBe(atNoon);
-    const again = focus(thu("19:30"), fortnight);
+    const again = focus(thu("19:30"), fortnight, true);
     expect(heldFocus(atNoon, again, tap, tap)).toBe(again);
     expect(heldFocus(focus(thu("07:15"), undefined), atNoon, tap, tap)).toBe(atNoon);
     expect(HOLD_MS).toBe(60_000);

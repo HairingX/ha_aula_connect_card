@@ -749,11 +749,6 @@ const TEXTS = {
   // The editor
   editorChildren: ["Children", "Børn"],
   editorChildrenHelper: ["None selected shows every child.", "Ingen valgt viser alle børn."],
-  editorSwitch: ["Show the next school day from", "Vis næste skoledag fra kl."],
-  editorSwitchHelper: [
-    "Empty = 12:00 PM (noon). Before this time the card shows today; 12:00 AM shows today all day.",
-    "Tomt felt = 12.00. Før dette klokkeslæt vises i dag; 00.00 viser i dag hele dagen.",
-  ],
   editorSubjectNames: ["Subject names", "Fagnavne"],
   editorSubjectNamesHelper: [
     "The card writes the common abbreviations out (DAN as Dansk, IDR as Idræt …); turn it off to show them as Aula has them, and correct or add names here.",

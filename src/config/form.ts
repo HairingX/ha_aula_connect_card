@@ -66,7 +66,6 @@ export interface ConfigForm {
 // Every field has a label: Home Assistant shows the key's name in place of an empty one.
 const LABELS: Readonly<Record<string, TextKey>> = {
   children: "editorChildren",
-  switch_time: "editorSwitch",
   subject_names: "editorSubjectNamesList",
   expand_abbreviations: "editorExpand",
   people: "editorPeople",
@@ -83,7 +82,6 @@ const LABELS: Readonly<Record<string, TextKey>> = {
 
 const HELPERS: Readonly<Record<string, TextKey>> = {
   children: "editorChildrenHelper",
-  switch_time: "editorSwitchHelper",
   subject_names_group: "editorSubjectNamesHelper",
   people: "editorPeopleHelper",
   important: "editorImportantHelper",
@@ -97,7 +95,6 @@ const HELPERS: Readonly<Record<string, TextKey>> = {
 /** The editor's fields, by name. */
 export type FieldName =
   | "children"
-  | "switch_time"
   | "subject_names_group"
   | "people"
   | "rows"
@@ -188,7 +185,6 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
   const children = knownChildren();
   return {
     children: { name: "children", selector: childrenSelector(children) },
-    switch_time: { name: "switch_time", selector: { time: { no_second: true } } },
     people: {
       name: "people",
       selector: {
@@ -338,11 +334,8 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
   };
 }
 
-/** Throws for a time the form's time field cannot show, which shows only a time written as one. */
+/** Throws for a colour the form's colour picker cannot show. */
 function assertShown(raw: Record<string, unknown>): void {
-  if (typeof raw.switch_time === "number" || /^\s*\d+\s*$/.test(String(raw.switch_time))) {
-    throw new Error('switch_time: write the time as "12:00" to set it here');
-  }
   // The colour picker shows a colour given as [r, g, b], or none, only.
   const names = Array.isArray(raw.subject_names) ? (raw.subject_names as unknown[]) : [];
   const written = (row: unknown): unknown => (row as { color?: unknown } | null)?.color;

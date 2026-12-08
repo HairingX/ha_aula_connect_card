@@ -20,6 +20,7 @@ import {
   type ChildBasis,
   type ChildState,
   type Hold,
+  type HoursOf,
   type ViewOptions,
 } from "./child.ts";
 import type { Focus } from "./focus.ts";
@@ -133,14 +134,14 @@ function minutes(clock: string): number {
 
 /**
  * Returns a child's presence in a word or two. A child reported sick is sick; one sick the school
- * day before is asked about until it is checked in or the day switches at `switchAt`; while the
+ * day before is asked about until it is checked in or today is over; while the
  * school day goes on a child present is at school; otherwise the institution's own status says.
  */
 export function presenceOf(
   data: TodayData | undefined,
   hours: { readonly start: string; readonly end: string } | undefined,
   ctx: ViewContext,
-  switchAt: number | null = null,
+  todayOver = false,
 ): PresenceView | undefined {
   if (data === undefined) return undefined;
   const view = (kind: PresenceKind, key: TextKey, time?: string | null): PresenceView => ({
@@ -155,7 +156,7 @@ export function presenceOf(
     data.sick.since !== null &&
     !presence?.check_in &&
     (presence?.status ?? 0) === 0 &&
-    (switchAt === null || ctx.minute < switchAt)
+    !todayOver
   )
     return view("ask", "presenceSickYesterday");
   const status = presence?.status ?? null;
@@ -212,7 +213,6 @@ function childOf(
   list: readonly Child[],
   ctx: ViewContext,
   showsInstitution: boolean,
-  switchAt: number | null,
 ): OverviewChild {
   const view = dayIn(basis, basis.focus.day);
   const content =
@@ -231,7 +231,7 @@ function childOf(
     important: importantFrom(basis, from),
     upcoming: importantFrom(basis, ctx.today),
     today,
-    presence: presenceOf(today, hoursToday, ctx, switchAt),
+    presence: presenceOf(today, hoursToday, ctx, basis.focus.todayOver),
     hoursToday,
     entries: entriesOf(list, basis.child.child_id),
     showsInstitution,
@@ -278,13 +278,12 @@ export function overviewView(
   options: ViewOptions,
   ctx: ViewContext,
   hold: Hold,
+  hours?: HoursOf,
 ): OverviewView {
-  const { bases, missing } = childBases(snapshot, options, ctx, hold);
+  const { bases, missing } = childBases(snapshot, options, ctx, hold, hours);
   const list = snapshot.children.list ?? [];
   const several = new Set(bases.map((basis) => basis.child.institution_name)).size > 1;
-  const children = bases.map((basis) =>
-    childOf(basis, snapshot, list, ctx, several, options.switchAt),
-  );
+  const children = bases.map((basis) => childOf(basis, snapshot, list, ctx, several));
   const days = new Set(children.map((item) => item.focus.day));
   const [shared] = days;
   const last = addDays(ctx.today, AHEAD_DAYS - 1);

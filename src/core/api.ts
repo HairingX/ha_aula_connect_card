@@ -63,6 +63,7 @@ import {
   type Pickup,
   type Plan,
   type PlanDay,
+  type PlanPresence,
   type PlanOverlap,
   type PlanRequest,
   type PlanOften,
@@ -2024,8 +2025,16 @@ function planDay(item: Fields): PlanDay | undefined {
   return {
     date: item.date,
     plan: plan(item.plan),
+    presence: planPresence(item.presence),
     locked: PLAN_LOCKS.find((known) => known === item.locked) ?? null,
   };
+}
+
+function planPresence(value: unknown): PlanPresence | null {
+  const item = fields(value);
+  const came = time(item?.check_in);
+  const went = time(item?.check_out);
+  return came === null && went === null ? null : { check_in: came, check_out: went };
 }
 
 function pickup(value: unknown): Pickup {

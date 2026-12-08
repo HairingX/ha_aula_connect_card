@@ -20,8 +20,8 @@ import { childrenBarView } from "../../src/ui/children-bar.ts";
 import { LOAD_RETRY_MS } from "../../src/ui/loads.ts";
 import { subjectIcon } from "../../src/ui/overview.ts";
 import { present, wsError } from "../fake-hass.ts";
-import { REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
-import { all, mount, text, unmountAll } from "../fixtures/mount.ts";
+import { goneHomeOf, OPENING_HOURS, REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
+import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, CHILDREN, local, packItem, packOn, plusDays, weekData } from "../fixtures/week.ts";
@@ -281,12 +281,39 @@ describe("the overview", () => {
     expect(card.getCardSize()).toBe(17);
   });
 
+  it("keeps today while a child's day goes on, and moves on as the institution closes", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1530", {
+      today: todayOf,
+      commands: { "aula_connect/opening_hours": () => OPENING_HOURS },
+    });
+    expect(texts(card, ".ov-title")).toEqual(["I dag torsdag 29. oktober"]);
+    // Until 16:59 Ida is still in after-school care; it closes at 17:00.
+    await vi.advanceTimersByTimeAsync(89 * 60_000);
+    await card.updateComplete;
+    expect(texts(card, ".ov-title")).toEqual(["I dag torsdag 29. oktober"]);
+    await vi.advanceTimersByTimeAsync(60_050);
+    await card.updateComplete;
+    expect(texts(card, ".ov-title")).toEqual(["I morgen fredag 30. oktober"]);
+  });
+
+  it("lets the week beside it fold today, with when school ends, once the children's day is over", async () => {
+    const { card: shown, hass } = await mount(OVERVIEW, "thu-1000", { today: sickToday });
+    expect(texts(shown, ".ov-title")).toEqual(["I morgen fredag 30. oktober"]);
+    const week = document.createElement("aula-connect-week-card") as Card;
+    week.setConfig({ type: "custom:aula-connect-week-card", children: [1001] });
+    week.hass = hass;
+    document.body.append(week);
+    await settled(week);
+    expect(texts(week, ".today-row")[0]).toContain("fri kl. 12.55");
+    week.remove();
+  });
+
   it("marks the presence as today's beside tomorrow, and a child reported sick", async () => {
     const { card } = await mount(OVERVIEW, "thu-1530", {
-      today: (child) => (child.child_id === 1001 ? todayOf(child) : sickToday(child)),
+      today: (child) => (child.child_id === 1001 ? goneHomeOf(child) : sickToday(child)),
     });
     expect(texts(card, ".ov-title")).toEqual(["I morgen fredag 30. oktober"]);
-    expect(texts(card, ".presence")).toEqual(["I dag: Til stede · går 15.30", "I dag: Syg"]);
+    expect(texts(card, ".presence")).toEqual(["I dag: Gået hjem 15.10", "I dag: Syg"]);
     expect(texts(card, ".ov-top .label.warning")).toEqual(["Meldt syg i dag"]);
   });
 
@@ -307,7 +334,7 @@ describe("the overview", () => {
   });
 
   it("starts the flag's line in the window at the first day the overview counts, among all from today on", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1530", { today: todayOf });
+    const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
     expect(texts(card, ".ov-important-sum")[0]).toBe("2 vigtige ting til i morgen");
     await tap(card, ".ov-important");
     expect(windowText(card)).toContain("Fra i dag og frem");
@@ -326,7 +353,7 @@ describe("the overview", () => {
   });
 
   it("says how many of the plan's other notes the day shown has, and unfolds them where they are", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1530", { today: todayOf });
+    const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
     expect(texts(card, ".ov-notes-sum")).toEqual(["2 noter til i morgen", "1 note til i morgen"]);
     expect(all(card, ".ov-notes .plan-note")).toEqual([]);
     await tap(card, ".ov-notes-head", "2 noter til i morgen");
@@ -344,7 +371,10 @@ describe("the overview", () => {
     for (const look of ["columns", "board"] as const) {
       unmountAll();
       setLook(look);
-      const { card: other } = await mount(OVERVIEW, "thu-1530", { today: todayOf, language: "en" });
+      const { card: other } = await mount(OVERVIEW, "thu-1530", {
+        today: goneHomeOf,
+        language: "en",
+      });
       expect(texts(other, ".ov-notes-sum")).toEqual([
         "2 notes for tomorrow",
         "1 note for tomorrow",
@@ -394,7 +424,7 @@ describe("the overview", () => {
         toJSON: () => ({}),
       };
     });
-    const { card } = await mount(OVERVIEW, "thu-1530", { today: todayOf });
+    const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
     await tap(card, ".ov-important");
     expect(find(card, "dialog", undefined, HTMLDialogElement).scrollTop).toBe(220);
     unmountAll();
@@ -1036,7 +1066,7 @@ describe("Fravær on the overview", () => {
     expect(texts(card, ".ov-coming-text")).toContain("Ferie/fri");
   });
 
-  it("asks about a child sick the school day before, until it is checked in or the day switches", async () => {
+  it("asks about a child sick the school day before, until it is checked in or the day is over", async () => {
     // Ida came in this morning; Oskar's institution registers no presence.
     const yesterday = (child: Child): Record<string, unknown> => ({
       ...todayOf(child),
@@ -1048,10 +1078,13 @@ describe("Fravær on the overview", () => {
     await tap(card, ".presence.ask");
     expect(texts(card, "dialog .filled-button")).toEqual(["Meld syg"]);
     unmountAll();
-    const { card: switched } = await mount(OVERVIEW, "thu-1000", {
-      today: yesterday,
+    // Ida gone home and Oskar's lessons over, the day is over.
+    const { card: switched } = await mount(OVERVIEW, "thu-1530", {
+      today: (child) => ({
+        ...yesterday(child),
+        ...(child.child_id === 1001 ? { presence: goneHomeOf(child).presence } : {}),
+      }),
       commands: quiet,
-      config: { switch_time: "09:00" },
     });
     expect(all(switched, ".presence.ask")).toEqual([]);
   });
@@ -1080,7 +1113,7 @@ describe("Fravær on the overview", () => {
         }),
       },
     });
-    expect(texts(card, ".presence")).toEqual(["Syg", "Syg"]);
+    expect(texts(card, ".presence")).toEqual(["I dag: Syg", "I dag: Syg"]);
   });
 
   it("leaves out the tiles set to false, and the window's way to the Important page", async () => {

@@ -6,7 +6,6 @@ import {
   rememberLanguage,
   rememberSubjects,
 } from "../../src/core/memory.ts";
-import { parseSwitchTime } from "../../src/config/common.ts";
 import { assertDashboardConfig, dashboardForm, sharedWith } from "../../src/config/dashboard.ts";
 import { OVERVIEW_CARD } from "../../src/config/family.ts";
 import { resolveWeekConfig, WEEK_CARD } from "../../src/config/week.ts";
@@ -23,7 +22,6 @@ describe("the week card's configuration", () => {
   it("fills in the defaults", () => {
     expect(resolveWeekConfig({ type: "custom:aula-connect-week-card" })).toEqual({
       children: [],
-      switchAt: 720,
       subjectNames: [],
       expandAbbreviations: true,
       blocks: WEEK,
@@ -75,8 +73,6 @@ describe("checking a configuration", () => {
     [null, "The configuration must be a mapping"],
     [{ children: "1001" }, "children: must be a list of child ids"],
     [{ children: ["Ida"] }, 'children: "Ida" is not a child id, which is a number such as 1001'],
-    [{ switch_time: "25:00" }, 'switch_time: "25:00" is not a time; write it as "12:00"'],
-    [{ switch_time: true }, "switch_time: true is not a time"],
     [
       { subject_names: [{ aula: "UUV" }] },
       "subject_names[0]: must give a name, a color or how it merges",
@@ -145,64 +141,15 @@ describe("checking a configuration", () => {
   });
 
   it("counts emptied editor fields as absent", () => {
-    const config = resolveWeekConfig({ switch_time: "", subject_names: null });
-    expect(config.switchAt).toBe(720);
+    const config = resolveWeekConfig({ children: "", subject_names: null });
+    expect(config.children).toEqual([]);
     expect(config.subjectNames).toEqual([]);
   });
 
   it("takes the keys every card shares, and keeps the timetable first", () => {
-    const shared = { children: [1001], switch_time: "07:30" };
-    expect(resolveWeekConfig(shared)).toMatchObject({
-      children: [1001],
-      switchAt: 450,
-    });
+    const shared = { children: [1001] };
+    expect(resolveWeekConfig(shared)).toMatchObject({ children: [1001] });
     expect(resolveWeekConfig({ ...shared, order: ["task"] }).blocks).toEqual(WEEK);
-  });
-});
-
-describe("the switch time", () => {
-  it.each<[unknown, number | null]>([
-    [undefined, 720],
-    [null, 720],
-    ["", 720],
-    ["12:00", 720],
-    ["12.00", 720],
-    ["9:05", 545],
-    ["12:00:30", 720],
-    ["00:00", null],
-    ["00:00:00", null],
-    [0, null],
-    [12, 720],
-    [23, 1380],
-    [60, 60],
-    [720, 720],
-    [1439, 1439],
-    [3600, 60],
-    [43_200, 720],
-    [86_399, 1439],
-    ["12", 720],
-    [" 7 ", 420],
-    ["0", null],
-  ])("reads %j as %j", (value, minutes) => {
-    expect(parseSwitchTime(value)).toBe(minutes);
-  });
-
-  it.each([
-    ["12:60"],
-    ["24:00"],
-    ["24"],
-    ["noon"],
-    [24],
-    [59],
-    [1440],
-    [3599],
-    [86_400],
-    [-1],
-    [12.5],
-  ])("refuses %j, saying how to write a time the editor can show", (value) => {
-    expect(() => parseSwitchTime(value)).toThrow(
-      new Error(`switch_time: ${JSON.stringify(value)} is not a time; write it as "12:00"`),
-    );
   });
 });
 
@@ -259,17 +206,11 @@ describe("the editor", () => {
     rememberChildren(CHILDREN);
     const form = dashboardForm();
     expect(() => {
-      form.assertConfig({ children: [1001], switch_time: "07:30" });
+      form.assertConfig({ children: [1001] });
     }).not.toThrow();
     expect(() => {
       form.assertConfig({ children: ["1001"] });
     }).toThrow('children: "1001" is not a child id, which is a number such as 1001');
-    expect(() => {
-      form.assertConfig({ switch_time: 720 });
-    }).toThrow('switch_time: write the time as "12:00" to set it here');
-    expect(() => {
-      form.assertConfig({ switch_time: "12" });
-    }).toThrow('switch_time: write the time as "12:00" to set it here');
   });
 
   it("offers the subjects seen for the names", () => {
@@ -284,13 +225,11 @@ describe("the editor", () => {
     const da = dashboardForm();
     expect(da.computeLabel({ name: "subject_names" })).toBe("Egne navne");
     expect(da.computeLabel({ name: "unknown" })).toBeUndefined();
-    expect(da.computeHelper({ name: "switch_time" })).toBe(
-      "Tomt felt = 12.00. Før dette klokkeslæt vises i dag; 00.00 viser i dag hele dagen.",
-    );
+    expect(da.computeHelper({ name: "children" })).toBe("Ingen valgt viser alle børn.");
     expect(da.computeHelper({ name: "sick_write", selector: { boolean: {} } })).toBeUndefined();
     rememberLanguage("en");
     const en = dashboardForm();
-    expect(en.computeLabel({ name: "switch_time" })).toBe("Show the next school day from");
+    expect(en.computeLabel({ name: "children" })).toBe("Children");
     expect(en.computeLabel({ name: "subject_names" })).toBe("Your names");
   });
 

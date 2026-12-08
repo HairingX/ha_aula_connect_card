@@ -68,6 +68,21 @@ export function todayOf(child: Child): Record<string, unknown> {
       };
 }
 
+/** Ida's and Oskar's day once both have gone home: Ida at 15:10, Oskar at 14:35. */
+export function goneHomeOf(child: Child): Record<string, unknown> {
+  const day = todayOf(child);
+  const ida = child.child_id === IDA_CHILD.child_id;
+  return {
+    ...day,
+    presence: {
+      ...(day.presence as Record<string, unknown>),
+      status: 8,
+      check_in: ida ? "07:05" : "07:50",
+      check_out: ida ? "15:10" : "14:35",
+    },
+  };
+}
+
 /** The threads a family can write to Ida's teachers in, the newest first. */
 export const THREADS = {
   threads: [

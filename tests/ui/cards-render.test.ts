@@ -105,9 +105,11 @@ describe("an open day", () => {
   });
 
   it("puts an event over several days on the bar as one of the whole day", async () => {
+    // Wednesday morning, the camp's whole day, as a camp's evening is still today.
     const { card } = await mount(WEEK, "tue-1930-camp", {
       config: { children: [1001] },
       language: "en",
+      clock: local("2026-11-04", "07:00"),
     });
     expect(texts(card, '[data-block="timetable"] .daybar .bar-item.all-day .bar-name')).toEqual([
       "Lejrskole i Thy",
