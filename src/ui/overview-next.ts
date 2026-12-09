@@ -10,7 +10,13 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { tickPacked, tickTask } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { capitalize, daysBetween, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
+import {
+  capitalize,
+  daysBetween,
+  formatShortDate,
+  formatWeekday,
+  formatWeekdayShortDate,
+} from "../core/dates.ts";
 import type { Child, PackItem } from "../core/types.ts";
 import type { DayContent } from "../model/blocks.ts";
 import type { DayBar } from "../model/daybar.ts";
@@ -39,8 +45,11 @@ import { rich } from "./rich.ts";
 import { opensThing, packThing } from "./things.ts";
 import { isTicked, tickErrors, tickMark, tickTap, type Tick } from "./ticks.ts";
 
-/** The lines a note of the plan is folded after in the new overview. */
+/** The lines a note of the plan is folded after in the new overview's columns and board. */
 export const NOTE_FOLD = 2;
+
+/** The lines a note of the plan is folded after in the new overview's rows. */
+export const NOTE_FOLD_ROWS = 1;
 
 function packTick(item: OverviewChild, day: string, thing: PackItem, state: CardState): Tick {
   const { child } = item;
@@ -165,7 +174,10 @@ function packBlock(
 function dayHead(content: DayContent, ctx: ViewContext): TemplateResult {
   const { day } = content.view;
   const ahead = daysBetween(ctx.today, day);
-  const word = capitalize(whenText(day, ctx), ctx.language);
+  const word = capitalize(
+    Math.abs(ahead) < 7 ? whenText(day, ctx) : formatWeekday(day, ctx.language),
+    ctx.language,
+  );
   const date =
     ahead >= -1 && ahead <= 1
       ? formatWeekdayShortDate(day, ctx.language)
@@ -180,12 +192,8 @@ function taskCard(
   state: CardState,
   board: boolean,
 ): TemplateResult {
-  const ticked = isTicked(state, tick);
   const what = task.subject?.name ?? task.title ?? oneLine(task.text);
-  return html`<li
-    class="nx-task ${ticked ? "is-done" : ""}"
-    style=${task.subject ? subjectColor(task.subject) : ""}
-  >
+  return html`<li class="nx-task" style=${task.subject ? subjectColor(task.subject) : ""}>
     ${
       board
         ? html`<span class="nx-task-icon"
@@ -201,17 +209,17 @@ function taskCard(
     <button
       class="nx-task-tick"
       type="button"
-      aria-pressed=${ticked ? "true" : "false"}
+      aria-pressed="false"
       aria-label=${ctx.t("taskDoneLabel", { what })}
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
-      ${tickMark(ticked)}
+      ${tickMark(false)}
     </button>
   </li>`;
 }
 
-// On the board, homework done is one line, which a tap takes back.
+// Homework done is one line, which a tap takes back.
 function doneLine(
   task: NoteView,
   tick: Tick,
@@ -234,18 +242,25 @@ function doneLine(
   </li>`;
 }
 
+/** How the next days are laid out: each in full, or in rows only the first, the rest a line each. */
+type DaysLook = "rows" | "columns" | "board";
+
 /**
  * The next days the week plan has notes for: each day's homework as cards, ticked as it is done,
- * the first day with homework left flagged, and the rest of the plan folded after a few lines.
+ * the first day with homework left flagged, and the rest of the plan folded after a few lines. In
+ * rows only the first day is open; every later one is a line that tells what it holds, which a
+ * tap opens.
  */
 function daysBlock(
   item: OverviewChild,
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-  board: boolean,
+  look: DaysLook,
 ): unknown {
   if (item.state.kind !== "ready" || item.next.length === 0) return nothing;
+  const board = look === "board";
+  const fold = look === "rows";
   const id = String(item.child.child_id);
   const days = item.next.map((content) => ({
     content,
@@ -275,27 +290,53 @@ function daysBlock(
             </button>`
       }
     </h3>
-    ${days.map(({ content, tasks }) => {
+    ${days.map(({ content, tasks }, index) => {
       const { day } = content.view;
       const flag = day === flagged;
-      return html`<div class="nx-day ${flag ? "is-flagged" : ""}">
-        <p class="nx-day-head">
-          ${dayHead(content, ctx)}
-          ${
-            tasks.length > 0
-              ? html`<span class="nx-day-count"
-                  >${flag ? icon("mdi:flag") : nothing}<span
-                    >${ctx.t("homeworkCount", { n: tasks.length })}</span
-                  ></span
-                >`
-              : nothing
-          }
-        </p>
+      const key = `nx|day|${id}|${day}`;
+      const first = index === 0;
+      const open = !fold || state.isOpen(key, first);
+      const notes = content.plan.length;
+      const head = html`${dayHead(content, ctx)}
+      ${
+        open || notes === 0
+          ? nothing
+          : html`<span class="nx-day-notes"
+              >${icon("mdi:note-text-outline")}<span
+                >${ctx.t("notesCount", { n: notes })}</span
+              ></span
+            >`
+      }
+      ${
+        tasks.length > 0
+          ? html`<span class="nx-day-count"
+              >${flag ? icon("mdi:flag") : nothing}<span
+                >${ctx.t("homeworkCount", { n: tasks.length })}</span
+              ></span
+            >`
+          : nothing
+      }
+      ${fold ? html`<span class="nx-day-chev">${icon(open ? "mdi:chevron-up" : "mdi:chevron-down")}</span>` : nothing}`;
+      return html`<div class="nx-day ${flag ? "is-flagged" : ""} ${open ? "is-open" : ""}">
         ${
-          tasks.length > 0
+          fold
+            ? html`<button
+                class="nx-day-head"
+                type="button"
+                aria-expanded=${open ? "true" : "false"}
+                @click=${() => {
+                  state.toggle(key, first);
+                }}
+              >
+                ${head}
+              </button>`
+            : html`<p class="nx-day-head">${head}</p>`
+        }
+        ${
+          open && tasks.length > 0
             ? html`<ul class="nx-tasks">
                 ${tasks.map(([task, tick]) =>
-                  board && isTicked(state, tick)
+                  isTicked(state, tick)
                     ? doneLine(task, tick, content, ctx, state)
                     : taskCard(task, tick, ctx, state, board),
                 )}
@@ -307,8 +348,15 @@ function daysBlock(
           tasks.map(([, tick]) => tick.key),
         )}
         ${
-          content.plan.length > 0
-            ? planNotes(content.plan, `nx|${id}|${day}`, ctx, state, false, NOTE_FOLD)
+          open && notes > 0
+            ? planNotes(
+                content.plan,
+                `nx|${id}|${day}`,
+                ctx,
+                state,
+                false,
+                fold ? NOTE_FOLD_ROWS : NOTE_FOLD,
+              )
             : nothing
         }
       </div>`;
@@ -339,7 +387,7 @@ function childSection(
     })}
     ${item.content ? factStack(item.content.facts, ctx, { state, child: item.child }) : nothing}
     ${off ? nothing : packBlock(item, ctx, state, children)}
-    ${daysBlock(item, ctx, state, options, false)}
+    ${daysBlock(item, ctx, state, options, options.look === "rows" ? "rows" : "columns")}
   </section>`;
 }
 
@@ -491,7 +539,7 @@ function panel(
               : nothing
           }${content ? boardPack(item, content, ctx, state, children) : nothing}`
     }
-    ${daysBlock(item, ctx, state, options, true)}
+    ${daysBlock(item, ctx, state, options, "board")}
   </section>`;
 }
 

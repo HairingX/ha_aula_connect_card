@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, Task, WeekData } from "../../src/core/types.ts";
-import { NOTE_FOLD } from "../../src/ui/overview-next.ts";
+import { NOTE_FOLD, NOTE_FOLD_ROWS } from "../../src/ui/overview-next.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
@@ -211,31 +211,44 @@ describe("the new overview in rows", () => {
     expect(all(card, ".nx-tick-error")).toHaveLength(0);
   });
 
-  it("lists the next days with notes, their homework counted and the first with homework left flagged", async () => {
+  it("shows the first of the next days in full, and each later day as one line a tap opens", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    const ida = find(card, ".nx-child", undefined, HTMLElement);
+    const ida = present(all(card, ".nx-child")[0]);
     const heads = [...ida.querySelectorAll(".nx-day-head")].map((head) =>
       head.textContent.replace(/⁠/g, "").replace(/\s+/g, " ").trim(),
     );
     expect(heads).toEqual([
       "I dag torsdag 29. okt. 1 lektie",
-      "I morgen fredag 30. okt. 2 lektier",
-      "Mandag 2. nov. 1 lektie",
-      "Tirsdag 3. nov. 1 lektie",
+      "I morgen fredag 30. okt. 2 noter 2 lektier",
+      "Mandag 2. nov. 2 noter 1 lektie",
+      "Tirsdag 3. nov. 1 note 1 lektie",
       "Onsdag 4. nov. 1 lektie",
     ]);
-    expect(ida.querySelectorAll(".nx-day.is-flagged .nx-day-word")[0]?.textContent).toBe("I dag");
-    expect(ida.querySelectorAll(".nx-day-count ha-icon")).toHaveLength(1);
-    expect(ida.querySelector(".nx-day.is-flagged .nx-day-count ha-icon")).not.toBeNull();
+    const expanded = () =>
+      [...ida.querySelectorAll("button.nx-day-head")].map((head) =>
+        head.getAttribute("aria-expanded"),
+      );
+    expect(expanded()).toEqual(["true", "false", "false", "false", "false"]);
+    expect(ida.querySelectorAll(".nx-day.is-open")).toHaveLength(1);
+    expect(ida.querySelectorAll(".nx-task")).toHaveLength(1);
+    expect(ida.querySelectorAll(".nx-day:not(.is-open) :is(.nx-tasks, .plan)")).toHaveLength(0);
+    expect(ida.querySelectorAll(".nx-day.is-open .nx-day-notes")).toHaveLength(0);
     const folded = ida.querySelector<HTMLElement>(".nx-day .plan-text");
-    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(String(NOTE_FOLD));
+    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(String(NOTE_FOLD_ROWS));
+    await tap(card, "button.nx-day-head", "Mandag");
+    expect(expanded()).toEqual(["true", "false", "true", "false", "false"]);
+    expect(ida.querySelectorAll(".nx-task")).toHaveLength(2);
+    await tap(card, "button.nx-day-head", "I dag");
+    expect(expanded()).toEqual(["false", "false", "true", "false", "false"]);
+    expect(ida.querySelector(".nx-day.is-flagged .nx-day-word")?.textContent).toBe("I dag");
+    expect(ida.querySelectorAll(".nx-day-count ha-icon")).toHaveLength(1);
     expect(texts(card, ".nx-days-head .nx-label")).toEqual([
       "De næste skoledage",
       "De næste skoledage",
     ]);
   });
 
-  it("ticks a task done, and flags the next day with homework left once it is", async () => {
+  it("ticks a task done into one line, and flags the next day with homework left, folded or not", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     const button = find(card, ".nx-task-tick", undefined, HTMLElement);
     expect(button.getAttribute("aria-label")).toBe("Lavet: Dansk");
@@ -251,10 +264,19 @@ describe("the new overview in rows", () => {
       },
     ]);
     await resend(card, hass, week({ done: [3] })(IDA_CHILD));
-    expect(all(card, ".nx-child")[0]?.querySelector(".nx-task.is-done")).not.toBeNull();
+    const ida = present(all(card, ".nx-child")[0]);
+    expect(ida.querySelectorAll(".nx-task")).toHaveLength(0);
     expect(
-      all(card, ".nx-child")[0]?.querySelector(".nx-day.is-flagged .nx-day-word")?.textContent,
-    ).toBe("I morgen");
+      [...ida.querySelectorAll(".nx-done-line")].map((line) =>
+        line.textContent.replace(/⁠/g, "").replace(/\s+/g, " ").trim(),
+      ),
+    ).toEqual(["Dansk til i dag – lavet"]);
+    const flagged = present(ida.querySelector(".nx-day.is-flagged"));
+    expect(flagged.querySelector(".nx-day-word")?.textContent).toBe("I morgen");
+    expect(flagged.classList.contains("is-open")).toBe(false);
+    expect(flagged.querySelector(".nx-day-count ha-icon")).not.toBeNull();
+    await tap(card, ".nx-done-tick");
+    expect(ticks(hass).at(-1)).toMatchObject({ task_id: "3", done: false });
   });
 
   it("goes to the week from the next days, and leaves the way out where the dashboard has no week", async () => {
@@ -271,11 +293,34 @@ describe("the new overview in rows", () => {
     expect(all(without.card, ".nx-week")).toHaveLength(0);
   });
 
-  it("shows columns the same way", async () => {
+  it("shows every one of the next days in full in columns, with more of each note", async () => {
     setLook("columns");
     const { card } = await mount(OVERVIEW, "thu-1000", options());
     expect(all(card, ".ov-cols .nx-child.ov-col")).toHaveLength(2);
     expect(all(card, ".ov-aside")).toHaveLength(1);
+    const ida = present(all(card, ".nx-child")[0]);
+    expect(ida.querySelectorAll(".nx-day.is-open")).toHaveLength(5);
+    expect(ida.querySelectorAll("button.nx-day-head, .nx-day-notes")).toHaveLength(0);
+    expect(ida.querySelectorAll(".nx-task")).toHaveLength(6);
+    const folded = ida.querySelector<HTMLElement>(".nx-day .plan-text");
+    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(String(NOTE_FOLD));
+  });
+
+  it("names a day a week or more ahead by its weekday, with its date once", async () => {
+    setLook("columns");
+    const later = (child: Child): WeekData => {
+      const data = week()(child);
+      return {
+        ...data,
+        tasks: data.tasks
+          .map((task): Task => (task.id === 7 ? { ...task, date: "2026-11-05" } : task))
+          .filter((task) => task.date === THURSDAY || task.date === "2026-11-05"),
+      };
+    };
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: later }));
+    const ida = present(all(card, ".nx-child")[0]);
+    const last = [...ida.querySelectorAll(".nx-day-head")].at(-1);
+    expect(last?.textContent.replace(/\s+/g, " ").trim()).toBe("Torsdag 5. nov. 1 lektie");
   });
 
   it("says nothing of things or days without them", async () => {
@@ -456,6 +501,7 @@ describe("the new overview's heads and odd days", () => {
         }),
       };
     };
+    setLook("columns");
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: odd }));
     const labels = all(card, ".nx-task-tick").map((tick) => tick.getAttribute("aria-label"));
     expect(labels.slice(0, 3)).toEqual([

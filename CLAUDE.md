@@ -40,7 +40,9 @@ set up: the README.
   opened closes again by itself.
 - The dashboard's setting `new_overview` (**Ny visning (beta)**, off by default) shows the
   overview's new look, in trial: in Rækker and Kolonner each child's day with what to bring and
-  the next school days' homework and notes, ticked; on Tavle the children's own view - their
+  the next school days' homework and notes, ticked - in Rækker only the first of those days
+  open and each later one a line that opens on a tap, in Kolonner every one open; on Tavle the
+  children's own view - their
   day, what to pack and their homework - and nothing that is the family's: no **Mangler jer**,
   no requests, no tiles and no **Det sker**.
 - The dashboard's first page shows only what matters now; what needs the family comes to the

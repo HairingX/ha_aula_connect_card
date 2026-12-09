@@ -5348,6 +5348,7 @@ export const next = css`
     .nx-action > span,
     .nx-day-head > span,
     .nx-day-count > span,
+    .nx-day-notes > span,
     .nx-all-packed > span,
     .nx-child .presence > span,
     .nx-panel .presence > span
@@ -5586,18 +5587,62 @@ export const next = css`
     gap: var(--aula-space-2);
     margin: 0;
   }
+  /* In rows a day is a line that opens it; the whole line is the target. */
+  button.nx-day-head {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--aula-target);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
   .nx-day-word {
+    flex: none;
     font-weight: var(--aula-bold);
   }
+  /* Clipped with a margin, as the line is trimmed to its capitals and would cut the descenders. */
   .nx-day-date {
+    min-width: 0;
+    overflow: clip;
+    overflow-clip-margin: 0.3em;
     color: var(--aula-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* What a day holds stands at the end of its line, the first of it pushed there. */
+  .nx-day-date + * {
+    margin-inline-start: auto;
+  }
+  .nx-day-notes,
+  .nx-day-chev {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+    --mdc-icon-size: 15px;
+  }
+  .nx-day-chev {
+    --mdc-icon-size: 20px;
+  }
+  /* The days folded one after the other are a list. */
+  .nx-day:not(.is-open) + .nx-day:not(.is-open) {
+    margin-top: calc(-1 * var(--aula-space-3));
+    border-top: 1px solid var(--aula-line);
   }
   /* The first day with homework left is flagged at its count, out of the way of its name. */
   .nx-day-count {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 4px;
-    margin-inline-start: auto;
     padding: 4px 0;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
@@ -5615,6 +5660,10 @@ export const next = css`
   }
   .nx-tasks {
     flex-direction: column;
+  }
+  /* A note cut to its first lines spends none of them on the space between its paragraphs. */
+  .nx-day .plan-text.clamp > * + * {
+    margin-top: 0;
   }
   .nx-chips {
     min-width: 0;
@@ -5651,10 +5700,6 @@ export const next = css`
   }
   .nx-task-body p {
     margin: 0;
-  }
-  .nx-task.is-done .nx-task-text {
-    color: var(--aula-text-2);
-    text-decoration: line-through;
   }
   .nx-task-tick,
   .nx-done-tick {

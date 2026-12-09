@@ -271,6 +271,10 @@ const TEXTS = {
     { one: "{n} assignment", other: "{n} assignments" },
     { one: "{n} lektie", other: "{n} lektier" },
   ],
+  notesCount: [
+    { one: "{n} note", other: "{n} notes" },
+    { one: "{n} note", other: "{n} noter" },
+  ],
   homework: ["Homework", "Lektie"],
   taskDoneLabel: ["Done: {what}", "Lavet: {what}"],
   taskDoneLine: ["{what} for {when} – done", "{what} til {when} – lavet"],
