@@ -5637,7 +5637,7 @@ export const next = css`
     margin-top: calc(-1 * var(--aula-space-3));
     border-top: 1px solid var(--aula-line);
   }
-  /* The first day with homework left is flagged at its count, out of the way of its name. */
+  /* The day that matters is flagged at its count, out of the way of its name. */
   .nx-day-count {
     display: inline-flex;
     flex: none;

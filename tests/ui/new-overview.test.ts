@@ -241,14 +241,14 @@ describe("the new overview in rows", () => {
     await tap(card, "button.nx-day-head", "I dag");
     expect(expanded()).toEqual(["false", "false", "true", "false", "false"]);
     expect(ida.querySelector(".nx-day.is-flagged .nx-day-word")?.textContent).toBe("I dag");
-    expect(ida.querySelectorAll(".nx-day-count ha-icon")).toHaveLength(1);
+    expect(all(card, ".nx-day-count ha-icon")).toHaveLength(1);
     expect(texts(card, ".nx-days-head .nx-label")).toEqual([
       "De næste skoledage",
       "De næste skoledage",
     ]);
   });
 
-  it("ticks a task done into one line, and flags the next day with homework left, folded or not", async () => {
+  it("ticks a task done into one line, and flags only the day that matters while its homework is left", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     const button = find(card, ".nx-task-tick", undefined, HTMLElement);
     expect(button.getAttribute("aria-label")).toBe("Lavet: Dansk");
@@ -271,10 +271,7 @@ describe("the new overview in rows", () => {
         line.textContent.replace(/⁠/g, "").replace(/\s+/g, " ").trim(),
       ),
     ).toEqual(["Dansk · Lektie til i dag: Læsebogen s. 38+39"]);
-    const flagged = present(ida.querySelector(".nx-day.is-flagged"));
-    expect(flagged.querySelector(".nx-day-word")?.textContent).toBe("I morgen");
-    expect(flagged.classList.contains("is-open")).toBe(false);
-    expect(flagged.querySelector(".nx-day-count ha-icon")).not.toBeNull();
+    expect(all(card, ".nx-day.is-flagged, .nx-day-count ha-icon")).toHaveLength(0);
     await tap(card, ".nx-done-tick");
     expect(ticks(hass).at(-1)).toMatchObject({ task_id: "3", done: false });
   });

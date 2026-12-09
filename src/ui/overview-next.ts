@@ -245,7 +245,7 @@ type DaysLook = "rows" | "columns" | "board";
 
 /**
  * The next days the week plan has notes for: each day's homework as cards, ticked as it is done,
- * the first day with homework left flagged, and the rest of the plan folded after a few lines. In
+ * the day that matters flagged while homework is left for it, and the rest of the plan folded after a few lines. In
  * rows only the first day is open; every later one is a line that tells what it holds, which a
  * tap opens.
  */
@@ -266,8 +266,10 @@ function daysBlock(
       (task) => [task, taskTick(item, content.view.day, task, state)] as const,
     ),
   }));
-  const flagged = days.find(({ tasks }) => tasks.some(([, tick]) => !isTicked(state, tick)))
-    ?.content.view.day;
+  const flagged = days.find(
+    ({ content, tasks }) =>
+      content.view.day === item.focus.day && tasks.some(([, tick]) => !isTicked(state, tick)),
+  )?.content.view.day;
   const week = options.paths.week;
   return html`<section class="nx-days">
     <h3 class="nx-days-head">

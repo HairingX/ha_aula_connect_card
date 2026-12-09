@@ -393,8 +393,9 @@ its row what the day waits for, such as "Mor henter 15.30" - its day's bar, **Hu
 it brings, by subject, and **De næste skoledage**: the next days the week plan has notes for,
 each day's homework as a card and the rest of its notes folded. A tap on a thing's circle ticks
 it packed, and on a homework's circle ticks it done, which makes it one line telling what it
-was; a tap on the line takes it back. The first day with homework left has its count flagged. A child on a vacation
-shows its vacation alone, without its lessons or anything to bring.
+was; a tap on the line takes it back. The day that matters has its count flagged while homework
+is left for it. A child on a vacation shows its vacation alone, without its lessons or anything to
+bring.
 
 **Rækker** keeps each child short, so that the next is near: only the first of the next days is
 open, its notes folded after one line, and every later day is one line telling how many notes
