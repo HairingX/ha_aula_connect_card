@@ -5733,13 +5733,24 @@ export const next = css`
   }
   .nx-done-tick {
     display: flex;
+    align-items: center;
     gap: var(--aula-space-2);
     min-height: 36px;
     padding: 0;
-    color: var(--aula-success);
+    color: var(--aula-text-2);
     font: inherit;
-    font-weight: var(--aula-medium);
     text-align: start;
+  }
+  .nx-done-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .nx-done-text > strong {
+    font-weight: var(--aula-bold);
   }
   /* The children's board: large tiles a finger ticks, in the colours they know their subjects by. */
   .nx-panel .ov-big-label,

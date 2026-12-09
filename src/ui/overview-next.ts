@@ -219,16 +219,10 @@ function taskCard(
   </li>`;
 }
 
-// Homework done is one line, which a tap takes back.
-function doneLine(
-  task: NoteView,
-  tick: Tick,
-  content: DayContent,
-  ctx: ViewContext,
-  state: CardState,
-): TemplateResult {
-  const what = task.subject?.name ?? ctx.t("homework");
-  const text = ctx.t("taskDoneLine", { what, when: whenText(content.view.day, ctx) });
+// Homework done is one line saying what it was, which a tap takes back.
+function doneLine(task: NoteView, tick: Tick, ctx: ViewContext, state: CardState): TemplateResult {
+  const rest = [task.title, oneLine(task.text)].filter((part) => part !== undefined && part !== "");
+  const subject = task.subject?.name;
   return html`<li class="nx-done-line">
     <button
       class="nx-done-tick"
@@ -237,7 +231,11 @@ function doneLine(
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
-      ${tickMark(true)}<span>${aula(text, ctx)}</span>
+      ${tickMark(true)}<span class="nx-done-text"
+        >${subject ? html`<strong>${aula(subject, ctx)}</strong>` : nothing}${subject && rest.length > 0 ? " · " : ""}${
+          subject || rest.length > 0 ? aula(rest.join(" · "), ctx) : ctx.t("homework")
+        }</span
+      >
     </button>
   </li>`;
 }
@@ -337,7 +335,7 @@ function daysBlock(
             ? html`<ul class="nx-tasks">
                 ${tasks.map(([task, tick]) =>
                   isTicked(state, tick)
-                    ? doneLine(task, tick, content, ctx, state)
+                    ? doneLine(task, tick, ctx, state)
                     : taskCard(task, tick, ctx, state, board),
                 )}
               </ul>`

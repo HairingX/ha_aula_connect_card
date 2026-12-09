@@ -277,7 +277,6 @@ const TEXTS = {
   ],
   homework: ["Homework", "Lektie"],
   taskDoneLabel: ["Done: {what}", "Lavet: {what}"],
-  taskDoneLine: ["{what} for {when} – done", "{what} til {when} – lavet"],
   coming: ["Coming up", "Det sker"],
   comingRange: ["the next 7 days", "de næste 7 dage"],
   comingNone: ["Nothing in the calendar", "Intet i kalenderen"],

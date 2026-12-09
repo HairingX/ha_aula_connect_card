@@ -270,7 +270,7 @@ describe("the new overview in rows", () => {
       [...ida.querySelectorAll(".nx-done-line")].map((line) =>
         line.textContent.replace(/⁠/g, "").replace(/\s+/g, " ").trim(),
       ),
-    ).toEqual(["Dansk til i dag – lavet"]);
+    ).toEqual(["Dansk · Lektie til i dag: Læsebogen s. 38+39"]);
     const flagged = present(ida.querySelector(".nx-day.is-flagged"));
     expect(flagged.querySelector(".nx-day-word")?.textContent).toBe("I morgen");
     expect(flagged.classList.contains("is-open")).toBe(false);
@@ -343,7 +343,7 @@ describe("the new overview's board, the children's own", () => {
     expect(texts(card, ".nx-tile-held")).toEqual(["Håndklæde", "Indesko"]);
     expect(texts(card, ".nx-panel .board-head")).toContain("Lektier og noter");
     expect(all(card, ".nx-week")).toHaveLength(0);
-    expect(texts(card, ".nx-done-tick")).toEqual(["Dansk til i dag – lavet"]);
+    expect(texts(card, ".nx-done-tick")).toEqual(["Dansk · Lektie til i dag: Læsebogen s. 38+39"]);
     expect(all(card, ".nx-task-icon").length).toBeGreaterThan(0);
   });
 
@@ -357,21 +357,29 @@ describe("the new overview's board, the children's own", () => {
     expect(ticks(hass).map((message) => [message.task_id, message.done])).toEqual([["3", false]]);
   });
 
-  it("names a task without a subject as homework once it is done", async () => {
+  it("shows what a task done says on its line, and calls one that says nothing homework", async () => {
     const { card } = await mount(
       OVERVIEW,
       "thu-1000",
       options({
         week: (child) => {
-          const data = week({ done: [3] })(child);
+          const data = week({ done: [3, 7, 10] })(child);
           return {
             ...data,
-            tasks: data.tasks.map((task) => (task.id === 3 ? { ...task, subject: "" } : task)),
+            tasks: data.tasks.map((task) => {
+              if (task.id === 3) return { ...task, subject: "" };
+              if (task.id === 7) return { ...task, subject: "", title: null, content: "" };
+              return task;
+            }),
           };
         },
       }),
     );
-    expect(texts(card, ".nx-done-tick")).toEqual(["Lektie til i dag – lavet"]);
+    expect(texts(card, ".nx-done-tick")).toEqual([
+      "Lektie til i dag: Læsebogen s. 38+39",
+      "Lektie",
+      "Engelsk · Glosetest · Øv ugens gloser.",
+    ]);
   });
 
   it("folds what is all packed into one line, which a tap opens", async () => {

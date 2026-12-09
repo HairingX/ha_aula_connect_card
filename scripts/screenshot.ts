@@ -870,12 +870,13 @@ const BAGGED = {
   })) satisfies Packed,
 };
 
-// The new overview, with Ida's first task done and the first thing of every day packed.
+// The new overview, with Ida's first task from Thursday on done and the first thing of every
+// day packed.
 const TICKED = {
   ...BAGGED,
   config: { new_overview: true },
   ticked: ((_child, data) => {
-    const first = data.tasks.find((task) => task.type === "task");
+    const first = data.tasks.find((task) => task.type === "task" && task.date >= "2026-10-29");
     return {
       tasks: data.tasks.map((task) => (task === first ? { ...task, done: true } : task)),
       pack: Object.fromEntries(
