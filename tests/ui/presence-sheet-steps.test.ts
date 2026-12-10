@@ -569,7 +569,9 @@ describe("the sheet's saves", () => {
     await choose(card, "Hver uge");
     await settled(card);
     await save(card);
-    expect(snack(card)).toBe("Gemt for Ida fredag. Aula svarede med en fejl, men tiderne er gemt.");
+    expect(snack(card)).toBe(
+      "Gemt for Ida hver fredag fra 30. okt. Aula svarede med en fejl, men tiderne er gemt.",
+    );
     expect(records.all(TODAY).map((each) => each.day)).toEqual(["2026-11-05"]);
   });
 

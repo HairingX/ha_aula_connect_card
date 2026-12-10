@@ -633,7 +633,7 @@ opens its step, and its row says **Skal rettes** once back.
 Once every child's change is done, the sheet says so, **Gemt i Aula**, with a line for each child
 
 - "Ida i dag" or "Ida fra i dag", and the day as Aula has it now - until **Luk** closes it, or **Ret
-  igen** offers the day again as Aula has it now.
+  flere tider** offers the day again as Aula has it now.
 
 **Meld syg** in the sheet's head opens the [sick window](#reporting-sick) over it, and a child
 reported sick today is listed with **Fortryd**.
@@ -653,8 +653,13 @@ dag**, **Gem for Ida og Oskar i dag**, **Gem Idas serie fra torsdag 29. okt.**, 
 og overskriv fra torsdag 12. nov.** Where something is missing or wrong, the field says what, as
 Aula checks it, and the focus goes to the first.
 
-The children are saved one after the other, a new name who collects first, saying how far it is,
-each with a `request` key of its own. What was surely not saved is kept for that day, in Home
+![The children saved one after the other](docs/presence-thu-1000-380-light-blue-da-2child-sheet-saving.png)
+
+The children are saved one after the other, a new name who collects first, each with a `request`
+key of its own. Meanwhile the sheet keeps one view, **Gemmer i Aula**: the same lines, each child
+**Venter**, **Gemmer** or **✓ Gemt**, which become **Gemt i Aula** once all are, and **Luk**, as
+the saves go on with the sheet closed. The note says what was saved and from when: "Gemt for Ida
+og Oskar hver torsdag fra i dag." What was surely not saved is kept for that day, in Home
 Assistant's connection, whether the sheet is closed or not, until a save of it succeeds, it is
 discarded or its day is over: its row says what Aula has now and what was not saved ("I Aula nu:
 Hentes 15.30 af Mor. Ikke gemt: Sendes hjem 15.00"), and opens the sheet with what was written.
@@ -847,8 +852,8 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 
 ![The pictures](docs/gallery-thu-1000-380-light-blue-da-2child.png)
 
-**Billeder** shows the newest albums of Aula's gallery for the login the
-pictures come through, as tiles: each album's first picture, title and day, and
+**Billeder** shows the albums of Aula's gallery for the login the pictures come through in Aula's
+order, those with the newest pictures first, as tiles: each album's first picture, title and day, and
 **2 usete** on one with pictures Aula counts unseen.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
 the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. The window opens at

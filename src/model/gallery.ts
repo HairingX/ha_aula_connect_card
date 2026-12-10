@@ -1,6 +1,6 @@
 /**
- * The gallery: the albums of every login the children are read through, each once, the newest
- * first, with how many of their pictures are unseen.
+ * The gallery: the albums of every login the children are read through, each once, in Aula's
+ * order, with how many of their pictures are unseen.
  *
  * @packageDocumentation
  */
@@ -24,7 +24,7 @@ export interface GalleryItem {
 
 /** The gallery. */
 export interface GalleryView {
-  /** The albums, the newest first. */
+  /** The albums, in Aula's order: those with the newest pictures first. */
   readonly items: readonly GalleryItem[];
   /** How many pictures are unseen, in all. */
   readonly unread: number;
@@ -48,27 +48,25 @@ export interface AlbumsLoad {
 
 /**
  * Returns the gallery of the logins' albums: an album two logins share once, with the most unseen
- * pictures either says. An album without a day comes last.
+ * pictures either says, in the order Aula sends them, the first login's first. Aula does not tell
+ * when an album's newest picture came, so the logins' lists are kept as they are, never sorted.
  */
 export function galleryView(loads: readonly AlbumsLoad[], zone: string): GalleryView {
-  const byId = new Map<number, { readonly item: GalleryItem; readonly at: number }>();
+  const byId = new Map<number, GalleryItem>();
   for (const load of loads) {
     for (const album of load.data ?? []) {
-      const known = byId.get(album.id)?.item;
+      const known = byId.get(album.id);
       const at = album.time ? instant(album.time) : undefined;
       byId.set(album.id, {
-        item: {
-          album: known && known.unread >= album.unread ? known.album : album,
-          day: at ? dayOf(at, zone) : null,
-          unread: Math.max(known?.unread ?? 0, album.unread),
-          entry: known?.entry ?? load.entry,
-          from: [...(known?.from ?? []), ...(album.unread > 0 ? [load.entry] : [])],
-        },
-        at: at ? at.getTime() : -Infinity,
+        album: known && known.unread >= album.unread ? known.album : album,
+        day: at ? dayOf(at, zone) : null,
+        unread: Math.max(known?.unread ?? 0, album.unread),
+        entry: known?.entry ?? load.entry,
+        from: [...(known?.from ?? []), ...(album.unread > 0 ? [load.entry] : [])],
       });
     }
   }
-  const items = [...byId.values()].sort((a, b) => b.at - a.at).map(({ item }) => item);
+  const items = [...byId.values()];
   return {
     items,
     unread: items.reduce((sum, item) => sum + item.unread, 0),

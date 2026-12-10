@@ -5172,6 +5172,9 @@ export const presence = css`
   .kg-receipt-title ha-icon {
     color: var(--success-color, #43a047);
   }
+  .kg-receipt[aria-busy="true"] .kg-receipt-title ha-icon {
+    color: var(--aula-text-2);
+  }
   .kg-receipt-list {
     margin: 0;
     padding: 0;
@@ -5193,6 +5196,29 @@ export const presence = css`
   .kg-receipt-who {
     color: var(--aula-text);
     font-weight: var(--aula-medium);
+  }
+  .kg-receipt-text {
+    flex: 1;
+    min-width: 0;
+  }
+  /* How far a child's save is while the sheet saves: waiting, saving, then saved. */
+  .kg-receipt-state {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--aula-space-1);
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .kg-receipt-state ha-icon {
+    --mdc-icon-size: 18px;
+    color: var(--success-color, #43a047);
+  }
+  .kg-receipt-list li.is-waiting {
+    opacity: 0.6;
+  }
+  .kg-receipt-list li.is-saving .kg-receipt-state {
+    color: var(--aula-text);
   }
   .kg-changes {
     margin: 0;

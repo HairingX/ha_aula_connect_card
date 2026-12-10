@@ -786,6 +786,90 @@ describe("the sheet's children", () => {
   });
 });
 
+describe("the sheet as it saves", () => {
+  it("keeps one view while it saves the children, saying each as it is saved, then what was saved", async () => {
+    let release: () => void = () => undefined;
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": (message) =>
+          message.child_id === 1002
+            ? new Promise((resolve) => {
+                release = () => {
+                  resolve({ saved: true });
+                };
+              })
+            : { saved: true },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    // Ida's Thursday is in a series: the series is changed from it, as Oskar's day is repeated.
+    await tap(card, "dialog .kg-scope-toggle");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-entry", "08:00");
+    await openStep(card, "repeat");
+    await choose(card, "Hver uge");
+    await back(card);
+    await save(card);
+    expect(all(card, "dialog #kg-entry")).toHaveLength(0);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemmer i Aula"]);
+    expect(texts(card, "dialog .kg-receipt-state")).toEqual(["Gemt", "Gemmer"]);
+    expect(windowText(card)).toContain("Gemmer for Oskar (2 af 2)");
+    release();
+    await settled(card);
+    await settled(card);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
+    expect(texts(card, "dialog .kg-receipt-state")).toEqual([]);
+    expect(texts(card, "dialog .kg-again")).toEqual(["Ret flere tider"]);
+    expect(snack(card)).toBe("Gemt for Ida og Oskar hver torsdag fra i dag.");
+  });
+
+  it("is closed while it saves, the saves going on, and says children saved for different days by name", async () => {
+    let release: () => void = () => undefined;
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () =>
+          new Promise((resolve) => {
+            release = () => {
+              resolve({ saved: true });
+            };
+          }),
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Send hjem");
+    await write(card, "#kg-entry", "08:00");
+    await openStep(card, "repeat");
+    await choose(card, "Hver uge");
+    await back(card);
+    await save(card);
+    expect(snack(card)).toBe("Gemmer stadig for Ida (1 af 2)…");
+    await tap(card, "dialog .kg-done");
+    expect(root(card).querySelector("dialog")).toBeNull();
+    release();
+    await settled(card);
+    release();
+    await settled(card);
+    await settled(card);
+    expect(snack(card)).toBe("Gemt for Ida og Oskar.");
+  });
+
+  it("says a day saved alone by its day, and a series from another day by its date", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-segment", "I morgen");
+    await tap(card, row(1001, FRIDAY));
+    await write(card, "#kg-entry", "08:30");
+    await save(card);
+    expect(snack(card)).toBe("Gemt for Ida fredag.");
+    await tap(card, "dialog .kg-again");
+    await write(card, "#kg-entry", "08:15");
+    await openStep(card, "repeat");
+    await choose(card, "Hver anden uge");
+    await back(card);
+    await save(card);
+    expect(snack(card)).toBe("Gemt for Ida hver anden fredag fra 30. okt.");
+  });
+});
+
 describe("the sheet and sickness", () => {
   it("reports a child sick in a window over the sheet, goes back to it by Tilbage, and undoes a report", async () => {
     const { card, hass } = await presence({

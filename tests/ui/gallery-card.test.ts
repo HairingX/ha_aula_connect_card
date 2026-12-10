@@ -1639,6 +1639,33 @@ describe("the gallery as the card reads it", () => {
     expect(view.errors).toHaveLength(1);
   });
 
+  it("keeps the albums in Aula's order, the newest pictures first, whatever day each was made", () => {
+    const [first] = ALBUMS.albums as [(typeof ALBUMS.albums)[number]];
+    const album = (id: number, time: string | null) => ({ ...first, id, time, unread: 0 });
+    const view = galleryView(
+      [
+        {
+          entry: IDA,
+          data: [
+            album(1, "2026-08-14T08:00:00Z"),
+            album(2, "2026-10-28T08:00:00Z"),
+            album(3, null),
+          ] as never,
+          error: undefined,
+          loading: false,
+        },
+        {
+          entry: present(SECOND_ENTRY[0]),
+          data: [album(2, "2026-10-28T08:00:00Z"), album(4, "2026-10-29T08:00:00Z")] as never,
+          error: undefined,
+          loading: false,
+        },
+      ],
+      "Europe/Copenhagen",
+    );
+    expect(view.items.map((item) => item.album.id)).toEqual([1, 2, 3, 4]);
+  });
+
   it("takes an album and a picture only with an id, and their fields only with their types", async () => {
     expect(
       albumsOf({

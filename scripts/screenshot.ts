@@ -333,6 +333,7 @@ const IDA_THURSDAY = '[data-row="1001|2026-10-29"]';
 const PLAN_SUGGEST = 'dialog .kg-suggest-open[data-suggest="exit"]';
 const PLAN_SEND_HOME = 'dialog #kg-type option[value="send_home"]';
 const PLAN_SAVE = "dialog .kg-save";
+const PLAN_EVERYONE = ".kg-tider > .kg-edit .kg-edit-all";
 const PLAN_SCOPE = "dialog .kg-scope-toggle";
 const PLAN_REPEAT = 'dialog .kg-step-row[data-step="repeat"]';
 const PLAN_EVERY_2_WEEKS = "dialog .kg-repeat label.kg-radio:nth-of-type(3)";
@@ -340,6 +341,17 @@ const SHEET_SHOTS = [
   { tag: "sheet" },
   { then: [PLAN_SUGGEST], tag: "sheet-suggest" },
   { then: [PLAN_SEND_HOME, PLAN_SAVE], tag: "sheet-saved" },
+  {
+    dialog: PLAN_EVERYONE,
+    then: [
+      'dialog .kg-suggest-open[data-suggest="entry"]',
+      "dialog .kg-suggest-item",
+      PLAN_SEND_HOME,
+      PLAN_SAVE,
+    ],
+    delays: { "aula_connect/plan/save": 60_000 },
+    tag: "sheet-saving",
+  },
 ] as const;
 const PLANNING = { children: 2, allow: ["presence_plans"] } as const;
 
