@@ -9,6 +9,7 @@ import {
   blocks,
   details,
   hoursStyles,
+  next,
   presence,
   weekStyles,
 } from "../../src/ui/styles.ts";
@@ -184,6 +185,21 @@ describe("what is never cut", () => {
 
   it("keeps an institution's days, such as Man–Tors, on one line beside its hours", () => {
     expect(declared(hoursStyles, ".hours-when")).toContain("white-space: nowrap");
+  });
+
+  it("keeps the descenders of a line trimmed to its capitals, clipping it only with a margin", () => {
+    const trimmed = /:is\(([^)]*)\)\s*\{\s*text-box: trim-both cap alphabetic;/.exec(next);
+    const selectors = (trimmed?.[1] ?? "")
+      .split(",")
+      .map((item) => item.replace(/\s+/g, " ").trim());
+    expect(selectors).toContain(".nx-chip-holds");
+    expect(declared(next, ".nx-chip-holds")).toEqual(
+      expect.arrayContaining(["overflow: clip", "overflow-clip-margin: 0.3em"]),
+    );
+    for (const selector of selectors) {
+      const overflow = declared(next, selector).filter((item) => item.startsWith("overflow"));
+      expect(overflow, selector).not.toContain("overflow: hidden");
+    }
   });
 });
 

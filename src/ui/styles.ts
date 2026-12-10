@@ -5143,8 +5143,10 @@ export const presence = css`
   .kg-step-back {
     margin-inline-start: calc(-1 * var(--aula-space-3));
   }
+  /* A destructive action stands apart from the repeat's choices. */
   .kg-delete-open {
     align-self: flex-start;
+    margin-block-start: var(--aula-space-3);
     margin-inline-start: calc(-1 * var(--aula-space-4));
   }
   .kg-step-done {
@@ -5544,8 +5546,10 @@ export const next = css`
   .nx-chip-name {
     font-weight: var(--aula-medium);
   }
+  /* Clipped with a margin, as the line is trimmed to its capitals and would cut the descenders. */
   .nx-chip-holds {
-    overflow: hidden;
+    overflow: clip;
+    overflow-clip-margin: 0.3em;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
     text-overflow: ellipsis;

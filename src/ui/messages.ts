@@ -121,15 +121,16 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
       state.requestUpdate();
     },
     (error: unknown) => {
-      if (!open.found) {
-        const code = errorCode(error);
+      const code = errorCode(error);
+      // A listed thread may have been marked sensitive in Aula since the list was read.
+      if (code === "not_supported") {
+        open.item = { ...open.item, thread: { ...open.item.thread, sensitive: true } };
+        open.found = true;
+      } else if (!open.found) {
         open.gone = code === "not_found";
-        if (code === "not_supported") {
-          open.item = { ...open.item, thread: { ...open.item.thread, sensitive: true } };
-          open.found = true;
-        }
       }
-      open.error = error;
+      // Reading again after a change only refreshes: the messages shown stay where it fails.
+      if (open.messages === undefined) open.error = error;
       state.requestUpdate();
     },
   );

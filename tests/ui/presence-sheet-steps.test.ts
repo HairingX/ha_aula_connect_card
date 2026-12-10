@@ -15,6 +15,7 @@ import {
   choose,
   commands,
   FRIDAY,
+  pickName,
   presence,
   row,
   save,
@@ -573,6 +574,49 @@ describe("the sheet's saves", () => {
       "Gemt for Ida hver fredag fra 30. okt. Aula svarede med en fejl, men tiderne er gemt.",
     );
     expect(records.all(TODAY).map((each) => each.day)).toEqual(["2026-11-05"]);
+  });
+
+  it("say a new name Aula answered with an error is added all the same", async () => {
+    const { card } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => ({ added: true, after_error: true }),
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Hentes af");
+    await pickName(card, "Faster Ruth");
+    await write(card, "#kg-exit", "15:00");
+    await save(card);
+    await settled(card);
+    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
+    expect(texts(card, "dialog .kg-receipt .window-note")).toEqual([
+      "Aula svarede med en fejl, men Faster Ruth er tilføjet.",
+    ]);
+    expect(snack(card)).toBe(
+      "Gemt for Ida i dag. Aula svarede med en fejl, men Faster Ruth er tilføjet.",
+    );
+  });
+
+  it("say a new name Aula answered with an error is added, though the times then fail", async () => {
+    const { card } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/pickup/add": () => ({ added: true, after_error: true }),
+        "aula_connect/plan/save": () => {
+          throw wsError("home_assistant_error", "Down");
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Hentes af");
+    await pickName(card, "Faster Ruth");
+    await write(card, "#kg-exit", "15:00");
+    await save(card);
+    await settled(card);
+    expect(texts(card, "dialog .kg-result p").join(" ")).toContain(
+      "Aula svarede med en fejl, men Faster Ruth er tilføjet.",
+    );
   });
 
   it("keep the name added where the times then fail, and offer saving again", async () => {

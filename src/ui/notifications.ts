@@ -253,10 +253,18 @@ export function renderNotifications(
   </section>`;
 }
 
+/** What a clearing clears: the parts of Aula, and how many unread notifications. */
+interface Clearing {
+  readonly parts: readonly AulaPart[];
+  readonly count: number;
+}
+
 /** What the clearing window holds while it is open. */
 interface ClearWindow {
   /** Clearing, once. */
   readonly step: Step;
+  /** What the clearing was sent for; undefined until it is. */
+  sent: Clearing | undefined;
   /** How many notifications of messages are unread, once known; undefined until then. */
   messages: number | undefined;
   /** Why that could not be had, where it could not: clearing is not offered without it. */
@@ -296,6 +304,7 @@ export function openClear(
 ): void {
   const open: ClearWindow = {
     step: { busy: false, error: undefined, done: false },
+    sent: undefined,
     messages: clearsMessages(kind) ? messages : 0,
     messagesError: undefined,
     cleared: undefined,
@@ -316,95 +325,117 @@ export function openClear(
     const { t } = ctx;
     const now = unread();
     const known = open.messages;
-    const parts = now && known !== undefined ? partsOf(kind, now, known) : [];
-    const count = now && known !== undefined ? clearedCount(now, kind, known) : undefined;
+    follow(state, open.step);
+    const { step, cleared } = open;
+    // Once sent, the window speaks of what it sent, not of what is unread since.
+    const shown: Clearing | undefined =
+      held(step) || cleared
+        ? open.sent
+        : now && known !== undefined
+          ? { parts: partsOf(kind, now, known), count: clearedCount(now, kind, known) }
+          : undefined;
     const names = listOf(
-      parts.map((part) => t(PARTS[part])),
+      (shown?.parts ?? []).map((part) => t(PARTS[part])),
       ctx,
     );
-    follow(state, open.step);
     const listed = concerning(state.waiting.list(), {
       commands: ["notifications/clear"],
       entryId: entry.entry_id,
       about: (about) => kind === undefined || !about.kind || about.kind === kind,
     });
-    const { step, cleared } = open;
     const go = whileOnline(state, WINDOW_WAIT);
     return modal(
       html`${head(t("clearTitle"), [], [], ctx, close)}
-        <p class="window-note notif-warning">
-          ${icon("mdi:alert-outline")}<span>${t("clearWarning")}</span>
-        </p>
-        ${
-          count === undefined
-            ? open.messagesError === undefined
-              ? loading(t)
-              : apiError(open.messagesError, t)
-            : html`<ul class="notif-facts">
-                ${parts.length > 0 ? html`<li>${t("clearAreas", { areas: names })}</li>` : nothing}
-                <li>${label(t("clearCount", { n: count }))}</li>
-                <li>${t("clearAfter")}</li>
-                ${parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
-              </ul>`
-        }
-        ${stepFailure(state, step, ctx)}
-        ${cleared ? nothing : html`${listedNotes(state, listed, ctx, step)}${windowWait(state, t, step)}`}
-        ${
-          cleared
-            ? html`<p class="done-line done-action">
-                  ${icon("mdi:check-circle-outline")}<span
-                    >${t("clearDone", { n: cleared.cleared })}</span
-                  >
-                </p>
-                ${stepAfterError(step, t("afterCleared"), t)}
-                ${
-                  cleared.threads_unread
-                    ? html`<p class="window-note">
-                        ${t("clearThreadsLeft", { n: cleared.threads_unread })}
-                      </p>`
-                    : nothing
-                }`
-            : count === undefined
-              ? nothing
-              : html`<div class="window-actions">
-                  <button
-                    class="filled-button"
-                    type="button"
-                    ?disabled=${held(step) || count === 0}
-                    aria-disabled=${go.disabled}
-                    aria-describedby=${go.describedBy}
-                    @click=${go.click(() => {
-                      run(
-                        state,
-                        step,
-                        async (callWS) => {
-                          open.cleared = await clearNotifications(callWS, entry.entry_id, kind);
-                          return open.cleared;
+      ${
+        cleared
+          ? nothing
+          : html`<p class="window-note notif-warning">
+              ${icon("mdi:alert-outline")}<span>${t("clearWarning")}</span>
+            </p>`
+      }
+      ${
+        shown === undefined
+          ? open.messagesError === undefined
+            ? loading(t)
+            : apiError(open.messagesError, t)
+          : html`<ul class="notif-facts">
+              ${
+                shown.parts.length > 0
+                  ? html`<li>${t("clearAreas", { areas: names })}</li>`
+                  : nothing
+              }
+              ${
+                cleared
+                  ? nothing
+                  : html`<li>${label(t("clearCount", { n: shown.count }))}</li>
+                      <li>${t("clearAfter")}</li>
+                      ${
+                        shown.parts.includes("messages")
+                          ? html`<li>${t("clearThreads")}</li>`
+                          : nothing
+                      }`
+              }
+            </ul>`
+      }
+      ${stepFailure(state, step, ctx)}
+      ${cleared ? nothing : html`${listedNotes(state, listed, ctx, step)}${windowWait(state, t, step)}`}
+      ${
+        cleared
+          ? html`<p class="done-line done-action">
+                ${icon("mdi:check-circle-outline")}<span
+                  >${t("clearDone", { n: cleared.cleared })}</span
+                >
+              </p>
+              ${stepAfterError(step, t("afterCleared"), t)}
+              ${
+                cleared.threads_unread
+                  ? html`<p class="window-note">
+                      ${t("clearThreadsLeft", { n: cleared.threads_unread })}
+                    </p>`
+                  : nothing
+              }`
+          : shown === undefined
+            ? nothing
+            : html`<div class="window-actions">
+                <button
+                  class="filled-button"
+                  type="button"
+                  ?disabled=${held(step) || shown.count === 0}
+                  aria-disabled=${go.disabled}
+                  aria-describedby=${go.describedBy}
+                  @click=${go.click(() => {
+                    open.sent = shown;
+                    run(
+                      state,
+                      step,
+                      async (callWS) => {
+                        open.cleared = await clearNotifications(callWS, entry.entry_id, kind);
+                        return open.cleared;
+                      },
+                      changed,
+                      {
+                        // Found cleared after all, what was unread when asked went.
+                        found: () => {
+                          open.cleared = { cleared: shown.count, threads_unread: null };
+                          changed();
+                          return true;
                         },
-                        changed,
-                        {
-                          // Found cleared after all, what was unread when asked went.
-                          found: () => {
-                            open.cleared = { cleared: count, threads_unread: null };
-                            changed();
-                            return true;
-                          },
-                        },
-                      );
-                    })}
+                      },
+                    );
+                  })}
+                >
+                  ${icon("mdi:notification-clear-all")}<span
+                    >${
+                      step.busy
+                        ? t("sending")
+                        : kind === undefined
+                          ? t("clearSendAll", { n: shown.count })
+                          : t("clearSendArea", { n: shown.count, area: names })
+                    }</span
                   >
-                    ${icon("mdi:notification-clear-all")}<span
-                      >${
-                        step.busy
-                          ? t("sending")
-                          : kind === undefined
-                            ? t("clearSendAll", { n: count })
-                            : t("clearSendArea", { n: count, area: names })
-                      }</span
-                    >
-                  </button>
-                </div>`
-        }`,
+                </button>
+              </div>`
+      }`,
       close,
     );
   });

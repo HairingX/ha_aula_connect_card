@@ -7,6 +7,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
+import { ref } from "lit/directives/ref.js";
 
 import { addPackChange, ChangeFailed, deletePackChange, packErrorText } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
@@ -41,7 +42,7 @@ import {
   type Step,
   type WhileOnline,
 } from "./outcome.ts";
-import { head, modal } from "./window.ts";
+import { focusDone, head, modal } from "./window.ts";
 
 /** What a change to what a child brings on a day is made from. */
 export interface PackScope {
@@ -371,7 +372,9 @@ function changeWindow(
     return html`${top}
       <p class="done-line">${icon("mdi:check-circle-outline")}<span>${t("packSaved")}</span></p>
       <div class="window-actions">
-        <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>
+        <button class="filled-button" type="button" @click=${close} ${ref(focusDone)}>
+          ${t("close2")}
+        </button>
       </div>`;
   const update = (): void => {
     state.requestUpdate();

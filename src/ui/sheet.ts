@@ -34,7 +34,7 @@ import {
 } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import { rememberSender } from "../core/selection.ts";
-import { deletedSeries, failedRecord, failureOf, notSentText } from "./plan-check.ts";
+import { deletedSeries, failedRecord, failedStatus, failureOf, notSentText } from "./plan-check.ts";
 import {
   hasName,
   recordKey,
@@ -350,12 +350,17 @@ class Sheet {
   #inner: Inner | undefined;
   #sickWindow: SickWindow | undefined;
   // The names the sheet added, so that it adds none twice before the plans list it.
-  #added: { readonly name: string; readonly ids: readonly number[]; readonly names: string[] }[] =
-    [];
+  #added: {
+    readonly name: string;
+    readonly ids: readonly number[];
+    readonly names: string[];
+    /** Whether Aula answered its add with an error, though it was added. */
+    readonly afterError: boolean;
+  }[] = [];
   #adds: Added[] = [];
   /** The names added from the window over the sheet, for the children they were added for. */
   readonly #named: { readonly name: string; readonly ids: readonly number[] }[] = [];
-  readonly #combo: Combo = { query: undefined, active: -1, said: "" };
+  readonly #combo: Combo = { query: undefined, active: -1, said: "", quiet: false };
   readonly #overlaps: Loads<PlanOverlap | null>;
   readonly #goHome: Loads<GoHomeWith[]>;
   readonly #contacts: Loads<Contact[]>;
@@ -1145,7 +1150,7 @@ class Sheet {
       return nothing;
     const id = kid.child.child_id;
     return html`<button
-      class="text-button kg-delete-open"
+      class="text-button danger kg-delete-open"
       type="button"
       @click=${() => {
         this.#deleting = {
@@ -1158,10 +1163,12 @@ class Sheet {
         this.#focusLater("#kg-title");
       }}
     >
-      ${ctx.t("kgDeleteSeries", {
-        name: possessive(kid.name, ctx),
-        day: formatWeekdayShortDate(this.#day, ctx.language),
-      })}
+      ${icon("mdi:delete-outline")}<span
+        >${ctx.t("kgDeleteSeries", {
+          name: possessive(kid.name, ctx),
+          day: formatWeekdayShortDate(this.#day, ctx.language),
+        })}</span
+      >
     </button>`;
   }
 
@@ -1531,7 +1538,16 @@ class Sheet {
       const values = new Set(having.map((kid) => pick(kid)[field]));
       if (values.size > 1) return t("kgEach");
       const [value = ""] = values;
-      return value === "" ? "" : fieldClock(value, ctx);
+      if (value === "") return "";
+      // A time some of the children's institutions set themselves is said as the others' alone.
+      return having.length < chosen.length
+        ? `${fieldClock(value, ctx)} (${t("kgOnly", {
+            names: listOf(
+              having.map((kid) => kid.name),
+              ctx,
+            ),
+          })})`
+        : fieldClock(value, ctx);
     };
     const types = new Set(chosen.map((kid) => pick(kid).type));
     const [type = null] = types;
@@ -1795,7 +1811,12 @@ class Sheet {
         this.#touched = { ...this.#touched, who };
         this.#visited.add("who");
         this.#update();
-        this.#focusLater("#kg-who");
+        // A name just taken from the list used most is not offered again in a list of its own.
+        setTimeout(() => {
+          this.#combo.quiet = true;
+          this.#host.root().querySelector<HTMLElement>("#kg-who")?.focus();
+          this.#combo.quiet = false;
+        }, 0);
       },
       ctx,
     );
@@ -2199,9 +2220,22 @@ class Sheet {
               // While its text is not a date, the field says no date the help could repeat.
               raw !== undefined && parseDay(raw, this.#day) === undefined
                 ? ""
-                : value === ""
-                  ? t("planRepeatToHelp")
-                  : shownDate(value),
+                : values.size > 1
+                  ? `${t("kgBefore", {
+                      list: repeating
+                        .map(
+                          (kid) =>
+                            `${kid.name} – ${
+                              kid.values.repeatTo === ""
+                                ? t("kgNone")
+                                : formatShortDate(kid.values.repeatTo, ctx.language)
+                            }`,
+                        )
+                        .join(" · "),
+                    })} ${t("kgEmptyKeeps")}`
+                  : value === ""
+                    ? t("planRepeatToHelp")
+                    : shownDate(value),
               t(picking ? "kgEndHelp" : "kgEndHelpWrite"),
             ].filter(Boolean),
           )}
@@ -2292,6 +2326,14 @@ class Sheet {
     // Before anything is written, the button already names what the scope chosen saves.
     const scoped = targets.length > 0 ? targets : chosen;
     const seriesKid = scoped.length === 1 && scoped[0]?.scope === "series" ? scoped[0] : undefined;
+    // Where the children's repeats differ, each save still starts on the day.
+    const saves =
+      this.#when(
+        scoped.map((kid) =>
+          requestOf(kid.values, kid.on.data, this.#day, kid.scope, kid.on.day.plan),
+        ),
+        ctx,
+      ) ?? t("kgFromDay", { day });
     const label = firstOverlap
       ? t("kgSaveOver", {
           names,
@@ -2306,18 +2348,22 @@ class Sheet {
             day: formatWeekdayShortDate(this.#day, ctx.language),
           })
         : family || targets.length === 0
-          ? t(again ? "kgSaveAgainDay" : "kgSaveDay", { day })
+          ? t(again ? "kgSaveAgainDay" : "kgSaveDay", { day: saves })
           : targets.length > 2
-            ? t("kgSaveMany", { n: targets.length, day })
-            : t(again ? "kgSaveAgainFor" : "kgSaveFor", { names, day });
+            ? t("kgSaveMany", { n: targets.length, day: saves })
+            : t(again ? "kgSaveAgainFor" : "kgSaveFor", { names, day: saves });
     // The times wait for a name's add that may be in Aula, so that it is never sent twice.
     const adding = this.#adds.find((add) => held(add.step));
+    // No child is left to choose while each waits for its own Tjek igen.
+    const checkFirst =
+      kids.every((kid) => kid.lock !== undefined) &&
+      kids.some((kid) => kid.record?.status === "unsure");
     const reason = !online
       ? t("kgWaitSave")
       : adding
         ? t("kgWaitPickup", { who: adding.name })
         : chosen.length === 0
-          ? t("kgChooseOne")
+          ? t(checkFirst ? "kgHeldWait" : "kgChooseOne")
           : targets.length === 0
             ? unreadable
               ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
@@ -2512,8 +2558,11 @@ class Sheet {
           ),
         }),
       );
-    for (const added of this.#added)
+    for (const added of this.#added) {
       lines.push(t("kgPickupAdded", { name: added.name, names: listOf(added.names, ctx) }));
+      if (added.afterError)
+        lines.push(t("doneAfterError", { what: t("afterPickupAdded", { name: added.name }) }));
+    }
     // A child whose own name was not added has its times' fate said by the add.
     const unadded = new Set(this.#adds.flatMap((add) => add.ids));
     for (const kid of kids) {
@@ -2784,6 +2833,8 @@ class Sheet {
       if (found) found.kids.push(kid);
       else names.set(key, { entry, name, kids: [kid] });
     }
+    // A change Aula answered with an error is read back by Aula Connect, and said done only so.
+    const notes: string[] = [];
     for (const { entry, name, kids } of names.values()) {
       const pickupFor = listOf(
         kids.map((kid) => kid.name),
@@ -2797,7 +2848,9 @@ class Sheet {
       const ids = kids.map((kid) => kid.child.child_id);
       const step: Step = { busy: false, error: undefined, done: false };
       const added = (): void => {
-        this.#added.push({ name, ids, names: kids.map((kid) => kid.name) });
+        const afterError = step.afterError === true;
+        this.#added.push({ name, ids, names: kids.map((kid) => kid.name), afterError });
+        if (afterError) notes.push(t("doneAfterError", { what: t("afterPickupAdded", { name }) }));
       };
       if (await attempt(state, step, (callWS) => addPickup(callWS, entry, ids, name), added))
         continue;
@@ -2858,15 +2911,13 @@ class Sheet {
       saved.map((kid) => kid.name),
       ctx,
     );
+    if (answeredWithError) notes.push(t("doneAfterError", { what: t("afterPlanSaved") }));
     const savedText = [
       savedWhen === undefined
         ? t("kgSavedForShort", { names: savedNames })
         : t("kgSavedFor", { names: savedNames, day: savedWhen }),
-      // A change Aula answered with an error is read back by Aula Connect, and said done only so.
-      answeredWithError ? t("doneAfterError", { what: t("afterPlanSaved") }) : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
+      ...notes,
+    ].join(" ");
     if (saved.length > 0)
       records.saved(new Set(saved.map((kid) => recordKey(kid.child, this.#day))), savedText);
     const said = (key: "kgNotSavedSay" | "kgNotConfirmedSay", kids: readonly Ready[]): string =>
@@ -2881,7 +2932,7 @@ class Sheet {
           });
     records.say(
       [
-        saved.length > 0 ? savedText : "",
+        saved.length > 0 ? savedText : notes.join(" "),
         said("kgNotSavedSay", failed),
         said("kgNotConfirmedSay", open),
       ]
@@ -2889,9 +2940,7 @@ class Sheet {
         .join(" "),
     );
     if (failed.length === 0 && open.length === 0 && this.#open) {
-      this.#showReceipt(
-        answeredWithError ? t("doneAfterError", { what: t("afterPlanSaved") }) : undefined,
-      );
+      this.#showReceipt(notes.length > 0 ? notes.join(" ") : undefined);
       return;
     }
     this.#touched = {};
@@ -3056,11 +3105,13 @@ interface FailKeys {
   readonly notDone: TextKey;
   /** The connection was down: it was not sent. */
   readonly offline: TextKey;
-  /** It was not sent, or Aula refused it. */
+  /** Aula could not be reached: it was not sent. */
   readonly notSent: TextKey;
+  /** Aula refused it. */
+  readonly refused: TextKey;
 }
 
-// The words for how a change failed: may have gone, held by the same change, or surely not done.
+// The words for how a change failed: may have gone, held by the same change, not sent, or refused.
 function failedKey(error: unknown, keys: FailKeys): TextKey {
   const failure = failureOf(error);
   if (failure.code === "unsettled") return "changeUnsettled";
@@ -3069,7 +3120,8 @@ function failedKey(error: unknown, keys: FailKeys): TextKey {
   if (failure.code === NOT_READY) return "changeNotReady";
   if (failure.code === FORGOTTEN) return "changeForgotten";
   if (failure.code === "not_done") return keys.notDone;
-  return failure.lost ? keys.offline : keys.notSent;
+  if (failure.lost) return keys.offline;
+  return failedStatus(failure) === "notSent" ? keys.notSent : keys.refused;
 }
 
 const ADD_FAILED: FailKeys = {
@@ -3078,6 +3130,7 @@ const ADD_FAILED: FailKeys = {
   notDone: "kgPickupNotDone",
   offline: "kgPickupOffline",
   notSent: "kgPickupNotSent",
+  refused: "kgPickupRefused",
 };
 
 const DELETE_FAILED: FailKeys = {
@@ -3086,6 +3139,7 @@ const DELETE_FAILED: FailKeys = {
   notDone: "kgDeleteNotDone",
   offline: "kgDeleteOffline",
   notSent: "kgDeleteNotSent",
+  refused: "kgDeleteRefused",
 };
 
 const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {

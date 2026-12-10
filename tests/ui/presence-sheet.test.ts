@@ -114,6 +114,27 @@ describe("who collects", () => {
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
   });
 
+  it("takes a saved name typed out in full, on Enter or as the focus leaves", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    await search(card, "Mormor Grethe");
+    await key(card, "Enter");
+    expect(who(card).value).toBe("Mormor Grethe");
+    expect(who(card).getAttribute("aria-expanded")).toBe("false");
+    await search(card, "peter testesen");
+    who(card).dispatchEvent(new Event("blur"));
+    await settled(card);
+    expect(who(card).value).toBe("Peter Testesen");
+    expect(texts(card, "dialog .kg-who-hint")).toEqual(["Far"]);
+    await search(card, "Peter");
+    who(card).dispatchEvent(new Event("blur"));
+    await settled(card);
+    expect(who(card).value).toBe("Peter Testesen");
+    await save(card);
+    expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
+    expect(sent(hass, "pickup/add")).toEqual([]);
+  });
+
   it("keeps the name the arrow keys are on in view", async () => {
     const scrolled = vi
       .spyOn(Element.prototype, "scrollIntoView")
@@ -239,6 +260,25 @@ describe("who collects", () => {
     expect(sent(hass, "pickup/add")).toHaveLength(2);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Faster Ruth" });
   });
+
+  for (const code of ["not_found", "not_allowed", "invalid_format", "not_supported"])
+    it(`says the name's add refused as ${code} as refused, not as Aula out of reach`, async () => {
+      const { card, hass } = await presence({
+        commands: commands({
+          "aula_connect/pickup/add": () => {
+            throw wsError(code, "Refused");
+          },
+        }),
+      });
+      await tap(card, row(1001, TODAY));
+      await search(card, "Faster Ruth");
+      await key(card, "Enter");
+      await save(card);
+      expect(texts(card, "dialog .kg-result .alert")).toEqual([
+        "Aula afviste Faster Ruth for Ida, så ingen tider er sendt. Ret navnet, eller prøv i Aula.",
+      ]);
+      expect(sent(hass, "plan/save")).toEqual([]);
+    });
 });
 
 describe("who collects, for no one saved", () => {
@@ -434,7 +474,7 @@ describe("more about the day", () => {
     picker.dispatchEvent(new Event("change"));
     await settled(card);
     expect(find(card, "#kg-repeatTo", undefined, HTMLInputElement).value).toBe("11.12.2026");
-    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida fredag"]);
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida hver fredag fra 30. okt."]);
     await tap(card, "dialog .kg-repeat .text-button", "Ingen slutdato");
     await settled(card);
     expect(texts(card, "dialog .kg-warning")[0]).toContain("Ida");
@@ -547,6 +587,46 @@ describe("a repeat", () => {
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit: "16:00", repeat: "weekly" });
   });
 
+  it("names on Save what the children's repeats save, for every child alike or each their own", async () => {
+    const { card, hass } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem i dag"]);
+    await tap(card, "dialog .kg-scope-toggle");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem fra i dag"]);
+    await write(card, "#kg-entry", "07:45");
+    await choose(card, "Send hjem");
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida og Oskar fra i dag"]);
+    await openStep(card, "repeat");
+    await choose(card, "Hver uge");
+    await back(card);
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida og Oskar hver torsdag fra i dag"]);
+    await save(card);
+    expect(sent(hass, "plan/save").map((message) => message.repeat)).toEqual(["weekly", "weekly"]);
+  });
+
+  it("says each child keeps its own end where the children's ends differ and none is written", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await tap(card, "dialog .kg-scope-toggle");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    await choose(card, "Hver uge");
+    expect(texts(card, "#kg-repeatTo-help")[0]).toBe(
+      "Før: Ida – 17. dec. · Oskar – ingen. Tomt felt: hver beholder sin. " +
+        "Skriv fx 18.12 eller 18.12.2026. Højst et år frem.",
+    );
+  });
+
+  it("offers deleting the series as a destructive action, apart from the repeat's choices", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-toggle");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    const open = find(card, "dialog .kg-delete-open", undefined, HTMLElement);
+    expect(open.classList.contains("danger")).toBe(true);
+    expect(open.querySelector("ha-icon")?.getAttribute("icon")).toBe("mdi:delete-outline");
+    expect(open.closest(".kg-repeat")).toBeNull();
+  });
+
   it("is deleted from the day in a step of its own, read back by its listed change where Aula did not answer", async () => {
     const results = ["not_done", "done"];
     let code: string | undefined = "home_assistant_error";
@@ -629,6 +709,26 @@ describe("a repeat", () => {
       expect(texts(card, "dialog .alert")).toEqual([said]);
     });
 
+  for (const code of ["not_found", "not_allowed", "invalid_format", "not_supported"])
+    it(`says a delete refused as ${code} as refused, not as Aula out of reach`, async () => {
+      const { card } = await presence({
+        commands: commands({
+          "aula_connect/plan/delete_repeat": () => {
+            throw wsError(code, "Refused");
+          },
+        }),
+      });
+      await tap(card, row(1001, TODAY));
+      await tap(card, "dialog .kg-scope-toggle");
+      await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+      await tap(card, "dialog .kg-delete-open");
+      await tap(card, "dialog .kg-delete");
+      await settled(card);
+      expect(texts(card, "dialog .alert")).toEqual([
+        "Gentagelsen blev ikke slettet: Aula afviste det. Prøv i Aula.",
+      ]);
+    });
+
   it("is deleted at once where Aula takes it", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
@@ -680,6 +780,24 @@ describe("the sheet's children", () => {
     expect(texts(card, "#kg-save-note")).toEqual(["Vælg mindst ét barn."]);
     await tap(card, "dialog .face-choice", "Oskar");
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["OOskar"]);
+  });
+
+  it("says the save waits for Tjek igen, not to choose a child, while the only child is held", async () => {
+    const { card } = await presence({
+      config: { children: [1001] },
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw unknownListed();
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "15:10");
+    await save(card);
+    await settled(card);
+    expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
+    expect(texts(card, "#kg-save-note")).toEqual(["Tjek det, før der sendes mere herfra."]);
+    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
   });
 
   it("asks before closing what was not tried, keeping the others' days", async () => {

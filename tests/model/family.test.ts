@@ -10,6 +10,7 @@ import {
   type Presence,
   type SickState,
   type TodayData,
+  type VacationDay,
   type VacationRequest,
 } from "../../src/core/types.ts";
 import { allowing, entriesOf, familyView, senderOf } from "../../src/model/family.ts";
@@ -17,6 +18,7 @@ import { importantPageView } from "../../src/model/important-page.ts";
 import { clockOf, overviewView, presenceOf, tileOf } from "../../src/model/overview.ts";
 import {
   answerableDays,
+  answerProblem,
   answerReady,
   deadlinePassed,
   openRequests,
@@ -510,6 +512,22 @@ describe("vacations and vacation requests", () => {
     expect(answerReady([{ ...day, exit_time: "07:00" }], true, "2026-12-01")).toBe(false);
     expect(answerReady([{ ...day, exit_time: null }], true, "2026-12-01")).toBe(false);
     expect(answerReady([{ ...day, entry_time: "8" }], true, "2026-12-01")).toBe(false);
+  });
+
+  it("says why an answer is not whole: a day unanswered, then a time missing, then leaving before coming", () => {
+    const day = { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "15:00" };
+    const late = { ...day, exit_time: "07:00" };
+    const timeless = { ...day, date: "2026-12-22", entry_time: null };
+    const open = { ...day, date: "2026-12-23", is_coming: null };
+    const problem = (days: VacationDay[], times = true): string | undefined =>
+      answerProblem(days, times, "2026-12-01");
+    expect(problem([day, { ...day, is_coming: false, entry_time: null }])).toBeUndefined();
+    expect(problem([late, timeless, open])).toBe("unanswered");
+    expect(problem([late, timeless])).toBe("times");
+    expect(problem([day, late])).toBe("order");
+    expect(problem([{ ...day, exit_time: "08:00" }])).toBe("order");
+    expect(problem([late, timeless], false)).toBeUndefined();
+    expect(answerProblem([open], true, "2026-12-24")).toBeUndefined();
   });
 
   it("answers only the days from today", () => {

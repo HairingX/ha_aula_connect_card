@@ -190,6 +190,40 @@ describe("the vacation requests in the Ferie/fri card", () => {
     expect(windowText(card)).toBe("");
   });
 
+  it("says, once every day is answered, why it cannot be sent: a time missing, or leaving before coming", async () => {
+    const { card } = await mountVacation("thu-1000", { today: todayOf, commands: commands() });
+    await tap(card, ".family-row", "Juleferie");
+    const said = (): string[] => texts(card, 'dialog .window-note[role="alert"]');
+    await day(card, 1, "Kommer");
+    await day(card, 2, "Kommer ikke");
+    expect(said()).toEqual([]);
+    await day(card, 3, "Kommer ikke");
+    expect(said()).toEqual(["Udfyld Kommer kl. og Går kl. hver dag, der er svaret Kommer."]);
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "15:00");
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "08:00");
+    expect(said()).toEqual(["Går kl. skal være senere end Kommer kl."]);
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "07:00");
+    expect(said()).toEqual([]);
+    expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(false);
+  });
+
+  it("says in English why an answer cannot be sent", async () => {
+    const { card } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands(),
+      language: "en",
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) {
+      const buttons = all(card, `dialog .answer-day:nth-child(${String(index)}) .choice`);
+      present(buttons[0] as HTMLButtonElement | undefined).click();
+      await settled(card);
+    }
+    expect(texts(card, 'dialog .window-note[role="alert"]')).toEqual([
+      "Fill in Comes and Leaves on each day answered Coming.",
+    ]);
+  });
+
   it("answers no day gone by, and nothing once the deadline has passed", async () => {
     const started = {
       ...present(REQUESTS.requests[1]),
@@ -367,6 +401,75 @@ describe("a request asked of two children", () => {
     await tap(card, ".family-row", "Juleferie");
     expect(all(card, "dialog .answer-day:nth-child(3) .answer-child")).toHaveLength(2);
     expect(all(card, "dialog .answer-day:nth-child(1) .answer-child")).toEqual([]);
+  });
+
+  it("keeps every child's answers and names shown while they are sent, and says answered once sent", async () => {
+    const pending: (() => void)[] = [];
+    const { card } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": () =>
+          new Promise((resolve) => {
+            pending.push(() => {
+              resolve(null);
+            });
+          }),
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    await tap(card, "dialog .answer-day:nth-child(1) .answer-split-toggle", "Ret hver for sig");
+    const [idaComes, , , oskarStays] = all(card, "dialog .answer-day:nth-child(1) .choice");
+    present(idaComes as HTMLButtonElement | undefined).click();
+    present(oskarStays as HTMLButtonElement | undefined).click();
+    await settled(card);
+    await type(card, "dialog .answer-child:nth-child(1) .answer-time:nth-child(1) input", "08:00");
+    await type(card, "dialog .answer-child:nth-child(1) .answer-time:nth-child(2) input", "12:00");
+    await day(card, 2, "Kommer ikke");
+    await day(card, 3, "Kommer ikke");
+    const shown = (): string[][] => [
+      texts(card, "dialog .answer-who span:not(.face)"),
+      texts(card, "dialog .answer-for > span:not(.ov-minis)"),
+    ];
+    const before = shown();
+    expect(before).toEqual([
+      ["Ida", "Oskar"],
+      ["Gælder Ida og Oskar", "Gælder Ida og Oskar"],
+    ]);
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(shown()).toEqual(before);
+    present(pending.shift())();
+    await settled(card);
+    expect(windowText(card)).toContain("Svaret er sendt for Ida");
+    expect(shown()).toEqual(before);
+    present(pending.shift())();
+    await settled(card);
+    expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
+    expect(texts(card, "dialog .label")).toEqual(["Besvaret"]);
+  });
+
+  it("names the child left to answer for where the answer for the other was sent", async () => {
+    const { card } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": (message) => {
+          if (message.child_id === IDA.child_id)
+            throw wsError("home_assistant_error", "Aula is down");
+          return null;
+        },
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(texts(card, "dialog .answer-for > span:not(.ov-minis)")).toEqual([
+      "Gælder Ida",
+      "Gælder Ida",
+      "Gælder Ida",
+    ]);
+    expect(all(card, "dialog .answer-split-toggle")).toEqual([]);
+    expect(texts(card, "dialog .label")).toEqual(["Mangler svar"]);
   });
 
   it("sends again only for the child whose answer failed", async () => {
@@ -603,6 +706,18 @@ describe("the vacation card", () => {
       },
     ]);
     expect(windowText(card)).toContain("Ferien er meldt");
+  });
+
+  it("says for whom and for which days the vacation is registered once it is", async () => {
+    const { card } = await mountVacation("thu-1000", { commands: commands() });
+    await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
+    await type(card, 'dialog input[type="date"]', "2026-11-23");
+    await type(card, "dialog .date-field:nth-child(2) input", "2026-11-25");
+    await tap(card, "dialog .face-choice", "Ida");
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(texts(card, "dialog .done-line")).toEqual([
+      "Ferien er meldt for Oskar: 23.–25. november",
+    ]);
   });
 
   it("registers again only from the guardian's entry where it failed, saying for whom it is", async () => {

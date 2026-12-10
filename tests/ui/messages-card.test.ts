@@ -449,6 +449,52 @@ describe("a thread's window", () => {
     expect(all(card, "dialog .window-actions")).toEqual([]);
   });
 
+  it("says to read a listed thread in Aula where Aula Connect answers it is sensitive, offering nothing", async () => {
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/thread": () => {
+          throw wsError("not_supported", "Sensitive");
+        },
+      }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(windowText(card)).toContain("Beskeden er markeret følsom. Læs den i Aula.");
+    expect(windowText(card)).not.toContain("Kunne ikke hente fra Aula");
+    expect(texts(card, "dialog .detail-labels .label")).toEqual(["Følsom"]);
+    expect(all(card, "dialog textarea")).toEqual([]);
+    expect(all(card, "dialog .window-actions")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread")).toHaveLength(1);
+  });
+
+  it("keeps the messages shown where reading the thread again after a reply fails", async () => {
+    let reads = 0;
+    const { card, hass } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/thread": () => {
+          reads += 1;
+          if (reads > 1) throw wsError("home_assistant_error", "Aula could not be reached");
+          return THREAD_MESSAGES;
+        },
+      }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    await type(card, "dialog textarea", "Ja.");
+    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "thread")).toHaveLength(2);
+    expect(windowText(card)).toContain("Svaret er sendt til alle i tråden");
+    expect(all(card, "dialog .alert")).toEqual([]);
+    expect(texts(card, "dialog .msg-text")).toEqual([
+      "Vi glæder os.",
+      "Skal de have regntøj med?",
+      "Husk gummistøvler og madpakke.",
+    ]);
+  });
+
   it("says while the messages come, why they could not be read, and why marking failed", async () => {
     const { card: waiting } = await mount(MESSAGES, "thu-1000", {
       children: READING,

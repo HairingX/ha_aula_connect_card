@@ -788,11 +788,14 @@ and goes where the institution asks for them, and a comment, for every child it 
 once: each day says whom its answer is for. Where the children's times differ, or one of them
 does not come, **Ret hver for sig** splits that day into one answer for each child, and **Samme
 svar til alle** joins it again. **Send svar** sends each child's answer once, saying first for whom;
-where one fails, the window says why, and sends again only that one. Days gone by are not
-answered, and after the deadline nothing is.
+where one fails, the window says why, and sends again only that one. Every child's days stay
+shown, with whom each is for, while they are sent. Where every day is answered and a time is
+missing, or the child leaves before it comes, the window says so by **Send svar**. Days gone by
+are not answered, and after the deadline nothing is.
 
 **Meld ferie/fri** registers a vacation for the children chosen, from a first day from today to
-a last day within a year, with a comment of up to 250 characters; **Holder fri i dag** opens it
+a last day within a year, with a comment of up to 250 characters, and once registered says for
+whom and which days; **Holder fri i dag** opens it
 for today; where it is for one child alone, its head names the child. A vacation is deleted once
 confirmed, for the children chosen of those it is for.
 Each is sent once for each guardian's login; where one fails, the window says for whom it was
@@ -975,7 +978,9 @@ notifikationer for de valgte områder", the parts and how many, and that it cann
 afterwards what was unread; for the messages, that threads marked unread in Aula stay unread.
 Where how many notifications of messages it would clear cannot be read, it says why, and offers
 no clearing. Its one button says what it does, "Ryd 2 notifikationer for Galleri", and sends it once; where it
-fails, the window says what Aula Connect found reading it back.
+fails, the window says what Aula Connect found reading it back. Once cleared, it says how many it
+cleared, without the warning or a count of what is left; while the clearing is on its way, it keeps
+the parts and the count it was sent for.
 
 ![Clearing an area's notifications](docs/notifications-thu-1000-380-light-blue-da-2child-clear.png)
 

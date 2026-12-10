@@ -499,6 +499,11 @@ const TEXTS = {
   answerSentFor: ["The answer is sent for {names}", "Svaret er sendt for {names}"],
   answerFailedFor: ["{name}: {error}", "{name}: {error}"],
   answerGoesTo: ["The answer is sent for {names}", "Svaret sendes for {names}"],
+  answerTimesMissing: [
+    "Fill in Comes and Leaves on each day answered Coming.",
+    "Udfyld Kommer kl. og Går kl. hver dag, der er svaret Kommer.",
+  ],
+  answerTimesOrder: ["Leaves must be later than Comes.", "Går kl. skal være senere end Kommer kl."],
   answerSplit: ["Set for each child", "Ret hver for sig"],
   answerJoin: ["One answer for all", "Samme svar til alle"],
   answerFor: ["For {names}", "Gælder {names}"],
@@ -529,7 +534,10 @@ const TEXTS = {
   vacationFrom: ["First day", "Første dag"],
   vacationTo: ["Last day", "Sidste dag"],
   vacationSummary: ["Vacation for {names}: {days}", "Ferie/fri for {names}: {days}"],
-  vacationAdded: ["The vacation is registered", "Ferien er meldt"],
+  vacationAdded: [
+    "The vacation is registered for {names}: {days}",
+    "Ferien er meldt for {names}: {days}",
+  ],
   vacationDeleted: ["The vacation is deleted", "Ferien er slettet"],
   vacationAddedFor: ["Registered for {names}.", "Meldt for {names}."],
   vacationDeletedFor: ["Deleted for {names}.", "Slettet for {names}."],
@@ -1447,6 +1455,7 @@ const TEXTS = {
   kgSavingForShort: ["Saving for {names}…", "Gemmer for {names}…"],
   kgSavingInAula: ["Saving in Aula", "Gemmer i Aula"],
   kgWaiting: ["Waiting", "Venter"],
+  kgFromDay: ["from {day}", "fra {day}"],
   kgEveryWeekdayFrom: ["every {weekday} from {day}", "hver {weekday} fra {day}"],
   kgEveryOtherWeekdayFrom: ["every other {weekday} from {day}", "hver anden {weekday} fra {day}"],
   kgSavedFor: ["Saved for {names} {day}.", "Gemt for {names} {day}."],
@@ -1526,6 +1535,10 @@ const TEXTS = {
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
   ],
+  kgPickupRefused: [
+    "Aula refused {who} for {names}, so no times are sent. Change the name, or try in Aula.",
+    "Aula afviste {who} for {names}, så ingen tider er sendt. Ret navnet, eller prøv i Aula.",
+  ],
   kgPickupNotDone: [
     "{who} was not added for {names}. No times are sent.",
     "{who} blev ikke tilføjet for {names}. Ingen tider er sendt.",
@@ -1589,6 +1602,10 @@ const TEXTS = {
   kgDeleteNotSent: [
     "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
     "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
+  ],
+  kgDeleteRefused: [
+    "The repeat was not deleted: Aula refused it. Try in Aula.",
+    "Gentagelsen blev ikke slettet: Aula afviste det. Prøv i Aula.",
   ],
   kgDeleteOffline: [
     "The repeat was not deleted: the connection to Home Assistant is down, so nothing was sent.",

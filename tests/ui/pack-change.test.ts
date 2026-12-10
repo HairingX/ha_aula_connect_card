@@ -143,6 +143,34 @@ describe("Ret at Husk", () => {
     expect(windowText(card)).toBe("");
   });
 
+  it("gives the focus to Færdig once the change is saved", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        commands: {
+          "aula_connect/pack/change/add": () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        },
+      }),
+    );
+    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    const save = find(card, "dialog .filled-button");
+    save.focus();
+    save.click();
+    await settled(card);
+    expect(root(card).activeElement).toBe(save);
+    answer({ id: "new" });
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(root(card).activeElement).toBe(find(card, "dialog .filled-button", "Færdig"));
+  });
+
   it("adds a thing of the standard for the whole day until further notice, for both children", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".ov-pack .pack-edit");

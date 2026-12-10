@@ -302,6 +302,7 @@ function seenPart(
   // Its pictures read say they are unseen: they are read again when it is opened.
   const seen = (): void => {
     read.delete(readKey(item));
+    open.media = open.media.map((media) => ({ ...media, unread: false }));
     changed();
   };
   follow(state, step);

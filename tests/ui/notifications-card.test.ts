@@ -454,6 +454,43 @@ describe("clearing notifications", () => {
     expect(all(card, "dialog .filled-button")).toEqual([]);
   });
 
+  it("says what was cleared once done, not what is unread since nor that it is about to clear", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer");
+    await tap(card, ".notif-clear button", "Ryd alle notifikationer");
+    await tap(card, "dialog .filled-button", "Ryd alle 10 notifikationer");
+    hass.connection
+      .last("aula_connect/unread/subscribe")
+      .callback({ unread: { ...EVERY_UNREAD.unread, pictures: [] } });
+    await settled(card);
+    const text = windowText(card);
+    expect(text).toContain("2 notifikationer ryddet");
+    expect(text).toContain(
+      "Områder: Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter",
+    );
+    expect(text).not.toContain("Du er ved at rydde");
+    expect(text).not.toContain("ulæste notifikationer");
+    expect(text).not.toContain("Bagefter kan det ikke ses");
+  });
+
+  it("speaks of the clearing it sent while it is held, and takes it found done as that many", async () => {
+    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+      commands: commands({
+        "aula_connect/notifications/clear": outcomes(["unknown"]),
+        "aula_connect/check": checks(["done"]),
+      }),
+    });
+    await tap(card, ".notif-clear button");
+    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    hass.connection
+      .last("aula_connect/unread/subscribe")
+      .callback({ unread: { ...EVERY_UNREAD.unread, pictures: [] } });
+    await settled(card);
+    expect(windowText(card)).toContain("2 ulæste notifikationer");
+    expect(texts(card, "dialog .filled-button")).toEqual(["Ryd 2 notifikationer for Galleri"]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(windowText(card)).toContain("2 notifikationer ryddet");
+  });
+
   it("waits for the messages' count, and offers no clearing where it could not be read", async () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card } = await mountOn("/aula/notifikationer", {

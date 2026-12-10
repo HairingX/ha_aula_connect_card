@@ -107,6 +107,11 @@ interface MeetingStep extends Step {
   did: MeetingChange | undefined;
   /** Whether the time chosen was taken meanwhile. */
   taken: boolean;
+  /**
+   * Whether the child's time was changed since the event was read last, so that what it tells of
+   * the time is from before the change.
+   */
+  changed: boolean;
 }
 
 /** What an event's window holds of the changes being made in it, while it is open. */
@@ -127,11 +132,28 @@ export function eventActing(): EventActing {
       declining: false,
       did: undefined,
       taken: false,
+      changed: false,
       busy: false,
       error: undefined,
       done: false,
     },
   };
+}
+
+/** Takes in that the event was read anew, after any change made in its window. */
+export function eventRead(acting: EventActing): void {
+  acting.meeting.changed = false;
+}
+
+/**
+ * Returns `details` as an event's window shows them: without the child's time where it was
+ * changed in the window since they were read, as they tell of it from before the change.
+ */
+export function shownDetails(
+  acting: EventActing,
+  details: EventDetails | undefined,
+): EventDetails | undefined {
+  return details && acting.meeting.changed ? { ...details, booked: null } : details;
 }
 
 /** The parts of an event's window that act, each nothing where it has nothing to offer. */
@@ -517,7 +539,7 @@ function declineStep(
                 own,
               ),
             () => {
-              Object.assign(step, { did: "decline", declining: false });
+              Object.assign(step, { did: "decline", declining: false, changed: true });
               changed();
             },
           );
@@ -542,8 +564,9 @@ function meetingPart(
     step.done && step.did !== undefined
       ? html`${doneLine(ctx.t(DONE[step.did]))}${stepAfterError(step, ctx.t(AFTER[step.did]), ctx.t)}`
       : nothing;
-  // A meeting declined can have no other time: what was done is all there is to say.
-  if (step.done && step.did === "decline") return did;
+  // A meeting declined can have no other time, and until the event is read again after a change,
+  // what it tells of the child's time is from before it: what was done is all there is to say.
+  if (step.done && (step.did === "decline" || step.changed)) return did;
   if (meeting === null || !meeting.can_book || child === undefined) return nothing;
   return meetingTimes({ ...target, child }, meeting, step, state, ctx, changed, did);
 }
@@ -618,7 +641,7 @@ function meetingTimes(
           time,
         ),
       () => {
-        Object.assign(step, { did: change, moving: false, chosen: undefined });
+        Object.assign(step, { did: change, moving: false, chosen: undefined, changed: true });
         changed();
       },
       {

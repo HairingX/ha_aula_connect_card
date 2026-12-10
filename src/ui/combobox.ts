@@ -24,6 +24,8 @@ export interface Combo {
   active: number;
   /** The status the live region was last given. */
   said: string;
+  /** Whether the focus given to the field now leaves its list closed. */
+  quiet: boolean;
 }
 
 /** A child chosen in the sheet, as the combobox sees it. */
@@ -190,14 +192,15 @@ export function comboField(options: ComboOptions): TemplateResult {
         });
       }
   }
-  const exact = saved.some(
-    (option) => option.label.toLocaleLowerCase() === query.toLocaleLowerCase(),
-  );
+  // A saved name typed out in full is that name, not a new one to add.
+  const exact = typed
+    ? saved.find((option) => option.label.toLocaleLowerCase() === query.toLocaleLowerCase())
+    : undefined;
   const extra: Option[] = [
     ...(searching && contacts.failed
       ? [{ kind: "retry" as const, value: "", label: t("kgContactsRetry"), hint: undefined }]
       : []),
-    ...(typed && !exact
+    ...(typed && exact === undefined
       ? [
           {
             kind: "add" as const,
@@ -302,7 +305,7 @@ export function comboField(options: ComboOptions): TemplateResult {
         .value=${combo.query ?? shownValue}
         ?disabled=${options.busy}
         @focus=${() => {
-          if (combo.query === undefined) {
+          if (combo.query === undefined && !combo.quiet) {
             combo.query = shownValue;
             options.changed();
           }
@@ -324,7 +327,8 @@ export function comboField(options: ComboOptions): TemplateResult {
             root.querySelector(`#${id(combo.active)}`)?.scrollIntoView({ block: "nearest" });
           } else if (event.key === "Enter") {
             event.preventDefault();
-            const chosen = all[combo.active] ?? extra.find((option) => option.kind === "add");
+            const chosen =
+              all[combo.active] ?? exact ?? extra.find((option) => option.kind === "add");
             if (chosen) pick(chosen);
           } else if (event.key === "Escape" && combo.query !== undefined) {
             event.preventDefault();
@@ -333,6 +337,10 @@ export function comboField(options: ComboOptions): TemplateResult {
           }
         }}
         @blur=${() => {
+          if (exact) {
+            pick(exact);
+            return;
+          }
           combo.query = undefined;
           combo.active = -1;
           options.changed();

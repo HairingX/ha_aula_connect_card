@@ -47,6 +47,32 @@ export function answerableDays(days: readonly VacationDay[], today: Day): Vacati
 }
 
 /**
+ * Why an answer is not whole: a day from today not said to come or not, a day the child comes
+ * without both times where times are asked for, or one whose time it goes is not after the time it
+ * comes.
+ */
+export type AnswerProblem = "unanswered" | "times" | "order";
+
+/** Returns why the answer for the days from today is not whole, in the order of its kinds; none where it is. */
+export function answerProblem(
+  days: readonly VacationDay[],
+  timesRequired: boolean,
+  today: Day,
+): AnswerProblem | undefined {
+  const open = answerableDays(days, today);
+  if (open.some((day) => day.is_coming === null)) return "unanswered";
+  if (!timesRequired) return undefined;
+  let problem: AnswerProblem | undefined;
+  for (const day of open.filter((found) => found.is_coming === true)) {
+    const entry = minutes(day.entry_time);
+    const exit = minutes(day.exit_time);
+    if (entry === undefined || exit === undefined) return "times";
+    if (entry >= exit) problem = "order";
+  }
+  return problem;
+}
+
+/**
  * Tells whether an answer is whole: every day from today said to come or not, and where times
  * are asked for, a day the child comes has a time it comes before the time it goes.
  */
@@ -55,16 +81,9 @@ export function answerReady(
   timesRequired: boolean,
   today: Day,
 ): boolean {
-  const open = answerableDays(days, today);
   return (
-    open.length > 0 &&
-    open.every((day) => {
-      if (day.is_coming === null) return false;
-      if (!day.is_coming || !timesRequired) return true;
-      const entry = minutes(day.entry_time);
-      const exit = minutes(day.exit_time);
-      return entry !== undefined && exit !== undefined && entry < exit;
-    })
+    answerableDays(days, today).length > 0 &&
+    answerProblem(days, timesRequired, today) === undefined
   );
 }
 

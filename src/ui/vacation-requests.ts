@@ -19,7 +19,13 @@ import {
 import { rememberSender } from "../core/selection.ts";
 import type { Day, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
-import { answerableDays, answerReady, COMMENT_MAX, deadlinePassed } from "../model/vacation.ts";
+import {
+  answerableDays,
+  answerProblem,
+  answerReady,
+  COMMENT_MAX,
+  deadlinePassed,
+} from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
 import { concerning } from "./waiting.ts";
 import {
@@ -61,6 +67,8 @@ interface Answer {
   readonly days: DayAnswer[];
   comment: string;
   busy: boolean;
+  /** The children whose answers are being sent, or were last sent. */
+  sending: readonly RequestFor[];
   /** Each child's answer: sent, failed, or not yet. */
   readonly steps: Map<RequestFor, Step>;
 }
@@ -100,6 +108,7 @@ function answerOf(items: readonly RequestFor[]): Answer {
     days,
     comment: "",
     busy: false,
+    sending: [],
     steps: new Map(),
   };
 }
@@ -138,12 +147,12 @@ export function openRequestGroup(
   };
   const send = (today: Day): void => {
     answer.busy = true;
+    answer.sending = items.filter((item) => !stepOf(answer, item).done);
     state.requestUpdate();
     void (async () => {
       // One answer for each child, in turn, each sent once.
-      for (const item of items) {
+      for (const item of answer.sending) {
         const step = stepOf(answer, item);
-        if (step.done) continue;
         await attempt(
           state,
           step,
@@ -238,9 +247,11 @@ function dayChoices(
     }`;
 }
 
+// `items` are the children the row answers for; `named` names them where the day is one answer.
 function dayRow(
   day: DayAnswer,
   items: readonly RequestFor[],
+  named: boolean,
   times: boolean,
   locked: boolean,
   ctx: ViewContext,
@@ -260,6 +271,8 @@ function dayRow(
     state.requestUpdate();
   };
   const split = day.split;
+  const together = split === undefined && named;
+  const toggled = items.length > 1 && !locked;
   return html`<li class="answer-day">
     <span class="answer-date">${date}</span>
     ${
@@ -280,10 +293,10 @@ function dayRow(
           </ul>`
     }
     ${
-      items.length > 1 && !locked
+      together || toggled
         ? html`<span class="answer-for">
             ${
-              split === undefined
+              together
                 ? html`<span class="ov-minis answer-faces" aria-hidden="true"
                       >${items.map((item) => faceImage(state.face(item.child), "mini"))}</span
                     ><span
@@ -296,9 +309,17 @@ function dayRow(
                     >`
                 : nothing
             }
-            <button class="text-button answer-split-toggle" type="button" @click=${toggle}>
-              ${split === undefined ? t("answerSplit") : t("answerJoin")}
-            </button>
+            ${
+              toggled
+                ? html`<button
+                    class="text-button answer-split-toggle"
+                    type="button"
+                    @click=${toggle}
+                  >
+                    ${split === undefined ? t("answerSplit") : t("answerJoin")}
+                  </button>`
+                : nothing
+            }
           </span>`
         : nothing
     }
@@ -318,6 +339,9 @@ function requestWindow(
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const range = formatDayRange(group.start, group.end, ctx.language, "long");
+  const missing = group.items.some(
+    (item) => item.request.missing_answer && answer.steps.get(item)?.done !== true,
+  );
   const top = head(
     requestTitle(group, ctx),
     [
@@ -327,7 +351,7 @@ function requestWindow(
       ),
       range,
     ],
-    [group.missing ? label(t("missingAnswer"), "warning") : label(t("answered"))],
+    [missing ? label(t("missingAnswer"), "warning") : label(t("answered"))],
     ctx,
     close,
     minis(faces, ctx, "window-faces"),
@@ -364,9 +388,20 @@ function requestWindow(
   const locked = passed || answer.busy;
   const times = first.request.times_required;
   const waiting = items.filter((item) => !stepOf(answer, item).done);
+  // While sending, every child's answers stay as they were sent, the sent ones too.
+  const rows = answer.busy ? answer.sending : waiting;
   const ready =
     waiting.every((item) => answerReady(daysFor(answer, item), times, ctx.today)) &&
     !waiting.some((item) => held(stepOf(answer, item)));
+  const problems = waiting.map((item) => answerProblem(daysFor(answer, item), times, ctx.today));
+  // A day not answered yet is plain to see; what keeps the answer back once all are, is not.
+  const problem = problems.includes("unanswered")
+    ? undefined
+    : problems.includes("times")
+      ? "answerTimesMissing"
+      : problems.includes("order")
+        ? "answerTimesOrder"
+        : undefined;
   return html`${top} ${note}
     ${
       passed
@@ -390,7 +425,7 @@ function requestWindow(
       }
       <ul class="answer-days">
         ${answer.days.map((day) =>
-          dayRow(day, waiting, times, locked || day.date < ctx.today, ctx, state),
+          dayRow(day, rows, items.length > 1, times, locked || day.date < ctx.today, ctx, state),
         )}
       </ul>
     </div>
@@ -431,6 +466,13 @@ function requestWindow(
       ctx,
       ...items.map((item) => stepOf(answer, item)),
     )}
+    ${
+      problem === undefined || locked
+        ? nothing
+        : html`<p class="window-note" role="alert">
+            ${icon("mdi:information-outline")}<span>${t(problem)}</span>
+          </p>`
+    }
     ${
       ready && !passed
         ? html`<p class="info-line">

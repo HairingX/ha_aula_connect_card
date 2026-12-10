@@ -422,10 +422,10 @@ describe("an album's window", () => {
     expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(6);
     await tap(card, "dialog .window-actions .filled-button");
     await settled(card);
-    // A picture told seen once its album's pictures read were let go.
+    // A picture of the album marked seen is not told seen again.
     await tap(card, '.gallery-thumb[aria-label="Billede 2 af 5"]');
     await settled(card);
-    expect(told()).toBe(2);
+    expect(told()).toBe(1);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     await reopen();
     expect(reads()).toBe(5);
@@ -1495,6 +1495,41 @@ describe("marking an album seen", () => {
     ]);
     expect(windowText(card)).toContain("Markeret som set");
     expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
+  });
+
+  it("shows the album's pictures seen once it is marked seen", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(2);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await settled(card);
+    expect(windowText(card)).toContain("Markeret som set");
+    expect(all(card, ".gallery-thumb.is-unread")).toEqual([]);
+    expect(all(card, "dialog .gallery-dot")).toEqual([]);
+  });
+
+  it("keeps a picture seen whose answer comes after its album was marked seen", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/media/shown": () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    await settled(card);
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await settled(card);
+    answer({ marked: 1 });
+    await settled(card);
+    expect(windowText(card)).toContain("Markeret som set");
+    expect(all(card, ".gallery-thumb.is-unread")).toEqual([]);
   });
 
   it("tells Aula an album was opened, and each unseen picture opened was seen, once", async () => {

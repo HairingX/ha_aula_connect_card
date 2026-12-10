@@ -197,17 +197,23 @@ function addWindow(
     close,
     html`<span class="window-icon">${icon("mdi:beach")}</span>`,
   );
+  const chosen = children.filter((item) => draft.chosen.has(item.family.child.child_id));
+  const names = listOf(
+    chosen.map((item) => state.face(item.family.child).name),
+    ctx,
+  );
+  // Only days chosen can be formatted: the window is done, or they are valid.
+  const days = (): string => formatDayRange(draft.start, draft.end, ctx.language, "long");
   if (draft.done)
     return finished(
       top,
-      t("vacationAdded"),
+      t("vacationAdded", { names, days: days() }),
       close,
       ctx,
       stepAfterError(draft, t("afterVacationAdded"), t),
     );
   const last = addDays(ctx.today, VACATION_AHEAD_DAYS);
   const valid = vacationValid(draft.start, draft.end, ctx.today);
-  const chosen = children.filter((item) => draft.chosen.has(item.family.child.child_id));
   const ready = valid && chosen.length > 0 && !held(draft);
   const go = whileOnline(state, WINDOW_WAIT);
   // Once it is registered for some, the rest is registered for the same days.
@@ -283,13 +289,7 @@ function addWindow(
       valid && chosen.length > 0
         ? html`<p class="info-line">
             ${icon("mdi:calendar-check-outline")}<span
-              >${t("vacationSummary", {
-                names: listOf(
-                  chosen.map((item) => state.face(item.family.child).name),
-                  ctx,
-                ),
-                days: formatDayRange(draft.start, draft.end, ctx.language, "long"),
-              })}</span
+              >${t("vacationSummary", { names, days: days() })}</span
             >
           </p>`
         : nothing

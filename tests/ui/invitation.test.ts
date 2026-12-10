@@ -26,6 +26,8 @@ type Commands = Record<string, (message: Fields) => unknown>;
 interface Told {
   /** The event's fields, by its id, over the fixtures'. */
   readonly events: Record<number, Fields>;
+  /** Where given, each read of the event waits here until the test releases it. */
+  held?: (() => void)[];
 }
 
 /** Answers `aula_connect/event` with what `told` says now, and the other commands as given. */
@@ -35,10 +37,19 @@ function telling(told: Told): (hass: FakeHass) => void {
     hass.callWS.mockImplementation((message) => {
       if (message.type !== "aula_connect/event") return answer?.(message) ?? Promise.resolve();
       const id = Number(message.event_id);
-      const event = told.events[id];
-      return event === undefined
-        ? Promise.reject(wsError("not_found", "Event not found"))
-        : Promise.resolve({ ...EVENT_DETAILS[id], ...event });
+      const read = (): Promise<unknown> => {
+        const event = told.events[id];
+        return event === undefined
+          ? Promise.reject(wsError("not_found", "Event not found"))
+          : Promise.resolve({ ...EVENT_DETAILS[id], ...event });
+      };
+      const { held } = told;
+      if (held === undefined) return read();
+      return new Promise((resolve, reject) => {
+        held.push(() => {
+          read().then(resolve, reject);
+        });
+      });
     });
   };
 }
@@ -86,6 +97,15 @@ async function openEvent(
   await tap(mounted.card, `.opens[data-detail$="|${String(id)}"]`);
   await settled(mounted.card);
   return mounted;
+}
+
+/** Answers every read of the event held so far, and reads at once from then on. */
+async function release(card: Card, told: Told): Promise<void> {
+  const held = told.held ?? [];
+  delete told.held;
+  for (const read of held) read();
+  await settled(card);
+  await settled(card);
 }
 
 function sendButton(card: Card): HTMLButtonElement {
@@ -346,6 +366,83 @@ describe("booking a meeting's time", () => {
     expect(calls(hass, "meeting/move")[0]).toMatchObject({ slot_id: 301, index: 5 });
     expect(windowText(card)).toContain("Tiden er flyttet.");
     expect(windowText(card)).toContain("Jeres tid 15.15–15.30");
+  });
+
+  it("shows the time booked, not the times to choose, while the event is read again", async () => {
+    const told: Told = { events: { 4711: meeting(undefined) } };
+    const { card } = await openEvent(4711, told, {
+      commands: { "aula_connect/meeting/book": () => ({ booked: true }) },
+    });
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "14.45");
+    told.held = [];
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+    expect(windowText(card)).toContain("Tiden er booket.");
+    expect(windowText(card)).toContain("Henter fra Aula…");
+    expect(all(card, '[aria-labelledby="meeting-times"]')).toEqual([]);
+    expect(all(card, "dialog .event-act .window-actions button")).toEqual([]);
+    told.events[4711] = meeting(3);
+    await release(card, told);
+    expect(windowText(card)).toContain("Jeres tid 14.45–15.00");
+    expect(texts(card, "dialog .event-act .window-actions button")).toEqual([
+      "Afslå samtalen",
+      "Skift tidspunkt",
+    ]);
+  });
+
+  it("shows no time as the child's while the event is read again after it was moved", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card } = await openEvent(4711, told, {
+      commands: { "aula_connect/meeting/move": () => ({ moved: true }) },
+    });
+    await tap(card, "dialog .event-act button", "Skift tidspunkt");
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
+    told.held = [];
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+    expect(windowText(card)).toContain("Tiden er flyttet.");
+    expect(windowText(card)).not.toContain("Jeres tid");
+    expect(all(card, "dialog .event-act .window-actions button")).toEqual([]);
+    told.events[4711] = meeting(5);
+    await release(card, told);
+    expect(windowText(card)).toContain("Jeres tid 15.15–15.30");
+  });
+
+  it("shows no time from before a move where reading the event again failed", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card } = await openEvent(4711, told, {
+      commands: {
+        "aula_connect/meeting/move": () => {
+          delete told.events[4711];
+          return { moved: true };
+        },
+      },
+    });
+    await tap(card, "dialog .event-act button", "Skift tidspunkt");
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+    expect(windowText(card)).toContain("Tiden er flyttet.");
+    expect(windowText(card)).toContain("Begivenheden findes ikke længere i Aula.");
+    expect(windowText(card)).not.toContain("Jeres tid");
+    expect(all(card, "dialog .event-act .window-actions button")).toEqual([]);
+  });
+
+  it("shows no time as the child's while the event is read again after it was declined", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card } = await openEvent(4711, told, {
+      commands: { "aula_connect/meeting/decline": () => ({ declined: true }) },
+    });
+    await tap(card, "dialog .event-act button", "Afslå samtalen");
+    told.held = [];
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+    expect(windowText(card)).toContain("Samtalen er afslået.");
+    expect(windowText(card)).not.toContain("Jeres tid");
   });
 
   it("says a time was taken meanwhile, and shows the free times again", async () => {
@@ -634,6 +731,40 @@ describe("an event's window read by its id", () => {
     expect(calls(hass, "event")).toHaveLength(3);
     expect(calls(hass, "event")[2]).toMatchObject({ child_id: 1001 });
     expect(windowText(card)).toContain("Tiden er flyttet.");
+  });
+
+  it("shows no time as the child's while the event read by its id is read again after a move", async () => {
+    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4711");
+    const invited = (own: number): Fields => ({
+      ...meeting(own),
+      children: [{ id: 1001, booked: meeting(own).booked }],
+    });
+    const told: Told = { events: { 4711: invited(1) } };
+    const { card } = await mount(WEEK, "thu-1000", {
+      children: ANSWERING,
+      today: todayOf,
+      setup: telling(told),
+      commands: { "aula_connect/meeting/move": () => ({ moved: true }) },
+    });
+    await settled(card);
+    await settled(card);
+    expect(windowText(card)).toContain("Jeres tid 14.15–14.30");
+    await tap(card, "dialog .event-act button", "Skift tidspunkt");
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
+    told.held = [];
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+    expect(windowText(card)).toContain("Tiden er flyttet.");
+    expect(windowText(card)).not.toContain("Jeres tid");
+    expect(all(card, "dialog .event-act .window-actions button")).toEqual([]);
+    told.events[4711] = invited(5);
+    await release(card, told);
+    expect(windowText(card)).toContain("Jeres tid 15.15–15.30");
+    expect(texts(card, "dialog .event-act .window-actions button")).toEqual([
+      "Afslå samtalen",
+      "Skift tidspunkt",
+    ]);
   });
 
   it("reads nothing again where the login does not allow booking", async () => {

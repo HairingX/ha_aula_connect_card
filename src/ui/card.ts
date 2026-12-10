@@ -52,7 +52,7 @@ import {
 } from "./address.ts";
 import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
-import { eventActing, eventActions } from "./invitation.ts";
+import { eventActing, eventActions, eventRead, shownDetails } from "./invitation.ts";
 import { Feeds } from "./feeds.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
@@ -749,6 +749,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       fetchEvent(this.callWS, target.child, target.event, id, occurrence).then(
         (details) => {
           detail.load = { ...NO_LOAD, details };
+          eventRead(acting);
           this.requestUpdate();
         },
         (error: unknown) => {
@@ -763,7 +764,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       (ctx, close) => {
         const { details } = detail.load;
         return detailDialog(
-          detailView(target, detail.load, ctx.zone),
+          detailView(target, { ...detail.load, details: shownDetails(acting, details) }, ctx.zone),
           ctx,
           close,
           nothing,

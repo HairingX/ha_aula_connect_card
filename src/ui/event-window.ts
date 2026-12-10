@@ -15,7 +15,7 @@ import { eventDetail, type DetailView } from "../model/details.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
 import { detailDialog } from "./details.ts";
-import { eventActing, eventActions } from "./invitation.ts";
+import { eventActing, eventActions, eventRead, shownDetails } from "./invitation.ts";
 import { icon, loading, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
@@ -154,6 +154,7 @@ export function openEventById(
     fetchEventById(state.callWS, entry.entry_id, id, childId, asked).then(
       (found) => {
         Object.assign(open, { found, error: undefined, reading: false, readFor: childId });
+        eventRead(acting);
         state.requestUpdate();
       },
       (error: unknown) => {
@@ -206,7 +207,11 @@ export function openEventById(
       const booked = found.invited.find((item) => item.id === child?.child_id)?.booked ?? null;
       const view = eventDetail(
         found.event,
-        { details: { ...found.details, booked }, loading: open.reading, error: open.error },
+        {
+          details: shownDetails(acting, { ...found.details, booked }),
+          loading: open.reading,
+          error: open.error,
+        },
         ctx.zone,
       );
       return detailDialog(

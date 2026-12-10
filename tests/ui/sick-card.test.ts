@@ -5,8 +5,9 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { fillMessage } from "../../src/ui/sick.ts";
-import { wsError } from "../fake-hass.ts";
+import { present, wsError } from "../fake-hass.ts";
 import { SECOND_ENTRY, THREADS, todayOf } from "../fixtures/family.ts";
+import { listed } from "../fixtures/listed.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { OSKAR_ELSEWHERE } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
@@ -1201,4 +1202,54 @@ describe("a report or a message Aula answered with an error", () => {
     expect(windowText(card)).toContain(after("beskeden er sendt"));
     expect(texts(card, "dialog .alert")).toEqual([]);
   });
+});
+
+describe("its own change on its way, as Aula Connect lists it", () => {
+  const OWN_CHANGES = [
+    { change: "the report", command: "sick/report", writes: false, undoes: false },
+    { change: "the message", command: "message/reply", writes: true, undoes: false },
+    { change: "the report's taking back", command: "sick/undo", writes: false, undoes: true },
+  ] as const;
+
+  it.each(
+    OWN_CHANGES.flatMap((own) =>
+      (["sending", "unknown"] as const).map((status) => ({ ...own, status })),
+    ),
+  )(
+    "shows $change it is sending only as being sent, not as another change listed $status",
+    async ({ command, writes, undoes, status }) => {
+      let answer: (value: unknown) => void = () => undefined;
+      const pending = (): Promise<unknown> =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      // A child opened reported sick already is taken back from the window's first step.
+      const { card, hass } = await mountSick("thu-1000", {
+        today: day({ today: undoes }),
+        config: { sick_write: writes },
+        commands: commands({ [`aula_connect/${command}`]: pending }),
+      });
+      await choose(card, "Ida");
+      if (undoes) find(card, "dialog .done-line .text-button", "Fortryd sygemeldingen").click();
+      else find(card, PRIMARY, writes ? "Meld syg i dag og send besked" : "Meld syg i dag").click();
+      await settled(card);
+      const key = present(
+        hass.requests.findLast((each) => each.type === `aula_connect/${command}`),
+      );
+      hass.connection.unsettled.push({
+        ...listed({ id: "u-own", command, status }),
+        children: writes ? [] : [IDA.child_id],
+        about: { from: null, to: null, ...(writes ? { thread_id: 501 } : {}) },
+        same: String(key.request),
+      });
+      hass.connection.listUnsettled();
+      await settled(card);
+      expect(windowText(card)).toContain("Sender til Aula…");
+      expect(windowText(card)).not.toContain("På vej til Aula");
+      expect(windowText(card)).not.toContain("Det kan ikke ses");
+      expect(windowText(card)).not.toContain("Tjek igen");
+      answer({ route: "aula" });
+      await settled(card);
+    },
+  );
 });

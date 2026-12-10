@@ -251,6 +251,16 @@ describe("a time chosen", () => {
     ]);
   });
 
+  it("says a time only some of the children have as theirs alone", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Hentes af");
+    await write(card, "#kg-exit", "15:30");
+    expect(texts(card, "dialog .kg-changes li")).toEqual([
+      "Hjem: Hver sin → Hentes af · 15.30 (kun Ida)",
+    ]);
+  });
+
   it("says a part that had nothing by what it becomes alone", async () => {
     const { card } = await presence();
     await tap(card, row(1002, TODAY));
@@ -274,6 +284,24 @@ describe("who collects", () => {
     expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(["Lise Testesen (Mor)"]);
     await leave(card, "dialog .kg-suggest-scope", null);
     expect(all(card, "#kg-suggest-who")).toHaveLength(0);
+  });
+
+  it("gives the focus back to the field after a name used most is taken, its list left closed", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, '.kg-suggest-open[data-suggest="who"]');
+    await vi.advanceTimersByTimeAsync(0);
+    await tap(card, "#kg-suggest-who .kg-suggest-item", "Mormor Grethe");
+    await vi.advanceTimersByTimeAsync(0);
+    await settled(card);
+    const who = find(card, "#kg-who", undefined, HTMLInputElement);
+    expect(root(card).activeElement).toBe(who);
+    expect(who.getAttribute("aria-expanded")).toBe("false");
+    expect(find(card, "#kg-who-list", undefined, HTMLElement).hidden).toBe(true);
+    who.dispatchEvent(new Event("blur"));
+    who.dispatchEvent(new Event("focus"));
+    await settled(card);
+    expect(who.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("is where Save takes the focus when it is empty", async () => {
