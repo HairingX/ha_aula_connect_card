@@ -604,6 +604,30 @@ describe("the messages as the card reads them", () => {
     expect(view.errors).toHaveLength(1);
   });
 
+  it("keeps each login's threads in Aula's order, and weaves two logins' together by time", () => {
+    const [first] = MESSAGE_THREADS.threads as [(typeof MESSAGE_THREADS.threads)[number]];
+    const at = (id: number, time: string) => ({ ...first, id, time, children: [] });
+    const view = messagesView(
+      [
+        {
+          entry: IDA,
+          data: [at(1, "2026-10-20T08:00:00Z"), at(2, "2026-10-28T08:00:00Z")],
+          error: undefined,
+          loading: false,
+        },
+        {
+          entry: present(SECOND_ENTRY[0]),
+          data: [at(3, "2026-10-29T08:00:00Z"), at(4, "2026-10-19T08:00:00Z")],
+          error: undefined,
+          loading: false,
+        },
+      ],
+      "Europe/Copenhagen",
+      [IDA, OSKAR],
+    );
+    expect(view.items.map((item) => item.thread.id)).toEqual([3, 1, 2, 4]);
+  });
+
   it("takes a thread and a message only with an id and a time, and their fields only with their types", async () => {
     expect(
       threadsOf({

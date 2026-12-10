@@ -836,7 +836,8 @@ a child Aula lets the guardian plan for.
 ![The news feed](docs/news-thu-1000-380-light-blue-da-2child.png)
 
 **Nyheder** shows the newest posts of Aula's news feed ("Overblik") for the
-login the news comes through: each post's day, title, first words and
+login the news comes through, in Aula's order - two logins' posts woven together by their time,
+each list kept in its order: each post's day, title, first words and
 author, **Ulæst** on a post Aula counts unread, and **Vigtigt** on one marked important - only while
 it is, from its first day important to its last, as Aula shows it. Where the page shows more than one child, each post shows the faces and names
 of the children Aula relates it to; a child hidden in the
@@ -853,7 +854,8 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 ![The pictures](docs/gallery-thu-1000-380-light-blue-da-2child.png)
 
 **Billeder** shows the albums of Aula's gallery for the login the pictures come through in Aula's
-order, those with the newest pictures first, as tiles: each album's first picture, title and day, and
+order, those with the newest pictures first, the first login's order where two are shown, as
+tiles: each album's first picture, title and day, and
 **2 usete** on one with pictures Aula counts unseen.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
 the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. The window opens at
@@ -900,7 +902,8 @@ at the top, has them read now.
 ![The messages](docs/messages-thu-1000-380-light-blue-da-2child.png)
 
 **Beskeder** shows the newest threads of Aula's messages for the login the
-messages come through, where Aula Connect lets you read them - else the dashboard has no
+messages come through, in Aula's order - two logins' threads woven together by their newest
+message, each list kept in its order - where Aula Connect lets you read them - else the dashboard has no
 **Beskeder** page and the overview no tile. Each thread's day, subject,
 the newest message's first words, the children it is about and who started it; **Ulæst** on a thread you have not read, and **Følsom** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and

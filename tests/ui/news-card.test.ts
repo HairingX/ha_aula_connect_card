@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe("the news feed", () => {
-  it("lists the posts the newest first, the new and the important marked", async () => {
+  it("lists the posts in Aula's order, the new and the important marked", async () => {
     const today = {
       ...POSTS.posts[2],
       id: 9004,
@@ -43,7 +43,7 @@ describe("the news feed", () => {
     };
     const { card } = await mount(NEWS, "thu-1000", {
       commands: {
-        "aula_connect/posts/subscribe": () => ({ ...POSTS, posts: [...POSTS.posts, today] }),
+        "aula_connect/posts/subscribe": () => ({ ...POSTS, posts: [today, ...POSTS.posts] }),
       },
     });
     expect(card).toBeInstanceOf(AulaConnectNewsCard);
@@ -349,6 +349,31 @@ describe("reading the posts", () => {
         children: [1001],
       },
     ]);
+  });
+
+  it("keeps each login's posts in Aula's order, and weaves two logins' together by time", () => {
+    const post = present(POSTS.posts[0]);
+    const at = (id: number, time: string): Post => ({ ...post, id, time, children: [] });
+    const view = newsView(
+      [
+        {
+          entry: IDA,
+          data: [at(1, "2026-10-20T08:00:00Z"), at(2, "2026-10-28T08:00:00Z")],
+          error: undefined,
+          loading: false,
+        },
+        {
+          entry: OSKAR,
+          data: [at(3, "2026-10-29T08:00:00Z"), at(1, "2026-10-20T08:00:00Z")],
+          error: undefined,
+          loading: false,
+        },
+      ],
+      "Europe/Copenhagen",
+      [IDA, OSKAR],
+      "2026-10-29",
+    );
+    expect(view.items.map((item) => item.post.id)).toEqual([3, 1, 2]);
   });
 
   it("leaves out a post whose time is no time", () => {

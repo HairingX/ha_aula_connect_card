@@ -1,12 +1,13 @@
 /**
  * The messages: the threads of every login the children are read through that allows reading
- * them, each once, the one with the newest message first, as plain text.
+ * them, each once, in Aula's order, as plain text.
  *
  * @packageDocumentation
  */
 
 import { dayOf, instant } from "../core/dates.ts";
 import { htmlToParagraphs } from "../core/text.ts";
+import { woven } from "./order.ts";
 import type { Child, Day, MessageThread } from "../core/types.ts";
 
 /** A thread as the list of messages shows it. */
@@ -31,7 +32,7 @@ export interface MessagesItem {
 
 /** The messages. */
 export interface MessagesView {
-  /** The threads, the one with the newest message first. */
+  /** The threads, in Aula's order. */
   readonly items: readonly MessagesItem[];
   /** How many of them are unread. */
   readonly unread: number;
@@ -84,29 +85,33 @@ export function messagesView(
   shown: readonly Child[],
 ): MessagesView {
   const byId = new Map<number, MessagesItem>();
-  for (const load of loads) {
-    for (const thread of load.data ?? []) {
-      const at = instant(thread.time);
-      if (!at) continue;
-      const known = byId.get(thread.id);
-      const page = known ? known.page : load.pages?.get(thread.id);
-      byId.set(thread.id, {
-        thread: known?.thread ?? thread,
-        text: thread.text === null ? "" : htmlToParagraphs(thread.text),
-        day: dayOf(at, zone),
-        at,
-        unread: !thread.read || (known?.unread ?? false),
-        entry: known?.entry ?? load.entry,
-        children: shown.filter(
-          (child) => thread.children.length === 0 || thread.children.includes(child.child_id),
-        ),
-        ...(page === undefined ? {} : { page }),
-      });
-    }
+  const timed = woven(
+    loads.map((load) =>
+      (load.data ?? []).flatMap((thread) => {
+        const at = instant(thread.time);
+        return at ? [{ item: { load, thread, at }, at: at.getTime() }] : [];
+      }),
+    ),
+  );
+  for (const {
+    item: { load, thread, at },
+  } of timed) {
+    const known = byId.get(thread.id);
+    const page = known ? known.page : load.pages?.get(thread.id);
+    byId.set(thread.id, {
+      thread: known?.thread ?? thread,
+      text: thread.text === null ? "" : htmlToParagraphs(thread.text),
+      day: dayOf(at, zone),
+      at,
+      unread: !thread.read || (known?.unread ?? false),
+      entry: known?.entry ?? load.entry,
+      children: shown.filter(
+        (child) => thread.children.length === 0 || thread.children.includes(child.child_id),
+      ),
+      ...(page === undefined ? {} : { page }),
+    });
   }
-  const items = [...byId.values()]
-    .filter((item) => item.children.length > 0)
-    .sort((a, b) => b.at.getTime() - a.at.getTime());
+  const items = [...byId.values()].filter((item) => item.children.length > 0);
   return {
     items,
     unread: items.filter((item) => item.unread).length,

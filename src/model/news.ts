@@ -1,12 +1,13 @@
 /**
- * The news feed: the posts of every login the children are read through, each once, the newest
- * first, as plain text.
+ * The news feed: the posts of every login the children are read through, each once, in Aula's
+ * order, as plain text.
  *
  * @packageDocumentation
  */
 
 import { dayOf, instant } from "../core/dates.ts";
 import { htmlToParagraphs } from "../core/text.ts";
+import { woven } from "./order.ts";
 import type { Child, Day, Post } from "../core/types.ts";
 
 /** A post as the news feed shows it. */
@@ -31,7 +32,7 @@ export interface NewsItem {
 
 /** The news feed. */
 export interface NewsView {
-  /** The posts, the newest first. */
+  /** The posts, in Aula's order. */
   readonly items: readonly NewsItem[];
   /** How many of them are unread. */
   readonly unread: number;
@@ -67,35 +68,39 @@ export function newsView(
   today: Day,
 ): NewsView {
   const byId = new Map<number, NewsItem>();
-  for (const load of loads) {
-    for (const post of load.data ?? []) {
-      const known = byId.get(post.id);
-      const at = instant(post.time);
-      if (!at) continue;
-      const children = shown.filter(
-        (child) =>
-          post.children.length === 0 ||
-          post.children.includes(child.child_id) ||
-          (known?.children.includes(child) ?? false),
-      );
-      byId.set(post.id, {
-        post,
-        text: htmlToParagraphs(post.html),
-        day: dayOf(at, zone),
-        at,
-        unread: post.unread || (known?.unread ?? false),
-        important:
-          post.important &&
-          (post.important_from === null || post.important_from <= today) &&
-          (post.important_to === null || today <= post.important_to),
-        from: [...(known?.from ?? []), ...(post.unread ? [load.entry] : [])],
-        children,
-      });
-    }
+  const timed = woven(
+    loads.map((load) =>
+      (load.data ?? []).flatMap((post) => {
+        const at = instant(post.time);
+        return at ? [{ item: { load, post, at }, at: at.getTime() }] : [];
+      }),
+    ),
+  );
+  for (const {
+    item: { load, post, at },
+  } of timed) {
+    const known = byId.get(post.id);
+    const children = shown.filter(
+      (child) =>
+        post.children.length === 0 ||
+        post.children.includes(child.child_id) ||
+        (known?.children.includes(child) ?? false),
+    );
+    byId.set(post.id, {
+      post,
+      text: htmlToParagraphs(post.html),
+      day: dayOf(at, zone),
+      at,
+      unread: post.unread || (known?.unread ?? false),
+      important:
+        post.important &&
+        (post.important_from === null || post.important_from <= today) &&
+        (post.important_to === null || today <= post.important_to),
+      from: [...(known?.from ?? []), ...(post.unread ? [load.entry] : [])],
+      children,
+    });
   }
-  const items = [...byId.values()]
-    .filter((item) => item.children.length > 0)
-    .sort((a, b) => b.at.getTime() - a.at.getTime());
+  const items = [...byId.values()].filter((item) => item.children.length > 0);
   return {
     items,
     unread: items.filter((item) => item.unread).length,
