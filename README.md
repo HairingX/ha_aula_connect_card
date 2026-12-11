@@ -1124,7 +1124,8 @@ login it reads that kind through, your own first.
   on the page, and the back button goes back to where you came from.
 - An event's window reads the event by its id, also one outside the weeks shown, and finds the
   child itself among those Aula lists as invited; where several of your children are, you choose,
-  and where none is, it says so. A lesson is found in the weeks shown, and where it is several
+  and where none is, a meeting, whose times are booked for a child, says so, while an invitation,
+  which you answer yourself, says nothing of it. A lesson is found in the weeks shown, and where it is several
   children's, you choose.
 - A window that acts, such as reporting sick, opens at its first step with nothing chosen: an
   address never sends anything by itself.

@@ -10,6 +10,7 @@ import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVENT_DETAILS, local, MEETING_TIMES, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { blanks, flashes, recordFrames } from "./frames.ts";
 import { after, checks, NOT_DONE, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const WEEK = "aula-connect-week-card";
@@ -111,6 +112,59 @@ async function release(card: Card, told: Told): Promise<void> {
 function sendButton(card: Card): HTMLButtonElement {
   const buttons = all(card, "dialog .event-act .window-actions .filled-button");
   return buttons[buttons.length - 1] as HTMLButtonElement;
+}
+
+const NONE_INVITED = "Aula viser ingen af jeres børn blandt de inviterede.";
+
+/** A meeting Aula lists none of the entry's children for, whose invitation awaits an answer. */
+const UNLISTED_MEETING: Fields = {
+  ...meeting(undefined),
+  children: [],
+  can_answer: true,
+  answer_options: ["accepted", "declined"],
+  answer: null,
+  answered_at: null,
+  deadline_passed: false,
+};
+
+/** An answer held until released, as `aula_connect/event/answer` answers. */
+function heldAnswer(): { command: () => Promise<unknown>; release: () => void } {
+  const held: { release: () => void } = {
+    release: () => {
+      throw new Error("no answer asked for");
+    },
+  };
+  return {
+    command: () =>
+      new Promise((resolve) => {
+        held.release = () => {
+          resolve({ answered: true });
+        };
+      }),
+    release: () => {
+      held.release();
+    },
+  };
+}
+
+/**
+ * Declines the invitation in the open window, and returns every view from the tap until it is
+ * read again.
+ */
+async function declineRecorded(card: Card, answer: { release: () => void }): Promise<string[]> {
+  const frames = recordFrames(card);
+  await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager ikke");
+  sendButton(card).click();
+  await settled(card);
+  expect(sendButton(card).textContent.trim()).toBe("Sender til Aula…");
+  answer.release();
+  await settled(card);
+  await settled(card);
+  const views = [...frames.stop()];
+  expect(windowText(card)).toContain("Svaret er sendt.");
+  expect(flashes(views)).toEqual([]);
+  expect(blanks(views)).toEqual([]);
+  return views;
 }
 
 beforeEach(() => {
@@ -836,6 +890,35 @@ describe("an event's window read by its id", () => {
     });
     expect(calls(hass, "event/answer")[0]).toMatchObject({ occurrence: "2026-10-30" });
   });
+
+  it("says nothing of whose a plain invitation is, before, while or after it is answered", async () => {
+    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4712");
+    const answer = heldAnswer();
+    const { card } = await mount(WEEK, "thu-1000", {
+      children: ANSWERING,
+      setup: telling({ events: { 4712: {} } }),
+      commands: { "aula_connect/event/answer": answer.command },
+    });
+    await settled(card);
+    expect(windowText(card)).toContain("Halloween-fest i SFO");
+    const views = await declineRecorded(card, answer);
+    expect(views.filter((view) => view.includes(NONE_INVITED))).toEqual([]);
+    expect(all(card, 'dialog ha-icon[icon="mdi:account-question-outline"]')).toEqual([]);
+  });
+
+  it("says Aula lists none of the children for a meeting, in every view while it is answered", async () => {
+    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4711");
+    const answer = heldAnswer();
+    const { card } = await mount(WEEK, "thu-1000", {
+      children: ANSWERING,
+      setup: telling({ events: { 4711: UNLISTED_MEETING } }),
+      commands: { "aula_connect/event/answer": answer.command },
+    });
+    await settled(card);
+    expect(windowText(card)).toContain("Skole-hjem-samtaler 3.B");
+    const views = await declineRecorded(card, answer);
+    expect(views.filter((view) => !view.includes(NONE_INVITED))).toEqual([]);
+  });
 });
 
 describe("a repeating event from the week", () => {
@@ -1078,6 +1161,44 @@ describe("the overview", () => {
     expect(texts(card, '.attn .attn-row[data-detail^="invite|"] .attn-sub')).toEqual([
       "Venter på jeres svar",
     ]);
+  });
+
+  it("says nothing of whose a plain invitation opened from Invitationer is, while it is answered", async () => {
+    const party: Fields = { ...EVENT_DETAILS[4712], participants: null };
+    const answer = heldAnswer();
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(ANSWERING),
+      today: todayOf,
+      setup: telling({ events: { 4712: { participants: null } } }),
+      commands: overviewCommands(
+        () => [{ ...CALENDAR[0], time: null, title: null, event: party }],
+        answer.command,
+      ),
+    });
+    await settled(card);
+    await tap(card, '.attn [data-detail="invite|4712"]');
+    expect(windowText(card)).toContain("Halloween-fest i SFO");
+    const views = await declineRecorded(card, answer);
+    expect(views.filter((view) => view.includes(NONE_INVITED))).toEqual([]);
+  });
+
+  it("says Aula lists none of the children for a meeting opened from Invitationer, while it is answered", async () => {
+    const unlisted: Fields = { ...EVENT_DETAILS[4711], ...UNLISTED_MEETING };
+    const answer = heldAnswer();
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(ANSWERING),
+      today: todayOf,
+      setup: telling({ events: { 4711: UNLISTED_MEETING } }),
+      commands: overviewCommands(
+        () => [{ ...CALENDAR[1], time: null, title: null, event: unlisted }],
+        answer.command,
+      ),
+    });
+    await settled(card);
+    await tap(card, '.attn [data-detail="invite|4711"]');
+    expect(windowText(card)).toContain("Skole-hjem-samtaler 3.B");
+    const views = await declineRecorded(card, answer);
+    expect(views.filter((view) => !view.includes(NONE_INVITED))).toEqual([]);
   });
 
   it("reads no calendar items where nothing in it is unread, or nothing is read as unread", async () => {

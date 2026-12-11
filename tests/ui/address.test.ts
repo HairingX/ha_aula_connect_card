@@ -563,11 +563,21 @@ describe("a window opened from an address", () => {
     expect(windowText(card)).toContain("C3");
   });
 
-  it("says where Aula lists none of the children among an event's invited, or has no such event", async () => {
-    at("/aula/uge?aula=begivenhed-4712");
-    const none = await mountOn("week");
-    expect(windowText(none)).toContain("Halloween-fest i SFO");
+  it("says where Aula lists none of the children among a meeting's invited, or has no such event", async () => {
+    at("/aula/uge?aula=begivenhed-4711");
+    const { card: none } = await mount("aula-connect-week-card", "thu-1000", {
+      children: READING,
+      commands: COMMANDS,
+      events: { 4711: { ...EVENT_DETAILS[4711], children: [] } },
+    });
+    await settled(none);
+    expect(windowText(none)).toContain("Skole-hjem-samtaler 3.B");
     expect(windowText(none)).toContain("Aula viser ingen af jeres børn blandt de inviterede.");
+    unmountAll();
+    at("/aula/uge?aula=begivenhed-4712");
+    const party = await mountOn("week");
+    expect(windowText(party)).toContain("Halloween-fest i SFO");
+    expect(windowText(party)).not.toContain("Aula viser ingen af jeres børn");
     unmountAll();
     at("/aula/uge?aula=begivenhed-4799");
     const gone = await mountOn("week");

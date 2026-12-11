@@ -120,9 +120,10 @@ export function openChoices(
 /**
  * Opens the window of an event by its id alone, read through `entry`: for the one of `children`
  * Aula lists among the invited, with the time booked for it; for the one the user chooses where
- * several are; and saying so where none is. A meeting's times are read again for the child, where
- * the entry allows booking them, and a repeating event for `occurrence` where it is known, then for
- * the occurrence first read; `changed` is called once a change made in the window is done.
+ * several are; and, for a meeting, saying so where none is. A meeting's times are read again for
+ * the child, where the entry allows booking them, and a repeating event for `occurrence` where it is
+ * known, then for the occurrence first read; `changed` is called once a change made in the window is
+ * done.
  */
 export function openEventById(
   state: CardState,
@@ -214,12 +215,14 @@ export function openEventById(
         },
         ctx.zone,
       );
+      // A meeting's times are booked for a child, while an invitation is the guardian's to answer.
+      const unlisted = found.details.meeting === null ? nothing : note(t("eventNoneInvited"));
       return detailDialog(
         view,
         ctx,
         close,
         child === undefined
-          ? note(t("eventNoneInvited"))
+          ? unlisted
           : invited.length > 1
             ? note(t("eventFor", { name: state.face(child).name }))
             : nothing,
