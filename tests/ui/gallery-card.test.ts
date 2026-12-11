@@ -481,7 +481,7 @@ describe("an album's window", () => {
     step("next").click();
     await settled(card);
     expect(step("next").disabled).toBe(true);
-    expect(texts(card, "dialog .viewer-caption")).toEqual(["Hent original"]);
+    expect(texts(card, "dialog .viewer-caption")).toEqual(["Vis original"]);
     step("previous").click();
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
@@ -1106,7 +1106,7 @@ describe("an album's window", () => {
     const src = (): string | null | undefined =>
       root(card).querySelector("dialog .viewer-media")?.getAttribute("src");
     expect(src()).toBe("l1.jpg");
-    expect(button()?.textContent.trim()).toBe("Hent original");
+    expect(button()?.textContent.trim()).toBe("Vis original");
     expect(button()?.disabled).toBe(false);
     expect(all(card, 'dialog .viewer-bar [aria-label="Hent"]')).toHaveLength(1);
     present(button()).click();

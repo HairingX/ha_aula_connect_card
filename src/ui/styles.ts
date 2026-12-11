@@ -4349,28 +4349,42 @@ export const family = css`
   .attn-more {
     align-self: flex-start;
   }
+  /* One row that scrolls sideways where the words do not fit, as a wrapped row would push the
+     children down by a line on some days and not on others. */
   .attn-strip {
     display: flex;
     gap: var(--aula-space-2);
     padding-top: 8px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
   }
   .attn-chip {
     position: relative;
     display: inline-flex;
     flex: none;
+    flex-direction: column;
+    gap: 2px;
     align-items: center;
     justify-content: center;
-    width: 52px;
-    height: 44px;
+    box-sizing: border-box;
+    min-width: 52px;
+    min-height: 52px;
     margin-inline-end: 6px;
+    padding: 6px 12px 5px;
     border: 0;
-    border-radius: 999px;
+    border-radius: 14px;
     background: var(--aula-fill-muted);
     color: var(--aula-text);
+    font: inherit;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     --mdc-icon-size: 22px;
+  }
+  .attn-chip-word {
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-medium);
+    line-height: 1.2;
+    white-space: nowrap;
   }
   .attn-chip-count {
     position: absolute;

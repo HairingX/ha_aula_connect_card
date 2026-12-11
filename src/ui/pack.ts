@@ -39,6 +39,7 @@ import {
   whileOnline,
   windowWait,
   WINDOW_WAIT,
+  closeText,
   type Step,
   type WhileOnline,
 } from "./outcome.ts";
@@ -555,7 +556,9 @@ function changeWindow(
     }
     ${windowWait(state, t)}
     <div class="window-actions">
-      <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+      <button class="text-button" type="button" @click=${close}>
+        ${closeText(t, [draft], draft.fixed || draft.saved.size > 0)}
+      </button>
       <button
         class="filled-button"
         type="button"

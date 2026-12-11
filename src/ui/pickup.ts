@@ -36,6 +36,7 @@ import {
   waitNote,
   windowWait,
   WINDOW_WAIT,
+  closeText,
   type Step,
 } from "./outcome.ts";
 import { hasName } from "./records.ts";
@@ -265,7 +266,9 @@ export function openAddPickup(
         )}
         ${windowWait(state, t, draft)}
         <div class="window-actions">
-          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+          <button class="text-button" type="button" @click=${close}>
+            ${closeText(t, [draft], draft.saved.size > 0)}
+          </button>
           <button
             class="filled-button"
             type="button"
@@ -421,7 +424,9 @@ export function openDeletePickup(
         )}
         ${windowWait(state, t, step)}
         <div class="window-actions">
-          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+          <button class="text-button" type="button" @click=${close}>
+            ${closeText(t, [step], deleted.size > 0)}
+          </button>
           <button
             class="filled-button danger"
             type="button"

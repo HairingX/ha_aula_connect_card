@@ -28,6 +28,7 @@ import {
   windowWait,
   WINDOW_WAIT,
   waitNote,
+  closeText,
   type Step,
 } from "./outcome.ts";
 import { openAddVacation, vacationRow, type VacationCardParts } from "./vacation.ts";
@@ -78,7 +79,7 @@ export function openUndoSick(
         ${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
         ${windowWait(state, t, step)}
         <div class="window-actions">
-          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+          <button class="text-button" type="button" @click=${close}>${closeText(t, [step])}</button>
           <button
             class="filled-button"
             type="button"

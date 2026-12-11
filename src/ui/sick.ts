@@ -59,6 +59,7 @@ import {
   windowWait,
   WINDOW_WAIT,
   waitNote,
+  closeText,
   type Outcomes,
   type Step,
 } from "./outcome.ts";
@@ -507,17 +508,24 @@ function part(
         : nothing,
     );
   else if (reporting && !cannot) {
-    if (check === undefined) summary = loading(t);
-    else if ("error" in check) summary = alert("error", actionErrorText(check.error, t));
+    if (check !== undefined && "error" in check)
+      summary = alert("error", actionErrorText(check.error, t));
     else {
-      ready = true;
+      // The summary stands while the check runs, so that the window keeps its height when it
+      // answers: only its second line waits for it.
+      const checking = check === undefined;
+      ready = !checking;
       const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
       summary = html`<div class="sick-summary">
         ${icon("mdi:thermometer")}
         <span class="sick-summary-text"
           ><strong>${t("sickSummary", { name })}</strong
-          ><span
-            >${[day, t(route === "tabulex" ? "sickFinal" : "sickUndoable")].join(" · ")}</span
+          ><span role=${checking ? "status" : nothing} aria-busy=${checking ? "true" : nothing}
+            >${
+              checking
+                ? t("loading")
+                : [day, t(route === "tabulex" ? "sickFinal" : "sickUndoable")].join(" · ")
+            }</span
           ></span
         >
       </div>`;
@@ -824,7 +832,12 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
         }
         ${own?.view ?? nothing} ${windowWait(state, t, current?.flow.report)}
         <div class="window-actions">
-          <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+          <button class="text-button" type="button" @click=${close}>
+            ${closeText(
+              t,
+              [...items.values()].flatMap(({ flow }) => [flow.report, flow.message]),
+            )}
+          </button>
           <button
             class="filled-button"
             type="button"

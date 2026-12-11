@@ -86,18 +86,53 @@ describe("what waits for the family", () => {
       "2 usete billeder",
     ]);
     expect(texts(card, ".attn .attn-row.is-none .attn-title")).toEqual(["Juleferie"]);
-    expect(texts(card, ".attn-strip .attn-chip")).toEqual(["1", "1", "2", "2"]);
-    expect(
-      all(card, ".attn-chip").map((chip) => (chip as HTMLElement).getAttribute("aria-label")),
-    ).toEqual([
-      "Ferieanmodninger: 1",
-      "Ulæste beskeder: 1",
-      "Ulæste opslag: 2",
-      "Usete billeder: 2",
-    ]);
+    expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "2"]);
     const types = hass.connection.subscriptions.map(({ message }) => message.type);
     expect(types).not.toContain("aula_connect/posts/subscribe");
     expect(types).not.toContain("aula_connect/albums/subscribe");
+  });
+
+  it("names each count on a narrow card with a word, said once with its count", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      today: pending,
+      commands: commands(),
+    });
+    expect(texts(card, ".attn-strip .attn-chip-word")).toEqual([
+      "Ferie",
+      "Beskeder",
+      "Nyheder",
+      "Billeder",
+    ]);
+    const chips = all(card, ".attn-chip") as HTMLElement[];
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "Ferie: 1 anmodning mangler svar",
+      "Beskeder: 1 ulæst tråd",
+      "Nyheder: 2 ulæste opslag",
+      "Billeder: 2 usete billeder",
+    ]);
+    expect(chips.filter((chip) => chip.hasAttribute("title"))).toEqual([]);
+    unmountAll();
+    const { card: english } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      today: pending,
+      commands: commands(),
+      language: "en",
+    });
+    expect(texts(english, ".attn-strip .attn-chip-word")).toEqual([
+      "Vacation",
+      "Messages",
+      "News",
+      "Pictures",
+    ]);
+    expect(
+      all(english, ".attn-chip").map((chip) => (chip as HTMLElement).getAttribute("aria-label")),
+    ).toEqual([
+      "Vacation: 1 request awaiting an answer",
+      "Messages: 1 unread thread",
+      "News: 2 unread posts",
+      "Pictures: 2 unseen pictures",
+    ]);
   });
 
   it("takes a thread away once Aula Connect no longer counts it unread", async () => {

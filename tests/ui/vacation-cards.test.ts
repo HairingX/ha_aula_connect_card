@@ -33,6 +33,7 @@ function mountVacation(scenario: string, options: MountOptions = {}): ReturnType
   });
 }
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
+const CLOSE = "dialog .window-actions .text-button";
 
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
@@ -472,7 +473,7 @@ describe("a request asked of two children", () => {
     expect(texts(card, "dialog .label")).toEqual(["Mangler svar"]);
   });
 
-  it("sends again only for the child whose answer failed", async () => {
+  it("sends again only for the child whose answer failed, closed by Luk once one answer is sent", async () => {
     let failing = true;
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
@@ -487,8 +488,10 @@ describe("a request asked of two children", () => {
     });
     await tap(card, ".family-row", "Juleferie");
     for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, "dialog .filled-button", "Send svar");
     expect(windowText(card)).toContain("Svaret er sendt for Oskar");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(windowText(card)).toContain("Ida: ");
     expect(windowText(card)).toContain("Svaret sendes for Ida");
     failing = false;
@@ -720,7 +723,7 @@ describe("the vacation card", () => {
     ]);
   });
 
-  it("registers again only from the guardian's entry where it failed, saying for whom it is", async () => {
+  it("registers again only from the guardian's entry where it failed, saying for whom it is, closed by Luk", async () => {
     rememberSender(1002, "entry-b");
     let failing = true;
     const { card, hass } = await mountVacation("thu-1000", {
@@ -735,8 +738,10 @@ describe("the vacation card", () => {
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
     await type(card, 'dialog input[type="date"]', "2026-11-02");
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
     expect(windowText(card)).toContain("Meldt for Ida.");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu.");
     expect(find(card, 'dialog input[type="date"]', undefined, HTMLInputElement).disabled).toBe(
       true,
@@ -752,7 +757,7 @@ describe("the vacation card", () => {
     expect(windowText(card)).toContain("Ferien er meldt");
   });
 
-  it("deletes again only what was not deleted where it failed, saying for whom it is", async () => {
+  it("deletes again only what was not deleted where it failed, saying for whom it is, closed by Luk", async () => {
     rememberSender(1002, "entry-b");
     let failing = true;
     const shared = { vacations: [present(VACATIONS.vacations[0])] };
@@ -769,8 +774,10 @@ describe("the vacation card", () => {
       }),
     });
     await tap(card, ".family-row .icon-button");
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, "dialog .filled-button", "Slet");
     expect(windowText(card)).toContain("Slettet for Ida.");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
     failing = false;
     await tap(card, "dialog .filled-button", "Slet");

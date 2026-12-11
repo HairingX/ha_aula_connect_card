@@ -51,6 +51,7 @@ import {
   stepFailure,
   unsure,
   windowWait,
+  anyGone,
   type Step,
 } from "./outcome.ts";
 import { concerning, covers, settled } from "./waiting.ts";
@@ -3059,7 +3060,9 @@ class Sheet {
           : nothing
       }
       <div class="window-actions">
-        <button class="text-button" type="button" @click=${back}>${t("cancel")}</button>
+        <button class="text-button" type="button" @click=${back}>
+          ${t(anyGone([step]) ? "kgBack" : "cancel")}
+        </button>
         <button
           class="filled-button danger kg-delete"
           type="button"

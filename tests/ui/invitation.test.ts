@@ -629,6 +629,27 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     ]);
   });
 
+  it("says Luk in place of Annullér while a changed answer cannot be seen to have gone, and Annullér once found not given", async () => {
+    const told: Told = { events: { 4712: { participants: null, answer: "declined" } } };
+    const { card } = await openEvent(4712, told, {
+      commands: {
+        "aula_connect/event/answer": outcomes(["unknown"]),
+        "aula_connect/check": checks(["not_done"]),
+      },
+    });
+    const close = (): string[] =>
+      texts(card, "dialog .event-act .window-actions:not(.check-again) .text-button");
+    await tap(card, "dialog .event-act button", "Skift svar");
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    expect(close()).toEqual(["Annullér"]);
+    await tapSend(card);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(close()).toEqual(["Luk"]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
+    expect(close()).toEqual(["Annullér"]);
+  });
+
   it("takes an answer found given on reading back as given", async () => {
     const told: Told = { events: { 4712: { participants: null } } };
     const { card, hass } = await openEvent(4712, told, {
@@ -977,6 +998,9 @@ describe("the overview", () => {
     });
     await settled(card);
     expect(texts(card, ".attn-group-head")).toContain("Invitationer2");
+    expect(texts(card, '.attn-chip[data-detail="attn|invitations"] .attn-chip-word')).toEqual([
+      "Invitationer",
+    ]);
     expect(texts(card, '.attn .attn-row[data-detail^="invite|"]')).toEqual([
       "Skole-hjem-samtaler 3.B Book en tid til Ida · Svar senest 23. okt.",
       "Halloween-fest i SFO Svar senest 29. okt.",

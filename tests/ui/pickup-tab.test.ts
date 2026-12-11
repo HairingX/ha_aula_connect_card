@@ -44,6 +44,7 @@ function mountPickup(scenario: string, options: MountOptions = {}): ReturnType<t
 }
 
 const SAVE = "dialog .window-actions .filled-button";
+const CLOSE = "dialog .window-actions:not(.check-again) .text-button";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -84,7 +85,7 @@ describe("Henteansvarlige", () => {
     expect(texts(card, ".window-actions .filled-button")).toEqual(["Tilføj henteansvarlig"]);
   });
 
-  it("adds a name for the children chosen, through each entry once, offering the rest again", async () => {
+  it("adds a name for the children chosen, through each entry once, offering the rest again, closed by Luk once added for some", async () => {
     let fail = false;
     const children = [IDA, { ...OSKAR, entry_id: "entry-b", guardian: "Peter Testesen" }];
     const { card, hass } = await mountPickup("thu-1000", {
@@ -111,8 +112,10 @@ describe("Henteansvarlige", () => {
     await tap(card, "dialog .face-choice", "Ida");
     await tap(card, "dialog .face-choice", "Oskar");
     fail = true;
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, SAVE);
     expect(windowText(card)).toContain("Tilføjet for Ida.");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
     fail = false;
@@ -153,7 +156,7 @@ describe("Henteansvarlige", () => {
     expect(sent(hass, "pickup/add")).toHaveLength(1);
   });
 
-  it("deletes a name for the children chosen, each of its ids once, offering the rest again", async () => {
+  it("deletes a name for the children chosen, each of its ids once, offering the rest again, closed by Luk once deleted for some", async () => {
     let fail = true;
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
@@ -173,8 +176,10 @@ describe("Henteansvarlige", () => {
     expect(find(card, SAVE).disabled).toBe(true);
     await tap(card, "dialog .face-choice", "Ida");
     await tap(card, "dialog .face-choice", "Oskar");
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, SAVE);
     expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     fail = false;
     await tap(card, SAVE);
     expect(sent(hass, "pickup/delete")).toEqual([
@@ -236,7 +241,7 @@ describe("Henteansvarlige", () => {
 });
 
 describe("a name whose answer a lost connection kept away", () => {
-  it("reads a name added back, never adding it again on a tap", async () => {
+  it("reads a name added back, never adding it again on a tap, closed by Luk meanwhile", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
         "aula_connect/pickup/add": outcomes(["lost"]),
@@ -247,13 +252,14 @@ describe("a name whose answer a lost connection kept away", () => {
     await type(card, "dialog .pickup-name", "Moster Ane");
     await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(find(card, SAVE).disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass, "pickup/add")).toHaveLength(1);
     expect(windowText(card)).toContain("Moster Ane er tilføjet.");
   });
 
-  it("reads a name deleted back, never deleting it again on a tap, saying whom it was deleted for", async () => {
+  it("reads a name deleted back, never deleting it again on a tap, saying whom it was deleted for, closed by Luk meanwhile", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
         "aula_connect/pickup/delete": outcomes(["lost"]),
@@ -264,6 +270,7 @@ describe("a name whose answer a lost connection kept away", () => {
     await tap(card, "dialog .face-choice", "Oskar");
     await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([LOST]);
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(find(card, SAVE).disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass, "pickup/delete")).toHaveLength(1);

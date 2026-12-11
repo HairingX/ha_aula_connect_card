@@ -68,6 +68,8 @@ interface Group {
   readonly kind: AttentionKind;
   readonly icon: string;
   readonly title: TextKey;
+  /** The short word that names the kind on its count. */
+  readonly word: TextKey;
   /** How many wait. */
   readonly count: number;
   /** What says how many wait, where none of them is listed. */
@@ -101,6 +103,7 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       kind: "requests",
       icon: ABSENCE_ICON,
       title: "vacationRequests",
+      word: "attnRequestsWord",
       count: view.requests.length,
       counted: "attnRequests",
       rows: view.requests.map((group) => ({
@@ -118,6 +121,7 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       kind: "invitations",
       icon: "mdi:calendar-question",
       title: "attnInvitations",
+      word: "attnInvitations",
       count: view.invitations.length,
       counted: "attnInvitationsCount",
       rows: view.invitations.map(({ item, open }) => ({
@@ -131,6 +135,7 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       kind: "messages",
       icon: MESSAGES_ICON,
       title: "attnMessages",
+      word: "navMessages",
       counted: "attnThreads",
       count: messages ? view.unreadThreads.size : 0,
       rows: messages
@@ -148,6 +153,7 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       kind: "news",
       icon: NEWS_ICON,
       title: "attnNews",
+      word: "navNews",
       count: view.unreadPosts,
       counted: "attnPosts",
       rows: [],
@@ -156,6 +162,7 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       kind: "gallery",
       icon: GALLERY_ICON,
       title: "attnGallery",
+      word: "navGallery",
       count: view.unseenPictures,
       counted: "attnPictures",
       rows: [],
@@ -276,8 +283,8 @@ export function renderAttention(
 }
 
 /**
- * Renders what waits as a row of counts, one for each kind, that opens its list; nothing where
- * nothing waits.
+ * Renders what waits as a row of counts, one for each kind named by a word, that opens its list;
+ * nothing where nothing waits.
  */
 export function renderAttentionStrip(
   view: AttentionView,
@@ -290,12 +297,13 @@ export function renderAttentionStrip(
     ${shown.map((group) => {
       const key = `attn|${group.kind}`;
       const title = ctx.t(group.title);
+      const word = ctx.t(group.word);
+      // The label starts with the word shown, so that it is said once, and the count says what of.
       return html`<button
         class="attn-chip"
         type="button"
         aria-haspopup="dialog"
-        aria-label=${`${title}: ${String(group.count)}`}
-        title=${title}
+        aria-label=${`${word}: ${ctx.t(group.counted, { n: group.count })}`}
         data-detail=${key}
         @click=${() => {
           const path = view.paths[group.kind];
@@ -315,7 +323,8 @@ export function renderAttentionStrip(
           );
         }}
       >
-        ${icon(group.icon)}<span class="attn-chip-count">${group.count}</span>
+        ${icon(group.icon)}<span class="attn-chip-word">${word}</span
+        ><span class="attn-chip-count">${group.count}</span>
       </button>`;
     })}
   </nav>`;

@@ -237,7 +237,7 @@ describe("the sick card", () => {
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).not.toContain("Beskeden er sendt");
     await tap(card, "dialog .window-actions .text-button", "Skriv en besked");
-    expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Send besked"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Luk", "Send besked"]);
     expect(all(card, "dialog .switch-row")).toEqual([]);
     await tap(card, PRIMARY, "Send besked");
     expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
@@ -725,7 +725,7 @@ describe("the sick card", () => {
     expect(windowText(card)).toContain("Aula Connects indstillinger tillader ikke dette.");
   });
 
-  it("checks before a report, the report waiting while it runs", async () => {
+  it("checks before a report, the report waiting while it runs in the summary it fills in", async () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
@@ -737,11 +737,24 @@ describe("the sick card", () => {
       }),
     });
     await choose(card, "Ida");
-    expect(windowText(card)).toContain("Henter fra Aula…");
+    const summary = find(card, "dialog .sick-summary", undefined, HTMLElement);
+    expect(summary.querySelector("ha-icon")?.getAttribute("icon")).toBe("mdi:thermometer");
+    expect(texts(card, "dialog .sick-summary-text > *")).toEqual([
+      "Ida meldes syg i dag",
+      "Henter fra Aula…",
+    ]);
+    expect(all(card, "dialog .sick-summary-text [aria-busy]")).toHaveLength(1);
+    expect(all(card, "dialog p.status")).toEqual([]);
     expect(find(card, PRIMARY).disabled).toBe(true);
     answer({ route: "aula", child_found: true, sick_today: false });
     await settled(card);
     expect(windowText(card)).not.toContain("Henter fra Aula…");
+    expect(find(card, "dialog .sick-summary", undefined, HTMLElement)).toBe(summary);
+    expect(texts(card, "dialog .sick-summary-text > *")).toEqual([
+      "Ida meldes syg i dag",
+      "Torsdag 29. oktober · Kan fortrydes i dag",
+    ]);
+    expect(all(card, "dialog .sick-summary-text [aria-busy]")).toEqual([]);
     expect(find(card, PRIMARY).disabled).toBe(false);
     expect(sent(hass.callWS.mock.calls, "sick/check")).toHaveLength(1);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
@@ -775,7 +788,7 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
   });
 
-  it("shows a child the check finds reported sick already as done, and offers no report", async () => {
+  it("shows a child the check finds reported sick already as done, offers no report, and says Luk once it is taken back, for any child chosen then", async () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
@@ -788,9 +801,16 @@ describe("the sick card", () => {
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
+    expect(texts(card, "dialog .window-actions .text-button")).toEqual(["Luk"]);
+    await tap(card, "dialog .face-choice", "Oskar");
+    expect(texts(card, "dialog .window-actions .text-button")).toEqual(["Luk"]);
+    await tap(card, "dialog .face-choice", "Ida");
     expect(windowText(card)).not.toContain("Ida er meldt syg i dag");
     expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(false);
-    expect(sent(hass.callWS.mock.calls, "sick/check")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "sick/check")).toMatchObject([
+      { child_id: 1001 },
+      { child_id: 1002 },
+    ]);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
   });
 
@@ -938,7 +958,7 @@ describe("choosing the child", () => {
     expect(find(card, PRIMARY, "Færdig").disabled).toBe(false);
   });
 
-  it("writes after a report without a message, sending the report not again", async () => {
+  it("writes after a report without a message, sending the report not again, closed by Luk", async () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       config: { sick_write: false },
@@ -948,7 +968,7 @@ describe("choosing the child", () => {
     await tap(card, PRIMARY, "Meld syg i dag");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Skriv en besked", "Færdig"]);
     await tap(card, "dialog .window-actions .text-button", "Skriv en besked");
-    expect(texts(card, "dialog .window-actions button")).toEqual(["Annullér", "Send besked"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Luk", "Send besked"]);
     await tap(card, PRIMARY, "Send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(sent(hass.callWS.mock.calls, "message/reply")).toMatchObject([{ child_id: 1001 }]);

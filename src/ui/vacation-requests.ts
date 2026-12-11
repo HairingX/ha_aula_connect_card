@@ -39,6 +39,7 @@ import {
   windowWait,
   WINDOW_WAIT,
   unsure,
+  closeText,
   type Step,
 } from "./outcome.ts";
 import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
@@ -488,7 +489,13 @@ function requestWindow(
       waiting.map((item) => stepOf(answer, item)).find((step) => unsure(step.error)),
     )}
     <div class="window-actions">
-      <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+      <button class="text-button" type="button" @click=${close}>
+        ${closeText(
+          t,
+          items.map((item) => stepOf(answer, item)),
+          answer.busy,
+        )}
+      </button>
       <button
         class="filled-button"
         type="button"

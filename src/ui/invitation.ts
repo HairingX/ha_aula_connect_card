@@ -54,6 +54,7 @@ import {
   whileOnline,
   windowWait,
   WINDOW_WAIT,
+  closeText,
   type Step,
 } from "./outcome.ts";
 import { alert, aula, icon, listOf, timeSpan, timeText } from "./primitives.ts";
@@ -417,7 +418,7 @@ function answerPart(
                 update();
               }}
             >
-              ${t("cancel")}
+              ${closeText(t, [step])}
             </button>`
           : nothing
       }
@@ -678,7 +679,7 @@ function meetingTimes(
                 update();
               }}
             >
-              ${t("cancel")}
+              ${closeText(t, [step])}
             </button>`
           : nothing
       }

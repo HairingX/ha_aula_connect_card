@@ -13,6 +13,7 @@ import { find, root, settled, tap, texts, type, windowText } from "./family-help
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
 const THURSDAY = "2026-10-29";
+const CLOSE = "dialog .window-actions .text-button";
 
 const PACK: readonly PackItem[] = [
   packItem("Idrætstaske", {
@@ -441,7 +442,7 @@ describe("a change of what is brought, its answer lost with the connection", () 
     expect(windowText(card)).toContain("Ændringen er gemt.");
   });
 
-  it("closed and opened anew, is offered again", async () => {
+  it("closed by Luk and opened anew, is offered again", async () => {
     const add = lostOnce();
     const { card } = await mount(
       OVERVIEW,
@@ -449,9 +450,11 @@ describe("a change of what is brought, its answer lost with the connection", () 
       options({ commands: { "aula_connect/pack/change/add": add } }),
     );
     await replaceBadetoj(card);
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, "dialog .filled-button");
     expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
-    await tap(card, "dialog .text-button", "Annullér");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
+    await tap(card, "dialog .text-button", "Luk");
     await replaceBadetoj(card);
     await tap(card, "dialog .filled-button");
     expect(add).toHaveBeenCalledTimes(2);
@@ -495,7 +498,7 @@ describe("a change of what is brought, once it may have been kept", () => {
     { ...present(CHILDREN[1]), entry_id: "entry-b" },
   ];
 
-  it("saved for Ida and refused for Oskar, keeps its choices and sends the same change for Oskar", async () => {
+  it("saved for Ida and refused for Oskar, keeps its choices, closed by Luk, and sends the same change for Oskar", async () => {
     let refused = false;
     const add = vi.fn((message: Record<string, unknown>) => {
       if (message.entry_id !== "entry-b" || refused) return { id: "new" };
@@ -510,6 +513,7 @@ describe("a change of what is brought, once it may have been kept", () => {
     await replaceBadetoj(card);
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
     await tap(card, "dialog .filled-button");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(
       all(card, "dialog .choice, dialog .pack-name").every(
         (element) => (element as HTMLButtonElement).disabled,
@@ -619,7 +623,7 @@ describe("the request a window of what is brought sends with each save", () => {
     );
     await replaceBadetoj(card);
     await tap(card, "dialog .filled-button");
-    await tap(card, "dialog .text-button", "Annullér");
+    await tap(card, "dialog .text-button", "Luk");
     await replaceBadetoj(card);
     await tap(card, "dialog .filled-button");
     const [first, anew] = requests({ callWS: hass.callWS.mock });

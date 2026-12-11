@@ -345,7 +345,7 @@ const TEXTS = {
   galleryNext: ["Next", "Næste"],
   galleryBack: ["All pictures", "Alle billeder"],
   galleryDownload: ["Download", "Hent"],
-  galleryOriginal: ["Load original", "Hent original"],
+  galleryOriginal: ["Show original", "Vis original"],
   galleryOriginalLoading: ["Loading original …", "Henter original …"],
   galleryOriginalShown: ["Original", "Original"],
   galleryOriginalFailed: [
@@ -918,6 +918,7 @@ const TEXTS = {
   attnNews: ["Unread posts", "Ulæste opslag"],
   attnGallery: ["Unseen pictures", "Usete billeder"],
   attnInvitations: ["Invitations", "Invitationer"],
+  attnRequestsWord: ["Vacation", "Ferie"],
   attnInvitationsCount: [
     { one: "{n} invitation awaiting an answer", other: "{n} invitations awaiting an answer" },
     { one: "{n} invitation mangler svar", other: "{n} invitationer mangler svar" },

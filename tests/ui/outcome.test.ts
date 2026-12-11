@@ -4,7 +4,14 @@ import { render } from "lit/html.js";
 import { ChangeFailed } from "../../src/core/api.ts";
 import type { CallWS } from "../../src/core/types.ts";
 import type { CardState } from "../../src/ui/card.ts";
-import { attempt, follow, listedNote, stepFailure, type Step } from "../../src/ui/outcome.ts";
+import {
+  attempt,
+  closeText,
+  follow,
+  listedNote,
+  stepFailure,
+  type Step,
+} from "../../src/ui/outcome.ts";
 import { Waiting } from "../../src/ui/waiting.ts";
 import { listed, type ListedFields } from "../fixtures/listed.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -253,5 +260,42 @@ describe("a change that failed with an error not Aula Connect's", () => {
     expect(done).toBe(false);
     expect(made.held).toBeUndefined();
     expect(made.lost).toBe(false);
+  });
+});
+
+describe("the button that closes a window acting in Aula", () => {
+  const failed = (code: string): ChangeFailed =>
+    new ChangeFailed({ code, message: "" }, { type: "aula_connect/sick/report" });
+
+  it("says Annullér while nothing of the window went to Aula, or what was sent was refused or not done", () => {
+    expect(closeText(CTX.t, [step(), step()])).toBe("Annullér");
+    expect(closeText(CTX.t, [step({ error: failed("home_assistant_error") })])).toBe("Annullér");
+    expect(closeText(CTX.t, [step({ error: failed("not_done") })])).toBe("Annullér");
+    expect(
+      closeText(CTX.t, [
+        step({ error: failed("unsettled"), held: { id: "u-other", same: false } }),
+      ]),
+    ).toBe("Annullér");
+  });
+
+  it("says Luk once anything is on its way, done, partly done, or cannot be seen to have gone", () => {
+    expect(closeText(CTX.t, [step(), step({ busy: true })])).toBe("Luk");
+    expect(closeText(CTX.t, [step({ done: true })])).toBe("Luk");
+    expect(closeText(CTX.t, [step()], true)).toBe("Luk");
+    expect(closeText(CTX.t, [step({ error: failed("unknown") })])).toBe("Luk");
+    expect(
+      closeText(CTX.t, [
+        step({ error: new ChangeFailed(lostCommand(), { type: "aula_connect/sick/report" }) }),
+      ]),
+    ).toBe("Luk");
+    expect(
+      closeText(CTX.t, [step({ error: failed("unsettled"), held: { id: "u-own", same: true } })]),
+    ).toBe("Luk");
+  });
+
+  it("is in English where Home Assistant is", () => {
+    const english = contextOf(scenarioNamed("thu-1000"), "en");
+    expect(closeText(english.t, [step()])).toBe("Cancel");
+    expect(closeText(english.t, [step({ done: true })])).toBe("Close");
   });
 });

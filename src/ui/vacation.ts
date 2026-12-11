@@ -26,6 +26,7 @@ import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
 import { concerning, meetsDays } from "./waiting.ts";
 import {
+  closeText,
   held,
   follow,
   listedNotes,
@@ -319,7 +320,9 @@ function addWindow(
     )}
     ${windowWait(state, t, draft)}
     <div class="window-actions">
-      <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+      <button class="text-button" type="button" @click=${close}>
+        ${closeText(t, [draft], draft.saved.size > 0)}
+      </button>
       <button
         class="filled-button"
         type="button"
@@ -452,7 +455,9 @@ export function openDeleteVacation(
             ${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
             ${windowWait(state, t, step)}
             <div class="window-actions">
-              <button class="text-button" type="button" @click=${close}>${t("cancel")}</button>
+              <button class="text-button" type="button" @click=${close}>
+                ${closeText(t, [step], deleted.size > 0)}
+              </button>
               <button
                 class="filled-button danger"
                 type="button"

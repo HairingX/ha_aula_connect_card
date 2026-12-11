@@ -95,6 +95,8 @@ interface Held {
   readonly command: string;
   /** A listed change that concerns the window, where it shows one; the id is the tests'. */
   readonly listed?: Omit<ListedFields, "id">;
+  /** The button beside the one that sends, which closes the window or the part it is in. */
+  readonly cancel?: string;
 }
 
 function absence(change: string, config: Record<string, unknown> = {}, today = sickToday()) {
@@ -142,6 +144,9 @@ function messages(found: Found) {
 /** The fixtures' Thursday, as a listed change of a child's day tells it. */
 const TODAY = { from: "2026-10-29", to: "2026-10-29" };
 
+const CANCEL = "dialog .window-actions:not(.check-again) .text-button";
+const EVENT_CANCEL = "dialog .event-act .window-actions:not(.check-again) .text-button";
+
 const MEETING = ['.focus-day [data-block="timetable"] .more'] as const;
 
 const WINDOWS: readonly Held[] = [
@@ -151,6 +156,7 @@ const WINDOWS: readonly Held[] = [
     open: [[".family-row .text-button", "Fortryd"]],
     send: [PRIMARY, "Fortryd sygemeldingen"],
     command: "sick/undo",
+    cancel: CANCEL,
     listed: { command: "sick/report", children: [OSKAR.child_id], about: TODAY },
   },
   {
@@ -159,6 +165,7 @@ const WINDOWS: readonly Held[] = [
     open: [['[data-detail="sick"]'], ["dialog .face-choice", "Ida"]],
     send: [PRIMARY, "Meld syg i dag"],
     command: "sick/report",
+    cancel: CANCEL,
     listed: { command: "sick/undo", children: [IDA.child_id], about: TODAY },
   },
   {
@@ -175,6 +182,7 @@ const WINDOWS: readonly Held[] = [
     open: [['[data-detail="sick"]'], ["dialog .face-choice", "Oskar"]],
     send: ["dialog .done-line .text-button", "Fortryd sygemeldingen"],
     command: "sick/undo",
+    cancel: CANCEL,
   },
   {
     name: "the window that registers a vacation",
@@ -183,6 +191,7 @@ const WINDOWS: readonly Held[] = [
     fill: (card) => type(card, 'dialog input[type="date"]', "2026-11-02"),
     send: [PRIMARY, "Meld ferie/fri"],
     command: "vacation/add",
+    cancel: CANCEL,
     listed: {
       command: "vacation/delete",
       children: [IDA.child_id],
@@ -195,6 +204,7 @@ const WINDOWS: readonly Held[] = [
     open: [['.family-row [data-detail^="vacation|"]']],
     send: ["dialog .filled-button.danger"],
     command: "vacation/delete",
+    cancel: CANCEL,
     listed: { command: "vacation/add", children: [OSKAR.child_id] },
   },
   {
@@ -208,6 +218,7 @@ const WINDOWS: readonly Held[] = [
     },
     send: [PRIMARY, "Send svar"],
     command: "vacation_request/answer",
+    cancel: CANCEL,
     listed: {
       command: "vacation_request/answer",
       children: [OSKAR.child_id],
@@ -235,6 +246,7 @@ const WINDOWS: readonly Held[] = [
     ],
     send: ["dialog .event-act .window-actions .filled-button"],
     command: "meeting/move",
+    cancel: EVENT_CANCEL,
     listed: {
       command: "meeting/book",
       children: [IDA.child_id],
@@ -626,6 +638,65 @@ describe("every window that sends a change in Aula, a change concerning it liste
       expect(sendOn(card, window)).toBe(true);
       await tap(card, CHECK);
       expect(sentOf(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: OTHER }]);
+    },
+  );
+});
+
+describe("every window that sends a change in Aula, its close button", () => {
+  const CLOSING = EACH.filter(([, window]) => window.cancel !== undefined);
+
+  it.each(CLOSING)(
+    "%s: says Annullér before anything is sent, and Luk once the change may have gone",
+    async (_name, window) => {
+      refused = "unknown";
+      try {
+        const { card, hass } = await opened(window);
+        const cancel = window.cancel ?? "";
+        expect(texts(card, cancel)).toEqual(["Annullér"]);
+        await tap(card, ...window.send);
+        await list(card, hass, { id: OWN, command: window.command });
+        expect(texts(card, cancel)).toEqual(["Luk"]);
+        await list(card, hass, { id: OWN, command: window.command, status: "not_done" });
+        expect(offered(card, window)).toBe(true);
+        expect(texts(card, cancel)).toEqual(["Annullér"]);
+      } finally {
+        refused = "lost";
+      }
+    },
+  );
+
+  it.each(CLOSING)(
+    "%s: says Luk while the answer to its tap is lost, and Annullér where nothing was sent",
+    async (_name, window) => {
+      const { card } = await sentAs(window, "lost");
+      expect(texts(card, window.cancel ?? "")).toEqual(["Luk"]);
+      request = { status: "unknown" };
+      try {
+        await vi.advanceTimersByTimeAsync(1_000);
+        await settled(card);
+        expect(offered(card, window)).toBe(true);
+        expect(texts(card, window.cancel ?? "")).toEqual(["Annullér"]);
+      } finally {
+        request = { status: "preparing" };
+      }
+    },
+  );
+
+  it.each(CLOSING)(
+    "%s: says Annullér where its change was refused before it was sent",
+    async (_name, window) => {
+      const { card } = await sentAs(window, "not_written");
+      expect(texts(card, window.cancel ?? "")).toEqual(["Annullér"]);
+      refused = "clash";
+      try {
+        const other = await opened(window);
+        await list(other.card, other.hass, { id: OTHER, command: window.command });
+        await tap(other.card, ...window.send);
+        expect(sendOn(other.card, window)).toBe(false);
+        expect(texts(other.card, window.cancel ?? "")).toEqual(["Annullér"]);
+      } finally {
+        refused = "lost";
+      }
     },
   );
 });

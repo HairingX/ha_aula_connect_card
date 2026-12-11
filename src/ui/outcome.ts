@@ -182,6 +182,26 @@ export function held(step: Step): boolean {
   return step.busy || unsure(step.error);
 }
 
+// Whether something of the step went to Aula: on its way, done, or not to be seen whether it
+// went. A tap refused because another change it clashes with is not settled sent nothing.
+function gone(step: Step): boolean {
+  return step.busy || step.done || (unsure(step.error) && step.held?.same !== false);
+}
+
+/**
+ * Says the button that closes a window acting in Aula, or the part of it that does: **Annullér**
+ * while nothing of it has gone to Aula, and **Luk** once any of `steps` is on its way, done, or not
+ * to be seen whether it went, or `partly` says some of it is done, as closing takes nothing back.
+ */
+export function closeText(t: Translate, steps: readonly Step[], partly = false): string {
+  return t(partly || anyGone(steps) ? "close" : "cancel");
+}
+
+/** Whether any of the steps has sent its change, or cannot tell that it did not. */
+export function anyGone(steps: readonly Step[]): boolean {
+  return steps.some(gone);
+}
+
 // Whether an action's answer says Aula answered with an error though the change was done.
 function answeredAfterError(answer: unknown): boolean {
   return typeof answer === "object" && answer !== null && "afterError" in answer

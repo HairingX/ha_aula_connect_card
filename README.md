@@ -136,7 +136,8 @@ and **Gem ændring** sends it again on a tap. Each window makes a key of its own
 every save from it carries that key, so that Aula Connect keeps the change only once however many
 times it is sent; a window opened anew is a new change. Once a
 change is saved for some children, or its answer did not come, its choices are locked, so that
-**Gem ændring** sends that same change again, to the rest alone; **Annullér** still closes it. A
+**Gem ændring** sends that same change again, to the rest alone; the window still closes, by
+**Luk**, which it says in place of **Annullér** from then on. A
 **Slet** whose answer was lost the same way says so, and deletes it again on a tap, as deleting a
 change already deleted does nothing more; one that failed says it could not be deleted. Where
 Aula Connect does not know the login or the child, as before a reload, the window says so and to
@@ -332,7 +333,9 @@ of [Notifikationer](#notifikationer) (`notifikationer?omraade=overblik`, `?omraa
 The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
 is read through: the overview reads neither the posts nor the albums to count them. On a wide
 screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
-each with its count, a tap on one opening its list, or the page of what is only counted. A request
+each with a word under it - **Ferie**, **Invitationer**, **Beskeder**, **Nyheder**, **Billeder** -
+and its count, in one row that scrolls sideways where they do not fit, a tap on one opening its
+list, or the page of what is only counted. A request
 awaiting an answer is marked, as that is what must not be forgotten. A tap opens it - an invitation or a
 meeting the same window as from the week - and once it is answered, booked or read it is gone. The
 invitations and meetings are told by the calendar's unread notifications, read as
@@ -747,7 +750,9 @@ holds the message about it, so that the button, **Meld syg i dag og send besked*
 window names the institution only where the children are at more than one.
 
 - Before the button can be tapped, Aula Connect checks that the child can be reported sick from here;
-  it sends nothing doing so. Where the child can't be, the window says so and to report sick in
+  it sends nothing doing so. Meanwhile the window already says "Ida meldes syg i dag", with
+  "Henter fra Aula…" where the day goes until the check answers, so that the window keeps its
+  height. Where the child can't be, the window says so and to report sick in
   Aula, and offers no button; where the child is reported sick today already, it says that
   instead. A child chosen before its day has come from Aula waits for it, as the day tells how
   the child is reported sick.
@@ -870,7 +875,7 @@ its connection was lost, an album shows the pictures already read at once, witho
 tap on one shows it on the whole screen, as large as it fits - a video plays there, a touch on it
 left to its own controls - with the children tagged in it, its tile standing in while the large
 picture comes and the pictures beside it read ahead. It shows Aula's picture made for a screen;
-**Hent original**, under it, loads the picture as it was taken and shows it in its place, saying
+**Vis original**, under it, loads the picture as it was taken and shows it in its place, saying
 **Henter original …** while it comes and **Original** once it has; where it cannot be loaded, the
 button says **Kunne ikke hente originalen – prøv igen**, and a tap on it tries again. Whether a
 picture saved from the screen with a long press is then the original depends on the app's browser,
@@ -987,6 +992,11 @@ the parts and the count it was sent for.
 ### When Aula answers with an error
 
 Every window that changes something in Aula sends it once, on a tap, and never again by itself.
+The button beside the one that sends says **Annullér** until something of it has gone to Aula,
+and **Luk** once anything is on its way, done, done for some of the children, or cannot be seen
+to have gone, as closing a window takes back nothing it sent; refused before it was sent, or read
+back as not done, nothing was done, and it says **Annullér** again. It closes the window, or the
+part of it, alike either way.
 Where the change could not be sent, or Aula refused it, nothing was done: the window says "Det
 kunne ikke gøres i Aula lige nu. Prøv igen senere.", and its button sends it again on a tap. Only
 a change that went to Aula without a good answer is read back, and the window says what Aula

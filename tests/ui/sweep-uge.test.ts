@@ -291,12 +291,12 @@ describe("Gem of a change of what is brought, while it runs", () => {
     expect(windowText(card)).toContain("Ændringen er gemt.");
   });
 
-  it("closed while it saves and opened anew, is a fresh form with a new request", async () => {
+  it("closed by Luk while it saves and opened anew, is a fresh form with a new request", async () => {
     const slow = held();
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ [ADD]: slow.answer }));
     await replaceBadetoj(card);
     await tap(card, "dialog .filled-button");
-    await tap(card, "dialog .text-button", "Annullér");
+    await tap(card, "dialog .text-button", "Luk");
     expect(windowText(card)).toBe("");
     slow.resolve({ id: "new" });
     await settled(card);

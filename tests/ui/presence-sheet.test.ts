@@ -627,7 +627,7 @@ describe("a repeat", () => {
     expect(open.closest(".kg-repeat")).toBeNull();
   });
 
-  it("is deleted from the day in a step of its own, read back by its listed change where Aula did not answer", async () => {
+  it("is deleted from the day in a step of its own, read back by its listed change where Aula did not answer, its Annullér saying Tilbage meanwhile", async () => {
     const results = ["not_done", "done"];
     let code: string | undefined = "home_assistant_error";
     const { card, hass } = await presence({
@@ -640,6 +640,8 @@ describe("a repeat", () => {
         "aula_connect/check": () => ({ result: results.shift() }),
       }),
     });
+    const back = (): string[] =>
+      texts(card, "dialog .window-actions:not(.check-again) .text-button");
     await tap(card, row(1001, TODAY));
     await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
@@ -653,13 +655,16 @@ describe("a repeat", () => {
     expect(texts(card, "dialog .alert")).toEqual([
       "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
     ]);
+    expect(back()).toEqual(["Annullér"]);
     code = "unknown";
     await tap(card, "dialog .kg-delete");
     await settled(card);
     expect(find(card, "dialog .kg-delete").disabled).toBe(true);
+    expect(back()).toEqual(["Tilbage"]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual(["Gentagelsen blev ikke slettet."]);
+    expect(back()).toEqual(["Annullér"]);
     // Aula Connect lists a change settled only for a minute.
     hass.connection.unsettled.length = 0;
     hass.connection.listUnsettled();
