@@ -609,7 +609,9 @@ a row says **Hver sin**, and left empty, each keeps its own:
   for which children it is not offered, and what follows from it right under it: for **Hentes af**, who collects - the parents and the others who may collect
   them, filtered as you type, and, from two letters, the classes' contact lists where the login
   reads them; a name not saved before is added for the children who have it not before the times
-  are saved, once, and **Tilføj** at the end of its label adds a name who may collect - and for
+  are saved, once, only where it was chosen; a name typed and left unchosen stays in the field,
+  which says to choose or clear it, and nothing is saved meanwhile. **Tilføj** at the end of its
+  label adds a name who may collect - and for
   **Gå hjem med**, the children each child may go home with, asked of Aula only once it is chosen.
 - A row for each rarer choice, saying what it is now, which opens it as a step of its own, with
   **Tilbage** and **Færdig** back to the day: **Gentag**, "Kun denne dag", where the day may

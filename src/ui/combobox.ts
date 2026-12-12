@@ -26,6 +26,8 @@ export interface Combo {
   said: string;
   /** Whether the focus given to the field now leaves its list closed. */
   quiet: boolean;
+  /** A new name typed and left without being added; undefined where none is. */
+  left: string | undefined;
 }
 
 /** A child chosen in the sheet, as the combobox sees it. */
@@ -242,6 +244,7 @@ export function comboField(options: ComboOptions): TemplateResult {
       return;
     }
     combo.query = undefined;
+    combo.left = undefined;
     combo.active = -1;
     options.choose(option.value);
   };
@@ -269,23 +272,29 @@ export function comboField(options: ComboOptions): TemplateResult {
         </div>`;
   const parentsShown = saved.filter((option) => option.kind === "parent");
   const othersShown = saved.filter((option) => option.kind === "other");
-  const help = joinSentences(
-    [
-      mixed
-        ? t("kgBefore", {
-            list: kids
-              .map((kid) => `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`)
-              .join(" · "),
-          })
-        : "",
-      contacts ? t("kgSearchContacts") : "",
-      adding.length > 0 && options.value !== ""
-        ? kids.length === adding.length
-          ? t("kgNewNameAll", { names: names(adding) })
-          : t("kgAddedFor", { names: names(adding) })
-        : "",
-    ].filter(Boolean),
-  );
+  const help =
+    combo.left !== undefined
+      ? t("kgWhoLeft", { name: combo.left })
+      : joinSentences(
+          [
+            mixed
+              ? t("kgBefore", {
+                  list: kids
+                    .map(
+                      (kid) =>
+                        `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`,
+                    )
+                    .join(" · "),
+                })
+              : "",
+            contacts ? t("kgSearchContacts") : "",
+            adding.length > 0 && options.value !== ""
+              ? kids.length === adding.length
+                ? t("kgNewNameAll", { names: names(adding) })
+                : t("kgAddedFor", { names: names(adding) })
+              : "",
+          ].filter(Boolean),
+        );
   return html`<div class="kg-field kg-who">
     <div class="kg-label-row">
       <label class="field-label" for="kg-who">${t("kgWho")}</label>${options.action}
@@ -302,11 +311,12 @@ export function comboField(options: ComboOptions): TemplateResult {
         aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
         aria-describedby="kg-who-help kg-who-error"
         aria-invalid=${options.errors.length > 0 ? "true" : "false"}
-        .value=${combo.query ?? shownValue}
+        .value=${combo.query ?? combo.left ?? shownValue}
         ?disabled=${options.busy}
         @focus=${() => {
           if (combo.query === undefined && !combo.quiet) {
-            combo.query = shownValue;
+            combo.query = combo.left ?? shownValue;
+            combo.left = undefined;
             options.changed();
           }
         }}
@@ -333,6 +343,7 @@ export function comboField(options: ComboOptions): TemplateResult {
           } else if (event.key === "Escape" && combo.query !== undefined) {
             event.preventDefault();
             combo.query = undefined;
+            combo.left = undefined;
             options.changed();
           }
         }}
@@ -341,6 +352,8 @@ export function comboField(options: ComboOptions): TemplateResult {
             pick(exact);
             return;
           }
+          // A new name is added only by its own choice, so one left unchosen stays to be seen.
+          combo.left = typed ? query : undefined;
           combo.query = undefined;
           combo.active = -1;
           options.changed();
@@ -348,9 +361,11 @@ export function comboField(options: ComboOptions): TemplateResult {
       />${options.adorn.button}${options.adorn.list}
     </div>
     <p class="field-help" id="kg-who-help" ?hidden=${!parentOf && help === ""}>
-      ${parentOf ? html`<span class="kg-who-hint">${parentOf.relation}</span>` : nothing}${
-        parentOf && help !== "" ? " · " : ""
-      }${help}
+      ${
+        parentOf && combo.left === undefined
+          ? html`<span class="kg-who-hint">${parentOf.relation}</span>`
+          : nothing
+      }${parentOf && combo.left === undefined && help !== "" ? " · " : ""}${help}
     </p>
     ${open && status !== "" ? html`<p class="kg-status">${status}</p>` : nothing}
     <div

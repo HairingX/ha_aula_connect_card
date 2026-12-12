@@ -361,7 +361,13 @@ class Sheet {
   #adds: Added[] = [];
   /** The names added from the window over the sheet, for the children they were added for. */
   readonly #named: { readonly name: string; readonly ids: readonly number[] }[] = [];
-  readonly #combo: Combo = { query: undefined, active: -1, said: "", quiet: false };
+  readonly #combo: Combo = {
+    query: undefined,
+    active: -1,
+    said: "",
+    quiet: false,
+    left: undefined,
+  };
   readonly #overlaps: Loads<PlanOverlap | null>;
   readonly #goHome: Loads<GoHomeWith[]>;
   readonly #contacts: Loads<Contact[]>;
@@ -522,8 +528,10 @@ class Sheet {
     // A field gone takes what was written in it along, and the sheet is drawn again without it;
     // with no child chosen, every field waits for one.
     const gone = [...this.#raw.keys()].filter((field) => !this.#drawn.has(field));
-    if (chosen.length > 0 && gone.length > 0) {
+    const whoGone = this.#combo.left !== undefined && !this.#drawn.has("who");
+    if (chosen.length > 0 && (gone.length > 0 || whoGone)) {
       for (const field of gone) this.#raw.delete(field);
+      this.#combo.left = undefined;
       return this.render(ctx, close);
     }
     return html`<dialog
@@ -1778,6 +1786,7 @@ class Sheet {
   }
 
   #who(chosen: readonly Ready[], errors: readonly Problem[], ctx: ViewContext): TemplateResult {
+    this.#drawn.add("who");
     const value = common(
       chosen.map((kid) => kid.values.who),
       "",
@@ -2363,27 +2372,29 @@ class Sheet {
       ? t("kgWaitSave")
       : adding
         ? t("kgWaitPickup", { who: adding.name })
-        : chosen.length === 0
-          ? t(checkFirst ? "kgHeldWait" : "kgChooseOne")
-          : targets.length === 0
-            ? unreadable
-              ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
-              : t("kgNothingChanged")
-            : refused.length > 0
-              ? t("kgFixToSave", {
-                  name: possessive(
-                    listOf(
-                      refused.map((kid) => kid.name),
+        : this.#combo.left !== undefined && this.#drawn.has("who")
+          ? t("kgWhoLeftSave")
+          : chosen.length === 0
+            ? t(checkFirst ? "kgHeldWait" : "kgChooseOne")
+            : targets.length === 0
+              ? unreadable
+                ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
+                : t("kgNothingChanged")
+              : refused.length > 0
+                ? t("kgFixToSave", {
+                    name: possessive(
+                      listOf(
+                        refused.map((kid) => kid.name),
+                        ctx,
+                      ),
                       ctx,
                     ),
-                    ctx,
-                  ),
-                })
-              : asking.length > 0
-                ? t("kgOverlapWait")
-                : failed.length > 0
-                  ? t("kgOverlapFailedWait")
-                  : undefined;
+                  })
+                : asking.length > 0
+                  ? t("kgOverlapWait")
+                  : failed.length > 0
+                    ? t("kgOverlapFailedWait")
+                    : undefined;
     const first = problems[0];
     const records = kids.flatMap((kid) => (kid.record ? [kid] : []));
     const discardable = records.filter((kid) => kid.chosen && kid.record?.status !== "saving");

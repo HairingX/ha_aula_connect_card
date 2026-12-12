@@ -114,7 +114,7 @@ describe("who collects", () => {
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
   });
 
-  it("takes a saved name typed out in full, on Enter or as the focus leaves", async () => {
+  it("takes a saved name typed out in full, on Enter or as the focus leaves, and only that", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
     await search(card, "Mormor Grethe");
@@ -129,10 +129,37 @@ describe("who collects", () => {
     await search(card, "Peter");
     who(card).dispatchEvent(new Event("blur"));
     await settled(card);
+    expect(who(card).value).toBe("Peter");
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    await key(card, "Escape");
     expect(who(card).value).toBe("Peter Testesen");
     await save(card);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
     expect(sent(hass, "pickup/add")).toEqual([]);
+  });
+
+  it("keeps a new name typed but not added, saying so, and saves nothing until it is added or let go", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    await search(card, "Onkel Bo");
+    who(card).dispatchEvent(new Event("blur"));
+    await settled(card);
+    expect(who(card).value).toBe("Onkel Bo");
+    expect(who(card).getAttribute("aria-expanded")).toBe("false");
+    expect(texts(card, "#kg-who-help")).toEqual([
+      "”Onkel Bo” er ikke valgt endnu: vælg Tilføj ”Onkel Bo” på listen, eller ryd feltet.",
+    ]);
+    expect(texts(card, "#kg-save-note")).toEqual(["Vælg eller ryd navnet i Hvem henter."]);
+    await save(card);
+    expect(sent(hass, "plan/save")).toEqual([]);
+    who(card).dispatchEvent(new Event("focus"));
+    await settled(card);
+    expect(who(card).value).toBe("Onkel Bo");
+    expect(options(card)).toEqual(["Tilføj ”Onkel Bo” som henteansvarlig"]);
+    await key(card, "Escape");
+    expect(who(card).value).toBe("Lise Testesen");
+    expect(texts(card, "#kg-save-note")).not.toContain("Vælg eller ryd navnet i Hvem henter.");
   });
 
   it("keeps the name the arrow keys are on in view", async () => {

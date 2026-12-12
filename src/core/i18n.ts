@@ -1283,6 +1283,14 @@ const TEXTS = {
     "Fra klassernes kontaktlister · tilføjes i Aula, når du gemmer",
   ],
   kgAddName: ["Add “{name}” as a pickup person", "Tilføj ”{name}” som henteansvarlig"],
+  kgWhoLeft: [
+    "“{name}” is not chosen yet: choose Add “{name}” in the list, or clear the field.",
+    "”{name}” er ikke valgt endnu: vælg Tilføj ”{name}” på listen, eller ryd feltet.",
+  ],
+  kgWhoLeftSave: [
+    "Choose or clear the name in Who collects.",
+    "Vælg eller ryd navnet i Hvem henter.",
+  ],
   kgContactsRetry: ["Try reading the contact lists again", "Prøv igen at hente kontaktlisterne"],
   kgGoesWith: ["{name} goes home with", "{name} går hjem med"],
   kgChoose: ["Choose", "Vælg"],
