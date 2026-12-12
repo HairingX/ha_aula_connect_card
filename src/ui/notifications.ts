@@ -36,7 +36,6 @@ import {
   apiError,
   aula,
   icon,
-  label,
   listOf,
   loading,
   refreshButton,
@@ -350,7 +349,7 @@ export function openClear(
         cleared
           ? nothing
           : html`<p class="window-note notif-warning">
-              ${icon("mdi:alert-outline")}<span>${t("clearWarning")}</span>
+              ${icon("mdi:alert-outline")}<span>${t("clearAfter")}</span>
             </p>`
       }
       ${
@@ -358,33 +357,24 @@ export function openClear(
           ? open.messagesError === undefined
             ? loading(t)
             : apiError(open.messagesError, t)
-          : html`<ul class="notif-facts">
-              ${
-                shown.parts.length > 0
-                  ? html`<li>${t("clearAreas", { areas: names })}</li>`
-                  : nothing
-              }
-              ${
-                cleared
-                  ? nothing
-                  : html`<li>${label(t("clearCount", { n: shown.count }))}</li>
-                      <li>${t("clearAfter")}</li>
-                      ${
-                        shown.parts.includes("messages")
-                          ? html`<li>${t("clearThreads")}</li>`
-                          : nothing
-                      }`
-              }
-            </ul>`
+          : cleared
+            ? nothing
+            : html`<ul class="notif-facts">
+                ${
+                  shown.parts.length > 0
+                    ? html`<li>${t("clearWhat", { areas: names })}</li>
+                        <li>${t("clearKeeps")}</li>`
+                    : nothing
+                }
+                ${shown.parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
+              </ul>`
       }
       ${stepFailure(state, step, ctx)}
       ${cleared ? nothing : html`${listedNotes(state, listed, ctx, step)}${windowWait(state, t, step)}`}
       ${
         cleared
           ? html`<p class="done-line done-action">
-                ${icon("mdi:check-circle-outline")}<span
-                  >${t("clearDone", { n: cleared.cleared })}</span
-                >
+                ${icon("mdi:check-circle-outline")}<span>${t("clearDone", { areas: names })}</span>
               </p>
               ${stepAfterError(step, t("afterCleared"), t)}
               ${
@@ -429,8 +419,8 @@ export function openClear(
                       step.busy
                         ? t("sending")
                         : kind === undefined
-                          ? t("clearSendAll", { n: shown.count })
-                          : t("clearSendArea", { n: shown.count, area: names })
+                          ? t("clearAll")
+                          : t("clearArea", { area: names })
                     }</span
                   >
                 </button>

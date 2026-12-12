@@ -978,14 +978,14 @@ the area's part of Aula, as Aula's own "Ryd notifikationer fra" does, and **Ryd 
 notifikationer** under the areas clears every part with something unread, where Aula Connect's
 options allow clearing. Aula's parts are Kalender, Komme/gå, Beskeder, Overblik (the posts and file
 scanning together), Galleri and Dokumenter; Aula clears nothing of Skema and Administration, which
-have no such button. A tap opens a window with Aula's own warning, "Du er ved at rydde ALLE
-notifikationer for de valgte områder", the parts and how many, and that it cannot be seen
-afterwards what was unread; for the messages, that threads marked unread in Aula stay unread.
-Where how many notifications of messages it would clear cannot be read, it says why, and offers
-no clearing. Its one button says what it does, "Ryd 2 notifikationer for Galleri", and sends it once; where it
-fails, the window says what Aula Connect found reading it back. Once cleared, it says how many it
-cleared, without the warning or a count of what is left; while the clearing is on its way, it keeps
-the parts and the count it was sent for.
+have no such button. Clearing takes away what marks the notifications new, in Aula and on the
+dashboard; the posts, pictures and messages stay. A tap opens a window that says so, with no count:
+which parts it clears, that nothing is deleted, and, as a warning, that it cannot be seen afterwards
+what was unread; for the messages, that threads marked unread in Aula stay unread. Where how many
+notifications of messages it would clear cannot be read, it says why, and offers no clearing. Its
+one button says what it does, "Ryd notifikationer for Galleri", and sends it once; where it fails,
+the window says what Aula Connect found reading it back. Once cleared, it says which parts are
+cleared; while the clearing is on its way, it keeps the parts it was sent for.
 
 ![Clearing an area's notifications](docs/notifications-thu-1000-380-light-blue-da-2child-clear.png)
 

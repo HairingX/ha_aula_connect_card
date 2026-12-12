@@ -261,7 +261,7 @@ describe("the overview of what is unread", () => {
 });
 
 describe("clearing notifications", () => {
-  it("clears an area's part of Aula once, in a window that says what it does", async () => {
+  it("clears an area's part of Aula once, in a window that says what it clears, with no count", async () => {
     const clear = vi.fn(() => ({ cleared: { pictures: 2 } }));
     const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
       commands: commands({ "aula_connect/notifications/clear": clear }),
@@ -269,17 +269,17 @@ describe("clearing notifications", () => {
     expect(texts(card, ".notif-clear button")).toEqual(["Ryd notifikationer for Galleri"]);
     await tap(card, ".notif-clear button");
     const text = windowText(card);
-    expect(text).toContain("Du er ved at rydde ALLE notifikationer for de valgte områder.");
-    expect(text).toContain("Områder: Galleri");
-    expect(text).toContain("2 ulæste notifikationer");
+    expect(text).toContain("Rydder notifikationerne for Galleri, i Aula og her.");
+    expect(text).toContain("Opslag, billeder og beskeder slettes ikke.");
     expect(text).toContain("Bagefter kan det ikke ses, hvad der var ulæst.");
+    expect(text).not.toMatch(/\d/);
     expect(text).not.toContain("Tråde");
     expect(clear).not.toHaveBeenCalled();
-    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
     expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
       { type: "aula_connect/notifications/clear", entry_id: "entry-a", kind: "pictures" },
     ]);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(all(card, "dialog .filled-button")).toEqual([]);
   });
 
@@ -296,7 +296,7 @@ describe("clearing notifications", () => {
     expect(windowText(card)).toContain(
       "Tråde, der er markeret som ulæste i Aula, forbliver ulæste.",
     );
-    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Beskeder");
+    await tap(card, "dialog .filled-button", "Ryd notifikationer for Beskeder");
     expect(windowText(card)).toContain(
       "1 tråd er stadig ulæst, da den er markeret som ulæst i Aula.",
     );
@@ -314,14 +314,16 @@ describe("clearing notifications", () => {
       { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "messages" },
     ]);
     expect(windowText(card)).toContain(
-      "Områder: Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter",
+      "Rydder notifikationerne for Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter, i Aula og her.",
     );
     expect(windowText(card)).toContain("Tråde, der er markeret som ulæste i Aula");
-    await tap(card, "dialog .filled-button", "Ryd alle 10 notifikationer");
+    await tap(card, "dialog .filled-button", "Ryd alle notifikationer");
     expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
       { type: "aula_connect/notifications/clear", entry_id: "entry-a" },
     ]);
-    expect(windowText(card)).toContain("5 notifikationer ryddet");
+    expect(windowText(card)).toContain(
+      "Notifikationerne for Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter er ryddet.",
+    );
   });
 
   it("says nothing of threads marked unread where no notification of a message is cleared", async () => {
@@ -434,11 +436,11 @@ describe("clearing notifications", () => {
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .filled-button");
     expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(2);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
   });
 
-  it("takes notifications found cleared on reading back as cleared, as many as were unread", async () => {
+  it("takes notifications found cleared on reading back as cleared", async () => {
     const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
       commands: commands({
         "aula_connect/notifications/clear": outcomes(["unknown"]),
@@ -446,10 +448,10 @@ describe("clearing notifications", () => {
       }),
     });
     await tap(card, ".notif-clear button");
-    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(1);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
     expect(all(card, "dialog .filled-button")).toEqual([]);
   });
@@ -457,18 +459,16 @@ describe("clearing notifications", () => {
   it("says what was cleared once done, not what is unread since nor that it is about to clear", async () => {
     const { card, hass } = await mountOn("/aula/notifikationer");
     await tap(card, ".notif-clear button", "Ryd alle notifikationer");
-    await tap(card, "dialog .filled-button", "Ryd alle 10 notifikationer");
+    await tap(card, "dialog .filled-button", "Ryd alle notifikationer");
     hass.connection
       .last("aula_connect/unread/subscribe")
       .callback({ unread: { ...EVERY_UNREAD.unread, pictures: [] } });
     await settled(card);
     const text = windowText(card);
-    expect(text).toContain("2 notifikationer ryddet");
     expect(text).toContain(
-      "Områder: Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter",
+      "Notifikationerne for Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter er ryddet.",
     );
-    expect(text).not.toContain("Du er ved at rydde");
-    expect(text).not.toContain("ulæste notifikationer");
+    expect(text).not.toContain("Rydder");
     expect(text).not.toContain("Bagefter kan det ikke ses");
   });
 
@@ -480,15 +480,15 @@ describe("clearing notifications", () => {
       }),
     });
     await tap(card, ".notif-clear button");
-    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
     hass.connection
       .last("aula_connect/unread/subscribe")
       .callback({ unread: { ...EVERY_UNREAD.unread, pictures: [] } });
     await settled(card);
-    expect(windowText(card)).toContain("2 ulæste notifikationer");
-    expect(texts(card, "dialog .filled-button")).toEqual(["Ryd 2 notifikationer for Galleri"]);
+    expect(windowText(card)).toContain("Rydder notifikationerne for Galleri, i Aula og her.");
+    expect(texts(card, "dialog .filled-button")).toEqual(["Ryd notifikationer for Galleri"]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("waits for the messages' count, and offers no clearing where it could not be read", async () => {
@@ -527,7 +527,7 @@ describe("clearing notifications", () => {
     await tap(every, ".notif-clear button");
     other.connection.last("aula_connect/unread/subscribe").callback({ unread: {} });
     await settled(every);
-    expect(windowText(every)).not.toContain("Områder");
+    expect(windowText(every)).not.toContain("Rydder");
     expect((all(every, "dialog .filled-button")[0] as HTMLButtonElement).disabled).toBe(true);
   });
 

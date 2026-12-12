@@ -873,14 +873,13 @@ const TEXTS = {
   clearArea: ["Clear notifications for {area}", "Ryd notifikationer for {area}"],
   clearAll: ["Clear all notifications", "Ryd alle notifikationer"],
   clearTitle: ["Clear notifications", "Ryd notifikationer"],
-  clearWarning: [
-    "You are about to clear ALL notifications for the chosen areas.",
-    "Du er ved at rydde ALLE notifikationer for de valgte områder.",
+  clearWhat: [
+    "Clears the notifications for {areas}, in Aula and here.",
+    "Rydder notifikationerne for {areas}, i Aula og her.",
   ],
-  clearAreas: ["Areas: {areas}", "Områder: {areas}"],
-  clearCount: [
-    { one: "{n} unread notification", other: "{n} unread notifications" },
-    { one: "{n} ulæst notifikation", other: "{n} ulæste notifikationer" },
+  clearKeeps: [
+    "Posts, pictures and messages are not deleted.",
+    "Opslag, billeder og beskeder slettes ikke.",
   ],
   clearAfter: [
     "Afterwards it cannot be seen what was unread.",
@@ -890,17 +889,9 @@ const TEXTS = {
     "Threads marked unread in Aula stay unread.",
     "Tråde, der er markeret som ulæste i Aula, forbliver ulæste.",
   ],
-  clearSendArea: [
-    { one: "Clear {n} notification for {area}", other: "Clear {n} notifications for {area}" },
-    { one: "Ryd {n} notifikation for {area}", other: "Ryd {n} notifikationer for {area}" },
-  ],
-  clearSendAll: [
-    { one: "Clear {n} notification", other: "Clear all {n} notifications" },
-    { one: "Ryd {n} notifikation", other: "Ryd alle {n} notifikationer" },
-  ],
   clearDone: [
-    { one: "{n} notification cleared", other: "{n} notifications cleared" },
-    { one: "{n} notifikation ryddet", other: "{n} notifikationer ryddet" },
+    "The notifications for {areas} are cleared.",
+    "Notifikationerne for {areas} er ryddet.",
   ],
   clearThreadsLeft: [
     {

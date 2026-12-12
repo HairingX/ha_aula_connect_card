@@ -90,12 +90,12 @@ describe("clearing an area's notifications, through every answer", () => {
     const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri");
     await openGallery(card);
     const frames = recordFrames(card);
-    await tap(card, "dialog .filled-button", "Ryd 2 notifikationer for Galleri");
+    await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
     const views = frames.stop();
     expect(views.length).toBeGreaterThan(1);
     clean(views);
     expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("says it sends while slow, sends once for a second tap, then says it was cleared", async () => {
@@ -117,7 +117,7 @@ describe("clearing an area's notifications, through every answer", () => {
     await settled(card);
     const views = frames.stop();
     clean(views);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(all(card, "dialog .filled-button")).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe("clearing an area's notifications, through every answer", () => {
     expect(texts(card, "dialog .alert")).toEqual([said]);
     const button = find(card, "dialog .filled-button");
     expect(button.disabled).toBe(false);
-    expect(button.textContent).toContain("Ryd 2 notifikationer for Galleri");
+    expect(button.textContent).toContain("Ryd notifikationer for Galleri");
     expect(sentOf(hass, "check")).toEqual([]);
   });
 
@@ -166,7 +166,7 @@ describe("clearing an area's notifications, through every answer", () => {
     const frames = recordFrames(card);
     await tap(card, "dialog .filled-button");
     clean(frames.stop());
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
   });
 
@@ -184,7 +184,7 @@ describe("clearing an area's notifications, through every answer", () => {
     await tap(card, "dialog .filled-button");
     clean(frames.stop());
     expect(sentOf(hass, "notifications/clear")).toHaveLength(2);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("holds the change where it cannot be seen, and Tjek igen reads it back without sending", async () => {
@@ -203,7 +203,7 @@ describe("clearing an area's notifications, through every answer", () => {
     clean(frames.stop());
     expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
     expect(sentOf(hass, "check")).toHaveLength(2);
-    expect(windowText(card)).toContain("2 notifikationer ryddet");
+    expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("asks what became of the tap after the connection was lost, and holds it", async () => {
