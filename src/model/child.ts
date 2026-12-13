@@ -193,6 +193,7 @@ function rulesOf(
     namer,
     changes: entry?.data?.changes ?? [],
     things: entry?.data?.things ?? [],
+    used: entry?.data?.used ?? [],
     weekPlan,
     timetabled: isTimetabled(days),
     planMissing: missingPlans(days, weekPlan),

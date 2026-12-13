@@ -136,6 +136,8 @@ export interface DayContent {
   readonly changes: readonly PackChange[];
   /** The family's things, to choose from. */
   readonly things: readonly PackContent[];
+  /** The things typed in the child's changes, newest first, to choose from again. */
+  readonly used: readonly PackContent[];
   /** The subjects of the lessons held, each once. */
   readonly subjects: readonly SubjectLabel[];
   /** Names subjects. */
@@ -154,6 +156,8 @@ export interface ContentRules {
   readonly changes: readonly PackChange[];
   /** The family's things, to choose from. */
   readonly things: readonly PackContent[];
+  /** The things typed in the child's changes, newest first, to choose from again. */
+  readonly used: readonly PackContent[];
   /** Whether the school has a week plan. */
   readonly weekPlan: boolean;
   /** Whether the school keeps its timetable in Aula. */
@@ -223,6 +227,7 @@ export function dayContent(
     pack: packRows(view.pack, namer),
     changes: rules.changes.filter((change) => covers(change, view.day, view.day)),
     things: rules.things,
+    used: rules.used,
     subjects: heldSubjects(view.lessons, namer),
     namer,
     timed: view.events

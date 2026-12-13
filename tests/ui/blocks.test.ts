@@ -25,6 +25,7 @@ const content = dayContent(
     namer: subjectNamer([]),
     changes: [],
     things: [],
+    used: [],
     weekPlan: true,
     timetabled: true,
     planMissing: new Set<string>(),

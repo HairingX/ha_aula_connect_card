@@ -183,8 +183,10 @@ interface Shot {
   readonly events?: Readonly<Record<number, unknown>>;
   /** What commands answer, over the made-up answers, as `answers` in the page has them. */
   readonly answers?: Readonly<Record<string, unknown>>;
-  /** How many milliseconds a command's answer is held back, by its type. */
+  /** How many milliseconds a command's answer, or a subscription's first, is held back, by its type. */
   readonly delays?: Readonly<Record<string, number>>;
+  /** Whether the shot is taken while what the card shows is still coming. */
+  readonly coming?: boolean;
   /** Changes the children's entries allow besides the made-up ones, and "contacts" for the contact lists to be read. */
   readonly allow?: readonly (Change | "contacts")[];
   /** A phone, held upright or on its side: a touch screen without a mouse, at a phone's size. */
@@ -209,7 +211,10 @@ interface Shot {
 type Ticked = (child: Child, data: WeekData) => Pick<WeekData, "tasks" | "pack">;
 
 /** What Aula Connect sends of what a child brings, worked out from the child's data. */
-type Packed = (child: Child, data: WeekData) => Pick<WeekData, "pack" | "changes" | "things">;
+type Packed = (
+  child: Child,
+  data: WeekData,
+) => Pick<WeekData, "pack" | "changes" | "things"> & Partial<Pick<WeekData, "used">>;
 
 /**
  * What a finger or two do on a touch screen, from its middle: a finger's swipe by so far, a tap
@@ -961,6 +966,96 @@ const CHANGED = {
   }) satisfies Packed,
 };
 
+// Chestnuts for Ida this Thursday, typed with a leaf; a costume typed before, with its masks.
+const NUTS = packChange("c4", {
+  from: "2026-10-29",
+  to: "2026-10-29",
+  kind: "add",
+  where: { kind: "day", name: null },
+  thing: "Kastanjer",
+  replaces: null,
+  icon: "mdi:leaf",
+});
+const ICONED = {
+  children: 2 as const,
+  pack: ((child, data) => {
+    const changed = CHANGED.pack(child, data);
+    if (child.child_id !== 1001) return changed;
+    changed.pack[NUTS.from]?.push(packItem("Kastanjer", { icon: "mdi:leaf", changed: true }));
+    return {
+      ...changed,
+      changes: [...changed.changes, NUTS],
+      used: [
+        { name: "Kastanjer", icon: "mdi:leaf" },
+        { name: "Fastelavnskostume", icon: "mdi:drama-masks" },
+      ],
+    };
+  }) satisfies Packed,
+};
+
+/** The icon of a thing typed: chosen in Ret, every icon offered, and set in the thing's window. */
+function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
+  const tall = PHONE.width - 32;
+  const ret = {
+    ...ICONED,
+    theme,
+    locale,
+    phone: "portrait" as const,
+    dialog: ".ov-pack .pack-edit >> nth=0",
+    then: [
+      '[aria-labelledby="pack-what"] .choice:nth-child(2)',
+      '[aria-labelledby="pack-in"] .choice:nth-child(7)',
+    ],
+    scroll: '[aria-labelledby="pack-icon"]',
+  };
+  return [
+    shot("overview", "thu-1000", tall, { ...ret, tag: "pack-icon" }),
+    shot("overview", "thu-1000", tall, {
+      ...ret,
+      then: [...ret.then, ".icon-more"],
+      tag: "pack-icon-all",
+    }),
+    shot("overview", "thu-1000", tall, {
+      ...ICONED,
+      theme,
+      locale,
+      phone: "portrait",
+      dialog: '.ov-pack button[data-detail$="|Kastanjer"] >> nth=0',
+      tag: "pack-icon-thing",
+    }),
+  ];
+}
+
+// Oskar brings nothing on the day: his Husk says so, with Tilføj.
+const EMPTY_PACK = {
+  children: 2 as const,
+  pack: ((child, data) => {
+    const changed = CHANGED.pack(child, data);
+    return child.child_id === 1001 ? changed : { ...changed, pack: {} };
+  }) satisfies Packed,
+};
+
+/** The albums and an album's pictures while they come, and a day that brings nothing. */
+function comingShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
+  const tall = PHONE.width - 32;
+  const look = { theme, locale, children: 2 as const, phone: "portrait" as const };
+  return [
+    shot("gallery", "thu-1000", tall, {
+      ...look,
+      delays: { "aula_connect/albums/subscribe": 60_000 },
+      coming: true,
+      tag: "albums-coming",
+    }),
+    shot("overview", "thu-1000", tall, { ...look, ...EMPTY_PACK, tag: "pack-none" }),
+    shot("overview", "thu-1000", tall, {
+      ...look,
+      ...EMPTY_PACK,
+      config: { new_overview: true },
+      tag: "pack-none-new",
+    }),
+  ];
+}
+
 // Something is unread in every area, and the login allows clearing it.
 const NOTIFIED = {
   children: 2 as const,
@@ -1229,6 +1324,7 @@ const SETS: Record<string, () => Shot[]> = {
     }),
   ],
   docs: () => [
+    ...iconShots("light", "da").slice(0, 1),
     shot("week", "thu-1010", 380),
     shot("week", "thu-1930", 800),
     shot("week", "sun-1800", 380),
@@ -1429,6 +1525,12 @@ const SETS: Record<string, () => Shot[]> = {
           tag: "contact",
         }),
       ]),
+    ),
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).flatMap((locale) => iconShots(theme, locale)),
+    ),
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).flatMap((locale) => comingShots(theme, locale)),
     ),
   ],
   // The review rounds' matrix: each card at the moments that matter, as the brief asks.
@@ -1640,7 +1742,7 @@ function mount(arg: Mount): void {
           if (sent !== undefined) {
             setTimeout(() => {
               callback(sent);
-            }, 0);
+            }, arg.delays[type] ?? 0);
           }
           return Promise.resolve(() => Promise.resolve());
         }
@@ -1868,12 +1970,12 @@ function layout({ tag, box }: { tag: string; box: string }): string[] {
   return problems;
 }
 
-function rendered(tag: string): boolean {
+function rendered({ tag, coming }: { tag: string; coming: boolean }): boolean {
   const root = document.querySelector(tag)?.shadowRoot;
   // The threads further back come only as the list is scrolled: the list is shown without them.
   return (
     root?.querySelector(".body") != null &&
-    root.querySelector('[aria-busy="true"]:not(.read-on-status)') == null
+    (coming || root.querySelector('[aria-busy="true"]:not(.read-on-status)') == null)
   );
 }
 
@@ -2052,7 +2154,7 @@ for (const item of shots) {
     locale: item.locale,
     zone: scenario.zone,
   } satisfies Mount);
-  await tab.waitForFunction(rendered, tag, { timeout: 10_000 });
+  await tab.waitForFunction(rendered, { tag, coming: item.coming ?? false }, { timeout: 10_000 });
   // A second render measures which plan notes are cut short; fonts settle the measures.
   await tab.evaluate(async (selector) => {
     await document.fonts.ready;

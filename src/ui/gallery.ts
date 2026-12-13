@@ -366,7 +366,7 @@ function thumb(
     >
       ${
         media.thumbnail
-          ? html`<img src=${media.thumbnail} alt="" loading="lazy" />`
+          ? picture(media.thumbnail)
           : icon(media.video ? "mdi:video-outline" : "mdi:image-outline", "gallery-none")
       }
       ${media.video ? icon("mdi:play-circle", "gallery-play") : nothing}
@@ -1002,6 +1002,19 @@ export function openAlbumById(
   openAlbum(item, children, state, key, changed, picture, false);
 }
 
+// The grey album tiles that hold the place of the albums while they come.
+const SKELETONS = 6;
+
+// Marks a picture once it came or failed, so that the grey box under it stops shimmering.
+function settle(event: Event): void {
+  (event.currentTarget as HTMLElement).dataset.loaded = event.type === "load" ? "loaded" : "failed";
+}
+
+// A picture of a tile, read only once it comes near the screen.
+function picture(src: string): TemplateResult {
+  return html`<img src=${src} alt="" loading="lazy" @load=${settle} @error=${settle} />`;
+}
+
 /** Renders the gallery: the albums as tiles, the newest first, those with unseen pictures marked. */
 export function renderGallery(
   view: GalleryView,
@@ -1016,6 +1029,20 @@ export function renderGallery(
     ${refreshButton(refresh, t)}
     ${view.errors.length > 0 && view.items.length === 0 ? apiError(view.errors[0], t) : nothing}
     ${view.loading ? loading(t) : nothing}
+    ${
+      view.loading && view.items.length === 0
+        ? html`<ul class="gallery-albums" aria-hidden="true">
+            ${Array.from(
+              { length: SKELETONS },
+              () =>
+                html`<li class="gallery-album">
+                  <span class="gallery-cover gallery-skeleton"></span
+                  ><span class="gallery-skeleton gallery-skeleton-line"></span>
+                </li>`,
+            )}
+          </ul>`
+        : nothing
+    }
     ${
       !view.loading && view.items.length === 0 && view.errors.length === 0
         ? html`<p class="empty">${t("galleryNone")}</p>`
@@ -1036,11 +1063,7 @@ export function renderGallery(
             }}
           >
             <span class="gallery-cover"
-              >${
-                cover
-                  ? html`<img src=${cover} alt="" loading="lazy" />`
-                  : icon("mdi:image-multiple-outline", "gallery-none")
-              }${
+              >${cover ? picture(cover) : icon("mdi:image-multiple-outline", "gallery-none")}${
                 item.unread > 0
                   ? label(t("galleryUnread", { n: item.unread }), "warning gallery-badge")
                   : nothing

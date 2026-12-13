@@ -5,6 +5,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, Task, WeekData } from "../../src/core/types.ts";
 import { NOTE_FOLD, NOTE_FOLD_ROWS } from "../../src/ui/overview-next.ts";
+import { FOLD_SLACK } from "../../src/ui/primitives.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
@@ -101,6 +102,22 @@ describe("the new overview in rows", () => {
     expect(all(card, ".ov-pack")).toHaveLength(1);
   });
 
+  it("offers to add to Husk for a child who brings nothing, where the login allows it", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    expect(texts(card, ".nx-pack-none .nx-label")).toEqual(["Husk"]);
+    expect(texts(card, ".nx-pack-none .nx-count")).toEqual(["Intet"]);
+    expect(texts(card, ".nx-pack-none .pack-add")).toEqual(["Tilføj"]);
+    await tap(card, ".nx-pack-none .pack-add");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
+    unmountAll();
+    const children = CHILDREN.map((child) => ({
+      ...child,
+      allowed: child.allowed.filter((change) => change !== "pack_changes"),
+    }));
+    const other = await mount(OVERVIEW, "thu-1000", options({ children }));
+    expect(all(other.card, ".nx-pack-none")).toEqual([]);
+  });
+
   it("shows what to bring by subject, how much is packed, and who collects the child", async () => {
     const { card } = await mount(
       OVERVIEW,
@@ -108,10 +125,20 @@ describe("the new overview in rows", () => {
       options({ week: week({ packed: ["Idrætstaske"] }) }),
     );
     expect(texts(card, ".nx-child .ov-big")[0]).toBe("Mor henter 15.30");
-    expect(texts(card, ".nx-pack-head .nx-count")).toEqual(["1 af 3 pakket"]);
+    expect(texts(card, ".nx-pack .nx-pack-head .nx-count")).toEqual(["1 af 3 pakket"]);
     expect(texts(card, ".nx-pack-for")).toEqual(["Idræt", "Hele dagen"]);
     expect(texts(card, ".nx-chip-name")).toEqual(["Idrætstaske", "Drikkedunk", "Madpakke"]);
     expect(texts(card, ".nx-chip-holds")).toEqual(["Håndklæde · Indesko"]);
+    expect(
+      all(card, ".nx-chip-tick .nx-chip-icon").map((cell) => [
+        cell.getAttribute("icon"),
+        cell.getAttribute("aria-hidden"),
+      ]),
+    ).toEqual([
+      ["mdi:bag-personal", "true"],
+      ["mdi:cup-water", "true"],
+      ["mdi:food-apple-outline", "true"],
+    ]);
     expect(pressed(card, ".nx-chip-tick")).toEqual(["true", "false", "false"]);
     expect(texts(card, ".nx-chip-more .sr")).toEqual(["Vis Idrætstaske"]);
     await tap(card, ".nx-chip-more");
@@ -144,7 +171,7 @@ describe("the new overview in rows", () => {
       },
     ]);
     expect(pressed(card, ".nx-chip-tick")).toEqual(["false", "true", "false"]);
-    expect(texts(card, ".nx-pack-head .nx-count")).toEqual(["1 af 3 pakket"]);
+    expect(texts(card, ".nx-pack .nx-pack-head .nx-count")).toEqual(["1 af 3 pakket"]);
     await resend(card, hass, week({ packed: ["Drikkedunk"] })(IDA_CHILD));
     answer({});
     await settled(card);
@@ -234,7 +261,9 @@ describe("the new overview in rows", () => {
     expect(ida.querySelectorAll(".nx-day:not(.is-open) :is(.nx-tasks, .plan)")).toHaveLength(0);
     expect(ida.querySelectorAll(".nx-day.is-open .nx-day-notes")).toHaveLength(0);
     const folded = ida.querySelector<HTMLElement>(".nx-day .plan-text");
-    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(String(NOTE_FOLD_ROWS));
+    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(
+      String(NOTE_FOLD_ROWS + FOLD_SLACK),
+    );
     await tap(card, "button.nx-day-head", "Mandag");
     expect(expanded()).toEqual(["true", "false", "true", "false", "false"]);
     expect(ida.querySelectorAll(".nx-task")).toHaveLength(2);
@@ -300,7 +329,7 @@ describe("the new overview in rows", () => {
     expect(ida.querySelectorAll("button.nx-day-head, .nx-day-notes")).toHaveLength(0);
     expect(ida.querySelectorAll(".nx-task")).toHaveLength(6);
     const folded = ida.querySelector<HTMLElement>(".nx-day .plan-text");
-    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(String(NOTE_FOLD));
+    expect(folded?.style.getPropertyValue("--lines").trim()).toBe(String(NOTE_FOLD + FOLD_SLACK));
   });
 
   it("names a day a week or more ahead by its weekday, with its date once", async () => {

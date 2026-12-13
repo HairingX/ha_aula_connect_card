@@ -17,7 +17,7 @@ import type {
 } from "../core/types.ts";
 import { isCancelled } from "./lessons.ts";
 import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
-import { thingKey } from "./things.ts";
+import { guessIcon, thingKey } from "./things.ts";
 
 /** The things to bring for one of the day's subjects, or for the day itself. */
 export interface PackRow {
@@ -61,6 +61,11 @@ export function covers(change: PackChange, first: Day, last: Day): boolean {
   return change.from <= last && (end === null || first <= end);
 }
 
+/** Returns the key of the thing a change brings, empty for a removal, which brings none. */
+export function broughtKey(change: PackChange): string {
+  return change.kind === "remove" ? "" : thingKey(change.thing ?? "");
+}
+
 /**
  * Returns the changes that touched a thing: those that brought it in a subject or for the day, and
  * those that changed what it holds.
@@ -70,7 +75,7 @@ export function touching(changes: readonly PackChange[], name: string): PackChan
   return changes.filter((change) =>
     change.where.kind === "thing"
       ? thingKey(change.where.name ?? "") === key
-      : change.kind !== "remove" && thingKey(change.thing ?? "") === key,
+      : broughtKey(change) === key,
   );
 }
 
@@ -113,13 +118,37 @@ export interface PackDraft {
   until: PackUntil;
   /** The last day it lasts, where it lasts to a date; empty until one is given. */
   date: string;
+  /** The icon chosen for the thing it brings, null where taken away; left out until one is chosen. */
+  icon?: string | null | undefined;
+}
+
+/**
+ * Returns the icon a draft brings its thing with: the one chosen, else the one the thing was
+ * brought with before (`used`), else one guessed by its name; none for a thing of the
+ * standard (`things`), which has its own, or for a removal.
+ */
+export function chosenIcon(
+  draft: PackDraft,
+  things: readonly PackContent[],
+  used: readonly PackContent[],
+): string | null {
+  const key = thingKey(draft.thing);
+  if (draft.kind === "remove" || key === "" || things.some((thing) => thingKey(thing.name) === key))
+    return null;
+  if (draft.icon !== undefined) return draft.icon;
+  const before = used.find((thing) => thingKey(thing.name) === key);
+  return before === undefined ? guessIcon(key) : before.icon;
 }
 
 /**
  * Returns the change a draft asks for from the day `from`; undefined while it lacks a thing,
  * puts a thing in its own place, or ends before it starts.
  */
-export function packRequest(draft: PackDraft, from: Day): PackChangeRequest | undefined {
+export function packRequest(
+  draft: PackDraft,
+  from: Day,
+  icon: string | null = null,
+): PackChangeRequest | undefined {
   const thing = draft.thing.trim();
   const replaces = draft.replaces.trim();
   const to = draft.until === "day" ? from : draft.until === "open" ? null : draft.date;
@@ -134,5 +163,6 @@ export function packRequest(draft: PackDraft, from: Day): PackChangeRequest | un
     where: draft.where,
     thing: draft.kind === "remove" ? null : thing,
     replaces: draft.kind === "add" ? null : replaces,
+    icon: draft.kind === "remove" ? null : icon,
   };
 }

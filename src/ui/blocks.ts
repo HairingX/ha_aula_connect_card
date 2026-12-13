@@ -32,6 +32,7 @@ import {
   aula,
   eventIcon,
   eventWhen,
+  FOLD_SLACK,
   headingOf,
   icon,
   label,
@@ -549,7 +550,7 @@ function eventRow(item: TimedEvent, ctx: ViewContext, open: Opener): TemplateRes
   </li>`;
 }
 
-/** The lines of a note of the plan shown before "Vis mere". */
+/** The lines of a note of the plan shown before "Vis mere", where it is folded. */
 export const NOTE_LINES = 6;
 
 /**
@@ -579,7 +580,7 @@ export function planNotes(
         }
         <div
           class="rich plan-text ${open ? "" : "clamp"}"
-          style="--lines: ${lines}"
+          style="--lines: ${state.cut(noteKey) ? lines : lines + FOLD_SLACK}"
           data-cut=${noteKey}
           lang=${ctx.lang === "da" ? nothing : "da"}
         >

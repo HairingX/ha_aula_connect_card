@@ -60,7 +60,7 @@ import { holdPage, releasePage } from "./page-hold.ts";
 import { recordsFor } from "./records.ts";
 import type { Naming } from "./aula-changes.ts";
 import { waitingFor, type Waiting } from "./waiting.ts";
-import { alert, apiError, loading, refreshing, type Refresh } from "./primitives.ts";
+import { alert, apiError, FOLD_SLACK, loading, refreshing, type Refresh } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 const FITS = [
@@ -1034,7 +1034,11 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     for (const text of this.renderRoot.querySelectorAll<HTMLElement>(".clamp[data-cut]")) {
       this.#resized?.observe(text);
       const key = String(text.dataset.cut);
-      const cut = text.scrollHeight > text.clientHeight + 1;
+      // Shown whole, a text is folded once it needs more lines than it was given; folded, it
+      // stays so while unfolding it would show more than FOLD_SLACK lines more.
+      const line = Number.parseFloat(getComputedStyle(text).lineHeight);
+      const slack = this.cut(key) && Number.isFinite(line) ? FOLD_SLACK * line : 0;
+      const cut = text.scrollHeight > text.clientHeight + slack + 1;
       if (cut !== this.cut(key)) {
         this.#cut.set(key, cut);
         changed = true;

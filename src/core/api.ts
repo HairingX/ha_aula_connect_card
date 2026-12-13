@@ -205,6 +205,7 @@ function packChange(item: Fields): PackChange | undefined {
     where: { kind: at, name: or(where?.name, null) },
     thing: or(item.thing, null),
     replaces: or(item.replaces, null),
+    icon: or(item.icon, null),
     author: or(item.author, null),
     created: or(item.created, ""),
     ends: or(item.ends, null),
@@ -306,6 +307,7 @@ export function subscribeWeek(
         pack: pack(data.pack),
         changes: items(data.changes, packChange),
         things: items(data.things, packContent),
+        used: items(data.used, packContent),
       });
     },
     {
@@ -586,6 +588,26 @@ export async function addPackChange(
     child_ids: childIds,
     ...change,
     request,
+  });
+}
+
+/**
+ * Sets the icon of the thing a change to what is packed brings, or takes it away with null. Sent
+ * again, it changes nothing more.
+ *
+ * @throws ChangeFailed for any error, with the change as it was sent.
+ */
+export async function setPackChangeIcon(
+  callWS: CallWS,
+  entryId: string,
+  changeId: string,
+  icon: string | null,
+): Promise<void> {
+  await sendChange(callWS, {
+    type: "aula_connect/pack/change/icon",
+    entry_id: entryId,
+    change_id: changeId,
+    icon,
   });
 }
 

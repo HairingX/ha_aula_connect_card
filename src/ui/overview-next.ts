@@ -39,7 +39,7 @@ import {
   whenText,
   type OverviewOptions,
 } from "./overview.ts";
-import { packEdit, type PackScope } from "./pack.ts";
+import { canChange, packEdit, type PackScope } from "./pack.ts";
 import { aula, factStack, icon } from "./primitives.ts";
 import { rich } from "./rich.ts";
 import { opensThing, packThing } from "./things.ts";
@@ -114,7 +114,8 @@ function chip(
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
-      ${tickMark(ticked)}<span class="nx-chip-text"
+      ${tickMark(ticked)}${icon(packIcon(thing.name, thing.icon), "nx-chip-icon")}<span
+        class="nx-chip-text"
         ><span class="nx-chip-name">${aula(thing.name, ctx)}</span>${
           thing.contents.length > 0
             ? html`<span class="nx-chip-holds"
@@ -136,9 +137,20 @@ function packBlock(
   children: readonly Child[],
 ): unknown {
   const { content, child } = item;
-  if (content === undefined || content.pack.length === 0) return nothing;
+  if (content === undefined) return nothing;
   const scope = { child, content, children, state };
   const day = content.view.day;
+  // A day with nothing to bring is said only where something can be added to it.
+  if (content.pack.length === 0)
+    return canChange(child)
+      ? html`<section class="nx-pack-none" aria-label=${ctx.t("packTitle")}>
+          <div class="nx-pack-head">
+            <span class="nx-label">${ctx.t("packTitle")}</span>
+            <span class="nx-count">${ctx.t("packNone")}</span>
+            ${packEdit(scope, undefined, `thing|${String(child.child_id)}|${day}|change`, ctx, "nx-action pack-add", true)}
+          </div>
+        </section>`
+      : nothing;
   const rows = content.pack.map((row) => ({
     subject: row.subject,
     things: row.items.map((thing) => ({ thing, tick: packTick(item, day, thing, state) })),

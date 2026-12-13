@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { Lesson, PackChange, PackItem } from "../../src/core/types.ts";
 import {
+  broughtKey,
   changeEnd,
   covers,
   heldSubjects,
+  chosenIcon,
   packRequest,
   packRows,
   presentAt,
@@ -42,6 +44,7 @@ function change(more: Partial<PackChange> = {}): PackChange {
     where: { kind: "subject", name: "IDR" },
     thing: "Indesko",
     replaces: "Sko",
+    icon: null,
     author: "Lise Testesen",
     created: "2026-10-28T19:00:00+00:00",
     ends: "2026-10-29",
@@ -116,6 +119,12 @@ describe("a change", () => {
     expect(touching(changes, "Sko")).toEqual([]);
   });
 
+  it("keys the thing a change brings, and none for a removal or a change that names none", () => {
+    expect(broughtKey(change({ thing: " Indesko" }))).toBe("indesko");
+    expect(broughtKey(change({ kind: "remove", thing: "Indesko" }))).toBe("");
+    expect(broughtKey(change({ kind: "add", thing: null }))).toBe("");
+  });
+
   it("are none of a change that names no thing", () => {
     const nameless = change({ id: "n", where: { kind: "thing", name: null }, thing: null });
     const bare = change({ id: "b", kind: "add", where: { kind: "day", name: null }, thing: null });
@@ -165,7 +174,18 @@ describe("the change asked for", () => {
       where: { kind: "subject", name: "IDR" },
       thing: "Indesko",
       replaces: "Sko",
+      icon: null,
     });
+  });
+
+  it("brings a thing with the icon chosen for it, and takes one away without", () => {
+    expect(packRequest(draft, "2026-10-29", "mdi:shoe-sneaker")?.icon).toBe("mdi:shoe-sneaker");
+    expect(packRequest({ ...draft, kind: "add" }, "2026-10-29", "mdi:shoe-sneaker")?.icon).toBe(
+      "mdi:shoe-sneaker",
+    );
+    expect(
+      packRequest({ ...draft, kind: "remove" }, "2026-10-29", "mdi:shoe-sneaker")?.icon,
+    ).toBeNull();
   });
 
   it("lasts until further notice, or to a date", () => {
@@ -196,5 +216,40 @@ describe("the change asked for", () => {
       packRequest({ ...draft, until: "date", date: "2026-10-28" }, "2026-10-29"),
     ).toBeUndefined();
     expect(packRequest({ ...draft, until: "date" }, "2026-10-29")).toBeUndefined();
+  });
+});
+
+describe("the icon of a thing typed", () => {
+  const draft: PackDraft = {
+    where: { kind: "day", name: null },
+    kind: "add",
+    replaces: "",
+    thing: "Skovtur ",
+    until: "day",
+    date: "",
+  };
+  const things = [{ name: "Idrætstaske", icon: "mdi:bag-personal" }];
+  const used = [
+    { name: "skovtur", icon: "mdi:camera-outline" },
+    { name: "Kage", icon: null },
+  ];
+
+  it("is the one chosen, none where it was taken away", () => {
+    expect(chosenIcon({ ...draft, icon: "mdi:leaf" }, things, used)).toBe("mdi:leaf");
+    expect(chosenIcon({ ...draft, icon: null }, things, used)).toBeNull();
+  });
+
+  it("is, until one is chosen, the one it was brought with before, else the one guessed", () => {
+    expect(chosenIcon(draft, things, used)).toBe("mdi:camera-outline");
+    expect(chosenIcon({ ...draft, thing: "Kage" }, things, used)).toBeNull();
+    expect(chosenIcon({ ...draft, thing: "Gummistøvler" }, things, used)).toBe("mdi:shoe-sneaker");
+    expect(chosenIcon({ ...draft, thing: "" }, things, used)).toBeNull();
+  });
+
+  it("is none for a thing of the standard, which has its own, and for a removal", () => {
+    expect(
+      chosenIcon({ ...draft, thing: "idrætstaske", icon: "mdi:leaf" }, things, used),
+    ).toBeNull();
+    expect(chosenIcon({ ...draft, kind: "remove", icon: "mdi:leaf" }, things, used)).toBeNull();
   });
 });

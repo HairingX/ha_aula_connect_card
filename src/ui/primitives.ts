@@ -310,6 +310,9 @@ export function factStack(items: readonly Fact[], ctx: ViewContext, opens?: Fact
       </ul>`;
 }
 
+/** The lines a text folded after a number of lines may show beyond them rather than be folded. */
+export const FOLD_SLACK = 2;
+
 /**
  * Shows the button that unfolds or folds what is kept by `key`: its words and a chevron, or with
  * `unfold` an unfold mark alone, its words left to a screen reader.

@@ -2128,6 +2128,41 @@ export const family = css`
     --aula-face: calc(40px - 2 * var(--aula-space-1));
     box-shadow: none;
   }
+  .icon-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--aula-space-2);
+  }
+  .icon-choice {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--aula-target);
+    height: var(--aula-target);
+    border: 0;
+    border-radius: var(--aula-radius);
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--aula-line);
+    color: var(--aula-text);
+    cursor: pointer;
+    --mdc-icon-size: 24px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .icon-choice ha-icon {
+    color: var(--aula-text);
+  }
+  /* A chosen icon, as a chosen choice's text, is the surface's colour on the text's. */
+  .icon-choice[aria-pressed="true"] ha-icon,
+  .choice[aria-pressed="true"] ha-icon {
+    color: var(--aula-surface);
+  }
+  .icon-choice[aria-pressed="true"] {
+    background: var(--aula-text);
+    box-shadow: none;
+  }
+  .icon-more ha-icon {
+    color: var(--aula-text-2);
+  }
   .choice[aria-pressed="false"] .face {
     filter: grayscale(1);
     opacity: 0.5;
@@ -2145,19 +2180,29 @@ export const family = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  :is(.filled-button, .text-button, .choice, .icon-button):disabled {
+  :is(.filled-button, .text-button, .choice, .icon-button, .icon-choice):disabled {
     opacity: 0.4;
     cursor: default;
   }
   @media (hover: hover) {
-    :is(.text-button, .choice[aria-pressed="false"], .icon-button):not(:disabled):hover {
+    :is(
+        .text-button,
+        .choice[aria-pressed="false"],
+        .icon-button,
+        .icon-choice:not([aria-pressed="true"])
+      ):not(:disabled):hover {
       background: var(--aula-fill-muted);
     }
     .filled-button:not(:disabled):hover {
       opacity: 0.85;
     }
   }
-  :is(.text-button, .choice[aria-pressed="false"], .icon-button):not(:disabled):active {
+  :is(
+      .text-button,
+      .choice[aria-pressed="false"],
+      .icon-button,
+      .icon-choice:not([aria-pressed="true"])
+    ):not(:disabled):active {
     background: var(--aula-fill-strong);
   }
 
@@ -2834,11 +2879,15 @@ export const family = css`
     text-anchor: middle;
     dominant-baseline: central;
   }
-  .ov-pack {
+  .ov-pack,
+  .ov-pack-none {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--aula-space-1) var(--aula-space-2);
+  }
+  .pack-none {
+    color: var(--aula-text-2);
   }
   .ov-pack .label ha-icon {
     --mdc-icon-size: 1.15em;
@@ -3745,6 +3794,47 @@ export const family = css`
   }
   .gallery-cover {
     aspect-ratio: 4 / 3;
+  }
+  /* A box shimmers while its picture comes, and stands still once it came or failed. */
+  .gallery-slot,
+  .gallery-skeleton,
+  .gallery-cover:has(> img:not([data-loaded])),
+  .gallery-thumb:has(> img:not([data-loaded])) {
+    background:
+      linear-gradient(
+          100deg,
+          transparent 30%,
+          color-mix(in srgb, var(--aula-text) 10%, transparent) 50%,
+          transparent 70%
+        )
+        0 0 / 300% 100% no-repeat,
+      var(--aula-fill-muted);
+    animation: aula-shimmer 1.4s linear infinite;
+  }
+  @keyframes aula-shimmer {
+    from {
+      background-position-x: 100%;
+    }
+    to {
+      background-position-x: 0%;
+    }
+  }
+  .gallery-skeleton-line {
+    width: 60%;
+    height: 1em;
+    border-radius: var(--aula-radius);
+  }
+  .gallery-cover img[data-loaded="failed"],
+  .gallery-thumb img[data-loaded="failed"] {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gallery-slot,
+    .gallery-skeleton,
+    .gallery-cover:has(> img:not([data-loaded])),
+    .gallery-thumb:has(> img:not([data-loaded])) {
+      animation: none;
+    }
   }
   .gallery-cover img,
   .gallery-thumb img {
@@ -5575,6 +5665,14 @@ export const next = css`
     text-align: start;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+  }
+  .nx-chip-icon {
+    flex: none;
+    color: var(--aula-text);
+    --mdc-icon-size: 24px;
+  }
+  .nx-chip.is-packed .nx-chip-icon {
+    color: var(--aula-text-2);
   }
   .nx-chip-text {
     display: flex;

@@ -629,13 +629,13 @@ describe("the folded day", () => {
     expect(all(card, ".daybar")).toHaveLength(1);
   });
 
-  it("folds each note of the plan after six lines, whatever else is set", async () => {
+  it("clamps each note of the plan at six lines and the two it may show beyond them, whatever else is set", async () => {
     const { card } = await mount(WEEK, "thu-1930-longplan", {
       config: { children: [1001], info_lines: 0, timetable: "full" },
     });
     const notes = all(card, ".plan-text");
     expect(notes.map((note) => note.classList.contains("clamp"))).toEqual([true, true, true]);
-    expect(notes[0]?.getAttribute("style")).toBe("--lines: 6");
+    expect(notes[0]?.getAttribute("style")).toBe("--lines: 8");
     expect(all(card, ".daybar")).toHaveLength(1);
   });
 });
@@ -684,6 +684,68 @@ describe("a shared screen", () => {
     await card.updateComplete;
     expect(texts(card, ".plan .more")).toEqual(["Vis mindre", "Vis mere"]);
     expect(all(card, ".plan-text.clamp")).toHaveLength(1);
+  });
+});
+
+describe("a note folded", () => {
+  it("is not folded where folding would hide two lines or fewer, and is folded again where it would hide more", async () => {
+    const LINE = 20;
+    let needed = 8;
+    const lines = (element: Element): number =>
+      Number(/--lines:\s*(\d+)/.exec(element.getAttribute("style") ?? "")?.[1] ?? 0);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("plan-text") ? needed * LINE : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.classList.contains("plan-text")
+        ? Math.min(needed, this.classList.contains("clamp") ? lines(this) : needed) * LINE
+        : 0;
+    });
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      return element.classList.contains("plan-text")
+        ? new Proxy(style, {
+            get: (target, key): unknown =>
+              key === "lineHeight" ? `${String(LINE)}px` : Reflect.get(target, key),
+          })
+        : style;
+    });
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {
+          // The test calls the callback itself.
+        }
+        disconnect(): void {
+          // Nothing to let go of.
+        }
+      },
+    );
+    const { card } = await mount(WEEK, "thu-1930", { config: { children: [1001] } });
+    const measure = async (): Promise<void> => {
+      resized();
+      await card.updateComplete;
+      await card.updateComplete;
+    };
+    await measure();
+    const first = (): Element => present(card.shadowRoot?.querySelector(".plan .plan-text"));
+    expect(all(card, ".plan .more")).toEqual([]);
+    expect(lines(first())).toBe(8);
+    needed = 9;
+    await measure();
+    expect(texts(card, ".plan .more")).toEqual(["Vis mere", "Vis mere"]);
+    expect(lines(first())).toBe(6);
+    needed = 8;
+    await measure();
+    expect(all(card, ".plan .more")).toEqual([]);
+    expect(lines(first())).toBe(8);
   });
 });
 

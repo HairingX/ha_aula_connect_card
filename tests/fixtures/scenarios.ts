@@ -110,6 +110,7 @@ export function emmaData(monday: string): WeekData {
     pack: {},
     changes: [],
     things: [],
+    used: [],
   };
 }
 

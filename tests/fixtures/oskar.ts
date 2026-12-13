@@ -82,5 +82,6 @@ export function oskarData(monday: string): WeekData {
     pack: {},
     changes: [],
     things: [],
+    used: [],
   };
 }

@@ -71,6 +71,26 @@ describe("the things to bring", () => {
   });
 });
 
+describe("a picture's box", () => {
+  it("shimmers while its picture comes, stands still once it came or failed, and for one who asks for less motion", () => {
+    const shimmering = [
+      ".gallery-slot",
+      ".gallery-skeleton",
+      ".gallery-cover:has(> img:not([data-loaded]))",
+      ".gallery-thumb:has(> img:not([data-loaded]))",
+    ];
+    for (const selector of shimmering) {
+      expect(declared(family, selector)).toContain("animation: aula-shimmer 1.4s linear infinite");
+      expect(declared(family, selector, "@media (prefers-reduced-motion: reduce)")).toContain(
+        "animation: none",
+      );
+    }
+    expect(declared(family, '.gallery-cover img[data-loaded="failed"]')).toContain(
+      "visibility: hidden",
+    );
+  });
+});
+
 describe("the wall screen", () => {
   it("is scaled in the browser, as the rest of Home Assistant: the styles have no size of their own", () => {
     for (const sheet of [base, family, blocks, details, hoursStyles, weekStyles, familyRows]) {
@@ -181,6 +201,15 @@ describe("what is never cut", () => {
   it("keeps a time span on one line, and wraps a long subject's label", () => {
     expect(declared(base, ".span")).toContain("white-space: nowrap");
     expect(declared(base, ".label.subject")).toContain("white-space: normal");
+  });
+
+  it("draws a chosen choice's icon in the colour of its text, not grey on its dark fill", () => {
+    for (const selector of [
+      '.icon-choice[aria-pressed="true"] ha-icon',
+      '.choice[aria-pressed="true"] ha-icon',
+    ])
+      expect(declared(family, selector), selector).toContain("color: var(--aula-surface)");
+    expect(declared(family, ".icon-choice ha-icon")).toContain("color: var(--aula-text)");
   });
 
   it("keeps an institution's days, such as Man–Tors, on one line beside its hours", () => {

@@ -106,12 +106,19 @@ with the changes made to it applied. The dashboard has no setting for it, and wo
 of it: a dashboard set up with `things`, `packing` or `pack_icons` before shows them no more, and
 ignores them. Nothing is read from the week plan's text.
 
-Each thing has the icon Aula Connect gives it, else one by a word in its name - a bag for a
-taske, a bike for a cykel, a cup for a drikkedunk, a toilet for tisse - and a bag where none is
-known. A thing that holds something for the child, has a text, or was touched by a change has a
+Each thing has the icon Aula Connect gives it, else one by the word its name ends in, as Danish
+names what a thing is last - a bag for an idrætstaske, a shoe for gummistøvler, a cup for a
+drikkedunk, a forest for a skovtur, but no shoe for a skovtur nor a bag for bagning - and a bag
+where none is known. A thing that holds something for the child, has a text, or was touched by a change has a
 chevron, and a tap opens a window of it for that child: what it holds for the child, each with
 its icon - as the board's tiles where the board opened it - its text, and the changes that touched
 it. A thing ends in that one chevron, a change made to it shown in its window.
+A child that brings nothing on the day has a quiet **Husk: Intet** with **Tilføj**, where the
+login allows changes, so that something can be added to an empty day too; without the right, an
+empty day says nothing of it. A thing a change
+brings that the standard does not have shows its icon there too, where the login allows changes:
+a tap on another sets it on the day's changes that bring the thing, and the board, Husk and the
+new overview show it as Aula Connect sends it.
 
 **Ret** changes what is brought, where the login the child's day is read through allows it (the
 right "Change what is to be packed" in Aula Connect's options): at the end of Husk for the day -
@@ -123,7 +130,15 @@ its subjects and the day itself - and in a thing's window for what the thing hol
   dagen**.
 - **Hvad**: **I stedet for** one thing another, **Tilføj** a thing, or **Fjern** one. What is
   taken away is chosen from what is brought there now; what is brought is chosen from the
-  standard's things, or written.
+  standard's things and those written in the child's changes before, or written.
+- **Ikon (valgfrit)**, for a thing written, that the standard does not have: five icons likely
+  wanted - the one its name tells first, then those used before, then the common ones - and
+  every icon behind the last button. The one its name tells, or the one it had before, is chosen
+  until another is tapped, and a tap on the one chosen leaves the thing without one. A thing of
+  the standard keeps the standard's icon.
+
+  ![Ret hvad der skal med, chestnuts written with a leaf](docs/overview-thu-1000-358-light-blue-da-2child-phone-portrait-pack-icon.png)
+
 - **Fra** the day shown, **Til** the same day, **Indtil videre**, or a date.
 
 **Gem ændring** sends it once, on the tap; where it fails, the window says why and offers it
@@ -393,7 +408,8 @@ subject and its text, and they fold again after ten minutes without a touch.
 **Ny visning (beta)** in the dashboard's settings (`new_overview: true`) shows the overview's new
 look. In **Rækker** and **Kolonner** each child has its head - its presence, and at the end of
 its row what the day waits for, such as "Mor henter 15.30" - its day's bar, **Husk** with what
-it brings, by subject, and **De næste skoledage**: the next days the week plan has notes for,
+it brings, by subject, each thing with its icon, so that a child who cannot read sees what to
+pack, and **De næste skoledage**: the next days the week plan has notes for,
 each day's homework as a card and the rest of its notes folded. A tap on a thing's circle ticks
 it packed, and on a homework's circle ticks it done, which makes it one line telling what it
 was; a tap on the line takes it back. The day that matters has its count flagged while homework
@@ -403,7 +419,8 @@ bring.
 **Rækker** keeps each child short, so that the next is near: only the first of the next days is
 open, its notes folded after one line, and every later day is one line telling how many notes
 and how much homework it has, which a tap opens or closes. **Kolonner** shows every one of the
-next days open, its notes folded after two lines.
+next days open, its notes folded after two lines. A note is folded, with **Vis mere**, only where
+that hides more than two lines; one that would hide two or fewer is shown whole.
 
 On **Tavle** it is the children's own view, made to be read and tapped on a wall: each child's
 day, its subjects as tiles, what to pack as large tiles, ticked by a tap anywhere on them and
@@ -471,7 +488,7 @@ without a touch.
 This week and next, a row a day: the day that matters now opened, with its timetable first - the
 day as a bar in the subjects' [colours](#subject-names), the teachers' initials in it - then
 **Vigtigt**, what the week plan marks as important, with **Husk**, the
-[things to bring](#things-to-bring), and the plan's other notes, each with its paragraphs, bold, italic, lists and links, as a post's, and folded after six lines; the days before it folded into one
+[things to bring](#things-to-bring), and the plan's other notes, each with its paragraphs, bold, italic, lists and links, as a post's, and folded after six lines where that hides more than two, shown whole where it would hide two lines or fewer; the days before it folded into one
 row; the rest closed, each summed up in a line: the hours, a flag with how many things the
 plan marks as important ("08.00–13.40 · ⚑ 2"), and an event and a birthday, or "2 begivenheder"
 and "3 fødselsdage" when there are more. The opened day names itself on one line, with how far
@@ -866,7 +883,9 @@ seen it, as opening it in Aula does, where Aula Connect's options allow marking 
 **Billeder** shows the albums of Aula's gallery for the login the pictures come through in Aula's
 order, those with the newest pictures first, the first login's order where two are shown, as
 tiles: each album's first picture, title and day, and
-**2 usete** on one with pictures Aula counts unseen.
+**2 usete** on one with pictures Aula counts unseen. While the albums come, grey tiles stand where
+they will be, and every tile whose picture is coming shimmers until it has come - still, for one
+whose device asks for less motion.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
 the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. The window opens at
 once at its full height, so that it keeps its size as the pictures come: grey tiles stand where
@@ -1250,12 +1269,14 @@ login it reads that kind through, your own first.
   `aula_connect/go_home_with` with a child's `entry_id` and `child_id`, when **Gå hjem med** is
   chosen.
 - `aula_connect/pack/change/add` with an `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
-  `thing` and `replaces`, and `aula_connect/pack/change/delete` with an `entry_id` and a
+  `thing`, `replaces` and `icon`, `aula_connect/pack/change/icon` with an `entry_id`, a
+  `change_id` and the `icon`, and `aula_connect/pack/change/delete` with an `entry_id` and a
   `change_id`, on a tap. Nothing of them goes to Aula: Aula Connect keeps the changes. An add
   carries `request`, a random key the change's window makes when it opens and sends with each of
   its saves, to every entry: an add whose `request` is that of a change kept is answered with that
   change and adds nothing, and any other add is kept, the same as one kept or not. A delete of a
-  change Aula Connect does not keep is done. So one whose answer was lost is sent again safely.
+  change Aula Connect does not keep is done, and an icon set again sets nothing more. So one whose
+  answer was lost is sent again safely.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
   while some await an answer - and
   `aula_connect/vacation_request/answer` with a `request_id`, the `days` and a `comment`, on a tap.

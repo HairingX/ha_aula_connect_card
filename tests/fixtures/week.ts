@@ -305,6 +305,7 @@ export function weekData(monday: string): WeekData {
     pack: {},
     changes: [],
     things: [],
+    used: [],
   };
 }
 
@@ -509,6 +510,7 @@ export function packChange(id: string, more: Partial<PackChange> = {}): PackChan
     where: { kind: "thing", name: "Idrætstaske" },
     thing: "Indesko",
     replaces: "Sko",
+    icon: null,
     author: "Lise Testesen",
     created: "2026-10-28T19:00:00+01:00",
     ...more,

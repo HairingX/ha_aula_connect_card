@@ -77,7 +77,7 @@ import { requestRow } from "./vacation-requests.ts";
 import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
-import { packEdit, type PackScope } from "./pack.ts";
+import { canChange, packEdit, type PackScope } from "./pack.ts";
 import { packThing } from "./things.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
@@ -372,9 +372,18 @@ function packChips(
   children: readonly Child[],
 ): unknown {
   const { content, child } = item;
-  if (content === undefined || content.pack.length === 0) return nothing;
+  if (content === undefined) return nothing;
   const scope = { child, content, children, state };
   const key = `thing|${String(child.child_id)}|${content.view.day}`;
+  // A day with nothing to bring is said only where something can be added to it.
+  if (content.pack.length === 0)
+    return canChange(child)
+      ? html`<p class="ov-pack-none">
+          <span class="pack-label">${ctx.t("remember")}</span>
+          <span class="pack-none">${ctx.t("packNone")}</span>
+          ${packEdit(scope, undefined, `${key}|change`, ctx, "pack-edit pack-add", true)}
+        </p>`
+      : nothing;
   return html`<p class="ov-pack">
     <span class="pack-label">${ctx.t("remember")}</span>
     ${content.pack.flatMap((packed) =>

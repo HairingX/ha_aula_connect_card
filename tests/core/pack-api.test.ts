@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   addPackChange,
   deletePackChange,
+  setPackChangeIcon,
   fetchChildren,
   NotConnected,
   packErrorText,
@@ -44,7 +45,7 @@ function answering(reply: unknown): ReturnType<typeof vi.fn<CallWS>> {
 }
 
 describe("what a child brings, as the week sends it", () => {
-  it("takes each day's things, the changes and the standard's things", async () => {
+  it("takes each day's things, the changes with their icons, the standard's things and those typed before", async () => {
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -65,8 +66,15 @@ describe("what a child brings, as the week sends it", () => {
         "2026-10-30": "none",
         later: [],
       },
-      changes: [CHANGE, { ...CHANGE, id: 7 }, { ...CHANGE, kind: "borrow" }, null],
+      changes: [
+        CHANGE,
+        { ...CHANGE, id: "c2", icon: "mdi:leaf" },
+        { ...CHANGE, id: 7 },
+        { ...CHANGE, kind: "borrow" },
+        null,
+      ],
       things: [{ name: "Indesko", icon: "mdi:shoe-sneaker" }, { name: "Sko" }, { icon: "mdi:x" }],
+      used: [{ name: "Kastanjer", icon: "mdi:leaf" }, { name: "Kage" }, { icon: "mdi:x" }],
     });
     expect(callback.mock.calls[0]?.[0]).toMatchObject({
       pack: {
@@ -83,10 +91,17 @@ describe("what a child brings, as the week sends it", () => {
         ],
         "2026-10-30": [],
       },
-      changes: [CHANGE],
+      changes: [
+        { ...CHANGE, icon: null },
+        { ...CHANGE, id: "c2", icon: "mdi:leaf" },
+      ],
       things: [
         { name: "Indesko", icon: "mdi:shoe-sneaker" },
         { name: "Sko", icon: null },
+      ],
+      used: [
+        { name: "Kastanjer", icon: "mdi:leaf" },
+        { name: "Kage", icon: null },
       ],
     });
   });
@@ -96,7 +111,12 @@ describe("what a child brings, as the week sends it", () => {
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
     connection.subscriptions[0]?.callback({});
-    expect(callback.mock.calls[0]?.[0]).toMatchObject({ pack: {}, changes: [], things: [] });
+    expect(callback.mock.calls[0]?.[0]).toMatchObject({
+      pack: {},
+      changes: [],
+      things: [],
+      used: [],
+    });
   });
 
   it("fills in what a change lacks: no end, no author, the day itself", async () => {
@@ -151,9 +171,12 @@ describe("the commands that change what is packed", () => {
         where: { kind: "subject", name: "IDR" },
         thing: "Indesko",
         replaces: "Sko",
+        icon: "mdi:shoe-sneaker",
       },
       "5f0c",
     );
+    await setPackChangeIcon(callWS, "entry-a", "01J", "mdi:leaf");
+    await setPackChangeIcon(callWS, "entry-a", "01J", null);
     await deletePackChange(callWS, "entry-a", "01J");
     expect(callWS.mock.calls).toEqual([
       [
@@ -167,7 +190,24 @@ describe("the commands that change what is packed", () => {
           where: { kind: "subject", name: "IDR" },
           thing: "Indesko",
           replaces: "Sko",
+          icon: "mdi:shoe-sneaker",
           request: "5f0c",
+        },
+      ],
+      [
+        {
+          type: "aula_connect/pack/change/icon",
+          entry_id: "entry-a",
+          change_id: "01J",
+          icon: "mdi:leaf",
+        },
+      ],
+      [
+        {
+          type: "aula_connect/pack/change/icon",
+          entry_id: "entry-a",
+          change_id: "01J",
+          icon: null,
         },
       ],
       [{ type: "aula_connect/pack/change/delete", entry_id: "entry-a", change_id: "01J" }],
@@ -198,6 +238,7 @@ describe("the commands that change what is packed", () => {
           to: null,
           kind: "add",
           where: { kind: "day", name: "" },
+          icon: null,
           thing: "Indesko",
           replaces: null,
         },

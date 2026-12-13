@@ -8,7 +8,7 @@ import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
-import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
@@ -385,5 +385,156 @@ describe("a delete of a change of what is brought, its answer lost with the conn
     await settled(card);
     await tap(card, "dialog .pack-delete");
     expect(remove).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the icon of a thing a change brings, in its window", () => {
+  const NUTS = packItem("Kastanjer", { changed: true });
+  const BRINGS: readonly PackChange[] = [
+    packChange("c4", {
+      from: THURSDAY,
+      to: THURSDAY,
+      kind: "add",
+      where: { kind: "day", name: null },
+      thing: "Kastanjer",
+      replaces: null,
+    }),
+    packChange("c5", {
+      from: "2026-10-26",
+      to: null,
+      kind: "add",
+      where: { kind: "subject", name: "IDR" },
+      thing: "kastanjer ",
+      replaces: null,
+    }),
+  ];
+
+  function brought(icon: string | null = null): (child: Child) => WeekData {
+    return (child) => ({
+      ...packed([...CHANGES, ...BRINGS])(child),
+      ...(child.child_id === 1001 ? { pack: { [THURSDAY]: [...PACK, { ...NUTS, icon }] } } : {}),
+    });
+  }
+
+  function chosen(card: Parameters<typeof all>[0]): string[] {
+    return all(card, 'dialog [aria-labelledby="thing-icon"] .icon-choice[aria-pressed="true"]').map(
+      (cell) => cell.getAttribute("aria-label") ?? "",
+    );
+  }
+
+  it("is set on every change that brings it that day, on a tap, and shown as Aula Connect sends it", async () => {
+    const set = vi.fn(() => ({ change: {} }));
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: brought(), commands: { "aula_connect/pack/change/icon": set } }),
+    );
+    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    expect(texts(card, "dialog #thing-icon")).toEqual(["Ikon (valgfrit)"]);
+    expect(
+      all(card, 'dialog [aria-labelledby="thing-icon"] .icon-choice:not(.icon-more)').map((cell) =>
+        cell.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Blade", "Taske", "Tøj", "Sko", "Mad"]);
+    expect(chosen(card)).toEqual([]);
+    await tap(card, 'dialog .icon-choice[aria-label="Blade"]');
+    expect(set).toHaveBeenCalledTimes(2);
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "aula_connect/pack/change/icon",
+      entry_id: "entry-a",
+      change_id: "c4",
+      icon: "mdi:leaf",
+    });
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "aula_connect/pack/change/icon",
+      entry_id: "entry-a",
+      change_id: "c5",
+      icon: "mdi:leaf",
+    });
+    expect(chosen(card)).toEqual(["Blade"]);
+    const week = hass.connection.subscriptions.find(
+      (item) =>
+        item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
+    );
+    week?.callback(brought("mdi:leaf")(present(CHILDREN[0])));
+    await settled(card);
+    expect(chosen(card)).toEqual(["Blade"]);
+    expect(icons("dialog .thing-icon ha-icon", card)).toEqual(["mdi:leaf"]);
+    await tap(card, 'dialog .icon-choice[aria-label="Blade"]');
+    expect(hass.callWS).toHaveBeenLastCalledWith({
+      type: "aula_connect/pack/change/icon",
+      entry_id: "entry-a",
+      change_id: "c5",
+      icon: null,
+    });
+    week?.callback(brought("mdi:camera-outline")(present(CHILDREN[0])));
+    await settled(card);
+    expect(chosen(card)).toEqual(["Kamera"]);
+  });
+
+  it("offers the icons given before first, and names an icon from outside the set by its name", async () => {
+    const used = (child: Child): WeekData => ({
+      ...brought("mdi:rocket-launch")(child),
+      used: [
+        { name: "Glimmer", icon: null },
+        { name: "Telt", icon: "mdi:tent" },
+      ],
+    });
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: used }));
+    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    expect(
+      all(card, 'dialog [aria-labelledby="thing-icon"] .icon-choice:not(.icon-more)').map((cell) =>
+        cell.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Blade", "Telt", "Taske", "Tøj", "rocket launch"]);
+    expect(chosen(card)).toEqual(["rocket launch"]);
+  });
+
+  it("is chosen from every icon", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: brought(), commands: { "aula_connect/pack/change/icon": () => ({}) } }),
+    );
+    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(card, "dialog .icon-more");
+    await tap(card, 'dialog .icon-choice[aria-label="Telt"]');
+    expect(hass.callWS).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "aula_connect/pack/change/icon", icon: "mdi:tent" }),
+    );
+    expect(find(card, "dialog .icon-more").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("says it could not be set, and shows the icon Aula Connect has", async () => {
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: brought("mdi:leaf"),
+        commands: {
+          "aula_connect/pack/change/icon": () => {
+            throw wsError("home_assistant_error", "x");
+          },
+        },
+      }),
+    );
+    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(card, 'dialog .icon-choice[aria-label="Taske"]');
+    expect(texts(card, "dialog .thing-icon-field .alert")).toHaveLength(1);
+    expect(chosen(card)).toEqual(["Blade"]);
+  });
+
+  it("is not offered for a thing of the standard, nor without the right to change what is brought", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: brought() }));
+    await tap(card, ".ov-pack button.pack-item", "Idrætstaske");
+    expect(all(card, "dialog #thing-icon")).toEqual([]);
+    unmountAll();
+    const children = CHILDREN.map((child) => ({
+      ...child,
+      allowed: child.allowed.filter((change) => change !== "pack_changes"),
+    }));
+    const other = await mount(OVERVIEW, "thu-1000", options({ week: brought(), children }));
+    await tap(other.card, ".ov-pack button.pack-item", "Kastanjer");
+    expect(all(other.card, "dialog #thing-icon")).toEqual([]);
   });
 });

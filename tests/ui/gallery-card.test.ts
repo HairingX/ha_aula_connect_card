@@ -147,11 +147,33 @@ describe("the gallery", () => {
     expect(all(card, ".gallery-cover .gallery-none")).toHaveLength(1);
   });
 
+  it("marks each picture shown once it has come or failed, so that its grey box stops shimmering", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    const [first, second] = all(card, ".gallery-cover img");
+    expect(present(first).getAttribute("data-loaded")).toBeNull();
+    present(first).dispatchEvent(new Event("load"));
+    present(second).dispatchEvent(new Event("error"));
+    expect(present(first).getAttribute("data-loaded")).toBe("loaded");
+    expect(present(second).getAttribute("data-loaded")).toBe("failed");
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    const [thumb] = all(card, "dialog .gallery-thumb img");
+    expect(present(thumb).getAttribute("data-loaded")).toBeNull();
+    present(thumb).dispatchEvent(new Event("load"));
+    expect(present(thumb).getAttribute("data-loaded")).toBe("loaded");
+  });
+
   it("says while the albums come, why they could not be read, and when there are none", async () => {
     const { card: waiting } = await mount(GALLERY, "thu-1000", {
       commands: commands({ "aula_connect/albums/subscribe": () => undefined }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
+    // Grey album tiles hold the place of those coming, hidden from a screen reader, which is told.
+    const tiles = all(
+      waiting,
+      '.gallery-albums[aria-hidden="true"] .gallery-cover.gallery-skeleton',
+    );
+    expect(tiles.length).toBeGreaterThan(0);
     unmountAll();
     const { card: broken } = await mount(GALLERY, "thu-1000", {
       commands: commands({

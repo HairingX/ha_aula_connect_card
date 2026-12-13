@@ -22,14 +22,16 @@ import type {
 import type { DayContent } from "../model/blocks.ts";
 import {
   changeEnd,
+  chosenIcon,
   packRequest,
   presentAt,
   type PackDraft,
   type PackUntil,
 } from "../model/pack.ts";
 import type { SubjectNamer } from "../model/subjects.ts";
-import { packIcon, thingKey } from "../model/things.ts";
+import { iconSuggestions, packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
+import { iconChoice } from "./icon-choice.ts";
 import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
 import {
   forgetUnsent,
@@ -194,6 +196,7 @@ export function packEdit(
   key: string,
   ctx: ViewContext,
   cls = "pack-edit",
+  adding = false,
 ): unknown {
   if (!canChange(scope.child)) return nothing;
   return html`<button
@@ -207,7 +210,9 @@ export function packEdit(
       openPackChange(scope, where, key);
     }}
   >
-    ${icon("mdi:pencil-outline")}<span>${ctx.t("packEdit")}</span>
+    ${icon(adding ? "mdi:plus" : "mdi:pencil-outline")}<span
+      >${ctx.t(adding ? "packAdd" : "packEdit")}</span
+    >
   </button>`;
 }
 
@@ -220,6 +225,8 @@ interface Draft extends PackDraft, Step {
   fixed: boolean;
   /** The key every save of the window is sent with, so that Aula Connect keeps it only once. */
   readonly requestKey: string;
+  /** Whether every icon is offered for the thing brought, rather than the few likely. */
+  allIcons: boolean;
 }
 
 // A random key of 32 hex digits. `crypto.randomUUID` needs a secure context, and Home Assistant
@@ -259,6 +266,7 @@ export function openPackChange(scope: PackScope, given: PackWhere | undefined, k
     saved: new Set(),
     fixed: false,
     requestKey: newRequestKey(),
+    allIcons: false,
     busy: false,
     error: undefined,
     done: false,
@@ -386,7 +394,12 @@ function changeWindow(
   const busy = draft.busy || draft.fixed || draft.saved.size > 0;
   const place = draft.where.name ?? "";
   const present = presentAt(draft.where, content.view.pack, namer);
-  const request = packRequest(draft, from);
+  const typed =
+    draft.kind !== "remove" &&
+    draft.thing.trim() !== "" &&
+    !content.things.some((thing) => thingKey(thing.name) === thingKey(draft.thing));
+  const chosenIconNow = chosenIcon(draft, content.things, content.used);
+  const request = packRequest(draft, from, chosenIconNow);
   const chosen = children.filter((child) => draft.chosen.has(child.child_id));
   const ready = chosen.length > 0 && !draft.busy ? request : undefined;
   const go = whileOnline(state, WINDOW_WAIT);
@@ -401,6 +414,7 @@ function changeWindow(
       html`${icon(packIcon(name, sent))}<span>${aula(name, ctx)}</span>`,
       () => {
         draft[which] = name;
+        if (which === "thing") draft.icon = undefined;
         update();
       },
     );
@@ -484,7 +498,9 @@ function changeWindow(
         : html`${field(
               "pack-in",
               t("packIn"),
-              content.things.map((item) => thingChoice(item.name, item.icon, "thing")),
+              [...content.things, ...content.used].map((item) =>
+                thingChoice(item.name, item.icon, "thing"),
+              ),
             )}
             <label class="field"
               ><span class="field-label">${t("packType")}</span
@@ -497,7 +513,32 @@ function changeWindow(
                   draft.thing = (event.target as HTMLInputElement).value;
                   update();
                 }}
-            /></label>`
+            /></label>
+            ${
+              typed
+                ? iconChoice(
+                    {
+                      id: "pack-icon",
+                      chosen: chosenIconNow,
+                      offered: iconSuggestions(
+                        draft.thing,
+                        content.used.flatMap((thing) => (thing.icon === null ? [] : [thing.icon])),
+                      ),
+                      all: draft.allIcons,
+                      busy,
+                      pick: (chosen) => {
+                        draft.icon = chosen;
+                        update();
+                      },
+                      toggle: () => {
+                        draft.allIcons = !draft.allIcons;
+                        update();
+                      },
+                    },
+                    ctx,
+                  )
+                : nothing
+            }`
     }
     <div class="field">
       <span class="field-label">${t("packFromLabel")}</span>

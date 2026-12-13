@@ -88,6 +88,7 @@ describe("subscribeWeek", () => {
           pack: {},
           changes: [],
           things: [],
+          used: [],
         },
       ],
       [
@@ -102,6 +103,7 @@ describe("subscribeWeek", () => {
           pack: {},
           changes: [],
           things: [],
+          used: [],
         },
       ],
     ]);

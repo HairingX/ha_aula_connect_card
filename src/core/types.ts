@@ -271,6 +271,8 @@ export interface PackChangeRequest {
   readonly thing: string | null;
   /** The thing taken away; null for an addition. */
   readonly replaces: string | null;
+  /** The mdi icon of the thing brought, where the standard has none for it; null without one. */
+  readonly icon: string | null;
 }
 
 /** A change to what is packed, as Aula Connect keeps it. */
@@ -309,6 +311,8 @@ export interface WeekData {
   changes: readonly PackChange[];
   /** The family's things in their order, to choose from. */
   things: readonly PackContent[];
+  /** The things typed in the child's changes, newest first, to choose from again. */
+  used: readonly PackContent[];
 }
 
 /** Who made an event: a name and Aula's institution role, such as "teacher" or "other". */

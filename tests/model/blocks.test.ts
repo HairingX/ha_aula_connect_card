@@ -31,6 +31,7 @@ describe("the subjects in Husk", () => {
       namer: subjectNamer([]),
       changes: [],
       things: [],
+      used: [],
       weekPlan: true,
       timetabled: true,
       planMissing: new Set<string>(),

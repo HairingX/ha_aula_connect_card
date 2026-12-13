@@ -46,6 +46,14 @@ function options(more: Partial<MountOptions> = {}): MountOptions {
   };
 }
 
+function icons(card: Card, which = ""): string[] {
+  return [
+    ...root(card).querySelectorAll(
+      `dialog [aria-labelledby="pack-icon"] .icon-choice:not(.icon-more)${which}`,
+    ),
+  ].map((cell) => cell.getAttribute("aria-label") ?? "");
+}
+
 function pressed(card: Card, group: string): string[] {
   return texts(card, `dialog [aria-labelledby="${group}"] [aria-pressed="true"]`);
 }
@@ -114,6 +122,27 @@ describe("Ret at Husk", () => {
     expect(find(card, "dialog .filled-button").disabled).toBe(true);
   });
 
+  it("offers to add to Husk for a child who brings nothing, where the login allows it", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    expect(all(card, ".ov-pack")).toHaveLength(1);
+    expect(texts(card, ".ov-pack-none .pack-label")).toEqual(["Husk:"]);
+    expect(texts(card, ".ov-pack-none .pack-none")).toEqual(["Intet"]);
+    expect(texts(card, ".ov-pack-none .pack-add")).toEqual(["Tilføj"]);
+    await tap(card, ".ov-pack-none .pack-add");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
+    expect(
+      texts(card, 'dialog [aria-labelledby="pack-for"] [aria-pressed="true"] > span:last-child'),
+    ).toEqual(["Oskar"]);
+    expect(pressed(card, "pack-what")).toEqual(["Tilføj"]);
+    unmountAll();
+    const children = CHILDREN.map((child) => ({
+      ...child,
+      allowed: child.allowed.filter((change) => change !== "pack_changes"),
+    }));
+    const other = await mount(OVERVIEW, "thu-1000", options({ children }));
+    expect(all(other.card, ".ov-pack-none")).toEqual([]);
+  });
+
   it("saves a replacement for the day shown, once, and says it is saved", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".ov-pack .pack-edit");
@@ -136,6 +165,7 @@ describe("Ret at Husk", () => {
         where: { kind: "subject", name: "IDR" },
         thing: "Svømmebriller",
         replaces: "Badetøj",
+        icon: "mdi:glasses",
         request: saved?.request,
       },
     ]);
@@ -645,5 +675,96 @@ describe("the request a window of what is brought sends with each save", () => {
     expect(made).toHaveLength(20);
     expect(made.every((request) => typeof request === "string" && KEY.test(request))).toBe(true);
     expect(new Set(made).size).toBe(20);
+  });
+});
+
+describe("the icon of a thing typed in Ret", () => {
+  async function adding(
+    more: Partial<MountOptions> = {},
+  ): Promise<Awaited<ReturnType<typeof mount>>> {
+    const mounted = await mount(OVERVIEW, "thu-1000", options(more));
+    await tap(mounted.card, ".ov-pack .pack-edit");
+    await tap(mounted.card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
+    return mounted;
+  }
+
+  it("is guessed by the name, offered with four more, and saved with the change", async () => {
+    const { card, hass } = await adding();
+    expect(icons(card)).toEqual([]);
+    await type(card, "dialog .pack-name", "Gummistøvler");
+    expect(texts(card, "dialog #pack-icon")).toEqual(["Ikon (valgfrit)"]);
+    expect(icons(card)).toEqual(["Sko", "Taske", "Tøj", "Mad", "Drikkedunk"]);
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Sko"]);
+    const more = find(card, "dialog .icon-more");
+    expect(more.getAttribute("aria-label")).toBe("Flere ikoner");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)[0]?.icon).toBe("mdi:shoe-sneaker");
+  });
+
+  it("is chosen from every icon, and taken away by tapping it again", async () => {
+    const { card, hass } = await adding();
+    await type(card, "dialog .pack-name", "Skovtur");
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Skov"]);
+    await tap(card, "dialog .icon-more");
+    expect(find(card, "dialog .icon-more").getAttribute("aria-expanded")).toBe("true");
+    expect(find(card, "dialog .icon-more").getAttribute("aria-label")).toBe("Færre ikoner");
+    expect(icons(card)).toHaveLength(41);
+    await tap(card, 'dialog .icon-choice[aria-label="Kamera"]');
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Kamera"]);
+    await tap(card, "dialog .icon-more");
+    expect(icons(card)).toEqual(["Skov", "Taske", "Tøj", "Sko", "Kamera"]);
+    await tap(card, 'dialog .icon-choice[aria-label="Kamera"]');
+    expect(icons(card, '[aria-pressed="true"]')).toEqual([]);
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)[0]?.icon).toBeNull();
+  });
+
+  it("is not asked for a thing of the standard, which has its own, nor for one taken away", async () => {
+    const { card, hass } = await adding();
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    expect(icons(card)).toEqual([]);
+    await tap(card, '[aria-labelledby="pack-what"] .choice', "Fjern");
+    expect(icons(card)).toEqual([]);
+    await tap(card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)[0]).toMatchObject({ thing: "Madpakke", icon: null });
+  });
+
+  it("offers the things typed before, with the icon they had", async () => {
+    const { card, hass } = await adding({
+      week: (child) => ({
+        ...packed(child),
+        used: [
+          { name: "Kastanjer", icon: "mdi:camera-outline" },
+          { name: "Kage", icon: null },
+        ],
+      }),
+    });
+    expect(texts(card, 'dialog [aria-labelledby="pack-in"] .choice')).toEqual([
+      "Idrætstaske",
+      "Madpakke",
+      "Kastanjer",
+      "Kage",
+    ]);
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Kastanjer");
+    expect(icons(card)).toEqual(["Blade", "Kamera", "Taske", "Tøj", "Sko"]);
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Kamera"]);
+    await type(card, "dialog .pack-name", "kage");
+    expect(icons(card, '[aria-pressed="true"]')).toEqual([]);
+    await tap(card, "dialog .filled-button");
+    expect(sent(hass.callWS.mock)[0]).toMatchObject({ thing: "kage", icon: null });
+  });
+
+  it("keeps the icon chosen while the name is typed on, and chooses anew with a thing tapped", async () => {
+    const { card } = await adding();
+    await type(card, "dialog .pack-name", "Tur");
+    await tap(card, 'dialog .icon-choice[aria-label="Taske"]');
+    await type(card, "dialog .pack-name", "Tur i skoven");
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Taske"]);
+    expect(icons(card)[0]).toBe("Skov");
+    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    await type(card, "dialog .pack-name", "Tur i skoven");
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Skov"]);
   });
 });

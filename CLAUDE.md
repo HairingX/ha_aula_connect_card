@@ -100,21 +100,27 @@ set up: the README.
     packed that day); `changes`, every change that can apply to the
     child in the range, each with `id`, `children`, `from`, `to` (null until further notice),
     `ends` (where a later change ends it), `kind` (`replace`, `add`, `remove`), `where` (`kind`
-    `thing`, `subject` or `day`, and `name`), `thing`, `replaces`, `author` (null for an
-    automation) and `created`; and `things`, the standard's things in order, `name` and `icon`,
-    to choose from. The card works out nothing of what is brought, and the dashboard has no
-    setting for it; it ends with `{"ended": true}` too when the child's device is disabled,
+    `thing`, `subject` or `day`, and `name`), `thing`, `replaces`, `icon` (the thing brought's,
+    null without one), `author` (null for an automation) and `created`; `things`, the
+    standard's things in order, `name` and `icon`, to choose from; and `used`, the things typed in
+    the child's changes that the standard does not have, `name` and `icon`, newest first, eight at
+    the most, to choose from again. The card works out nothing of what is brought, and the
+    dashboard has no setting for it; it ends with `{"ended": true}` too when the child's device is disabled,
     after which subscribing for the child is `not_found` until Home Assistant reloads the entry
     for the device enabled again; while Aula no longer lists the child, it sends nothing; errors
     are `not_found` and `invalid_format`.
   - `aula_connect/pack/change/add` with `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
-    `thing`, `replaces` and `request` keeps a change for the entry's children, and
-    `aula_connect/pack/change/delete` with `entry_id` and `change_id` deletes one, where the entry
-    allows `pack_changes`, each on a tap, through the entry the child's day is read through; the
-    week's subscription sends what they changed. Nothing of them goes to Aula, and each is safe to
+    `thing`, `replaces`, `icon` (an `mdi:` icon for a thing typed, null for none, for a thing of
+    the standard, which has its own, and for a removal) and `request` keeps a change for the
+    entry's children, `aula_connect/pack/change/icon` with `entry_id`, `change_id` and `icon`
+    (null for none) sets the icon of the thing a change brings - in a thing's window, on each of
+    the day's changes that bring it - and `aula_connect/pack/change/delete` with `entry_id` and
+    `change_id` deletes one, where the entry allows `pack_changes`, each on a tap, through the
+    entry the child's day is read through; the week's subscription sends what they changed. Nothing of them goes to Aula, and each is safe to
     send again: `request` is one key per window, sent with each of its saves, and an add whose
     `request` a kept change has answers with that change and adds nothing; deleting a change not
-    kept is done. So one whose answer was lost is offered again in its window, not held.
+    kept is done; setting an icon again sets nothing more. So one whose answer was lost is offered
+    again in its window, not held.
     Their errors are those of the other changes.
   - `aula_connect/task/tick` with `entry_id`, `child_id`, `task_id` (text), `date` and `done`
     ticks a task of the week plan done or not, and `aula_connect/pack/tick` with `entry_id`,
