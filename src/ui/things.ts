@@ -79,11 +79,12 @@ function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boole
   };
 }
 
-/** Shows the mark of a thing a change made what it is; nothing on one as the standard has it. */
+/**
+ * Tells a screen reader that a change made a thing what it is; nothing on one as the standard has
+ * it. Such a thing opens its window, which shows the change, so no mark is drawn beside its arrow.
+ */
 export function changedMark(item: PackItem, ctx: ViewContext): unknown {
-  return item.changed
-    ? html`${icon("mdi:pencil", "pack-changed")}<span class="sr"> (${ctx.t("packChanged")})</span>`
-    : nothing;
+  return item.changed ? html`<span class="sr"> (${ctx.t("packChanged")})</span>` : nothing;
 }
 
 /** Tells whether a thing to bring has a window: it holds something, says something or was changed. */
@@ -96,8 +97,8 @@ export function opensThing(item: PackItem, scope: PackScope): boolean {
 }
 
 /**
- * Shows a thing to bring, `content`, with the class `cls` and the style `style`, marked where a
- * change made it what it is: as the button that opens its window where it holds something, says
+ * Shows a thing to bring, `content`, with the class `cls` and the style `style`, told to a screen
+ * reader where a change made it what it is: as the button that opens its window where it holds something, says
  * something or was touched by a change, else as it is. `key` is its `data-detail`; with `tiles`,
  * the window shows what it holds as the board's tiles. An open window of it shows it as it is now.
  */

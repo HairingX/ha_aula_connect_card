@@ -111,7 +111,7 @@ taske, a bike for a cykel, a cup for a drikkedunk, a toilet for tisse - and a ba
 known. A thing that holds something for the child, has a text, or was touched by a change has a
 chevron, and a tap opens a window of it for that child: what it holds for the child, each with
 its icon - as the board's tiles where the board opened it - its text, and the changes that touched
-it. A thing a change made what it is carries a small pencil.
+it. A thing ends in that one chevron, a change made to it shown in its window.
 
 **Ret** changes what is brought, where the login the child's day is read through allows it (the
 right "Change what is to be packed" in Aula Connect's options): at the end of Husk for the day -

@@ -92,7 +92,7 @@ describe("a thing to bring", () => {
       "Badetøj",
       "Madpakke",
     ]);
-    expect(icons(".ov-pack .pack-item ha-icon:not(.thing-more):not(.pack-changed)", card)).toEqual([
+    expect(icons(".ov-pack .pack-item ha-icon:not(.thing-more)", card)).toEqual([
       "mdi:bag-personal",
       "mdi:swim",
       "mdi:food-apple-outline",
@@ -103,9 +103,14 @@ describe("a thing to bring", () => {
     expect(lunch?.getAttribute("style")).toBeNull();
   });
 
-  it("is marked with a pencil where a change made it what it is", async () => {
+  it("ends in one icon, the arrow that opens it, a change telling only a screen reader", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(all(card, ".ov-pack .pack-changed")).toHaveLength(1);
+    expect(icons(".ov-pack button.pack-item ha-icon", card)).toEqual([
+      "mdi:bag-personal",
+      "mdi:chevron-right",
+      "mdi:food-apple-outline",
+      "mdi:chevron-right",
+    ]);
     expect(texts(card, ".ov-pack .pack-item .sr")).toEqual(["(ændret)"]);
   });
 

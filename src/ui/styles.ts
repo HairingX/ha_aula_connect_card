@@ -633,12 +633,6 @@ export const blocks = css`
     font-size: var(--aula-font-s);
     font-weight: var(--aula-normal);
   }
-  /* A thing a change made what it is carries a small pencil after its name. */
-  .pack-changed {
-    margin-inline-start: 3px;
-    opacity: 0.75;
-    --mdc-icon-size: 0.95em;
-  }
   /* Ret stands quietly at the end of Husk's line, out of the way of the things. */
   .pack-edit:not(.text-button) {
     display: inline-flex;
