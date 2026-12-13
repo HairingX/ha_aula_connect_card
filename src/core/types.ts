@@ -828,24 +828,16 @@ export interface ContactGroup {
   children: number[];
 }
 
-/** A child of a contact, as the contact list tells it. */
-export interface ContactChild {
-  /** The child's name. */
-  name: string;
-  /** The child's first name. */
-  first_name: string;
-  /** What the contact is to the child, in Aula's words, such as "Mor"; empty where not told. */
-  relation: string;
-}
-
-/** A guardian of a group's contact list, with what they let Aula show of how to reach them. */
-export interface Contact {
+/** A guardian of a child of a contact list, with what they let Aula show of how to reach them. */
+export interface ContactGuardian {
   /** Aula's id of them. */
   id: number;
   /** Their name. */
   name: string;
   /** Their first name. */
   first_name: string;
+  /** What they are to the child, in Aula's words, such as "Mor"; empty where not told. */
+  relation: string;
   /** Their address on one line; null where not shown. */
   address: string | null;
   /** Their home phone number; null where not shown. */
@@ -856,8 +848,18 @@ export interface Contact {
   work_phone: string | null;
   /** Their email; null where not shown. */
   email: string | null;
-  /** Their children in the group's institution. */
-  children: ContactChild[];
+}
+
+/** A child of a group's contact list, with its guardians. */
+export interface ContactChild {
+  /** Aula's id of the child. */
+  id: number;
+  /** The child's name. */
+  name: string;
+  /** The child's first name. */
+  first_name: string;
+  /** The child's guardians, as Aula lists them. */
+  guardians: ContactGuardian[];
 }
 
 /** The kinds of what Aula's notifications leave unread, by Aula's areas. */

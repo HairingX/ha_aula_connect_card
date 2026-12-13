@@ -1,6 +1,7 @@
 /**
- * The contact lists' template: the groups the children are in, a search by name or child, the
- * guardians of the group chosen a line each, and how to reach one in their window.
+ * The contact lists' template: the groups the children are in as one list to choose from, a search
+ * by a child's name or a guardian's, the children of the group chosen a line each with their
+ * guardians, and how to reach each guardian in the child's window.
  *
  * @packageDocumentation
  */
@@ -9,8 +10,8 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { Contact } from "../core/types.ts";
-import { findContacts, type GroupItem, type GroupsView } from "../model/contacts.ts";
+import type { Child, ContactChild, ContactGroup, ContactGuardian } from "../core/types.ts";
+import { findContacts, groupSections, type GroupItem, type GroupsView } from "../model/contacts.ts";
 import type { CardState, ModalRender } from "./card.ts";
 import type { Load } from "./loads.ts";
 import {
@@ -29,8 +30,8 @@ import { head, modal } from "./window.ts";
 export interface ContactsChoice {
   /** The group shown. */
   readonly group: GroupItem | undefined;
-  /** Its guardians, as far as they have come. */
-  readonly contacts: Load<Contact[]> | undefined;
+  /** Its children, as far as they have come. */
+  readonly contacts: Load<ContactChild[]> | undefined;
   /** What is searched for. */
   readonly query: string;
   /** Shows another group, asking for its guardians anew. */
@@ -39,20 +40,10 @@ export interface ContactsChoice {
   readonly search: (query: string) => void;
 }
 
-// "Far til Bo og Mo", or as Aula Connect tells no relation, "Forælder til Bo".
-function relations(contact: Contact, ctx: ViewContext): string {
-  const byRelation = new Map<string, string[]>();
-  for (const child of contact.children) {
-    const names = byRelation.get(child.relation) ?? [];
-    names.push(child.first_name || child.name);
-    byRelation.set(child.relation, names);
-  }
-  return [...byRelation]
-    .map(([relation, names]) =>
-      relation
-        ? ctx.t("contactsOf", { relation, names: listOf(names, ctx) })
-        : ctx.t("contactsGuardianOf", { names: listOf(names, ctx) }),
-    )
+// "Mor Anne Hansen · Far Andreas Hansen", each guardian with what they are to the child, where told.
+function guardians(child: ContactChild): string {
+  return child.guardians
+    .map((guardian) => [guardian.relation, guardian.name].filter(Boolean).join(" "))
     .join(" · ");
 }
 
@@ -89,118 +80,149 @@ function linked(href: string, value: string): TemplateResult {
   >`;
 }
 
-// A guardian's window: their children, and each way to reach them they let Aula show, a tap on a
-// number calling it, on an email writing, and on the address asking whether to show it on a map.
-function contactWindow(contact: Contact, state: CardState): ModalRender {
-  const open = { map: false };
-  return (ctx, close) => {
-    const { t } = ctx;
-    const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
-      number
-        ? [
-            way(t(label), linked(`tel:${dialled(number)}`, number), [
-              action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
-              ...(text
-                ? [action(`sms:${dialled(number)}`, "mdi:message-text-outline", t("contactsText"))]
-                : []),
-            ]),
-          ]
-        : [];
-    const address = contact.address;
-    const map = address
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-      : "";
-    const ask = (): void => {
-      open.map = true;
-      state.requestUpdate();
-    };
-    const ways = [
-      ...phone("contactsMobile", contact.mobile_phone, true),
-      ...phone("contactsHome", contact.home_phone, false),
-      ...phone("contactsWork", contact.work_phone, false),
-      ...(contact.email
-        ? [
-            way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
-              action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
-            ]),
-          ]
-        : []),
-      ...(address
-        ? [
-            way(
-              t("contactsAddress"),
-              html`<button class="contact-way-value" type="button" @click=${ask}>
-                ${address}
+// A guardian's ways to reach them they let Aula show, a tap on a number calling it, on an email
+// writing, and on the address asking whether to show it on a map; `open` holds the guardians whose
+// map is asked about.
+function guardianWays(
+  contact: ContactGuardian,
+  open: Set<number>,
+  state: CardState,
+  ctx: ViewContext,
+): TemplateResult {
+  const { t } = ctx;
+  const phone = (label: TextKey, number: string | null, text: boolean): TemplateResult[] =>
+    number
+      ? [
+          way(t(label), linked(`tel:${dialled(number)}`, number), [
+            action(`tel:${dialled(number)}`, "mdi:phone-outline", t("contactsCall")),
+            ...(text
+              ? [action(`sms:${dialled(number)}`, "mdi:message-text-outline", t("contactsText"))]
+              : []),
+          ]),
+        ]
+      : [];
+  const address = contact.address;
+  const map = address
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+    : "";
+  const ask = (): void => {
+    open.add(contact.id);
+    state.requestUpdate();
+  };
+  const ways = [
+    ...phone("contactsMobile", contact.mobile_phone, true),
+    ...phone("contactsHome", contact.home_phone, false),
+    ...phone("contactsWork", contact.work_phone, false),
+    ...(contact.email
+      ? [
+          way(t("contactsEmail"), linked(`mailto:${contact.email}`, contact.email), [
+            action(`mailto:${contact.email}`, "mdi:email-outline", t("contactsWrite")),
+          ]),
+        ]
+      : []),
+    ...(address
+      ? [
+          way(
+            t("contactsAddress"),
+            html`<button class="contact-way-value" type="button" @click=${ask}>${address}</button>`,
+            [
+              html`<button
+                class="icon-button"
+                type="button"
+                aria-label=${t("contactsMap")}
+                aria-expanded=${open.has(contact.id) ? "true" : "false"}
+                @click=${ask}
+              >
+                ${icon("mdi:map-marker-outline")}
               </button>`,
-              [
-                html`<button
-                  class="icon-button"
-                  type="button"
-                  aria-label=${t("contactsMap")}
-                  aria-expanded=${open.map ? "true" : "false"}
-                  @click=${ask}
-                >
-                  ${icon("mdi:map-marker-outline")}
-                </button>`,
-              ],
-              open.map
-                ? html`<span class="contact-way-ask">
-                    <span>${t("contactsMapAsk")}</span>
-                    <span class="window-actions">
-                      <button
-                        class="text-button"
-                        type="button"
-                        @click=${() => {
-                          open.map = false;
-                          state.requestUpdate();
-                        }}
-                      >
-                        ${t("cancel")}
-                      </button>
-                      <a class="filled-button" href=${map} target="_blank" rel="noopener"
-                        >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
-                      >
-                    </span>
-                  </span>`
-                : nothing,
-            ),
-          ]
-        : []),
-    ];
-    const relation = relations(contact, ctx);
-    return modal(
-      html`${head(aula(contact.name, ctx), relation ? [aula(relation, ctx)] : [], [], ctx, close)}
+            ],
+            open.has(contact.id)
+              ? html`<span class="contact-way-ask">
+                  <span>${t("contactsMapAsk")}</span>
+                  <span class="window-actions">
+                    <button
+                      class="text-button"
+                      type="button"
+                      @click=${() => {
+                        open.delete(contact.id);
+                        state.requestUpdate();
+                      }}
+                    >
+                      ${t("cancel")}
+                    </button>
+                    <a class="filled-button" href=${map} target="_blank" rel="noopener"
+                      >${icon("mdi:map-marker-outline")}<span>${t("contactsMap")}</span></a
+                    >
+                  </span>
+                </span>`
+              : nothing,
+          ),
+        ]
+      : []),
+  ];
+  return ways.length > 0
+    ? html`<ul class="contact-ways">
+        ${ways}
+      </ul>`
+    : html`<p class="window-note">
+        ${icon("mdi:account-lock-outline")}<span>${t("contactsHidden")}</span>
+      </p>`;
+}
+
+// A child's window: each of its guardians, with what they are to the child and how to reach them.
+function contactWindow(child: ContactChild, group: ContactGroup, state: CardState): ModalRender {
+  const open = new Set<number>();
+  return (ctx, close) =>
+    modal(
+      html`${head(aula(child.name, ctx), [aula(group.name, ctx)], [], ctx, close)}
       ${
-        ways.length > 0
-          ? html`<ul class="contact-ways">
-              ${ways}
-            </ul>`
+        child.guardians.length > 0
+          ? child.guardians.map(
+              (guardian) =>
+                html`<section class="contact-guardian">
+                  <h3 class="contact-guardian-head">
+                    <span class="contact-guardian-name">${aula(guardian.name, ctx)}</span>
+                    ${
+                      guardian.relation
+                        ? html`<span class="contact-guardian-relation"
+                            >${aula(guardian.relation, ctx)}</span
+                          >`
+                        : nothing
+                    }
+                  </h3>
+                  ${guardianWays(guardian, open, state, ctx)}
+                </section>`,
+            )
           : html`<p class="window-note">
-              ${icon("mdi:account-lock-outline")}<span>${t("contactsHidden")}</span>
+              ${icon("mdi:account-question-outline")}<span>${ctx.t("contactsNoGuardians")}</span>
             </p>`
       }`,
       close,
     );
-  };
 }
 
-/** Opens a guardian's window, as the page's address names it. */
-export function openContact(contact: Contact, group: number, state: CardState, key: string): void {
-  state.openModal(key, contactWindow(contact, state), {
+/** Opens a child's window with its guardians, as the page's address names it. */
+export function openContact(
+  child: ContactChild,
+  group: ContactGroup,
+  state: CardState,
+  key: string,
+): void {
+  state.openModal(key, contactWindow(child, group, state), {
     kind: "kontakt",
-    ids: [String(group), String(contact.id)],
+    ids: [String(group.id), String(child.id)],
   });
 }
 
 /**
- * Opens the window of a guardian whose group's list could not be read: that it could not, with
- * **Opdater**, and the guardian once the list is read; `current` gives the list as it stands, and
+ * Opens the window of a child whose group's list could not be read: that it could not, with
+ * **Opdater**, and the child once the list is read; `current` gives the list as it stands, and
  * `refresh` what reads it again.
  */
 export function openUnreadContact(
-  group: number,
+  group: ContactGroup,
   id: number,
-  current: () => Load<Contact[]> | undefined,
+  current: () => Load<ContactChild[]> | undefined,
   refresh: () => Refresh,
   state: CardState,
   key: string,
@@ -214,7 +236,7 @@ export function openUnreadContact(
       const again = refresh();
       const contact = load?.data?.find((found) => found.id === id);
       if (contact && !again.busy) {
-        shown ??= contactWindow(contact, state);
+        shown ??= contactWindow(contact, group, state);
         return shown(ctx, close);
       }
       const status =
@@ -228,17 +250,64 @@ export function openUnreadContact(
         close,
       );
     },
-    { kind: "kontakt", ids: [String(group), String(id)] },
+    { kind: "kontakt", ids: [String(group.id), String(id)] },
   );
 }
 
+// The groups as the device's own list, under a heading of whose they are where they are not all
+// one child's.
+function groupChoice(
+  items: readonly GroupItem[],
+  shown: readonly Child[],
+  choice: ContactsChoice,
+  ctx: ViewContext,
+): TemplateResult {
+  const sections = groupSections(items, shown);
+  const options = (each: readonly GroupItem[]): TemplateResult[] =>
+    each.map(
+      (item) =>
+        html`<option value=${String(item.group.id)} .selected=${item === choice.group}>
+          ${aula(item.group.name, ctx)}
+        </option>`,
+    );
+  return html`<div class="contact-group">
+    <select
+      class="text-input"
+      aria-label=${ctx.t("contactsGroup")}
+      @change=${(event: Event) => {
+        const value = (event.target as HTMLSelectElement).value;
+        const chosen = items.find((item) => String(item.group.id) === value);
+        if (chosen) choice.choose(chosen);
+      }}
+    >
+      ${
+        sections.length > 1
+          ? sections.map(
+              (section) =>
+                html`<optgroup
+                  label=${listOf(
+                    section.children.map((child) => child.first_name || child.name),
+                    ctx,
+                  )}
+                >
+                  ${options(section.items)}
+                </optgroup>`,
+            )
+          : options(items)
+      }
+    </select>
+    ${icon("mdi:chevron-down", "contact-group-chevron")}
+  </div>`;
+}
+
 /**
- * Renders the contact lists: the groups to choose among, the search, and the guardians of the
- * group chosen that match it, each opened on a tap; where no login allows them, that they are
- * turned off.
+ * Renders the contact lists: the groups to choose among, by whose they are where they are not all
+ * one child's, the search, and the children of the group chosen that match it, each with its
+ * guardians and opened on a tap; where no login allows them, that they are turned off.
  */
 export function renderContacts(
   groups: GroupsView | undefined,
+  shown: readonly Child[],
   choice: ContactsChoice,
   ctx: ViewContext,
   state: CardState,
@@ -261,25 +330,7 @@ export function renderContacts(
         ? html`<p class="empty">${t("contactsNoGroups")}</p>`
         : nothing
     }
-    ${
-      groups.items.length > 1
-        ? html`<div class="choices" role="group" aria-label=${t("contactsGroup")}>
-            ${groups.items.map(
-              (item) =>
-                html`<button
-                  class="choice"
-                  type="button"
-                  aria-pressed=${item === group ? "true" : "false"}
-                  @click=${() => {
-                    choice.choose(item);
-                  }}
-                >
-                  ${aula(item.group.name, ctx)}
-                </button>`,
-            )}
-          </div>`
-        : nothing
-    }
+    ${groups.items.length > 1 ? groupChoice(groups.items, shown, choice, ctx) : nothing}
     ${
       group
         ? html`<label class="contact-search">
@@ -306,7 +357,7 @@ export function renderContacts(
             <ul class="news-list">
               ${found.map((contact) => {
                 const key = `contact|${String(contact.id)}`;
-                const relation = relations(contact, ctx);
+                const line = guardians(contact);
                 return html`<li>
                   <button
                     class="news-item"
@@ -314,12 +365,12 @@ export function renderContacts(
                     aria-haspopup="dialog"
                     data-detail=${key}
                     @click=${() => {
-                      openContact(contact, group.group.id, state, key);
+                      openContact(contact, group.group, state, key);
                     }}
                   >
                     <span class="news-main">
                       <span class="news-title">${aula(contact.name, ctx)}</span>
-                      ${relation ? html`<span class="news-by">${aula(relation, ctx)}</span>` : nothing}
+                      ${line ? html`<span class="news-by">${aula(line, ctx)}</span>` : nothing}
                     </span>
                     ${icon("mdi:chevron-right", "chevron-end")}
                   </button>

@@ -15,7 +15,8 @@ import {
   type CalendarEvent,
   type CallWS,
   type HomeAssistant,
-  type Contact,
+  type ContactChild,
+  type ContactGuardian,
   type ContactGroup,
   type Child,
   type Day,
@@ -1884,22 +1885,28 @@ function contactGroup(item: Fields): ContactGroup | undefined {
   };
 }
 
-function contact(item: Fields): Contact | undefined {
+function guardian(item: Fields): ContactGuardian | undefined {
   if (typeof item.id !== "number") return undefined;
   return {
     id: item.id,
     name: or(item.name, ""),
     first_name: or(item.first_name, ""),
+    relation: or(item.relation, ""),
     address: link(item.address),
     home_phone: link(item.home_phone),
     mobile_phone: link(item.mobile_phone),
     work_phone: link(item.work_phone),
     email: link(item.email),
-    children: items(item.children, (child) => ({
-      name: or(child.name, ""),
-      first_name: or(child.first_name, ""),
-      relation: or(child.relation, ""),
-    })),
+  };
+}
+
+function contactChild(item: Fields): ContactChild | undefined {
+  if (typeof item.id !== "number") return undefined;
+  return {
+    id: item.id,
+    name: or(item.name, ""),
+    first_name: or(item.first_name, ""),
+    guardians: items(item.guardians, guardian),
   };
 }
 
@@ -1909,7 +1916,7 @@ export function groupsOf(message: unknown): ContactGroup[] {
 }
 
 /**
- * Lists the guardians of a group's contact list, by name.
+ * Lists the children of a group's contact list, by name, each with its guardians.
  *
  * @throws The websocket error.
  */
@@ -1917,11 +1924,11 @@ export async function fetchContacts(
   callWS: CallWS,
   entryId: string,
   groupId: number,
-): Promise<Contact[]> {
+): Promise<ContactChild[]> {
   return items(
     fields(await callWS({ type: "aula_connect/contacts", entry_id: entryId, group_id: groupId }))
-      ?.contacts,
-    contact,
+      ?.children,
+    contactChild,
   );
 }
 

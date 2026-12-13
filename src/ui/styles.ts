@@ -3498,12 +3498,46 @@ export const family = css`
   .notif-warning {
     font-weight: var(--aula-bold);
   }
-  /* The contact lists: the groups as choices, a search with its glass inside, and a guardian's
-     ways to be reached, each with what it does a tap away. */
+  /* The contact lists: the groups as the device's own list, a search with its glass inside, and
+     a child's guardians, each with their ways to be reached and what each does a tap away. */
   .contacts {
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-3);
+  }
+  .contact-group {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .contact-group > select {
+    flex: 1;
+    min-width: 0;
+    appearance: none;
+    padding-inline-end: 40px;
+  }
+  .contact-group-chevron {
+    position: absolute;
+    inset-inline-end: var(--aula-space-3);
+    color: var(--aula-text-2);
+    pointer-events: none;
+  }
+  .contact-guardian + .contact-guardian {
+    margin-top: var(--aula-space-3);
+  }
+  .contact-guardian-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--aula-space-2);
+    margin: 0;
+    font-size: var(--aula-font-m);
+    font-weight: 600;
+  }
+  .contact-guardian-relation {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    font-weight: 400;
   }
   .contact-search {
     position: relative;

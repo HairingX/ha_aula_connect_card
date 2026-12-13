@@ -1,11 +1,12 @@
 /**
  * The contact lists: the groups the children shown are in, each once with the login it is read
- * through, and the guardians of a group found by their name or their children's.
+ * through and arranged by whose they are, and the children of a group found by their name or
+ * their guardians'.
  *
  * @packageDocumentation
  */
 
-import type { Child, Contact, ContactGroup } from "../core/types.ts";
+import type { Child, ContactChild, ContactGroup } from "../core/types.ts";
 
 /** A group as the contact lists show it. */
 export interface GroupItem {
@@ -64,11 +65,45 @@ export function groupsView(loads: readonly GroupsLoad[], shown: readonly Child[]
   };
 }
 
-/** Returns the contacts whose name or a child's name holds every word of `query`, ignoring case. */
-export function findContacts(contacts: readonly Contact[], query: string): Contact[] {
+/** The groups the same children shown are in. */
+export interface GroupSection {
+  /** The children shown that are in each of them, in the order they are shown. */
+  readonly children: readonly Child[];
+  /** The groups, in the order they were given. */
+  readonly items: readonly GroupItem[];
+}
+
+/**
+ * Returns the groups by the children shown that are in them: each child's own first, in the
+ * order the children are shown, then those of two children and more.
+ */
+export function groupSections(
+  items: readonly GroupItem[],
+  shown: readonly Child[],
+): GroupSection[] {
+  const sections = new Map<string, { children: readonly Child[]; items: GroupItem[] }>();
+  for (const item of items) {
+    const key = item.children.map((child) => child.child_id).join(",");
+    const section = sections.get(key) ?? { children: item.children, items: [] };
+    section.items.push(item);
+    sections.set(key, section);
+  }
+  const place = (child: Child): number => shown.indexOf(child);
+  return [...sections.values()].sort(
+    (a, b) =>
+      a.children.length - b.children.length ||
+      Math.min(...a.children.map(place)) - Math.min(...b.children.map(place)),
+  );
+}
+
+/**
+ * Returns the children whose name or a guardian's name holds every word of `query`, ignoring
+ * case.
+ */
+export function findContacts(children: readonly ContactChild[], query: string): ContactChild[] {
   const words = query.toLocaleLowerCase("da").split(/\s+/).filter(Boolean);
-  return contacts.filter((contact) => {
-    const names = [contact.name, ...contact.children.map((child) => child.name)]
+  return children.filter((child) => {
+    const names = [child.name, ...child.guardians.map((guardian) => guardian.name)]
       .join(" ")
       .toLocaleLowerCase("da");
     return words.every((word) => names.includes(word));

@@ -11,7 +11,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import { SEARCHING_MS, STATUS_PAUSE_MS } from "./records.ts";
-import type { Contact, PlansData } from "../core/types.ts";
+import type { ContactChild, PlansData } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
 import { joinSentences, possessive, whoText } from "./plan-lines.ts";
 import { icon, listOf } from "./primitives.ts";
@@ -63,7 +63,7 @@ export interface ComboOptions {
     | {
         readonly loading: boolean;
         readonly failed: boolean;
-        readonly list: readonly Contact[];
+        readonly list: readonly ContactChild[];
       }
     | undefined;
   /** The errors of the field, each a sentence. */
@@ -177,11 +177,11 @@ export function comboField(options: ComboOptions): TemplateResult {
   const found: Option[] = [];
   if (searching) {
     const seen = new Set<string>();
-    for (const contact of contacts.list)
-      for (const child of contact.children) {
+    for (const child of contacts.list)
+      for (const contact of child.guardians) {
         if (!matches(contact.name, query) && !matches(child.name, query)) continue;
-        const hint = child.relation
-          ? t("kgRelationTo", { relation: child.relation, name: child.name })
+        const hint = contact.relation
+          ? t("kgRelationTo", { relation: contact.relation, name: child.name })
           : child.name;
         const key = `${contact.name}|${hint}`;
         if (seen.has(key) || found.length >= MAX_CONTACTS) continue;

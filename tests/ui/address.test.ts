@@ -36,7 +36,7 @@ import {
   holidayFortnight,
   weekData,
 } from "../fixtures/week.ts";
-import { settled, tap, texts, windowText } from "./family-helpers.ts";
+import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const READING: Child[] = CHILDREN.map((child) => ({
   ...child,
@@ -689,26 +689,26 @@ describe("a window opened from an address", () => {
   });
 
   it("opens a contact in its group once the group's guardians have come", async () => {
-    at("/aula/kontakter?aula=kontakt-62-41");
+    at("/aula/kontakter?aula=kontakt-62-51");
     const card = await mountOn("contacts");
-    expect(texts(card, ".choice[aria-pressed=true]")).toEqual(["SFO Myretuen"]);
+    expect(find(card, ".contact-group select", undefined, HTMLSelectElement).value).toBe("62");
     expect(open(card)).toBe(true);
     unmountAll();
     at("/aula/kontakter?aula=kontakt-61-999");
     const gone = await mountOn("contacts");
     expect(windowText(gone)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/kontakter?aula=kontakt-5-41");
+    at("/aula/kontakter?aula=kontakt-5-51");
     const group = await mountOn("contacts");
     expect(windowText(group)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/kontakter?aula=kontakt-61-41");
+    at("/aula/kontakter?aula=kontakt-61-51");
     const off = await mountOn("contacts", { children: DAYS_ONLY });
     expect(windowText(off)).toContain("ikke delt med dig");
   });
 
   it("says a contact's list could not be read, and shows the contact once Opdater reads it", async () => {
-    at("/aula/kontakter?aula=kontakt-61-41");
+    at("/aula/kontakter?aula=kontakt-61-51");
     let up = false;
     const contacts = (): unknown => {
       if (!up) throw wsError("home_assistant_error", "Aula could not be reached");
@@ -724,12 +724,12 @@ describe("a window opened from an address", () => {
     await settled(card);
     expect(windowText(card)).not.toContain("ikke længere");
     expect(texts(card, "dialog .alert")).toHaveLength(1);
-    expect(location.search).toBe("?aula=kontakt-61-41");
+    expect(location.search).toBe("?aula=kontakt-61-51");
     up = true;
     await tap(card, "dialog .refresh-button", "Opdater");
     await settled(card);
     expect(windowText(card)).toContain("Sam Sample");
-    expect(location.search).toBe("?aula=kontakt-61-41");
+    expect(location.search).toBe("?aula=kontakt-61-51");
     unmountAll();
     up = false;
     at("/aula/kontakter?aula=kontakt-61-999");

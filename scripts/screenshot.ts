@@ -1163,13 +1163,13 @@ function family(width: number): Shot[] {
     shot("contacts", "thu-1000", width, {
       ...look,
       allow: ["contacts"],
-      dialog: '[data-detail="contact|41"]',
+      dialog: '[data-detail="contact|53"]',
       tag: "contact",
     }),
     shot("contacts", "thu-1000", width, {
       ...look,
       allow: ["contacts"],
-      dialog: '[data-detail="contact|41"]',
+      dialog: '[data-detail="contact|51"]',
       then: ["dialog button.contact-way-value"],
       tag: "contact-map",
     }),
@@ -1344,7 +1344,7 @@ const SETS: Record<string, () => Shot[]> = {
     shot("contacts", "thu-1000", 380, {
       children: 2,
       allow: ["contacts"],
-      dialog: '[data-detail="contact|41"]',
+      dialog: '[data-detail="contact|53"]',
       tag: "contact",
     }),
     shot("notifications", "thu-1000", 380, NOTIFIED),
@@ -1416,6 +1416,19 @@ const SETS: Record<string, () => Shot[]> = {
           }),
         ),
       ),
+    ),
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).flatMap((locale) => [
+        shot("contacts", "thu-1000", 380, { children: 2, allow: ["contacts"], theme, locale }),
+        shot("contacts", "thu-1000", 380, {
+          children: 2,
+          allow: ["contacts"],
+          theme,
+          locale,
+          dialog: '[data-detail="contact|53"]',
+          tag: "contact",
+        }),
+      ]),
     ),
   ],
   // The review rounds' matrix: each card at the moments that matter, as the brief asks.

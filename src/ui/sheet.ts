@@ -59,7 +59,7 @@ import {
   PLAN_REPEATS,
   PLAN_TYPES,
   type Child,
-  type Contact,
+  type ContactChild,
   type ContactGroup,
   type Day,
   type GoHomeWith,
@@ -370,7 +370,7 @@ class Sheet {
   };
   readonly #overlaps: Loads<PlanOverlap | null>;
   readonly #goHome: Loads<GoHomeWith[]>;
-  readonly #contacts: Loads<Contact[]>;
+  readonly #contacts: Loads<ContactChild[]>;
 
   constructor(host: SheetHost, day: Day, chosen: readonly number[]) {
     this.#host = host;

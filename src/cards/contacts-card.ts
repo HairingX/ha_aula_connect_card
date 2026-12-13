@@ -1,7 +1,7 @@
 /**
- * The contact lists, `custom:aula-connect-contacts-card`: the guardians of the groups the children
- * the children's bar shows are in, searched by name or child, each with how to reach them, where
- * the logins' options allow the contact lists.
+ * The contact lists, `custom:aula-connect-contacts-card`: the children of the groups the children
+ * the children's bar shows are in, each with its guardians and how to reach them, searched by a
+ * child's name or a guardian's, where the logins' options allow the contact lists.
  *
  * @packageDocumentation
  */
@@ -11,7 +11,7 @@ import type { TemplateResult } from "lit/html.js";
 import { fetchContacts } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { Contact } from "../core/types.ts";
+import type { ContactChild } from "../core/types.ts";
 import type { CommonConfig } from "../config/common.ts";
 import { resolveImportantConfig } from "../config/family.ts";
 import { groupsView, type GroupItem } from "../model/contacts.ts";
@@ -32,13 +32,13 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   protected override windows = ["kontakt"] as const;
-  readonly #contacts = this.loads<Contact[]>();
+  readonly #contacts = this.loads<ContactChild[]>();
   #group: number | undefined;
   /** How many times each group's list was opened by a tap, by its key. */
   readonly #opened = new Map<string, number>();
   #query = "";
-  /** The guardians of the group shown, as they stood at the last render. */
-  #shown: Load<Contact[]> | undefined;
+  /** The children of the group shown, as they stood at the last render. */
+  #shown: Load<ContactChild[]> | undefined;
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -53,7 +53,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // A group's guardians are asked when its list is opened, and again on **Opdater**, through the
+  // A group's children are asked when its list is opened, and again on **Opdater**, through the
   // login the contact lists come through, which answers from what it keeps; the card keeps them
   // only while it is shown.
   protected override content(
@@ -80,7 +80,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       this.#contacts.get(keyOf(group), String(this.#opened.get(keyOf(group)) ?? 0), () =>
         fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
       );
-    // A contact the page's address names opens in its group, once its guardians have come.
+    // A child the page's address names opens in its group, once the group's children have come.
     this.follow((address) => {
       if (!groups) return "addressNotShared";
       if (groups.loading) return "wait";
@@ -95,14 +95,14 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       const contact = contacts.data?.find((found) => String(found.id) === address.ids[1]);
       if (contact) {
         return () => {
-          openContact(contact, named.group.id, this, `contact|${String(contact.id)}`);
+          openContact(contact, named.group, this, `contact|${String(contact.id)}`);
         };
       }
       const id = Number(address.ids[1]);
       if (contacts.error === undefined || !Number.isInteger(id)) return "addressGone";
       return () => {
         openUnreadContact(
-          named.group.id,
+          named.group,
           id,
           () => this.#shown,
           () => this.#refresh(logins),
@@ -114,6 +114,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     this.#shown = contacts;
     return renderContacts(
       groups,
+      view.children.map((item) => item.child),
       {
         group,
         contacts,
@@ -134,7 +135,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     );
   }
 
-  // Reads the groups again, and the guardians of each list once they are read.
+  // Reads the groups again, and the children of each list once they are read.
   #refresh(logins: readonly { entry_id: string }[]): Refresh {
     return this.refresher(
       "contacts",

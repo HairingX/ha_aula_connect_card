@@ -408,45 +408,52 @@ export const CONTACT_GROUPS = {
   ],
 };
 
-/** Made-up guardians of Ida's class: one who shows every way to reach them, one who shows none. */
+const NOT_SHOWN = {
+  address: null,
+  home_phone: null,
+  mobile_phone: null,
+  work_phone: null,
+  email: null,
+};
+
+// A made-up father who shows every way to reach him but his home phone.
+const SAM = {
+  id: 41,
+  name: "Sam Sample",
+  first_name: "Sam",
+  relation: "Far",
+  address: "Skolevej 1, 1234 Byen",
+  home_phone: null,
+  mobile_phone: "12 34 56 78",
+  work_phone: "87 65 43 21",
+  email: "sam@example.org",
+};
+
+/**
+ * Made-up children of Ida's class with their guardians: two siblings with the same father, and a
+ * child with a guardian Aula tells no relation of and one who shows no way to reach them.
+ */
 export const CONTACTS = {
-  contacts: [
+  children: [
     {
-      id: 41,
-      name: "Sam Sample",
-      first_name: "Sam",
-      address: "Skolevej 1, 1234 Byen",
-      home_phone: null,
-      mobile_phone: "12 34 56 78",
-      work_phone: "87 65 43 21",
-      email: "sam@example.org",
-      children: [
-        { name: "Bo Sample", first_name: "Bo", relation: "Far" },
-        { name: "Mo Sample", first_name: "Mo", relation: "Far" },
+      id: 53,
+      name: "Alma Hansen",
+      first_name: "Alma",
+      guardians: [
+        {
+          id: 42,
+          name: "Kim Hansen",
+          first_name: "Kim",
+          relation: "",
+          ...NOT_SHOWN,
+          home_phone: "11 22 33 44",
+        },
+        { id: 43, name: "Ulla Ukendt", first_name: "Ulla", relation: "Mor", ...NOT_SHOWN },
       ],
     },
-    {
-      id: 42,
-      name: "Kim Hansen",
-      first_name: "Kim",
-      address: null,
-      home_phone: "11 22 33 44",
-      mobile_phone: null,
-      work_phone: null,
-      email: null,
-      children: [{ name: "Alma Hansen", first_name: "", relation: "" }],
-    },
-    {
-      id: 43,
-      name: "Ulla Ukendt",
-      first_name: "Ulla",
-      address: null,
-      home_phone: null,
-      mobile_phone: null,
-      work_phone: null,
-      email: null,
-      children: [],
-    },
+    { id: 51, name: "Bo Sample", first_name: "Bo", guardians: [SAM] },
+    { id: 54, name: "Ea Enlig", first_name: "Ea", guardians: [] },
+    { id: 52, name: "Mo Sample", first_name: "", guardians: [SAM] },
   ],
 };
 

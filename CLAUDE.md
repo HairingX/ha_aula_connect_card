@@ -286,9 +286,11 @@ set up: the README.
     sends `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
     `children`, the ids of the children in it; they are read when a subscription starts and they
     are a week old. `aula_connect/contacts` with `entry_id` and `group_id` answers with
-    `contacts`, the guardians of its contact list by name, each with `id`, `name`, `first_name`,
-    `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where not shown) and
-    `children` (`name`, `first_name`, `relation`); the household's own are left out. Aula
+    `children`, the children of its contact list in Aula's order, each with `id`, `name`,
+    `first_name` and `guardians`, each with `id`, `name`, `first_name`, `relation` (empty where
+    not told), `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where not
+    shown); the household's own children are left out. The groups are one list to choose from,
+    under the children shown in them where they are not all one child's. Aula
     Connect keeps each list in memory a week after it was read, then forgets it; **Opdater**
     forgets them all and reads the groups again, and a reload or an unload forgets them.
     Both only read; a group none of the children is in is `not_found`. Other families' data: kept

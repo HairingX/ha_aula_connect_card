@@ -942,16 +942,18 @@ counts the unread threads. A message's text keeps its paragraphs, bold, italic, 
 
 ![The contacts](docs/contacts-thu-1000-380-light-blue-da-2child.png)
 
-**Kontakter** shows the guardians of the groups the children the bar shows
-are in - a child's class first, then its other groups, such as the after-school club - where Aula
-Connect's options allow the contact lists; else the dashboard has no **Kontakter** page and the
-overview no tile. The search finds a guardian by their name or a child's. Each guardian is a
-line with whose guardian they are, and a tap opens what they let Aula show of how to reach them:
-mobile, home and work phone, email and address. A tap on a number calls it, on the email writes
-to it, and on the address asks whether to show it on a map, where it is pinned to navigate to. The household's own guardians are left out. Aula Connect keeps the lists in memory for a
-week, never on disk, and the page only while it is shown: a group's guardians are asked when its
-list is shown or chosen, and Aula Connect answers from what it keeps; **Opdater**, at the top, has
-them read from Aula now.
+**Kontakter** shows the children of the groups the children the bar shows are in, each with its
+guardians under it - as Aula's portal shows them - where Aula Connect's options allow the contact
+lists; else the dashboard has no **Kontakter** page and the overview no tile. The groups are one
+list to choose from, a child's class first, then its other groups, such as the after-school club,
+under the name of the child they are for where the children are not in the same ones. The search
+finds a child by its name or a guardian's. Each child is a line with its guardians and what they
+are to it, and a tap opens what each guardian lets Aula show of how to reach them: mobile, home
+and work phone, email and address. A tap on a number calls it, on the email writes to it, and on
+the address asks whether to show it on a map, where it is pinned to navigate to. The household's
+own children are left out. Aula Connect keeps the lists in memory for a week, never on disk, and
+the page only while it is shown: a group's children are asked when its list is shown or chosen,
+and Aula Connect answers from what it keeps; **Opdater**, at the top, has them read from Aula now.
 
 ![A contact](docs/contacts-thu-1000-380-light-blue-da-2child-contact.png)
 
@@ -1111,7 +1113,7 @@ login it reads that kind through, your own first.
 | A vacation request                | Komme/gå       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
 | Reporting sick, Ferie/fri         | Komme/gå       | `?aula=sygemeld`, `?aula=ferie`                                                   |
 | What is important, hours, a child | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
-| A contact                         | Kontakter      | `?aula=kontakt-<group>-<contact>`                                                 |
+| A child of a contact list         | Kontakter      | `?aula=kontakt-<group>-<child>`                                                   |
 | An area of what is unread         | Notifikationer | `?omraade=<area>`, such as `?omraade=galleri`, written in place                   |
 
 - A window opened by a tap adds one step to the browser's history, marked as the cards', so that
