@@ -71,6 +71,18 @@ describe("the things to bring", () => {
   });
 });
 
+describe("a window's title", () => {
+  it("draws no ring where the window moved the focus to it, as nothing is done with it", () => {
+    expect(declared(base, '[tabindex="-1"]:focus-visible')).toContain("outline: none");
+  });
+});
+
+describe("the child's window", () => {
+  it("starts the hours' button at the edge its times start at, whatever the buttons' own padding", () => {
+    expect(declared(details, ".child-day .child-hours")).toContain("padding-inline-start: 0");
+  });
+});
+
 describe("a picture's box", () => {
   it("shimmers while its picture comes, stands still once it came or failed, and for one who asks for less motion", () => {
     const shimmering = [

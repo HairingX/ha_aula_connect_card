@@ -47,7 +47,7 @@ import { focusDone, head, modal } from "./window.ts";
 export type ReadPickup = ChildPickup & { readonly data: PlansData };
 
 /** Tells whether a child's pickup people may be changed: its entry allows it, and Aula does too. */
-export function changesPickup(item: ChildPickup): item is ReadPickup {
+function changesPickup(item: ChildPickup): item is ReadPickup {
   return item.entry.allowed.includes("presence_plans") && item.data?.custody === true;
 }
 

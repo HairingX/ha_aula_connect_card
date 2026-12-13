@@ -115,8 +115,6 @@ export interface ChildLinks {
   readonly times: (child: Child, day: Day) => DayTimes | undefined;
   /** Opens Tider's sheet of a child's day; `key` is the opening button's `data-detail`. */
   readonly plan: (child: Child, day: Day, key: string) => void;
-  /** Opens the window that adds a name who may collect the child; undefined where none may. */
-  readonly pickup: (child: Child) => ((key: string) => void) | undefined;
   /** Opens the window that registers a vacation for the child; undefined where none may. */
   readonly vacation: (child: Child) => ((key: string) => void) | undefined;
 }
@@ -522,7 +520,10 @@ function who(
     class="ov-who"
     type="button"
     aria-haspopup="dialog"
-    aria-label=${ctx.t("presenceTitle", { name: face.name })}
+    aria-label=${ctx.t("presenceTitle", {
+      name: face.name,
+      day: whenText(item.focus.day ?? ctx.today, ctx),
+    })}
     data-detail=${key}
     @click=${() => {
       openChild(item, state, options, key);
@@ -1569,41 +1570,56 @@ function childWindow(
     error: undefined,
     showsInstitution: item.showsInstitution,
   };
-  const rows = [
-    ...(presence?.planned_in || presence?.planned_out
-      ? [
-          row(
-            t("presencePlanned"),
-            [clock(presence.planned_in), clock(presence.planned_out)].filter(Boolean).join("–"),
-          ),
-        ]
-      : []),
-    ...(presence?.check_in || presence?.check_out
-      ? [
-          row(
-            t("presenceActual"),
-            segments([
-              ...(presence.check_in ? [t("presenceCame", { time: clock(presence.check_in) })] : []),
-              ...(presence.check_out
-                ? [t("presenceLeft", { time: clock(presence.check_out) })]
-                : []),
-            ]),
-          ),
-        ]
-      : []),
-    ...(presence?.exit_with ? [row(t("presenceCollects"), presence.exit_with)] : []),
-    ...(item.hoursToday
-      ? [row(t("presenceSchoolHours"), timeSpan(item.hoursToday.start, item.hoursToday.end, ctx))]
-      : []),
-  ];
+  const day = item.focus.day;
+  // Today's coming and going is told only where the day shown is today.
+  const isToday = day === undefined || day === ctx.today;
+  const times = day === undefined ? undefined : links.times(child, day);
+  // Where the day's times are told in Tider's words, the presence now and they say it all.
+  const rows =
+    !isToday || times !== undefined
+      ? []
+      : [
+          ...(presence?.planned_in || presence?.planned_out
+            ? [
+                row(
+                  t("presencePlanned"),
+                  [clock(presence.planned_in), clock(presence.planned_out)]
+                    .filter(Boolean)
+                    .join("–"),
+                ),
+              ]
+            : []),
+          ...(presence?.check_in || presence?.check_out
+            ? [
+                row(
+                  t("presenceActual"),
+                  segments([
+                    ...(presence.check_in
+                      ? [t("presenceCame", { time: clock(presence.check_in) })]
+                      : []),
+                    ...(presence.check_out
+                      ? [t("presenceLeft", { time: clock(presence.check_out) })]
+                      : []),
+                  ]),
+                ),
+              ]
+            : []),
+          ...(presence?.exit_with ? [row(t("presenceCollects"), presence.exit_with)] : []),
+          ...(item.hoursToday
+            ? [
+                row(
+                  t("presenceSchoolHours"),
+                  timeSpan(item.hoursToday.start, item.hoursToday.end, ctx),
+                ),
+              ]
+            : []),
+        ];
   // As on the overview, a vacation stands in place of the presence, unless the child is sick.
   const now = vacation
     ? vacationText(vacation, ctx)
     : shown
       ? presenceText(shown, item, ctx, true)
       : undefined;
-  const day = item.focus.day;
-  const times = day === undefined ? undefined : links.times(child, day);
   const go = whileOnline(state, WINDOW_WAIT);
   // Each window the child's opens stands over it, and comes back to it by Tilbage.
   const over = (open: () => void): (() => void) =>
@@ -1631,10 +1647,15 @@ function childWindow(
       `child-sick|${id}`,
     );
   };
-  const pickup = links.pickup(child);
   const away = links.vacation(child);
   const hours = options.hours.get(child.child_id);
-  const link = (key: string, text: string, open: () => void, cls = "text-button"): TemplateResult =>
+  const link = (
+    key: string,
+    text: string,
+    open: () => void,
+    mark: string,
+    cls = "text-button",
+  ): TemplateResult =>
     html`<button
       class=${cls}
       type="button"
@@ -1644,21 +1665,21 @@ function childWindow(
       data-detail=${key}
       @click=${over(open)}
     >
-      ${text}
+      ${icon(mark)}<span>${text}</span>
     </button>`;
   const sickButton = today?.sick.today
     ? allowing(family, "messages").length === 0
       ? nothing
-      : link(`child-sick|${id}`, t("writeMessage"), sick, "filled-button")
-    : allowing(family, "sick_reports").length === 0
+      : link(`child-sick|${id}`, t("writeMessage"), sick, "mdi:message-outline", "filled-button")
+    : !isToday || allowing(family, "sick_reports").length === 0
       ? nothing
       : today?.sick.route === "none"
         ? html`<p class="window-note">
             ${icon("mdi:thermometer")}<span>${t("sickRouteNone", { name: face.name })}</span>
           </p>`
-        : link(`child-sick|${id}`, t("reportSickTitle"), sick, "filled-button");
+        : link(`child-sick|${id}`, t("reportSickTitle"), sick, "mdi:thermometer", "filled-button");
   return modal(
-    html`${head(t("presenceTitle", { name: face.name }), [t("presenceMeta", { day: formatDay(ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
+    html`${head(t("presenceTitle", { name: face.name, day: whenText(day ?? ctx.today, ctx) }), [t("presenceMeta", { day: formatDay(day ?? ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
       ${now === undefined ? nothing : ticket(ctx.today, t("presenceNow"), now, [], ctx)}
       ${section(t("presenceTimes"), rows)}
       ${
@@ -1666,52 +1687,66 @@ function childWindow(
           ? html`<p class="window-note">
               ${icon("mdi:information-outline")}<span>${t("presenceNote")}</span>
             </p>`
-          : today && presence === null && !vacation
+          : isToday && today && presence === null && !vacation
             ? html`<p class="window-note">
                 ${icon("mdi:information-outline")}<span>${t("addressNoPresence")}</span>
               </p>`
             : nothing
       }
-      ${
-        day !== undefined && times
-          ? section(
-              t("childTimesOn", { day: dayWord(day, ctx) }),
-              [],
-              html`<p class="child-times">
-                  ${icon("mdi:human-male-child")}<span>${times.line ?? t("planNone")}</span>
-                </p>
-                ${times.why === undefined ? nothing : html`<p class="window-note">${times.why}</p>`}`,
-            )
-          : nothing
-      }
-      ${windowWait(state, t)}
-      <div class="window-actions child-links">
+      <div class="child-day">
         ${
-          day !== undefined && times?.opens
-            ? link(`child-plan|${id}|${day}`, t("kgEditTitle"), () => {
-                links.plan(child, day, `child-plan|${id}|${day}`);
-              })
+          day !== undefined && times
+            ? section(
+                t("childTimesOn", { day: dayWord(day, ctx) }),
+                [],
+                html`<div class="child-times-row">
+                    <p class="child-times">
+                      ${icon("mdi:human-male-child")}<span>${times.line ?? t("planNone")}</span>
+                    </p>
+                    ${
+                      times.opens
+                        ? link(
+                            `child-plan|${id}|${day}`,
+                            t("kgEditTitle"),
+                            () => {
+                              links.plan(child, day, `child-plan|${id}|${day}`);
+                            },
+                            "mdi:pencil-outline",
+                            "text-button child-edit",
+                          )
+                        : nothing
+                    }
+                  </div>
+                  ${times.why === undefined ? nothing : html`<p class="window-note">${times.why}</p>`}`,
+              )
             : nothing
         }
         ${
           hours
-            ? link(`child-hours|${id}`, t("hoursTitle"), () => {
-                openHours(state, child, hours, `child-hours|${id}`, day);
-              })
+            ? link(
+                `child-hours|${id}`,
+                t("hoursTitle"),
+                () => {
+                  openHours(state, child, hours, `child-hours|${id}`, day);
+                },
+                "mdi:clock-outline",
+                "text-button child-hours",
+              )
             : nothing
         }
-        ${
-          pickup
-            ? link(`child-pickup|${id}`, t("pickupAdd"), () => {
-                pickup(`child-pickup|${id}`);
-              })
-            : nothing
-        }
+      </div>
+      ${windowWait(state, t)}
+      <div class="window-actions child-links">
         ${
           away
-            ? link(`child-vacation|${id}`, t("addVacation"), () => {
-                away(`child-vacation|${id}`);
-              })
+            ? link(
+                `child-vacation|${id}`,
+                t("addVacation"),
+                () => {
+                  away(`child-vacation|${id}`);
+                },
+                "mdi:island",
+              )
             : nothing
         }
         ${sickButton}

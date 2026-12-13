@@ -1056,6 +1056,22 @@ function comingShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
   ];
 }
 
+/** The child's window, on the day itself and once the overview shows the next. */
+function childShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
+  const tall = PHONE.width - 32;
+  const look = {
+    theme,
+    locale,
+    children: 2 as const,
+    phone: "portrait" as const,
+    dialog: '[data-detail="small|1001"]:visible',
+  };
+  return [
+    shot("overview", "thu-1000", tall, { ...look, tag: "child" }),
+    shot("overview", "thu-1930", tall, { ...look, tag: "child" }),
+  ];
+}
+
 // Something is unread in every area, and the login allows clearing it.
 const NOTIFIED = {
   children: 2 as const,
@@ -1531,6 +1547,9 @@ const SETS: Record<string, () => Shot[]> = {
     ),
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).flatMap((locale) => comingShots(theme, locale)),
+    ),
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).flatMap((locale) => childShots(theme, locale)),
     ),
   ],
   // The review rounds' matrix: each card at the moments that matter, as the brief asks.

@@ -146,6 +146,10 @@ export const base = css`
     outline: 2px solid var(--aula-text);
     outline-offset: -2px;
   }
+  /* A title the window moves the focus to is read out; nothing is done with it, so no ring. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
   .quiet,
   .empty,
   .not-yet {
@@ -1217,8 +1221,40 @@ export const details = css`
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
+    min-width: 0;
     margin: 0;
     --mdc-icon-size: 1.15em;
+  }
+  /* What changes the day stands by it: Ret at the end of its times, the hours under them. */
+  .child-day {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--aula-space-2);
+  }
+  .child-times-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-2);
+  }
+  /* Nested, so that the buttons' own padding, wherever it is set, does not move them. */
+  .child-day .child-edit,
+  .child-day .child-hours {
+    padding: 0 var(--aula-space-3);
+    --mdc-icon-size: 20px;
+  }
+  .child-day .child-edit {
+    margin-inline-end: calc(-1 * var(--aula-space-3));
+  }
+  .child-day .child-hours {
+    align-self: flex-start;
+    padding-inline-start: 0;
+    color: var(--aula-text-2);
+  }
+  .child-links ha-icon {
+    --mdc-icon-size: 20px;
   }
   @media (hover: hover) {
     .detail-close:hover {

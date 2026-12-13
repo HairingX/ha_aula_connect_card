@@ -83,16 +83,38 @@ describe("the overview's child", () => {
     await tap(card, '[data-detail="child|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
     expect(topText(card)).toContain("Tider i dag Hentes 15.30 af Mor");
-    expect(texts(card, "dialog .window-actions button")).toEqual([
-      "Ret tider",
-      "Åbningstider",
-      "Tilføj henteansvarlig",
-      "Meld ferie/fri",
-      "Meld syg",
-    ]);
+    // What changes the day stands by the day; only what keeps the child away is at the foot.
+    expect(texts(card, "dialog .child-day button")).toEqual(["Ret tider", "Åbningstider"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Meld ferie/fri", "Meld syg"]);
+    expect(
+      all(card, "dialog .child-day button, dialog .window-actions button").map(
+        (button) => button.querySelector("ha-icon")?.getAttribute("icon") ?? null,
+      ),
+    ).toEqual(["mdi:pencil-outline", "mdi:clock-outline", "mdi:island", "mdi:thermometer"]);
+    expect(all(card, '[data-detail^="child-pickup|"]')).toEqual([]);
     expect(location.search).toBe("?aula=fremmoede-1001");
     await vi.advanceTimersByTimeAsync(0);
     expect(changes(hass)).toEqual([]);
+  });
+
+  it("tells the presence now and the day's times once each, not again in rows of their own", async () => {
+    const { card } = await overview();
+    await tap(card, '[data-detail="child|1001"]');
+    expect(topText(card).match(/07\.05/g)).toHaveLength(1);
+    expect(topText(card)).not.toContain("Planlagt");
+    expect(topText(card)).not.toContain("Hentes af");
+  });
+
+  it("names the day the overview shows, not today, where it shows another day", async () => {
+    const { card } = await overview({ clock: local("2026-10-29", "19:30") });
+    expect(label(card, '[data-detail="child|1001"]')).toBe("Ida i morgen");
+    await tap(card, '[data-detail="child|1001"]');
+    expect(titles(card)).toEqual(["Ida i morgen"]);
+    expect(texts(card, "dialog .detail-meta")).toEqual(["Komme/gå · fredag 30. oktober"]);
+    expect(topText(card)).not.toContain("Tider i dag");
+    expect(topText(card)).toContain("Tider fredag");
+    // A sick report is for today, which is over: it is not offered for the day after.
+    expect(texts(card, "dialog .window-actions button")).toEqual(["Meld ferie/fri"]);
   });
 
   it("opens the child's window from its sick mark", async () => {
@@ -103,14 +125,17 @@ describe("the overview's child", () => {
       }),
     });
     await tap(card, '[data-detail="sick|1002"]');
-    expect(titles(card)).toEqual(["Oskar i dag"]);
+    // Not coming today, its day shown is the next; the window tells what it is now too.
+    expect(titles(card)).toEqual(["Oskar i morgen"]);
+    expect(topText(card)).toContain("Nu Syg");
     expect(texts(card, "dialog .window-actions button").at(-1)).toBe("Skriv en besked");
   });
 
   it("leaves out what the child's logins do not allow, and says nothing of it", async () => {
     const { card } = await overview({ children: allowing([]) });
     await tap(card, '[data-detail="child|1001"]');
-    expect(texts(card, "dialog .window-actions button")).toEqual(["Åbningstider"]);
+    expect(texts(card, "dialog .window-actions button")).toEqual([]);
+    expect(texts(card, "dialog .child-day button")).toEqual(["Åbningstider"]);
     expect(topText(card)).toContain("Tider i dag Hentes 15.30 af Mor");
     expect(topText(card)).not.toContain("Kan ikke planlægges");
   });
@@ -357,7 +382,7 @@ describe("windows opened from the child's window", () => {
   it("go back one window only on a double tap of Tilbage", async () => {
     const { card } = await overview();
     await tap(card, '[data-detail="child|1001"]');
-    await tap(card, '[data-detail="child-pickup|1001"]');
+    await tap(card, '[data-detail="child-vacation|1001"]');
     const back = find(card, "dialog .detail-back");
     back.click();
     back.click();
@@ -409,16 +434,15 @@ describe("windows opened from the child's window", () => {
     expect(all(card, "dialog")).toHaveLength(0);
   });
 
-  it("open the windows that add a name and register a vacation, each going back by Tilbage", async () => {
+  it("open the window that registers a vacation, which goes back by Tilbage", async () => {
     const { card, hass } = await overview();
     await tap(card, '[data-detail="child|1001"]');
-    await tap(card, '[data-detail="child-pickup|1001"]');
-    expect(titles(card)).toEqual(["Tilføj henteansvarlig"]);
-    await type(card, "dialog .pickup-name", "Moster Ane");
+    await tap(card, '[data-detail="child-vacation|1001"]');
+    expect(titles(card)).toEqual(["Meld ferie/fri"]);
     await tap(card, "dialog .detail-back");
     await vi.advanceTimersByTimeAsync(0);
     expect(titles(card)).toEqual(["Ida i dag"]);
-    expect(focused(card)?.getAttribute("data-detail")).toBe("child-pickup|1001");
+    expect(focused(card)?.getAttribute("data-detail")).toBe("child-vacation|1001");
     await tap(card, '[data-detail="child-vacation|1001"]');
     expect(titles(card)).toEqual(["Meld ferie/fri"]);
     expect(all(card, "dialog .face-choice")).toHaveLength(0);

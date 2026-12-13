@@ -49,8 +49,6 @@ import {
 } from "../ui/overview.ts";
 import type { OverviewChild } from "../model/overview.ts";
 import { renderNewLook } from "../ui/overview-next.ts";
-import { plansFor } from "../model/plans.ts";
-import { changesPickup, openAddPickup } from "../ui/pickup.ts";
 import { openAddVacation } from "../ui/vacation.ts";
 import {
   applyTheme,
@@ -156,20 +154,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
     const { absence, vacation } = this.#absence(view, config, ctx);
     const { plan, elsewhere, times, open } = this.#presence(view, config, ctx);
-    const snapshot = this.aula.snapshot;
     const links: ChildLinks = {
       current: (id) => this.#shown.get(id),
       times,
       plan: open,
-      // A name is added through the entry the child's day is read through, as Komme/gå adds it.
-      pickup: (child) => {
-        const item = { child, entry: child, data: snapshot && plansFor(snapshot, child)?.data };
-        return changesPickup(item)
-          ? (key) => {
-              openAddPickup(this, [item], key);
-            }
-          : undefined;
-      },
       vacation,
     };
     const options: OverviewOptions = {
