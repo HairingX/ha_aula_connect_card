@@ -499,13 +499,6 @@ function phone(): Shot[] {
     shot("gallery", "thu-1000", tall, {
       ...upright,
       answers: { "aula_connect/album": NO_ORIGINAL },
-      then: [...picture, "dialog .viewer-original"],
-      wait: 400,
-      tag: "picture-original-failed",
-    }),
-    shot("gallery", "thu-1000", tall, {
-      ...upright,
-      answers: { "aula_connect/album": NO_ORIGINAL },
       then: picture,
       touches: DOUBLE_TAP,
       wait: 400,
@@ -513,12 +506,6 @@ function phone(): Shot[] {
     }),
     shot("gallery", "thu-1000", tall, { ...upright, then: picture, tag: "picture" }),
     shot("gallery", "thu-1000", wide, { ...side, then: picture, tag: "picture" }),
-    shot("gallery", "thu-1000", tall, {
-      ...upright,
-      then: [...picture, "dialog .viewer-original"],
-      wait: 400,
-      tag: "picture-original",
-    }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
       then: picture,
@@ -1045,6 +1032,11 @@ function comingShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
       delays: { "aula_connect/albums/subscribe": 60_000 },
       coming: true,
       tag: "albums-coming",
+    }),
+    shot("gallery", "thu-1000", tall, {
+      ...look,
+      dialog: '[data-detail="album|701"]',
+      tag: "album-unseen",
     }),
     shot("overview", "thu-1000", tall, { ...look, ...EMPTY_PACK, tag: "pack-none" }),
     shot("overview", "thu-1000", tall, {

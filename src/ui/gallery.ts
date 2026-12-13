@@ -79,6 +79,12 @@ interface AlbumWindow {
   error: unknown;
   /** The one shown large, by its place among `media`; undefined for all of them. */
   shown: number | undefined;
+  /** The one last shown large, to be brought into sight among the tiles once it is left. */
+  left: number | undefined;
+  /** Watches the foot of the tiles, to read the next page as it nears the screen. */
+  foot: (element?: Element) => void;
+  /** What watches the foot of the tiles, the last one rendered. */
+  observer: IntersectionObserver | undefined;
   /** Marking the album's unseen pictures seen. */
   seen: Step;
   /** The logins that told Aula the album's pictures were seen. */
@@ -97,20 +103,11 @@ interface AlbumWindow {
   entering: "" | "is-from-next" | "is-from-previous";
   /** The large pictures already asked for ahead of being shown. */
   preloaded: Set<string>;
-  /**
-   * The pictures whose file is on its way, shown in place of their large picture, or could not be
-   * read, by their id.
-   */
-  originals: Map<number, "loading" | "shown" | "failed">;
+  /** The pictures whose file has come, and stays in place of their large one, or could not be read, by their id. */
+  originals: Map<number, "shown" | "failed">;
+  /** The addresses of the pictures shown that have come, or could not be read. */
+  loaded: Set<string>;
 }
-
-/** The original's button in each of its states: its icon and its text. */
-const ORIGINAL = {
-  none: ["mdi:image-size-select-actual", "galleryOriginal"],
-  loading: ["mdi:image-size-select-actual", "galleryOriginalLoading"],
-  shown: ["mdi:check", "galleryOriginalShown"],
-  failed: ["mdi:refresh", "galleryOriginalFailed"],
-} as const;
 
 /** How far a finger moves for a swipe, in pixels. */
 const SWIPE = 50;
@@ -193,7 +190,9 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       }
       const before = open.media.length;
       open.media = [...open.media, ...page.media];
-      open.total = page.total;
+      // A later page with nothing, as of an album changed meanwhile, ends it at what was read, so
+      // that its foot does not ask Aula again and again.
+      open.total = before > 0 && page.media.length === 0 ? open.media.length : page.total;
       open.busy = false;
       const now = Date.now();
       const kept = readNow(now).get(readKey(item));
@@ -288,10 +287,10 @@ function seenPart(
   const step = open.seen;
   if (item.unread === 0 && !step.done) return nothing;
   const { t } = ctx;
-  // The answer takes the button's place, so that nothing below it moves.
+  // The answer takes the button's place, so that the pictures under it do not move.
   if (step.done) {
-    return html`<div class="window-actions">
-        <p class="done-line done-action">
+    return html`<div class="gallery-seen">
+        <p class="done-line">
           ${icon("mdi:check-circle-outline")}<span>${t("galleryMarkedSeen")}</span>
         </p>
       </div>
@@ -314,11 +313,15 @@ function seenPart(
     }),
   );
   const go = whileOnline(state, WINDOW_WAIT);
-  return html`${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
-    ${windowWait(state, t, step)}
-    <div class="window-actions">
+  // Over the pictures, by how many of them are unseen, as the window is there for the pictures.
+  return html`<div class="gallery-seen">
+      <span class="gallery-seen-count"
+        ><span class="gallery-dot" aria-hidden="true"></span>${t("galleryUnread", {
+          n: item.unread,
+        })}</span
+      >
       <button
-        class="filled-button"
+        class="text-button"
         type="button"
         ?disabled=${held(step)}
         aria-disabled=${go.disabled}
@@ -337,9 +340,13 @@ function seenPart(
           );
         })}
       >
-        ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("galleryMarkSeen")}</span>
+        ${icon("mdi:eye-check-outline")}<span
+          >${step.busy ? t("sending") : t("galleryMarkSeen")}</span
+        >
       </button>
-    </div>`;
+    </div>
+    ${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
+    ${windowWait(state, t, step)}`;
 }
 
 function thumb(
@@ -359,6 +366,7 @@ function thumb(
       class="gallery-thumb ${media.unread ? "is-unread" : ""}"
       type="button"
       aria-label=${what}
+      ${open.left === index ? ref(cameBack(open)) : nothing}
       @click=${() => {
         show(open, index, item, state, true);
         state.requestUpdate();
@@ -373,6 +381,19 @@ function thumb(
       ${media.unread ? html`<span class="gallery-dot" aria-hidden="true"></span>` : nothing}
     </button>
   </li>`;
+}
+
+// The tile of the picture last shown large has the focus, and is in sight, once the picture is left:
+// after the render, as the picture's own window still stands over it while it renders.
+function cameBack(open: AlbumWindow): (element: Element | undefined) => void {
+  return (element) => {
+    if (!(element instanceof HTMLElement)) return;
+    open.left = undefined;
+    queueMicrotask(() => {
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: "nearest" });
+    });
+  };
 }
 
 // The file's name is the last part of its address, where it has one.
@@ -461,8 +482,8 @@ function viewer(
   const { zoom } = open;
   zoom.hooks = hooks;
   const file = media.url;
-  // Zoomed, or asked for, the picture's file shows more of it than the large picture made for the
-  // screen; once it has come, it stays, and where it could not be read, the large one stands in.
+  // Zoomed, the picture's file shows more of it than the large picture made for the screen; once it
+  // has come, it stays, and where it could not be read, the large one stands in.
   const original =
     !file || media.video
       ? undefined
@@ -492,21 +513,13 @@ function viewer(
     n: index + 1,
     total: open.total,
   });
-  // Below the picture, as the bar at the top has no room for its name on a phone.
-  const originalButton =
-    original && file
-      ? html`<button
-          class="viewer-original"
-          type="button"
-          ?disabled=${original === "loading" || original === "shown"}
-          @click=${() => {
-            loadOriginal(media.id, file, open, state);
-          }}
-        >
-          ${icon(ORIGINAL[original][0])}
-          <span>${t(ORIGINAL[original][1])}</span>
-        </button>`
-      : nothing;
+  // A wheel turns over the tile's picture standing in until the one shown has come.
+  const coming = !media.video && typeof shown === "string" && !open.loaded.has(shown);
+  const settle = (src: string, how: "shown" | "failed"): void => {
+    open.loaded.add(src);
+    if (src === file && open.originals.get(media.id) !== "shown") open.originals.set(media.id, how);
+    state.requestUpdate();
+  };
   const at = media.time ? instant(media.time) : undefined;
   // What Aula wrote is marked as Danish; the time and the children's names are the card's own.
   const facts: [string, unknown][] = [
@@ -589,16 +602,11 @@ function viewer(
                 alt=${media.description ?? ""}
                 draggable="false"
                 style=${style}
-                @load=${(event: Event) => {
-                  if ((event.target as HTMLImageElement).getAttribute("src") !== file) return;
-                  if (open.originals.get(media.id) === "shown") return;
-                  open.originals.set(media.id, "shown");
-                  state.requestUpdate();
+                @load=${() => {
+                  settle(shown, "shown");
                 }}
-                @error=${(event: Event) => {
-                  if ((event.target as HTMLImageElement).getAttribute("src") !== file) return;
-                  open.originals.set(media.id, "failed");
-                  state.requestUpdate();
+                @error=${() => {
+                  settle(shown, "failed");
                 }}
               />`
             : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`,
@@ -699,7 +707,7 @@ function viewer(
                 )}
             </dl>
           </section>`
-        : tagged.length > 0 || media.description || original
+        : tagged.length > 0 || media.description
           ? html`<p class="viewer-caption">
               ${
                 tagged.length > 0
@@ -712,54 +720,47 @@ function viewer(
                   : nothing
               }
               ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
-              ${originalButton}
             </p>`
           : nothing
     }
-    ${
-      // Zoomed, the text and its button are hidden, and the original is on its way, or its button
-      // says it could not be read. Unzoomed, a screen reader is told when the button says that.
-      zoom.zoomed && original === "failed"
-        ? html`<p class="viewer-loading is-failed" role="status">${originalButton}</p>`
-        : zoom.zoomed && original !== undefined && original !== "shown"
-          ? html`<p class="viewer-loading" role="status">${t("galleryOriginalLoading")}</p>`
-          : nothing
-    }
-    ${
-      original === undefined
-        ? nothing
-        : html`<span class="sr" role="status"
-            >${original === "failed" && !zoom.zoomed ? t("galleryOriginalFailed") : ""}</span
-          >`
-    }
+    ${coming ? html`<span class="viewer-spinner" aria-hidden="true"></span>` : nothing}
+    <span class="sr" role="status">${coming ? t("galleryPictureLoading") : ""}</span>
   </dialog>`;
-}
-
-// Reads the picture's file, and shows it in place of its large picture once it has come, from the
-// browser's cache; where it cannot be read, it may be asked for again.
-function loadOriginal(id: number, file: string, open: AlbumWindow, state: CardState): void {
-  open.originals.set(id, "loading");
-  state.requestUpdate();
-  const image = new Image();
-  image.onload = () => {
-    open.originals.set(id, "shown");
-    state.requestUpdate();
-  };
-  image.onerror = () => {
-    open.originals.set(id, "failed");
-    state.requestUpdate();
-  };
-  image.src = file;
 }
 
 // Goes back from the picture shown large to the album's pictures.
 function leave(open: AlbumWindow): void {
+  // Left twice, by the button and by the step back it takes, it keeps the one shown.
+  open.left = open.shown ?? open.left;
   open.shown = undefined;
   open.zoom.reset();
   open.info = false;
   open.bare = false;
   open.entering = "";
   if (document.fullscreenElement) void document.exitFullscreen();
+}
+
+// About a screen ahead, so that the next page has come before the pictures run out.
+const AHEAD = "0px 0px 100% 0px";
+
+// Each render of the foot is a new element, watched anew, so that a page too short to fill the
+// screen is followed by the next at once.
+function watchFoot(open: AlbumWindow, state: CardState, element: Element | undefined): void {
+  open.observer?.disconnect();
+  if (!element) return;
+  // Once the foot is in its window, which scrolls by itself, so that the margin reaches ahead in
+  // it: the page's edges would not.
+  queueMicrotask(() => {
+    open.observer = new IntersectionObserver(
+      (entries) => {
+        // What the browser tells may come after the page did, or after the last.
+        const more = !open.busy && open.error === undefined && open.media.length < open.total;
+        if (more && entries.some((entry) => entry.isIntersecting)) readPage(open.item, open, state);
+      },
+      { root: element.closest("dialog"), rootMargin: AHEAD },
+    );
+    open.observer.observe(element);
+  });
 }
 
 /** The most pictures a page of an album holds, as Aula Connect answers. */
@@ -838,6 +839,11 @@ export function openAlbum(
     busy: false,
     error: undefined,
     shown: undefined,
+    left: undefined,
+    foot: (element) => {
+      watchFoot(open, state, element);
+    },
+    observer: undefined,
     seen: { busy: false, error: undefined, done: false },
     marked: new Set(),
     zoom: new Zoom(),
@@ -847,6 +853,7 @@ export function openAlbum(
     entering: "",
     preloaded: new Set(),
     originals: new Map(),
+    loaded: new Set(),
     wanted: picture,
   };
   const albumKey = readKey(item);
@@ -918,36 +925,31 @@ export function openAlbum(
           : open.busy || open.error !== undefined
             ? [label(nothing, "gallery-count-slot")]
             : [];
-      if (shown && open.shown !== undefined) {
-        return viewer(shown, open.shown, open, item, children, state, ctx);
-      }
-      return modal(
+      // The picture stands over the album's window rather than in its place, so that the album
+      // keeps where it was scrolled to.
+      const over =
+        shown && open.shown !== undefined
+          ? viewer(shown, open.shown, open, item, children, state, ctx)
+          : nothing;
+      return html`${modal(
         html`${head(aula(album.title, ctx), meta, count, ctx, close)}
         ${album.description ? html`<p class="news-text">${aula(album.description, ctx)}</p>` : nothing}
-        ${pictures(item, open, state, ctx)}
+        ${seenPart(item, open, state, ctx, changed)} ${pictures(item, open, state, ctx)}
         ${
           !open.busy && open.error === undefined && open.media.length === 0
             ? html`<p class="empty">${t("galleryEmpty")}</p>`
             : nothing
         }
         ${
-          !open.busy && open.media.length > 0 && open.media.length < open.total
-            ? html`<div class="window-actions">
-                <button
-                  class="text-button"
-                  type="button"
-                  @click=${() => {
-                    readPage(item, open, state);
-                  }}
-                >
-                  ${t("galleryMore", { n: open.total - open.media.length })}
-                </button>
-              </div>`
+          !open.busy &&
+          open.error === undefined &&
+          open.media.length > 0 &&
+          open.media.length < open.total
+            ? html`<div class="gallery-foot" aria-hidden="true" ${ref(open.foot)}></div>`
             : nothing
-        }
-        ${seenPart(item, open, state, ctx, changed)}`,
+        }`,
         close,
-      );
+      )}${over}`;
     },
     picture === undefined
       ? { kind: "album", ids: [album] }
@@ -966,6 +968,7 @@ export function openAlbum(
       return true;
     },
     () => {
+      open.observer?.disconnect();
       if (showing.get(albumKey) === open) showing.delete(albumKey);
     },
   );

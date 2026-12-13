@@ -3929,6 +3929,31 @@ export const family = css`
     border-radius: 50%;
     background: var(--aula-accent);
   }
+  /* How many pictures are unseen, marked as they are on their tiles, and marking them seen. */
+  .gallery-seen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-2);
+    min-height: 40px;
+  }
+  .gallery-seen-count {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    color: var(--aula-text-2);
+  }
+  .gallery-seen-count .gallery-dot {
+    position: static;
+    border: 0;
+  }
+  .gallery-seen .text-button {
+    margin-inline-end: calc(-1 * var(--aula-space-4));
+  }
+  .gallery-seen .done-line {
+    margin: 0;
+  }
   /* The viewer, as photo viewers have it: the whole screen, black, the picture as large as it
      fits, zoomed by the fingers on it and moved about; the way back at the top left,
      what can be done with the picture at the top right, and its information in a sheet from the
@@ -4052,34 +4077,6 @@ export const family = css`
   .viewer-button ha-icon {
     color: inherit;
   }
-  /* The original is asked for by its name, as what it does is not told by an icon, under the
-     picture's text. */
-  .viewer-original {
-    display: inline-flex;
-    flex: none;
-    align-self: flex-end;
-    align-items: center;
-    gap: var(--aula-space-1);
-    min-height: var(--aula-target);
-    padding: 0 var(--aula-space-3);
-    border: 0;
-    border-radius: calc(var(--aula-target) / 2);
-    background: rgba(255, 255, 255, 0.18);
-    color: #fff;
-    font: inherit;
-    font-size: var(--aula-font-s);
-    white-space: nowrap;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .viewer-original ha-icon {
-    --mdc-icon-size: 18px;
-    color: inherit;
-  }
-  .viewer-original:disabled {
-    background: transparent;
-    cursor: default;
-  }
   .viewer-button:hover,
   .viewer-button.is-on {
     background: rgba(255, 255, 255, 0.18);
@@ -4131,23 +4128,30 @@ export const family = css`
       opacity 0.2s ease,
       visibility 0.2s;
   }
-  .viewer-loading.is-failed {
-    padding: 0;
-    pointer-events: auto;
-  }
-  .viewer-loading {
+  /* A wheel over the picture while it comes, shown only where it is slow to, so that a picture
+     the browser has does not flash it. */
+  .viewer-spinner {
     position: absolute;
-    bottom: max(var(--aula-space-4), env(safe-area-inset-bottom));
+    top: 50%;
     left: 50%;
-    margin: 0;
-    padding: var(--aula-space-1) var(--aula-space-3);
-    border-radius: calc(var(--aula-target) / 2);
-    background: rgba(0, 0, 0, 0.6);
-    color: #fff;
-    font-size: var(--aula-font-s);
-    white-space: nowrap;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
+    border: 3px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35);
+    opacity: 0;
     pointer-events: none;
-    transform: translateX(-50%);
+    animation:
+      viewer-spinner-in 0.2s ease 0.3s forwards,
+      turn 0.9s linear infinite;
+  }
+  @keyframes viewer-spinner-in {
+    to {
+      opacity: 1;
+    }
   }
   /* A tap hides what is over the picture, fading. */
   .viewer.is-bare .viewer-bar,
@@ -4236,6 +4240,9 @@ export const family = css`
     .viewer-info {
       transition: none;
       animation: none;
+    }
+    .viewer-spinner {
+      animation: viewer-spinner-in 0s 0.3s forwards;
     }
   }
   /* An album's window is as tall as a window may be from the start, so that it does not grow as

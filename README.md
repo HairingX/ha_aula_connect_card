@@ -890,7 +890,10 @@ tiles: each album's first picture, title and day, and
 they will be, and every tile whose picture is coming shimmers until it has come - still, for one
 whose device asks for less motion.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
-the unseen marked with a dot, 60 at a time with **Vis flere** for the rest. The window opens at
+the unseen marked with a dot, 60 at a time, the next read as the last near the screen. Over the
+pictures, where the album has unseen ones, the window says how many, marked with the same dot, beside
+**Markér som set**, which tells Aula you have seen them all, where Aula Connect's options allow
+marking pictures seen. The window opens at
 once at its full height, so that it keeps its size as the pictures come: grey tiles stand where
 they will be, a screenful of them, and the pictures fill them in as Aula answers. Where they cannot
 be read, it says why, with **Opdater** to read them again. Opened again within 45
@@ -898,15 +901,14 @@ minutes of being read, and listed as it was, as when Home Assistant makes the da
 its connection was lost, an album shows the pictures already read at once, without asking Aula. A
 tap on one shows it on the whole screen, as large as it fits - a video plays there, a touch on it
 left to its own controls - with the children tagged in it, its tile standing in while the large
-picture comes and the pictures beside it read ahead. It shows Aula's picture made for a screen;
-**Vis original**, under it, loads the picture as it was taken and shows it in its place, saying
-**Henter original …** while it comes and **Original** once it has; where it cannot be loaded, the
-button says **Kunne ikke hente originalen – prøv igen**, and a tap on it tries again. Whether a
-picture saved from the screen with a long press is then the original depends on the app's browser,
-and is not yet tried. A tap on the picture hides the buttons and the text over it, and the next
+picture comes, with a turning wheel over it where it is slow to, and the pictures beside it read
+ahead. It shows Aula's picture made for a screen. The picture stands over the album, which keeps
+where it was scrolled to: back in the album, the tile of the last picture shown is in sight and has
+the focus. A tap on the picture hides the buttons and the text over it, and the next
 shows them again. Two fingers zoom it, as a phone's photos do, up to four times its size, and a
-double tap zooms in around the place tapped, or out again; zoomed, it is shown as the original - or,
-where that cannot be loaded, as before, with the same button to try again - a finger moves it as
+double tap zooms in around the place tapped, or out again; zoomed, it is shown as the picture as it
+was taken, the wheel turning while it comes, and once it has it stays - where it cannot be loaded,
+the picture made for a screen stays - a finger moves it as
 far as its edges, and a swipe neither steps nor closes. As large as it fits, the picture follows the finger: a
 swipe to the side steps to the one before or after, reading the album's next 60 at its end, a swipe
 up shows its information and a swipe down closes that, or the picture. With a mouse, a double click
@@ -917,9 +919,7 @@ beside it on a wide screen: the album, its title and description, when it was ad
 every child tagged, by name.
 **Hent** saves the picture or
 the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
-from there. **Fuld skærm** hides the browser too, where it lets a page do so. Where the album has unseen pictures its window has
-**Markér som set**, which tells Aula you have seen them all, where Aula Connect's options allow
-marking pictures seen. As Aula does, where they allow it, opening an album tells Aula it was
+from there. **Fuld skærm** hides the browser too, where it lets a page do so. As Aula does, where they allow it, opening an album tells Aula it was
 opened, which takes away its own notifications that it was shared or had pictures added, and
 opening an unseen picture tells Aula it was seen; nothing else is marked seen by being shown. An
 album an address names that is no longer among the newest is read by its id. The overview's **Billeder** tile counts the unseen pictures. Aula's

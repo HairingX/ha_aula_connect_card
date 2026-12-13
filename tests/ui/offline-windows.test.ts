@@ -329,7 +329,7 @@ const WINDOWS: readonly Opened[] = [
         }),
         ['[data-detail="album|701"]'],
       ),
-    buttons: [PRIMARY],
+    buttons: ["dialog .gallery-seen .text-button"],
   },
   {
     name: "the window that clears notifications",

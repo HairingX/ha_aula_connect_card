@@ -798,7 +798,7 @@ describe("a window opened from an address, once what it shows has come", () => {
     gallery.hass.connection.last("aula_connect/albums/subscribe").callback(ALBUMS);
     await settled(gallery.card);
     expect(location.search).toBe("?aula=album-701");
-    await tap(gallery.card, "dialog .filled-button", "Markér som set");
+    await tap(gallery.card, "dialog .gallery-seen .text-button", "Markér som set");
     expect(windowText(gallery.card)).toContain("Markeret som set");
   });
 

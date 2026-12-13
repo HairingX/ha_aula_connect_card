@@ -110,6 +110,35 @@ function shownAs(card: Card): string {
   return present(root(card).querySelector<HTMLElement>("dialog .viewer-media")).style.transform;
 }
 
+/** The browser's IntersectionObserver: what it watches nears the screen when a test says. */
+class Near {
+  static made: Near[] = [];
+  readonly watched = new Set<Element>();
+  constructor(
+    readonly callback: IntersectionObserverCallback,
+    readonly options?: IntersectionObserverInit,
+  ) {
+    Near.made.push(this);
+  }
+  observe(target: Element): void {
+    this.watched.add(target);
+  }
+  disconnect(): void {
+    this.watched.clear();
+  }
+}
+
+/** Brings what every observer watches near the screen. */
+async function nearFoot(card: Card): Promise<void> {
+  for (const observer of Near.made)
+    for (const target of observer.watched)
+      observer.callback(
+        [{ target, isIntersecting: true } as IntersectionObserverEntry],
+        observer as unknown as IntersectionObserver,
+      );
+  await settled(card);
+}
+
 function asked(calls: readonly (readonly unknown[])[], kind: string): Record<string, unknown>[] {
   return calls
     .map(([message]) => message as Record<string, unknown>)
@@ -118,6 +147,8 @@ function asked(calls: readonly (readonly unknown[])[], kind: string): Record<str
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  Near.made = [];
+  vi.stubGlobal("IntersectionObserver", Near);
   window.localStorage.clear();
   reloadSelection();
 });
@@ -206,7 +237,7 @@ describe("the gallery", () => {
 });
 
 describe("an album's window", () => {
-  it("shows its pictures as tiles, the new marked, and reads more on a tap", async () => {
+  it("shows its pictures as tiles, the new marked, and reads more as their foot nears the screen", async () => {
     const album = vi.fn((message: Record<string, unknown>) =>
       message.index === 0
         ? { ...ALBUM, total: 7 }
@@ -231,21 +262,45 @@ describe("an album's window", () => {
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
     expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(2);
     expect(all(card, "dialog .gallery-play")).toHaveLength(1);
-    await tap(card, "dialog .window-actions .text-button", "Vis flere (2)");
-    await settled(card);
+    expect(texts(card, "dialog button")).not.toContain("Vis flere (2)");
+    const [observer] = Near.made;
+    const [foot] = present(observer).watched;
+    // A screen ahead within the window, which scrolls by itself: the page's edges would not do.
+    expect(present(observer).options).toEqual({
+      root: root(card).querySelector("dialog.detail"),
+      rootMargin: "0px 0px 100% 0px",
+    });
+    const near = (isIntersecting: boolean): void => {
+      present(observer).callback(
+        [{ target: present(foot), isIntersecting } as IntersectionObserverEntry],
+        present(observer) as unknown as IntersectionObserver,
+      );
+    };
+    // The browser tells of the foot both when it nears the screen and when it leaves it.
+    near(false);
+    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(1);
+    await nearFoot(card);
     expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([0, 5]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(7);
-    expect(texts(card, "dialog .window-actions .text-button")).toEqual([]);
+    // What the browser told before the page came reads nothing more.
+    near(true);
+    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
+    // All read, nothing more is watched for.
+    expect(all(card, "dialog .gallery-foot")).toEqual([]);
+    await nearFoot(card);
+    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
   });
 
   it("opens at once with what the list tells and plain grey tiles for a screenful of pictures, saying only to a screen reader that they come", async () => {
     vi.stubGlobal("innerWidth", 390);
     vi.stubGlobal("innerHeight", 844);
     let answer: (page: unknown) => void = () => undefined;
-    const album = (): Promise<unknown> =>
-      new Promise((resolve) => {
-        answer = resolve;
-      });
+    const album = vi.fn(
+      (): Promise<unknown> =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({ "aula_connect/album": album }),
     });
@@ -274,13 +329,27 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["70 billeder"]);
     expect(texts(card, 'dialog .sr[role="status"]')).toEqual([""]);
     // A later page is a screenful again, or as many as are left.
-    await tap(card, "dialog .window-actions .text-button");
+    const [observer] = Near.made;
+    const [foot] = present(observer).watched;
+    await nearFoot(card);
     expect(all(card, "dialog .gallery-slot")).toHaveLength(27);
     expect(all(card, "dialog .status")).toEqual([]);
-    answer({ ...ALBUM, total: 7, index: 5, media: [] });
+    // What the browser told before the page was asked for asks for it no more.
+    present(observer).callback(
+      [{ target: present(foot), isIntersecting: true } as IntersectionObserverEntry],
+      present(observer) as unknown as IntersectionObserver,
+    );
+    expect(album).toHaveBeenCalledTimes(2);
+    const [first] = ALBUM.media;
+    answer({ ...ALBUM, total: 8, index: 5, media: [{ ...first, id: 900 }] });
     await settled(card);
-    await tap(card, "dialog .window-actions .text-button");
+    await nearFoot(card);
     expect(all(card, "dialog .gallery-slot")).toHaveLength(2);
+    // A page with nothing ends the album there, rather than asking Aula again and again.
+    answer({ ...ALBUM, total: 8, index: 6, media: [] });
+    await settled(card);
+    expect(all(card, "dialog .gallery-foot")).toEqual([]);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(6);
     vi.stubGlobal("innerWidth", 3000);
     vi.stubGlobal("innerHeight", 3000);
     await tap(card, "dialog .detail-close");
@@ -329,10 +398,9 @@ describe("an album's window", () => {
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
     expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(1);
-    vi.advanceTimersByTime(30 * 60 * 1000);
-    await tap(card, "dialog .window-actions .text-button", "Vis flere (2)");
-    await settled(card);
+    await nearFoot(card);
     expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5]);
+    vi.advanceTimersByTime(30 * 60 * 1000);
     // The album is read again 45 minutes after its first page was, the later page with it.
     vi.advanceTimersByTime(15 * 60 * 1000);
     // Left untouched as long, the window may have closed by itself, as on a shared screen.
@@ -442,7 +510,7 @@ describe("an album's window", () => {
     expect(reads()).toBe(4);
     // Each time the user opened it.
     expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(6);
-    await tap(card, "dialog .window-actions .filled-button");
+    await tap(card, "dialog .gallery-seen .text-button");
     await settled(card);
     // A picture of the album marked seen is not told seen again.
     await tap(card, '.gallery-thumb[aria-label="Billede 2 af 5"]');
@@ -485,7 +553,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog.viewer")).toHaveLength(1);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 5"]);
     expect(texts(card, "dialog .gallery-tagged > span:not(.ov-minis)")).toEqual(["Ida"]);
-    expect(windowText(card)).toContain("Svampe ved søen");
+    expect(texts(card, "dialog.viewer .viewer-caption").join(" ")).toContain("Svampe ved søen");
     const step = (which: "previous" | "next"): HTMLButtonElement =>
       present(root(card).querySelector<HTMLButtonElement>(`dialog .viewer-step.is-${which}`));
     expect(step("previous").disabled).toBe(true);
@@ -503,12 +571,33 @@ describe("an album's window", () => {
     step("next").click();
     await settled(card);
     expect(step("next").disabled).toBe(true);
-    expect(texts(card, "dialog .viewer-caption")).toEqual(["Vis original"]);
+    expect(all(card, "dialog .viewer-caption")).toEqual([]);
     step("previous").click();
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+  });
+
+  it("keeps the album where it was scrolled under a picture, and comes back to the last one shown", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    const album = present(root(card).querySelector<HTMLDialogElement>("dialog.detail"));
+    album.scrollTop = 600;
+    const brought = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await tap(card, "dialog li:nth-child(4) .gallery-thumb");
+    expect(all(card, "dialog.viewer")).toHaveLength(1);
+    expect(root(card).querySelector("dialog.detail")).toBe(album);
+    await tap(card, "dialog .viewer-step.is-next");
+    await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
+    expect(all(card, "dialog.viewer")).toEqual([]);
+    expect(root(card).querySelector("dialog.detail")).toBe(album);
+    expect(album.scrollTop).toBe(600);
+    const fifth = present(root(card).querySelector("dialog li:nth-child(5) .gallery-thumb"));
+    expect(root(card).activeElement).toBe(fifth);
+    expect(brought.mock.contexts).toEqual([fifth]);
+    expect(brought).toHaveBeenCalledWith({ block: "nearest" });
   });
 
   it("steps by a swipe and the arrow keys, closes on Escape, and reads the next page at the end", async () => {
@@ -876,40 +965,13 @@ describe("an album's window", () => {
     expect(gesture("gesturestart")).toBe(false);
   });
 
-  it("says the original is on its way while a picture is zoomed", async () => {
+  it("turns a wheel over the picture while it comes, zoomed into its file too, with no button for the file", async () => {
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
         "aula_connect/album": () => ({
           ...ALBUM,
           total: 1,
-          media: [{ id: 1, large: "l1.jpg", url: "f1.jpg" }],
-        }),
-      }),
-    });
-    await tap(card, ALBUM_ONE);
-    await settled(card);
-    await tap(card, "dialog .gallery-thumb");
-    expect(all(card, "dialog .viewer-loading")).toEqual([]);
-    await twice(card);
-    expect(texts(card, "dialog .viewer-loading")).toEqual(["Henter original …"]);
-    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
-    await settled(card);
-    expect(all(card, "dialog .viewer-loading")).toEqual([]);
-  });
-
-  it("says by its button, zoomed too, that the original could not be loaded, and tries again on a tap", async () => {
-    const images: HTMLImageElement[] = [];
-    vi.spyOn(window, "Image").mockImplementation(function (this: HTMLImageElement) {
-      images.push(this);
-      return this;
-    });
-    const { card } = await mount(GALLERY, "thu-1000", {
-      language: "en",
-      commands: commands({
-        "aula_connect/album": () => ({
-          ...ALBUM,
-          total: 1,
-          media: [{ id: 1, large: "l1.jpg", url: "f1.jpg" }],
+          media: [{ id: 1, large: "l1.jpg", url: "f1.jpg", thumbnail: "t1.jpg" }],
         }),
       }),
     });
@@ -917,34 +979,60 @@ describe("an album's window", () => {
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
     const media = (): Element => present(root(card).querySelector("dialog .viewer-media"));
+    const status = (): string[] => texts(card, 'dialog.viewer .sr[role="status"]');
+    expect(all(card, "dialog .viewer-spinner")).toHaveLength(1);
+    expect(status()).toEqual(["Henter billedet …"]);
+    expect(all(card, "dialog .viewer-original")).toEqual([]);
+    expect(all(card, "dialog .viewer-caption")).toEqual([]);
+    media().dispatchEvent(new Event("load"));
+    await settled(card);
+    expect(all(card, "dialog .viewer-spinner")).toEqual([]);
+    expect(status()).toEqual([""]);
+    // Zoomed, the file is shown, the tile's picture standing in while it comes.
+    await twice(card);
+    expect(media().getAttribute("src")).toBe("f1.jpg");
+    expect(all(card, "dialog .viewer-spinner")).toHaveLength(1);
+    media().dispatchEvent(new Event("load"));
+    await settled(card);
+    expect(all(card, "dialog .viewer-spinner")).toEqual([]);
+    // Once it has come, it stays, unzoomed too.
+    await twice(card);
+    expect(media().getAttribute("src")).toBe("f1.jpg");
+  });
+
+  it("shows the large picture again where its file could not be loaded, and stops the wheel where neither could", async () => {
+    const { card } = await mount(GALLERY, "thu-1000", {
+      commands: commands({
+        "aula_connect/album": () => ({
+          ...ALBUM,
+          total: 2,
+          media: [
+            { id: 1, large: "l1.jpg", url: "f1.jpg" },
+            { id: 2, large: "l2.jpg", url: "f2.jpg" },
+          ],
+        }),
+      }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    await tap(card, "dialog .gallery-thumb");
+    const media = (): Element => present(root(card).querySelector("dialog .viewer-media"));
+    media().dispatchEvent(new Event("load"));
     await twice(card);
     expect(media().getAttribute("src")).toBe("f1.jpg");
     media().dispatchEvent(new Event("error"));
     await settled(card);
     expect(media().getAttribute("src")).toBe("l1.jpg");
-    const retry = (): HTMLButtonElement =>
-      present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-loading button"));
-    expect(retry().textContent.trim()).toBe(
-      "Could not load the original\u00a0–\u2060\u00a0try again",
-    );
-    expect(root(card).querySelector("dialog .viewer-loading")?.getAttribute("role")).toBe("status");
-    expect(retry().disabled).toBe(false);
-    expect(root(card).querySelector("dialog .viewer-loading")?.getAttribute("role")).toBe("status");
-    // The large picture's failing tells nothing of the original.
+    expect(all(card, "dialog .viewer-spinner")).toEqual([]);
+    // A large picture that cannot be read is not waited for.
+    await tap(card, 'dialog [aria-label="Næste"]');
+    expect(media().getAttribute("src")).toBe("l2.jpg");
     media().dispatchEvent(new Event("error"));
     await settled(card);
-    expect(retry().textContent.trim()).toBe(
-      "Could not load the original\u00a0–\u2060\u00a0try again",
-    );
-    retry().click();
-    await settled(card);
-    expect(texts(card, "dialog .viewer-loading")).toEqual(["Loading original …"]);
-    expect(media().getAttribute("src")).toBe("f1.jpg");
-    const asked = present(images.find((image) => image.src === "f1.jpg"));
-    asked.onload?.call(asked, new Event("load"));
-    await settled(card);
-    expect(all(card, "dialog .viewer-loading")).toEqual([]);
-    expect(media().getAttribute("src")).toBe("f1.jpg");
+    expect(all(card, "dialog .viewer-spinner")).toEqual([]);
+    // Nor does the large picture's failing tell of the file.
+    await twice(card);
+    expect(media().getAttribute("src")).toBe("f2.jpg");
   });
 
   it("lets go of a swipe the browser takes over, and eases a zoom it takes over back to its bounds", async () => {
@@ -1097,100 +1185,6 @@ describe("an album's window", () => {
     at("pointerup", 160, 100);
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 1 af 2"]);
-  });
-
-  it("loads a picture's original on its own button, says while it comes, and shows it once it has", async () => {
-    const images: HTMLImageElement[] = [];
-    vi.spyOn(window, "Image").mockImplementation(function (this: HTMLImageElement) {
-      images.push(this);
-      return this;
-    });
-    const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({
-        "aula_connect/album": () => ({
-          ...ALBUM,
-          total: 5,
-          media: [
-            { id: 1, large: "l1.jpg", url: "f1.jpg" },
-            { id: 2, large: "l2.jpg", url: "f2.jpg" },
-            { id: 3, url: "f3.jpg" },
-            { id: 4, video: true, large: "l4.jpg", url: "v4.mp4" },
-            { id: 5, large: "l5.jpg" },
-          ],
-        }),
-      }),
-    });
-    await tap(card, ALBUM_ONE);
-    await settled(card);
-    await tap(card, "dialog .gallery-thumb");
-    const button = (): HTMLButtonElement | null =>
-      root(card).querySelector<HTMLButtonElement>("dialog .viewer-original");
-    const src = (): string | null | undefined =>
-      root(card).querySelector("dialog .viewer-media")?.getAttribute("src");
-    expect(src()).toBe("l1.jpg");
-    expect(button()?.textContent.trim()).toBe("Vis original");
-    expect(button()?.disabled).toBe(false);
-    expect(all(card, 'dialog .viewer-bar [aria-label="Hent"]')).toHaveLength(1);
-    present(button()).click();
-    await settled(card);
-    const asked = present(images.find((image) => image.src === "f1.jpg"));
-    expect(button()?.textContent.trim()).toBe("Henter original …");
-    expect(button()?.disabled).toBe(true);
-    expect(src()).toBe("l1.jpg");
-    asked.onload?.call(asked, new Event("load"));
-    await settled(card);
-    expect(src()).toBe("f1.jpg");
-    expect(button()?.textContent.trim()).toBe("Original");
-    expect(button()?.disabled).toBe(true);
-    // An original that cannot be read says so by its button, which asks for it again.
-    await tap(card, 'dialog [aria-label="Næste"]');
-    present(button()).click();
-    await settled(card);
-    const failed = present(images.find((image) => image.src === "f2.jpg"));
-    failed.onerror?.call(failed, new Event("error"));
-    await settled(card);
-    expect(src()).toBe("l2.jpg");
-    expect(button()?.textContent.trim()).toBe(
-      "Kunne ikke hente originalen\u00a0–\u2060\u00a0prøv igen",
-    );
-    expect(texts(card, 'dialog .sr[role="status"]')).toEqual([
-      "Kunne ikke hente originalen – prøv igen",
-    ]);
-    expect(button()?.disabled).toBe(false);
-    expect(texts(card, 'dialog .sr[role="status"]')).toEqual([
-      "Kunne ikke hente originalen – prøv igen",
-    ]);
-    // The large picture's load tells nothing of the original.
-    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
-    await settled(card);
-    expect(button()?.textContent.trim()).toBe(
-      "Kunne ikke hente originalen\u00a0–\u2060\u00a0prøv igen",
-    );
-    // Zoomed, the large picture stands in until the original is asked for again; once it has
-    // come, it stays.
-    await twice(card);
-    expect(src()).toBe("l2.jpg");
-    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-loading button")).click();
-    await settled(card);
-    expect(src()).toBe("f2.jpg");
-    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
-    present(root(card).querySelector("dialog .viewer-media")).dispatchEvent(new Event("load"));
-    await twice(card);
-    expect(src()).toBe("f2.jpg");
-    expect(button()?.textContent.trim()).toBe("Original");
-    await tap(card, 'dialog [aria-label="Forrige"]');
-    expect(src()).toBe("f1.jpg");
-    await tap(card, 'dialog [aria-label="Næste"]');
-    await tap(card, 'dialog [aria-label="Næste"]');
-    expect(src()).toBe("f3.jpg");
-    expect(button()?.textContent.trim()).toBe("Original");
-    await tap(card, 'dialog [aria-label="Næste"]');
-    expect(all(card, "dialog video")).toHaveLength(1);
-    expect(button()).toBeNull();
-    await tap(card, 'dialog [aria-label="Næste"]');
-    expect(src()).toBe("l5.jpg");
-    expect(button()).toBeNull();
-    expect(all(card, 'dialog .viewer-bar [aria-label="Hent"]')).toEqual([]);
   });
 
   it("brings the next picture in from its side, the large one asked for ahead, the tile's standing in", async () => {
@@ -1459,7 +1453,7 @@ describe("an album's window", () => {
     await settled(card);
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["1 billede"]);
     await tap(card, "dialog .gallery-thumb");
-    expect(windowText(card)).toContain("Aula viser intet billede af det");
+    expect(texts(card, "dialog.viewer").join(" ")).toContain("Aula viser intet billede af det");
     expect(all(card, "dialog .viewer-caption")).toEqual([]);
   });
 
@@ -1510,13 +1504,18 @@ describe("marking an album seen", () => {
     await tap(card, ALBUM_ONE);
     await settled(card);
     expect(seen).not.toHaveBeenCalled();
-    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    // Over the pictures, by how many are unseen, a quiet button: the window is for the pictures.
+    const order = [...root(card).querySelectorAll("dialog .gallery-seen, dialog .gallery-grid")];
+    expect(order.map((element) => element.className)).toEqual(["gallery-seen", "gallery-grid"]);
+    expect(texts(card, "dialog .gallery-seen-count")).toEqual(["2 usete"]);
+    expect(all(card, "dialog .filled-button")).toEqual([]);
+    await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "album/seen")).toEqual([
       { type: "aula_connect/album/seen", entry_id: "entry-a", album_id: 701 },
     ]);
-    expect(windowText(card)).toContain("Markeret som set");
-    expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
+    expect(texts(card, "dialog .gallery-seen")).toEqual(["Markeret som set"]);
+    expect(all(card, "dialog .gallery-seen button")).toEqual([]);
   });
 
   it("shows the album's pictures seen once it is marked seen", async () => {
@@ -1524,7 +1523,7 @@ describe("marking an album seen", () => {
     await tap(card, ALBUM_ONE);
     await settled(card);
     expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(2);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
     expect(windowText(card)).toContain("Markeret som set");
     expect(all(card, ".gallery-thumb.is-unread")).toEqual([]);
@@ -1546,7 +1545,7 @@ describe("marking an album seen", () => {
     await tap(card, "dialog .gallery-thumb");
     await settled(card);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
-    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
     answer({ marked: 1 });
     await settled(card);
@@ -1610,7 +1609,7 @@ describe("marking an album seen", () => {
     await tap(off, ALBUM_ONE);
     await settled(off);
     expect(all(off, "dialog .off")).toEqual([]);
-    expect(all(off, "dialog .window-actions .filled-button")).toEqual([]);
+    expect(all(off, "dialog .gallery-seen")).toEqual([]);
     unmountAll();
     const { card: news } = await mount(GALLERY, "thu-1000", {
       children: [
@@ -1621,7 +1620,7 @@ describe("marking an album seen", () => {
     });
     await tap(news, ALBUM_ONE);
     await settled(news);
-    expect(all(news, "dialog .window-actions .filled-button")).toEqual([]);
+    expect(all(news, "dialog .gallery-seen")).toEqual([]);
     unmountAll();
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
@@ -1632,10 +1631,10 @@ describe("marking an album seen", () => {
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
     expect(all(card, "dialog .alert")).toHaveLength(1);
-    expect(all(card, "dialog .window-actions .filled-button")).toHaveLength(1);
+    expect(all(card, "dialog .gallery-seen .text-button")).toHaveLength(1);
   });
 });
 
@@ -1649,7 +1648,7 @@ describe("marking an album seen where Aula answered with an error", () => {
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
@@ -1657,7 +1656,7 @@ describe("marking an album seen where Aula answered with an error", () => {
       { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som set");
+    await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "album/seen")).toHaveLength(2);
     expect(windowText(card)).toContain("Markeret som set");

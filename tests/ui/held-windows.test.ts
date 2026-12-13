@@ -319,7 +319,7 @@ const WINDOWS: readonly Held[] = [
         },
       }),
     open: [['[data-detail="album|701"]']],
-    send: [PRIMARY, "Markér som set"],
+    send: ["dialog .gallery-seen .text-button", "Markér som set"],
     command: "album/seen",
     listed: { command: "album/seen", about: { from: null, to: null, album_id: 701 } },
   },

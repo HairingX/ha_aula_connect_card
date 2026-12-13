@@ -47,8 +47,8 @@ function clean(views: readonly string[]): void {
   expect(views.filter((view) => BAD.test(view))).toEqual([]);
 }
 
-function busy(card: Card): boolean {
-  const button = find(card, BUTTON);
+function busy(card: Card, flow: Flow): boolean {
+  const button = find(card, flow.button);
   return button.disabled || button.getAttribute("aria-disabled") === "true";
 }
 
@@ -72,6 +72,8 @@ interface Flow {
   readonly open: string;
   readonly command: string;
   readonly label: { da: string; en: string };
+  /** The button that sends the change. */
+  readonly button: string;
   readonly done: { da: string; en: string };
   readonly commands: Record<string, Answer>;
   readonly answer: Record<string, unknown>;
@@ -84,6 +86,7 @@ const FLOWS: readonly Flow[] = [
     open: POST,
     command: "post/seen",
     label: { da: "Markér som læst", en: "Mark as read" },
+    button: BUTTON,
     done: { da: "Markeret som læst", en: "Marked as read" },
     commands: { "aula_connect/posts/subscribe": () => POSTS },
     answer: { marked: 1 },
@@ -94,6 +97,7 @@ const FLOWS: readonly Flow[] = [
     open: ALBUM_ONE,
     command: "album/seen",
     label: { da: "Markér som set", en: "Mark as seen" },
+    button: "dialog .gallery-seen .text-button",
     done: { da: "Markeret som set", en: "Marked as seen" },
     commands: {
       "aula_connect/albums/subscribe": () => ALBUMS,
@@ -122,25 +126,25 @@ async function start(
 describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
   it("answered at once: one send, the button named, then done", async () => {
     const { card, hass } = await start(flow, () => flow.answer);
-    expect(find(card, BUTTON).textContent).toContain(flow.label.da);
+    expect(find(card, flow.button).textContent).toContain(flow.label.da);
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     const views = frames.stop();
     clean(views);
     expect(sentOf(hass, flow.command)).toHaveLength(1);
     expect(windowText(card)).toContain(flow.done.da);
-    expect(all(card, BUTTON)).toEqual([]);
+    expect(all(card, flow.button)).toEqual([]);
   });
 
   it("answered slowly: the button waits, a second tap sends nothing, then done", async () => {
     const list: Held[] = [];
     const { card, hass } = await start(flow, holding(list));
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
-    expect(busy(card)).toBe(true);
+    await tap(card, flow.button, flow.label.da);
+    expect(busy(card, flow)).toBe(true);
     expect(windowText(card)).toContain("Sender");
-    find(card, BUTTON).click();
+    find(card, flow.button).click();
     await flush(card);
     expect(sentOf(hass, flow.command)).toHaveLength(1);
     present(list[0]).resolve(flow.answer);
@@ -158,22 +162,22 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
         throw wsError(code, "Refused");
       });
       const frames = recordFrames(card);
-      await tap(card, BUTTON, flow.label.da);
+      await tap(card, flow.button, flow.label.da);
       await flush(card);
       const views = frames.stop();
       clean(views);
       expect(sentOf(hass, flow.command)).toHaveLength(1);
       expect(all(card, "dialog .alert")).toHaveLength(1);
       expect(windowText(card)).not.toContain(flow.done.da);
-      expect(busy(card)).toBe(false);
-      expect(find(card, BUTTON).textContent).toContain(flow.label.da);
+      expect(busy(card, flow)).toBe(false);
+      expect(find(card, flow.button).textContent).toContain(flow.label.da);
     },
   );
 
   it("done though Aula answered with an error: says both", async () => {
     const { card, hass } = await start(flow, outcomes(["after"], flow.answer));
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     clean(frames.stop());
     expect(sentOf(hass, flow.command)).toHaveLength(1);
@@ -184,12 +188,12 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
   it("found not done: says so and offers it again, which then goes", async () => {
     const { card, hass } = await start(flow, outcomes(["not_done", "ok"], flow.answer));
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     clean(frames.stop());
     expect(all(card, "dialog .alert")).toHaveLength(1);
-    expect(busy(card)).toBe(false);
-    await tap(card, BUTTON, flow.label.da);
+    expect(busy(card, flow)).toBe(false);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     expect(sentOf(hass, flow.command)).toHaveLength(2);
     expect(windowText(card)).toContain(flow.done.da);
@@ -200,10 +204,10 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
       "aula_connect/check": checks(["done"]),
     });
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
-    expect(busy(card)).toBe(true);
+    expect(busy(card, flow)).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     await flush(card);
     clean(frames.stop());
@@ -216,13 +220,13 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
     const { card, hass } = await start(flow, outcomes(["unknown"]), {
       "aula_connect/check": checks(["not_done"]),
     });
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     const frames = recordFrames(card);
     await tap(card, "dialog .check-again button", "Tjek igen");
     await flush(card);
     clean(frames.stop());
-    expect(busy(card)).toBe(false);
+    expect(busy(card, flow)).toBe(false);
     expect(sentOf(hass, flow.command)).toHaveLength(1);
     expect(windowText(card)).not.toContain(flow.done.da);
   });
@@ -233,7 +237,7 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
     });
     const frames = recordFrames(card);
     hass.connection.emit("disconnected");
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     hass.connection.emit("ready");
     await flush(card);
@@ -247,7 +251,7 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
       throw lostCommand();
     });
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     expect(windowText(card)).toContain("Forbindelsen til Home Assistant blev afbrudt");
     hass.connection.emit("disconnected");
@@ -256,8 +260,8 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
     clean(frames.stop());
     expect(sentOf(hass, flow.command)).toHaveLength(1);
     expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
-    expect(busy(card)).toBe(true);
-    find(card, BUTTON).click();
+    expect(busy(card, flow)).toBe(true);
+    find(card, flow.button).click();
     await flush(card);
     expect(sentOf(hass, flow.command)).toHaveLength(1);
   });
@@ -279,25 +283,25 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
     hass.connection.listUnsettled();
     await flush(card);
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     clean(frames.stop());
     expect(windowText(card)).toContain("Den samme ændring er sendt før");
     expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
     expect(all(card, "dialog .alert.error")).toEqual([]);
-    expect(busy(card)).toBe(true);
-    find(card, BUTTON).click();
+    expect(busy(card, flow)).toBe(true);
+    find(card, flow.button).click();
     await flush(card);
     expect(sentOf(hass, flow.command)).toHaveLength(1);
   });
 
   it("not noted by Aula Connect: nothing sent, offered again", async () => {
     const { card } = await start(flow, outcomes(["not_written", "ok"], flow.answer));
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     expect(all(card, "dialog .alert")).toHaveLength(1);
-    expect(busy(card)).toBe(false);
-    await tap(card, BUTTON, flow.label.da);
+    expect(busy(card, flow)).toBe(false);
+    await tap(card, flow.button, flow.label.da);
     await flush(card);
     expect(windowText(card)).toContain(flow.done.da);
   });
@@ -305,7 +309,7 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
   it("closed while it sends and opened again: one send, no stray words", async () => {
     const list: Held[] = [];
     const { card, hass } = await start(flow, holding(list));
-    await tap(card, BUTTON, flow.label.da);
+    await tap(card, flow.button, flow.label.da);
     await tap(card, 'dialog [aria-label="Luk"]');
     await flush(card);
     expect(windowText(card)).toBe("");
@@ -323,9 +327,9 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
   it("in English: no Danish while it sends and after", async () => {
     const list: Held[] = [];
     const { card } = await start(flow, holding(list), {}, "en");
-    expect(find(card, BUTTON).textContent).toContain(flow.label.en);
+    expect(find(card, flow.button).textContent).toContain(flow.label.en);
     const frames = recordFrames(card);
-    await tap(card, BUTTON, flow.label.en);
+    await tap(card, flow.button, flow.label.en);
     present(list[0]).resolve(flow.answer);
     await flush(card);
     const views = frames.stop();
