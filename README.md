@@ -440,7 +440,7 @@ takes the focus, and closing it gives the focus back to what was tapped.
 | On the overview                                                             | Opens                                                                                                                                                                   |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The child's face or name                                                    | The child's window, **Ida i dag**: its presence now, the times of the day that matters, and the windows of what can be done about it.                                   |
-| The presence (**Mødt 07.05**, **Syg**, a vacation)                          | The child's window.                                                                                                                                                     |
+| The presence (**Mødt 07.05**, **Syg**, a vacation)                          | The child's window for today, whichever day the overview shows: when it came and went, how long it was there, and who collects it.                                      |
 | What comes next (**Hentes 15.30**, **Kommer 08.00**)                        | [Tider](#tider)'s sheet for the child and that day, where it can be planned; else the child's window, which says why in Tider's words ("Lukket. Kan ikke planlægges."). |
 | The small line under it (**af Mor · skole 08.00–12.55 · åbent til 16.00**)  | The child's window, whose **Åbningstider** shows the institution's hours this week and next, that day marked.                                                           |
 | A change of the times not saved                                             | Tider's sheet for the child and that day. **Ret** beside it opens the same sheet, and **Tjek igen** reads back a change whose answer was lost.                          |
@@ -458,7 +458,8 @@ takes the focus, and closing it gives the focus back to what was tapped.
 | A vacation or a birthday in **Det sker**, the day's title, the shared title | Nothing: they have no window of their own. The vacations are in [Fravær](#fravær).                                                                                      |
 
 The child's window is named by the day the overview shows - **Ida i dag**, or **Ida i morgen** once
-the day is over - and tells its presence now and that day's times. What changes the day stands by
+the day is over - and tells its presence now and that day's times; opened from the presence, it is
+today's, as the presence is: **I dag kom 07.05, gik 15.10** and **I skole 8 t 5 min**. What changes the day stands by
 it, each in one tap where the child's logins allow it: **Ret tider** at the end of the times,
 Tider's sheet for that day, and **Åbningstider** under them. At its foot, with their icons, only
 what keeps the child away: **Meld ferie/fri**, and **Meld syg**, or **Skriv en besked** once the

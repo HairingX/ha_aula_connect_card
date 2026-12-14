@@ -167,6 +167,26 @@ describe("a child's head on the overview", () => {
     expect(head(short)[0]).toBe("I skole 45 min");
   });
 
+  it("opens today's window from the presence of a child gone home once the overview shows the next day", async () => {
+    const { card } = await presence({
+      tag: OVERVIEW,
+      clock: local(TODAY, "17:30"),
+      today: goneHomeOf,
+    });
+    expect(texts(card, ".presence")[0]).toBe("I dag: Gået 15.10");
+    await tap(card, '[data-detail="presence|1001"]');
+    const text = windowText(card);
+    expect(text).toContain("Ida i dag");
+    expect(text).toContain("kom 07.05");
+    expect(text.match(/15\.10/g)).toHaveLength(1);
+    expect(text).toContain("I skole 8 t 5 min");
+    expect(text).toContain("Tider i dag Hentes 15.30 af Mor");
+    expect(text).not.toContain("i morgen");
+    await tap(card, ".detail-close");
+    await tap(card, ".ov-big");
+    expect(windowText(card)).toContain("fredag");
+  });
+
   it("says a child gone home without the time it came by its presence alone", async () => {
     const { card } = await presence({
       tag: OVERVIEW,

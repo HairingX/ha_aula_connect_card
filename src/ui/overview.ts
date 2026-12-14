@@ -72,7 +72,7 @@ import {
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { dayWord, leaveText, whoText } from "./plan-lines.ts";
 import type { DayTimes } from "./presence.ts";
-import { nextSchoolDay } from "../model/presence.ts";
+import { minutesOf, nextSchoolDay } from "../model/presence.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
@@ -331,7 +331,7 @@ function presencePill(
       aria-label=${ctx.t("pillOpenChild", { state: text, name })}
       data-detail=${key}
       @click=${() => {
-        openChild(item, state, options, key);
+        openChild(item, state, options, key, ctx.today);
       }}
     >
       ${icon("mdi:beach")}<span>${text}</span>
@@ -354,7 +354,7 @@ function presencePill(
     aria-label=${ctx.t("pillOpenChild", { state: text, name })}
     data-detail=${key}
     @click=${() => {
-      openChild(item, state, options, key);
+      openChild(item, state, options, key, ctx.today);
     }}
   >
     ${icon(marks[presence.kind])}<span>${text}</span>
@@ -1533,13 +1533,14 @@ export function openChild(
   state: CardState,
   options: OverviewOptions,
   key: string,
+  day: Day | undefined = item.focus.day,
 ): void {
   const id = item.child.child_id;
   state.openModal(
     key,
     (ctx, close) => {
       const shown = options.links.current(id) ?? { item, options };
-      return childWindow(shown.item, state, shown.options, ctx, close);
+      return childWindow(shown.item, day, state, shown.options, ctx, close);
     },
     { kind: "fremmoede", ids: [String(id)] },
   );
@@ -1547,6 +1548,7 @@ export function openChild(
 
 function childWindow(
   item: OverviewChild,
+  day: Day | undefined,
   state: CardState,
   options: OverviewOptions,
   ctx: ViewContext,
@@ -1570,14 +1572,38 @@ function childWindow(
     error: undefined,
     showsInstitution: item.showsInstitution,
   };
-  const day = item.focus.day;
   // Today's coming and going is told only where the day shown is today.
   const isToday = day === undefined || day === ctx.today;
   const times = day === undefined ? undefined : links.times(child, day);
-  // Where the day's times are told in Tider's words, the presence now and they say it all.
-  const rows =
-    !isToday || times !== undefined
-      ? []
+  const came = presence?.check_in ?? null;
+  const went = presence?.check_out ?? null;
+  const stayed =
+    came && went
+      ? [row(t("tileStayed"), stayedText(Math.max(0, minutesOf(went) - minutesOf(came)), ctx))]
+      : [];
+  const actual =
+    came || went
+      ? [
+          row(
+            t("presenceActual"),
+            segments([
+              ...(came ? [t("presenceCame", { time: clock(came) })] : []),
+              ...(went ? [t("presenceLeft", { time: clock(went) })] : []),
+            ]),
+          ),
+          ...stayed,
+        ]
+      : [];
+  // Where Tider's words tell the plan, and the presence now when the child came or went, the rows
+  // tell only what they leave out: when a child gone home came, and how long it was there.
+  const gone =
+    came && went
+      ? [row(t("presenceActual"), t("presenceCame", { time: clock(came) })), ...stayed]
+      : [];
+  const rows = !isToday
+    ? []
+    : times !== undefined
+      ? gone
       : [
           ...(presence?.planned_in || presence?.planned_out
             ? [
@@ -1589,21 +1615,7 @@ function childWindow(
                 ),
               ]
             : []),
-          ...(presence?.check_in || presence?.check_out
-            ? [
-                row(
-                  t("presenceActual"),
-                  segments([
-                    ...(presence.check_in
-                      ? [t("presenceCame", { time: clock(presence.check_in) })]
-                      : []),
-                    ...(presence.check_out
-                      ? [t("presenceLeft", { time: clock(presence.check_out) })]
-                      : []),
-                  ]),
-                ),
-              ]
-            : []),
+          ...actual,
           ...(presence?.exit_with ? [row(t("presenceCollects"), presence.exit_with)] : []),
           ...(item.hoursToday
             ? [

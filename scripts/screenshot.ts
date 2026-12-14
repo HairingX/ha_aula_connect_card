@@ -52,6 +52,7 @@ import {
   REQUESTS,
   STATES,
   THREADS,
+  goneHomeOf,
   todayOf as familyToday,
   EVERY_UNREAD,
   unreadItem,
@@ -1499,6 +1500,19 @@ const SETS: Record<string, () => Shot[]> = {
   phone,
   review: () => [
     ...SCENARIOS.map((item) => shot("week", item.id, 380)),
+    // A child gone home, the overview on the next day: its presence opens today's window.
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).map((locale) =>
+        shot("overview", "thu-1930", 400, {
+          theme,
+          locale,
+          children: 2,
+          today: goneHomeOf,
+          dialog: PRESENCE,
+          tag: "presence-gone",
+        }),
+      ),
+    ),
     ...["thu-1930", "sun-1800"].flatMap((scenario) =>
       (["light", "dark"] as const).map((theme) =>
         shot("week", scenario, 800, { theme, children: 2 }),
