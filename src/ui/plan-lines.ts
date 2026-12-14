@@ -16,6 +16,7 @@ import {
 import type { TextKey } from "../core/i18n.ts";
 import type { Day, Plan, PlanLock, PlansData, PlanType } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
+import { clockSpan, clockText } from "./primitives.ts";
 
 /** Why a day cannot be planned, as a word. */
 export const LOCKS: Readonly<Record<PlanLock, TextKey>> = {
@@ -40,14 +41,10 @@ export function whoText(exitWith: string, data: PlansData): string {
   return parent ? parent.relation || parent.name : exitWith;
 }
 
-function span(from: string, to: string, ctx: ViewContext): { from: string; to: string } {
-  return { from: fieldClock(from, ctx), to: fieldClock(to, ctx) };
-}
-
 /** Returns how the child goes home by a plan, as "Hentes 15.30 af Mor"; undefined for nothing told. */
 export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string | undefined {
   const { t } = ctx;
-  const at = plan.exit === null ? "" : fieldClock(plan.exit, ctx);
+  const at = plan.exit === null ? "" : clockText(plan.exit, ctx);
   const name = plan.exit_with === null ? "" : whoText(plan.exit_with, data);
   switch (plan.type) {
     case "picked_up_by":
@@ -56,7 +53,9 @@ export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string
     case "self_decider":
       return plan.self_decider_start === null || plan.self_decider_end === null
         ? t("planTypeSelfDecider")
-        : t("planSelfLine", span(plan.self_decider_start, plan.self_decider_end, ctx));
+        : t("planSelfLine", {
+            span: clockSpan(plan.self_decider_start, plan.self_decider_end, ctx),
+          });
     case "send_home":
       return at === "" ? t("planTypeSendHome") : t("planSentHome", { time: at });
     case "go_home_with":
@@ -95,9 +94,10 @@ export function seriesText(plan: Plan, day: Day, ctx: ViewContext): string {
 export function planLine(plan: Plan, data: PlansData, day: Day, ctx: ViewContext): string {
   const { t } = ctx;
   return [
-    plan.entry === null ? undefined : t("planComes", { time: fieldClock(plan.entry, ctx) }),
+    plan.entry === null ? undefined : t("planComes", { time: clockText(plan.entry, ctx) }),
     leaveText(plan, data, ctx),
-    plan.spare_time && t("planSpareLine", span(plan.spare_time.start, plan.spare_time.end, ctx)),
+    plan.spare_time &&
+      t("planSpareLine", { span: clockSpan(plan.spare_time.start, plan.spare_time.end, ctx) }),
     repeatText(plan, day, ctx),
     plan.outside_opening_hours ? t("planOutside") : undefined,
   ]
@@ -140,14 +140,6 @@ export function possessive(name: string, ctx: ViewContext): string {
   return /[sxz]$/i.test(name) ? `${name}'` : `${name}s`;
 }
 
-/**
- * Returns a time "HH:MM" as a field of the sheet writes it: "14.30", or "14:30" in English. Komme/gå
- * writes every time of day so, as its fields take 24 hours alone.
- */
-export function fieldClock(clock: string, ctx: ViewContext): string {
-  return ctx.lang === "da" ? clock.replace(":", ".") : clock;
-}
-
 /** One child's hours of a day, as said in a line. */
 export interface ChildHours {
   /** The child's name. */
@@ -165,8 +157,7 @@ export interface ChildHours {
 export function hoursLine(hours: readonly ChildHours[], ctx: ViewContext): string | undefined {
   const [first] = hours;
   if (!first) return undefined;
-  const text = (item: ChildHours): string =>
-    `${fieldClock(item.open, ctx)}–${fieldClock(item.close, ctx)}`;
+  const text = (item: ChildHours): string => clockSpan(item.open, item.close, ctx);
   if (hours.every((item) => text(item) === text(first)))
     return ctx.t("kgOpen", { hours: text(first) });
   return ctx.t("kgOpenEach", {

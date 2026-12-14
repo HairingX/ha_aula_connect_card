@@ -272,7 +272,7 @@ describe("the sheet", () => {
     await choose(card, "Send hjem");
     expect(texts(card, "dialog label[for=kg-exit]")).toEqual(["Sendes hjem kl."]);
     await write(card, "#kg-exit", "15:00");
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida i dag"]);
     await save(card);
     expect(sent(hass, "plan/save")).toEqual([
@@ -410,7 +410,7 @@ describe("a day not saved", () => {
     expect(texts(card, "dialog .kg-banner")).toEqual([
       "Idas tider i dag er ikke gemt. Arket viser det, du skrev.",
     ]);
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
     fail = false;
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(2);

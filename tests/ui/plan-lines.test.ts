@@ -4,7 +4,6 @@ import type { Plan, PlansData } from "../../src/core/types.ts";
 import {
   dayLine,
   dayWord,
-  fieldClock,
   hoursLine,
   joinSentences,
   leaveText,
@@ -14,6 +13,7 @@ import {
   seriesText,
   whoText,
 } from "../../src/ui/plan-lines.ts";
+import { clockSpan, clockText, readClock } from "../../src/ui/primitives.ts";
 import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -96,8 +96,13 @@ describe("words of Komme/gå", () => {
     expect(possessive("Oskar", DA)).toBe("Oskars");
     expect(possessive("Lars", DA)).toBe("Lars'");
     expect(possessive("Ida", EN)).toBe("Ida's");
-    expect(fieldClock("14:30", DA)).toBe("14.30");
-    expect(fieldClock("14:30", EN)).toBe("14:30");
+    expect(clockText("14:30", DA)).toBe("14.30");
+    expect(clockText("14:30", EN)).toBe("2:30\u202fPM");
+    expect(clockText("", EN)).toBe("");
+    expect(clockSpan("08:00", "14:30", DA)).toBe("08.00–14.30");
+    expect(clockSpan("08:00", "14:30", EN)).toBe("8:00\u202fAM\u2009–\u2060\u202f2:30\u202fPM");
+    expect(readClock("2:30 pm", EN)).toBe("14:30");
+    expect(readClock("14.30", DA)).toBe("14:30");
   });
 
   it("say the hours once where alike, each child's where not, and nothing where none is told", () => {

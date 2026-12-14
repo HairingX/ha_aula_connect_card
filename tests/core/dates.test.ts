@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addDays,
   dayOf,
+  dayPeriods,
   daysBetween,
   formatDate,
   formatDay,
@@ -167,6 +168,12 @@ describe("formatting", () => {
     expect(format("da", "Europe/Copenhagen", false)).toBe("08.05");
     expect(format("en", "Europe/Copenhagen", true)).toMatch(/^8:05\sAM$/);
     expect(format("en", "UTC", false)).toBe("07:05");
+  });
+
+  it("names AM and PM as the language writes them", () => {
+    expect(dayPeriods("en-US")).toEqual({ am: "AM", pm: "PM" });
+    expect(dayPeriods("en-GB")).toEqual({ am: "am", pm: "pm" });
+    expect(dayPeriods("ja")).toEqual({ am: "午前", pm: "午後" });
   });
 
   it("gives AM and PM as a part of their own", () => {

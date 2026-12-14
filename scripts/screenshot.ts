@@ -2000,7 +2000,7 @@ const shots = (
 if (shots.length === 0) throw new Error(`no shots in set ${set}`);
 mkdirSync(out, { recursive: true });
 
-// The browser's own controls, such as a time field, follow the system's language, not the page's.
+// The browser's own controls, such as a date picker, follow the system's language, not the page's.
 const browser = await chromium.launch({ env: { ...process.env, LANG: "da_DK.UTF-8" } });
 const done: { file: string; item: Shot; scenario: Scenario }[] = [];
 // Every shot is taken, so that one run shows every problem; the script fails at the end.

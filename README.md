@@ -606,7 +606,11 @@ is, as "Lise Testesen (Mor)"; only what is changed is saved:
 
 ![The times used most behind the pick-up time's ✦](docs/presence-thu-1000-380-light-blue-da-2child-sheet-suggest.png)
 
-A time is chosen with the device's own time picker, which a tap on the field opens. The ✦ in the field of the time a child comes
+Every time in Komme/gå, in its lines, its sheet and the answers to vacation requests, is written
+as Home Assistant's profile writes times: "14.30" in Danish, "2:30 PM" where the profile has 12
+hours. A time is typed in that way, or as "1430", "14", "14:30" or "2.30pm"; without AM or PM it
+is of 24 hours, and once the field is left it is written as Home Assistant writes it, or the field
+says how to write it: "Skriv tiden som 14.30." The ✦ in the field of the time a child comes
 or goes lists, on a tap, the other times it came or went most in the last 60 days, within the
 hours, each set on a tap; the ✦ in who collects lists the names who collected it most. The list
 closes on Escape or once the focus leaves the field. A time before the institutions open or after

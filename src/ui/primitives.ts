@@ -10,6 +10,7 @@ import { errorText } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import {
   capitalize,
+  dayPeriods,
   formatDayMonth,
   formatDayNumber,
   formatDaysAhead,
@@ -29,6 +30,7 @@ import type { Child, Day } from "../core/types.ts";
 import type { Fact, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
 import { eventKey } from "../model/days.ts";
+import { parseClock } from "../model/presence.ts";
 import type { CardState, Face } from "./card.ts";
 
 /** Shows an mdi icon, hidden from screen readers. */
@@ -484,8 +486,27 @@ export function weekBreak(
     : html`<div class="week-break" role="separator"><span>${text}</span></div>`;
 }
 
-/** Returns a time of day written "HH:MM" as the user reads times, such as "07.05" or "7:05 AM". */
+/**
+ * Returns a time of day written "HH:MM" as Home Assistant's profile writes times, such as "07.05"
+ * or "7:05 AM"; the empty time is the empty text.
+ */
 export function clockText(clock: string, ctx: ViewContext): string {
+  if (clock === "") return "";
   const at = new Date(Date.UTC(2000, 0, 1, Number(clock.slice(0, 2)), Number(clock.slice(3, 5))));
   return formatTime(at, ctx.language, "UTC", ctx.amPm);
+}
+
+/** Returns two times of day "HH:MM" as a span, "08.00–12.55" or "8:00 AM – 12:55 PM". */
+export function clockSpan(from: string, to: string, ctx: ViewContext): string {
+  // Thin spaces set the dash off from AM and PM, and a word joiner keeps it with the time after.
+  return `${clockText(from, ctx)}${ctx.amPm ? "\u2009–\u2060\u202f" : "–"}${clockText(to, ctx)}`;
+}
+
+/**
+ * Returns a time of day the user wrote, in 24 hours, or in 12 with AM or PM as Home Assistant's
+ * language writes them or in Latin letters, as "HH:MM"; the empty text is the empty time, and a
+ * text that cannot be read undefined.
+ */
+export function readClock(text: string, ctx: ViewContext): string | undefined {
+  return parseClock(text, dayPeriods(ctx.language));
 }

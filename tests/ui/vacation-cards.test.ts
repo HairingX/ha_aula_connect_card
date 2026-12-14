@@ -225,6 +225,62 @@ describe("the vacation requests in the Ferie/fri card", () => {
     ]);
   });
 
+  it("writes the times of a day as Home Assistant's profile does, in 12 hours", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands(),
+      language: "en",
+      setup: (fake) => {
+        fake.locale.time_format = "12";
+      },
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const [index, choice] of [
+      [1, 0],
+      [2, 1],
+      [3, 1],
+    ] as const) {
+      const buttons = all(card, `dialog .answer-day:nth-child(${String(index)}) .choice`);
+      present(buttons[choice] as HTMLButtonElement | undefined).click();
+      await settled(card);
+    }
+    const field = (index: number): HTMLInputElement =>
+      find(
+        card,
+        `dialog .answer-day:nth-child(1) .answer-time:nth-child(${String(index)}) input`,
+        undefined,
+        HTMLInputElement,
+      );
+    expect(field(1).type).toBe("text");
+    expect(field(1).inputMode).toBe("text");
+    field(1).dispatchEvent(new FocusEvent("blur"));
+    await settled(card);
+    expect(field(1).value).toBe("");
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "8 am");
+    expect(field(1).value).toBe("8 am");
+    field(1).dispatchEvent(new FocusEvent("blur"));
+    await settled(card);
+    expect(field(1).value.replace(/\s/g, " ")).toBe("8:00 AM");
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "soon");
+    field(2).dispatchEvent(new FocusEvent("blur"));
+    await settled(card);
+    expect(field(2).value).toBe("soon");
+    expect(field(2).getAttribute("aria-invalid")).toBe("true");
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "3:00 PM");
+    field(2).dispatchEvent(new FocusEvent("blur"));
+    await settled(card);
+    expect(field(2).getAttribute("aria-invalid")).toBe("false");
+    find(card, "dialog .filled-button", "Send answer").click();
+    await settled(card);
+    expect(sent(hass.callWS.mock, "vacation_request/answer")[0]).toMatchObject({
+      days: [
+        { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "15:00" },
+        { date: "2026-12-22", is_coming: false },
+        { date: "2026-12-23", is_coming: false },
+      ],
+    });
+  });
+
   it("answers no day gone by, and nothing once the deadline has passed", async () => {
     const started = {
       ...present(REQUESTS.requests[1]),

@@ -65,6 +65,27 @@ describe("a time or a day as people write it", () => {
     expect(parseClock("kl. 8")).toBeUndefined();
   });
 
+  it("reads a time of 12 hours by its AM or PM, as Home Assistant writes it or typed", () => {
+    expect(parseClock("2:30\u202fPM")).toBe("14:30");
+    expect(parseClock("2.30pm")).toBe("14:30");
+    expect(parseClock("2 p.m.")).toBe("14:00");
+    expect(parseClock("230P")).toBe("14:30");
+    expect(parseClock("12:15 AM")).toBe("00:15");
+    expect(parseClock("12 pm")).toBe("12:00");
+    expect(parseClock("7:05 a.m.")).toBe("07:05");
+    expect(parseClock("13:00 PM")).toBeUndefined();
+    expect(parseClock("0:30 AM")).toBeUndefined();
+    expect(parseClock("2:30 om")).toBeUndefined();
+  });
+
+  it("reads the AM and PM of the language Home Assistant speaks", () => {
+    const periods = { am: "午前", pm: "午後" };
+    expect(parseClock("午後2:30", periods)).toBe("14:30");
+    expect(parseClock("午前 9:00", periods)).toBe("09:00");
+    expect(parseClock("2:30 PM", periods)).toBe("14:30");
+    expect(parseClock("2:30 م", { am: "ص", pm: "م" })).toBe("14:30");
+  });
+
   it("reads a day with or without its year, the next such day where it has none", () => {
     expect(parseDay("18.12", "2026-11-02")).toBe("2026-12-18");
     expect(parseDay("18/12/26", "2026-11-02")).toBe("2026-12-18");

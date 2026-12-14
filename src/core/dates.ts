@@ -249,6 +249,25 @@ export function formatTimeParts(
   }).formatToParts(at);
 }
 
+/** The words a language writes before noon and after it in a time of 12 hours. */
+export interface DayPeriods {
+  /** Before noon, such as "AM". */
+  readonly am: string;
+  /** After noon, such as "PM". */
+  readonly pm: string;
+}
+
+/** Returns how a language writes AM and PM: "AM" and "PM" in American English, "am" and "pm" in British. */
+export function dayPeriods(language: string): DayPeriods {
+  const period = (hour: number): string =>
+    format(language, { hour: "numeric", hourCycle: "h12", timeZone: "UTC" })
+      .formatToParts(new Date(Date.UTC(2000, 0, 1, hour)))
+      .filter((part) => part.type === "dayPeriod")
+      .map((part) => part.value)
+      .join("");
+  return { am: period(9), pm: period(15) };
+}
+
 /** Formats the time of day of an instant in a time zone as text, such as "08.15" or "8:15 AM". */
 export function formatTime(at: Date, language: string, zone: string, amPm: boolean): string {
   return formatTimeParts(at, language, zone, amPm)

@@ -65,24 +65,6 @@ describe("the times sheet at a glance", () => {
     );
   });
 
-  it("opens the device's picker on a tap of a time, leaving it to be typed where none opens", async () => {
-    const { card } = await presence();
-    await tap(card, row(1001, TODAY));
-    const input = find(card, "#kg-exit", undefined, HTMLInputElement);
-    const opened: string[] = [];
-    input.showPicker = () => {
-      opened.push(input.id);
-    };
-    input.click();
-    expect(opened).toEqual(["kg-exit"]);
-    input.showPicker = () => {
-      throw new DOMException("Not now", "NotAllowedError");
-    };
-    expect(() => {
-      input.click();
-    }).not.toThrow();
-  });
-
   it("asks how the day ends before it offers the time it ends, where the family sets it", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
@@ -120,23 +102,77 @@ describe("the times sheet at a glance", () => {
 });
 
 describe("a time chosen", () => {
-  it("is chosen with the device's own picker", async () => {
+  it("is shown and written as Home Assistant writes a time", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).type).toBe("time");
-    expect(find(card, "#kg-entry", undefined, HTMLInputElement).type).toBe("time");
+    const exit = find(card, "#kg-exit", undefined, HTMLInputElement);
+    expect(exit.type).toBe("text");
+    expect(exit.inputMode).toBe("decimal");
+    expect(exit.value).toBe("15.30");
+    await write(card, "#kg-exit", "1610");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16.10");
+  });
+
+  it("is shown and written in 12 hours where Home Assistant's profile says so", async () => {
+    const { card } = await presence({
+      language: "en",
+      setup: (hass) => {
+        hass.locale.time_format = "12";
+      },
+    });
+    await tap(card, row(1001, TODAY));
+    const exit = find(card, "#kg-exit", undefined, HTMLInputElement);
+    expect(exit.inputMode).toBe("text");
+    expect(exit.value.replace(/\s/g, " ")).toBe("3:30 PM");
+    await write(card, "#kg-exit", "4:10 pm");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value.replace(/\s/g, " ")).toBe(
+      "4:10 PM",
+    );
+    expect(texts(card, "dialog .kg-changes li").map((text) => text.replace(/\s/g, " "))).toEqual([
+      "Home: 3:30 PM → 4:10 PM",
+    ]);
+  });
+
+  it("in 24 hours where Home Assistant's profile says so, whatever its language", async () => {
+    const { card } = await presence({
+      language: "en",
+      setup: (hass) => {
+        hass.locale.time_format = "24";
+      },
+    });
+    await tap(card, row(1001, TODAY));
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:30");
+  });
+
+  it("keeps what is written while it is written, and says a time it cannot read", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    const exit = find(card, "#kg-exit", undefined, HTMLInputElement);
+    exit.value = "16";
+    exit.dispatchEvent(new Event("input"));
+    await settled(card);
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16");
+    await write(card, "#kg-exit", "kl 4");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("kl 4");
+    expect(texts(card, "#kg-exit-error")).toEqual(["Skriv tiden som 14.30."]);
+    expect(find(card, "#kg-exit", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    await write(card, "#kg-exit", "16");
+    expect(all(card, "#kg-exit-error")).toHaveLength(0);
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16.00");
   });
 
   it("after closing is set to the closing time, which is said", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
     await write(card, "#kg-exit", "18:00");
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("17:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("17.00");
     expect(find(card, "#kg-exit-notes", undefined, HTMLElement).textContent).toContain(
       "Lukker 17.00, så tiden er sat til 17.00.",
     );
     await write(card, "#kg-entry", "05:00");
-    expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("06:30");
+    expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("06.30");
     expect(find(card, "#kg-entry-notes", undefined, HTMLElement).textContent).toContain(
       "Åbner 06.30, så tiden er sat til 06.30.",
     );
@@ -169,9 +205,9 @@ describe("a time chosen", () => {
       });
       await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
       await write(card, "#kg-entry", "06:45");
-      expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("07:00");
+      expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("07.00");
       await write(card, "#kg-entry", "16:45");
-      expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("16:30");
+      expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("16.30");
       unmountAll();
     }
   });
@@ -190,7 +226,7 @@ describe("a time chosen", () => {
     expect(texts(card, "#kg-suggest-exit .kg-suggest-item")).toEqual(["14.00", "16.00"]);
     expect(root(card).activeElement?.textContent.trim()).toBe("14.00");
     await tap(card, "#kg-suggest-exit .kg-suggest-item", "16.00");
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16.00");
     expect(all(card, "dialog .kg-suggest")).toHaveLength(0);
   });
 
@@ -347,7 +383,7 @@ describe("who collects", () => {
     }
     root(card).querySelector<HTMLElement>("#kg-suggest-exit .kg-suggest-item")?.click();
     await settled(card);
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("14:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("14.00");
   });
 
   it("gives the focus back to the field after a name used most is taken, its list left closed", async () => {

@@ -81,7 +81,6 @@ import {
   EXIT_LABELS,
   hasField,
   lastPlanDay,
-  parseClock,
   parseDay,
   planOf,
   problemsOf,
@@ -104,7 +103,6 @@ import { Loads } from "./loads.ts";
 import {
   dayLine,
   dayWord,
-  fieldClock,
   hoursLine,
   LOCKS,
   planLine,
@@ -115,7 +113,7 @@ import {
 } from "./plan-lines.ts";
 import { nestedState } from "./nested.ts";
 import { openAddPickup } from "./pickup.ts";
-import { faceImage, icon, listOf } from "./primitives.ts";
+import { clockSpan, clockText, faceImage, icon, listOf, readClock } from "./primitives.ts";
 import { reportable, SickWindow, undoable, type SickTarget } from "./sick.ts";
 
 /** A child of the family as the sheet may offer it. */
@@ -251,6 +249,9 @@ function stepOf(field: string): StepKey | undefined {
 /** The times held to the institution's hours. */
 const CLAMPED: readonly TimeField[] = ["entry", "exit", "selfStart", "selfEnd"];
 
+/** What is said of a time or a day written that cannot be read. */
+const FORMATS: ReadonlySet<TextKey> = new Set(["kgDateFormat", "kgTimeFormat"]);
+
 /** How many of the times used most a time's field offers. */
 const PICKS = 4;
 
@@ -277,7 +278,7 @@ function clampedText(
   clamped: { readonly time: string; readonly edge: "open" | "close" },
   ctx: ViewContext,
 ): string {
-  const time = fieldClock(clamped.time, ctx);
+  const time = clockText(clamped.time, ctx);
   return ctx.t(clamped.edge === "open" ? "kgClampedOpen" : "kgClampedClose", { time });
 }
 
@@ -494,13 +495,15 @@ class Sheet {
     });
   }
 
-  // An end day written that cannot be read is a problem of every child; a time is the browser's
-  // own field, which gives a time or nothing.
-  #formats(): Problem[] {
-    const text = this.#raw.get("repeatTo");
-    return text !== undefined && parseDay(text, this.#day) === undefined
-      ? [{ field: "repeatTo", key: "kgDateFormat", values: {} }]
-      : [];
+  // A time or an end day written that cannot be read is a problem of every child.
+  #formats(ctx: ViewContext): Problem[] {
+    return [...this.#raw].flatMap(([field, text]): Problem[] => {
+      if (field === "repeatTo")
+        return parseDay(text, this.#day) === undefined
+          ? [{ field, key: "kgDateFormat", values: {} }]
+          : [];
+      return readClock(text, ctx) === undefined ? [{ field, key: "kgTimeFormat", values: {} }] : [];
+    });
   }
 
   /** Renders the sheet. */
@@ -513,7 +516,7 @@ class Sheet {
     this.#last = kids;
     const chosen = kids.filter(ready);
     const targets = chosen.filter((kid) => kid.changed);
-    const problems = [...this.#formats(), ...targets.flatMap((kid) => this.#problems(kid, ctx))];
+    const problems = [...this.#formats(ctx), ...targets.flatMap((kid) => this.#problems(kid, ctx))];
     // The step stays with its child while its delete is on its way, which keeps the child.
     const deleting = kids.find(
       (kid): kid is Ready => kid.on !== undefined && kid.child.child_id === this.#deleting?.id,
@@ -1382,10 +1385,7 @@ class Sheet {
       const spare = chosen.filter((kid) => kid.on.data.fields.spare_time && pick(kid).spare);
       if (spare.length === 0) return t("kgNone");
       const times = new Set(
-        spare.map(
-          (kid) =>
-            `${fieldClock(pick(kid).spareStart, ctx)}–${fieldClock(pick(kid).spareEnd, ctx)}`,
-        ),
+        spare.map((kid) => clockSpan(pick(kid).spareStart, pick(kid).spareEnd, ctx)),
       );
       return times.size === 1 ? [...times].join("") : t("kgEach");
     }
@@ -1555,13 +1555,13 @@ class Sheet {
       if (value === "") return "";
       // A time some of the children's institutions set themselves is said as the others' alone.
       return having.length < chosen.length
-        ? `${fieldClock(value, ctx)} (${t("kgOnly", {
+        ? `${clockText(value, ctx)} (${t("kgOnly", {
             names: listOf(
               having.map((kid) => kid.name),
               ctx,
             ),
           })})`
-        : fieldClock(value, ctx);
+        : clockText(value, ctx);
     };
     const types = new Set(chosen.map((kid) => pick(kid).type));
     const [type = null] = types;
@@ -1646,7 +1646,7 @@ class Sheet {
         ? t("kgBefore", {
             list: having
               .map(
-                (kid) => `${kid.name} – ${fieldClock(String(kid.own[shared]), ctx) || t("kgNone")}`,
+                (kid) => `${kid.name} – ${clockText(String(kid.own[shared]), ctx) || t("kgNone")}`,
               )
               .join(" · "),
           })
@@ -1688,29 +1688,26 @@ class Sheet {
         <input
           id=${id}
           class="text-input kg-time"
-          type="time"
+          type="text"
+          inputmode=${ctx.amPm ? "text" : "decimal"}
           autocomplete="off"
+          spellcheck="false"
           aria-invalid=${errors.length > 0 ? "true" : "false"}
           aria-describedby=${`${id}-notes ${id}-error`}
-          .value=${raw ?? value}
+          .value=${raw ?? clockText(value, ctx)}
           ?disabled=${this.#saving}
-          @click=${(event: Event) => {
-            // The field shows no picker button of its own, so a tap opens the device's picker.
-            try {
-              (event.target as HTMLInputElement).showPicker();
-            } catch {
-              // A browser that opens it by itself, or not at all, leaves the field to be typed in.
-            }
-          }}
           @input=${(event: Event) => {
             this.#clamped.delete(field);
-            this.#setTime(field, (event.target as HTMLInputElement).value, mixed);
+            const text = (event.target as HTMLInputElement).value;
+            this.#setTime(field, text, readClock(text, ctx), mixed);
           }}
           @blur=${() => {
-            // A device's picker sets the time as it turns, so the time is held to the hours only
-            // once it is left.
+            // A time is held to the hours, and written as Home Assistant writes it, only once it
+            // is left, so that what is typed is not changed under the finger.
             this.#visited.add(field);
-            this.#raw.delete(field);
+            const written = this.#raw.get(field);
+            if (written !== undefined && readClock(written, ctx) !== undefined)
+              this.#raw.delete(field);
             this.#clamp(field, having, ctx);
             this.#update();
           }}
@@ -1740,7 +1737,7 @@ class Sheet {
       field,
       label,
       times,
-      (time) => fieldClock(time, ctx),
+      (time) => clockText(time, ctx),
       (time) => {
         this.#raw.delete(field);
         this.#clamped.delete(field);
@@ -1782,9 +1779,13 @@ class Sheet {
     return clamped?.time === value ? clampedText(clamped, ctx) : undefined;
   }
 
-  #setTime(field: TimeField | "repeatTo", text: string, mixed: boolean): void {
+  #setTime(
+    field: TimeField | "repeatTo",
+    text: string,
+    value: string | undefined,
+    mixed: boolean,
+  ): void {
     this.#raw.set(field, text);
-    const value = field === "repeatTo" ? parseDay(text, this.#day) : parseClock(text);
     const kept = value === undefined || (value === "" && mixed) ? undefined : value;
     this.#touched = { ...this.#touched, [field]: kept };
     this.#update();
@@ -2189,7 +2190,8 @@ class Sheet {
             .value=${raw ?? (value === "" ? "" : `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}`)}
             ?disabled=${this.#saving}
             @input=${(event: Event) => {
-              this.#setTime("repeatTo", (event.target as HTMLInputElement).value, values.size > 1);
+              const text = (event.target as HTMLInputElement).value;
+              this.#setTime("repeatTo", text, parseDay(text, this.#day), values.size > 1);
             }}
             @change=${() => {
               this.#visited.add("repeatTo");
@@ -2326,7 +2328,7 @@ class Sheet {
     );
     // A text that cannot be read changes nothing yet, but Save shows where it is.
     const [unreadable] = problems.flatMap((problem) => {
-      const label = problem.key === "kgDateFormat" ? this.#labels.get(problem.field) : undefined;
+      const label = FORMATS.has(problem.key) ? this.#labels.get(problem.field) : undefined;
       return label === undefined ? [] : [{ problem, label }];
     });
     const fixFirst = targets.length === 0 && unreadable !== undefined;
@@ -2612,8 +2614,8 @@ class Sheet {
               ? t("kgOutsideFor", {
                   name,
                   owner,
-                  open: fieldClock(kid.hours.open, ctx),
-                  close: fieldClock(kid.hours.close, ctx),
+                  open: clockText(kid.hours.open, ctx),
+                  close: clockText(kid.hours.close, ctx),
                   day: formatWeekdayShortDate(this.#day, ctx.language),
                 })
               : t("kgRefusedFor", { name: owner }),
@@ -3185,12 +3187,13 @@ export function problemText(problem: Problem, day: Day, ctx: ViewContext): strin
   const { values } = problem;
   const text: Record<string, string | number> = { ...values };
   if (typeof values.open === "string" && typeof values.close === "string") {
-    text.open = fieldClock(values.open, ctx);
-    text.close = fieldClock(values.close, ctx);
+    text.open = clockText(values.open, ctx);
+    text.close = clockText(values.close, ctx);
     text.day = formatWeekdayShortDate(day, ctx.language);
   }
   if (typeof values.name === "string") text.owner = possessive(values.name, ctx);
   if (typeof values.exit === "string") text.exit = ctx.t(EXIT_LABELS[values.exit as PlanType]);
+  if (problem.key === "kgTimeFormat") text.example = clockText("14:30", ctx);
   if (problem.key === "kgEndBefore" || problem.key === "kgEndFar")
     text.day = formatWeekdayShortDate(String(values.day), ctx.language);
   return ctx.t(problem.key, text);

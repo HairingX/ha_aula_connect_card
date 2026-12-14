@@ -42,7 +42,17 @@ import {
   closeText,
   type Step,
 } from "./outcome.ts";
-import { alert, aula, faceImage, icon, label, listOf, minis } from "./primitives.ts";
+import {
+  alert,
+  aula,
+  clockText,
+  faceImage,
+  icon,
+  label,
+  listOf,
+  minis,
+  readClock,
+} from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
 /** A child's own answer for a day. */
@@ -192,6 +202,12 @@ export function openRequestGroup(
   );
 }
 
+// The times typed in a day's fields while what is typed is not yet written as a time.
+const WRITTEN = new WeakMap<
+  VacationDay,
+  Partial<Record<"entry_time" | "exit_time", string | undefined>>
+>();
+
 function dayChoices(
   day: VacationDay,
   name: string,
@@ -205,20 +221,38 @@ function dayChoices(
     day.is_coming = coming;
     state.requestUpdate();
   };
-  const timeInput = (which: "entry_time" | "exit_time", text: string): TemplateResult =>
-    html`<label class="answer-time"
+  const timeInput = (which: "entry_time" | "exit_time", text: string): TemplateResult => {
+    const written = WRITTEN.get(day)?.[which];
+    return html`<label class="answer-time"
       ><span>${text}</span
       ><input
         class="text-input"
-        type="time"
-        .value=${day[which] ?? ""}
+        type="text"
+        inputmode=${ctx.amPm ? "text" : "decimal"}
+        autocomplete="off"
+        spellcheck="false"
+        aria-invalid=${
+          written !== undefined && readClock(written, ctx) === undefined ? "true" : "false"
+        }
+        .value=${written ?? clockText(day[which] ?? "", ctx)}
         ?disabled=${locked}
         @input=${(event: Event) => {
-          const value = (event.target as HTMLInputElement).value;
-          day[which] = value === "" ? null : value;
+          const typed = (event.target as HTMLInputElement).value;
+          WRITTEN.set(day, { ...WRITTEN.get(day), [which]: typed });
+          const time = readClock(typed, ctx);
+          day[which] = time === undefined || time === "" ? null : time;
+          state.requestUpdate();
+        }}
+        @blur=${() => {
+          // What is typed is written as Home Assistant writes a time once it is left, and kept as
+          // typed where it cannot be read.
+          const typed = WRITTEN.get(day)?.[which];
+          if (typed !== undefined && readClock(typed, ctx) !== undefined)
+            WRITTEN.set(day, { ...WRITTEN.get(day), [which]: undefined });
           state.requestUpdate();
         }}
     /></label>`;
+  };
   return html`<span class="choices" role="group" aria-label=${name}>
       <button
         class="choice"

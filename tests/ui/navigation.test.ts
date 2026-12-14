@@ -503,7 +503,7 @@ describe("Tider's sheet", () => {
     expect(focused(card)?.getAttribute("data-detail")).toBe("kg-pickup");
     expect(texts(card, "dialog .kg-option-label")).toContain("Moster Ane");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe(who);
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15:00");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
     expect(sent(hass, "plan/save")).toEqual([]);
   });
 

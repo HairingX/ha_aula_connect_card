@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 
-import { addDays, isWeekend } from "../core/dates.ts";
+import { addDays, isWeekend, type DayPeriods } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Day, Plan, PlanRepeat, PlanRequest, PlansData, PlanType } from "../core/types.ts";
 import { PICKUP_NAME_MAX, PICKUP_NAME_MIN, PLAN_AHEAD_WEEKS, PLAN_COMMENT_MAX } from "./plans.ts";
@@ -57,18 +57,41 @@ export type TimeField = "entry" | "exit" | "selfStart" | "selfEnd" | "spareStart
 export type Touched = { readonly [K in SharedField]?: PlanValues[K] | undefined };
 
 /**
- * Returns a time of day as people write it, "1430", "14", "14:30", "14.30" or "14,30", as
- * "HH:MM"; an empty text is the empty time, and anything else undefined.
+ * Returns a time of day as people write it, "1430", "14", "14:30", "14.30" or "14,30", or in 12
+ * hours with AM or PM after it, "2:30 PM", "2.30pm", "2 p.m.", or the words `periods` gives, as
+ * "HH:MM"; an empty text is the empty time, and anything else undefined. A time without AM or PM
+ * is of 24 hours.
  */
-export function parseClock(text: string): string | undefined {
+export function parseClock(text: string, periods: DayPeriods = LATIN): string | undefined {
   const written = text.trim();
   if (written === "") return "";
-  const parts = /^(\d{1,2})(?:[.:,]?(\d{2}))?$/.exec(written);
+  const [clock, half] = splitPeriod(written, periods);
+  const parts = /^(\d{1,2})(?:[.:,]?(\d{2}))?$/.exec(clock);
   if (!parts) return undefined;
-  const hours = Number(parts[1]);
+  let hours = Number(parts[1]);
   const minutes = Number(parts[2] ?? "0");
+  if (half !== undefined) {
+    if (hours < 1 || hours > 12) return undefined;
+    hours = (hours % 12) + (half === "pm" ? 12 : 0);
+  }
   if (hours > 23 || minutes > 59) return undefined;
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+const LATIN: DayPeriods = { am: "AM", pm: "PM" };
+
+// The clock of a time and whether AM or PM is written with it; a text with neither is the clock
+// alone.
+function splitPeriod(text: string, periods: DayPeriods): [string, "am" | "pm" | undefined] {
+  const latin = /\s*[ap]\.?\s*(?:m\.?)?$/i.exec(text);
+  if (latin) return [text.slice(0, latin.index), /^\s*a/i.test(latin[0]) ? "am" : "pm"];
+  const lower = text.toLowerCase();
+  for (const half of ["am", "pm"] as const) {
+    const word = periods[half].toLowerCase();
+    if (lower.startsWith(word)) return [text.slice(word.length).trim(), half];
+    if (lower.endsWith(word)) return [text.slice(0, -word.length).trim(), half];
+  }
+  return [text, undefined];
 }
 
 /**

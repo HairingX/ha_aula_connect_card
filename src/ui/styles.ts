@@ -4987,10 +4987,6 @@ export const presence = css`
     max-width: none;
     width: 100%;
   }
-  /* A tap on the field opens the picker; its own button beside the ✦ would be one too many. */
-  .kg-time::-webkit-calendar-picker-indicator {
-    display: none;
-  }
   /* A button set in its field's end, and the short list it opens under the field. */
   .kg-adorned {
     position: relative;

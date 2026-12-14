@@ -61,7 +61,6 @@ import type { Load, Loads } from "./loads.ts";
 import {
   dayLine,
   dayWord,
-  fieldClock,
   hoursLine,
   joinSentences,
   leaveText,
@@ -69,7 +68,7 @@ import {
   possessive,
 } from "./plan-lines.ts";
 import { listedText } from "./outcome.ts";
-import { faceImage, icon, listOf } from "./primitives.ts";
+import { clockText, faceImage, icon, listOf } from "./primitives.ts";
 import {
   openSheet,
   type ContactSource,
@@ -710,7 +709,7 @@ export function renderTider(
               >${
                 received
                   ? t("kgOffline", {
-                      time: formatTime(received, ctx.language, ctx.zone, false),
+                      time: formatTime(received, ctx.language, ctx.zone, ctx.amPm),
                     })
                   : t("kgOfflineNoTimes")
               }</span
@@ -1101,7 +1100,7 @@ function goesHome(plan: Plan | null, data: PlansData, ctx: ViewContext): string 
   if (!plan) return undefined;
   return (
     leaveText(plan, data, ctx) ??
-    (plan.entry === null ? undefined : ctx.t("planComes", { time: fieldClock(plan.entry, ctx) }))
+    (plan.entry === null ? undefined : ctx.t("planComes", { time: clockText(plan.entry, ctx) }))
   );
 }
 

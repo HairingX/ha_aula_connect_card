@@ -18,6 +18,11 @@ function plain(list: readonly string[]): string[] {
   return list.map((text) => text.replace(/\u2060/g, "").replace(/\u00a0/g, " "));
 }
 
+// Every space as a plain one, as 12 hours set AM and PM and the dash apart by narrow ones.
+function spaced(list: readonly string[]): string[] {
+  return plain(list).map((text) => text.replace(/\s/g, " "));
+}
+
 describe("the sheet in English", () => {
   it("keeps the date in its head capitalised", async () => {
     const { card } = await presence({ language: "en" });
@@ -40,8 +45,8 @@ describe("the sheet in English", () => {
     const { card } = await presence({ language: "en" });
     await tap(card, row(1001, TODAY));
     await choose(card, "Decides");
-    expect(texts(card, "dialog .kg-times-help")).toEqual([
-      "Open 06:30–17:00. Ida goes home alone between the two times.",
+    expect(spaced(texts(card, "dialog .kg-times-help"))).toEqual([
+      "Open 6:30 AM – 5:00 PM. Ida goes home alone between the two times.",
     ]);
   });
 
@@ -68,23 +73,35 @@ describe("the sheet in English", () => {
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await write(card, "#kg-entry", "");
     await settled(card);
-    expect(texts(card, "#kg-entry-notes")).toEqual([
-      "Before: Ida – 08:00 · Oskar – none. Empty field: each keeps their own.",
+    expect(spaced(texts(card, "#kg-entry-notes"))).toEqual([
+      "Before: Ida – 8:00 AM · Oskar – none. Empty field: each keeps their own.",
     ]);
-    expect(texts(card, "dialog .kg-times-help")).toEqual([
-      "Open 06:30–17:00. Choose how the day ends to set the time it ends.",
+    expect(spaced(texts(card, "dialog .kg-times-help"))).toEqual([
+      "Open 6:30 AM – 5:00 PM. Choose how the day ends to set the time it ends.",
     ]);
   });
 });
 
 describe("Komme/gå in English", () => {
-  it("writes every time of day as its fields do, in 24 hours", async () => {
+  it("writes every time of day as Home Assistant's profile does, in 12 hours", async () => {
     const { card, hass } = await presence({ language: "en" });
-    expect(lines(card)[0]).toBe("Comes 08:00 · Collected 15:30 by Mor · every week until Dec 17");
+    expect(spaced(lines(card))[0]).toBe(
+      "Comes 8:00 AM · Collected 3:30 PM by Mor · every week until Dec 17",
+    );
     hass.connection.emit("disconnected");
     await settled(card);
-    expect(texts(card, ".kg-banner")).toEqual([
-      "The connection to Home Assistant is lost. Showing the times from 10:00.",
+    expect(spaced(texts(card, ".kg-banner"))).toEqual([
+      "The connection to Home Assistant is lost. Showing the times from 10:00 AM.",
     ]);
+  });
+
+  it("writes them in 24 hours where the profile says so", async () => {
+    const { card } = await presence({
+      language: "en",
+      setup: (hass) => {
+        hass.locale.time_format = "24";
+      },
+    });
+    expect(lines(card)[0]).toBe("Comes 08:00 · Collected 15:30 by Mor · every week until Dec 17");
   });
 });

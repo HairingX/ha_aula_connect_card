@@ -50,6 +50,9 @@ describe("a problem of the sheet", () => {
     expect(problemText({ field: "repeatTo", key: "kgDateFormat", values: {} }, DAY, CTX)).toBe(
       "Skriv datoen som 18.12 eller 18.12.2026.",
     );
+    expect(problemText({ field: "exit", key: "kgTimeFormat", values: {} }, DAY, CTX)).toBe(
+      "Skriv tiden som 14.30.",
+    );
   });
 });
 
