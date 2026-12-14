@@ -114,7 +114,7 @@ const SWIPE = 50;
 
 /**
  * How long an album's pictures read are kept in memory, in milliseconds, from when its first page
- * was read: Aula's links, read then, expire within the hour.
+ * was read: a video's link is Aula's, read then, which expires within the hour.
  */
 export const ALBUM_KEPT_MS = 45 * 60 * 1000;
 

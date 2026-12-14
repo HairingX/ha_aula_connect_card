@@ -243,8 +243,8 @@ const retries = new WeakMap<HassConnection, Map<string, () => void>>();
 
 /**
  * How long what a subscription sent is kept in memory, in milliseconds, from when it came. Aula's
- * links expire within the hour, and Aula Connect sends an album list up to 45 minutes after it
- * read it, without saying when: a list kept 15 minutes has links at most an hour old.
+ * links to the posts' files expire within the hour, and Aula Connect sends what it read up to 45
+ * minutes before, without saying when: what is kept 15 minutes has links at most an hour old.
  */
 export const KEPT_MS = 15 * 60 * 1000;
 

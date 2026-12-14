@@ -744,7 +744,7 @@ export interface Album {
   time: string | null;
   /** Who made it, by name. */
   creator: string | null;
-  /** Small pictures of it, for a while: Aula's links expire. */
+  /** Small pictures of it, at Home Assistant's addresses, which the browser keeps a week. */
   thumbnails: string[];
   /** How many of its pictures Aula counts unseen by the guardian. */
   unread: number;
@@ -762,11 +762,11 @@ export interface Media {
   description: string | null;
   /** When it was put in the album, an ISO date-time with offset. */
   time: string | null;
-  /** A picture of it at the size of a tile; for a video, a still. */
+  /** A picture of it at the size of a tile; for a video, a still. At Home Assistant's address. */
   thumbnail: string | null;
-  /** A picture of it at the size of a screen; for a video, a still. */
+  /** A picture of it at the size of a screen; for a video, a still. At Home Assistant's address. */
   large: string | null;
-  /** Its file: the picture in full, or the video. */
+  /** Its file: the picture in full at Home Assistant's address, or the video at Aula's, for a while. */
   url: string | null;
   /** Who put it in the album; null where Aula does not say. */
   by: string | null;

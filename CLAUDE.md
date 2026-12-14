@@ -243,8 +243,10 @@ set up: the README.
     `index` answers with the `album`, its `total`, and from the `index`th on its `media`, each with
     `id`, `video`, `title`, `description`, `time`, `thumbnail`, `large`, `url`, `by` (who put it
     there), `tagged` (the names of every child tagged), `children` (the entry's children tagged)
-    and `unread`; it only reads. Where the entry allows `gallery_seen`, the pictures are marked
-    seen as Aula marks them, each sent once, answering `marked`, how many of Aula's notifications
+    and `unread`; it only reads. The covers, `thumbnail`, `large` and a picture's `url` are Home
+    Assistant's own addresses, signed for the user, the same while Aula keeps the picture, which the
+    browser keeps a week; a video's `url` is Aula's link. Where the entry allows `gallery_seen`,
+    the pictures are marked seen as Aula marks them, each sent once, answering `marked`, how many of Aula's notifications
     went, with the errors of the other changes: `aula_connect/album/opened` with `entry_id` and
     `album_id`, sent when an album is opened, deletes its own notifications, that it was shared
     or had pictures added; `aula_connect/media/shown` with `entry_id` and `media_id`, sent when a
