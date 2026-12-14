@@ -104,7 +104,8 @@ describe("a child's head on the overview", () => {
   });
 
   it.each<[string, Record<string, unknown> | null, string, string]>([
-    ["collected by a parent", {}, "Hentes 15.30", "af Mor · skole"],
+    ["collected by a parent", {}, "Mor henter 15.30", "skole"],
+    ["collected by someone its plan does not name", { exit_with: null }, "Hentes 15.30", "skole"],
     [
       "going home with another child",
       { type: "go_home_with", exit_with: "Alma" },
@@ -125,7 +126,7 @@ describe("a child's head on the overview", () => {
       "08.00–12.55",
       "selvbestemmer",
     ],
-    ["collected as Aula's day says, without a plan", null, "Hentes 15.30", "af Mor · skole"],
+    ["collected as Aula's day says, without a plan", null, "Mor henter 15.30", "skole"],
   ])("says when a child there goes home: %s", async (_name, plan, big, small) => {
     const { card } = await presence({ tag: OVERVIEW, commands: idaPlan(plan) });
     const [shownBig, shownSmall] = head(card);
@@ -200,8 +201,8 @@ describe("a child's head on the overview", () => {
   it("says it in English", async () => {
     const { card } = await presence({ tag: OVERVIEW, language: "en" });
     expect(texts(card, ".presence")[0]).toBe("Arrived 7:05 AM");
-    expect(head(card)[0]).toBe("Collected 3:30 PM");
-    expect(head(card)[1]?.startsWith("by Mor · school 8:00 AM")).toBe(true);
+    expect(head(card)[0]).toBe("Mor collects 3:30 PM");
+    expect(head(card)[1]?.startsWith("school 8:00 AM")).toBe(true);
   });
 
   it("opens the child's window from the line under the time, which opens the institution's hours", async () => {

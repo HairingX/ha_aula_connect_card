@@ -319,7 +319,7 @@ export function tileOf(
   };
 }
 
-/** How many of the next days with notes the new overview shows. */
+/** How many of the next days with notes the overview shows. */
 export const NEXT_DAYS = 5;
 
 function nextDays(basis: ChildBasis, from: Day, ctx: ViewContext): DayContent[] {

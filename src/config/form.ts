@@ -14,7 +14,7 @@ import {
 import { translator, type TextKey, type Translate } from "../core/i18n.ts";
 import type { Child, Thread } from "../core/types.ts";
 import { configRecord } from "./common.ts";
-import { LOOK_DEFAULTS, MAX_NOTES, type LookSettings } from "./looks.ts";
+import { BOARD_DEFAULTS } from "./looks.ts";
 
 /** A field or group of Home Assistant's form, as far as the editor uses them. */
 export type FormSchema =
@@ -69,8 +69,6 @@ const LABELS: Readonly<Record<string, TextKey>> = {
   subject_names: "editorSubjectNamesList",
   expand_abbreviations: "editorExpand",
   people: "editorPeople",
-  important: "editorImportant",
-  important_max: "editorImportantMax",
   clock: "editorClock",
   sick_message: "editorSickMessage",
   sick_write: "editorSickWrite",
@@ -78,20 +76,16 @@ const LABELS: Readonly<Record<string, TextKey>> = {
   sender: "editorSender",
   sick: "editorDashboardSick",
   vacation: "editorDashboardVacation",
-  new_overview: "editorNewOverview",
 };
 
 const HELPERS: Readonly<Record<string, TextKey>> = {
   children: "editorChildrenHelper",
   subject_names_group: "editorSubjectNamesHelper",
   people: "editorPeopleHelper",
-  important: "editorImportantHelper",
-  important_max: "editorImportantMaxHelper",
   clock: "editorClockHelper",
   sick_message: "editorSickMessageHelper",
   sick_threads: "editorSickThreadsHelper",
   sender: "editorSenderHelper",
-  new_overview: "editorNewOverviewHelper",
 };
 
 /** The editor's fields, by name. */
@@ -99,16 +93,13 @@ export type FieldName =
   | "children"
   | "subject_names_group"
   | "people"
-  | "rows"
-  | "columns"
   | "board"
   | "sick_message"
   | "sick_write"
   | "sick_threads"
   | "sender"
   | "sick"
-  | "vacation"
-  | "new_overview";
+  | "vacation";
 
 // The threads the children can be written about in that can be replied in, each named by its
 // children, its subject and the first of its staff.
@@ -128,45 +119,6 @@ function threadChoices(children: readonly Child[]): { value: string; label: stri
       .filter(Boolean)
       .join(" · "),
   }));
-}
-
-// A look of the overview's own settings, in a group that edits the mapping named after the look.
-function lookGroup(
-  name: "rows" | "columns" | "board",
-  title: string,
-  icon: string,
-  defaults: LookSettings,
-  t: Translate,
-  more: readonly FormSchema[] = [],
-): FormSchema {
-  return {
-    name,
-    type: "expandable",
-    flatten: false,
-    title,
-    icon,
-    schema: [
-      {
-        name: "important",
-        default: defaults.important,
-        selector: {
-          select: {
-            mode: "list",
-            options: [
-              { value: "list", label: t("importantList") },
-              { value: "button", label: t("importantButton") },
-            ],
-          },
-        },
-      },
-      {
-        name: "important_max",
-        default: defaults.max,
-        selector: { number: { min: 1, max: MAX_NOTES, mode: "box" } },
-      },
-      ...more,
-    ],
-  };
 }
 
 // The children to tick, by their ids as numbers, as YAML has them: Home Assistant's checkboxes
@@ -217,32 +169,30 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
         },
       },
     },
-    rows: lookGroup("rows", t("lookRows"), "mdi:view-agenda-outline", LOOK_DEFAULTS.rows, t),
-    columns: lookGroup(
-      "columns",
-      t("lookColumns"),
-      "mdi:view-column-outline",
-      LOOK_DEFAULTS.columns,
-      t,
-    ),
-    board: lookGroup("board", t("lookBoard"), "mdi:view-grid-outline", LOOK_DEFAULTS.board, t, [
-      {
-        name: "clock",
-        default: LOOK_DEFAULTS.board.clock,
-        selector: {
-          select: {
-            mode: "list",
-            options: [
-              { value: "digital", label: t("clockDigital") },
-              { value: "analog", label: t("clockAnalog") },
-            ],
+    board: {
+      name: "board",
+      type: "expandable",
+      flatten: false,
+      title: t("lookBoard"),
+      icon: "mdi:view-grid-outline",
+      schema: [
+        {
+          name: "clock",
+          default: BOARD_DEFAULTS.clock,
+          selector: {
+            select: {
+              mode: "list",
+              options: [
+                { value: "digital", label: t("clockDigital") },
+                { value: "analog", label: t("clockAnalog") },
+              ],
+            },
           },
         },
-      },
-    ]),
+      ],
+    },
     sick: { name: "sick", default: true, selector: { boolean: {} } },
     vacation: { name: "vacation", default: true, selector: { boolean: {} } },
-    new_overview: { name: "new_overview", default: false, selector: { boolean: {} } },
     sick_message: { name: "sick_message", selector: { text: { multiline: true } } },
     sick_write: { name: "sick_write", default: true, selector: { boolean: {} } },
     sick_threads: {

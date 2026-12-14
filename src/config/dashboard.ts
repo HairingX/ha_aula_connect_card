@@ -12,7 +12,7 @@ import {
   IMPORTANT_CARD,
   OVERVIEW_CARD,
   parseFlag,
-  parseLookSettings,
+  parseBoardSettings,
   parsePeople,
   parseSickThreads,
   parseText,
@@ -29,10 +29,7 @@ export type SharedKey =
   | "sick_message"
   | "sick_threads"
   | "sender"
-  | "rows"
-  | "columns"
-  | "board"
-  | "new_overview";
+  | "board";
 
 /** The keys each card of the dashboard takes from the dashboard's configuration. */
 export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
@@ -44,10 +41,7 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
     "sick_message",
     "sick_threads",
     "sender",
-    "rows",
-    "columns",
     "board",
-    "new_overview",
   ],
   [IMPORTANT_CARD]: ["subject_names", "expand_abbreviations"],
   [WEEK_CARD]: ["subject_names", "expand_abbreviations"],
@@ -77,10 +71,7 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseSickThreads(raw.sick_threads, lenient);
   parseFlag(raw.sick_write, "sick_write");
   parseText(raw.sender, "sender");
-  parseLookSettings(raw.rows, "rows");
-  parseLookSettings(raw.columns, "columns");
-  parseLookSettings(raw.board, "board");
-  parseFlag(raw.new_overview, "new_overview", false);
+  parseBoardSettings(raw.board);
 }
 
 /** Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings. */
@@ -90,10 +81,7 @@ export function dashboardForm(): ConfigForm {
       "children",
       "sick",
       "vacation",
-      "new_overview",
       "board",
-      "rows",
-      "columns",
       "subject_names_group",
       "people",
       "sick_write",

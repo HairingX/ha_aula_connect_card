@@ -306,7 +306,6 @@ const IDA = 1001;
 
 function tickOptions(tick: Commands): MountOptions {
   return {
-    config: { new_overview: true },
     today: todayOf,
     week: (child: Child): WeekData => {
       const data = scenarioNamed("thu-1000").data(child);
@@ -326,7 +325,7 @@ function overviewText(card: Card): string {
   return texts(card, ".nx-child").join(" | ");
 }
 
-describe("the new overview's ticks, through every answer", () => {
+describe("the overview's ticks, through every answer", () => {
   it("ticks a task done while slow, once, and keeps it", async () => {
     const answer = held<unknown>();
     const { card, hass } = await mount(

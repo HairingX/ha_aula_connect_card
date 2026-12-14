@@ -2915,20 +2915,11 @@ export const family = css`
     text-anchor: middle;
     dominant-baseline: central;
   }
-  .ov-pack,
-  .ov-pack-none {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--aula-space-1) var(--aula-space-2);
-  }
+
   .pack-none {
     color: var(--aula-text-2);
   }
-  .ov-pack .label ha-icon {
-    --mdc-icon-size: 1.15em;
-    color: inherit;
-  }
+
   /* The coming and going of the day that matters: one quiet line, Ret at its end. */
   .ov-plan {
     display: flex;
@@ -3046,11 +3037,7 @@ export const family = css`
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .board-pack-head {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-  }
+
   /* What the change window does not let be chosen: the thing it changes, and its first day. */
   .pack-fixed {
     display: flex;
@@ -3064,15 +3051,7 @@ export const family = css`
     flex: none;
     color: var(--aula-text-2);
   }
-  .ov-when,
-  .ov-more {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    white-space: nowrap;
-  }
-  .ov-more {
-    padding-top: var(--aula-space-1);
-  }
+
   .ov-panel {
     gap: var(--aula-space-3);
   }
@@ -3173,146 +3152,13 @@ export const family = css`
     --mdc-icon-size: 20px;
     color: var(--aula-text-2);
   }
-  /* What is important coming up stands apart from the children's day: a heading marked in the
-     colour of what needs the family, and the next notes, each a line in its subject's colour. */
-  .ov-important {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-2);
-    box-sizing: border-box;
-    width: 100%;
-    padding: var(--aula-space-3);
-    border: 0;
-    border-radius: var(--aula-radius);
-    background: var(--aula-surface);
-    box-shadow: inset 0 0 0 1px var(--aula-line);
-    color: var(--aula-text);
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .ov-important.is-button {
-    width: auto;
-    max-width: 100%;
-    align-self: flex-start;
-    justify-self: start;
-    padding: var(--aula-space-1) var(--aula-space-3) var(--aula-space-1) var(--aula-space-1);
-    border-radius: 999px;
-  }
-  @media (hover: hover) {
-    .ov-important:hover {
-      background: var(--aula-fill-faint);
-    }
-  }
-  .ov-important:active {
-    background: var(--aula-fill-faint);
-  }
-  /* The day's other notes, under what is important: how many, unfolded by a tap. */
-  .ov-notes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-2);
-  }
-  .ov-notes-head {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    min-height: var(--aula-target);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--aula-text);
-    font: inherit;
-    font-weight: var(--aula-medium);
-    text-align: start;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .ov-notes-sum {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .ov-notes-go {
-    margin-inline-start: auto;
-  }
-  /* The subjects and what to bring belong together; what is important is the family's own, and
-     stands apart from them. */
-  :is(.ov-panel, .ov-col) > .ov-important {
-    margin-top: var(--aula-space-6);
-  }
-  /* On a phone the page is short of height: close by, so that what is important is in sight. */
-  @container aula (max-width: 599px) {
-    .ov-panel > .ov-important,
-    .ov-col > .ov-important {
-      margin-top: var(--aula-space-1);
-    }
-  }
-  .ov-important-head {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    min-width: 0;
-    font-size: var(--aula-font-m);
-    font-weight: var(--aula-bold);
-  }
-  .ov-important-mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--aula-warning);
-    color: lch(from var(--aula-warning) calc((49.4 - l) * 1e9) 0 0);
-    --mdc-icon-size: 18px;
-  }
-  .ov-important-mark ha-icon {
-    color: inherit;
-  }
-  /* What is important first on a day after the one shown is not that day's yet: its flag, its
-     line and its heading are quiet. */
-  .is-later .ov-important-mark {
-    background: var(--aula-fill-muted);
-    color: var(--aula-text-2);
-  }
-  .is-later > .ov-important-head {
-    color: var(--aula-text-2);
-  }
-  .is-later .ov-due-day.is-first::before,
+
   .due-day.is-later::before {
     background: var(--aula-line);
   }
-  /* One line high: what does not fit beside the first day wraps out of sight. */
-  .ov-important-sum {
-    display: flex;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-    column-gap: 0.35em;
-    min-width: 0;
-    height: 1.3em;
-    overflow: hidden;
-    line-height: 1.3;
-  }
-  .ov-important-sum > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ov-important-go {
-    flex: none;
-    margin-inline-start: auto;
-    color: var(--aula-text-2);
-  }
-  .ov-important-lines {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-2);
-  }
+
   /* A line runs down from the flag through the first day's notes; a later day has a dot on a
      quiet line. The line sits under the flag's middle. */
-  .ov-due-day,
   .due-day {
     position: relative;
     display: flex;
@@ -3320,7 +3166,6 @@ export const family = css`
     gap: var(--aula-space-1);
     padding-inline-start: 44px;
   }
-  .ov-due-day::before,
   .due-day::before {
     position: absolute;
     inset-block: 0;
@@ -3330,14 +3175,10 @@ export const family = css`
     background: var(--aula-line);
     content: "";
   }
-  .ov-due-day.is-first::before,
   .due-day.is-first::before {
     background: var(--aula-warning);
   }
-  .ov-important-lines > .ov-due-day.is-first::before {
-    top: calc(-1 * var(--aula-space-2));
-  }
-  .ov-due-day:not(.is-first)::after,
+
   .due-dot {
     position: absolute;
     top: 4px;
@@ -3349,49 +3190,16 @@ export const family = css`
     box-shadow: 0 0 0 3px var(--aula-surface);
     content: "";
   }
-  .ov-due-head,
   .due-head {
     margin: 0;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
     font-weight: var(--aula-bold);
   }
-  .is-first > :is(.ov-due-head, .due-head) {
+  .is-first > .due-head {
     color: var(--aula-text);
   }
-  .ov-important-line {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    min-height: 32px;
-    padding: 0 var(--aula-space-2);
-    border-radius: var(--aula-radius);
-    background: color-mix(in srgb, var(--subject, var(--aula-text-2)) 14%, var(--aula-surface));
-  }
-  .ov-important-line > :is(.label.subject, .ov-when) {
-    flex: none;
-    white-space: nowrap;
-  }
-  .ov-important-text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ov-important-title {
-    font-weight: var(--aula-bold);
-  }
-  /* The board says a note on up to three lines, a longer one ending in an ellipsis. */
-  .ov-panel .ov-important-line {
-    padding-block: var(--aula-space-1);
-  }
-  .ov-panel .ov-important-text {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    white-space: normal;
-  }
+
   /* In the window, the flag starts the first day's line, and the heading stands beside it. */
   .due-day {
     gap: var(--aula-space-2);
@@ -5539,7 +5347,7 @@ export const presence = css`
   }
 `;
 
-/** The new overview's own parts: what to bring and the homework, each ticked by a tap. */
+/** The overview's children's parts: what to bring and the homework, each ticked by a tap. */
 export const next = css`
   /* Text is centred by its capitals, as a font's line box leaves more room under the letters than
      over them, and a word looks set high in its pill. */

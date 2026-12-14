@@ -19,7 +19,7 @@ set up: the README.
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
 - The overview, Vigtigt, Uge and Kontakter only show, but for an event's window, for **Ret**
-  and **Slet** of what is brought, and for the new overview's ticks of homework done and things
+  and **Slet** of what is brought, and for the overview's ticks of homework done and things
   packed, which change only what Aula Connect keeps, on a tap. Komme/gå,
   the overview's presence, request and plan windows, an event's window, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
@@ -38,13 +38,11 @@ set up: the README.
   being shown, with one exception, as Aula does: a picture opened is marked seen, and an album
   opened has its own notifications deleted. What is
   opened closes again by itself.
-- The dashboard's setting `new_overview` (**Ny visning (beta)**, off by default) shows the
-  overview's new look, in trial: in Rækker and Kolonner each child's day with what to bring and
-  the next school days' homework and notes, ticked - in Rækker only the first of those days
-  open and each later one a line that opens on a tap, in Kolonner every one open; on Tavle the
-  children's own view - their
-  day, what to pack and their homework - and nothing that is the family's: no **Mangler jer**,
-  no requests, no tiles and no **Det sker**.
+- The overview shows, in Rækker and Kolonner, each child's day with what to bring and the next
+  school days' homework and notes, ticked - in Rækker only the first of those days open and each
+  later one a line that opens on a tap, in Kolonner every one open; on Tavle the children's own
+  view - their day, what to pack and their homework - and nothing that is the family's: no
+  **Mangler jer**, no requests, no tiles and no **Det sker**.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. When the children come and go, who may collect them,
   sickness, vacations and vacation requests are Komme/gå, a page of their own with Aula's three

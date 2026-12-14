@@ -150,20 +150,23 @@ describe("the hours on the overview", () => {
       }),
     });
     expect(texts(card, ".ov-small")).toEqual([
-      "af Mor · skole 08.00–12.55 · åbent til 17.00",
+      "skole 08.00–12.55 · åbent til 17.00",
       "går 14.30 · skole 08.00–14.30",
     ]);
     expect(all(card, ".ov-small :is(.is-early, .is-closed)")).toEqual([]);
   });
 
-  it("shows the hours in every look", async () => {
-    for (const look of ["columns", "board"] as const) {
+  it("shows the hours in columns too, and none on the board, which is the children's own", async () => {
+    for (const [look, shown] of [
+      ["columns", ["åbent til 14.00"]],
+      ["board", []],
+    ] as const) {
       setLook(look);
       const { card } = await mount(OVERVIEW, "thu-1000", {
         today: todayOf,
         commands: hours({ [IDA.child_id]: EARLY }),
       });
-      expect(texts(card, ".ov-small .is-early")).toEqual(["åbent til 14.00"]);
+      expect(texts(card, ".ov-small .is-early")).toEqual(shown);
       unmountAll();
     }
   });

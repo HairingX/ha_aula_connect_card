@@ -114,7 +114,7 @@ function held(): {
 }
 
 async function replaceBadetoj(card: Card): Promise<void> {
-  await tap(card, ".ov-pack .pack-edit");
+  await tap(card, ".nx-pack .nx-pack-head .nx-action");
   await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
   await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
 }
@@ -301,7 +301,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
     slow.resolve({ id: "new" });
     await settled(card);
     expect(windowText(card)).toBe("");
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     expect(windowText(card)).not.toContain("Ændringen er gemt.");
     expect(find(card, "dialog .filled-button").textContent.trim()).toBe("Gem ændring");
     expect(sent(hass, ADD)).toHaveLength(1);
@@ -314,7 +314,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
       "thu-1000",
       options({ [ADD]: slow.answer }, { language: "en" }),
     );
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
     const frames = recordFrames(card);
@@ -332,7 +332,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
 
 describe("Slet of a change of what is brought, while it runs", () => {
   async function openThing(card: Card): Promise<void> {
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
   }
 
   it("answered at once, leaves the change out without the window standing empty", async () => {
@@ -525,7 +525,7 @@ describe("Gem while the week changes under it", () => {
 describe("a window of what is brought, typed into", () => {
   it("keeps what was typed while the week sends new data", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options({}));
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await type(card, "dialog .pack-name", "Svømmebriller");
     const week = present(
@@ -570,7 +570,7 @@ describe("more answers", () => {
         },
       }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")[0]).toContain("Svaret kom ikke tilbage");
     await tap(card, "dialog .pack-delete");
@@ -591,7 +591,7 @@ describe("more answers", () => {
         { language: "en" },
       ),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     const said = texts(card, "dialog .pack-change .alert").join(" ");
     expect(said.length).toBeGreaterThan(0);
@@ -600,7 +600,7 @@ describe("more answers", () => {
 
   it("keeps the focus in the window once Slet is answered", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({}));
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     const button = find(card, "dialog .pack-delete");
     button.focus();
     button.click();

@@ -211,7 +211,6 @@ const TEXTS = {
   tileStayed: ["At school", "I skole"],
   tileHours: ["{h} h {m} min", "{h} t {m} min"],
   tileMinutes: ["{m} min", "{m} min"],
-  tileBy: ["by {name}", "af {name}"],
   tileWith: ["with {name}", "med {name}"],
   tileSchool: ["school {span}", "skole {span}"],
   tileArrived: ["arrived {time}", "mødt {time}"],
@@ -237,14 +236,6 @@ const TEXTS = {
   pillOpenChild: ["{state} – open {name} today", "{state} – åbn {name} i dag"],
   hoursOpenLabel: ["{hours} – opening hours", "{hours} – åbningstider"],
   sickPlanComing: ["Change times for the coming days", "Ret tider for de kommende dage"],
-  notesFor: [
-    { one: "{n} note for {when}", other: "{n} notes for {when}" },
-    { one: "{n} note til {when}", other: "{n} noter til {when}" },
-  ],
-  importantFor: [
-    { one: "{n} important thing for {when}", other: "{n} important things for {when}" },
-    { one: "{n} vigtig ting til {when}", other: "{n} vigtige ting til {when}" },
-  ],
   whenYesterday: ["yesterday", "i går"],
   whenToday: ["today", "i dag"],
   whenTomorrow: ["tomorrow", "i morgen"],
@@ -992,16 +983,6 @@ const TEXTS = {
   ],
   editorSickThread: ["Thread", "Tråd"],
   editorSender: ["Send as", "Send som"],
-  editorImportant: ["What is important", "Det vigtige"],
-  editorImportantHelper: [
-    "List: the next ones, a line each. Button: only how many for when. Either opens them all.",
-    "Liste: de næste, én linje hver. Knap: kun hvor mange til hvornår. Begge åbner det hele.",
-  ],
-  editorImportantMax: ["Notes listed", "Antal i listen"],
-  editorImportantMaxHelper: [
-    "How many the list shows at most, 1 to 99.",
-    "Hvor mange listen højst viser, 1 til 99.",
-  ],
   editorClock: ["School hours", "Skoletid"],
   editorClockHelper: [
     "Digital: the times under the name. Analog: a clock beside them too, marking the school hours.",
@@ -1010,15 +991,8 @@ const TEXTS = {
   clockDigital: ["Digital", "Digital"],
   clockAnalog: ["Analog", "Analog"],
   clockLabel: ["School {span}; it is {now}", "Skole {span}; klokken er {now}"],
-  importantList: ["List", "Liste"],
-  importantButton: ["Button", "Knap"],
   editorDashboardSick: ["Reporting sick", "Sygemelding"],
   editorDashboardVacation: ["Vacations and vacation requests", "Ferie og ferieanmodninger"],
-  editorNewOverview: ["New overview (beta)", "Ny visning (beta)"],
-  editorNewOverviewHelper: [
-    "The overview as it is being made anew: what to bring and the homework, ticked off as they are done.",
-    "Oversigten, som den bliver lavet om: det, der skal med, og lektierne, krydset af, når de er klaret.",
-  ],
   editorSenderHelper: [
     "The guardian Aula is told it is from, where both have Aula Connect. Empty: the one used last.",
     "Den forælder, Aula får besked fra, hvor I begge har Aula Connect. Tomt felt: den sidst brugte.",

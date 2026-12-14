@@ -229,7 +229,7 @@ describe("the overview's child", () => {
 describe("the overview's times", () => {
   it("open Tider's sheet for the child and today from the time the day waits for", async () => {
     const { card, hass } = await overview();
-    expect(label(card, '[data-detail="big|1001"]')).toBe("Hentes 15.30 – ret Idas tider");
+    expect(label(card, '[data-detail="big|1001"]')).toBe("Mor henter 15.30 – ret Idas tider");
     await tap(card, '[data-detail="big|1001"]');
     expect(texts(card, "dialog #kg-title")).toEqual(["Ret tider"]);
     expect(texts(card, "dialog .kg-head .detail-meta")[0]).toContain("29. oktober");
@@ -248,14 +248,14 @@ describe("the overview's times", () => {
     expect(titles(card)).toEqual(["Ida i dag"]);
     await tap(card, "dialog .detail-close");
     const small = find(card, '[data-detail="small|1001"]');
-    expect(small.getAttribute("title")).toBe("af Mor · skole 08.00–\u206012.55 · åbent til 17.00");
+    expect(small.getAttribute("title")).toBe("skole 08.00–\u206012.55 · åbent til 17.00");
     await tap(card, '[data-detail="small|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
   });
 
   it("open the child's window where the day is locked, which says why in Tider's words", async () => {
     const { card } = await overview({ commands: lockedToday("past") });
-    expect(label(card, '[data-detail="big|1001"]')).toBe("Hentes 15.30 – åbn Ida i dag");
+    expect(label(card, '[data-detail="big|1001"]')).toBe("Mor henter 15.30 – åbn Ida i dag");
     await tap(card, '[data-detail="big|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);
     expect(topText(card)).toContain("Overstået. Kan ikke planlægges.");
@@ -358,7 +358,7 @@ describe("the overview's hours", () => {
       }),
     });
     expect(texts(card, ".ov-small")).toEqual([
-      "af Mor · skole 08.00–12.55",
+      "skole 08.00–12.55",
       "går 14.30 · skole 08.00–14.30 · åbent til 17.00",
     ]);
     await tap(card, '[data-detail="small|1001"]');

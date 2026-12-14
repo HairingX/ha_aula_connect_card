@@ -1,7 +1,7 @@
 /**
- * The overview's three looks: a row per child, a column per child, and a board of large tiles for
- * the children themselves. Each shows the day that matters now, the child's presence today, what
- * to bring, and the important notes; under them the pages, and what is coming the next week.
+ * The overview: the day that matters now, each child's head with its presence today, and the
+ * children's day in the look chosen; around them what waits for the family, the pages, and what
+ * is coming the next week, all but on the board, which is the children's own.
  *
  * @packageDocumentation
  */
@@ -20,7 +20,7 @@ import {
 } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Look } from "../core/selection.ts";
-import type { Child, Day, OpeningHours, PackItem, PlanType, Vacation } from "../core/types.ts";
+import type { Child, Day, OpeningHours, PlanType, Vacation } from "../core/types.ts";
 import {
   ABSENCE_ICON,
   GALLERY_ICON,
@@ -30,11 +30,10 @@ import {
   NOTIFICATIONS_ICON,
   type Paths,
 } from "../config/family.ts";
-import type { BoardSettings, LookSettings } from "../config/looks.ts";
+import type { BoardSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { eventKey, isHolidayEvent } from "../model/days.ts";
 import type { LessonRow, TimetableRow } from "../model/blocks.ts";
-import { oneLine } from "../model/notes.ts";
 import { allowing } from "../model/family.ts";
 import { dayHours, type ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
@@ -47,8 +46,7 @@ import type {
   TileView,
 } from "../model/overview.ts";
 import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
-import { packIcon } from "../model/things.ts";
-import { planNotes, renderDayBar, subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
+import { subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
 import { renderAttention, renderAttentionStrip, type AttentionView } from "./attention.ts";
 import type { CardState } from "./card.ts";
 import { schoolClock } from "./clock.ts";
@@ -59,7 +57,6 @@ import {
   clockText,
   eventIcon,
   faceImage,
-  factStack,
   icon,
   minis,
   names,
@@ -77,8 +74,6 @@ import { requestRow } from "./vacation-requests.ts";
 import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
-import { canChange, packEdit, type PackScope } from "./pack.ts";
-import { packThing } from "./things.ts";
 
 /** What the overview knows of Fravær, besides each child's day. */
 export interface AbsenceView {
@@ -161,12 +156,8 @@ export interface OverviewOptions {
   readonly links: ChildLinks;
   /** The line of the days not saved in Komme/gå the overview does not show. */
   readonly elsewhere: unknown;
-  /** How each look shows what is important, and the board the school hours. */
-  readonly looks: {
-    readonly rows: LookSettings;
-    readonly columns: LookSettings;
-    readonly board: BoardSettings;
-  };
+  /** How the board shows the school hours. */
+  readonly board: BoardSettings;
 }
 
 /** A subject's icon on the board, by its key; a book for a subject not in it. */
@@ -226,33 +217,6 @@ function dueDay(day: Day, ctx: ViewContext): string {
 // The flag is the day's only for what is important on the day shown: a later day's is grey.
 function later(day: Day, item: OverviewChild): boolean {
   return item.focus.day !== undefined && day > item.focus.day;
-}
-
-/**
- * Shows the week plan's other notes of the day shown as a line saying how many there are, which
- * a tap unfolds where it is, each note whole; nothing without any.
- */
-function notesBlock(item: OverviewChild, ctx: ViewContext, state: CardState): unknown {
-  const notes = item.content?.plan ?? [];
-  const day = item.focus.day;
-  if (notes.length === 0 || day === undefined) return nothing;
-  const key = `notes|${String(item.child.child_id)}|${day}`;
-  const open = state.isOpen(key, false);
-  return html`<div class="ov-notes">
-    <button
-      class="ov-notes-head"
-      type="button"
-      aria-expanded=${open ? "true" : "false"}
-      @click=${() => {
-        state.toggle(key, false);
-      }}
-    >
-      ${icon("mdi:note-text-outline", "ov-notes-mark")}<span class="ov-notes-sum"
-        >${ctx.t("notesFor", { n: notes.length, when: whenText(day, ctx) })}</span
-      >${icon(open ? "mdi:chevron-up" : "mdi:chevron-down", "ov-notes-go")}
-    </button>
-    ${open ? planNotes(notes, key, ctx, state, true) : nothing}
-  </div>`;
 }
 
 /** Returns the notes grouped by their day, in order. */
@@ -361,47 +325,6 @@ function presencePill(
   </button>`;
 }
 
-// A thing that holds something for the child, says something or was changed opens its window.
-function packChips(
-  item: OverviewChild,
-  ctx: ViewContext,
-  icons: boolean,
-  state: CardState,
-  children: readonly Child[],
-): unknown {
-  const { content, child } = item;
-  if (content === undefined) return nothing;
-  const scope = { child, content, children, state };
-  const key = `thing|${String(child.child_id)}|${content.view.day}`;
-  // A day with nothing to bring is said only where something can be added to it.
-  if (content.pack.length === 0)
-    return canChange(child)
-      ? html`<p class="ov-pack-none">
-          <span class="pack-label">${ctx.t("remember")}</span>
-          <span class="pack-none">${ctx.t("packNone")}</span>
-          ${packEdit(scope, undefined, `${key}|change`, ctx, "pack-edit pack-add", true)}
-        </p>`
-      : nothing;
-  return html`<p class="ov-pack">
-    <span class="pack-label">${ctx.t("remember")}</span>
-    ${content.pack.flatMap((packed) =>
-      packed.items.map(
-        (thing) =>
-          html`${packThing(
-            thing,
-            html`${icons ? icon(packIcon(thing.name, thing.icon)) : nothing}${aula(thing.name, ctx)}`,
-            "label pack-item",
-            packed.subject ? subjectColor(packed.subject) : "",
-            scope,
-            `${key}|${thing.name}`,
-            ctx,
-          )} `,
-      ),
-    )}
-    ${packEdit(scope, undefined, `${key}|change`, ctx)}
-  </p>`;
-}
-
 // A note is a card in its subject's colour, its subject named first.
 function dueItem(due: ImportantDue, ctx: ViewContext): TemplateResult {
   return html`<li class="due" style=${due.note.subject ? subjectColor(due.note.subject) : ""}>
@@ -411,71 +334,6 @@ function dueItem(due: ImportantDue, ctx: ViewContext): TemplateResult {
     >
     ${due.note.text ? rich(due.note.note.content, ctx, "note-text") : nothing}
   </li>`;
-}
-
-/**
- * Shows what is important coming up: how much for the first day, and as a list, the next
- * `look.max` notes by their day, the first day on the flag's line; the whole opens all of them.
- * Nothing where nothing is.
- */
-function importantBlock(
-  item: OverviewChild,
-  ctx: ViewContext,
-  state: CardState,
-  options: OverviewOptions,
-  look: LookSettings,
-): unknown {
-  const [first] = item.important;
-  if (!first) return nothing;
-  const key = `important|${String(item.child.child_id)}`;
-  const list = look.important === "list";
-  const hidden = item.important.length - look.max;
-  const count = item.important.filter((due) => due.day === first.day).length;
-  return html`<button
-    class="ov-important ${list ? "is-list" : "is-button"} ${later(first.day, item) ? "is-later" : ""}"
-    type="button"
-    aria-haspopup="dialog"
-    data-detail=${key}
-    @click=${() => {
-      openImportant(item, ctx, state, options, key);
-    }}
-  >
-    <span class="ov-important-head">
-      <span class="ov-important-mark">${icon("mdi:flag")}</span
-      ><span class="ov-important-sum"
-        >${ctx.t("importantFor", { n: count, when: whenText(first.day, ctx) })}</span
-      >${icon("mdi:chevron-right", "ov-important-go")}
-    </span>
-    ${
-      list
-        ? html`<span class="ov-important-lines">
-              ${byDay(item.important.slice(0, look.max)).map(
-                (group, index) =>
-                  html`<span class="ov-due-day ${index === 0 ? "is-first" : ""}"
-                    ><span class="ov-due-head">${dueDay(group.day, ctx)}</span>${group.notes.map(
-                      (due) =>
-                        html`<span
-                          class="ov-important-line"
-                          style=${due.note.subject ? subjectColor(due.note.subject) : ""}
-                          >${due.note.subject ? subjectLabel(due.note.subject, ctx) : nothing}<span
-                            class="ov-important-text"
-                            >${
-                              due.note.title
-                                ? html`<span class="ov-important-title"
-                                      >${aula(due.note.title, ctx)}</span
-                                    >${due.note.text ? " " : ""}`
-                                : nothing
-                            }${aula(oneLine(due.note.text), ctx)}</span
-                          ></span
-                        >`,
-                    )}</span
-                  >`,
-              )}
-            </span>
-            ${hidden > 0 ? html`<span class="ov-more">${ctx.t("moreCount", { n: hidden })}</span>` : nothing}`
-        : nothing
-    }
-  </button>`;
 }
 
 // The school hours open the institution's hours, where they are told, for the day shown.
@@ -608,7 +466,7 @@ function collector(tile: TileView): string | undefined {
   return plan?.type ? undefined : tile.exitWith;
 }
 
-function bigLine(tile: TileView, ctx: ViewContext, named = false): BigLine | undefined {
+function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
   const { t } = ctx;
   const { plan } = tile;
   if (tile.phase === "gone") {
@@ -624,11 +482,13 @@ function bigLine(tile: TileView, ctx: ViewContext, named = false): BigLine | und
       };
     }
     if (tile.exit === undefined) return undefined;
-    const name = named ? collector(tile) : undefined;
+    const name = collector(tile);
     if (name !== undefined)
       return { label: t("tileCollectedBy", { name }), value: clockText(tile.exit, ctx) };
-    const key = plan?.type ? GOES[plan.type] : tile.exitWith ? "tileCollected" : "tileLeaves";
-    return { label: t(key), value: clockText(tile.exit, ctx) };
+    return {
+      label: t(plan?.type ? GOES[plan.type] : "tileLeaves"),
+      value: clockText(tile.exit, ctx),
+    };
   }
   return tile.entry === undefined
     ? undefined
@@ -641,16 +501,12 @@ interface SmallPart {
   readonly mark?: "early" | "closed" | "day";
 }
 
-// Who collects the child, or whom it goes home with, as the line after "Hentes 15.30" says it.
+// Whom the child goes home with, where its plan names them.
 function whoPart(tile: TileView, ctx: ViewContext): string | undefined {
   const { plan, plans } = tile;
-  if (plan?.exit_with && plans) {
-    const name = whoText(plan.exit_with, plans);
-    if (plan.type === "picked_up_by") return ctx.t("tileBy", { name });
-    if (plan.type === "go_home_with") return ctx.t("tileWith", { name });
-    return undefined;
-  }
-  return tile.exitWith ? ctx.t("tileBy", { name: tile.exitWith }) : undefined;
+  return plan?.type === "go_home_with" && plan.exit_with && plans
+    ? ctx.t("tileWith", { name: whoText(plan.exit_with, plans) })
+    : undefined;
 }
 
 // How the child goes home, as a part of the line under "Kommer 07.30".
@@ -672,7 +528,6 @@ function goingParts(
   tile: TileView,
   big: BigLine | undefined,
   ctx: ViewContext,
-  named: boolean,
 ): (string | undefined)[] {
   const { t } = ctx;
   switch (tile.phase) {
@@ -684,7 +539,7 @@ function goingParts(
           ]
         : [];
     case "here":
-      if (big && named && collector(tile) !== undefined) return [];
+      if (big && collector(tile) !== undefined) return [];
       return [big ? whoPart(tile, ctx) : leavePart(tile, ctx)];
     case "coming":
       return [leavePart(tile, ctx)];
@@ -696,11 +551,7 @@ function smallParts(
   big: BigLine | undefined,
   ctx: ViewContext,
   options: OverviewOptions,
-  {
-    shared,
-    resting,
-    named,
-  }: { readonly shared: boolean; readonly resting: boolean; readonly named: boolean },
+  { shared, resting }: { readonly shared: boolean; readonly resting: boolean },
 ): SmallPart[] {
   const { t } = ctx;
   const parts: (SmallPart | undefined)[] = [];
@@ -709,7 +560,7 @@ function smallParts(
     parts.push({ text: capitalize(formatDay(day, ctx.language), ctx.language), mark: "day" });
   const text = (value: string | undefined): SmallPart | undefined =>
     value === undefined ? undefined : { text: value };
-  if (!resting) parts.push(...goingParts(item.tile, big, ctx, named).map(text));
+  if (!resting) parts.push(...goingParts(item.tile, big, ctx).map(text));
   // The school hours are the large line where nothing else is.
   const span = item.content?.hours;
   if (big !== undefined && span)
@@ -734,11 +585,10 @@ function smallParts(
 function waitedFor(
   item: OverviewChild,
   ctx: ViewContext,
-  named: boolean,
 ): { readonly day: Day; readonly big: BigLine } | undefined {
   const day = item.focus.day;
   if (day === undefined) return undefined;
-  const big = bigLine(item.tile, ctx, named);
+  const big = bigLine(item.tile, ctx);
   return big && { day, big };
 }
 
@@ -853,8 +703,6 @@ export interface HeadOptions {
   readonly clock: boolean;
   /** Whether every child is shown for the same day, which the heading names. */
   readonly shared: boolean;
-  /** Whether the large line names who collects the child: "Mor henter 15.30". */
-  readonly named?: boolean;
   /** Whether the line of the rest is left out. */
   readonly plain?: boolean;
   /** Whether the large line stands at the end of the name's row rather than under it. */
@@ -873,14 +721,14 @@ export function childHead(
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-  { clock, shared, named = false, plain = false, side = false, rest = false }: HeadOptions,
+  { clock, shared, plain = false, side = false, rest = false }: HeadOptions,
 ): TemplateResult {
   // A child sick or on a vacation is not waited for: its day says the school hours alone.
   const resting =
     options.absence.ongoing.has(item.child.child_id) ||
     item.presence?.kind === "sick" ||
     item.presence?.kind === "ask";
-  const waited = resting ? undefined : waitedFor(item, ctx, named);
+  const waited = resting ? undefined : waitedFor(item, ctx);
   const span = item.content?.hours;
   const vacation = vacationOf(item, options) !== undefined;
   // Plain, a vacation is said by the look itself; at rest, its school hours are none of the child's.
@@ -904,7 +752,7 @@ export function childHead(
       }
     </div>
     ${clock ? boardClock(item, ctx, state, options) : nothing}
-    ${plain || (rest && vacation) ? nothing : smallLine(item, smallParts(item, waited?.big, ctx, options, { shared, resting, named }), ctx, state, options)}
+    ${plain || (rest && vacation) ? nothing : smallLine(item, smallParts(item, waited?.big, ctx, options, { shared, resting }), ctx, state, options)}
   </div>`;
 }
 
@@ -916,49 +764,6 @@ export function firstLessons(timetable: readonly TimetableRow[]): LessonRow[] {
     seen.add(row.subject.key);
     return true;
   });
-}
-
-// A thing to bring wears its subject's colour and icon, as a child who cannot read sees by them
-// what it is for; one that holds something for the child, says something or was changed opens
-// its window. A thing for the whole day has the day's bag in place of a subject.
-function packTile(
-  thing: PackItem,
-  subject: SubjectLabel | undefined,
-  scope: PackScope,
-  ctx: ViewContext,
-): TemplateResult {
-  const { child, content } = scope;
-  return html`<li>
-    ${packThing(
-      thing,
-      html`<span class="board-thing-for"
-          >${icon(subject ? subjectIcon(subject) : "mdi:calendar-today")}</span
-        >
-        ${icon(packIcon(thing.name, thing.icon))}<span>${aula(thing.name, ctx)}</span>
-        ${subject ? html`<span class="sr">${ctx.t("packFor", { subject: subject.name })}</span>` : nothing}`,
-      "board-thing",
-      subject ? subjectColor(subject) : "",
-      scope,
-      `thing|${String(child.child_id)}|${content.view.day}|board|${thing.name}`,
-      ctx,
-      true,
-    )}
-  </li>`;
-}
-
-// The button that changes what is brought stands at the heading's end, out of the tiles' way.
-function boardPack(
-  things: readonly { thing: PackItem; subject: SubjectLabel | undefined }[],
-  scope: PackScope,
-  ctx: ViewContext,
-): TemplateResult {
-  const key = `thing|${String(scope.child.child_id)}|${scope.content.view.day}|board`;
-  return html`<span class="board-head board-pack-head"
-      ><span>${ctx.t("boardPack")}</span>${packEdit(scope, undefined, `${key}|change`, ctx)}</span
-    >
-    <ul class="board-tiles">
-      ${things.map(({ thing, subject }) => packTile(thing, subject, scope, ctx))}
-    </ul>`;
 }
 
 /** Shows a subject of the day as a tile in its colour and icon, which opens its first lesson. */
@@ -984,113 +789,6 @@ export function subjectTile(
       ${icon(subjectIcon(subject))}<span>${aula(subject.name, ctx)}</span>
     </button>
   </li>`;
-}
-
-function rows(
-  view: OverviewView,
-  ctx: ViewContext,
-  state: CardState,
-  options: OverviewOptions,
-  axis: BarAxis | undefined,
-  bars: readonly (DayBar | undefined)[],
-): TemplateResult {
-  return html`<div class="ov-rows">
-    ${view.children.map(
-      (item, index) =>
-        html`<section class="ov-row">
-          ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined })}
-          ${waiting(item, ctx)}
-          ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
-          ${packChips(
-            item,
-            ctx,
-            true,
-            state,
-            view.children.map((shown) => shown.child),
-          )}
-          ${options.plan(item.child, (key) => {
-            openChild(item, state, options, key);
-          })}
-          ${item.content ? factStack(item.content.facts, ctx, { state, child: item.child }) : nothing}
-          ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.rows) : nothing}
-          ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
-        </section>`,
-    )}
-  </div>`;
-}
-
-function columns(
-  view: OverviewView,
-  ctx: ViewContext,
-  state: CardState,
-  options: OverviewOptions,
-  axis: BarAxis | undefined,
-  bars: readonly (DayBar | undefined)[],
-): TemplateResult {
-  return html`<div class="ov-cols n-${String(Math.min(view.children.length, 3))}">
-    ${view.children.map(
-      (item, index) =>
-        html`<section class="ov-col">
-          ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined })}
-          ${waiting(item, ctx)}
-          ${bars[index] ? html`<div class="ov-bar">${renderDayBar(bars[index], ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
-          ${packChips(
-            item,
-            ctx,
-            false,
-            state,
-            view.children.map((shown) => shown.child),
-          )}
-          ${options.plan(item.child, (key) => {
-            openChild(item, state, options, key);
-          })}
-          ${item.content ? factStack(item.content.facts, ctx, { state, child: item.child }) : nothing}
-          ${item.state.kind === "ready" ? importantBlock(item, ctx, state, options, options.looks.columns) : nothing}
-          ${item.state.kind === "ready" ? notesBlock(item, ctx, state) : nothing}
-        </section>`,
-    )}
-  </div>`;
-}
-
-function panel(
-  item: OverviewChild,
-  ctx: ViewContext,
-  state: CardState,
-  options: OverviewOptions,
-  children: readonly Child[],
-): TemplateResult {
-  const { content } = item;
-  const lessons = firstLessons(content?.timetable ?? []);
-  const things = (content?.pack ?? []).flatMap((packed) =>
-    packed.items.map((thing) => ({ thing, subject: packed.subject })),
-  );
-  const today = item.focus.day === ctx.today;
-  return html`<section class="ov-panel">
-    ${childHead(item, ctx, state, options, { clock: options.looks.board.clock === "analog", shared: true })}
-    ${
-      content
-        ? html`<span class="board-head"
-            >${today ? ctx.t("boardToday") : ctx.t("boardTomorrow", { day: capitalize(formatWeekday(content.view.day, ctx.language), ctx.language) })}</span
-          >`
-        : nothing
-    }
-    ${waiting(item, ctx)}
-    ${
-      content
-        ? html`<ul class="board-tiles">
-              ${lessons.map((lesson) => subjectTile(item, lesson, ctx, state))}
-            </ul>
-            ${
-              // A day with nothing to bring says nothing of it: no heading over nothing.
-              things.length === 0
-                ? nothing
-                : boardPack(things, { child: item.child, content, children, state }, ctx)
-            }`
-        : nothing
-    }
-    ${importantBlock(item, ctx, state, options, options.looks.board)}
-    ${notesBlock(item, ctx, state)}
-  </section>`;
 }
 
 function nav(
@@ -1383,7 +1081,7 @@ function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptio
   </div>`;
 }
 
-/** Renders the children of the overview in a look of its own. */
+/** Renders the children of the overview in its look. */
 export type ChildrenLook = (
   view: OverviewView,
   ctx: ViewContext,
@@ -1394,15 +1092,15 @@ export type ChildrenLook = (
 ) => unknown;
 
 /**
- * Renders the overview; `look`, where given, renders the children in place of the look's own. On
- * the board it leaves out what is the family's: what needs it, the pages and what is coming.
+ * Renders the overview, its children by `look`. On the board it leaves out what is the family's:
+ * what needs it, the pages and what is coming.
  */
 export function renderOverview(
   view: OverviewView,
   ctx: ViewContext,
   state: CardState,
   options: OverviewOptions,
-  look?: ChildrenLook,
+  look: ChildrenLook,
 ): TemplateResult {
   const bars = view.children.map((item) => barOf(item, ctx));
   const axis = sharedAxis(bars);
@@ -1413,40 +1111,19 @@ export function renderOverview(
     ),
   });
   // The children's own board shows them their day alone.
-  if (look !== undefined && options.look === "board")
-    return html`<section class="overview look-board is-new" aria-label=${label}>
+  if (options.look === "board")
+    return html`<section class="overview look-board" aria-label=${label}>
       <div class="ov-main">
         ${dayHeading(view, ctx, options)} ${look(view, ctx, state, options, axis, bars)}
       </div>
     </section>`;
   // The children's day, and what needs the family, are the overview's own; the pages and what
   // is coming lead elsewhere, beside it where the card is wide.
-  return html`<section
-    class="overview look-${options.look} ${look === undefined ? "" : "is-new"}"
-    aria-label=${label}
-  >
+  return html`<section class="overview look-${options.look}" aria-label=${label}>
     <div class="ov-main">
       ${renderAttentionStrip(options.attention, ctx, state)} ${dayHeading(view, ctx, options)}
-      ${
-        look !== undefined
-          ? look(view, ctx, state, options, axis, bars)
-          : options.look === "rows"
-            ? rows(view, ctx, state, options, axis, bars)
-            : options.look === "columns"
-              ? columns(view, ctx, state, options, axis, bars)
-              : html`<div class="ov-board n-${String(Math.min(view.children.length, 3))}">
-                  ${view.children.map((item) =>
-                    panel(
-                      item,
-                      ctx,
-                      state,
-                      options,
-                      view.children.map((shown) => shown.child),
-                    ),
-                  )}
-                </div>`
-      }
-      ${options.elsewhere} ${requestBand(ctx, state, options)}
+      ${look(view, ctx, state, options, axis, bars)} ${options.elsewhere}
+      ${requestBand(ctx, state, options)}
     </div>
     <div class="ov-aside">
       ${renderAttention(options.attention, ctx, state)} ${nav(view, ctx, state, options)}

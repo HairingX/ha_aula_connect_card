@@ -18,13 +18,14 @@ import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { childrenBarView } from "../../src/ui/children-bar.ts";
 import { LOAD_RETRY_MS } from "../../src/ui/loads.ts";
-import { subjectIcon } from "../../src/ui/overview.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { subjectIcon, whenText } from "../../src/ui/overview.ts";
+import { viewContext } from "../../src/core/context.ts";
+import { fakeHass, present, wsError } from "../fake-hass.ts";
 import { goneHomeOf, OPENING_HOURS, REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
-import { allDay, CHILDREN, local, packItem, packOn, plusDays, weekData } from "../fixtures/week.ts";
+import { allDay, CHILDREN, local, plusDays, weekData } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 import { sentOf } from "./outcome-helpers.ts";
 
@@ -255,19 +256,15 @@ describe("the cards in a sections view", () => {
 });
 
 describe("the overview", () => {
-  it("shows each child's day, presence and important notes on one axis, and what is coming", async () => {
+  it("shows each child's day and presence, and what is coming", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf, states: STATES });
     expect(texts(card, ".ov-title")).toEqual(["I dag torsdag 29. oktober"]);
     expect(texts(card, ".ov-name")).toEqual(["Ida", "Oskar"]);
     expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Ikke tjekket ind"]);
-    expect(texts(card, ".ov-big")).toEqual(["Hentes 15.30", "Kommer 07.45"]);
+    expect(texts(card, ".ov-big")).toEqual(["Mor henter 15.30", "Kommer 07.45"]);
     expect(texts(card, ".ov-small")).toEqual([
-      "af Mor · skole 08.00–12.55",
+      "skole 08.00–12.55",
       "går 14.30 · skole 08.00–14.30",
-    ]);
-    expect(texts(card, ".ov-important-sum")).toEqual([
-      "1 vigtig ting til i dag",
-      "1 vigtig ting til mandag",
     ]);
     expect(texts(card, ".ov-tile")).toEqual([
       "8 Vigtigt",
@@ -322,9 +319,9 @@ describe("the overview", () => {
     expect(texts(card, ".ov-head .label.warning")).toEqual(["Meldt syg i dag"]);
   });
 
-  it("opens a child's important notes, and goes from them to the Important page", async () => {
+  it("opens a child's important notes from their address, and goes from them to the Important page", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
     const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    await tap(card, ".ov-important", "1 vigtig ting til i dag");
     expect(windowText(card)).toContain("Vigtigt for Ida");
     expect(windowText(card)).toContain("Fra i dag og frem");
     expect(windowText(card)).toContain("I dag · 29. okt.");
@@ -339,9 +336,8 @@ describe("the overview", () => {
   });
 
   it("starts the flag's line in the window at the first day the overview counts, among all from today on", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
     const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
-    expect(texts(card, ".ov-important-sum")[0]).toBe("2 vigtige ting til i morgen");
-    await tap(card, ".ov-important");
     expect(windowText(card)).toContain("Fra i dag og frem");
     expect(texts(card, "dialog .due-head").slice(0, 2)).toEqual([
       "I dag · 29. okt.",
@@ -357,58 +353,16 @@ describe("the overview", () => {
     ).toContain("Mandag · 2.\u00a0nov.");
   });
 
-  it("says how many of the plan's other notes the day shown has, and unfolds them where they are", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
-    expect(texts(card, ".ov-notes-sum")).toEqual(["2 noter til i morgen", "1 note til i morgen"]);
-    expect(all(card, ".ov-notes .plan-note")).toEqual([]);
-    await tap(card, ".ov-notes-head", "2 noter til i morgen");
-    expect(texts(card, ".ov-notes .plan-subject")).toEqual(["Dansk", "Historie"]);
-    // Unfolded is whole: no note is cut short behind a second "Vis mere".
-    expect(all(card, ".ov-notes .plan-text.clamp")).toEqual([]);
-    expect(all(card, ".ov-notes .more")).toEqual([]);
-    expect(find(card, ".ov-notes-head").getAttribute("aria-expanded")).toBe("true");
-    await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
-    await card.updateComplete;
-    expect(all(card, ".ov-notes .plan-note")).toEqual([]);
-    await tap(card, ".ov-notes-head", "1 note til i morgen");
-    await tap(card, ".ov-notes-head", "1 note til i morgen");
-    expect(all(card, ".ov-notes .plan-note")).toEqual([]);
-    for (const look of ["columns", "board"] as const) {
-      unmountAll();
-      setLook(look);
-      const { card: other } = await mount(OVERVIEW, "thu-1530", {
-        today: goneHomeOf,
-        language: "en",
-      });
-      expect(texts(other, ".ov-notes-sum")).toEqual([
-        "2 notes for tomorrow",
-        "1 note for tomorrow",
-      ]);
-    }
-  });
-
-  it("marks with its flag only what is important on the day shown, and a later day's in grey", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    expect(
-      all(card, ".ov-important").map((block) => [
-        block.querySelector(".ov-important-sum")?.textContent.trim(),
-        block.classList.contains("is-later"),
-      ]),
-    ).toEqual(texts(card, ".ov-important-sum").map((sum) => [sum, !sum.endsWith("i dag")]));
-    expect(texts(card, ".ov-important-sum")).toContain("1 vigtig ting til i dag");
-    unmountAll();
-    const { card: later } = await mount(OVERVIEW, "thu-1000", {
+  it("greys the flag in the window where what is important is first due after the day shown", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    const { card } = await mount(OVERVIEW, "thu-1000", {
       today: todayOf,
       week: (_child, start) => {
         const data = weekData(start);
         return { ...data, tasks: data.tasks.filter((task) => task.date !== "2026-10-29") };
       },
     });
-    const flagged = all(later, ".ov-important");
-    expect(flagged.length).toBeGreaterThan(0);
-    expect(flagged.every((block) => block.classList.contains("is-later"))).toBe(true);
-    await tap(later, ".ov-important");
-    expect(all(later, "dialog .due-day.is-first.is-later")).toHaveLength(1);
+    expect(all(card, "dialog .due-day.is-first.is-later")).toHaveLength(1);
   });
 
   it("opens the window at the first day marked, under its head, unless it comes first", async () => {
@@ -429,12 +383,12 @@ describe("the overview", () => {
         toJSON: () => ({}),
       };
     });
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
     const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
-    await tap(card, ".ov-important");
     expect(find(card, "dialog", undefined, HTMLDialogElement).scrollTop).toBe(220);
     unmountAll();
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
     const { card: morning } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    await tap(morning, ".ov-important");
     expect(find(morning, "dialog", undefined, HTMLDialogElement).scrollTop).toBe(0);
     vi.restoreAllMocks();
   });
@@ -523,63 +477,10 @@ describe("the overview", () => {
     ]);
   });
 
-  it("shows a column per child, with the next important notes", async () => {
-    setLook("columns");
-    const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    expect(all(card, ".ov-col")).toHaveLength(2);
-    expect(all(card, ".ov-col:nth-child(1) .ov-important-line")).toHaveLength(3);
-    expect(texts(card, ".ov-col .ov-more")).toEqual(["+ 3 mere"]);
-    await tap(card, ".ov-col .ov-important");
-    expect(windowText(card)).toContain("Vigtigt for Ida");
-  });
-
-  it("leaves out what is important where a child has nothing", async () => {
-    setLook("columns");
-    const { card } = await mount(OVERVIEW, "no-week-plan");
-    expect(all(card, ".ov-col")).toHaveLength(2);
-    expect(all(card, ".ov-important")).toEqual([]);
-  });
-
-  it("shows a board of large tiles: the subjects, what to pack, and what is important", async () => {
-    setLook("board");
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { board: { important: "button" } },
-      week: packOn(
-        scenarioNamed("thu-1000").data,
-        "2026-10-29",
-        [
-          packItem("Idrætstøj", { subject: "IDR" }),
-          packItem("Fløjte", { subject: "IDR", icon: "mdi:whistle" }),
-        ],
-        [1001],
-      ),
-    });
-    expect(texts(card, ".board-subject")[0]).toBe("Idræt");
-    expect(texts(card, ".board-thing")).toEqual(["Idrætstøj til Idræt", "Fløjte til Idræt"]);
-    expect(all(card, ".board-thing > ha-icon").map((icon) => icon.getAttribute("icon"))).toEqual([
-      "mdi:tshirt-crew-outline",
-      "mdi:whistle",
-    ]);
-    expect(all(card, ".board-thing-for ha-icon").map((icon) => icon.getAttribute("icon"))).toEqual([
-      "mdi:run",
-      "mdi:run",
-    ]);
-    expect(texts(card, ".board-head")).toEqual([
-      "I dag har du",
-      "Husk at pakke Ret",
-      "I dag har du",
-    ]);
-    expect(texts(card, ".board-head")[0]).toBe("I dag har du");
-    expect(all(card, ".ov-panel .ov-important.is-button")).toHaveLength(2);
-    expect(all(card, ".ov-important-lines")).toEqual([]);
-    await tap(card, ".ov-important.is-button");
-    expect(windowText(card)).toContain("Vigtigt for Ida");
-  });
-
   it("says on the board from when to when, and opens a subject's first lesson from its tile", async () => {
     setLook("board");
     const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    expect(texts(card, ".ov-big")).toEqual(["Hentes 15.30", "Kommer 07.45"]);
+    expect(texts(card, ".ov-big")).toEqual(["Mor henter 15.30", "Kommer 07.45"]);
     expect(all(card, ".ov-clock")).toEqual([]);
     expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Ikke tjekket ind"]);
     expect(texts(card, "button.board-subject")).toEqual([
@@ -608,7 +509,7 @@ describe("the overview", () => {
     expect(all(card, ".ov-clock .clock-hour")).toHaveLength(12);
     expect(all(card, ".ov-clock .clock-dot.home")).toHaveLength(1);
     expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Syg"]);
-    expect(texts(card, ".ov-big")).toEqual(["Hentes 15.30", "08.00–14.30"]);
+    expect(texts(card, ".ov-big")).toEqual(["Mor henter 15.30", "08.00–14.30"]);
     await tap(card, "button.ov-clock");
     expect(texts(card, "dialog .clock-zoom-hours")).toEqual(["08.00–12.55"]);
     expect(all(card, "dialog .clock-zoom .clock-hour")).toHaveLength(12);
@@ -632,76 +533,7 @@ describe("the overview", () => {
       },
     });
     expect(all(card, "button.ov-clock")).toHaveLength(1);
-    expect(texts(card, ".presence")).toEqual(["Ferie/fri til fre. 30. okt."]);
-  });
-
-  it("names a board's day tomorrow by its weekday", async () => {
-    setLook("board");
-    const { card } = await mount(OVERVIEW, "thu-1530");
-    expect(texts(card, ".board-head")[0]).toBe("Fredag har du");
-  });
-
-  it("lists the next important notes, each with its subject and day, and opens them all", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
-    expect(all(card, ".ov-row:nth-child(1) .ov-important-line")).toHaveLength(3);
-    expect(texts(card, ".ov-row:nth-child(1) .ov-due-head")).toEqual([
-      "I dag · 29. okt.",
-      "I morgen · 30. okt.",
-    ]);
-    expect(all(card, ".ov-row:nth-child(1) .ov-due-day.is-first")).toHaveLength(1);
-    expect(all(card, ".ov-row:nth-child(1) .ov-when")).toEqual([]);
-    expect(texts(card, ".ov-row:nth-child(1) .ov-important-text")[0]).toBe(
-      "Lektie til i dag: Læsebogen s. 38+39",
-    );
-    expect(
-      all(card, ".ov-important-line .label.subject").map((chip) => chip.getAttribute("style")),
-    ).toContain("--subject: #e57373");
-    expect(texts(card, ".ov-row .ov-more")).toEqual(["+ 3 mere"]);
-    await tap(card, ".ov-row .ov-important");
-    expect(windowText(card)).toContain("Vigtigt for Ida");
-    setLook("board");
-    await settled(card);
-    expect(all(card, ".ov-panel .ov-important.is-list")).toHaveLength(2);
-  });
-
-  it("shows a note's every line and its title in the list, so that a line cut short ends in an ellipsis", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      today: todayOf,
-      week: (_child, start) => {
-        const data = weekData(start);
-        return {
-          ...data,
-          tasks: data.tasks.map((task) =>
-            task.id === 7 ? { ...task, title: "Matematik til fredag" } : task,
-          ),
-        };
-      },
-    });
-    expect(texts(card, ".ov-row:nth-child(1) .ov-important-text").slice(1)).toEqual([
-      "Læs kapitel 4 i Rejsen til Saturn. Skriv tre spørgsmål til teksten.",
-      "Matematik til fredag Side 32–33, opgave 1–6.",
-    ]);
-    expect(texts(card, ".ov-row:nth-child(1) .ov-important-title")).toEqual([
-      "Matematik til fredag",
-    ]);
-  });
-
-  it("lists as many important notes as a look is set to, and says how many more there are", async () => {
-    setLook("columns");
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      config: { columns: { important_max: 1 } },
-      week: (_child, start) => {
-        const data = weekData(start);
-        return { ...data, tasks: data.tasks.filter((task) => task.date === "2026-10-29") };
-      },
-    });
-    expect(all(card, ".ov-col:nth-child(1) .ov-important-line")).toHaveLength(1);
-    expect(texts(card, ".ov-col:nth-child(1) .ov-more")).toEqual([]);
-    unmountAll();
-    const { card: more } = await mount(OVERVIEW, "thu-1000", {
-      config: { columns: { important_max: 1 } },
-    });
-    expect(texts(more, ".ov-col:nth-child(1) .ov-more")).toEqual(["+ 5 mere"]);
+    expect(texts(card, ".nx-away")).toEqual(["Fri i dag Ferie/fri til fre. 30. okt."]);
   });
 
   it("opens a lesson or an event from a child's day bar", async () => {
@@ -856,7 +688,8 @@ describe("the overview's other days", () => {
     }
   });
 
-  it("shows important notes without a subject or a text, and one a week ahead by its date", async () => {
+  it("shows important notes without a subject or a text in their window, and one a week ahead by its date", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
     const { card } = await mount(OVERVIEW, "empty-tue", {
       week: (child, start) => {
         const data = weekData(start);
@@ -868,50 +701,24 @@ describe("the overview's other days", () => {
                 { ...data.tasks[0], id: "x1", subject: "", title: "Madpakke", content: "" },
               ],
             }
-          : { ...data, tasks: data.tasks.filter((task) => task.date >= plusDays(start, 8)) };
+          : data;
       },
     });
-    await tap(card, ".ov-important");
     expect(windowText(card)).toContain("Mandag · 2. nov.");
     expect(windowText(card)).toContain("Madpakke");
-    setLook("columns");
-    await settled(card);
-    expect(
-      all(card, ".ov-col:nth-child(1) .ov-important-line").filter(
-        (line) => !line.querySelector(".label.subject"),
-      ),
-    ).not.toEqual([]);
-    expect(texts(card, ".ov-col:nth-child(2) .ov-due-head")).toEqual([
-      "Tirsdag · 3. nov.",
-      "Onsdag · 4. nov.",
-    ]);
+  });
+
+  it("says a day a week or more away by its date", () => {
+    const ctx = viewContext(fakeHass(), new Date("2026-10-29T08:00:00Z"));
+    expect(whenText("2026-11-02", ctx)).toBe("mandag");
+    expect(whenText("2026-11-05", ctx)).toBe("5.\u00a0nov.");
+    expect(whenText("2026-10-22", ctx)).toBe("22.\u00a0okt.");
   });
 
   it("names an unknown subject's tile by a book", () => {
     const namer = subjectNamer([]);
     expect(subjectIcon(namer("Kinesisk"))).toBe("mdi:book-outline");
     expect(subjectIcon(namer("Dansk"))).toBe("mdi:book-open-variant");
-  });
-
-  it("shows what to pack in a column without icons, and a board with nothing due", async () => {
-    setLook("columns");
-    const { card } = await mount(OVERVIEW, "thu-1000", {
-      week: packOn(
-        scenarioNamed("thu-1000").data,
-        "2026-10-29",
-        [packItem("Badetøj", { subject: "IDR" })],
-        [1001],
-      ),
-    });
-    expect(texts(card, ".ov-pack")).toEqual(["Husk: Badetøj Ret"]);
-    expect(all(card, ".ov-pack .pack-item ha-icon")).toEqual([]);
-    unmountAll();
-    setLook("board");
-    const { card: board } = await mount(OVERVIEW, "no-week-plan", {
-      config: { board: { important: "button" } },
-    });
-    expect(all(board, ".ov-important")).toEqual([]);
-    expect(texts(board, ".board-head")[0]).toBe("Fredag har du");
   });
 });
 
@@ -1138,8 +945,13 @@ describe("Fravær on the overview", () => {
       },
     });
     expect(texts(card, ".ov-tile")).toEqual(["Uge"]);
-    await tap(card, ".ov-important");
-    expect(all(card, "dialog .window-actions")).toEqual([]);
+    unmountAll();
+    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    const { card: important } = await mount(OVERVIEW, "thu-1000", {
+      config: { paths: { important: false } },
+    });
+    expect(windowText(important)).toContain("Vigtigt for Ida");
+    expect(all(important, "dialog .window-actions")).toEqual([]);
     unmountAll();
     const { card: bare } = await mount(OVERVIEW, "thu-1000", {
       config: {

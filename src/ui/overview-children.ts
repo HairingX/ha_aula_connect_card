@@ -1,5 +1,5 @@
 /**
- * The new overview, still in trial. In rows and columns each child's day shows what to bring,
+ * The children's day on the overview. In rows and columns each child's day shows what to bring,
  * ticked as it is packed, and the next school days' homework, ticked as it is done, with their
  * notes. On the board it is the children's own view: their day, what to pack and their homework.
  *
@@ -45,10 +45,10 @@ import { rich } from "./rich.ts";
 import { opensThing, packThing } from "./things.ts";
 import { isTicked, tickErrors, tickMark, tickTap, type Tick } from "./ticks.ts";
 
-/** The lines a note of the plan is folded after in the new overview's columns and board. */
+/** The lines a note of the plan is folded after in the overview's columns and board. */
 export const NOTE_FOLD = 2;
 
-/** The lines a note of the plan is folded after in the new overview's rows. */
+/** The lines a note of the plan is folded after in the overview's rows. */
 export const NOTE_FOLD_ROWS = 1;
 
 function packTick(item: OverviewChild, day: string, thing: PackItem, state: CardState): Tick {
@@ -391,7 +391,7 @@ function childSection(
   const off = vacationOf(item, options) !== undefined;
   const children = view.children.map((shown) => shown.child);
   return html`<section class="${options.look === "rows" ? "ov-row" : "ov-col"} nx-child">
-    ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined, named: true, side: true, rest: true })}
+    ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined, side: true, rest: true })}
     ${waiting(item, ctx)}
     ${bar && !off ? html`<div class="ov-bar">${renderDayBar(bar, ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
     ${options.plan(item.child, (key) => {
@@ -526,11 +526,10 @@ function panel(
   const today = item.focus.day === ctx.today;
   return html`<section class="ov-panel nx-panel">
     ${childHead(item, ctx, state, options, {
-      clock: options.looks.board.clock === "analog",
+      clock: options.board.clock === "analog",
       shared: true,
-      named: true,
       plain: true,
-      side: options.looks.board.clock !== "analog",
+      side: options.board.clock !== "analog",
     })}
     ${
       vacation
@@ -555,8 +554,8 @@ function panel(
   </section>`;
 }
 
-/** Renders the children in the new overview's look: rows, columns, or the children's board. */
-export function renderNewLook(
+/** Renders the children in the overview's look: rows, columns, or the children's board. */
+export function renderChildren(
   view: OverviewView,
   ctx: ViewContext,
   state: CardState,

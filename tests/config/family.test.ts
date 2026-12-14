@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_PATHS,
   parseFlag,
-  parseLookSettings,
+  parseBoardSettings,
   parsePaths,
   parsePeople,
   parseSickThreads,
@@ -13,7 +13,7 @@ import {
   resolveImportantConfig,
   resolveOverviewConfig,
 } from "../../src/config/family.ts";
-import { dashboardForm } from "../../src/config/dashboard.ts";
+import { assertDashboardConfig, dashboardForm } from "../../src/config/dashboard.ts";
 import type { Thread } from "../../src/core/types.ts";
 import {
   forget,
@@ -89,27 +89,8 @@ describe("the family's cards' configuration", () => {
       () => parsePeople([{ child: 1001 }]),
       "people[0].person: must be a person, such as person.ida",
     ],
-    [() => parseLookSettings("full", "rows"), "rows: must be a mapping of its settings"],
-    [
-      () => parseLookSettings({ important: "all" }, "board"),
-      "board.important: must be list or button",
-    ],
-    [
-      () => parseLookSettings({ clock: "round" }, "board"),
-      "board.clock: must be digital or analog",
-    ],
-    [
-      () => parseLookSettings({ clock: "analog" }, "rows"),
-      'rows: unknown key "clock"; the keys are important, important_max',
-    ],
-    [
-      () => parseLookSettings({ important_max: 100 }, "columns"),
-      "columns.important_max: must be a whole number from 1 to 99",
-    ],
-    [
-      () => parseLookSettings({ important_max: "3" }, "board"),
-      "board.important_max: must be a whole number from 1 to 99",
-    ],
+    [() => parseBoardSettings("full"), "board: must be a mapping of its settings"],
+    [() => parseBoardSettings({ clock: "round" }), "board.clock: must be digital or analog"],
     [() => parseSickThreads("501"), "sick_threads: must be a list of children and threads"],
     [() => parseSickThreads([501]), "sick_threads[0]: must be a mapping of child and thread"],
     [
@@ -142,23 +123,28 @@ describe("the family's cards' configuration", () => {
     expect(parse).toThrow(message);
   });
 
-  it("lists the next three important notes unless set otherwise", () => {
-    expect(resolveOverviewConfig({})).toMatchObject({
-      rows: { important: "list", max: 3 },
-      columns: { important: "list", max: 3 },
-      board: { important: "list", max: 3, clock: "digital" },
+  it("shows the board's school hours as times unless set otherwise", () => {
+    expect(resolveOverviewConfig({}).board).toEqual({ clock: "digital" });
+    expect(resolveOverviewConfig({ board: { clock: "analog" } }).board).toEqual({
+      clock: "analog",
     });
-    expect(
-      resolveOverviewConfig({
-        rows: { important: "list", important_max: 99 },
-        board: { important: "button", clock: "analog" },
-        columns: null,
-      }),
-    ).toMatchObject({
-      rows: { important: "list", max: 99 },
-      columns: { important: "list", max: 3 },
-      board: { important: "button", max: 3, clock: "analog" },
+  });
+
+  it("takes a configuration written with the overview's settings since left out", () => {
+    const config = resolveOverviewConfig({
+      new_overview: true,
+      rows: { important: "list", important_max: 99 },
+      columns: { important: "button" },
+      board: { important: "button", important_max: 5, clock: "analog" },
     });
+    expect(config.board).toEqual({ clock: "analog" });
+    expect(() => {
+      assertDashboardConfig({
+        new_overview: false,
+        rows: { important_max: 3 },
+        board: { important: "list" },
+      });
+    }).not.toThrow();
   });
 
   it("reads each child's thread as numbers, whether written as text or not", () => {

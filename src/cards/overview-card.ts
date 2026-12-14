@@ -48,7 +48,7 @@ import {
   type OverviewOptions,
 } from "../ui/overview.ts";
 import type { OverviewChild } from "../model/overview.ts";
-import { renderNewLook } from "../ui/overview-next.ts";
+import { renderChildren } from "../ui/overview-children.ts";
 import { openAddVacation } from "../ui/vacation.ts";
 import {
   applyTheme,
@@ -195,7 +195,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       plan,
       elsewhere,
       links,
-      looks: { rows: config.rows, columns: config.columns, board: config.board },
+      board: config.board,
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
       hoursFailed: hours.some(({ data, error }) => data === undefined && error !== undefined),
@@ -208,7 +208,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       options,
       new Set(hours.flatMap(({ child, error }) => (error === undefined ? [] : [child.child_id]))),
     );
-    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options, config.newOverview ? renderNewLook : undefined)}`;
+    return html`${aulaPending(this, ctx, paths)}${renderOverview(view, ctx, this, options, renderChildren)}`;
   }
 
   // A child's important notes, its institution's hours or its presence the page's address names

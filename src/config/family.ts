@@ -6,7 +6,7 @@
  */
 
 import { configRecord, isRecord, resolveCommon, type CommonConfig } from "./common.ts";
-import { LOOK_DEFAULTS, MAX_NOTES, type BoardSettings, type LookSettings } from "./looks.ts";
+import { BOARD_DEFAULTS, type BoardSettings } from "./looks.ts";
 
 /** The children's bar's element. */
 export const CHILDREN_CARD = "aula-connect-children-card";
@@ -97,14 +97,8 @@ export interface ChildrenBarConfig extends CommonConfig {
 export interface OverviewConfig extends ActionConfig {
   /** The views its tiles go to. */
   readonly paths: Paths;
-  /** How the rows show what is important. */
-  readonly rows: LookSettings;
-  /** How the columns show what is important. */
-  readonly columns: LookSettings;
-  /** How the board shows what is important, and the school hours. */
+  /** How the board shows the school hours. */
   readonly board: BoardSettings;
-  /** Whether it is shown as the new overview, still in trial. */
-  readonly newOverview: boolean;
 }
 
 /** The thread a child's illness is written about in. */
@@ -219,42 +213,11 @@ function oneOf<T extends string>(
   return found;
 }
 
-/**
- * Reads how a look of the overview, `look`, is set: `important` and `important_max`, and the
- * board's `clock`; what is left out is the look's default.
- */
-export function parseLookSettings(value: unknown, look: "rows" | "columns"): LookSettings;
-export function parseLookSettings(value: unknown, look: "board"): BoardSettings;
-export function parseLookSettings(
-  value: unknown,
-  look: "rows" | "columns" | "board",
-): LookSettings | BoardSettings {
-  const defaults: LookSettings & Partial<BoardSettings> = LOOK_DEFAULTS[look];
-  if (absent(value)) return defaults;
-  if (!isRecord(value)) throw new Error(`${look}: must be a mapping of its settings`);
-  const keys =
-    defaults.clock === undefined
-      ? ["important", "important_max"]
-      : ["important", "important_max", "clock"];
-  const unknown = Object.keys(value).find((key) => !keys.includes(key));
-  if (unknown !== undefined)
-    throw new Error(`${look}: unknown key "${unknown}"; the keys are ${keys.join(", ")}`);
-  const max = value.important_max;
-  if (
-    !absent(max) &&
-    (typeof max !== "number" || !Number.isInteger(max) || max < 1 || max > MAX_NOTES)
-  )
-    throw new Error(`${look}.important_max: must be a whole number from 1 to ${String(MAX_NOTES)}`);
-  const settings: LookSettings = {
-    important: oneOf(value.important, `${look}.important`, ["list", "button"], defaults.important),
-    max: typeof max === "number" ? max : defaults.max,
-  };
-  return defaults.clock === undefined
-    ? settings
-    : {
-        ...settings,
-        clock: oneOf(value.clock, `${look}.clock`, ["digital", "analog"], defaults.clock),
-      };
+/** Reads how the board is set: its `clock`, or the default where it is left out. */
+export function parseBoardSettings(value: unknown): BoardSettings {
+  if (absent(value)) return BOARD_DEFAULTS;
+  if (!isRecord(value)) throw new Error("board: must be a mapping of its settings");
+  return { clock: oneOf(value.clock, "board.clock", ["digital", "analog"], BOARD_DEFAULTS.clock) };
 }
 
 /** Reads an optional text: undefined when it is absent or blank. */
@@ -288,10 +251,7 @@ export function resolveOverviewConfig(config: unknown, lenient = false): Overvie
   return {
     ...resolveActionConfig(raw, lenient),
     paths: parsePaths(raw.paths),
-    rows: parseLookSettings(raw.rows, "rows"),
-    columns: parseLookSettings(raw.columns, "columns"),
-    board: parseLookSettings(raw.board, "board"),
-    newOverview: parseFlag(raw.new_overview, "new_overview", false),
+    board: parseBoardSettings(raw.board),
   };
 }
 

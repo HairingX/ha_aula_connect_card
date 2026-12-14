@@ -85,46 +85,33 @@ afterEach(async () => {
 });
 
 describe("a thing to bring", () => {
-  it("is what Aula Connect sends for the day, in its subject's colour, with the icon sent or one by its name", async () => {
+  it("is what Aula Connect sends for the day, by subject in its colour, with the icon sent or one by its name", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(texts(card, ".ov-pack .pack-item")).toEqual([
-      "Idrætstaske (ændret)",
-      "Badetøj",
-      "Madpakke",
-    ]);
-    expect(icons(".ov-pack .pack-item ha-icon:not(.thing-more)", card)).toEqual([
+    expect(texts(card, ".nx-chip-name")).toEqual(["Idrætstaske", "Badetøj", "Madpakke"]);
+    expect(icons(".nx-chip-tick .nx-chip-icon", card)).toEqual([
       "mdi:bag-personal",
       "mdi:swim",
       "mdi:food-apple-outline",
     ]);
-    const [bag, swim, lunch] = all(card, ".ov-pack .pack-item");
-    expect(bag?.getAttribute("style")).toBe("--subject: #4db6ac");
-    expect(swim?.tagName).toBe("SPAN");
-    expect(lunch?.getAttribute("style")).toBeNull();
+    const [sport, day] = all(card, ".nx-pack-row");
+    expect(sport?.getAttribute("style")).toBe("--subject: #4db6ac");
+    expect(day?.getAttribute("style")).toBe("");
   });
 
-  it("ends in one icon, the arrow that opens it, a change telling only a screen reader", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(icons(".ov-pack button.pack-item ha-icon", card)).toEqual([
-      "mdi:bag-personal",
-      "mdi:chevron-right",
-      "mdi:food-apple-outline",
-      "mdi:chevron-right",
-    ]);
-    expect(texts(card, ".ov-pack .pack-item .sr")).toEqual(["(ændret)"]);
-  });
-
-  it("without contents, a text or a change touching it is no button", async () => {
+  it("opens a window only where it holds something, has a text or a change touches it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([]) }));
-    expect(texts(card, ".ov-pack button.pack-item")).toEqual(["Idrætstaske (ændret)", "Madpakke"]);
-    expect(texts(card, ".ov-pack span.pack-item")).toEqual(["Badetøj"]);
+    expect(texts(card, ".nx-chip-more .sr")).toEqual([
+      "Vis Idrætstaske",
+      "(ændret)",
+      "Vis Madpakke",
+    ]);
   });
 });
 
 describe("a thing's window", () => {
   it("lists what it holds for the child, with icons, its text, and the changes that touched it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     expect(texts(card, "dialog .detail-title")).toEqual(["Idrætstaske"]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["Til Ida"]);
     expect(icons("dialog .thing-icon ha-icon", card)).toEqual(["mdi:bag-personal"]);
@@ -150,7 +137,7 @@ describe("a thing's window", () => {
   it("says the days a change lasts to, where a later change ends it", async () => {
     const ended = packChange("c4", { from: "2026-10-01", to: null, ends: "2026-11-30" });
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([ended]) }));
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     expect(texts(card, "dialog .pack-change-sub")).toEqual([
       "Fra 1. okt. til 30. nov. · Lise Testesen",
     ]);
@@ -158,7 +145,7 @@ describe("a thing's window", () => {
 
   it("with only a text shows the text", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack button.pack-item", "Madpakke");
+    await tap(card, ".nx-pack .nx-chip-more", "Madpakke");
     expect(all(card, "dialog .thing-contents")).toEqual([]);
     expect(texts(card, "dialog .thing-text")).toEqual(["Uden nødder."]);
     expect(texts(card, "dialog .detail-heading")).toEqual([]);
@@ -171,7 +158,7 @@ describe("a thing's window", () => {
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/delete": remove } }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     expect(remove).toHaveBeenCalledTimes(1);
     expect(hass.callWS).toHaveBeenCalledWith({
@@ -193,7 +180,7 @@ describe("a thing's window", () => {
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/delete": remove } }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")).toEqual([
       "Aula Connect kender ikke dette login eller barn lige nu. Genindlæs siden, og prøv igen.",
@@ -213,7 +200,7 @@ describe("a thing's window", () => {
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/delete": remove } }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")).toEqual([
       "Aula Connect kunne ikke slette det lige nu. Prøv igen.",
@@ -222,7 +209,7 @@ describe("a thing's window", () => {
 
   it("forgets a delete refused as the connection went, once the connection is back", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     hass.connection.connected = false;
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")).toEqual([
@@ -237,7 +224,7 @@ describe("a thing's window", () => {
 
   it("shows what Aula Connect sends now while it is open", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     const week = hass.connection.subscriptions.find(
       (item) =>
         item.message.type === "aula_connect/week/subscribe" && item.message.child_id === 1001,
@@ -259,7 +246,7 @@ describe("a thing's window", () => {
     }));
     const { card } = await mount(OVERVIEW, "thu-1000", options({ children }));
     expect(all(card, ".pack-edit")).toEqual([]);
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     expect(all(card, "dialog .pack-delete, dialog .pack-edit")).toEqual([]);
     expect(texts(card, "dialog .pack-change-title")).toHaveLength(2);
   });
@@ -269,19 +256,15 @@ describe("a thing on the board", () => {
   it("is a tile in its subject's colour, the day's own with the day's icon", async () => {
     setLook("board");
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(texts(card, ".board-thing")).toEqual([
-      "Idrætstaske til Idræt (ændret)",
-      "Badetøj til Idræt",
-      "Madpakke",
-    ]);
-    expect(icons(".board-thing .board-thing-for ha-icon", card)[2]).toBe("mdi:calendar-today");
-    expect(texts(card, ".board-pack-head")).toEqual(["Husk at pakke Ret"]);
+    expect(texts(card, ".nx-tile-name")).toEqual(["Idrætstaske", "Badetøj", "Madpakke"]);
+    expect(icons(".nx-tile .board-thing-for ha-icon", card)[2]).toBe("mdi:calendar-today");
+    expect(all(card, ".nx-tile")[0]?.getAttribute("style")).toBe("--subject: #4db6ac");
   });
 
   it("opens a window that shows what it holds as tiles, and its changes", async () => {
     setLook("board");
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, "button.board-thing");
+    await tap(card, ".nx-tile-more");
     expect(all(card, "dialog .thing-contents")).toEqual([]);
     expect(texts(card, "dialog .board-tiles .board-thing")).toEqual(["Håndklæde", "Indesko"]);
     expect(texts(card, "dialog .pack-change-title")[0]).toBe(
@@ -354,7 +337,7 @@ describe("a delete of a change of what is brought, its answer lost with the conn
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/delete": remove } }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")).toEqual([NO_ANSWER_DELETE]);
     expect(root(card).querySelector<HTMLButtonElement>("dialog .pack-delete")?.disabled).toBe(
@@ -373,7 +356,7 @@ describe("a delete of a change of what is brought, its answer lost with the conn
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/delete": remove } }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     hass.connection.emit("disconnected");
     await settled(card);
@@ -429,7 +412,7 @@ describe("the icon of a thing a change brings, in its window", () => {
       "thu-1000",
       options({ week: brought(), commands: { "aula_connect/pack/change/icon": set } }),
     );
-    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(card, ".nx-pack .nx-chip-more", "Kastanjer");
     expect(texts(card, "dialog #thing-icon")).toEqual(["Ikon (valgfrit)"]);
     expect(
       all(card, 'dialog [aria-labelledby="thing-icon"] .icon-choice:not(.icon-more)').map((cell) =>
@@ -481,7 +464,7 @@ describe("the icon of a thing a change brings, in its window", () => {
       ],
     });
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: used }));
-    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(card, ".nx-pack .nx-chip-more", "Kastanjer");
     expect(
       all(card, 'dialog [aria-labelledby="thing-icon"] .icon-choice:not(.icon-more)').map((cell) =>
         cell.getAttribute("aria-label"),
@@ -496,7 +479,7 @@ describe("the icon of a thing a change brings, in its window", () => {
       "thu-1000",
       options({ week: brought(), commands: { "aula_connect/pack/change/icon": () => ({}) } }),
     );
-    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(card, ".nx-pack .nx-chip-more", "Kastanjer");
     await tap(card, "dialog .icon-more");
     await tap(card, 'dialog .icon-choice[aria-label="Telt"]');
     expect(hass.callWS).toHaveBeenLastCalledWith(
@@ -518,7 +501,7 @@ describe("the icon of a thing a change brings, in its window", () => {
         },
       }),
     );
-    await tap(card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(card, ".nx-pack .nx-chip-more", "Kastanjer");
     await tap(card, 'dialog .icon-choice[aria-label="Taske"]');
     expect(texts(card, "dialog .thing-icon-field .alert")).toHaveLength(1);
     expect(chosen(card)).toEqual(["Blade"]);
@@ -526,7 +509,7 @@ describe("the icon of a thing a change brings, in its window", () => {
 
   it("is not offered for a thing of the standard, nor without the right to change what is brought", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: brought() }));
-    await tap(card, ".ov-pack button.pack-item", "Idrætstaske");
+    await tap(card, ".nx-pack .nx-chip-more", "Idrætstaske");
     expect(all(card, "dialog #thing-icon")).toEqual([]);
     unmountAll();
     const children = CHILDREN.map((child) => ({
@@ -534,7 +517,7 @@ describe("the icon of a thing a change brings, in its window", () => {
       allowed: child.allowed.filter((change) => change !== "pack_changes"),
     }));
     const other = await mount(OVERVIEW, "thu-1000", options({ week: brought(), children }));
-    await tap(other.card, ".ov-pack button.pack-item", "Kastanjer");
+    await tap(other.card, ".nx-pack .nx-chip-more", "Kastanjer");
     expect(all(other.card, "dialog #thing-icon")).toEqual([]);
   });
 });

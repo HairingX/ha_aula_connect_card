@@ -331,7 +331,7 @@ describe("the overview", () => {
     );
   });
 
-  it("puts what is important under what to bring in a wide row, beside nothing", () => {
+  it("lines up a child's day beside its name in a wide row", () => {
     const wide = "@container aula (min-width: 840px)";
     expect(declared(family, ".look-rows .ov-rows", wide)).toContain(
       "grid-template-columns: fit-content(280px) minmax(0, 1fr)",
@@ -351,12 +351,6 @@ describe("the overview", () => {
       ]),
     );
   });
-
-  it("shows a summary's later day only where it fits on the summary's one line", () => {
-    expect(declared(family, ".ov-important-sum")).toEqual(
-      expect.arrayContaining(["flex-wrap: wrap", "height: 1.3em", "overflow: hidden"]),
-    );
-  });
 });
 
 describe("a window", () => {
@@ -368,10 +362,9 @@ describe("a window", () => {
   });
 
   it("runs the flag's colour down the first day of what is important, a note marked by its subject alone", () => {
-    expect(declared(family, ".ov-due-day.is-first::before")).toContain(
+    expect(declared(family, ".due-day.is-first::before")).toContain(
       "background: var(--aula-warning)",
     );
-    expect(declared(family, ".ov-important-line").join(";")).not.toContain("border-inline-start");
     expect(declared(family, ".note-due > li.due").join(";")).not.toContain("border-inline-start");
   });
 });
@@ -397,15 +390,6 @@ describe("a list of days", () => {
       "border-top: 2px solid var(--aula-accent)",
     );
     expect(declared(family, ".week-break + li:not(.x)")).toContain("border-top: 0");
-  });
-});
-
-describe("what is important on the overview", () => {
-  it("stands apart from the subjects and things to bring, but close by on a narrow card such as a phone's", () => {
-    const narrow = "@container aula (max-width: 599px)";
-    for (const selector of [".ov-panel > .ov-important", ".ov-col > .ov-important"]) {
-      expect(declared(family, selector, narrow)).toContain("margin-top: var(--aula-space-1)");
-    }
   });
 });
 

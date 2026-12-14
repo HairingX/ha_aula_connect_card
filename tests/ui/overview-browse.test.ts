@@ -109,11 +109,6 @@ describe("browsing the overview's days", () => {
     await tap(card, '[data-detail="day-previous"]');
     expect(title(card)).toBe("I går onsdag 28. oktober");
     expect(texts(card, ".presence")).toEqual(["Gået 15.20", "Gået 14.35"]);
-    expect(texts(card, ".ov-important-head")[0]).toBe("1 vigtig ting til i går");
-    expect(texts(card, ".ov-due-head").slice(0, 2)).toEqual([
-      "I går · 28. okt.",
-      "I dag · 29. okt.",
-    ]);
     expect(texts(card, ".ov-big").map(plain)).toEqual(["I skole 8 t 10 min", "I skole 6 t 45 min"]);
   });
 

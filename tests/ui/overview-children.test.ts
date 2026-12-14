@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, Task, WeekData } from "../../src/core/types.ts";
-import { NOTE_FOLD, NOTE_FOLD_ROWS } from "../../src/ui/overview-next.ts";
+import { NOTE_FOLD, NOTE_FOLD_ROWS } from "../../src/ui/overview-children.ts";
 import { FOLD_SLACK } from "../../src/ui/primitives.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
@@ -49,7 +49,6 @@ function week(
 
 function options(more: Partial<MountOptions> = {}): MountOptions {
   return {
-    config: { new_overview: true },
     today: todayOf,
     week: week(),
     commands: {
@@ -95,13 +94,7 @@ afterEach(async () => {
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-describe("the new overview in rows", () => {
-  it("is the old overview until the dashboard asks for the new one", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { ...options(), config: {} });
-    expect(all(card, ".is-new")).toHaveLength(0);
-    expect(all(card, ".ov-pack")).toHaveLength(1);
-  });
-
+describe("the overview in rows", () => {
   it("offers to add to Husk for a child who brings nothing, where the login allows it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
     expect(texts(card, ".nx-pack-none .nx-label")).toEqual(["Husk"]);
@@ -314,7 +307,7 @@ describe("the new overview in rows", () => {
     const without = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ config: { new_overview: true, paths: { week: false } } }),
+      options({ config: { paths: { week: false } } }),
     );
     expect(all(without.card, ".nx-week")).toHaveLength(0);
   });
@@ -355,7 +348,7 @@ describe("the new overview in rows", () => {
   });
 });
 
-describe("the new overview's board, the children's own", () => {
+describe("the overview's board, the children's own", () => {
   beforeEach(() => {
     setLook("board");
   });
@@ -451,10 +444,7 @@ describe("the new overview's board, the children's own", () => {
   });
 
   it("shows tomorrow's subjects by its weekday's word once today's school is over", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1930", {
-      config: { new_overview: true },
-      week: week(),
-    });
+    const { card } = await mount(OVERVIEW, "thu-1930", { week: week() });
     expect(texts(card, ".nx-panel > .board-head")[0]).toBe("I morgen har du");
   });
 
@@ -465,7 +455,7 @@ describe("the new overview's board, the children's own", () => {
   });
 });
 
-describe("the new overview's heads and odd days", () => {
+describe("the overview's heads and odd days", () => {
   beforeEach(() => {
     setLook("rows");
   });

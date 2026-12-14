@@ -84,8 +84,8 @@ afterEach(async () => {
 describe("Ret at Husk", () => {
   it("opens the window for the day, the child chosen, at the first subject that brings something", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(texts(card, ".ov-pack .pack-edit")).toEqual(["Ret"]);
-    await tap(card, ".ov-pack .pack-edit");
+    expect(texts(card, ".nx-pack .nx-pack-head .nx-action")).toEqual(["Ret"]);
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["Torsdag 29. okt."]);
     expect(texts(card, 'dialog [aria-labelledby="pack-for"] .choice > span:last-child')).toEqual([
@@ -122,30 +122,19 @@ describe("Ret at Husk", () => {
     expect(find(card, "dialog .filled-button").disabled).toBe(true);
   });
 
-  it("offers to add to Husk for a child who brings nothing, where the login allows it", async () => {
+  it("offers to add to Husk for a child who brings nothing, for that child alone", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(all(card, ".ov-pack")).toHaveLength(1);
-    expect(texts(card, ".ov-pack-none .pack-label")).toEqual(["Husk:"]);
-    expect(texts(card, ".ov-pack-none .pack-none")).toEqual(["Intet"]);
-    expect(texts(card, ".ov-pack-none .pack-add")).toEqual(["Tilføj"]);
-    await tap(card, ".ov-pack-none .pack-add");
+    await tap(card, ".nx-pack-none .pack-add");
     expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
     expect(
       texts(card, 'dialog [aria-labelledby="pack-for"] [aria-pressed="true"] > span:last-child'),
     ).toEqual(["Oskar"]);
     expect(pressed(card, "pack-what")).toEqual(["Tilføj"]);
-    unmountAll();
-    const children = CHILDREN.map((child) => ({
-      ...child,
-      allowed: child.allowed.filter((change) => change !== "pack_changes"),
-    }));
-    const other = await mount(OVERVIEW, "thu-1000", options({ children }));
-    expect(all(other.card, ".ov-pack-none")).toEqual([]);
   });
 
   it("saves a replacement for the day shown, once, and says it is saved", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await type(card, "dialog .pack-name", "Svømmebriller");
     expect(texts(card, "dialog .info-line")).toEqual([
@@ -188,7 +177,7 @@ describe("Ret at Husk", () => {
         },
       }),
     );
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
     const save = find(card, "dialog .filled-button");
@@ -204,7 +193,7 @@ describe("Ret at Husk", () => {
 
   it("adds a thing of the standard for the whole day until further notice, for both children", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
     await tap(card, '[aria-labelledby="pack-where"] .choice', "Hele dagen");
     await tap(card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
@@ -229,7 +218,7 @@ describe("Ret at Husk", () => {
 
   it("removes a thing to a date, and waits for a date that is not before the day", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-what"] .choice', "Fjern");
     expect(all(card, '[aria-labelledby="pack-in"]')).toEqual([]);
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Idrætstaske");
@@ -252,7 +241,7 @@ describe("Ret at Husk", () => {
 
   it("says where nothing is brought to take away, and forgets the thing chosen at another place", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await tap(card, '[aria-labelledby="pack-where"] .choice', "Dansk");
     expect(pressed(card, "pack-where")).toEqual(["Dansk"]);
@@ -277,7 +266,7 @@ describe("Ret at Husk", () => {
       "thu-1000",
       options({ children, commands: { "aula_connect/pack/change/add": add } }),
     );
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await tap(card, '[aria-labelledby="pack-in"] .choice', "Idrætstaske");
@@ -301,19 +290,19 @@ describe("Ret at Husk", () => {
   it("offers only the children whose entry allows changes, and asks no one where only one is", async () => {
     const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), allowed: [] }];
     const { card } = await mount(OVERVIEW, "thu-1000", options({ children }));
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     expect(all(card, '[aria-labelledby="pack-for"]')).toEqual([]);
   });
 
   it("stands at the board's heading, in the week's Husk, and in a column", async () => {
     setLook("board");
     const { card: board } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(board, ".board-pack-head .pack-edit");
+    await tap(board, ".nx-board-pack .nx-pack-head .nx-action");
     expect(texts(board, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
     unmountAll();
     setLook("columns");
     const { card: columns } = await mount(OVERVIEW, "thu-1000", options());
-    expect(texts(columns, ".ov-pack .pack-edit")).toEqual(["Ret"]);
+    expect(texts(columns, ".nx-pack .nx-pack-head .nx-action")).toEqual(["Ret"]);
     unmountAll();
     const { card: week } = await mount(WEEK, "thu-1010", options({ config: { children: [1001] } }));
     await tap(week, '[data-block="task"] .note-pack .pack-edit');
@@ -329,7 +318,7 @@ describe("Ret where only the day brings something", () => {
 
   it("opens at the whole day, to take away what the day brings", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     expect(pressed(card, "pack-where")).toEqual(["Hele dagen"]);
     expect(pressed(card, "pack-what")).toEqual(["I stedet for"]);
     expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual(["Madpakke"]);
@@ -337,7 +326,7 @@ describe("Ret where only the day brings something", () => {
 
   it("adds to a thing that holds nothing yet", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-edit");
     expect(pressed(card, "pack-what")).toEqual(["Tilføj"]);
   });
@@ -346,7 +335,7 @@ describe("Ret where only the day brings something", () => {
 describe("Ret in a thing's window", () => {
   it("changes what the thing holds, choosing from what it holds now", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-edit");
     expect(texts(card, "dialog .pack-fixed")[0]).toBe("I Idrætstaske");
     expect(all(card, '[aria-labelledby="pack-where"]')).toEqual([]);
@@ -379,7 +368,7 @@ function lostOnce(): ReturnType<typeof vi.fn<(message: Record<string, unknown>) 
 }
 
 async function replaceBadetoj(card: Card): Promise<void> {
-  await tap(card, ".ov-pack .pack-edit");
+  await tap(card, ".nx-pack .nx-pack-head .nx-action");
   await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
   await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
 }
@@ -409,7 +398,7 @@ describe("a change of what is brought, its answer lost with the connection", () 
       "thu-1000",
       options({ commands: { "aula_connect/pack/change/add": add } }),
     );
-    await tap(card, ".ov-pack button.pack-item");
+    await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-edit");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Indesko");
     await type(card, "dialog .pack-name", "Sko");
@@ -457,7 +446,7 @@ describe("a change of what is brought, its answer lost with the connection", () 
       "thu-1000",
       options({ children, commands: { "aula_connect/pack/change/add": add } }),
     );
-    await tap(card, ".ov-pack .pack-edit");
+    await tap(card, ".nx-pack .nx-pack-head .nx-action");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
     await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
     await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
@@ -683,7 +672,7 @@ describe("the icon of a thing typed in Ret", () => {
     more: Partial<MountOptions> = {},
   ): Promise<Awaited<ReturnType<typeof mount>>> {
     const mounted = await mount(OVERVIEW, "thu-1000", options(more));
-    await tap(mounted.card, ".ov-pack .pack-edit");
+    await tap(mounted.card, ".nx-pack .nx-pack-head .nx-action");
     await tap(mounted.card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
     return mounted;
   }

@@ -88,7 +88,7 @@ describe("the overview's times", () => {
       }),
     });
     expect(all(card, ".ov-plan")).toEqual([]);
-    expect(texts(card, ".ov-big")[0]).toBe("Hentes 15.30");
+    expect(texts(card, ".ov-big")[0]).toBe("Mor henter 15.30");
     await tap(card, '[data-detail="big|1001"]');
     expect(texts(card, "dialog .detail-title")[0]).toBe("Ret tider");
     await choose(card, "Send hjem");
@@ -185,7 +185,6 @@ describe("the overview's times", () => {
     for (const [look, config] of [
       ["rows", {}],
       ["columns", {}],
-      ["rows", { new_overview: true }],
     ] as const) {
       setLook(look);
       const { card, hass } = await overview({

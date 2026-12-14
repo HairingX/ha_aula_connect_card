@@ -281,8 +281,8 @@ describe("a window opened by a tap", () => {
     at("/aula");
     const card = await mountOn("overview", { children: READING });
     const before = history.length;
-    await tap(card, '[data-detail="important|1001"]');
-    expect(location.search).toBe("?aula=vigtigt-1001");
+    await tap(card, '[data-detail="presence|1001"]');
+    expect(location.search).toBe("?aula=fremmoede-1001");
     await tap(card, "dialog .detail-close");
     const thread = card.shadowRoot?.querySelector<HTMLButtonElement>(
       '.ov-tile, [data-detail="thread|601"]',

@@ -713,14 +713,6 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|602"]',
       tag: "thread-read",
     }),
-    shot("overview", "thu-1530", tall, { children: 2, phone: "portrait", tag: "notes" }),
-    shot("overview", "thu-1530", tall, {
-      children: 2,
-      phone: "portrait",
-      click: ".ov-notes-head",
-      tag: "notes-open",
-    }),
-    shot("overview", "thu-1000", tall, { children: 2, phone: "portrait", tag: "later-flag" }),
     shot("presence", "thu-1000", tall, {
       ...VACATION_ONLY,
       children: 2,
@@ -768,7 +760,7 @@ function phone(): Shot[] {
     shot("overview", "thu-1000", tall, {
       ...BAGGED,
       phone: "portrait",
-      dialog: '.ov-pack button[data-detail$="|Idrætstaske"]',
+      dialog: '.nx-chip-more[data-detail$="|Idrætstaske"]',
       tag: "thing",
     }),
     shot("overview", "thu-1000", tall, {
@@ -781,7 +773,7 @@ function phone(): Shot[] {
       ...BAGGED,
       phone: "portrait",
       look: "board",
-      dialog: 'button.board-thing[data-detail$="|Idrætstaske"] >> nth=0',
+      dialog: '.nx-tile-more[data-detail$="|Idrætstaske"] >> nth=0',
       tag: "thing-board",
     }),
     shot("week", "thu-1000", tall, {
@@ -794,7 +786,7 @@ function phone(): Shot[] {
     shot("overview", "thu-1000", tall, {
       ...CHANGED,
       phone: "portrait",
-      dialog: ".ov-pack .pack-edit >> nth=0",
+      dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
       then: [
         '[aria-labelledby="pack-for"] .choice:nth-child(2)',
         '[aria-labelledby="pack-what"] .choice:nth-child(2)',
@@ -807,7 +799,7 @@ function phone(): Shot[] {
     shot("overview", "thu-1000", tall, {
       ...CHANGED,
       phone: "portrait",
-      dialog: '.ov-pack button[data-detail$="|Idrætstaske"] >> nth=0',
+      dialog: '.nx-chip-more[data-detail$="|Idrætstaske"] >> nth=0',
       tag: "pack-changed-thing",
     }),
     shot("week", "thu-1000", tall, {
@@ -820,7 +812,7 @@ function phone(): Shot[] {
       ...CHANGED,
       phone: "portrait",
       look: "board",
-      dialog: 'button.board-thing[data-detail$="|Idrætstaske"] >> nth=0',
+      dialog: '.nx-tile-more[data-detail$="|Idrætstaske"] >> nth=0',
       tag: "pack-changed-board",
     }),
   ];
@@ -875,11 +867,10 @@ const BAGGED = {
   })) satisfies Packed,
 };
 
-// The new overview, with Ida's first task from Thursday on done and the first thing of every
+// The overview, with Ida's first task from Thursday on done and the first thing of every
 // day packed.
 const TICKED = {
   ...BAGGED,
-  config: { new_overview: true },
   ticked: ((_child, data) => {
     const first = data.tasks.find((task) => task.type === "task" && task.date >= "2026-10-29");
     return {
@@ -894,7 +885,7 @@ const TICKED = {
   }) satisfies Ticked,
 };
 
-// The new overview with everything of every day packed.
+// The overview with everything of every day packed.
 const ALL_PACKED = {
   ...TICKED,
   ticked: ((_child, data) => ({
@@ -989,7 +980,7 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
     theme,
     locale,
     phone: "portrait" as const,
-    dialog: ".ov-pack .pack-edit >> nth=0",
+    dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
     then: [
       '[aria-labelledby="pack-what"] .choice:nth-child(2)',
       '[aria-labelledby="pack-in"] .choice:nth-child(7)',
@@ -1008,7 +999,7 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
       theme,
       locale,
       phone: "portrait",
-      dialog: '.ov-pack button[data-detail$="|Kastanjer"] >> nth=0',
+      dialog: '.nx-chip-more[data-detail$="|Kastanjer"] >> nth=0',
       tag: "pack-icon-thing",
     }),
   ];
@@ -1040,12 +1031,6 @@ function comingShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
       tag: "album-unseen",
     }),
     shot("overview", "thu-1000", tall, { ...look, ...EMPTY_PACK, tag: "pack-none" }),
-    shot("overview", "thu-1000", tall, {
-      ...look,
-      ...EMPTY_PACK,
-      config: { new_overview: true },
-      tag: "pack-none-new",
-    }),
   ];
 }
 
@@ -1313,23 +1298,23 @@ function family(width: number): Shot[] {
 
 const SETS: Record<string, () => Shot[]> = {
   fresh: () => [
-    shot("overview", "thu-1000", 380, { ...TICKED, tag: "new-rows" }),
-    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "new-columns" }),
-    shot("overview", "thu-1000", 800, { ...TICKED, look: "board", tag: "new-board" }),
-    shot("overview", "thu-1000", 800, { ...ALL_PACKED, look: "board", tag: "new-board-packed" }),
+    shot("overview", "thu-1000", 380, { ...TICKED, tag: "ticked" }),
+    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "columns-ticked" }),
+    shot("overview", "thu-1000", 800, { ...TICKED, look: "board", tag: "board-ticked" }),
+    shot("overview", "thu-1000", 800, { ...ALL_PACKED, look: "board", tag: "board-packed" }),
     shot("overview", "thu-1000", 380, {
       ...TICKED,
       theme: "dark",
       locale: "en-US",
-      tag: "new-rows-dark-en",
+      tag: "ticked-dark-en",
     }),
-    shot("overview", "thu-1000", 1216, { ...TICKED, tag: "new-rows-wide" }),
+    shot("overview", "thu-1000", 1216, { ...TICKED, tag: "ticked-wide" }),
     shot("overview", "thu-1000", 800, {
       ...TICKED,
       look: "board",
-      config: { new_overview: true, board: { clock: "analog" } },
+      config: { board: { clock: "analog" } },
       answers: HOURS_ANSWERS,
-      tag: "new-board-analog",
+      tag: "board-ticked-analog",
     }),
   ],
   docs: () => [
@@ -1390,20 +1375,20 @@ const SETS: Record<string, () => Shot[]> = {
         ),
       ),
     ),
-    // The new overview, in trial: what is brought and the homework, each ticked.
+    // What is brought and the homework, each ticked.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).flatMap((locale) => [
-        shot("overview", "thu-1000", 380, { ...TICKED, theme, locale, tag: "new-rows" }),
+        shot("overview", "thu-1000", 380, { ...TICKED, theme, locale, tag: "ticked" }),
         shot("overview", "thu-1000", 800, {
           ...TICKED,
           theme,
           locale,
           look: "board",
-          tag: "new-board",
+          tag: "board-ticked",
         }),
       ]),
     ),
-    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "new-columns" }),
+    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "columns-ticked" }),
     // The day before, browsed to with ‹: when the children came and went, as it was kept.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).map((locale) =>
