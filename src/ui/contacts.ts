@@ -18,6 +18,7 @@ import {
   apiError,
   aula,
   icon,
+  label,
   listOf,
   loading,
   turnedOff,
@@ -369,7 +370,10 @@ export function renderContacts(
                     }}
                   >
                     <span class="news-main">
-                      <span class="news-title">${aula(contact.name, ctx)}</span>
+                      <span class="news-title">
+                        ${aula(contact.name, ctx)}
+                        ${contact.own ? label(t("contactsOwn")) : nothing}
+                      </span>
                       ${line ? html`<span class="news-by">${aula(line, ctx)}</span>` : nothing}
                     </span>
                     ${icon("mdi:chevron-right", "chevron-end")}

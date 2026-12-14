@@ -291,11 +291,12 @@ set up: the README.
   - `aula_connect/contact_groups/subscribe` with `entry_id`, where the entry reads `contacts`,
     sends `groups`, each with `id`, `name`, `default` (the one Aula's portal shows first) and
     `children`, the ids of the children in it; they are read when a subscription starts and they
-    are a week old. `aula_connect/contacts` with `entry_id` and `group_id` answers with
-    `children`, the children of its contact list in Aula's order, each with `id`, `name`,
-    `first_name` and `guardians`, each with `id`, `name`, `first_name`, `relation` (empty where
-    not told), `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where not
-    shown); the household's own children are left out. The groups are one list to choose from,
+    are a week old. `aula_connect/contacts` with `entry_id` and `group_id` answers with `group`
+    (`id`, `name`) and `children`, every child of its contact list in Aula's order, so that the
+    whole class is there, each with `id`, `own` (one of the household's own, shown marked),
+    `name`, `first_name` and `guardians`, each with `id`, `name`, `first_name`, `relation` (empty
+    where not told), `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where
+    not shown). The groups are one list to choose from,
     under the children shown in them where they are not all one child's. Aula
     Connect keeps each list in memory a week after it was read, then forgets it; **Opdater**
     forgets them all and reads the groups again, and a reload or an unload forgets them.

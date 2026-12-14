@@ -294,6 +294,7 @@ const TEXTS = {
   navContacts: ["Contacts", "Kontakter"],
   contactsSearch: ["Search by child or parent", "Søg efter barn eller forælder"],
   contactsNone: ["No contacts", "Ingen kontakter"],
+  contactsOwn: ["Your child", "Jeres barn"],
   contactsNoMatch: ["No one matches “{query}”", "Ingen matcher “{query}”"],
   contactsNoGroups: ["The children are in no group", "Børnene er ikke i nogen gruppe"],
   contactsGroup: ["Group", "Gruppe"],

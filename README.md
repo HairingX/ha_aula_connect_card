@@ -972,8 +972,9 @@ under the name of the child they are for where the children are not in the same 
 finds a child by its name or a guardian's. Each child is a line with its guardians and what they
 are to it, and a tap opens what each guardian lets Aula show of how to reach them: mobile, home
 and work phone, email and address. A tap on a number calls it, on the email writes to it, and on
-the address asks whether to show it on a map, where it is pinned to navigate to. The household's
-own children are left out. Aula Connect keeps the lists in memory for a week, never on disk, and
+the address asks whether to show it on a map, where it is pinned to navigate to. Every child of
+the group is listed, so that the whole class is seen, the household's own marked **Jeres barn**.
+Aula Connect keeps the lists in memory for a week, never on disk, and
 the page only while it is shown: a group's children are asked when its list is shown or chosen,
 and Aula Connect answers from what it keeps; **Opdater**, at the top, has them read from Aula now.
 

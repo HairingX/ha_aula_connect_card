@@ -434,9 +434,11 @@ const SAM = {
  * child with a guardian Aula tells no relation of and one who shows no way to reach them.
  */
 export const CONTACTS = {
+  group: { id: 61, name: "3.B" },
   children: [
     {
       id: 53,
+      own: false,
       name: "Alma Hansen",
       first_name: "Alma",
       guardians: [
@@ -451,9 +453,18 @@ export const CONTACTS = {
         { id: 43, name: "Ulla Ukendt", first_name: "Ulla", relation: "Mor", ...NOT_SHOWN },
       ],
     },
-    { id: 51, name: "Bo Sample", first_name: "Bo", guardians: [SAM] },
-    { id: 54, name: "Ea Enlig", first_name: "Ea", guardians: [] },
-    { id: 52, name: "Mo Sample", first_name: "", guardians: [SAM] },
+    { id: 51, own: false, name: "Bo Sample", first_name: "Bo", guardians: [SAM] },
+    { id: 54, own: false, name: "Ea Enlig", first_name: "Ea", guardians: [] },
+    {
+      id: 1001,
+      own: true,
+      name: "Ida Testesen",
+      first_name: "Ida",
+      guardians: [
+        { id: 44, name: "Lene Testesen", first_name: "Lene", relation: "Mor", ...NOT_SHOWN },
+      ],
+    },
+    { id: 52, own: false, name: "Mo Sample", first_name: "", guardians: [SAM] },
   ],
 };
 

@@ -1926,6 +1926,7 @@ function contactChild(item: Fields): ContactChild | undefined {
   if (typeof item.id !== "number") return undefined;
   return {
     id: item.id,
+    own: item.own === true,
     name: or(item.name, ""),
     first_name: or(item.first_name, ""),
     guardians: items(item.guardians, guardian),

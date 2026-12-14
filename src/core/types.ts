@@ -858,6 +858,8 @@ export interface ContactGuardian {
 export interface ContactChild {
   /** Aula's id of the child. */
   id: number;
+  /** Whether it is one of the household's own children. */
+  own: boolean;
   /** The child's name. */
   name: string;
   /** The child's first name. */

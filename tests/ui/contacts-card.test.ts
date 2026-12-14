@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 describe("the contact lists", () => {
-  it("lists the children of the children's own class first, each with its guardians", async () => {
+  it("lists every child of the children's own class first, each with its guardians, the household's own marked", async () => {
     const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands(),
@@ -83,11 +83,14 @@ describe("the contact lists", () => {
       "Alma Hansen",
       "Bo Sample",
       "Ea Enlig",
+      "Ida Testesen Jeres barn",
       "Mo Sample",
     ]);
+    expect(texts(card, ".news-title .label")).toEqual(["Jeres barn"]);
     expect(texts(card, ".news-by")).toEqual([
       "Kim Hansen · Mor Ulla Ukendt",
       "Far Sam Sample",
+      "Mor Lene Testesen",
       "Far Sam Sample",
     ]);
     expect(asked(hass.callWS.mock.calls, "contacts")).toEqual([
@@ -126,7 +129,7 @@ describe("the contact lists", () => {
     select.dispatchEvent(new Event("change"));
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(1);
-    expect(texts(card, ".news-title")).toHaveLength(4);
+    expect(texts(card, ".news-title")).toHaveLength(5);
   });
 
   it("asks a group's children when its list is opened and on Opdater, not when the groups are sent anew", async () => {
@@ -362,7 +365,7 @@ describe("the contact lists as the card reads them", () => {
     ]);
     expect(view.loading).toBe(false);
     expect(view.errors).toHaveLength(1);
-    expect(findContacts(CONTACTS.children, "")).toHaveLength(4);
+    expect(findContacts(CONTACTS.children, "")).toHaveLength(5);
   });
 
   it("puts each child's own groups first, then those of several children, in the children's order", () => {
@@ -399,8 +402,10 @@ describe("the contact lists as the card reads them", () => {
         () =>
           Promise.resolve({
             children: [
+              { id: 4, own: true, name: "Al", guardians: [] },
               {
                 id: 5,
+                own: "yes",
                 name: "Bo",
                 guardians: [{ id: 6, name: "Sam", mobile_phone: "", relation: 3 }, { name: "x" }],
               },
@@ -411,8 +416,10 @@ describe("the contact lists as the card reads them", () => {
         61,
       ),
     ).resolves.toEqual([
+      { id: 4, own: true, name: "Al", first_name: "", guardians: [] },
       {
         id: 5,
+        own: false,
         name: "Bo",
         first_name: "",
         guardians: [
