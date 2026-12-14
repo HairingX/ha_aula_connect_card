@@ -858,7 +858,7 @@ tiles: each album's first picture, title and day, and
 they will be, and every tile whose picture is coming shimmers until it has come - still, for one
 whose device asks for less motion.
 A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
-the unseen marked with a dot, 60 at a time, the next read as the last near the screen. Over the
+the unseen marked with a dot, 12 at a time as Aula's web app reads them, the next read as the last near the screen; an address naming a picture further back reads on to it. Over the
 pictures, where the album has unseen ones, the window says how many, marked with the same dot, beside
 **Markér som set**, which tells Aula you have seen them all, where Aula Connect's options allow
 marking pictures seen. The window opens at

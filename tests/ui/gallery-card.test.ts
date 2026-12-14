@@ -291,9 +291,7 @@ describe("an album's window", () => {
     expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
   });
 
-  it("opens at once with what the list tells and plain grey tiles for a screenful of pictures, saying only to a screen reader that they come", async () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 844);
+  it("opens at once with what the list tells and plain grey tiles for a page of pictures, saying only to a screen reader that they come", async () => {
     let answer: (page: unknown) => void = () => undefined;
     const album = vi.fn(
       (): Promise<unknown> =>
@@ -314,9 +312,9 @@ describe("an album's window", () => {
     expect(all(card, "dialog .detail-labels .gallery-count-slot")).toHaveLength(1);
     const grid = present(root(card).querySelector("dialog .gallery-grid"));
     expect(grid.getAttribute("aria-busy")).toBe("true");
-    // Three tiles of at least 96 pixels across a phone, nine rows down it.
+    // As many as a page Aula Connect answers with holds.
     const slots = all(card, "dialog .gallery-slot");
-    expect(slots).toHaveLength(27);
+    expect(slots).toHaveLength(12);
     // Which pictures the list's thumbnails are is not known, so no tile shows one.
     expect(slots.flatMap((slot) => [...slot.querySelectorAll("img")])).toEqual([]);
     // The rest fill in as Aula answers, in the same window.
@@ -328,11 +326,11 @@ describe("an album's window", () => {
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["70 billeder"]);
     expect(texts(card, 'dialog .sr[role="status"]')).toEqual([""]);
-    // A later page is a screenful again, or as many as are left.
+    // A later page is a page again, or as many as are left.
     const [observer] = Near.made;
     const [foot] = present(observer).watched;
     await nearFoot(card);
-    expect(all(card, "dialog .gallery-slot")).toHaveLength(27);
+    expect(all(card, "dialog .gallery-slot")).toHaveLength(12);
     expect(all(card, "dialog .status")).toEqual([]);
     // What the browser told before the page was asked for asks for it no more.
     present(observer).callback(
@@ -350,12 +348,6 @@ describe("an album's window", () => {
     await settled(card);
     expect(all(card, "dialog .gallery-foot")).toEqual([]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(6);
-    vi.stubGlobal("innerWidth", 3000);
-    vi.stubGlobal("innerHeight", 3000);
-    await tap(card, "dialog .detail-close");
-    await tap(card, '[data-detail="album|703"]');
-    // Never more than the page Aula answers with.
-    expect(all(card, "dialog .gallery-slot")).toHaveLength(60);
   });
 
   it("shows an album opened again from its pictures read, asking Aula nothing, for 45 minutes after", async () => {

@@ -372,6 +372,56 @@ describe("a window opened from an address", () => {
     expect(windowText(gone)).toContain("Ikke fundet");
   });
 
+  it("reads an album's pages until the picture its address names, and no further", async () => {
+    const album = vi.fn((message: Record<string, unknown>) => ({
+      ...ALBUM,
+      total: 15,
+      index: Number(message.index),
+      media: ALBUM.media.map((media) => ({ ...media, id: media.id + Number(message.index) })),
+    }));
+    at("/aula/billeder?aula=billede-701-812");
+    const card = await mountOn("gallery", {
+      commands: { ...COMMANDS, "aula_connect/album": album },
+    });
+    await settled(card);
+    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5, 10]);
+    expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
+    expect(location.search).toBe("?aula=billede-701-812");
+    unmountAll();
+    album.mockClear();
+    at("/aula/billeder?aula=billede-701-999");
+    const missing = await mountOn("gallery", {
+      commands: { ...COMMANDS, "aula_connect/album": album },
+    });
+    await settled(missing);
+    // Not in the album at all: every page is read once, then its pictures are shown.
+    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5, 10]);
+    expect(missing.shadowRoot?.querySelector(".viewer")).toBeNull();
+    expect(location.search).toBe("?aula=album-701");
+  });
+
+  it("reads on from the pages kept for a picture its address names further back", async () => {
+    const album = vi.fn((message: Record<string, unknown>) => ({
+      ...ALBUM,
+      album: { ...ALBUMS.albums[0], id: 706 },
+      total: 10,
+      index: Number(message.index),
+      media: ALBUM.media.map((media) => ({ ...media, id: media.id + Number(message.index) })),
+    }));
+    const commands = { ...COMMANDS, "aula_connect/album": album };
+    at("/aula/billeder?aula=billede-706-802");
+    const first = await mountOn("gallery", { commands });
+    await settled(first);
+    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0]);
+    first.remove();
+    at("/aula/billeder?aula=billede-706-808");
+    const again = await mountOn("gallery", { commands });
+    await settled(again);
+    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5]);
+    expect(again.shadowRoot?.querySelector(".viewer")).not.toBeNull();
+    expect(location.search).toBe("?aula=billede-706-808");
+  });
+
   it("opens an album and a picture again from what was read, as when the cards are made anew", async () => {
     const album = vi.fn(() => ({
       ...ALBUM,

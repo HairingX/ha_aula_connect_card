@@ -209,6 +209,10 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       open.advance = false;
       if (open.wanted !== undefined) {
         const at = open.media.findIndex((media) => media.id === open.wanted);
+        if (at < 0 && page.media.length > 0 && open.media.length < open.total) {
+          readPage(item, open, state);
+          return;
+        }
         open.wanted = undefined;
         show(open, at < 0 ? undefined : at, item, state);
       }
@@ -764,15 +768,7 @@ function watchFoot(open: AlbumWindow, state: CardState, element: Element | undef
 }
 
 /** The most pictures a page of an album holds, as Aula Connect answers. */
-const PAGE = 60;
-
-// As many tiles as the screen holds, at the grid's smallest, and no more than a page.
-function screenful(): number {
-  return Math.min(
-    PAGE,
-    Math.max(1, Math.floor(window.innerWidth / 100)) * Math.ceil(window.innerHeight / 100),
-  );
-}
+const PAGE = 12;
 
 // The album's pictures as tiles. While a page comes, grey tiles stand where it will be, so that the
 // window has its size before the pictures do, and a screen reader is told; where the pictures
@@ -785,11 +781,7 @@ function pictures(
 ): TemplateResult {
   const { t } = ctx;
   const read = open.media.length;
-  const coming = !open.busy
-    ? 0
-    : read === 0
-      ? Math.max(item.album.thumbnails.length, screenful())
-      : Math.min(open.total - read, screenful());
+  const coming = !open.busy ? 0 : read === 0 ? PAGE : Math.min(open.total - read, PAGE);
   return html`<ul class="gallery-grid" aria-busy=${open.busy ? "true" : "false"}>
       ${open.media.map((media, index) => thumb(media, index, open, item, state, ctx))}
       ${Array.from(
@@ -974,6 +966,10 @@ export function openAlbum(
   );
   if (kept && picture !== undefined) {
     const at = open.media.findIndex((media) => media.id === picture);
+    if (at < 0 && open.media.length < open.total) {
+      readPage(open.item, open, state);
+      return;
+    }
     open.wanted = undefined;
     show(open, at < 0 ? undefined : at, open.item, state);
   }
