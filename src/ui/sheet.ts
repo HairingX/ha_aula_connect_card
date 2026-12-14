@@ -1496,6 +1496,11 @@ class Sheet {
             id=${id}
             role="group"
             aria-label=${t("kgOftenUsed")}
+            @mousedown=${(event: Event) => {
+              // Safari focuses no button on a tap: the focus would leave the field, closing the
+              // list before the tap is taken.
+              event.preventDefault();
+            }}
             @keydown=${(event: KeyboardEvent) => {
               if (event.key !== "Escape") return;
               event.preventDefault();

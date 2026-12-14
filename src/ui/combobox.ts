@@ -87,6 +87,8 @@ interface Option {
   readonly value: string;
   readonly label: string;
   readonly hint: string | undefined;
+  /** What the parent is to the child, "Far", by which it is found too. */
+  readonly relation?: string;
 }
 
 const MAX_CONTACTS = 8;
@@ -156,6 +158,7 @@ export function comboField(options: ComboOptions): TemplateResult {
       value,
       label: item.label,
       hint: [item.hint, can(item.kids)].filter(Boolean).join(" · "),
+      relation: item.hint,
     })),
     ...[...others.values()].map((item) => {
       const lacking = kids.filter((kid) => !item.kids.includes(kid));
@@ -171,7 +174,10 @@ export function comboField(options: ComboOptions): TemplateResult {
           .join(" · "),
       };
     }),
-  ].filter((option) => !typed || matches(option.label, query));
+  ].filter(
+    (option: Option) =>
+      !typed || matches(option.label, query) || matches(option.relation ?? "", query),
+  );
   const { contacts } = options;
   const searching = typed && contacts !== undefined && query.length >= 2;
   const found: Option[] = [];
@@ -194,9 +200,13 @@ export function comboField(options: ComboOptions): TemplateResult {
         });
       }
   }
-  // A saved name typed out in full is that name, not a new one to add.
+  // A saved name typed out in full is that name, not a new one to add; so is what one parent
+  // alone is to the child, "Far".
+  const same = (text: string): boolean => text.toLocaleLowerCase() === query.toLocaleLowerCase();
+  const related = saved.filter((option) => same(option.relation ?? ""));
   const exact = typed
-    ? saved.find((option) => option.label.toLocaleLowerCase() === query.toLocaleLowerCase())
+    ? (saved.find((option) => same(option.label)) ??
+      (related.length === 1 ? related[0] : undefined))
     : undefined;
   const extra: Option[] = [
     ...(searching && contacts.failed
@@ -287,6 +297,7 @@ export function comboField(options: ComboOptions): TemplateResult {
                     .join(" · "),
                 })
               : "",
+            mixed ? t("kgEmptyKeeps") : "",
             contacts ? t("kgSearchContacts") : "",
             adding.length > 0 && options.value !== ""
               ? kids.length === adding.length

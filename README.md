@@ -627,7 +627,8 @@ a row says **Hver sin**, and left empty, each keeps its own:
 - **Sådan kommer … hjem**, one field that opens the device's own list of **Hentes af**,
   **Selvbestemmer**, **Send hjem** and **Gå hjem med**, those the institutions offer, each saying
   for which children it is not offered, and what follows from it right under it: for **Hentes af**, who collects - the parents and the others who may collect
-  them, filtered as you type, and, from two letters, the classes' contact lists where the login
+  them, filtered as you type by name or by what they are to the child - "Far" is the father -
+  and, from two letters, the classes' contact lists where the login
   reads them; a name not saved before is added for the children who have it not before the times
   are saved, once, only where it was chosen; a name typed and left unchosen stays in the field,
   which says to choose or clear it, and nothing is saved meanwhile. **Tilføj** at the end of its

@@ -270,6 +270,33 @@ describe("a time chosen", () => {
 });
 
 describe("who collects", () => {
+  it("finds a parent by what they are to the child, and takes them rather than a new name", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    const who = find(card, "#kg-who", undefined, HTMLInputElement);
+    who.dispatchEvent(new Event("focus"));
+    who.value = "far";
+    who.dispatchEvent(new Event("input"));
+    await settled(card);
+    expect(texts(card, "dialog .kg-option .kg-option-label")).toEqual(["Peter Testesen"]);
+    who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settled(card);
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Peter Testesen");
+    expect(texts(card, "dialog .kg-changes li")).toEqual([
+      "Henter: Lise Testesen (Mor) → Peter Testesen (Far)",
+    ]);
+  });
+
+  it("says a field left empty for children collected by different people keeps each one's own", async () => {
+    const { card } = await presence();
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Hentes af");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("");
+    expect(texts(card, "#kg-who-help")).toEqual([
+      "Før: Ida – Mor · Oskar – ingen. Tomt felt: hver beholder sin.",
+    ]);
+  });
+
   it("is asked as soon as the child is collected, with the names used most behind its ✦", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
@@ -284,6 +311,43 @@ describe("who collects", () => {
     expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(["Lise Testesen (Mor)"]);
     await leave(card, "dialog .kg-suggest-scope", null);
     expect(all(card, "#kg-suggest-who")).toHaveLength(0);
+  });
+
+  it("takes a name used most on a tap that would move the focus, as Safari moves it", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, '.kg-suggest-open[data-suggest="who"]');
+    const item = find(card, "#kg-suggest-who .kg-suggest-item", "Mormor Grethe", HTMLElement);
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    item.dispatchEvent(press);
+    // Safari focuses no button on a tap: the focus leaves for nothing, unless the press is held.
+    if (!press.defaultPrevented) {
+      find(card, "dialog .kg-suggest-scope", undefined, HTMLElement).dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
+      );
+      await settled(card);
+    }
+    root(card).querySelector<HTMLElement>("#kg-suggest-who .kg-suggest-item")?.click();
+    await settled(card);
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Mormor Grethe");
+  });
+
+  it("takes a time used most on a tap that would move the focus, as Safari moves it", async () => {
+    const { card } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, '.kg-suggest-open[data-suggest="exit"]');
+    const item = find(card, "#kg-suggest-exit .kg-suggest-item", "14.00", HTMLElement);
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    item.dispatchEvent(press);
+    if (!press.defaultPrevented) {
+      find(card, "dialog .kg-time-field:has(#kg-exit)", undefined, HTMLElement).dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
+      );
+      await settled(card);
+    }
+    root(card).querySelector<HTMLElement>("#kg-suggest-exit .kg-suggest-item")?.click();
+    await settled(card);
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("14:00");
   });
 
   it("gives the focus back to the field after a name used most is taken, its list left closed", async () => {

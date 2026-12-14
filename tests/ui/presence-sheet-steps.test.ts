@@ -8,7 +8,7 @@ import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { CONTACT_GROUPS, CONTACTS, todayOf } from "../fixtures/family.ts";
 import { all, type Card } from "../fixtures/mount.ts";
-import { plansOf } from "../fixtures/plans.ts";
+import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
@@ -418,6 +418,36 @@ describe("the sheet's fields", () => {
     );
     await tap(card, "dialog .face-choice", "Ida");
     expect(all(card, "dialog #kg-type")).toHaveLength(0);
+  });
+
+  it("saves only what was changed, each child keeping its own of what was not", async () => {
+    const oskars = (message: Record<string, unknown>): Record<string, unknown> => {
+      const found = plansOf(message) as { days: { date: string; plan: unknown }[] };
+      if (message.child_id !== 1002) return found;
+      const plan = { ...THURSDAYS, id: 21, exit_with: "Mormor Grethe", repeat: "never" };
+      return {
+        ...found,
+        days: found.days.map((day) => (day.date === "2026-10-29" ? { ...day, plan } : day)),
+      };
+    };
+    const { card, hass } = await presence({
+      commands: commands({ "aula_connect/plans/subscribe": oskars }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("");
+    await write(card, "#kg-entry", "07:45");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(
+      sent(hass, "plan/save").map((message) => [
+        message.child_id,
+        message.entry,
+        message.exit_with,
+      ]),
+    ).toEqual([
+      [1001, "07:45", "Lise Testesen (Mor)"],
+      [1002, "07:45", "Mormor Grethe"],
+    ]);
   });
 
   it("keeps a mixed time where it is emptied, asks how a child goes home, and counts the errors", async () => {
