@@ -5419,7 +5419,6 @@ export const presence = css`
   .kg-add-name {
     margin-inline-end: calc(-1 * var(--aula-space-4));
   }
-  .kg-who-hint,
   .kg-status {
     margin: 0;
     color: var(--aula-text-2);

@@ -13,7 +13,7 @@ import type { ViewContext } from "../core/context.ts";
 import { SEARCHING_MS, STATUS_PAUSE_MS } from "./records.ts";
 import type { ContactChild, PlansData } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
-import { joinSentences, possessive, whoText } from "./plan-lines.ts";
+import { joinSentences, possessive } from "./plan-lines.ts";
 import { icon, listOf } from "./primitives.ts";
 
 /** What the combobox holds while the sheet is open. */
@@ -97,36 +97,19 @@ function matches(text: string, query: string): boolean {
   return text.toLocaleLowerCase().includes(query.toLocaleLowerCase());
 }
 
-/** Returns the name the field shows for `value`: a parent's own name, else as Aula writes it. */
-function shownOf(kids: readonly ComboKid[], value: string): string {
-  const [first] = kids;
-  if (!first || value === "") return "";
-  const parent = first.data.pickup.parents.find((p) => parentValue(p) === value);
-  return parent ? parent.name : whoText(value, first.data);
-}
-
 /** Returns what the user typed as a search, trimmed; undefined where nothing other than the name is. */
-export function searched(
-  combo: Combo,
-  kids: readonly ComboKid[],
-  value: string,
-): string | undefined {
+export function searched(combo: Combo, value: string): string | undefined {
   const query = (combo.query ?? "").trim();
-  return combo.query === undefined || query === "" || query === shownOf(kids, value)
-    ? undefined
-    : query;
+  return combo.query === undefined || query === "" || query === value ? undefined : query;
 }
 
 /** Renders the combobox. */
 export function comboField(options: ComboOptions): TemplateResult {
   const { combo, kids, ctx } = options;
   const { t } = ctx;
-  const [first] = kids;
-  const parentOf = first?.data.pickup.parents.find((p) => parentValue(p) === options.value);
-  const shownValue = shownOf(kids, options.value);
   const open = combo.query !== undefined;
   const query = (combo.query ?? "").trim();
-  const typed = searched(combo, kids, options.value) !== undefined;
+  const typed = searched(combo, options.value) !== undefined;
   const names = (list: readonly ComboKid[]): string =>
     listOf(
       list.map((kid) => kid.name),
@@ -289,12 +272,7 @@ export function comboField(options: ComboOptions): TemplateResult {
           [
             mixed
               ? t("kgBefore", {
-                  list: kids
-                    .map(
-                      (kid) =>
-                        `${kid.name} – ${kid.own ? whoText(kid.own, kid.data) : t("kgNone")}`,
-                    )
-                    .join(" · "),
+                  list: kids.map((kid) => `${kid.name} – ${kid.own || t("kgNone")}`).join(" · "),
                 })
               : "",
             mixed ? t("kgEmptyKeeps") : "",
@@ -322,11 +300,11 @@ export function comboField(options: ComboOptions): TemplateResult {
         aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
         aria-describedby="kg-who-help kg-who-error"
         aria-invalid=${options.errors.length > 0 ? "true" : "false"}
-        .value=${combo.query ?? combo.left ?? shownValue}
+        .value=${combo.query ?? combo.left ?? options.value}
         ?disabled=${options.busy}
         @focus=${() => {
           if (combo.query === undefined && !combo.quiet) {
-            combo.query = combo.left ?? shownValue;
+            combo.query = combo.left ?? options.value;
             combo.left = undefined;
             options.changed();
           }
@@ -339,7 +317,7 @@ export function comboField(options: ComboOptions): TemplateResult {
         @keydown=${(event: KeyboardEvent) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            combo.query ??= shownValue;
+            combo.query ??= options.value;
             const step = event.key === "ArrowDown" ? 1 : -1;
             combo.active = all.length === 0 ? -1 : (combo.active + step + all.length) % all.length;
             options.changed();
@@ -371,13 +349,7 @@ export function comboField(options: ComboOptions): TemplateResult {
         }}
       />${options.adorn.button}${options.adorn.list}
     </div>
-    <p class="field-help" id="kg-who-help" ?hidden=${!parentOf && help === ""}>
-      ${
-        parentOf && combo.left === undefined
-          ? html`<span class="kg-who-hint">${parentOf.relation}</span>`
-          : nothing
-      }${parentOf && combo.left === undefined && help !== "" ? " · " : ""}${help}
-    </p>
+    <p class="field-help" id="kg-who-help" ?hidden=${help === ""}>${help}</p>
     ${open && status !== "" ? html`<p class="kg-status">${status}</p>` : nothing}
     <div
       id="kg-who-list"

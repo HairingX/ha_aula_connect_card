@@ -1805,7 +1805,7 @@ class Sheet {
       needs: this.#needsName(kid),
     }));
     // The contact lists are read only once a search is typed, as most choose a name saved.
-    const wanted = (searched(this.#combo, kids, value) ?? "").length >= 2;
+    const wanted = (searched(this.#combo, value) ?? "").length >= 2;
     const groups = source && wanted ? source.groups() : undefined;
     const contacts = source
       ? (groups?.data ?? []).map((group) =>

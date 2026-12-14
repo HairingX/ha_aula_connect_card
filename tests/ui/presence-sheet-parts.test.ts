@@ -43,7 +43,7 @@ describe("the times sheet at a glance", () => {
     expect(find(card, "dialog .kg-add-name").getAttribute("aria-label")).toBe(
       "Tilføj henteansvarlig",
     );
-    expect(texts(card, "#kg-who-help")).toEqual(["Mor"]);
+    expect(all(card, "dialog .kg-who-hint")).toHaveLength(0);
     expect(all(card, "#kg-comment")).toHaveLength(0);
     expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual([
       "Fritidsaktivitet",
@@ -281,7 +281,7 @@ describe("who collects", () => {
     expect(texts(card, "dialog .kg-option .kg-option-label")).toEqual(["Peter Testesen"]);
     who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await settled(card);
-    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Peter Testesen");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Peter Testesen (Far)");
     expect(texts(card, "dialog .kg-changes li")).toEqual([
       "Henter: Lise Testesen (Mor) → Peter Testesen (Far)",
     ]);
@@ -293,14 +293,14 @@ describe("who collects", () => {
     await choose(card, "Hentes af");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("");
     expect(texts(card, "#kg-who-help")).toEqual([
-      "Før: Ida – Mor · Oskar – ingen. Tomt felt: hver beholder sin.",
+      "Før: Ida – Lise Testesen (Mor) · Oskar – ingen. Tomt felt: hver beholder sin.",
     ]);
   });
 
   it("is asked as soon as the child is collected, with the names used most behind its ✦", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Lise Testesen");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Lise Testesen (Mor)");
     expect(all(card, "dialog .kg-adorned #kg-who")).toHaveLength(1);
     await tap(card, '.kg-suggest-open[data-suggest="who"]');
     expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(["Mormor Grethe"]);

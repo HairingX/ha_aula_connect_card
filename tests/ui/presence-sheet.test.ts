@@ -82,8 +82,8 @@ describe("who collects", () => {
   it("offers the names saved, filtered as the user types, by the arrow keys and Enter", async () => {
     const { card, hass } = await presence();
     await tap(card, row(1001, TODAY));
-    expect(who(card).value).toBe("Lise Testesen");
-    expect(texts(card, "dialog .kg-who-hint")).toEqual(["Mor"]);
+    expect(who(card).value).toBe("Lise Testesen (Mor)");
+    expect(all(card, "dialog .kg-who-hint")).toHaveLength(0);
     who(card).dispatchEvent(new Event("focus"));
     await settled(card);
     expect(who(card).getAttribute("aria-expanded")).toBe("true");
@@ -97,8 +97,8 @@ describe("who collects", () => {
     await key(card, "ArrowUp");
     expect(who(card).getAttribute("aria-activedescendant")).toBe("kg-who-0");
     await key(card, "Enter");
-    expect(who(card).value).toBe("Peter Testesen");
-    expect(texts(card, "dialog .kg-who-hint")).toEqual(["Far"]);
+    expect(who(card).value).toBe("Peter Testesen (Far)");
+    expect(all(card, "dialog .kg-who-hint")).toHaveLength(0);
     await key(card, "Escape");
     await key(card, "ArrowDown");
     expect(who(card).getAttribute("aria-expanded")).toBe("true");
@@ -124,8 +124,8 @@ describe("who collects", () => {
     await search(card, "peter testesen");
     who(card).dispatchEvent(new Event("blur"));
     await settled(card);
-    expect(who(card).value).toBe("Peter Testesen");
-    expect(texts(card, "dialog .kg-who-hint")).toEqual(["Far"]);
+    expect(who(card).value).toBe("Peter Testesen (Far)");
+    expect(all(card, "dialog .kg-who-hint")).toHaveLength(0);
     await search(card, "Peter");
     who(card).dispatchEvent(new Event("blur"));
     await settled(card);
@@ -133,7 +133,7 @@ describe("who collects", () => {
     who(card).dispatchEvent(new Event("focus"));
     await settled(card);
     await key(card, "Escape");
-    expect(who(card).value).toBe("Peter Testesen");
+    expect(who(card).value).toBe("Peter Testesen (Far)");
     await save(card);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Peter Testesen (Far)" });
     expect(sent(hass, "pickup/add")).toEqual([]);
@@ -158,7 +158,7 @@ describe("who collects", () => {
     expect(who(card).value).toBe("Onkel Bo");
     expect(options(card)).toEqual(["Tilføj ”Onkel Bo” som henteansvarlig"]);
     await key(card, "Escape");
-    expect(who(card).value).toBe("Lise Testesen");
+    expect(who(card).value).toBe("Lise Testesen (Mor)");
     expect(texts(card, "#kg-save-note")).not.toContain("Vælg eller ryd navnet i Hvem henter.");
   });
 

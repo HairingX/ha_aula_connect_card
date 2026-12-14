@@ -618,7 +618,8 @@ child that cannot be chosen says why, and one the children's bar hides is offere
 
 The sheet asks what Aula asks, as far as each child's institution lets the family set it, one field
 for all the children chosen, all on one page. Where their values differ, a field says what each had,
-a row says **Hver sin**, and left empty, each keeps its own:
+a row says **Hver sin**, and left empty, each keeps its own. A field shows the value saved as it
+is, as "Lise Testesen (Mor)"; only what is changed is saved:
 
 - **Tider**, unnamed: **Kommer kl.** and the time the day ends side by side - **Hentes kl.**, **Sendes hjem
   kl.** or **Går kl.**, or for **Selvbestemmer** its from and to - with the institutions' hours
