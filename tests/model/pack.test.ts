@@ -150,10 +150,8 @@ describe("a change", () => {
 describe("what is there now at a place", () => {
   const items = [BAG, item("Sko", "IDR"), item("Fløjte", "Musik"), item("Madpakke", null)];
 
-  it("is what a thing holds", () => {
-    expect(presentAt({ kind: "thing", name: "idrætstaske" }, items, namer)).toEqual(BAG.contents);
-    expect(presentAt({ kind: "thing", name: "Kuffert" }, items, namer)).toEqual([]);
-    expect(presentAt({ kind: "thing", name: null }, items, namer)).toEqual([]);
+  it("is nothing at a thing, nor for a subject without a name", () => {
+    expect(presentAt({ kind: "thing", name: "idrætstaske" }, items, namer)).toEqual([]);
     expect(presentAt({ kind: "subject", name: null }, items, namer)).toEqual([]);
   });
 

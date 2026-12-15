@@ -78,19 +78,13 @@ export function touching(changes: readonly PackChange[], name: string): PackChan
   );
 }
 
-/**
- * Returns what is brought at a place now: what a thing holds, what a subject brings, or every
- * thing of the day.
- */
+/** Returns what is brought now for a subject, or every thing of the day; at a thing, nothing. */
 export function presentAt(
   where: PackWhere,
   items: readonly PackItem[],
   namer: SubjectNamer,
 ): PackContent[] {
-  if (where.kind === "thing") {
-    const key = thingKey(where.name ?? "");
-    return [...(items.find((item) => thingKey(item.name) === key)?.contents ?? [])];
-  }
+  if (where.kind === "thing") return [];
   const subject = where.kind === "subject" ? namer(where.name ?? "").key : undefined;
   return items
     .filter(
