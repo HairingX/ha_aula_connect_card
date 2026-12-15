@@ -144,7 +144,9 @@ before one save:
   again. A thing added or swapped in shows what it holds for the child under it as soon as Aula
   Connect has said, so that it is added to and taken from before saving; while Aula Connect is
   asked, the list stays as it was. Where it cannot be asked, the window says so, with **Try
-  again**, and the changes can still be saved.
+  again**, and the changes can still be saved. A thing that holds nothing yet - one of the
+  standard's, one added or one written - has **+** on its line, to put something in it; what it
+  holds is one level deep.
 
   ![A swim bag added, with what it holds, its towel taken out and soap added](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-added-contents.png)
 
