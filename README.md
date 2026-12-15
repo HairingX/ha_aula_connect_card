@@ -141,7 +141,13 @@ before one save:
 - **The whole day** first, then each subject that brings something, each thing with what it holds
   under it. **✕** takes a thing out: it stays in the list struck through, with **Swap**, to bring
   another in its place, and **Undo**. A thing added is marked **New**, its **✕** taking it out
-  again.
+  again. A thing added or swapped in shows what it holds for the child under it as soon as Aula
+  Connect has said, so that it is added to and taken from before saving; while Aula Connect is
+  asked, the list stays as it was. Where it cannot be asked, the window says so, with **Try
+  again**, and the changes can still be saved.
+
+  ![A swim bag added, with what it holds, its towel taken out and soap added](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-added-contents.png)
+
 - **Add for the day**, **Add for** a subject and **Add to** a thing open a list in the same
   window: the standard's things and those written in the child's changes before, but those already
   there, as many as wanted, or a name written; **Swap** takes one. **Add to another lesson** offers
@@ -155,8 +161,8 @@ before one save:
   ![A thing written, with the icon its name tells](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-icon.png)
 
 - **Who**: the child opened, and any other child shown whose login allows it, who gets the same
-  changes. Where one of them does not bring a thing taken out there that day, the list of changes
-  says so: "Oskar does not bring Voks there."
+  changes. Where Aula Connect finds that a change would change nothing for one of them that day,
+  the list of changes says so: "Changes nothing for Oskar: No Voks in Idrætstaske".
 - **For how long**: only the day shown, **Until further notice**, or **To a date**, for every
   change of the save.
 

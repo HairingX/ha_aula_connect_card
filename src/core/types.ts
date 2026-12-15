@@ -271,6 +271,16 @@ export interface PackChangeItem {
   readonly icon: string | null;
 }
 
+/** What a child would bring on a day were changes not yet kept made, as Aula Connect previews it. */
+export interface PackPreview {
+  /** The child. */
+  readonly child_id: number;
+  /** What it would bring, as the week sends a day. */
+  readonly pack: readonly PackItem[];
+  /** The indexes of the changes that would change nothing of it. */
+  readonly idle: readonly number[];
+}
+
 /** A change to what is packed, with its days. */
 export interface PackChangeRequest extends PackChangeItem {
   /** The first day it applies, `YYYY-MM-DD`. */

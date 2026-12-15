@@ -216,17 +216,3 @@ export function addThings(
   }
   return [...edits, ...added];
 }
-
-/**
- * Tells whether the thing a change takes away is not brought at its place on a day whose things
- * are `items`: nothing to take away there.
- */
-export function missingFrom(
-  edit: PackChangeItem,
-  items: readonly PackItem[],
-  namer: SubjectNamer,
-): boolean {
-  if (edit.kind === "add") return false;
-  const key = editKey(edit);
-  return !presentAt(edit.where, items, namer).some((item) => thingKey(item.name) === key);
-}

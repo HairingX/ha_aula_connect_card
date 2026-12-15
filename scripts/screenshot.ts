@@ -794,6 +794,7 @@ function phone(): Shot[] {
       phone: "portrait",
       dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
       then: PACK_EDITS,
+      answers: PACK_PREVIEW,
       tag: "pack-change",
     }),
     shot("overview", "thu-1000", tall, { ...CHANGED, phone: "portrait", tag: "pack-changed" }),
@@ -973,6 +974,48 @@ const ICONED = {
   }) satisfies Packed,
 };
 
+// What Aula Connect previews of the edits below: the costume holds nothing, and taking out the
+// wax, the first edit, changes nothing for Oskar, whose bag holds none.
+const PACK_PREVIEW = {
+  "aula_connect/pack/preview": {
+    children: [
+      { child_id: 1001, pack: [packItem("Fastelavnskostume", { changed: true })], idle: [] },
+      { child_id: 1002, pack: [], idle: [0] },
+    ],
+  },
+};
+
+// A swim bag for Ida, which holds her swimwear, a towel and shampoo, as Aula Connect previews it.
+const SWIM_BAG = { name: "Svømmetaske", icon: "mdi:bag-personal" };
+const SWIMMING = {
+  children: 2 as const,
+  pack: ((child, data) => {
+    const changed = ICONED.pack(child, data);
+    return { ...changed, things: [...changed.things, SWIM_BAG] };
+  }) satisfies Packed,
+  answers: {
+    "aula_connect/pack/preview": {
+      children: [
+        {
+          child_id: 1001,
+          pack: [
+            packItem(SWIM_BAG.name, {
+              icon: SWIM_BAG.icon,
+              changed: true,
+              contents: [
+                { name: "Badetøj", icon: null },
+                { name: "Håndklæde", icon: "mdi:shower-head" },
+                { name: "Shampoo", icon: null },
+              ],
+            }),
+          ],
+          idle: [],
+        },
+      ],
+    },
+  },
+};
+
 // Ida's wax taken out of her bag and the costume typed before added for the day, for Oskar too.
 const PACK_EDITS: readonly string[] = [
   'dialog .pack-out[data-pick="out|voks"]',
@@ -1005,6 +1048,7 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
       phone: "portrait",
       dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
       then: PACK_EDITS,
+      answers: PACK_PREVIEW,
       tag: "pack-change",
     }),
     shot("overview", "thu-1000", tall, {
@@ -1014,8 +1058,27 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
       phone: "portrait",
       dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
       then: [...PACK_EDITS, 'dialog .pack-until option[value="open"]'],
+      answers: PACK_PREVIEW,
       scroll: "dialog .pack-save",
       tag: "pack-change-save",
+    }),
+    shot("overview", "thu-1000", tall, {
+      ...SWIMMING,
+      theme,
+      locale,
+      phone: "portrait",
+      dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
+      then: [
+        'dialog .pack-add-line[data-pick="add|day"]',
+        { field: "dialog .pack-name", text: SWIM_BAG.name },
+        "dialog .pack-pick-done",
+        'dialog .pack-holds .pack-out[data-pick="out|håndklæde"]',
+        'dialog .pack-add-line[data-pick="add|thing|svømmetaske"]',
+        { field: "dialog .pack-name", text: locale === "da" ? "Sæbe" : "Soap" },
+        "dialog .pack-pick-done",
+      ],
+      scroll: 'dialog .pack-add-line[data-pick="add|thing|svømmetaske"]',
+      tag: "pack-added-contents",
     }),
     shot("overview", "thu-1000", tall, { ...ret, tag: "pack-icon" }),
     shot("overview", "thu-1000", tall, {
@@ -1373,7 +1436,7 @@ const SETS: Record<string, () => Shot[]> = {
         ] as const
       ).map(([card, width, look]) => shot(card, "thu-1000", width, { ...look, locale: "en-US" })),
       shot("week", "thu-1010", 380, { locale: "en-US", tag: "tour" }),
-      ...iconShots("light", "da").slice(0, 3),
+      ...iconShots("light", "da").slice(0, 4),
       shot("week", "thu-1010", 380),
       shot("week", "thu-1930", 800),
       shot("week", "sun-1800", 380),

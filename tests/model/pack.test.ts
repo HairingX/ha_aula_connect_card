@@ -18,7 +18,6 @@ import {
   editOf,
   editTakes,
   heldSubjects,
-  missingFrom,
   packRows,
   packTo,
   presentAt,
@@ -257,15 +256,6 @@ describe("the changes made in the window", () => {
     expect(editKey(edit("add", DAY, null))).toBe("");
     expect(editBrings(edit("remove", DAY, "Kage"))).toBe("");
     expect(editTakes(edit("add", DAY, "Kage"))).toBe("");
-  });
-
-  it("find nothing to take away where another child does not bring the thing there", () => {
-    const items = [BAG, item("Madpakke", null)];
-    expect(missingFrom(edit("remove", IDR, "Idrætstaske"), items, namer)).toBe(false);
-    expect(missingFrom(edit("remove", IDR, "Badetøj"), items, namer)).toBe(true);
-    expect(missingFrom(edit("remove", IN_BAG, "Voks"), items, namer)).toBe(false);
-    expect(missingFrom(edit("remove", DAY, "Madpakke"), items, namer)).toBe(false);
-    expect(missingFrom(edit("add", DAY, "Kage"), [], namer)).toBe(false);
   });
 });
 

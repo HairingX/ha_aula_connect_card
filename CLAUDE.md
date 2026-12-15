@@ -122,6 +122,16 @@ set up: the README.
     kept is done; setting an icon again sets nothing more. So one whose answer was lost is offered
     again in its window, not held.
     Their errors are those of the other changes.
+  - `aula_connect/pack/preview` with `entry_id`, `child_ids`, `date` and `changes`, 0 to 50, as
+    `pack/changes/add` takes them, answers `children`, each `child_id` with `pack`, the day's things
+    as the week sends them were the changes kept, and `idle`, the indexes of the changes that would
+    change nothing for that child; it only reads and keeps nothing, where the entry allows
+    `pack_changes`. The window asks it after each change made in it, never when it opens: for the
+    child opened, with the changes that bring a thing to the day or a lesson, for what a thing added
+    or swapped in holds, shown under it to change before saving; and for the other children chosen,
+    through the entry each is read through, with every change, noting under the changes each one
+    idle for a child. While it is asked the list stays as it was, only the newest answer counts, and
+    one that failed is said in the window with **Try again**, never keeping the save back.
   - `aula_connect/task/tick` with `entry_id`, `child_id`, `task_id` (text), `date` and `done`
     ticks a task of the week plan done or not, and `aula_connect/pack/tick` with `entry_id`,
     `child_id`, `date`, `thing` (its name) and `done` ticks a thing packed or not on the day it is

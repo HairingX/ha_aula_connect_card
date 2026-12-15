@@ -7,6 +7,7 @@ import {
   fetchChildren,
   NotConnected,
   packErrorText,
+  previewPack,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
@@ -154,6 +155,38 @@ describe("what a child brings, as the week sends it", () => {
         },
       ],
     });
+  });
+});
+
+describe("the preview of what changes make of a day", () => {
+  it("is asked for children of one entry, and tells each child's list and the changes idle for it", async () => {
+    const callWS = answering({
+      children: [
+        { child_id: 1001, pack: [SHOES, { name: 7 }], idle: [1, 1.5, "0"] },
+        { child_id: "1002", pack: [], idle: [] },
+        { child_id: 1003 },
+        "nonsense",
+      ],
+    });
+    const remove = {
+      kind: "remove" as const,
+      where: { kind: "day" as const, name: null },
+      thing: null,
+      replaces: "Madpakke",
+      icon: null,
+    };
+    expect(await previewPack(callWS, "entry-a", [1001, 1003], "2026-10-29", [remove])).toEqual([
+      { child_id: 1001, pack: [{ ...SHOES, packed: false }], idle: [1] },
+      { child_id: 1003, pack: [], idle: [] },
+    ]);
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/pack/preview",
+      entry_id: "entry-a",
+      child_ids: [1001, 1003],
+      date: "2026-10-29",
+      changes: [remove],
+    });
+    expect(await previewPack(answering(null), "entry-a", [1001], "2026-10-29", [])).toEqual([]);
   });
 });
 

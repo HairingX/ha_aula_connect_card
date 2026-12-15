@@ -57,6 +57,7 @@ import {
   type PackChangeItem,
   type PackContent,
   type PackItem,
+  type PackPreview,
   PLAN_LOCKS,
   PLAN_REPEATS,
   PLAN_TYPES,
@@ -567,6 +568,39 @@ export function vacationAddMessage(
     end,
     comment,
   };
+}
+
+/**
+ * Asks what children of one entry would bring on a day were `changes` kept for them that day, and
+ * which would change nothing for each; it only reads.
+ *
+ * @throws The websocket error.
+ */
+export async function previewPack(
+  callWS: CallWS,
+  entryId: string,
+  childIds: readonly number[],
+  date: Day,
+  changes: readonly PackChangeItem[],
+): Promise<PackPreview[]> {
+  const answer = fields(
+    await callWS({
+      type: "aula_connect/pack/preview",
+      entry_id: entryId,
+      child_ids: childIds,
+      date,
+      changes,
+    }),
+  );
+  return items(answer?.children, (child) =>
+    typeof child.child_id === "number"
+      ? {
+          child_id: child.child_id,
+          pack: items(child.pack, packItem),
+          idle: list(child.idle).filter((index): index is number => Number.isInteger(index)),
+        }
+      : undefined,
+  );
 }
 
 /**

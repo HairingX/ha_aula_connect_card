@@ -14,6 +14,7 @@ const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
 const THURSDAY = "2026-10-29";
 const ADD = "aula_connect/pack/changes/add";
+const PREVIEW = "aula_connect/pack/preview";
 const CLOSE = "dialog .window-actions .text-button";
 const EDIT = ".nx-pack .nx-pack-head .nx-action";
 const SAVE = "dialog .pack-save";
@@ -432,8 +433,22 @@ describe("the window that changes what is brought", () => {
     expect(sent(hass.callWS.mock).map((message) => message.to)).toEqual(["2026-11-05", null]);
   });
 
-  it("saves the same changes for the other children chosen, saying what one of them does not bring there", async () => {
-    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+  it("saves the same changes for the other children chosen, noting those Aula Connect previews change nothing for one", async () => {
+    // Oskar brings no swimwear: taking it out changes nothing for him.
+    const preview = vi.fn((message: Record<string, unknown>) => ({
+      children: (message.child_ids as number[]).map((id) => ({
+        child_id: id,
+        pack: [],
+        idle: (message.changes as { replaces: string | null }[]).flatMap((change, index) =>
+          change.replaces === "Badetøj" ? [index] : [],
+        ),
+      })),
+    }));
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
+    );
     await tap(card, EDIT);
     expect(texts(card, 'dialog [aria-labelledby="pack-for"] .choice > span:last-child')).toEqual([
       "Ida",
@@ -441,10 +456,17 @@ describe("the window that changes what is brought", () => {
     ]);
     await out(card, "Badetøj");
     await out(card, "Madpakke");
+    expect(preview).not.toHaveBeenCalled();
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    expect(texts(card, "dialog .pack-summary .pack-missing")).toEqual([
-      "Oskar har ikke Badetøj med der.",
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ entry_id: "entry-a", child_ids: [1002], date: THURSDAY }),
+    );
+    expect(texts(card, "dialog .pack-summary .pack-idle")).toEqual([
+      "Ændrer intet for Oskar: Ikke Badetøj til Idræt",
     ]);
+    await tap(card, 'dialog .pack-undo[aria-label="Fortryd: Badetøj"]');
+    expect(all(card, "dialog .pack-idle")).toEqual([]);
+    await out(card, "Badetøj");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Ida");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
     expect(find(card, SAVE).disabled).toBe(true);
@@ -456,21 +478,28 @@ describe("the window that changes what is brought", () => {
     ]);
   });
 
-  it("says nothing of another child's list where the card does not have its day", async () => {
+  it("asks what the changes make of another login's child through that login", async () => {
+    const preview = vi.fn((message: Record<string, unknown>) => ({
+      children: [{ child_id: 1002, pack: [], idle: message.entry_id === "entry-b" ? [0] : [] }],
+    }));
     const { card } = await mount(
       OVERVIEW,
       "thu-1000",
       options({
-        week: (child) =>
-          child.child_id === 1001
-            ? packed(child)
-            : { ...packed(child), start: "2026-11-02", end: "2026-11-16" },
+        children: TWO(),
+        commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview },
       }),
     );
     await tap(card, EDIT);
-    await out(card, "Badetøj");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    expect(all(card, "dialog .pack-missing")).toEqual([]);
+    expect(preview).not.toHaveBeenCalled();
+    await out(card, "Badetøj");
+    expect(preview.mock.calls.map(([message]) => [message.entry_id, message.child_ids])).toEqual([
+      ["entry-b", [1002]],
+    ]);
+    expect(texts(card, "dialog .pack-idle")).toEqual([
+      "Ændrer intet for Oskar: Ikke Badetøj til Idræt",
+    ]);
   });
 
   it("offers only the children whose entry allows changes, and asks no one where only one is", async () => {
@@ -513,6 +542,206 @@ describe("the window that changes what is brought", () => {
     const { card: week } = await mount(WEEK, "thu-1010", options({ config: { children: [1001] } }));
     await tap(week, '[data-block="task"] .note-pack .pack-edit');
     expect(texts(week, "dialog .detail-meta")).toEqual(["Torsdag 29. okt."]);
+  });
+});
+
+describe("a thing added in the window", () => {
+  const SWIM = packItem("Svømmetaske", {
+    icon: "mdi:bag-personal",
+    contents: [
+      { name: "Badetøj", icon: null },
+      { name: "Håndklæde", icon: null },
+    ],
+    changed: true,
+  });
+  const swimming = (child: Child): WeekData => ({
+    ...packed(child),
+    things: [...packed(child).things, { name: "Svømmetaske", icon: "mdi:bag-personal" }],
+  });
+  const answer = (pack: readonly PackItem[], idle: readonly number[] = []) => ({
+    children: [{ child_id: 1001, pack, idle }],
+  });
+
+  it("shows what it holds, as Aula Connect previews it, and is added to and taken from before saving", async () => {
+    const preview = vi.fn(() => answer([...PACK, SWIM]));
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: swimming, commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
+    );
+    await tap(card, EDIT);
+    expect(preview).not.toHaveBeenCalled();
+    await add(card, "Tilføj til dagen", ["Svømmetaske"]);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: PREVIEW,
+        entry_id: "entry-a",
+        child_ids: [1001],
+        date: THURSDAY,
+        changes: [
+          expect.objectContaining({
+            kind: "add",
+            where: { kind: "day", name: null },
+            thing: "Svømmetaske",
+          }),
+        ],
+      }),
+    );
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual([
+      "Badetøj",
+      "Håndklæde",
+      "Håndklæde",
+      "Indesko",
+    ]);
+    await tap(card, 'dialog .pack-holds .pack-out[aria-label="Tag Badetøj ud"]');
+    await add(card, "Tilføj i Svømmetaske", [], "Sæbe");
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual([
+      "BadetøjTaget ud Byt Fortryd",
+      "Håndklæde",
+      "SæbeNy",
+      "Håndklæde",
+      "Indesko",
+    ]);
+    expect(preview).toHaveBeenCalledTimes(1);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({
+        kind: "add",
+        where: { kind: "day", name: null },
+        thing: "Svømmetaske",
+      }),
+      expect.objectContaining({
+        kind: "remove",
+        where: { kind: "thing", name: "Svømmetaske" },
+        replaces: "Badetøj",
+      }),
+      expect.objectContaining({
+        kind: "add",
+        where: { kind: "thing", name: "Svømmetaske" },
+        thing: "Sæbe",
+      }),
+    ]);
+  });
+
+  it("shows what a thing swapped in holds, and offers only what it does not hold already", async () => {
+    const preview = vi.fn(() => answer([...PACK, SWIM]));
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: swimming, commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
+    );
+    await tap(card, EDIT);
+    await out(card, "Idrætstaske");
+    await tap(card, 'dialog .pack-swap[aria-label="Byt Idrætstaske ud med"]');
+    await tap(card, "dialog .choices .choice", "Svømmetaske");
+    await tap(card, "dialog .pack-pick-done");
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changes: [expect.objectContaining({ kind: "replace", thing: "Svømmetaske" })],
+      }),
+    );
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual(["Badetøj", "Håndklæde"]);
+    await tap(card, "dialog .pack-add-line", "Tilføj i Svømmetaske");
+    expect(texts(card, "dialog .choices .choice")).not.toContain("Badetøj");
+    await tap(card, "dialog .window-actions .text-button", "Annullér");
+    await out(card, "Håndklæde");
+    await tap(card, 'dialog .pack-swap[aria-label="Byt Håndklæde ud med"]');
+    await tap(card, "dialog .choices .choice", "Drikkedunk");
+    await tap(card, "dialog .pack-pick-done");
+    expect(all(card, "dialog .pack-holds .pack-holds")).toEqual([]);
+    expect(texts(card, "dialog .pack-holds .pack-line.swapped")).toEqual([
+      "Drikkedunki stedet for Håndklæde Fortryd",
+    ]);
+  });
+
+  it("shows nothing below a thing added that Aula Connect does not preview", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: swimming }));
+    await tap(card, EDIT);
+    await add(card, "Tilføj til dagen", ["Svømmetaske"]);
+    expect(all(card, "dialog .pack-holds")).toHaveLength(1);
+    expect(texts(card, "dialog .pack-line.new")).toEqual(["SvømmetaskeNy"]);
+  });
+
+  it("keeps the last list while a preview is on its way, and counts only the newest answer", async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    const preview = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: swimming, commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
+    );
+    await tap(card, EDIT);
+    expect(
+      find(card, "dialog .pack-parts", undefined, HTMLDivElement).getAttribute("aria-busy"),
+    ).toBe("false");
+    await add(card, "Tilføj til dagen", ["Svømmetaske"]);
+    expect(
+      find(card, "dialog .pack-parts", undefined, HTMLDivElement).getAttribute("aria-busy"),
+    ).toBe("true");
+    answers[0]?.(answer([...PACK, SWIM]));
+    await settled(card);
+    expect(
+      find(card, "dialog .pack-parts", undefined, HTMLDivElement).getAttribute("aria-busy"),
+    ).toBe("false");
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual([
+      "Badetøj",
+      "Håndklæde",
+      "Håndklæde",
+      "Indesko",
+    ]);
+    await add(card, "Tilføj til dagen", ["Drikkedunk"]);
+    await add(card, "Tilføj til dagen", [], "Kage");
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual([
+      "Badetøj",
+      "Håndklæde",
+      "Håndklæde",
+      "Indesko",
+    ]);
+    const fuller = { ...SWIM, contents: [...SWIM.contents, { name: "Shampoo", icon: null }] };
+    answers[2]?.(answer([...PACK, fuller]));
+    await settled(card);
+    answers[1]?.(answer([...PACK, { ...SWIM, contents: [] }]));
+    await settled(card);
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual([
+      "Badetøj",
+      "Håndklæde",
+      "Shampoo",
+      "Håndklæde",
+      "Indesko",
+    ]);
+    expect(
+      find(card, "dialog .pack-parts", undefined, HTMLDivElement).getAttribute("aria-busy"),
+    ).toBe("false");
+  });
+
+  it("says so where the preview failed, offers it again, and still saves", async () => {
+    let fail = true;
+    const preview = vi.fn(() =>
+      fail ? rejectedWith(wsError("unknown_command", "Unknown command.")) : answer([...PACK, SWIM]),
+    );
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: swimming, commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
+    );
+    await tap(card, EDIT);
+    await add(card, "Tilføj til dagen", ["Svømmetaske"]);
+    expect(windowText(card)).toContain("Kunne ikke vise, hvad ændringerne gør ved dagen.");
+    expect(all(card, "dialog .pack-holds")).toHaveLength(1);
+    expect(find(card, SAVE).disabled).toBe(false);
+    fail = false;
+    await tap(card, "dialog .pack-preview-retry");
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(all(card, "dialog .pack-preview-failed")).toEqual([]);
+    expect(texts(card, "dialog .pack-holds .pack-line")).toContain("Badetøj");
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)).toHaveLength(1);
   });
 });
 
