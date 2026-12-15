@@ -71,6 +71,7 @@ describe("a window over another", () => {
       stepBack: vi.fn(),
       requestUpdate: vi.fn(),
       face: vi.fn(() => ({ name: "Ida", picture: undefined, initial: "I" })),
+      packOn: vi.fn(() => []),
       navigate: vi.fn(),
       callWS: vi.fn(),
       online: vi.fn(() => false),
@@ -100,6 +101,7 @@ describe("a window over another", () => {
     nested.stepBack({ kind: "sick" } as never);
     nested.requestUpdate();
     nested.face({ child_id: 1 } as never);
+    expect(nested.packOn({ child_id: 1 } as never, DAY)).toEqual([]);
     nested.navigate("presence");
     expect(nested.callWS).toBe(state.callWS);
     expect(nested.online()).toBe(false);

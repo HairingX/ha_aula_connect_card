@@ -24,13 +24,16 @@ import { viewContext, type ViewContext } from "../core/context.ts";
 import { rememberLanguage } from "../core/memory.ts";
 import { onSelection, selection, shownIds } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type {
-  CallWS,
-  Child,
-  ChildKey,
-  DayRange,
-  HassConnection,
-  HomeAssistant,
+import {
+  childKey,
+  type CallWS,
+  type Child,
+  type ChildKey,
+  type Day,
+  type DayRange,
+  type HassConnection,
+  type HomeAssistant,
+  type PackItem,
 } from "../core/types.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Hold } from "../model/child.ts";
@@ -139,6 +142,11 @@ export interface CardState {
   requestUpdate(): void;
   /** Returns how a child is shown: a person's name and picture where one stands in for it. */
   face(child: Child): Face;
+  /**
+   * Returns what a child brings on a day as Aula Connect last sent it; undefined where the card has
+   * not been sent that day of the child.
+   */
+  packOn(child: Child, day: Day): readonly PackItem[] | undefined;
   /** Goes to another view of the dashboard, `path` relative to the dashboard unless it is absolute. */
   navigate(path: string): void;
   /** Sends a command to Aula Connect. */
@@ -559,6 +567,16 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
           : [];
       }),
     );
+  }
+
+  /**
+   * Returns what a child brings on a day as Aula Connect last sent it; undefined where the card has
+   * not been sent that day of the child.
+   */
+  packOn(child: Child, day: Day): readonly PackItem[] | undefined {
+    const data = this.aula.snapshot?.data.get(childKey(child))?.data;
+    if (data === undefined || day < data.start || data.end <= day) return undefined;
+    return data.pack[day] ?? [];
   }
 
   /** Returns how a child is shown: a person's name and picture where one stands in for it. */

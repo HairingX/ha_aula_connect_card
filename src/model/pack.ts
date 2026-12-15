@@ -9,8 +9,7 @@ import type {
   Day,
   Lesson,
   PackChange,
-  PackChangeKind,
-  PackChangeRequest,
+  PackChangeItem,
   PackContent,
   PackItem,
   PackWhere,
@@ -101,68 +100,133 @@ export function presentAt(
     .map((item) => ({ name: item.name, icon: item.icon }));
 }
 
-/** How long a change lasts: the day shown alone, until further notice, or to a date. */
+/** How long the changes of a save last: the day shown alone, until further notice, or to a date. */
 export type PackUntil = "day" | "open" | "date";
 
-/** What the window that makes a change has been told. */
-export interface PackDraft {
-  /** Where it changes. */
-  where: PackWhere;
-  /** What it does. */
-  kind: PackChangeKind;
-  /** The thing it takes away, as chosen. */
-  replaces: string;
-  /** The thing it brings, as chosen or typed. */
-  thing: string;
-  /** How long it lasts. */
-  until: PackUntil;
-  /** The last day it lasts, where it lasts to a date; empty until one is given. */
-  date: string;
-  /** The icon chosen for the thing it brings, null where taken away; left out until one is chosen. */
-  icon?: string | null | undefined;
+/**
+ * Returns the last day changes made from `from` last: `from` itself, null until further notice, or
+ * the date given; undefined while the date is missing or before `from`.
+ */
+export function packTo(until: PackUntil, date: string, from: Day): Day | null | undefined {
+  if (until === "day") return from;
+  if (until === "open") return null;
+  return date === "" || date < from ? undefined : date;
 }
 
 /**
- * Returns the icon a draft brings its thing with: the one chosen, else the one the thing was
- * brought with before (`used`), else one guessed by its name; none for a thing of the
- * standard (`things`), which has its own, or for a removal.
+ * Returns the icon a thing is brought with: the one `chosen`, else the one it was brought with
+ * before (`used`), else one guessed by its name; none for a thing of the standard (`things`), which
+ * has its own.
  */
-export function chosenIcon(
-  draft: PackDraft,
+export function thingIcon(
+  name: string,
+  chosen: string | null | undefined,
   things: readonly PackContent[],
   used: readonly PackContent[],
 ): string | null {
-  const key = thingKey(draft.thing);
-  if (draft.kind === "remove" || key === "" || things.some((thing) => thingKey(thing.name) === key))
-    return null;
-  if (draft.icon !== undefined) return draft.icon;
+  const key = thingKey(name);
+  if (key === "" || things.some((thing) => thingKey(thing.name) === key)) return null;
+  if (chosen !== undefined) return chosen;
   const before = used.find((thing) => thingKey(thing.name) === key);
   return before === undefined ? guessIcon(key) : before.icon;
 }
 
+/** Tells whether two places of the standard are the same. */
+export function samePlace(a: PackWhere, b: PackWhere): boolean {
+  return a.kind === b.kind && (a.name ?? "") === (b.name ?? "");
+}
+
+/** Returns the name of the thing a change brings, empty for a removal, which brings none. */
+export function editBrings(edit: PackChangeItem): string {
+  return edit.thing ?? "";
+}
+
+/** Returns the name of the thing a change takes away, empty for an addition, which takes none. */
+export function editTakes(edit: PackChangeItem): string {
+  return edit.replaces ?? "";
+}
+
+/** Returns the key of the thing a change is about: the thing it adds, else the thing it takes away. */
+export function editKey(edit: PackChangeItem): string {
+  return thingKey(edit.kind === "add" ? editBrings(edit) : editTakes(edit));
+}
+
+/** Returns the change among `edits` that takes away, or swaps, the thing `name` at a place. */
+export function editOf(
+  edits: readonly PackChangeItem[],
+  where: PackWhere,
+  name: string,
+): PackChangeItem | undefined {
+  const key = thingKey(name);
+  return edits.find(
+    (edit) => edit.kind !== "add" && samePlace(edit.where, where) && editKey(edit) === key,
+  );
+}
+
+/** Returns the things `edits` add at a place, in the order they were added. */
+export function addedAt(edits: readonly PackChangeItem[], where: PackWhere): PackChangeItem[] {
+  return edits.filter((edit) => edit.kind === "add" && samePlace(edit.where, where));
+}
+
+/** Returns `edits` with the thing `name` at a place taken out. */
+export function takeOut(
+  edits: readonly PackChangeItem[],
+  where: PackWhere,
+  name: string,
+): PackChangeItem[] {
+  return [...edits, { kind: "remove", where, thing: null, replaces: name, icon: null }];
+}
+
+/** Returns `edits` without what they do to the thing `name` at a place: taken out, swapped or added. */
+export function undoEdit(
+  edits: readonly PackChangeItem[],
+  where: PackWhere,
+  name: string,
+): PackChangeItem[] {
+  const key = thingKey(name);
+  return edits.filter((edit) => !samePlace(edit.where, where) || editKey(edit) !== key);
+}
+
+/** Returns `edits` with the thing `name` taken out at a place swapped for `thing`. */
+export function swapFor(
+  edits: readonly PackChangeItem[],
+  where: PackWhere,
+  name: string,
+  thing: PackContent,
+): PackChangeItem[] {
+  const swapped = editOf(edits, where, name);
+  return edits.map((edit) =>
+    edit === swapped ? { ...edit, kind: "replace", thing: thing.name, icon: thing.icon } : edit,
+  );
+}
+
+/** Returns `edits` with `things` added at a place, those added there already left out. */
+export function addThings(
+  edits: readonly PackChangeItem[],
+  where: PackWhere,
+  things: readonly PackContent[],
+): PackChangeItem[] {
+  const there = new Set(addedAt(edits, where).map(editKey));
+  const added: PackChangeItem[] = [];
+  for (const thing of things) {
+    const key = thingKey(thing.name);
+    if (key === "" || there.has(key)) continue;
+    there.add(key);
+    added.push({ kind: "add", where, thing: thing.name, replaces: null, icon: thing.icon });
+  }
+  return [...edits, ...added];
+}
+
 /**
- * Returns the change a draft asks for from the day `from`; undefined while it lacks a thing,
- * puts a thing in its own place, or ends before it starts.
+ * Tells whether the thing a change takes away is not brought at its place on a day whose things
+ * are `items`: nothing to take away there.
  */
-export function packRequest(
-  draft: PackDraft,
-  from: Day,
-  icon: string | null = null,
-): PackChangeRequest | undefined {
-  const thing = draft.thing.trim();
-  const replaces = draft.replaces.trim();
-  const to = draft.until === "day" ? from : draft.until === "open" ? null : draft.date;
-  if (to !== null && (to === "" || to < from)) return undefined;
-  if (draft.kind !== "remove" && thing === "") return undefined;
-  if (draft.kind !== "add" && replaces === "") return undefined;
-  if (draft.kind === "replace" && thingKey(thing) === thingKey(replaces)) return undefined;
-  return {
-    from,
-    to,
-    kind: draft.kind,
-    where: draft.where,
-    thing: draft.kind === "remove" ? null : thing,
-    replaces: draft.kind === "add" ? null : replaces,
-    icon: draft.kind === "remove" ? null : icon,
-  };
+export function missingFrom(
+  edit: PackChangeItem,
+  items: readonly PackItem[],
+  namer: SubjectNamer,
+): boolean {
+  if (edit.kind === "add") return false;
+  const key = editKey(edit);
+  return !presentAt(edit.where, items, namer).some((item) => thingKey(item.name) === key);
 }

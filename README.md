@@ -131,36 +131,49 @@ a tap on another sets it on the day's changes that bring the thing, and the boar
 new overview show it as Aula Connect sends it.
 
 **Edit** changes what is brought, where the login the child's day is read through allows it (the
-right "Change what is to be packed" in Aula Connect's options): at the end of Remember for the day -
-its subjects and the day itself - and in a thing's window for what the thing holds. Its window,
-**Change what to bring**, chooses:
+right "Change what is to be packed" in Aula Connect's options): at the end of Remember, for the
+whole day, and in a thing's window, where the window opens at that thing. Its window, **Change
+what to bring**, is the child's list for the day, changed in place, as many changes as wanted
+before one save:
 
-- **Who**: the child opened, and any other child shown whose login allows it.
-- **Where**: from a thing's window, the thing; from Remember, one of the day's subjects or **The whole day**.
-- **What**: **Instead of** one thing another, **Add** a thing, or **Remove** one. What is
-  taken away is chosen from what is brought there now; what is brought is chosen from the
-  standard's things and those written in the child's changes before, or written.
+![Change what to bring, Ida's wax taken out and a costume added, for Oskar too](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-change.png)
+
+- **The whole day** first, then each subject that brings something, each thing with what it holds
+  under it. **✕** takes a thing out: it stays in the list struck through, with **Swap**, to bring
+  another in its place, and **Undo**. A thing added is marked **New**, its **✕** taking it out
+  again.
+- **Add for the day**, **Add for** a subject and **Add to** a thing open a list in the same
+  window: the standard's things and those written in the child's changes before, but those already
+  there, as many as wanted, or a name written; **Swap** takes one. **Add to another lesson** offers
+  the day's other lessons, to bring something for one that brings nothing yet.
 - **Icon (optional)**, for a thing written, that the standard does not have: five icons likely
   wanted - the one its name tells first, then those used before, then the common ones - and
   every icon behind the last button. The one its name tells, or the one it had before, is chosen
   until another is tapped, and a tap on the one chosen leaves the thing without one. A thing of
   the standard keeps the standard's icon.
 
-  ![Change what to bring, chestnuts written with a leaf](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-icon.png)
+  ![A thing written, with the icon its name tells](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-icon.png)
 
-- **From** the day shown, **Until** the same day, **Until further notice**, or a date.
+- **Who**: the child opened, and any other child shown whose login allows it, who gets the same
+  changes. Where one of them does not bring a thing taken out there that day, the list of changes
+  says so: "Oskar does not bring Voks there."
+- **For how long**: only the day shown, **Until further notice**, or **To a date**, for every
+  change of the save.
 
-**Save change** sends it once, on the tap; where it fails, the window says why and offers it
-again, and a change saved for some children before it failed is not sent for them again: the
-window says whom it was saved for, and, where the connection went before the rest was sent,
+  ![The changes listed above Save, until further notice](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-change-save.png)
+
+**Save 2 changes** sends them once, on the tap, all in one for each login: Aula Connect keeps all
+of them or none. Where it fails, the window says why and offers it again, and changes saved
+through some logins before it failed are not sent through them again: the window says whom they
+were saved for, and, where the connection went before the rest was sent,
 "Not saved for Oskar: the connection to Home Assistant is down, so it was not sent." Where
 the connection was lost before Aula Connect answered, or the answer could not tell, the window
-says "The answer did not come back. You can safely save again here: the change is kept only once.",
-and **Save change** sends it again on a tap. Each window makes a key of its own when it opens, and
-every save from it carries that key, so that Aula Connect keeps the change only once however many
-times it is sent; a window opened anew is a new change. Once a
-change is saved for some children, or its answer did not come, its choices are locked, so that
-**Save change** sends that same change again, to the rest alone; the window still closes, by
+says "The answer did not come back. You can safely save again here: the changes are kept only
+once.", and the button sends them again on a tap. Each window makes a key of its own when it
+opens, and every save from it carries that key, so that Aula Connect keeps the changes only once
+however many times they are sent; a window opened anew is a new save. Once changes are saved for
+some children, or their answer did not come, the list is locked, so that the button sends those
+same changes again, to the rest alone; the window still closes, by
 **Close**, which it says in place of **Cancel** from then on. A
 **Delete** whose answer was lost the same way says so, and deletes it again on a tap, as deleting a
 change already deleted does nothing more; one that failed says it could not be deleted. Where
@@ -1215,13 +1228,13 @@ login it reads that kind through, your own first.
   `aula_connect/pickup/delete` with an `entry_id` and a `pickup_id`, on a tap;
   `aula_connect/go_home_with` with a child's `entry_id` and `child_id`, when **Goes home with** is
   chosen.
-- `aula_connect/pack/change/add` with an `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
-  `thing`, `replaces` and `icon`, `aula_connect/pack/change/icon` with an `entry_id`, a
-  `change_id` and the `icon`, and `aula_connect/pack/change/delete` with an `entry_id` and a
-  `change_id`, on a tap. Nothing of them goes to Aula: Aula Connect keeps the changes. An add
-  carries `request`, a random key the change's window makes when it opens and sends with each of
-  its saves, to every entry: an add whose `request` is that of a change kept is answered with that
-  change and adds nothing, and any other add is kept, the same as one kept or not. A delete of a
+- `aula_connect/pack/changes/add` with an `entry_id`, `child_ids`, `from`, `to` and `changes`,
+  each with its `kind`, `where`, `thing`, `replaces` and `icon`, `aula_connect/pack/change/icon`
+  with an `entry_id`, a `change_id` and the `icon`, and `aula_connect/pack/change/delete` with an
+  `entry_id` and a `change_id`, on a tap. Nothing of them goes to Aula: Aula Connect keeps the
+  changes, all of a save or none. A save carries `request`, a random key the window makes when it
+  opens and sends with each of its saves, to every entry: a save whose `request` is that of
+  changes kept is answered with those changes and adds nothing, and any other save is kept. A delete of a
   change Aula Connect does not keep is done, and an icon set again sets nothing more. So one whose
   answer was lost is sent again safely.
 - `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only

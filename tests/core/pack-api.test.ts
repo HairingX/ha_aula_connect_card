@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  addPackChange,
+  addPackChanges,
   deletePackChange,
   setPackChangeIcon,
   fetchChildren,
@@ -158,21 +158,29 @@ describe("what a child brings, as the week sends it", () => {
 });
 
 describe("the commands that change what is packed", () => {
-  it("keep a change for children of one entry under the window's request, and delete one", async () => {
+  it("keep changes for children of one entry together under the window's request, and delete one", async () => {
     const callWS = answering({ change: CHANGE });
-    await addPackChange(
+    await addPackChanges(
       callWS,
       "entry-a",
       [1001, 1002],
-      {
-        from: "2026-10-29",
-        to: null,
-        kind: "replace",
-        where: { kind: "subject", name: "IDR" },
-        thing: "Indesko",
-        replaces: "Sko",
-        icon: "mdi:shoe-sneaker",
-      },
+      { from: "2026-10-29", to: null },
+      [
+        {
+          kind: "replace",
+          where: { kind: "subject", name: "IDR" },
+          thing: "Indesko",
+          replaces: "Sko",
+          icon: "mdi:shoe-sneaker",
+        },
+        {
+          kind: "remove",
+          where: { kind: "day", name: null },
+          thing: null,
+          replaces: "Madpakke",
+          icon: null,
+        },
+      ],
       "5f0c",
     );
     await setPackChangeIcon(callWS, "entry-a", "01J", "mdi:leaf");
@@ -181,16 +189,27 @@ describe("the commands that change what is packed", () => {
     expect(callWS.mock.calls).toEqual([
       [
         {
-          type: "aula_connect/pack/change/add",
+          type: "aula_connect/pack/changes/add",
           entry_id: "entry-a",
           child_ids: [1001, 1002],
           from: "2026-10-29",
           to: null,
-          kind: "replace",
-          where: { kind: "subject", name: "IDR" },
-          thing: "Indesko",
-          replaces: "Sko",
-          icon: "mdi:shoe-sneaker",
+          changes: [
+            {
+              kind: "replace",
+              where: { kind: "subject", name: "IDR" },
+              thing: "Indesko",
+              replaces: "Sko",
+              icon: "mdi:shoe-sneaker",
+            },
+            {
+              kind: "remove",
+              where: { kind: "day", name: null },
+              thing: null,
+              replaces: "Madpakke",
+              icon: null,
+            },
+          ],
           request: "5f0c",
         },
       ],
@@ -229,25 +248,26 @@ describe("the commands that change what is packed", () => {
         (error: unknown) => error,
       );
     const saved = await failure(
-      addPackChange(
+      addPackChanges(
         unknown,
         "entry-a",
         [1001],
-        {
-          from: "2026-10-29",
-          to: null,
-          kind: "add",
-          where: { kind: "day", name: "" },
-          icon: null,
-          thing: "Indesko",
-          replaces: null,
-        },
+        { from: "2026-10-29", to: null },
+        [
+          {
+            kind: "add",
+            where: { kind: "day", name: null },
+            icon: null,
+            thing: "Indesko",
+            replaces: null,
+          },
+        ],
         "5f0c",
       ),
     );
     const deleted = await failure(deletePackChange(unknown, "entry-a", "01J"));
     expect([packErrorText(saved, t), packErrorText(deleted, t)]).toEqual([
-      "The answer did not come back. You can safely save again here: the change is kept only once.",
+      "The answer did not come back. You can safely save again here: the changes are kept only once.",
       "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",
     ]);
   });

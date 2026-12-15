@@ -176,8 +176,8 @@ interface Shot {
   readonly browse?: number;
   /** A lesson's or an event's button to open the window of, after `click`: a shot of the screen. */
   readonly dialog?: string;
-  /** Buttons in the window to tap, or options of a list to choose, in order, after it opened. */
-  readonly then?: readonly string[];
+  /** Buttons in the window to tap, options of a list to choose, or fields to type into, in order, after it opened. */
+  readonly then?: readonly (string | Typed)[];
   /** The children's day as it is now, when not the made-up one. */
   readonly today?: (child: Child) => Record<string, unknown>;
   /** What `aula_connect/event` answers, by the event's id, over the made-up events. */
@@ -222,6 +222,12 @@ type Packed = (
  * so far from the middle and the milliseconds waited after it, or two fingers 80 pixels apart
  * pinched to so many times that.
  */
+/** A field in the window and the words typed into it. */
+interface Typed {
+  readonly field: string;
+  readonly text: string;
+}
+
 type Gesture =
   | { readonly swipe: { readonly x: number; readonly y: number } }
   | { readonly tap: { readonly x: number; readonly y: number }; readonly after?: number }
@@ -787,12 +793,7 @@ function phone(): Shot[] {
       ...CHANGED,
       phone: "portrait",
       dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
-      then: [
-        '[aria-labelledby="pack-for"] .choice:nth-child(2)',
-        '[aria-labelledby="pack-what"] .choice:nth-child(2)',
-        '[aria-labelledby="pack-in"] .choice:nth-child(4)',
-        '[aria-labelledby="pack-until"] .choice:nth-child(2)',
-      ],
+      then: PACK_EDITS,
       tag: "pack-change",
     }),
     shot("overview", "thu-1000", tall, { ...CHANGED, phone: "portrait", tag: "pack-changed" }),
@@ -972,7 +973,16 @@ const ICONED = {
   }) satisfies Packed,
 };
 
-/** The icon of a thing typed: chosen in Edit, every icon offered, and set in the thing's window. */
+// Ida's wax taken out of her bag and the costume typed before added for the day, for Oskar too.
+const PACK_EDITS: readonly string[] = [
+  'dialog .pack-out[data-pick="out|voks"]',
+  'dialog .pack-add-line[data-pick="add|day"]',
+  "dialog .choices .choice:nth-child(4)",
+  "dialog .pack-pick-done",
+  'dialog [aria-labelledby="pack-for"] .choice:nth-child(2)',
+];
+
+/** The window changing what is brought, the icon of a thing typed in it, every icon offered, and the icon set in the thing's window. */
 function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
   const tall = PHONE.width - 32;
   const ret = {
@@ -982,12 +992,31 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
     phone: "portrait" as const,
     dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
     then: [
-      '[aria-labelledby="pack-what"] .choice:nth-child(2)',
-      '[aria-labelledby="pack-in"] .choice:nth-child(7)',
+      'dialog .pack-add-line[data-pick="add|day"]',
+      { field: "dialog .pack-name", text: locale === "da" ? "Gummistøvler" : "Rain boots" },
     ],
     scroll: '[aria-labelledby="pack-icon"]',
   };
   return [
+    shot("overview", "thu-1000", tall, {
+      ...ICONED,
+      theme,
+      locale,
+      phone: "portrait",
+      dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
+      then: PACK_EDITS,
+      tag: "pack-change",
+    }),
+    shot("overview", "thu-1000", tall, {
+      ...ICONED,
+      theme,
+      locale,
+      phone: "portrait",
+      dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
+      then: [...PACK_EDITS, 'dialog .pack-until option[value="open"]'],
+      scroll: "dialog .pack-save",
+      tag: "pack-change-save",
+    }),
     shot("overview", "thu-1000", tall, { ...ret, tag: "pack-icon" }),
     shot("overview", "thu-1000", tall, {
       ...ret,
@@ -1344,7 +1373,7 @@ const SETS: Record<string, () => Shot[]> = {
         ] as const
       ).map(([card, width, look]) => shot(card, "thu-1000", width, { ...look, locale: "en-US" })),
       shot("week", "thu-1010", 380, { locale: "en-US", tag: "tour" }),
-      ...iconShots("light", "da").slice(0, 1),
+      ...iconShots("light", "da").slice(0, 3),
       shot("week", "thu-1010", 380),
       shot("week", "thu-1930", 800),
       shot("week", "sun-1800", 380),
@@ -2285,14 +2314,17 @@ for (const item of shots) {
       await new Promise((resolve) => setTimeout(resolve, 50));
       await card?.updateComplete;
     }, tag);
-    for (const target of item.then ?? []) {
+    for (const step of item.then ?? []) {
       await tab.evaluate(
-        async ({ selector, button }) => {
+        async ({ selector, button, text }) => {
           const card = document.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
             selector,
           );
           const target = card?.shadowRoot?.querySelector<HTMLElement>(button);
-          if (target instanceof HTMLOptionElement) {
+          if (target instanceof HTMLInputElement && text !== null) {
+            target.value = text;
+            target.dispatchEvent(new Event("input"));
+          } else if (target instanceof HTMLOptionElement) {
             target.selected = true;
             target.closest("select")?.dispatchEvent(new Event("change"));
           } else target?.click();
@@ -2300,7 +2332,9 @@ for (const item of shots) {
           await new Promise((resolve) => setTimeout(resolve, 100));
           await card?.updateComplete;
         },
-        { selector: tag, button: target },
+        typeof step === "string"
+          ? { selector: tag, button: step, text: null }
+          : { selector: tag, button: step.field, text: step.text },
       );
     }
   }

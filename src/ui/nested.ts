@@ -44,6 +44,7 @@ export function nestedState(state: CardState, windows: NestedWindows): CardState
       state.requestUpdate();
     },
     face: (child) => state.face(child),
+    packOn: (child, day) => state.packOn(child, day),
     navigate: (path) => {
       state.navigate(path);
     },

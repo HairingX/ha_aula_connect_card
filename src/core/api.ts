@@ -54,7 +54,7 @@ import {
   type OpeningDay,
   type OpeningHours,
   type PackChange,
-  type PackChangeRequest,
+  type PackChangeItem,
   type PackContent,
   type PackItem,
   PLAN_LOCKS,
@@ -570,23 +570,27 @@ export function vacationAddMessage(
 }
 
 /**
- * Keeps a change to what children of one entry bring, as the connection's user, sent once.
- * `request` names the decision: sent again with the same one, the change is kept only once.
+ * Keeps changes to what children of one entry bring, all or none, from `from` to `to` (null until
+ * further notice), as the connection's user, sent once. `request` names the decision: sent again
+ * with the same one, the changes are kept only once.
  *
- * @throws ChangeFailed for any error, with the change as it was sent.
+ * @throws ChangeFailed for any error, with the changes as they were sent.
  */
-export async function addPackChange(
+export async function addPackChanges(
   callWS: CallWS,
   entryId: string,
   childIds: readonly number[],
-  change: PackChangeRequest,
+  period: { readonly from: Day; readonly to: Day | null },
+  changes: readonly PackChangeItem[],
   request: string,
 ): Promise<void> {
   await sendChange(callWS, {
-    type: "aula_connect/pack/change/add",
+    type: "aula_connect/pack/changes/add",
     entry_id: entryId,
     child_ids: childIds,
-    ...change,
+    from: period.from,
+    to: period.to,
+    changes,
     request,
   });
 }

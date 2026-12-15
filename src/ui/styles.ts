@@ -3038,18 +3038,119 @@ export const family = css`
     text-transform: uppercase;
   }
 
-  /* What the change window does not let be chosen: the thing it changes, and its first day. */
-  .pack-fixed {
+  /* The change window: the day's list in parts, each thing a row with what can be done to it. */
+  .pack-part {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+  }
+  .pack-part-title {
+    margin: 0;
+  }
+  .pack-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pack-line {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    min-height: var(--aula-target);
+    padding-inline: var(--aula-space-3) var(--aula-space-1);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+    --mdc-icon-size: 20px;
+  }
+  .pack-line > ha-icon {
+    flex: none;
+    color: var(--aula-text-2);
+  }
+  .pack-line .icon-button {
+    margin-inline-end: 0;
+  }
+  .pack-line .text-button {
+    flex: none;
+    min-height: 36px;
+    padding: 0 var(--aula-space-3);
+  }
+  .pack-line-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding-block: var(--aula-space-1);
+    overflow-wrap: anywhere;
+  }
+  .pack-line-text small {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-xs);
+  }
+  .pack-line.gone .pack-line-name {
+    color: var(--aula-text-2);
+    text-decoration: line-through;
+  }
+  .pack-line.swapped {
+    box-shadow: inset 0 0 0 1.5px var(--info-color, #039be5);
+  }
+  .pack-line.new {
+    box-shadow: inset 0 0 0 1.5px var(--success-color, #43a047);
+  }
+  /* What a thing holds, under it. */
+  .pack-holds {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    margin-inline-start: var(--aula-space-6);
+  }
+  .pack-add-line {
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
-    margin: 0;
-    overflow-wrap: anywhere;
-    --mdc-icon-size: 20px;
+    min-height: 40px;
+    padding: 0 var(--aula-space-3);
+    border: 1px dashed var(--aula-line);
+    border-radius: var(--aula-radius);
+    background: none;
+    color: var(--aula-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    --mdc-icon-size: 18px;
   }
-  .pack-fixed ha-icon {
-    flex: none;
+  .pack-add-line:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .text-button.pack-lesson {
+    align-self: flex-start;
+  }
+  .pack-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    margin: 0;
+    padding: var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+    list-style: none;
+    font-size: var(--aula-font-s);
+    overflow-wrap: anywhere;
+  }
+  .pack-missing {
     color: var(--aula-text-2);
+  }
+  .pack-period {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: var(--aula-space-3);
+  }
+  .pack-pick-title {
+    margin: 0;
+    font-size: var(--aula-font-l);
   }
 
   .ov-panel {

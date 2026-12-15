@@ -108,16 +108,17 @@ set up: the README.
     after which subscribing for the child is `not_found` until Home Assistant reloads the entry
     for the device enabled again; while Aula no longer lists the child, it sends nothing; errors
     are `not_found` and `invalid_format`.
-  - `aula_connect/pack/change/add` with `entry_id`, `child_ids`, `from`, `to`, `kind`, `where`,
-    `thing`, `replaces`, `icon` (an `mdi:` icon for a thing typed, null for none, for a thing of
-    the standard, which has its own, and for a removal) and `request` keeps a change for the
-    entry's children, `aula_connect/pack/change/icon` with `entry_id`, `change_id` and `icon`
+  - `aula_connect/pack/changes/add` with `entry_id`, `child_ids`, `from`, `to` and `changes`, 1
+    to 50, each with `kind`, `where`, `thing`, `replaces` and `icon` (an `mdi:` icon for a thing
+    typed, null for none, for a thing of the standard, which has its own, and for a removal), and
+    `request`, keeps the changes for the entry's children, all or none, and answers `changes`,
+    those kept, `aula_connect/pack/change/icon` with `entry_id`, `change_id` and `icon`
     (null for none) sets the icon of the thing a change brings - in a thing's window, on each of
     the day's changes that bring it - and `aula_connect/pack/change/delete` with `entry_id` and
     `change_id` deletes one, where the entry allows `pack_changes`, each on a tap, through the
     entry the child's day is read through; the week's subscription sends what they changed. Nothing of them goes to Aula, and each is safe to
     send again: `request` is one key per window, sent with each of its saves, and an add whose
-    `request` a kept change has answers with that change and adds nothing; deleting a change not
+    `request` kept changes have answers with those changes and adds nothing; deleting a change not
     kept is done; setting an icon again sets nothing more. So one whose answer was lost is offered
     again in its window, not held.
     Their errors are those of the other changes.

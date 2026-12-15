@@ -126,13 +126,7 @@ function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boole
       state,
       "thing",
     );
-    const edit = packEdit(
-      scope,
-      { kind: "thing", name: item.name },
-      `${key}|change`,
-      ctx,
-      "text-button pack-edit",
-    );
+    const edit = packEdit(scope, item.name, `${key}|change`, ctx, "text-button pack-edit");
     return modal(
       html`${head(
         aula(item.name, ctx),
