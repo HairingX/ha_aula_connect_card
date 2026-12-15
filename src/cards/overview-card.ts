@@ -196,6 +196,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       elsewhere,
       links,
       board: config.board,
+      tabs: config.tabs,
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
       hoursFailed: hours.some(({ data, error }) => data === undefined && error !== undefined),

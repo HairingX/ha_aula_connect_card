@@ -1497,6 +1497,20 @@ const SETS: Record<string, () => Shot[]> = {
         }),
       ),
     ),
+    // With the pages as Home Assistant's tabs, the overview has no tiles of its own.
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).flatMap((locale) =>
+        [400, 1216].map((width) =>
+          shot("overview", "thu-1000", width, {
+            theme,
+            locale,
+            ...WAITING,
+            config: { tabs: true },
+            tag: "tabs",
+          }),
+        ),
+      ),
+    ),
     // A child gone home, the overview on the next day: its presence opens today's window.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).map((locale) =>

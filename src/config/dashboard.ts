@@ -29,7 +29,8 @@ export type SharedKey =
   | "sick_message"
   | "sick_threads"
   | "sender"
-  | "board";
+  | "board"
+  | "tabs";
 
 /** The keys each card of the dashboard takes from the dashboard's configuration. */
 export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
@@ -42,6 +43,7 @@ export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
     "sick_threads",
     "sender",
     "board",
+    "tabs",
   ],
   [IMPORTANT_CARD]: ["subject_names", "expand_abbreviations"],
   [WEEK_CARD]: ["subject_names", "expand_abbreviations"],
@@ -72,6 +74,7 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseFlag(raw.sick_write, "sick_write");
   parseText(raw.sender, "sender");
   parseBoardSettings(raw.board);
+  parseFlag(raw.tabs, "tabs", false);
 }
 
 /** Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings. */
@@ -81,6 +84,7 @@ export function dashboardForm(): ConfigForm {
       "children",
       "sick",
       "vacation",
+      "tabs",
       "board",
       "subject_names_group",
       "people",

@@ -45,6 +45,7 @@ describe("the dashboard's editor", () => {
       "children",
       "sick",
       "vacation",
+      "tabs",
       "board",
       "subject_names_group",
       "people",
@@ -55,6 +56,7 @@ describe("the dashboard's editor", () => {
     ]);
     expect(shown.schema?.[0]?.selector?.select?.options).toHaveLength(CHILDREN.length);
     expect(shown.computeLabel?.({ name: "sick" })).toBe("Sygemelding");
+    expect(shown.computeLabel?.({ name: "tabs" })).toBe("Faner (beta)");
   });
 
   it("offers the threads each child can be written about in, asking once for a child", async () => {

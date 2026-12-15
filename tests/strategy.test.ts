@@ -121,6 +121,26 @@ describe("the dashboard", () => {
     ]);
   });
 
+  it("shows its pages as Home Assistant's tabs, and the overview without its tiles, with tabs set", () => {
+    const generated = dashboard({ tabs: true }, "da");
+    expect(generated.views.map((view) => [view.path, view.icon, view.subview ?? false])).toEqual([
+      ["aula", "mdi:school-outline", false],
+      ["vigtigt", "mdi:flag-outline", false],
+      ["uge", "mdi:calendar-week", false],
+      ["fravaer", "mdi:calendar-account-outline", false],
+      ["nyheder", "mdi:newspaper-variant-outline", false],
+      ["billeder", "mdi:image-multiple-outline", false],
+      ["beskeder", "mdi:email-outline", false],
+      ["kontakter", "mdi:card-account-phone-outline", false],
+      ["notifikationer", "mdi:bell-outline", false],
+    ]);
+    expect(generated.views[0]?.sections[0]?.cards[1]).toEqual({
+      type: "custom:aula-connect-overview-card",
+      tabs: true,
+    });
+    expect(dashboard({ tabs: false }, "da").views[1]?.subview).toBe(true);
+  });
+
   it("shows the children chosen, and Komme/gå without Fravær where both its parts are left out", () => {
     const generated = dashboard({ children: [1002], sick: false, vacation: false }, "en");
     expect(generated.views[0]?.sections).toEqual([

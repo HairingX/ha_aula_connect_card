@@ -99,6 +99,8 @@ export interface OverviewConfig extends ActionConfig {
   readonly paths: Paths;
   /** How the board shows the school hours. */
   readonly board: BoardSettings;
+  /** Whether Home Assistant's tabs lead to the pages, in place of its tiles. */
+  readonly tabs: boolean;
 }
 
 /** The thread a child's illness is written about in. */
@@ -252,6 +254,7 @@ export function resolveOverviewConfig(config: unknown, lenient = false): Overvie
     ...resolveActionConfig(raw, lenient),
     paths: parsePaths(raw.paths),
     board: parseBoardSettings(raw.board),
+    tabs: parseFlag(raw.tabs, "tabs", false),
   };
 }
 

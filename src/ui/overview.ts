@@ -158,6 +158,8 @@ export interface OverviewOptions {
   readonly elsewhere: unknown;
   /** How the board shows the school hours. */
   readonly board: BoardSettings;
+  /** Whether Home Assistant's tabs lead to the pages, so that it has no tiles of its own. */
+  readonly tabs: boolean;
 }
 
 /** A subject's icon on the board, by its key; a book for a subject not in it. */
@@ -797,6 +799,7 @@ function nav(
   state: CardState,
   options: OverviewOptions,
 ): unknown {
+  if (options.tabs) return nothing;
   const tiles: readonly [string | null, string, string, number][] = [
     [options.paths.important, "mdi:flag-outline", ctx.t("navImportant"), view.importantSoon],
     [options.paths.week, "mdi:calendar-week", ctx.t("navWeek"), 0],

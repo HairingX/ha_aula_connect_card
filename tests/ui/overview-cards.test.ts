@@ -966,4 +966,11 @@ describe("Fravær on the overview", () => {
     });
     expect(all(bare, ".ov-nav")).toEqual([]);
   });
+
+  it("leaves its tiles to Home Assistant's tabs with tabs set, and keeps what waits for the family", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", { config: { tabs: true } });
+    expect(all(card, ".ov-nav")).toEqual([]);
+    expect(all(card, ".ov-tile")).toEqual([]);
+    expect(card.shadowRoot?.textContent).toContain("Mangler jer");
+  });
 });

@@ -41,7 +41,8 @@ the overview by itself - a vacation request awaiting an answer, a child sick yes
 still be - and goes again once it is done. Under it the overview's pages are subviews, each under
 the children's bar: [Vigtigt](#vigtigt), [Uge](#uge), [Komme/gå](#kommegå), [Nyheder](#nyheder),
 [Billeder](#billeder), [Beskeder](#beskeder), [Kontakter](#kontakter) and
-[Notifikationer](#notifikationer). A page of what Aula Connect lets you read nothing of - the news,
+[Notifikationer](#notifikationer); with `tabs` set, still in trial, they are Home Assistant's
+tabs at the top instead, each by its icon, and the overview has no tiles to them. A page of what Aula Connect lets you read nothing of - the news,
 the pictures, the messages, the contact lists or what is unread - is left out, with its tile.
 Where the children cannot be listed when the dashboard is made, or none are, as while Home
 Assistant starts and Aula Connect logs in, every page is there.
@@ -56,6 +57,7 @@ strategy:
   children: [1001, 1002] # every child when left out
   sick: true # false leaves reporting sick out of Komme/gå
   vacation: true # false leaves the vacations out of Komme/gå; both false leave its Fravær out
+  tabs: false # true shows the pages as Home Assistant's tabs, in trial
   subject_names:
     - aula: UUV
       name: Bevægelse
@@ -77,6 +79,7 @@ strategy:
 | `children`             | every child   | The children to show, by Aula's child id, in this order; the editor lists them by name.                              |
 | `sick`                 | `true`        | `false` leaves reporting sick out of Komme/gå.                                                                       |
 | `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Komme/gå; with `sick: false` too, Komme/gå has no Fravær.  |
+| `tabs`                 | `false`       | `true` shows the pages as Home Assistant's tabs, in place of the overview's tiles, in trial: **Faner (beta)**.       |
 | `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                              |
 | `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).        |
 | `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                             |

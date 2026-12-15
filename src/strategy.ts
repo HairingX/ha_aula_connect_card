@@ -1,6 +1,7 @@
 /**
  * The Aula Connect dashboard, `strategy: {type: custom:aula-connect}`: a sections view with the
- * children's bar, the overview and the cards that act, and the overview's pages as subviews.
+ * children's bar, the overview and the cards that act, and the overview's pages as subviews, or as
+ * Home Assistant's tabs with `tabs` set.
  *
  * @packageDocumentation
  */
@@ -75,6 +76,7 @@ interface DashboardOptions {
   readonly children?: unknown;
   readonly sick?: unknown;
   readonly vacation?: unknown;
+  readonly tabs?: unknown;
   readonly [shared: string]: unknown;
 }
 
@@ -92,13 +94,20 @@ function card(
   };
 }
 
-// A page of the overview: one section, the whole width.
-function page(title: string, path: string, icon: string, cards: readonly CardConfig[]): ViewConfig {
+// A page of the overview: one section, the whole width; a tab of its own, or reached from the
+// overview with a back arrow.
+function page(
+  title: string,
+  path: string,
+  icon: string,
+  cards: readonly CardConfig[],
+  tab: boolean,
+): ViewConfig {
   return {
     title,
     path,
     icon,
-    subview: true,
+    subview: !tab,
     type: "sections",
     max_columns: 2,
     sections: [{ type: "grid", column_span: 2, cards }],
@@ -110,8 +119,8 @@ function page(title: string, path: string, icon: string, cards: readonly CardCon
  * pages, each under the bar: Vigtigt, Uge, Komme/gå, one card with the times, Fravær, unless `sick`
  * and `vacation` leave both out, and the pickup people as tabs, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
  * `reads` has the news, the pictures, the messages, the contact lists and what is unread, or is
- * undefined. Each card is given the
- * settings of `config` it has.
+ * undefined; the pages are Home Assistant's tabs where `tabs` is set, else subviews. Each card is
+ * given the settings of `config` it has.
  */
 export function dashboard(
   config: DashboardOptions,
@@ -132,6 +141,9 @@ export function dashboard(
     ...(config.vacation === false ? { vacation: false } : {}),
   });
   const overview = of(OVERVIEW_CARD);
+  const tab = config.tabs === true;
+  const pageOf = (title: string, path: string, icon: string, cards: readonly CardConfig[]) =>
+    page(title, path, icon, cards, tab);
   return {
     title: "Aula",
     views: [
@@ -143,18 +155,18 @@ export function dashboard(
         max_columns: 3,
         sections: [{ type: "grid", column_span: 3, cards: [bar(true), overview] }],
       },
-      page(t("navImportant"), DEFAULT_PATHS.important, "mdi:flag-outline", [
+      pageOf(t("navImportant"), DEFAULT_PATHS.important, "mdi:flag-outline", [
         bar(false),
         of(IMPORTANT_CARD),
       ]),
-      page(t("navWeek"), DEFAULT_PATHS.week, "mdi:calendar-week", [bar(false), of(WEEK_CARD)]),
-      page(t("navPresence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), presence]),
+      pageOf(t("navWeek"), DEFAULT_PATHS.week, "mdi:calendar-week", [bar(false), of(WEEK_CARD)]),
+      pageOf(t("navPresence"), DEFAULT_PATHS.absence, ABSENCE_ICON, [bar(false), presence]),
       ...(allows("news")
-        ? [page(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)])]
+        ? [pageOf(t("navNews"), DEFAULT_PATHS.news, NEWS_ICON, [bar(false), of(NEWS_CARD)])]
         : []),
       ...(allows("gallery")
         ? [
-            page(t("navGallery"), DEFAULT_PATHS.gallery, GALLERY_ICON, [
+            pageOf(t("navGallery"), DEFAULT_PATHS.gallery, GALLERY_ICON, [
               bar(false),
               of(GALLERY_CARD),
             ]),
@@ -162,7 +174,7 @@ export function dashboard(
         : []),
       ...(allows("messages")
         ? [
-            page(t("navMessages"), DEFAULT_PATHS.messages, MESSAGES_ICON, [
+            pageOf(t("navMessages"), DEFAULT_PATHS.messages, MESSAGES_ICON, [
               bar(false),
               of(MESSAGES_CARD),
             ]),
@@ -170,7 +182,7 @@ export function dashboard(
         : []),
       ...(allows("contacts")
         ? [
-            page(t("navContacts"), DEFAULT_PATHS.contacts, CONTACTS_ICON, [
+            pageOf(t("navContacts"), DEFAULT_PATHS.contacts, CONTACTS_ICON, [
               bar(false),
               of(CONTACTS_CARD),
             ]),
@@ -178,7 +190,7 @@ export function dashboard(
         : []),
       ...(allows("unread")
         ? [
-            page(t("navNotifications"), DEFAULT_PATHS.notifications, NOTIFICATIONS_ICON, [
+            pageOf(t("navNotifications"), DEFAULT_PATHS.notifications, NOTIFICATIONS_ICON, [
               bar(false),
               of(NOTIFICATIONS_CARD),
             ]),
