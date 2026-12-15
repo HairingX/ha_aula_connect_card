@@ -26,13 +26,35 @@ function format(
   return result;
 }
 
+// A day of month and its month are one unit, as "17. dec.": a line never breaks between them.
+function joined(parts: readonly Intl.DateTimeFormatPart[]): string {
+  return parts
+    .map((part, index) => {
+      const around = [parts[index - 1]?.type, parts[index + 1]?.type];
+      return part.type === "literal" && around.includes("day") && around.includes("month")
+        ? part.value.replace(/ /g, "\u00a0")
+        : part.value;
+    })
+    .join("");
+}
+
+function dayWithMonth(formatter: Intl.DateTimeFormat, day: Day): string {
+  return joined(formatter.formatToParts(utc(day)));
+}
+
 function utc(day: Day): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
 /** Tells whether a text is a real day written `YYYY-MM-DD`. */
 export function isDay(text: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(utc(text).getTime());
+  // A day the calendar has not, such as 30 February, is read as one after it; it is none.
+  const date = utc(text);
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(text) &&
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().startsWith(text)
+  );
 }
 
 /** Returns the instant an ISO 8601 text names, or undefined when it names none. */
@@ -128,12 +150,10 @@ export function capitalize(text: string, language: string): string {
 
 /** Formats a day as its weekday, day of month and month, such as "torsdag 29. oktober". */
 export function formatDay(day: Day, language: string): string {
-  return format(language, {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(utc(day));
+  return dayWithMonth(
+    format(language, { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }),
+    day,
+  );
 }
 
 /** Formats a day's weekday, such as "mandag" or "Monday". */
@@ -150,22 +170,28 @@ export function formatWeekdayShort(day: Day, language: string): string {
 
 /** Formats a day as its day of month and month, such as "2. november" or "November 2". */
 export function formatDayMonth(day: Day, language: string): string {
-  return format(language, { timeZone: "UTC", day: "numeric", month: "long" }).format(utc(day));
+  return dayWithMonth(format(language, { timeZone: "UTC", day: "numeric", month: "long" }), day);
+}
+
+/** Formats a day as its day of month, month and year, such as "28. oktober 2026". */
+export function formatDate(day: Day, language: string): string {
+  return dayWithMonth(
+    format(language, { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }),
+    day,
+  );
 }
 
 /** Formats a day with the month abbreviated, such as "30. okt." or "Oct 30". */
 export function formatShortDate(day: Day, language: string): string {
-  return format(language, { timeZone: "UTC", day: "numeric", month: "short" }).format(utc(day));
+  return dayWithMonth(format(language, { timeZone: "UTC", day: "numeric", month: "short" }), day);
 }
 
 /** Formats a day as its weekday and short date, such as "fredag 30. okt." or "Friday, Oct 30". */
 export function formatWeekdayShortDate(day: Day, language: string): string {
-  return format(language, {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-  }).format(utc(day));
+  return dayWithMonth(
+    format(language, { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }),
+    day,
+  );
 }
 
 /** Formats a day's day of month alone, such as "29", without the dot Danish dates put after it. */
@@ -184,7 +210,13 @@ export function formatDayRange(
   month: "long" | "short",
 ): string {
   const days = format(language, { timeZone: "UTC", day: "numeric", month });
-  return glue(first === last ? days.format(utc(first)) : days.formatRange(utc(first), utc(last)));
+  return glue(
+    joined(
+      first === last
+        ? days.formatToParts(utc(first))
+        : days.formatRangeToParts(utc(first), utc(last)),
+    ),
+  );
 }
 
 const relative = new Map<string, Intl.RelativeTimeFormat>();
@@ -215,6 +247,25 @@ export function formatTimeParts(
     minute: "2-digit",
     hourCycle: amPm ? "h12" : "h23",
   }).formatToParts(at);
+}
+
+/** The words a language writes before noon and after it in a time of 12 hours. */
+export interface DayPeriods {
+  /** Before noon, such as "AM". */
+  readonly am: string;
+  /** After noon, such as "PM". */
+  readonly pm: string;
+}
+
+/** Returns how a language writes AM and PM: "AM" and "PM" in American English, "am" and "pm" in British. */
+export function dayPeriods(language: string): DayPeriods {
+  const period = (hour: number): string =>
+    format(language, { hour: "numeric", hourCycle: "h12", timeZone: "UTC" })
+      .formatToParts(new Date(Date.UTC(2000, 0, 1, hour)))
+      .filter((part) => part.type === "dayPeriod")
+      .map((part) => part.value)
+      .join("");
+  return { am: period(9), pm: period(15) };
 }
 
 /** Formats the time of day of an instant in a time zone as text, such as "08.15" or "8:15 AM". */

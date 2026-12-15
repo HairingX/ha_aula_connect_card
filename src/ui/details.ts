@@ -1,8 +1,8 @@
 /**
  * The window a lesson or an event of the whole timetable opens: a modal dialog with everything
- * the card knows of it, closed by its button, by Escape or by a tap outside it. It only shows:
- * nothing in it acts on Aula. Its time stands first, as a ticket with the day's tile; the rest
- * follows in quiet sections, the guardian's answer last.
+ * the card knows of it, closed by its button, by Escape or by a tap outside it. It shows; the
+ * parts that act on Aula are given to it. Its time stands first, as a ticket with the day's tile;
+ * the rest follows in quiet sections, the guardian's answer and the meeting's times last.
  *
  * @packageDocumentation
  */
@@ -29,10 +29,11 @@ import {
   listOf,
   loading,
   segments,
-  tile,
   time,
   timeSpan,
 } from "./primitives.ts";
+import { head, modal, row, section, ticket } from "./window.ts";
+import { rich } from "./rich.ts";
 
 const TYPES: Readonly<Record<string, TextKey>> = {
   event: "typeEvent",
@@ -74,69 +75,12 @@ function moment(item: Moment, ctx: ViewContext, long = false): TemplateResult {
   return html`<span class="tabular detail-moment">${date} ${time(item.at, ctx)}</span>`;
 }
 
-/** A line of a section: what it is, beside what it says. */
-function row(title: string, value: unknown): TemplateResult {
-  return html`<div class="detail-row">
-    <dt>${title}</dt>
-    <dd>${value}</dd>
-  </div>`;
-}
-
-/** A section under its quiet heading; nothing when it has nothing. */
-function section(
-  title: string,
-  rows: readonly TemplateResult[],
-  after: unknown = nothing,
-): unknown {
-  return rows.length === 0 && after === nothing
-    ? nothing
-    : html`<section class="detail-section">
-        <h3 class="detail-heading">${title}</h3>
-        ${rows.length > 0 ? html`<dl class="detail-list">${rows}</dl>` : nothing}${after}
-      </section>`;
-}
-
-function head(
-  title: unknown,
-  meta: readonly unknown[],
-  marks: readonly TemplateResult[],
+function lesson(
+  view: LessonDetail,
   ctx: ViewContext,
   close: () => void,
+  note: unknown,
 ): TemplateResult {
-  return html`<header class="detail-head">
-      <div class="detail-titles">
-        <h2 id="detail-title" class="detail-title">${title}</h2>
-        ${meta.length > 0 ? segments(meta, "detail-meta") : nothing}
-      </div>
-      <button class="detail-close" type="button" aria-label=${ctx.t("close")} @click=${close}>
-        ${icon("mdi:close")}
-      </button>
-    </header>
-    ${marks.length > 0 ? html`<p class="detail-labels">${marks}</p>` : nothing}`;
-}
-
-/**
- * The ticket: the day's tile beside the time, large, and under it the day and the place. `what`
- * names the time where it is not the event's own, as a booked one.
- */
-function ticket(
-  day: Day,
-  what: string | undefined,
-  when: unknown,
-  under: readonly unknown[],
-  ctx: ViewContext,
-): TemplateResult {
-  return html`<div class="detail-ticket">
-    ${tile(day, ctx, false)}
-    <div class="detail-stub">
-      ${what === undefined ? nothing : html`<span class="detail-what">${what}</span>`}
-      <span class="detail-when">${when}</span>
-      ${segments(under, "detail-under")}
-    </div>
-  </div>`;
-}
-
-function lesson(view: LessonDetail, ctx: ViewContext, close: () => void): TemplateResult {
   const { status } = view;
   const { t } = ctx;
   const rows = [
@@ -164,7 +108,7 @@ function lesson(view: LessonDetail, ctx: ViewContext, close: () => void): Templa
     [],
     ctx,
     close,
-  )}
+  )}${note}
   ${ticket(view.day, undefined, timeSpan(view.start, view.end, ctx), [dayText(view.day, ctx)], ctx)}
   ${section(t("aboutLesson"), rows)}`;
 }
@@ -279,7 +223,23 @@ function reply(view: EventDetail, ctx: ViewContext): TemplateResult[] {
   ];
 }
 
-function event(view: EventDetail, ctx: ViewContext, close: () => void): TemplateResult {
+/** The parts of an event's window that act on Aula: under the answer, and the meeting's times. */
+export interface DetailActs {
+  /** What answers the invitation. */
+  readonly reply: unknown;
+  /** What books, moves or declines the meeting's time. */
+  readonly meeting: unknown;
+}
+
+const NO_ACTS: DetailActs = { reply: nothing, meeting: nothing };
+
+function event(
+  view: EventDetail,
+  ctx: ViewContext,
+  close: () => void,
+  note: unknown,
+  acts: DetailActs,
+): TemplateResult {
   const { booked } = view;
   const { t } = ctx;
   const type = TYPES[view.type];
@@ -291,18 +251,24 @@ function event(view: EventDetail, ctx: ViewContext, close: () => void): Template
   const about = section(
     t(ABOUT[view.type] ?? "aboutEvent"),
     booked && view.location ? [row(t("detailPlace"), aula(view.location, ctx))] : [],
-    view.text ? html`<p class="detail-text">${aula(view.text, ctx)}</p>` : nothing,
+    view.text ? rich(view.html, ctx, "detail-text") : nothing,
   );
   const who = people(view, ctx);
   const answered = reply(view, ctx);
-  const side = who.length > 0 || answered.length > 0 || view.loading || view.error !== undefined;
+  const side =
+    who.length > 0 ||
+    answered.length > 0 ||
+    acts.reply !== nothing ||
+    acts.meeting !== nothing ||
+    view.loading ||
+    view.error !== undefined;
   return html`${head(
       aula(view.title, ctx),
       [...(type ? [t(type)] : []), ...(view.institution ? [aula(view.institution, ctx)] : [])],
       marks,
       ctx,
       close,
-    )}
+    )}${note}
     <div class="detail-cols">
       <div class="detail-col">
         ${
@@ -324,8 +290,8 @@ function event(view: EventDetail, ctx: ViewContext, close: () => void): Template
       ${
         side
           ? html`<div class="detail-col">
-              ${section(t("people"), who)}${section(t("reply"), answered)}
-              ${view.loading ? loading(t) : nothing}
+              ${section(t("people"), who)}${section(t("reply"), answered, acts.reply)}
+              ${section(t("meetingTimes"), [], acts.meeting)} ${view.loading ? loading(t) : nothing}
               ${view.error === undefined ? nothing : alert("warning", eventErrorText(view.error, t))}
             </div>`
           : nothing
@@ -334,25 +300,20 @@ function event(view: EventDetail, ctx: ViewContext, close: () => void): Template
 }
 
 /**
- * Shows a lesson's or an event's window. `close` is called when it is asked to close: by its
- * button, by Escape, or by a tap outside it, on its backdrop.
+ * Shows a lesson's or an event's window, with `note` under its head and an event's `acts`. `close`
+ * is called when it is asked to close: by its button, by Escape, or by a tap outside it, on its
+ * backdrop.
  */
 export function detailDialog(
   view: DetailView,
   ctx: ViewContext,
   close: () => void,
+  note: unknown = nothing,
+  acts: DetailActs = NO_ACTS,
 ): TemplateResult {
-  return html`<dialog
-    class="detail"
-    aria-labelledby="detail-title"
-    style=${view.kind === "lesson" && view.color ? `--subject: ${view.color}` : ""}
-    @close=${close}
-    @click=${(tap: Event) => {
-      if (tap.target === tap.currentTarget) close();
-    }}
-  >
-    <div class="detail-body">
-      ${view.kind === "lesson" ? lesson(view, ctx, close) : event(view, ctx, close)}
-    </div>
-  </dialog>`;
+  return modal(
+    view.kind === "lesson" ? lesson(view, ctx, close, note) : event(view, ctx, close, note, acts),
+    close,
+    view.kind === "lesson" && view.color ? `--subject: ${view.color}` : "",
+  );
 }

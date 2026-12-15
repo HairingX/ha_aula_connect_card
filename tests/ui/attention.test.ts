@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../src/index.ts";
+import { forget } from "../../src/core/memory.ts";
+import { reloadSelection } from "../../src/core/selection.ts";
+import type { Child } from "../../src/core/types.ts";
+import { present } from "../fake-hass.ts";
+import {
+  MESSAGE_THREADS,
+  REQUESTS,
+  SECOND_ENTRY,
+  THREAD_MESSAGES,
+  todayOf,
+  UNREAD,
+  unreadItem,
+} from "../fixtures/family.ts";
+import { all, mount, unmountAll } from "../fixtures/mount.ts";
+import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
+import { settled, tap, texts, windowText } from "./family-helpers.ts";
+
+const OVERVIEW = "aula-connect-overview-card";
+const MESSAGING: Child[] = CHILDREN.map((child) => ({
+  ...child,
+  reads: [...child.reads, "messages"],
+  allowed: [...child.allowed, "read_messages"],
+}));
+
+type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
+
+function commands(overrides: Commands = {}): Commands {
+  return {
+    "aula_connect/vacations": () => ({ vacations: [] }),
+    "aula_connect/vacation_requests": () => REQUESTS,
+    "aula_connect/vacation_request/answer": () => null,
+    "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
+    "aula_connect/thread": () => THREAD_MESSAGES,
+    "aula_connect/thread/read": () => ({ marked: true }),
+    "aula_connect/unread/subscribe": () => UNREAD,
+    ...overrides,
+  };
+}
+
+const pending = (child: Child): Record<string, unknown> => ({
+  ...todayOf(child),
+  vacation_requests_pending: 1,
+});
+
+function asked(calls: readonly (readonly unknown[])[], kind: string): number {
+  return calls.filter(
+    ([message]) => (message as Record<string, unknown>).type === `aula_connect/${kind}`,
+  ).length;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  window.localStorage.clear();
+  reloadSelection();
+});
+
+afterEach(() => {
+  unmountAll();
+  forget();
+  window.localStorage.clear();
+  reloadSelection();
+  vi.useRealTimers();
+});
+
+describe("what waits for the family", () => {
+  it("lists the requests and the unread threads, and counts the unread posts and unseen pictures", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      today: pending,
+      commands: commands(),
+    });
+    expect(texts(card, ".attn-head")).toEqual(["Mangler jer6"]);
+    expect(texts(card, ".attn-group-head")).toEqual([
+      "Ferieanmodninger1",
+      "Ulæste beskeder1",
+      "Ulæste opslag2",
+      "Usete billeder2",
+    ]);
+    expect(texts(card, ".attn .attn-title")).toEqual([
+      "Juleferie",
+      "Tur til skoven fredag",
+      "2 ulæste opslag",
+      "2 usete billeder",
+    ]);
+    expect(texts(card, ".attn .attn-row.is-none .attn-title")).toEqual(["Juleferie"]);
+    expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "2"]);
+    const types = hass.connection.subscriptions.map(({ message }) => message.type);
+    expect(types).not.toContain("aula_connect/posts/subscribe");
+    expect(types).not.toContain("aula_connect/albums/subscribe");
+  });
+
+  it("names each count on a narrow card with a word, said once with its count", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      today: pending,
+      commands: commands(),
+    });
+    expect(texts(card, ".attn-strip .attn-chip-word")).toEqual([
+      "Ferie",
+      "Beskeder",
+      "Nyheder",
+      "Billeder",
+    ]);
+    const chips = all(card, ".attn-chip") as HTMLElement[];
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "Ferie: 1 anmodning mangler svar",
+      "Beskeder: 1 ulæst tråd",
+      "Nyheder: 2 ulæste opslag",
+      "Billeder: 2 usete billeder",
+    ]);
+    expect(chips.filter((chip) => chip.hasAttribute("title"))).toEqual([]);
+    unmountAll();
+    const { card: english } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      today: pending,
+      commands: commands(),
+      language: "en",
+    });
+    expect(texts(english, ".attn-strip .attn-chip-word")).toEqual([
+      "Vacation",
+      "Messages",
+      "News",
+      "Pictures",
+    ]);
+    expect(
+      all(english, ".attn-chip").map((chip) => (chip as HTMLElement).getAttribute("aria-label")),
+    ).toEqual([
+      "Vacation: 1 request awaiting an answer",
+      "Messages: 1 unread thread",
+      "News: 2 unread posts",
+      "Pictures: 2 unseen pictures",
+    ]);
+  });
+
+  it("takes a thread away once Aula Connect no longer counts it unread", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      commands: commands(),
+    });
+    await tap(card, '.attn [data-detail="thread|601"]');
+    await tap(card, "dialog .window-actions button", "Markér som læst");
+    expect(windowText(card)).toContain("Markeret som læst");
+    hass.connection
+      .last("aula_connect/unread/subscribe")
+      .callback({ unread: { ...UNREAD.unread, messages: [] } });
+    await settled(card);
+    expect(texts(card, ".attn-group-head")).toEqual([
+      "Ferieanmodninger1",
+      "Ulæste opslag2",
+      "Usete billeder2",
+    ]);
+  });
+
+  it("goes to the page of what it only counts, and says the count where there is no page", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(CHILDREN),
+      commands: commands(),
+    });
+    await tap(card, ".attn .attn-row", "2 ulæste opslag");
+    expect(`${location.pathname}${location.search}`).toBe(
+      "/lovelace/notifikationer?omraade=overblik",
+    );
+    await tap(card, '.attn-chip[data-detail="attn|gallery"]');
+    expect(`${location.pathname}${location.search}`).toBe(
+      "/lovelace/notifikationer?omraade=galleri",
+    );
+    expect(all(card, "dialog")).toEqual([]);
+    unmountAll();
+    const { card: nowhere } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(CHILDREN),
+      commands: commands(),
+      config: { paths: { notifications: false } },
+    });
+    expect(texts(nowhere, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
+    await tap(nowhere, '.attn-chip[data-detail="attn|gallery"]');
+    expect(all(nowhere, "dialog")).toEqual([]);
+    expect(location.search).toBe("?omraade=galleri");
+  });
+
+  it("counts a kind it cannot list yet, and says so in the count where it has no page", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      commands: commands({ "aula_connect/messages/subscribe": () => undefined }),
+      config: { paths: { notifications: false } },
+    });
+    expect(texts(card, ".attn .attn-title")).toContain("1 ulæst tråd");
+    expect(texts(card, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
+    await tap(card, '.attn-chip[data-detail="attn|news"]');
+    expect(all(card, "dialog")).toEqual([]);
+  });
+
+  it("opens a kind's list from its count, and a row from the list", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      commands: commands(),
+    });
+    await tap(card, '.attn-chip[data-detail="attn|messages"]');
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ulæste beskeder"]);
+    expect(texts(card, "dialog .attn-title")).toEqual(["Tur til skoven fredag"]);
+    await tap(card, "dialog .attn-row", "Tur");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Tur til skoven fredag"]);
+  });
+
+  it("shows the first few of a kind, and a way to its page for the rest", async () => {
+    const thread = present(MESSAGE_THREADS.threads[0]);
+    const ids = [1, 2, 3, 4, 5, 6].map((n) => 610 + n);
+    const five = {
+      threads: ids.slice(0, 5).map((id, n) => ({ ...thread, id, subject: `Tråd ${String(n)}` })),
+    };
+    const unread = {
+      unread: {
+        ...UNREAD.unread,
+        messages: ids.map((id) => unreadItem(String(id), { thread_id: id })),
+      },
+    };
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      commands: commands({
+        "aula_connect/messages/subscribe": () => five,
+        "aula_connect/unread/subscribe": () => unread,
+      }),
+    });
+    expect(all(card, '.attn-group[aria-label="Ulæste beskeder"] .attn-row')).toHaveLength(3);
+    await tap(card, '.attn-chip[data-detail="attn|messages"]');
+    expect(all(card, "dialog .attn-row")).toHaveLength(5);
+    expect(texts(card, "dialog .attn-more")).toEqual(["+ 1 mere"]);
+    await tap(card, "dialog .detail-close");
+    await tap(card, ".attn-more", "+ 3 mere");
+    expect(location.pathname).toBe("/lovelace/beskeder");
+  });
+
+  it("reads the requests again once one is answered", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      today: pending,
+      commands: commands(),
+    });
+    await tap(card, ".attn .attn-row", "Juleferie");
+    expect(windowText(card)).toContain("Ida og Oskar");
+    for (const row of [1, 2, 3]) {
+      present(
+        all(card, `dialog .answer-day:nth-child(${String(row)}) .choice`)[1] as
+          HTMLButtonElement | undefined,
+      ).click();
+      await settled(card);
+    }
+    const requests = asked(hass.callWS.mock.calls, "vacation_requests");
+    await tap(card, "dialog .filled-button", "Send svar");
+    await settled(card);
+    expect(asked(hass.callWS.mock.calls, "vacation_requests")).toBeGreaterThan(requests);
+  });
+
+  it("says that nothing waits, and shows no counts", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      commands: commands({
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/unread/subscribe": () => ({ unread: {} }),
+      }),
+    });
+    expect(texts(card, ".attn .empty")).toEqual(["Intet mangler"]);
+    expect(all(card, ".attn-strip")).toEqual([]);
+  });
+
+  it("leaves out the kinds whose pages are not shown", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      today: pending,
+      commands: commands(),
+      config: { paths: { messages: false, absence: false } },
+    });
+    expect(texts(card, ".attn-group-head")).toEqual([
+      "Ferieanmodninger1",
+      "Ulæste opslag2",
+      "Usete billeder2",
+    ]);
+  });
+});
+
+describe("a login that belongs to another", () => {
+  // The integration tells nothing unread to a user a login is not the own of.
+  const shared = (reads: readonly string[]): Child[] =>
+    CHILDREN.map((child) => ({
+      ...child,
+      own: false,
+      reads: reads as Child["reads"],
+      allowed: [],
+    }));
+
+  it("shows only the pages it shares, and what waits to be answered, with nothing to act on", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
+      children: shared(["day", "messages"]),
+      today: pending,
+      commands: commands(),
+    });
+    expect(texts(card, ".ov-tile").map((tile) => tile.replace(/\d/g, "").trim())).toEqual([
+      "Vigtigt",
+      "Uge",
+      "Komme/gå",
+      "Beskeder",
+    ]);
+    expect(texts(card, ".attn-group-head")).toEqual(["Ferieanmodninger1"]);
+    expect(hass.connection.subscriptions.map(({ message }) => message.type)).not.toContain(
+      "aula_connect/unread/subscribe",
+    );
+    await tap(card, ".attn .attn-row", "Juleferie");
+    expect(all(card, "dialog .filled-button")).toEqual([]);
+  });
+
+  it("counts what is unread through the user's own login first, where the user has one", async () => {
+    const mine = seeingUnread(SECOND_ENTRY.map((child) => ({ ...child, own: true })));
+    const theirs = shared(["day", "news", "unread"]);
+    const { hass } = await mount(OVERVIEW, "thu-1000", {
+      children: [...mine, ...theirs],
+      commands: commands(),
+    });
+    const unread = hass.connection.subscriptions
+      .map(({ message }) => message)
+      .filter((message) => message.type === "aula_connect/unread/subscribe");
+    expect(unread.map((message) => message.entry_id)).toEqual(["entry-b"]);
+  });
+});

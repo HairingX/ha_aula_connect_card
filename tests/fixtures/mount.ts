@@ -6,7 +6,16 @@
 
 import { vi } from "vitest";
 
-import { FakeConnection, fakeHass, present, settle, type FakeHass } from "../fake-hass.ts";
+import type { Child } from "../../src/core/types.ts";
+import { forgetAlbums } from "../../src/ui/gallery.ts";
+import {
+  FakeConnection,
+  fakeHass,
+  present,
+  settle,
+  type FakeHass,
+  type FakeHassOptions,
+} from "../fake-hass.ts";
 import { scenarioNamed } from "./scenarios.ts";
 import { EVENT_DETAILS } from "./week.ts";
 
@@ -30,6 +39,20 @@ export interface MountOptions {
   readonly clock?: string;
   /** Home Assistant's language. */
   readonly language?: string;
+  /** The children's day as it is now, by child; `aula_connect/today/subscribe` is not answered without it. */
+  readonly today?: (child: Child) => unknown;
+  /** A child's week, when not the scenario's; undefined holds it back. */
+  readonly week?: (child: Child, start: string) => unknown;
+  /** The children listed, when not the scenario's. */
+  readonly children?: readonly Child[];
+  /** What other commands answer, by their type. */
+  readonly commands?: FakeHassOptions["commands"];
+  /** Home Assistant's entities' states. */
+  readonly states?: FakeHassOptions["states"];
+  /** What `aula_connect/event` answers besides the fixtures' events, by the event's id. */
+  readonly events?: FakeHassOptions["events"];
+  /** The tab of Komme/gå to show, by its id's end: `absence` or `pickup`. */
+  readonly tab?: string;
 }
 
 /** Mounts a card in a scenario, its data answered at once; timers must be fake. */
@@ -41,13 +64,24 @@ export async function mount(
   const item = scenarioNamed(scenario);
   vi.setSystemTime(new Date(options.clock ?? item.clock));
   const connection = new FakeConnection();
-  connection.respond = (message) =>
-    item.data(present(item.children.find((child) => child.child_id === message.child_id)));
+  const children = options.children ?? item.children;
+  connection.respond = (message) => {
+    // What a test does not answer is not sent.
+    if (message.child_id === undefined) return undefined;
+    // The coming and going is answered by a test's commands alone.
+    if (message.type === "aula_connect/plans/subscribe") return undefined;
+    const child = present(children.find((known) => known.child_id === message.child_id));
+    if (message.type !== "aula_connect/today/subscribe")
+      return options.week ? options.week(child, String(message.start)) : item.data(child);
+    return options.today ? options.today(child) : undefined;
+  };
   const hass = fakeHass({
     connection,
-    children: [...item.children],
+    children: [...children],
+    ...(options.commands === undefined ? {} : { commands: options.commands }),
+    ...(options.states === undefined ? {} : { states: options.states }),
     timeZone: item.zone,
-    events: EVENT_DETAILS,
+    events: { ...EVENT_DETAILS, ...options.events },
     ...(options.language === undefined ? {} : { language: options.language }),
   });
   options.setup?.(hass);
@@ -58,12 +92,19 @@ export async function mount(
   mounted.push(card);
   await settle();
   await card.updateComplete;
+  if (options.tab !== undefined) {
+    present(card.shadowRoot?.querySelector<HTMLElement>(`#kg-tab-${options.tab}`)).click();
+    await card.updateComplete;
+    await settle();
+    await card.updateComplete;
+  }
   return { card, hass };
 }
 
-/** Removes every mounted card. */
+/** Removes every mounted card, and forgets the albums they read, as a page loaded anew. */
 export function unmountAll(): void {
   for (const card of mounted.splice(0)) card.remove();
+  forgetAlbums();
 }
 
 /** Returns the text of an element of a card, its white space collapsed. */

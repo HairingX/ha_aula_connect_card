@@ -6,15 +6,28 @@ import {
   eventId,
   fetchChildren,
   fetchEvent,
+  fetchEventById,
+  NotConnected,
+  sendThrough,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING } from "../fixtures/week.ts";
-import { fakeHass, FakeConnection, present, wsError } from "../fake-hass.ts";
+import { fakeHass, FakeConnection, lostCommand, present, wsError } from "../fake-hass.ts";
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
+
+describe("sendThrough", () => {
+  it("hands Home Assistant a copy, so that the message sent stays as it was", async () => {
+    const hass = fakeHass({ children: CHILDREN });
+    const message = { type: "aula_connect/children" };
+    await sendThrough(hass)(message);
+    expect(message).toEqual({ type: "aula_connect/children" });
+    expect(hass.callWS).toHaveBeenCalledWith({ type: "aula_connect/children" });
+  });
+});
 
 describe("fetchChildren", () => {
   it("lists the children with aula_connect/children", async () => {
@@ -47,7 +60,7 @@ describe("subscribeWeek", () => {
     expect(connection.subscriptions[0]?.options).toEqual({ resubscribe: false });
   });
 
-  it("gives every event as a whole range, filling in what is missing", async () => {
+  it("gives every event as a whole range, filling in what is missing, nothing to bring among it", async () => {
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -72,6 +85,10 @@ describe("subscribeWeek", () => {
           events: [],
           tasks: [],
           birthdays: [],
+          pack: {},
+          changes: [],
+          things: [],
+          used: [],
         },
       ],
       [
@@ -83,6 +100,10 @@ describe("subscribeWeek", () => {
           events: [],
           tasks: [],
           birthdays: [],
+          pack: {},
+          changes: [],
+          things: [],
+          used: [],
         },
       ],
     ]);
@@ -102,6 +123,8 @@ describe("subscribeWeek", () => {
       ],
       events: [
         { id: "e", start: "2026-10-30", end: "2026-10-31", all_day: true, title: "Skolefoto" },
+        { id: "g", start, end, title: "Svømning", occurrence: "2026-10-29" },
+        { id: "h", start, end, title: "Kor", occurrence: "torsdag" },
         { id: "f", start, title: "No end" },
       ],
       tasks: [{ id: {}, date: "2026-10-29", content: 5 }, { content: "No day" }],
@@ -129,6 +152,8 @@ describe("subscribeWeek", () => {
           type: "",
           location: null,
         },
+        { id: "g", occurrence: "2026-10-29" },
+        { id: "h", occurrence: null },
       ],
       tasks: [
         {
@@ -168,6 +193,8 @@ describe("errors", () => {
     [{ code: "home_assistant_error", message: "Timeout" }, "Could not load from Aula: Timeout"],
     [{ code: 500, message: 42 }, "Could not load from Aula: [object Object]"],
     ["Connection lost", "Could not load from Aula: Connection lost"],
+    [lostCommand(), "Could not load from Aula: the connection to Home Assistant is down."],
+    [new NotConnected(), "Could not load from Aula: the connection to Home Assistant is down."],
     [null, "Could not load from Aula: null"],
   ])("gives %j as %j", (error, text) => {
     expect(errorText(error, t)).toBe(text);
@@ -198,7 +225,9 @@ describe("fetchEvent", () => {
       child_id: 1001,
       event_id: 4711,
     });
-    expect({ id: "4711", ...details }).toEqual(EVENT_DETAILS[4711]);
+    const { children, ...told } = EVENT_DETAILS[4711] ?? {};
+    expect(children).toHaveLength(1);
+    expect({ id: "4711", ...details }).toEqual(told);
   });
 
   it("takes what the answer lacks from the week, or leaves it empty", async () => {
@@ -225,6 +254,11 @@ describe("fetchEvent", () => {
       attachments: 0,
       private: false,
       deleted: false,
+      can_answer: false,
+      answer_options: [],
+      participants: null,
+      series: null,
+      meeting: null,
     });
   });
 
@@ -275,9 +309,45 @@ describe("fetchEvent", () => {
   });
 });
 
+describe("fetchEventById", () => {
+  it("asks aula_connect/event by the event's id alone, and gives the event and those invited", async () => {
+    const callWS = vi.fn(() => Promise.resolve(EVENT_DETAILS[4711]));
+    const found = await fetchEventById(callWS, "entry-a", 4711);
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/event",
+      entry_id: "entry-a",
+      event_id: 4711,
+    });
+    expect(found.event).toEqual({ ...MEETING });
+    expect(found.details.title).toBe(MEETING.title);
+    expect(found.invited).toEqual([{ id: 1001, booked: EVENT_DETAILS[4711]?.booked }]);
+  });
+
+  it("leaves empty what the answer lacks, and every invited child without an id", async () => {
+    const found = await fetchEventById(
+      () => Promise.resolve({ children: [{ booked: null }, { id: 1002 }] }),
+      "entry-a",
+      5,
+    );
+    expect(found.event).toEqual({
+      id: "5",
+      start: "",
+      end: "",
+      all_day: false,
+      title: "",
+      type: "",
+      location: null,
+    });
+    expect(found.invited).toEqual([{ id: 1002, booked: null }]);
+    await expect(fetchEventById(() => Promise.resolve(null), "entry-a", 5)).resolves.toMatchObject({
+      invited: [],
+    });
+  });
+});
+
 describe("an event's errors", () => {
   it.each([
-    [{ code: "unknown_command", message: "Unknown command." }, t("eventNotSupported")],
+    [{ code: "unknown_command", message: "Unknown command." }, t("eventUnavailable")],
     [{ code: "not_found", message: "Event not found" }, t("eventNotFound")],
     [{ code: "home_assistant_error", message: "Timeout" }, t("eventUnavailable")],
     ["Connection lost", t("eventUnavailable")],

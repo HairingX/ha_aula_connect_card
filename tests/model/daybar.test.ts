@@ -15,7 +15,9 @@ describe("the bar's lessons", () => {
   const days = buildDays(item.data(present(CHILDREN[0])), RANGE, ZONE);
   const rules = {
     namer: subjectNamer([]),
-    packing: [],
+    changes: [],
+    things: [],
+    used: [],
     weekPlan: true,
     timetabled: true,
     planMissing: new Set<string>(),
@@ -119,7 +121,9 @@ describe("how a lesson at another's time goes into it", () => {
       present(days[4]),
       {
         namer: names,
-        packing: [],
+        changes: [],
+        things: [],
+        used: [],
         weekPlan: true,
         timetabled: true,
         planMissing: new Set<string>(),
@@ -209,7 +213,9 @@ describe("the day's bar", () => {
     friday,
     {
       namer: subjectNamer([]),
-      packing: [],
+      changes: [],
+      things: [],
+      used: [],
       weekPlan: true,
       timetabled: true,
       planMissing: new Set<string>(),

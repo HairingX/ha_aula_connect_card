@@ -1,15 +1,26 @@
 /**
  * The data every card on a page shares: one store per websocket connection lists the children
  * and holds one subscription per child for this week and next, whatever the number of cards and
- * previews that show the child, and one per child for other days a card browses to. Data is kept in memory only, never in the browser's storage, as a
+ * previews that show the child, and one per child for other days a card browses to; the same for
+ * the children's coming and going, where a card shows it. Data is kept in memory only, never in the browser's storage, as a
  * shared screen must not keep a child's data.
  *
  * @packageDocumentation
  */
 
-import { errorCode, fetchChildren, subscribeWeek } from "./api.ts";
+import { isConnectionLost } from "home-assistant-js-websocket";
+
+import {
+  errorCode,
+  fetchChildren,
+  sendThrough,
+  subscribePlans,
+  subscribeToday,
+  subscribeWeek,
+} from "./api.ts";
 import { selectChildren } from "./children.ts";
 import { addDays, localTime, startOfWeek, timeZone } from "./dates.ts";
+import { entriesCollection, type Entries } from "./feeds.ts";
 import { rememberChildren, rememberSubjects } from "./memory.ts";
 import {
   childKey,
@@ -20,6 +31,8 @@ import {
   type DayRange,
   type HassConnection,
   type HomeAssistant,
+  type PlansData,
+  type TodayData,
   type Unsubscribe,
   type WeekData,
 } from "./types.ts";
@@ -29,9 +42,6 @@ export const RANGE_DAYS = 14;
 
 /** How long a subscription no card wants is kept, for the editor's preview and view switches. */
 export const LINGER_MS = 60_000;
-
-/** How long after the integration ends a subscription the children are listed again. */
-export const RELOAD_DELAY_MS = 3_000;
 
 /** The waits before each new listing while one fails or lacks a child; the last repeats. */
 export const RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000, 30_000, 60_000];
@@ -56,8 +66,37 @@ export function extraKey(key: ChildKey, days: DayRange): ExtraKey {
   return `${key}@${days.start}/${days.end}`;
 }
 
-function childOf(key: ChildKey | ExtraKey): ChildKey {
-  return key.replace(/@.*/, "") as ChildKey;
+/** The key of a child's day as it is now: `todayKey(childKey)`. */
+export type TodayKey = `${ChildKey}#today`;
+
+/** Returns the key a child's day as it is now is subscribed by. */
+export function todayKey(key: ChildKey): TodayKey {
+  return `${key}#today`;
+}
+
+/**
+ * The key of a child's coming and going: `plansKey(childKey)` for this week and next, and
+ * `plansKey(childKey, days)` for other days.
+ */
+export type PlansKey = `${ChildKey}#plans` | `${ChildKey}#plans@${Day}/${Day}`;
+
+/** Returns the key a child's coming and going is held by: for `days`, else this week and next. */
+export function plansKey(key: ChildKey, days?: DayRange): PlansKey {
+  return days ? `${key}#plans@${days.start}/${days.end}` : `${key}#plans`;
+}
+
+type Key = ChildKey | ExtraKey | TodayKey | PlansKey;
+
+function childOf(key: Key): ChildKey {
+  return key.replace(/[@#].*/, "") as ChildKey;
+}
+
+function isToday(key: Key): key is TodayKey {
+  return key.endsWith("#today");
+}
+
+function isPlans(key: Key): key is PlansKey {
+  return key.includes("#plans");
 }
 
 /** Returns the days a store subscribes for on `today`: from the Monday of its week, 14 days. */
@@ -96,6 +135,34 @@ export interface StoreSnapshot {
   readonly children: ChildrenState;
   /** Each child's data, by its key, and the data of other days by their `extraKey`. */
   readonly data: ReadonlyMap<ChildKey | ExtraKey, ChildData>;
+  /** Each child's day as it is now, by its key, for the children a card wants it of. */
+  readonly today: ReadonlyMap<ChildKey, TodayState>;
+  /** Each child's coming and going, by its `plansKey`, for the children a card wants it of. */
+  readonly plans: ReadonlyMap<PlansKey, PlansState>;
+  /** Whether the connection to Home Assistant is up, as far as the store has been told. */
+  readonly online: boolean;
+}
+
+/** A child's coming and going in a range. */
+export interface PlansState {
+  /** The range subscribed for. */
+  readonly range: DayRange;
+  /** The last data; undefined until it has come. */
+  readonly data: PlansData | undefined;
+  /** Why the subscription was refused. */
+  readonly error: unknown;
+  /** Whether the data is being renewed. */
+  readonly stale: boolean;
+  /** When the data last came, in milliseconds since the epoch; undefined until it has. */
+  readonly received?: number;
+}
+
+/** A child's day as it is now. */
+export interface TodayState {
+  /** The last data; undefined until it has come. */
+  readonly data: TodayData | undefined;
+  /** Why the subscription was refused. */
+  readonly error: unknown;
 }
 
 /** What a card watches. */
@@ -104,14 +171,23 @@ export interface WatchOptions {
   readonly children: readonly number[];
   /** Days beyond the range the card also shows, for its children, at most 21. */
   readonly extra?: DayRange | undefined;
+  /** Whether the card also shows the children's day as it is now. */
+  readonly today?: boolean;
+  /** Whether the card also shows the children's coming and going this week and next. */
+  readonly plans?: boolean;
+  /** Other days the card shows the children's coming and going of, each at most 21. */
+  readonly planDays?: readonly DayRange[];
   /** Called, once per microtask at most, when the snapshot has changed. */
   readonly onChange: () => void;
 }
 
 interface Watcher {
-  /** The child ids wanted; null for none, when only the list is wanted. */
-  readonly children: readonly number[] | null;
+  /** The child ids wanted; every child when empty. */
+  readonly children: readonly number[];
   readonly extra: DayRange | undefined;
+  readonly today: boolean;
+  readonly plans: boolean;
+  readonly planDays: readonly DayRange[];
   readonly onChange: () => void;
 }
 
@@ -126,8 +202,11 @@ interface Subscription {
   readonly extra: boolean;
   /** False once the subscription ended, was replaced or was lost: nothing of it counts then. */
   alive: boolean;
-  /** Whether it was refused; it is made again only after the children are listed again. */
-  failed: boolean;
+  /**
+   * Whether it was refused in a way a new subscription may get past; it is made again only after
+   * the children are listed again.
+   */
+  retry: boolean;
   unsubscribe: Promise<Unsubscribe | undefined>;
   linger: ReturnType<typeof setTimeout> | undefined;
 }
@@ -143,8 +222,10 @@ export class AulaStore {
   #zone: string;
   #range: DayRange;
   readonly #watchers = new Set<Watcher>();
-  readonly #subscriptions = new Map<ChildKey | ExtraKey, Subscription>();
+  readonly #subscriptions = new Map<Key, Subscription>();
   readonly #data = new Map<ChildKey | ExtraKey, ChildData>();
+  readonly #today = new Map<ChildKey, TodayState>();
+  readonly #plans = new Map<PlansKey, PlansState>();
   #list: Child[] | undefined;
   #listError: unknown;
   #refreshing = false;
@@ -155,17 +236,24 @@ export class AulaStore {
   /** Children an earlier listing had and the last lacks: kept for the window, awaited after it. */
   readonly #missing = new Map<ChildKey, Child>();
   /** Children whose subscription was refused, until data comes for them. */
-  readonly #refused = new Set<ChildKey | ExtraKey>();
+  readonly #refused = new Set<Key>();
   /** Counts listings, so that the answer of one replaced by a newer is ignored. */
   #listing = 0;
   /** When the listings began to retry, for the window. */
   #retryStart: number | undefined;
   #retries = 0;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
-  #reloadTimer: ReturnType<typeof setTimeout> | undefined;
   #attached = false;
+  /** Stops following Aula Connect's entries. */
+  #unwatchEntries: (() => void) | undefined;
+  /** How many times each entry had become loaded at the last listing. */
+  #loads = new Map<string, number>();
+  /** Whether the last listing was made before the entries were known. */
+  #loadsUnknown = false;
   #snapshotCache: StoreSnapshot | undefined;
   #notifying = false;
+  #listQueued = false;
+  #online = true;
 
   /** Makes the store of `connection`, sending commands with `callWS` and keeping days in `zone`. */
   constructor(connection: HassConnection, callWS: CallWS, zone: string) {
@@ -181,6 +269,9 @@ export class AulaStore {
       range: this.#range,
       children: { list: this.#list, error: this.#listError, refreshing: this.#refreshing },
       data: new Map(this.#data),
+      today: new Map(this.#today),
+      plans: new Map(this.#plans),
+      online: this.#online,
     };
     return this.#snapshotCache;
   }
@@ -191,6 +282,14 @@ export class AulaStore {
     if (zone === this.#zone) return;
     this.#zone = zone;
     this.touch(new Date());
+  }
+
+  /**
+   * Lists the children again now, as on a tap of **Prøv igen**: a subscription that was refused
+   * is made again once they are.
+   */
+  relist(): void {
+    this.#listChildren();
   }
 
   /** Moves the range to this week and next as of `now`, subscribing anew when it changed. */
@@ -211,30 +310,10 @@ export class AulaStore {
     return this.#add({
       children: [...options.children],
       extra: options.extra,
+      today: options.today ?? false,
+      plans: options.plans ?? false,
+      planDays: options.planDays ?? [],
       onChange: options.onChange,
-    });
-  }
-
-  /**
-   * Resolves once the children are listed, or after `timeout` milliseconds, without wanting any
-   * child's data: for the editor, which lists the children the cards have seen.
-   */
-  whenListed(timeout: number): Promise<void> {
-    if (this.#list !== undefined) return Promise.resolve();
-    return new Promise((resolve) => {
-      const done = (): void => {
-        clearTimeout(timer);
-        release();
-        resolve();
-      };
-      const timer = setTimeout(done, timeout);
-      const release = this.#add({
-        children: null,
-        extra: undefined,
-        onChange: () => {
-          if (this.#list !== undefined || this.#listError !== undefined) done();
-        },
-      });
     });
   }
 
@@ -274,18 +353,21 @@ export class AulaStore {
   #attach(): void {
     if (this.#attached) return;
     this.#attached = true;
+    // The connection may have come back while nothing listened to it.
+    this.#online = this.#connection.connected !== false;
     this.#connection.addEventListener("ready", this.#onReady);
     this.#connection.addEventListener("disconnected", this.#onDisconnected);
+    this.#unwatchEntries = entriesCollection(this.#connection).subscribe(this.#onEntries);
   }
 
   #detach(): void {
     this.#attached = false;
     this.#connection.removeEventListener("ready", this.#onReady);
     this.#connection.removeEventListener("disconnected", this.#onDisconnected);
+    this.#unwatchEntries?.();
+    this.#unwatchEntries = undefined;
     clearTimeout(this.#retryTimer);
-    clearTimeout(this.#reloadTimer);
     this.#retryTimer = undefined;
-    this.#reloadTimer = undefined;
     this.#stopRetrying();
     this.#listing++;
   }
@@ -293,10 +375,27 @@ export class AulaStore {
   // Home Assistant drops every subscription of a lost connection; they are made again once the
   // children are listed again, as the integration may have been reloaded meanwhile.
   readonly #onReady = (): void => {
+    this.#online = true;
+    this.#changed();
     this.#listChildren();
   };
 
+  // An entry loaded anew, as after a reload or at a start, may have other children: they are listed
+  // again, and their subscriptions made anew.
+  readonly #onEntries = (entries: Entries): void => {
+    const loads = new Map([...entries].map(([id, entry]) => [id, entry.loads]));
+    // Listed before the entries were known, the listing stands for them as they were first told.
+    if (this.#loadsUnknown) {
+      this.#loadsUnknown = false;
+      this.#loads = loads;
+      return;
+    }
+    if ([...loads].some(([id, count]) => count > (this.#loads.get(id) ?? 0))) this.#listChildren();
+  };
+
   readonly #onDisconnected = (): void => {
+    this.#online = false;
+    this.#changed();
     for (const [key, subscription] of this.#subscriptions) {
       subscription.alive = false;
       clearTimeout(subscription.linger);
@@ -307,21 +406,32 @@ export class AulaStore {
     if (this.#idle()) this.#detach();
   };
 
-  #markStale(key: ChildKey | ExtraKey): void {
+  #markStale(key: Key): void {
+    if (isToday(key)) return;
+    if (isPlans(key)) {
+      const plans = this.#plans.get(key);
+      if (!plans || plans.stale) return;
+      this.#plans.set(key, { ...plans, stale: true });
+      this.#changed();
+      return;
+    }
     const current = this.#data.get(key);
     if (!current || current.stale) return;
     this.#data.set(key, { ...current, stale: true });
     this.#changed();
   }
 
-  #wanted(): Map<ChildKey | ExtraKey, Wanted> {
-    const result = new Map<ChildKey | ExtraKey, Wanted>();
+  #wanted(): Map<Key, Wanted> {
+    const result = new Map<Key, Wanted>();
     if (!this.#list) return result;
     for (const watcher of this.#watchers) {
-      if (!watcher.children) continue;
       for (const child of selectChildren(this.#list, watcher.children).shown) {
         const key = childKey(child);
         result.set(key, { child, range: this.#range });
+        if (watcher.today) result.set(todayKey(key), { child, range: this.#range });
+        if (watcher.plans) result.set(plansKey(key), { child, range: this.#range });
+        for (const days of watcher.planDays)
+          result.set(plansKey(key, days), { child, range: days });
         if (watcher.extra)
           result.set(extraKey(key, watcher.extra), { child, range: watcher.extra });
       }
@@ -355,27 +465,32 @@ export class AulaStore {
     if (this.#idle()) this.#detach();
   }
 
-  #subscribe(key: ChildKey | ExtraKey, child: Child, range: DayRange): void {
+  #subscribe(key: Key, child: Child, range: DayRange): void {
     const subscription: Subscription = {
       range,
-      extra: key !== childOf(key),
+      extra: key.includes("@"),
       alive: true,
-      failed: false,
+      retry: false,
       unsubscribe: Promise.resolve(undefined),
       linger: undefined,
     };
     this.#subscriptions.set(key, subscription);
+    if (isToday(key)) {
+      this.#subscribeToday(key, child, subscription);
+      return;
+    }
     this.#markStale(key);
+    if (isPlans(key)) {
+      this.#subscribePlans(key, child, range, subscription);
+      return;
+    }
     subscription.unsubscribe = subscribeWeek(
       this.#connection,
       child,
       range,
       (data) => {
         if (!subscription.alive) return;
-        rememberSubjects(
-          data.lessons.map((lesson) => lesson.title),
-          data.tasks.map((task) => task.subject),
-        );
+        rememberSubjects(data.lessons.map((lesson) => lesson.title));
         this.#data.set(key, { range, data, error: undefined, stale: false });
         this.#changed();
         if (this.#refused.delete(key)) this.#retry();
@@ -386,7 +501,7 @@ export class AulaStore {
     ).catch((error: unknown) => {
       if (subscription.alive) {
         subscription.alive = false;
-        subscription.failed = true;
+        subscription.retry = true;
         const current = this.#data.get(key);
         this.#data.set(key, {
           range,
@@ -403,7 +518,68 @@ export class AulaStore {
     });
   }
 
-  #end(key: ChildKey | ExtraKey, subscription: Subscription): void {
+  #subscribeToday(key: TodayKey, child: Child, subscription: Subscription): void {
+    const owner = childOf(key);
+    subscription.unsubscribe = subscribeToday(
+      this.#connection,
+      child,
+      (data) => {
+        if (!subscription.alive) return;
+        this.#today.set(owner, { data, error: undefined });
+        this.#changed();
+        if (this.#refused.delete(key)) this.#retry();
+      },
+      () => {
+        this.#ended(key, subscription);
+      },
+    ).catch((error: unknown) => {
+      if (subscription.alive) {
+        subscription.alive = false;
+        subscription.retry = true;
+        this.#today.set(owner, { data: this.#today.get(owner)?.data, error });
+        this.#refused.add(key);
+        this.#changed();
+        this.#retry();
+      }
+      return undefined;
+    });
+  }
+
+  #subscribePlans(key: PlansKey, child: Child, range: DayRange, subscription: Subscription): void {
+    subscription.unsubscribe = subscribePlans(
+      this.#connection,
+      child,
+      range,
+      (data) => {
+        if (!subscription.alive) return;
+        this.#plans.set(key, { range, data, error: undefined, stale: false, received: Date.now() });
+        this.#changed();
+        if (this.#refused.delete(key)) this.#retry();
+      },
+      () => {
+        this.#ended(key, subscription);
+      },
+    ).catch((error: unknown) => {
+      if (subscription.alive) {
+        subscription.alive = false;
+        subscription.retry = true;
+        const current = this.#plans.get(key);
+        this.#plans.set(key, {
+          ...current,
+          range,
+          data: current?.data,
+          error,
+          stale: current?.data !== undefined,
+        });
+        this.#changed();
+        this.#refused.add(key);
+        this.#retry();
+      }
+      return undefined;
+    });
+  }
+
+  #end(key: Key, subscription: Subscription): void {
     subscription.alive = false;
     clearTimeout(subscription.linger);
     subscription.linger = undefined;
@@ -413,24 +589,33 @@ export class AulaStore {
     this.#markStale(key);
   }
 
-  // The integration ends a subscription when its entry is unloaded, as for a reload, or when Aula
-  // no longer lists the child. The children are listed once the last of an entry's children has
-  // ended and the entry has had a moment to come back.
-  #ended(key: ChildKey | ExtraKey, subscription: Subscription): void {
+  // The integration ends a subscription when its entry is unloaded, and when the child's device is
+  // disabled, which Home Assistant reloads no entry for: the children are listed again at once.
+  #ended(key: Key, subscription: Subscription): void {
     if (!subscription.alive) return;
     this.#end(key, subscription);
     this.#refreshing = true;
     this.#listed = false;
     this.#changed();
-    clearTimeout(this.#reloadTimer);
-    this.#reloadTimer = setTimeout(() => {
-      this.#reloadTimer = undefined;
-      this.#listChildren();
-    }, RELOAD_DELAY_MS);
+    this.#listSoon();
+  }
+
+  // The subscriptions of an entry end together: they are listed for once, where a card still watches.
+  #listSoon(): void {
+    if (this.#listQueued) return;
+    this.#listQueued = true;
+    queueMicrotask(() => {
+      this.#listQueued = false;
+      if (this.#watchers.size > 0) this.#listChildren();
+      else if (this.#idle()) this.#detach();
+    });
   }
 
   #listChildren(): void {
     const listing = ++this.#listing;
+    const entries = entriesCollection(this.#connection).state;
+    this.#loadsUnknown = entries === undefined;
+    this.#loads = new Map([...(entries ?? [])].map(([id, entry]) => [id, entry.loads]));
     clearTimeout(this.#retryTimer);
     this.#retryTimer = undefined;
     fetchChildren(this.#callWS).then(
@@ -446,7 +631,7 @@ export class AulaStore {
   /** Tells whether a card wants a child id the list lacks, as an entry not loaded yet has. */
   #lacking(list: readonly Child[]): boolean {
     return [...this.#watchers].some(
-      (watcher) => selectChildren(list, watcher.children ?? []).missing.length > 0,
+      (watcher) => selectChildren(list, watcher.children).missing.length > 0,
     );
   }
 
@@ -513,13 +698,17 @@ export class AulaStore {
     this.#listError = undefined;
     // A refused subscription is made again; its linger must not end the one made in its place.
     for (const [key, subscription] of this.#subscriptions) {
-      if (!subscription.failed) continue;
+      if (!subscription.retry) continue;
       clearTimeout(subscription.linger);
       this.#subscriptions.delete(key);
     }
     this.#missing.clear();
+    // A loaded entry that lists a child no more has left it out, as for its disabled device; one
+    // not loaded is waited for, as while it is reloaded.
+    const entries = entriesCollection(this.#connection).state;
     for (const child of before) {
-      if (!keys.has(childKey(child))) this.#missing.set(childKey(child), child);
+      if (!keys.has(childKey(child)) && entries?.get(child.entry_id)?.loaded !== true)
+        this.#missing.set(childKey(child), child);
     }
     if (
       (this.#missing.size > 0 || children.length === 0 || this.#lacking(children)) &&
@@ -535,6 +724,9 @@ export class AulaStore {
       this.#list = children;
       this.#refreshing = false;
       for (const key of [...this.#data.keys()]) if (!keys.has(childOf(key))) this.#data.delete(key);
+      for (const key of [...this.#today.keys()]) if (!keys.has(key)) this.#today.delete(key);
+      for (const key of [...this.#plans.keys()])
+        if (!keys.has(childOf(key))) this.#plans.delete(key);
     }
     this.#changed();
     this.#reconcile();
@@ -542,6 +734,8 @@ export class AulaStore {
   }
 
   #onListFailed(error: unknown): void {
+    // Lost with the connection, the children are listed again once it is back.
+    if (isConnectionLost(error)) return;
     this.#listFailed = true;
     const inWindow = this.#inWindow();
     if (this.#list === undefined) {
@@ -568,7 +762,7 @@ const stores = new WeakMap<HassConnection, AulaStore>();
  * `callWS` and the time zone the user sees times in.
  */
 export function storeFor(hass: HomeAssistant): AulaStore {
-  const callWS: CallWS = (message) => hass.callWS(message);
+  const callWS = sendThrough(hass);
   const zone = timeZone(hass);
   let store = stores.get(hass.connection);
   if (store) store.configure(callWS, zone);

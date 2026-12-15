@@ -66,6 +66,11 @@ const DETAILS: EventDetails = {
   attachments: 2,
   private: true,
   deleted: false,
+  can_answer: false,
+  answer_options: [],
+  participants: null,
+  series: null,
+  meeting: null,
 };
 
 const loaded = (details: Partial<EventDetails> = {}): EventLoad => ({
@@ -127,6 +132,7 @@ describe("an event's window", () => {
       booked: undefined,
       location: "B12",
       text: "",
+      html: "",
       creator: undefined,
       coOrganizers: [],
       groups: [],
@@ -242,7 +248,18 @@ describe("an event's window", () => {
         {
           kind: "event",
           event: MEETING,
-          child: { entry_id: "a", child_id: 1, first_name: "", name: "", institution_name: "" },
+          child: {
+            entry_id: "a",
+            child_id: 1,
+            first_name: "",
+            name: "",
+            institution_name: "",
+            picture_entity: null,
+            guardian: "",
+            own: true,
+            reads: [],
+            allowed: [],
+          },
         },
         { details: undefined, loading: false, error },
         ZONE,

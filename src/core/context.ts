@@ -25,8 +25,23 @@ export interface ViewContext {
   readonly now: Date;
   /** The day it is now in `zone`. */
   readonly today: Day;
+  /** The day it is now in Home Assistant's time zone, whose days Aula Connect counts. */
+  readonly aulaToday: Day;
   /** The minutes since `today`'s midnight on the clock. */
   readonly minute: number;
+  /**
+   * Where the window shown was opened from another window: going back to that one, as it was
+   * left, and closing every window. Undefined for a window opened from the card itself.
+   */
+  readonly stacked?: Stacked;
+}
+
+/** The ways out of a window opened from another window. */
+export interface Stacked {
+  /** Goes back to the window it was opened from. */
+  readonly back: () => void;
+  /** Closes it and every window under it. */
+  readonly closeAll: () => void;
 }
 
 // Home Assistant leaves the locale's language empty until the user's profile has loaded.
@@ -47,6 +62,7 @@ export function viewContext(hass: HomeAssistant, now: Date): ViewContext {
     amPm: useAmPm(settings),
     now,
     today: day,
+    aulaToday: localTime(now, hass.config.time_zone).day,
     minute,
   };
 }

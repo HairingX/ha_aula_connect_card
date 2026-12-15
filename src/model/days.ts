@@ -12,6 +12,7 @@ import type {
   Day,
   DayRange,
   Lesson,
+  PackItem,
   Task,
   WeekData,
 } from "../core/types.ts";
@@ -31,6 +32,8 @@ export interface DayView {
   readonly events: readonly CalendarEvent[];
   /** The birthdays on the day. */
   readonly birthdays: readonly Birthday[];
+  /** What the child brings, as Aula Connect works it out. */
+  readonly pack: readonly PackItem[];
 }
 
 /** The event types that make a day a holiday when they cover it all day. */
@@ -38,6 +41,14 @@ export const HOLIDAY_TYPES: readonly string[] = ["holiday", "presence_holiday"];
 
 /** The event types that are not school: holidays, and the registration of a child's vacation. */
 export const NOT_SCHOOL_TYPES: readonly string[] = [...HOLIDAY_TYPES, "vacation_registration"];
+
+/**
+ * Returns what names an event among those listed: its id, and the day of its time where it
+ * repeats, as every time of a repeating event is listed with the same id.
+ */
+export function eventKey(event: Pick<CalendarEvent, "id" | "occurrence">): string {
+  return event.occurrence ? `${String(event.id)}-${event.occurrence}` : String(event.id);
+}
 
 /** Tells whether an event makes the days it covers holidays. */
 export function isHolidayEvent(event: CalendarEvent): boolean {
@@ -134,6 +145,7 @@ export function buildDays(data: WeekData | undefined, range: DayRange, zone: str
       notes: [] as Task[],
       events: [] as CalendarEvent[],
       birthdays: [] as Birthday[],
+      pack: data?.pack[day] ?? [],
     };
   });
   if (!data) return days;

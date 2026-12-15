@@ -1,0 +1,306 @@
+/**
+ * The configuration of the family's cards: the children's bar, the overview, the Important page,
+ * and the cards that act on Aula for the family.
+ *
+ * @packageDocumentation
+ */
+
+import { configRecord, isRecord, resolveCommon, type CommonConfig } from "./common.ts";
+import { BOARD_DEFAULTS, type BoardSettings } from "./looks.ts";
+
+/** The children's bar's element. */
+export const CHILDREN_CARD = "aula-connect-children-card";
+/** The overview's element. */
+export const OVERVIEW_CARD = "aula-connect-overview-card";
+/** The Important page's element. */
+export const IMPORTANT_CARD = "aula-connect-important-card";
+/** The news feed's element. */
+export const NEWS_CARD = "aula-connect-news-card";
+/** The messages' threads. */
+export const MESSAGES_CARD = "aula-connect-messages-card";
+/** The gallery's albums and pictures. */
+export const GALLERY_CARD = "aula-connect-gallery-card";
+/** The contact lists' element. */
+export const CONTACTS_CARD = "aula-connect-contacts-card";
+/** Komme/gå: the times, the absence and the pickup people, each a tab of one card. */
+export const PRESENCE_CARD = "aula-connect-presence-card";
+/** The overview of what is unread, by Aula's areas, and clearing Aula's notifications. */
+export const NOTIFICATIONS_CARD = "aula-connect-notifications-card";
+
+/** A person whose name and picture stand in for a child's. */
+export interface PersonFor {
+  /** The child's id. */
+  readonly child: number;
+  /** The `person` entity. */
+  readonly person: string;
+}
+
+/** The views of the dashboard the overview's tiles go to; null for a tile left out. */
+export interface Paths {
+  /** The Important page. */
+  readonly important: string | null;
+  /** The week. */
+  readonly week: string | null;
+  /** Komme/gå: the times, sickness, vacations and vacation requests, and the pickup people. */
+  readonly absence: string | null;
+  /** The news feed. */
+  readonly news: string | null;
+  /** The gallery. */
+  readonly gallery: string | null;
+  /** The messages. */
+  readonly messages: string | null;
+  /** The contact lists. */
+  readonly contacts: string | null;
+  /** The overview of what is unread. */
+  readonly notifications: string | null;
+}
+
+/** Komme/gå's icon, on the overview's tile and the dashboard's view. */
+export const ABSENCE_ICON = "mdi:calendar-account-outline";
+
+/** The messages' icon, on the overview's tile and the dashboard's view. */
+export const MESSAGES_ICON = "mdi:email-outline";
+
+/** The contact lists' icon, on the overview's tile and the dashboard's view. */
+export const CONTACTS_ICON = "mdi:card-account-phone-outline";
+
+/** The gallery's icon, on the overview's tile and the dashboard's view. */
+export const GALLERY_ICON = "mdi:image-multiple-outline";
+
+/** The overview of what is unread's icon, on the overview's tile and the dashboard's view. */
+export const NOTIFICATIONS_ICON = "mdi:bell-outline";
+
+/** The news feed's icon, on the overview's tile and the dashboard's view. */
+export const NEWS_ICON = "mdi:newspaper-variant-outline";
+
+/** The views the dashboard strategy makes, and the overview goes to by default. */
+export const DEFAULT_PATHS: { readonly [key in keyof Paths]: string } = {
+  important: "vigtigt",
+  week: "uge",
+  absence: "fravaer",
+  news: "nyheder",
+  gallery: "billeder",
+  messages: "beskeder",
+  contacts: "kontakter",
+  notifications: "notifikationer",
+};
+
+/** The children's bar's configuration. */
+export interface ChildrenBarConfig extends CommonConfig {
+  /** People standing in for children. */
+  readonly people: readonly PersonFor[];
+  /** Whether the bar has the switch between the overview's looks. */
+  readonly lookSwitch: boolean;
+}
+
+/** The overview's configuration. */
+export interface OverviewConfig extends ActionConfig {
+  /** The views its tiles go to. */
+  readonly paths: Paths;
+  /** How the board shows the school hours. */
+  readonly board: BoardSettings;
+  /** Whether Home Assistant's tabs lead to the pages, in place of its tiles. */
+  readonly tabs: boolean;
+}
+
+/** The thread a child's illness is written about in. */
+export interface SickThread {
+  /** The child's id. */
+  readonly child: number;
+  /** Aula's id of the thread. */
+  readonly thread: number;
+}
+
+/** The configuration of the cards that act on Aula: the sick, vacation and requests cards. */
+export interface ActionConfig extends CommonConfig {
+  /** The message about the illness, `{name}` standing for the child's first name. */
+  readonly sickMessage: string | undefined;
+  /** The thread each child's illness is written about in, over the one last written in. */
+  readonly sickThreads: readonly SickThread[];
+  /** Whether a report goes on to writing a message, rather than offering it. */
+  readonly sickWrite: boolean;
+  /** The guardian to act as, by the name Aula Connect gives the entry; undefined for the last used. */
+  readonly sender: string | undefined;
+}
+
+// The visual editor writes an emptied field as an empty text or null.
+function absent(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+/** Reads `people`: children and the `person` entities standing in for them. */
+export function parsePeople(value: unknown, lenient = false): PersonFor[] {
+  if (absent(value)) return [];
+  if (!Array.isArray(value)) throw new Error("people: must be a list of children and people");
+  return (value as unknown[]).flatMap((item, index) => {
+    const name = `people[${String(index)}]`;
+    if (!isRecord(item)) throw new Error(`${name}: must be a mapping of child and person`);
+    const child = typeof item.child === "string" ? Number(item.child) : item.child;
+    const person = typeof item.person === "string" ? item.person.trim() : "";
+    if (
+      typeof child !== "number" ||
+      !Number.isSafeInteger(child) ||
+      !/^person\.\w+$/.test(person)
+    ) {
+      if (lenient) return [];
+      throw new Error(
+        typeof child !== "number" || !Number.isSafeInteger(child)
+          ? `${name}.child: must be a child id, such as 1001`
+          : `${name}.person: must be a person, such as person.ida`,
+      );
+    }
+    return [{ child, person }];
+  });
+}
+
+/** Reads `sick_threads`: the thread each child's illness is written about in. */
+export function parseSickThreads(value: unknown, lenient = false): SickThread[] {
+  if (absent(value)) return [];
+  if (!Array.isArray(value))
+    throw new Error("sick_threads: must be a list of children and threads");
+  return (value as unknown[]).flatMap((item, index) => {
+    const name = `sick_threads[${String(index)}]`;
+    if (!isRecord(item)) throw new Error(`${name}: must be a mapping of child and thread`);
+    // The editor's choices are text; YAML has numbers.
+    const [child, thread] = [item.child, item.thread].map((id) =>
+      typeof id === "string" && id.trim() !== "" ? Number(id) : id,
+    );
+    const valid = (id: unknown): id is number =>
+      typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+    if (!valid(child) || !valid(thread)) {
+      if (lenient) return [];
+      throw new Error(
+        valid(child)
+          ? `${name}.thread: must be a thread's id, such as 12345`
+          : `${name}.child: must be a child id, such as 1001`,
+      );
+    }
+    return [{ child, thread }];
+  });
+}
+
+/** Reads a true or false that is true unless set to false. */
+export function parseFlag(value: unknown, name: string, fallback = true): boolean {
+  if (absent(value)) return fallback;
+  if (typeof value !== "boolean") throw new Error(`${name}: must be true or false`);
+  return value;
+}
+
+const PATH_KEYS = "important, week, absence, news, gallery, messages, contacts and notifications";
+
+/** Reads `paths`: the overview's tiles left out, each `false`; the rest go to the dashboard's views. */
+export function parsePaths(value: unknown): Paths {
+  if (absent(value)) return DEFAULT_PATHS;
+  if (!isRecord(value)) throw new Error(`paths: must be a mapping of ${PATH_KEYS}`);
+  const paths: { -readonly [key in keyof Paths]: string | null } = { ...DEFAULT_PATHS };
+  for (const [key, path] of Object.entries(value)) {
+    if (!(key in DEFAULT_PATHS))
+      throw new Error(`paths: unknown key "${key}"; the keys are ${PATH_KEYS}`);
+    if (absent(path)) continue;
+    if (path !== false) throw new Error(`paths.${key}: must be false to leave the tile out`);
+    paths[key as keyof Paths] = null;
+  }
+  return paths;
+}
+
+function oneOf<T extends string>(
+  value: unknown,
+  name: string,
+  values: readonly [T, T],
+  fallback: T,
+): T {
+  if (absent(value)) return fallback;
+  const found = values.find((item) => item === value);
+  if (found === undefined) throw new Error(`${name}: must be ${values[0]} or ${values[1]}`);
+  return found;
+}
+
+/** Reads how the board is set: its `clock`, or the default where it is left out. */
+export function parseBoardSettings(value: unknown): BoardSettings {
+  if (absent(value)) return BOARD_DEFAULTS;
+  if (!isRecord(value)) throw new Error("board: must be a mapping of its settings");
+  return { clock: oneOf(value.clock, "board.clock", ["digital", "analog"], BOARD_DEFAULTS.clock) };
+}
+
+/** Reads an optional text: undefined when it is absent or blank. */
+export function parseText(value: unknown, name: string): string | undefined {
+  if (absent(value)) return undefined;
+  if (typeof value !== "string") throw new Error(`${name}: must be a text`);
+  return value.trim() === "" ? undefined : value.trim();
+}
+
+/**
+ * Checks the children's bar's configuration and fills in its defaults.
+ *
+ * @throws Error naming the first invalid key.
+ */
+export function resolveChildrenConfig(config: unknown, lenient = false): ChildrenBarConfig {
+  const raw = configRecord(config);
+  return {
+    ...resolveCommon(raw, lenient),
+    people: parsePeople(raw.people, lenient),
+    lookSwitch: parseFlag(raw.look_switch, "look_switch"),
+  };
+}
+
+/**
+ * Checks the overview's configuration and fills in its defaults.
+ *
+ * @throws Error naming the first invalid key.
+ */
+export function resolveOverviewConfig(config: unknown, lenient = false): OverviewConfig {
+  const raw = configRecord(config);
+  return {
+    ...resolveActionConfig(raw, lenient),
+    paths: parsePaths(raw.paths),
+    board: parseBoardSettings(raw.board),
+    tabs: parseFlag(raw.tabs, "tabs"),
+  };
+}
+
+/**
+ * Checks the Important page's configuration and fills in its defaults.
+ *
+ * @throws Error naming the first invalid key.
+ */
+export function resolveImportantConfig(config: unknown, lenient = false): CommonConfig {
+  return resolveCommon(configRecord(config), lenient);
+}
+
+/**
+ * Checks the configuration of a card that acts on Aula and fills in its defaults.
+ *
+ * @throws Error naming the first invalid key.
+ */
+export function resolveActionConfig(config: unknown, lenient = false): ActionConfig {
+  const raw = configRecord(config);
+  return {
+    ...resolveCommon(raw, lenient),
+    sickMessage: parseText(raw.sick_message, "sick_message"),
+    sickThreads: parseSickThreads(raw.sick_threads, lenient),
+    sickWrite: parseFlag(raw.sick_write, "sick_write"),
+    sender: parseText(raw.sender, "sender"),
+  };
+}
+
+/** Komme/gå's configuration: the cards' that act on Aula, and which half of Fravær it shows. */
+export interface PresenceConfig extends ActionConfig {
+  /** Whether Fravær reports a child sick. */
+  readonly sick: boolean;
+  /** Whether Fravær has the vacations and the vacation requests. */
+  readonly vacation: boolean;
+}
+
+/**
+ * Checks Komme/gå's configuration and fills in its defaults.
+ *
+ * @throws Error naming the first invalid key.
+ */
+export function resolvePresenceConfig(config: unknown, lenient = false): PresenceConfig {
+  const raw = configRecord(config);
+  return {
+    ...resolveActionConfig(raw, lenient),
+    sick: parseFlag(raw.sick, "sick"),
+    vacation: parseFlag(raw.vacation, "vacation"),
+  };
+}

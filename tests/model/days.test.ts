@@ -21,6 +21,7 @@ function day(fields: Partial<DayView>): DayView {
     notes: [],
     events: [],
     birthdays: [],
+    pack: [],
     ...fields,
   };
 }
@@ -34,6 +35,7 @@ const note: Task = {
   subject: "",
   group: "",
   author: "",
+  done: false,
 };
 
 function event(type: string): CalendarEvent {

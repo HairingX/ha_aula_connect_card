@@ -57,6 +57,7 @@ function note(
     subject,
     group: "6.A",
     author: "Henrik Bach",
+    done: false,
   };
 }
 
@@ -78,5 +79,9 @@ export function oskarData(monday: string): WeekData {
       note(monday, 9, 105, "task", "Historie", "Læs side 40–43 om enevælden."),
     ],
     birthdays: [{ date: plusDays(monday, 9), name: "Karla" }],
+    pack: {},
+    changes: [],
+    things: [],
+    used: [],
   };
 }

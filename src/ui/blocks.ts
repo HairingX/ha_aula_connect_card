@@ -1,7 +1,7 @@
 /**
- * The blocks of a day, each with its own look: homework on one surface, the things to bring as
- * rows, the timetable ruled, the plan as open text, events as icon rows. A block holds a part for
- * each child it is shown for.
+ * The blocks of a day, each with its own look: what is important on one surface, the things to bring as
+ * rows, the timetable ruled, the plan as open text, events as icon rows. A block shows one child's
+ * day.
  *
  * @packageDocumentation
  */
@@ -23,15 +23,16 @@ import {
 } from "../model/blocks.ts";
 import type { CalendarEvent } from "../core/types.ts";
 import type { DetailTarget } from "../model/details.ts";
-import { dayBar, type BarItem } from "../model/daybar.ts";
+import { dayBar, type BarItem, type DayBar } from "../model/daybar.ts";
+import { eventKey } from "../model/days.ts";
 import type { NoteView } from "../model/notes.ts";
 import type { SubjectLabel } from "../model/subjects.ts";
 import type { CardState } from "./card.ts";
 import {
   aula,
-  avatar,
   eventIcon,
   eventWhen,
+  FOLD_SLACK,
   headingOf,
   icon,
   label,
@@ -41,35 +42,34 @@ import {
   time,
   timeText,
 } from "./primitives.ts";
+import { rich, richBlocks } from "./rich.ts";
+import { packEdit } from "./pack.ts";
+import { packThing } from "./things.ts";
 
-/** A child's part of a block. */
+/** A child's day as a block shows it. */
 export interface Part {
   /** What the child's day holds. */
   readonly content: DayContent;
   /** What the child's blocks show of it. */
   readonly plan: BlockPlan;
-  /** Why the part says it has nothing; "none" for the block's own sentence. */
-  readonly empty: EmptyKind | "none" | undefined;
-  /** The child, named above the part when the block is for several. */
-  readonly child: Child | undefined;
-  /** The child whose day the part shows. */
+  /** Why the block says it has nothing; undefined when it has something. */
+  readonly empty: EmptyKind | undefined;
+  /** The child whose day it is. */
   readonly owner: Child;
   /** The key what a child has opened is kept by. */
   readonly key: string;
-  /** The column the part takes when the children stand side by side. */
-  readonly col: number;
 }
 
 /** How a day's blocks are shown. */
 export interface BlockOptions {
   /** The day the blocks are for. */
   readonly day: Day;
-  /** Whether the timetable names the teachers: in the week card, for planning. */
-  readonly detailed: boolean;
   /** The heading level of the blocks' headers. */
   readonly level: number;
   /** What is open, what is cut short, and how the configuration folds the day. */
   readonly state: CardState;
+  /** The children shown, whom a change to what is brought may be made for too. */
+  readonly children: readonly Child[];
 }
 
 /** The blocks' icons; Vigtigt has a flag, as the teacher marked it. */
@@ -93,110 +93,106 @@ function title(id: BlockId, ctx: ViewContext): string {
   }
 }
 
-function homeworkItems(notes: readonly NoteView[], ctx: ViewContext): unknown {
+function importantItems(notes: readonly NoteView[], ctx: ViewContext): unknown {
   return notes.map(
     (note) =>
       html`<li class="hw">
         ${
           note.subject || note.title
-            ? html`<div class="hw-head">
-                ${note.subject ? label(aula(note.subject.name, ctx), "subject") : nothing}
-                ${note.title ? html`<span class="hw-title">${aula(note.title, ctx)}</span>` : nothing}
+            ? html`<div class="note-head">
+                ${note.subject ? subjectLabel(note.subject, ctx) : nothing}
+                ${note.title ? html`<span class="note-title">${aula(note.title, ctx)}</span>` : nothing}
               </div>`
             : nothing
         }
-        ${note.text ? html`<p class="hw-text">${aula(note.text, ctx)}</p>` : nothing}
+        ${note.text ? rich(note.note.content, ctx, "note-text") : nothing}
       </li>`,
   );
 }
 
-/** Shows homework notes on one surface: the subject as a label, Meebook's title, the text. */
-export function homeworkList(notes: readonly NoteView[], ctx: ViewContext): TemplateResult {
-  return html`<ul class="homework">
-    ${homeworkItems(notes, ctx)}
-  </ul>`;
-}
-
 /**
  * Says why a part has nothing. A week plan not yet in Aula stands out, with its icon: its
- * homework is unknown, not none.
+ * important notes are unknown, not none.
  */
-export function emptyNote(text: string, empty: EmptyKind | "none" | undefined): TemplateResult {
+function emptyNote(text: string, empty: string | undefined): TemplateResult {
   const missing = empty === "planMissing";
   return html`<p class="empty ${missing ? "missing" : ""}">
     ${missing ? icon("mdi:clock-alert-outline") : nothing}${text}
   </p>`;
 }
 
-/** Returns the sentence a part says when it has nothing. */
-export function emptyText(
-  id: BlockId,
-  empty: EmptyKind | "none",
-  content: DayContent,
-  ctx: ViewContext,
-): string {
+/** Returns the sentence a block says when it has nothing. */
+export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContext): string {
   switch (empty) {
     case "planMissing":
       return ctx.t("weekPlanNotYet", { n: String(content.planMissing) });
     case "noWeekPlan":
-      return ctx.t("noWeekPlanHomework");
+      return ctx.t("noWeekPlanImportant");
     case "noTimetable":
       return ctx.t("noLessons");
-    case "noHomework":
-      return ctx.t("noHomework");
-    default:
-      return ctx.t(id === "task" ? "noHomework" : id === "timetable" ? "noLessons" : "noPlan");
+    case "noImportant":
+      return ctx.t("noImportant");
   }
 }
 
 /**
  * Shows Vigtigt on one surface: what the week plan marks, or why it marks nothing, then what to
- * bring, each thing in its subject's colour after "Husk:".
+ * bring, each thing in its subject's colour after "Husk:", a thing that holds something for the
+ * child, says something or was changed opening its window, and the button that changes it.
  */
-function important(part: Part, ctx: ViewContext): TemplateResult {
-  const { homework, noHomework, pack, subjects } = part.plan;
+function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): TemplateResult {
+  const { important, noImportant, pack } = part.plan;
+  const scope = {
+    child: part.owner,
+    content: part.content,
+    children: options.children,
+    state: options.state,
+  };
+  const key = `${part.key}|thing|${options.day}`;
   return html`<div class="vital">
     ${
-      homework.length > 0 || noHomework
+      important.length > 0 || noImportant
         ? html`<span class="vital-flag" aria-hidden="true">${icon(BLOCK_ICONS.task)}</span>`
         : nothing
     }
-    <ul class="homework">
-      ${homeworkItems(homework, ctx)}
+    <ul class="important">
+      ${importantItems(important, ctx)}
       ${
-        homework.length === 0 && noHomework
+        important.length === 0 && noImportant
           ? html`<li class="hw">
-              ${emptyNote(emptyText("task", noHomework, part.content, ctx), noHomework)}
+              ${emptyNote(emptyText(noImportant, part.content, ctx), noImportant)}
             </li>`
           : nothing
       }
       ${
-        pack.length > 0 || subjects.length > 0
-          ? html`<li class="hw hw-pack">
+        pack.length > 0
+          ? html`<li class="hw note-pack">
               <span class="pack-label">${ctx.t("remember")}</span>
               ${pack.map(
                 (row) =>
-                  html`<span class="pack-row" style=${subjectColor(row.subject)}
+                  html`<span class="pack-row" style=${row.subject ? subjectColor(row.subject) : ""}
                     >${row.items.map(
                       (item, index) =>
-                        html`${index > 0 ? html`<span class="sr">, </span>` : nothing}${label(
-                          aula(item, ctx),
-                          "pack-item",
+                        html`${index > 0 ? html`<span class="sr">, </span>` : nothing}${packThing(
+                          item,
+                          aula(item.name, ctx),
+                          "label pack-item",
+                          "",
+                          scope,
+                          `${key}|${item.name}`,
+                          ctx,
                         )}`,
                     )}
-                    <span class="pack-source ${row.subject.color ? "sr" : ""}"
-                      >${aula(row.subject.name, ctx)}</span
-                    ></span
+                    ${
+                      row.subject
+                        ? html`<span class="pack-source ${row.subject.color ? "sr" : ""}"
+                            >${aula(row.subject.name, ctx)}</span
+                          >`
+                        : nothing
+                    }</span
                   >`,
               )}
-              ${
-                subjects.length > 0
-                  ? html`<span class="pack-subjects"
-                      ><span class="pack-label">${ctx.t("subjects")}</span>
-                      ${aula(subjects.map((item) => item.name).join(", "), ctx)}</span
-                    >`
-                  : nothing
-              }
+              ${packEdit(scope, undefined, `${key}|change`, ctx)}
             </li>`
           : nothing
       }
@@ -233,6 +229,13 @@ export function subjectColor(subject: SubjectLabel): string {
   return subject.color ? `--subject: ${subject.color}` : "";
 }
 
+/** Shows a note's subject as a label in the subject's colour, as its part of the day's bar. */
+export function subjectLabel(subject: SubjectLabel, ctx: ViewContext): TemplateResult {
+  return html`<span class="label subject" style=${subjectColor(subject)}
+    >${aula(subject.name, ctx)}</span
+  >`;
+}
+
 /**
  * Shows the day as a bar in the subjects' colours: a lane of lessons, a lane for each lesson at
  * another's time that does not go into it, then the events. A part names its subject where it
@@ -240,31 +243,51 @@ export function subjectColor(subject: SubjectLabel): string {
  */
 function bar(part: Part, ctx: ViewContext): unknown {
   const today = part.content.view.day === ctx.today;
-  const day = dayBar(
-    part.content.timetable,
-    part.plan.timed,
-    part.plan.allDay,
-    ctx.zone,
-    today ? ctx.now : undefined,
+  return renderDayBar(
+    dayBar(
+      part.content.timetable,
+      part.plan.timed,
+      part.plan.allDay,
+      ctx.zone,
+      today ? ctx.now : undefined,
+    ),
+    ctx,
   );
+}
+
+/** The minutes a bar runs over, from its start to its end. */
+export interface BarAxis {
+  /** Where it starts, in minutes since midnight. */
+  readonly start: number;
+  /** Where it ends. */
+  readonly end: number;
+}
+
+/**
+ * Shows a day's bar; `axis`, where given, sets the minutes it runs over, so that the bars of
+ * several children share their hours.
+ */
+export function renderDayBar(
+  source: DayBar,
+  ctx: ViewContext,
+  axis?: BarAxis,
+  opens?: BarOpener,
+): unknown {
+  const day = axis
+    ? {
+        ...source,
+        start: axis.start,
+        end: axis.end,
+        hours: Array.from(
+          { length: Math.max(0, Math.floor(axis.end / 60) - Math.floor(axis.start / 60)) },
+          (_, index) => (Math.floor(axis.start / 60) + index + 1) * 60,
+        ).filter((minute) => minute > axis.start && minute < axis.end),
+      }
+    : source;
   const span = Math.max(1, day.end - day.start);
   const at = (minute: number): string => `${String(((minute - day.start) / span) * 100)}%`;
   const place = (from: number, to: number): string =>
     `left: ${at(from)}; width: calc(${String(((to - from) / span) * 100)}% - 2px)`;
-  const item = (entry: BarItem): TemplateResult =>
-    entry.kind === "lesson"
-      ? html`<span
-          class="bar-item ${entry.row.cancelled ? "cancelled" : ""}"
-          style="${place(entry.from, entry.to)}; ${subjectColor(entry.row.subject)}"
-          >${entry.row.status ? statusIcon(entry.row.status) : nothing}<span class="bar-name"
-            >${aula(entry.row.subject.name, ctx)}</span
-          ><span class="bar-short">${aula(entry.row.subject.short, ctx)}</span></span
-        >`
-      : html`<span class="bar-item ev" style=${place(entry.from, entry.to)}
-          >${icon(eventIcon(entry.event.type))}<span class="bar-name"
-            >${aula(entry.event.title, ctx)}</span
-          ></span
-        >`;
   // What the bar shows of an item, said: its subjects or title, when, and a lesson's change.
   const say = (title: string, start: string, end: string, status = ""): string =>
     `${title} ${timeText(start, ctx)}–${timeText(end, ctx)}${status && `, ${status}`}`;
@@ -277,7 +300,60 @@ function bar(part: Part, ctx: ViewContext): unknown {
           entry.row.block.end,
           entry.row.status?.kind === "substitute" ? ctx.t("substitute") : entry.row.status?.text,
         );
-  return html`<div class="daybar" aria-hidden="true">
+  // A bar that opens its items says each on its button; one that does not, in a list of its own.
+  const shell = (
+    cls: string,
+    style: string,
+    content: unknown,
+    target: (open: BarOpener) => DetailTarget,
+    key: string,
+    label: string,
+  ): TemplateResult =>
+    opens
+      ? html`<button
+          class="bar-item ${cls}"
+          style=${style}
+          type="button"
+          aria-haspopup="dialog"
+          aria-label=${label}
+          data-detail=${`${opens.key}|${key}`}
+          @click=${() => {
+            opens.state.showDetail(target(opens), `${opens.key}|${key}`);
+          }}
+        >
+          ${content}
+        </button>`
+      : html`<span class="bar-item ${cls}" style=${style}>${content}</span>`;
+  const eventTarget =
+    (event: CalendarEvent) =>
+    (open: BarOpener): DetailTarget => ({ kind: "event", event, child: open.child });
+  const item = (entry: BarItem): TemplateResult =>
+    entry.kind === "lesson"
+      ? shell(
+          [entry.row.cancelled ? "cancelled" : "", entry.row.status ? "changed" : ""].join(" "),
+          `${place(entry.from, entry.to)}; ${subjectColor(entry.row.subject)}`,
+          html`<span class="bar-name">${aula(entry.row.subject.name, ctx)}</span
+            ><span class="bar-short">${aula(entry.row.subject.short, ctx)}</span>${
+              entry.row.status ? statusIcon(entry.row.status) : nothing
+            }`,
+          () => ({ kind: "lesson", row: entry.row }),
+          entry.row.block.start,
+          spoken(entry),
+        )
+      : shell(
+          "ev",
+          place(entry.from, entry.to),
+          html`${icon(eventIcon(entry.event.type))}<span class="bar-name"
+              >${aula(entry.event.title, ctx)}</span
+            >`,
+          eventTarget(entry.event),
+          eventKey(entry.event),
+          spoken(entry),
+        );
+  return html`<div
+      class="daybar ${opens ? "opens-items" : ""}"
+      aria-hidden=${opens ? "false" : "true"}
+    >
       <div class="bar-lanes">
         ${day.hours.map((hour) => html`<span class="hour" style="left: ${at(hour)}"></span>`)}
         ${day.now === undefined ? nothing : html`<span class="now-mark" style="left: ${at(day.now)}"></span>`}
@@ -290,9 +366,14 @@ function bar(part: Part, ctx: ViewContext): unknown {
         ${day.allDay.map(
           (event) =>
             html`<div class="lane thin">
-              <span class="bar-item ev all-day" style="left: 0; width: 100%"
-                ><span class="bar-name">${aula(event.title, ctx)}</span></span
-              >
+              ${shell(
+                "ev all-day",
+                "left: 0; width: 100%",
+                html`<span class="bar-name">${aula(event.title, ctx)}</span>`,
+                eventTarget(event),
+                eventKey(event),
+                `${event.title}, ${ctx.t("allDay")}`,
+              )}
             </div>`,
         )}
       </div>
@@ -313,10 +394,24 @@ function bar(part: Part, ctx: ViewContext): unknown {
             </div>`
       }
     </div>
-    <ul class="sr">
-      ${day.allDay.map((event) => html`<li>${event.title}, ${ctx.t("allDay")}</li>`)}
-      ${day.lanes.flat().map((entry) => html`<li>${spoken(entry)}</li>`)}
-    </ul>`;
+    ${
+      opens
+        ? nothing
+        : html`<ul class="sr">
+            ${day.allDay.map((event) => html`<li>${event.title}, ${ctx.t("allDay")}</li>`)}
+            ${day.lanes.flat().map((entry) => html`<li>${spoken(entry)}</li>`)}
+          </ul>`
+    }`;
+}
+
+/** What lets a day bar's lessons and events open their windows: the card, and whose day it is. */
+export interface BarOpener {
+  /** The card the windows open in. */
+  readonly state: CardState;
+  /** The child whose day it is, whom Aula is asked for an event's details. */
+  readonly child: Child;
+  /** What the items' `data-detail` begins with. */
+  readonly key: string;
 }
 
 // Makes an event's content the button that opens its window.
@@ -349,7 +444,6 @@ function opener(
 function lessonRow(
   row: TimetableRow,
   ctx: ViewContext,
-  detailed: boolean,
   key: string,
   state: CardState,
 ): TemplateResult {
@@ -363,7 +457,7 @@ function lessonRow(
   const teachers = lesson.teachers.map((name) => name.trim()).filter((name) => name !== "");
   const room = lesson.location?.trim();
   const meta: TemplateResult[] = [];
-  if (detailed && teachers.length > 0) {
+  if (teachers.length > 0) {
     meta.push(
       html`<span class="sr">${ctx.t("teachers")}: </span>${teachers.map(
           (name, index) =>
@@ -456,22 +550,26 @@ function eventRow(item: TimedEvent, ctx: ViewContext, open: Opener): TemplateRes
   </li>`;
 }
 
+/** The lines of a note of the plan shown before "Vis mere", where it is folded. */
+export const NOTE_LINES = 6;
+
 /**
- * Shows the week plan's other notes in a quiet column, each folded after the configured lines and
- * opened by itself; `key` keeps their state.
+ * Shows the week plan's other notes in a quiet column, each folded after `lines` lines and
+ * opened by itself, or `whole` where they are already unfolded; `key` keeps their state.
  */
 export function planNotes(
   notes: readonly NoteView[],
   key: string,
   ctx: ViewContext,
   state: CardState,
+  whole = false,
+  lines = NOTE_LINES,
 ): TemplateResult {
-  const { lines } = state.folding;
   // A teacher may write fifty lines.
   return html`<ul class="plan">
     ${notes.map((note) => {
       const noteKey = `${key}|${String(note.note.id)}`;
-      const open = state.isOpen(noteKey, false);
+      const open = whole || state.isOpen(noteKey, false);
       return html`<li class="plan-note">
         ${
           note.subject || note.title
@@ -480,14 +578,15 @@ export function planNotes(
               >`
             : nothing
         }
-        <p
-          class="plan-text ${lines > 0 && !open ? "clamp" : ""}"
-          style="--lines: ${lines}"
+        <div
+          class="rich plan-text ${open ? "" : "clamp"}"
+          style="--lines: ${state.cut(noteKey) ? lines : lines + FOLD_SLACK}"
           data-cut=${noteKey}
+          lang=${ctx.lang === "da" ? nothing : "da"}
         >
-          ${aula(note.text, ctx)}
-        </p>
-        ${open || state.cut(noteKey) ? more(noteKey, open, false, ctx.t("showMore"), state, ctx) : nothing}
+          ${richBlocks(note.note.content)}
+        </div>
+        ${!whole && (open || state.cut(noteKey)) ? more(noteKey, open, false, ctx.t("showMore"), state, ctx) : nothing}
       </li>`;
     })}
   </ul>`;
@@ -506,7 +605,7 @@ function body(
 ): unknown {
   switch (id) {
     case "task":
-      return important(part, ctx);
+      return importantBlock(part, ctx, options);
     case "timetable": {
       if (!unfolded) return bar(part, ctx);
       const { state } = options;
@@ -514,7 +613,7 @@ function body(
       const open: Opener = (event) => (content) =>
         opener(
           content,
-          `${key}|${String(event.id)}`,
+          `${key}|${eventKey(event)}`,
           { kind: "event", event, child: part.owner },
           state,
         );
@@ -522,7 +621,7 @@ function body(
         ${timeline(
           part,
           part.content.timetable,
-          (row) => lessonRow(row, ctx, options.detailed, key, state),
+          (row) => lessonRow(row, ctx, key, state),
           ctx,
           open,
         )}
@@ -534,33 +633,17 @@ function body(
 }
 
 /**
- * Returns the one sentence every part says when none has anything, so that it is said once for
- * every child; undefined when a part has something, or the parts say different things.
- */
-export function sameEmpty(texts: readonly (string | undefined)[]): string | undefined {
-  const [first] = texts;
-  return first !== undefined && texts.every((text) => text === first) ? first : undefined;
-}
-
-/**
- * Shows a block: its header, then each child's part, named when the block is for several. When
- * no child has anything and each would say the same, the block says it once, naming no one.
+ * Shows a block of a child's day: its header, then what the day has, or why it has nothing.
  */
 export function renderBlock(
   id: BlockId,
-  parts: readonly Part[],
+  part: Part,
   ctx: ViewContext,
   options: BlockOptions,
 ): TemplateResult {
-  const texts = parts.map((part) =>
-    part.empty === undefined ? undefined : emptyText(id, part.empty, part.content, ctx),
-  );
-  const once = sameEmpty(texts);
-  // One button unfolds every child's timetable of the block: kept by the first child's key, so
-  // that it folds again when that child's day moves on.
-  const key = `${String(parts[0]?.key)}|timetable|${options.day}`;
-  const { full } = options.state.folding;
-  const unfolded = options.state.isOpen(key, full);
+  // The timetable unfolds by the child's key, so that it folds again when the day moves on.
+  const key = `${part.key}|timetable|${options.day}`;
+  const unfolded = options.state.isOpen(key, false);
   return html`<section class="block" data-block=${id}>
     ${headingOf(
       options.level,
@@ -569,46 +652,25 @@ export function renderBlock(
       id === "comment" ? "block-head" : "block-head sr",
     )}
     ${
-      once === undefined
+      part.empty === undefined
         ? html`<div
               class="cols ${id === "timetable" ? "unfolds" : ""}"
               @click=${
                 id === "timetable"
                   ? () => {
-                      options.state.toggle(key, full);
+                      options.state.toggle(key, false);
                     }
                   : nothing
               }
             >
-              ${parts.map(
-                (part, index) =>
-                  html`<div
-                    class="part ${texts[index] === undefined ? "" : "is-empty"}"
-                    style="--col: ${part.col}"
-                  >
-                    ${
-                      part.child
-                        ? headingOf(
-                            options.level + 1,
-                            html`${avatar(part.child)}<span>${part.child.first_name}</span>`,
-                            "part-who",
-                          )
-                        : nothing
-                    }
-                    ${
-                      texts[index] === undefined
-                        ? body(id, part, ctx, options, unfolded)
-                        : emptyNote(texts[index], part.empty)
-                    }
-                  </div>`,
-              )}
+              <div class="part">${body(id, part, ctx, options, unfolded)}</div>
             </div>
             ${
               id === "timetable"
-                ? more(key, unfolded, full, ctx.t("showTimetable"), options.state, ctx, true)
+                ? more(key, unfolded, false, ctx.t("showTimetable"), options.state, ctx, true)
                 : nothing
             }`
-        : emptyNote(once, parts[0]?.empty)
+        : emptyNote(emptyText(part.empty, part.content, ctx), part.empty)
     }
   </section>`;
 }

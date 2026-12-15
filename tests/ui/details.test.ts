@@ -13,7 +13,6 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { EVENT_DETAILS, local, MEETING, ZONE } from "../fixtures/week.ts";
 
-const DAY = "aula-connect-day-card";
 const WEEK = "aula-connect-week-card";
 
 /** The start of Thursday's last lesson, which has a substitute. */
@@ -92,7 +91,7 @@ afterEach(async () => {
 
 describe("the whole timetable", () => {
   it("makes each lesson and event a button that opens a window", async () => {
-    const { card } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     expect(all(card, ".opens")).toEqual([]);
     await unfold(card);
     const buttons = all(card, ".opens");
@@ -116,7 +115,7 @@ describe("the whole timetable", () => {
 
 describe("an event's window", () => {
   it("shows the week's data at once, asks Aula for the rest, and keeps the timetable open", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);
     const answer = held(hass);
     await tap(card, "|4711");
@@ -153,19 +152,27 @@ describe("an event's window", () => {
       "mdi:check",
     );
     expect(text(card, ".detail-meta")).toBe("Skole-hjem-samtale, Bakkedal Skole");
-    expect(
-      present(root(card).querySelector(".detail-text"))
-        .textContent.replace(/\u2060/g, "")
-        .replace(/\u00a0/g, " "),
-    ).toBe(
-      "Kære forældre i 3.B\nVi glæder os til at tale med jer om, hvordan det går – fagligt og socialt.\n• Samtalen varer et kvarter.\n• Jeres barn er velkommen til at komme med.",
-    );
+    const described = (selector: string): string[] =>
+      [...root(card).querySelectorAll(selector)].map((element) =>
+        element.textContent
+          .replace(/\u2060/g, "")
+          .replace(/\u00a0/g, " ")
+          .trim(),
+      );
+    expect(described(".detail-text > p")).toEqual([
+      "Kære forældre i 3.B",
+      "Vi glæder os til at tale med jer om, hvordan det går – fagligt og socialt.",
+    ]);
+    expect(described(".detail-text li")).toEqual([
+      "Samtalen varer et kvarter.",
+      "Jeres barn er velkommen til at komme med.",
+    ]);
     expect(root(card).querySelector('dialog [aria-busy="true"]')).toBeNull();
     expect(all(card, "dialog button").map((button) => button.className)).toEqual(["detail-close"]);
   });
 
   it("is in English where Home Assistant is", async () => {
-    const { card } = await mount(DAY, "thu-1930-meeting", {
+    const { card } = await mount(WEEK, "thu-1930-meeting", {
       config: { children: [1001] },
       language: "en",
     });
@@ -184,9 +191,8 @@ describe("an event's window", () => {
   it.each([
     ["not_found", "Begivenheden findes ikke længere i Aula."],
     ["home_assistant_error", "Resten kunne ikke hentes fra Aula lige nu. Prøv igen senere."],
-    ["unknown_command", "Opdatér Aula Connect for at se mere om begivenheder."],
   ])("says kindly when Aula answers %s, still showing what the week gave", async (code, says) => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);
     const answer = held(hass);
     await tap(card, "|4711");
@@ -199,7 +205,7 @@ describe("an event's window", () => {
   });
 
   it("asks nothing for an event whose id Aula would not know", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930", { config: { children: [1001] } });
     await unfold(card);
     hass.callWS.mockClear();
     await tap(card, "|e1");
@@ -210,7 +216,7 @@ describe("an event's window", () => {
   });
 
   it("asks for the event of the child whose timetable it is in", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", {
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
       config: { group_by: "block" },
     });
     await unfold(card);
@@ -219,7 +225,7 @@ describe("an event's window", () => {
   });
 
   it("forgets an answer that comes after the window closed", async () => {
-    const { card, hass } = await mount(DAY, "thu-1930-meeting", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
     await unfold(card);
     const answer = held(hass);
     await tap(card, "|4711");
@@ -234,7 +240,7 @@ describe("an event's window", () => {
 
 describe("a lesson's window", () => {
   it("names the teachers in full and the room, with the substitute marked, asking Aula nothing", async () => {
-    const { card, hass } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card, hass } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await unfold(card);
     hass.callWS.mockClear();
     await tap(card, SUBSTITUTE);
@@ -263,7 +269,7 @@ describe("a lesson's window", () => {
 
 describe("closing the window", () => {
   async function opened(): Promise<{ card: Card; button: HTMLButtonElement }> {
-    const { card } = await mount(DAY, "thu-0715", { config: { children: [1001] } });
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
     await unfold(card);
     const button = await tap(card, SUBSTITUTE);
     root(card).querySelector<HTMLButtonElement>(".detail-close")?.focus();
@@ -306,6 +312,20 @@ describe("closing the window", () => {
     await closed(card, button);
   });
 
+  it("stays open where a press began within it and ended outside, as a drag selecting text", async () => {
+    const { card, button } = await opened();
+    const press = (target: Element): void => {
+      target.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    };
+    press(present(root(card).querySelector(".detail-body")));
+    present(dialog(card)).click();
+    await card.updateComplete;
+    expect(dialog(card)?.open).toBe(true);
+    press(present(dialog(card)));
+    present(dialog(card)).click();
+    await closed(card, button);
+  });
+
   it("closes by itself after ten minutes without a touch", async () => {
     const { card } = await opened();
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
@@ -343,6 +363,11 @@ describe("the window's content", () => {
         attachments: 0,
         private: false,
         deleted: false,
+        can_answer: false,
+        answer_options: [],
+        participants: null,
+        series: null,
+        meeting: null,
         ...details,
       },
       loading: false,
@@ -568,5 +593,26 @@ describe("the window's content", () => {
     expect(container.querySelector("dialog")?.getAttribute("style")).toBe("");
     const plain = shownOf(detailDialog({ ...lesson, status: undefined }, ctx, close));
     expect(plain.querySelector(".detail-section")).toBeNull();
+  });
+});
+
+describe("the page behind a window", () => {
+  it("stays still while a window is open, and moves again once it closes", async () => {
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
+    await unfold(card);
+    expect(document.documentElement.style.overflow).toBe("");
+    await tap(card, SUBSTITUTE);
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    present(root(card).querySelector<HTMLButtonElement>(".detail-close")).click();
+    await card.updateComplete;
+    expect(document.documentElement.style.overflow).toBe("");
+  });
+
+  it("moves again when the card is taken away with its window open", async () => {
+    const { card } = await mount(WEEK, "thu-0715", { config: { children: [1001] } });
+    await unfold(card);
+    await tap(card, SUBSTITUTE);
+    unmountAll();
+    expect(document.documentElement.style.overflow).toBe("");
   });
 });

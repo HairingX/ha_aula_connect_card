@@ -1,25 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { extraKey, type StoreSnapshot } from "../../src/core/store.ts";
-import { DEFAULT_ORDER } from "../../src/model/blocks.ts";
+import { childKey } from "../../src/core/types.ts";
+import { TIMETABLE_FIRST } from "../../src/model/blocks.ts";
 import {
   extraWeeks,
   weekCardView,
   type WeekRow,
   type WeekViewOptions,
 } from "../../src/model/week-view.ts";
+import { present } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf, noHold, snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, local, weekData, without } from "../fixtures/week.ts";
 
 const OPTIONS: WeekViewOptions = {
   children: [1001],
-  switchAt: 720,
-  packing: [],
   subjectNames: [],
   expandAbbreviations: true,
-  blocks: DEFAULT_ORDER,
-  weeks: 2,
+  blocks: TIMETABLE_FIRST,
 };
 
 function weeks(id: string, options: Partial<WeekViewOptions> = {}, snapshot?: StoreSnapshot) {
@@ -87,8 +86,21 @@ describe("the week card", () => {
     expect(nextWeek).toMatchObject({ number: 45, relation: 1, loading: false });
   });
 
-  it("keeps today as a closed row with its end while school is on after the switch", () => {
-    const [thisWeek] = weeks("thu-1200");
+  it("keeps today as a closed row with its end while school is on, once the child's day is over", () => {
+    const item = scenarioNamed("thu-1200");
+    const plain = snapshotOf(item);
+    const [ida] = item.children;
+    const sick = {
+      presence: null,
+      sick: { route: "aula", today: true, since: null, wrote_yesterday: false },
+      vacation_requests_pending: 0,
+    } as const;
+    const snapshot = {
+      ...plain,
+      today: new Map([[childKey(present(ida)), { data: sick, error: undefined }]]),
+    };
+    expect(weeks("thu-1200")[0]?.rows.map(shape)).toContain("focus 29 today");
+    const [thisWeek] = weeks("thu-1200", {}, snapshot);
     expect(thisWeek?.rows.map(shape)).toEqual([
       "earlier 3",
       "today 29 today",
@@ -97,6 +109,16 @@ describe("the week card", () => {
     ]);
     const today = thisWeek?.rows[1];
     expect(today?.kind === "today" && today.ends).toBe("2026-10-29T12:55:00+01:00");
+  });
+
+  it("keeps today while the child's day as it is now is on its way, so that today does not give way for a moment", () => {
+    const item = scenarioNamed("thu-1930");
+    const [ida] = item.children;
+    const snapshot = {
+      ...snapshotOf(item),
+      today: new Map([[childKey(present(ida)), { data: undefined, error: undefined }]]),
+    };
+    expect(weeks("thu-1930", {}, snapshot)[0]?.rows.map(shape)).toContain("focus 29 today");
   });
 
   it("folds today once it is over", () => {
@@ -123,11 +145,6 @@ describe("the week card", () => {
   it("opens a Saturday with a lesson as the focus day", () => {
     const [thisWeek] = weeks("sat-1000-lesson");
     expect(thisWeek?.rows.map(shape)).toEqual(["earlier 5 weekdays", "focus 31 today"]);
-  });
-
-  it("shows the week of the focus day with weeks: 1, after this week when that is next week", () => {
-    expect(weeks("thu-1000", { weeks: 1 }).map((week) => week.number)).toEqual([44]);
-    expect(weeks("fri-1400", { weeks: 1 }).map((week) => week.number)).toEqual([44, 45]);
   });
 
   it("makes the days a holiday covers one row, marked when today is one of them", () => {
@@ -162,7 +179,7 @@ describe("the week card", () => {
     const [, monday] = weeks("fri-1400-noplan");
     expect(monday?.notYet).toBeUndefined();
     const focus = monday?.rows[0];
-    expect(focus?.kind === "focus" && focus.row.plan.blocks[0]).toEqual({
+    expect(focus?.kind === "focus" && focus.row.plan.blocks).toContainEqual({
       id: "task",
       empty: "planMissing",
     });
@@ -340,12 +357,5 @@ describe("browsing", () => {
     expect(browsed({}).children[0]?.weeks[0]).toMatchObject({ loading: true, error: undefined });
     const error = new Error("gone");
     expect(browsed({ error }).children[0]?.weeks[0]).toMatchObject({ loading: true, error });
-  });
-
-  it("shows one week at a time when the card shows one, from the store's own days when it has them", () => {
-    const view = browsed({}, { weeks: 1 }, 1);
-    expect(view.children[0]?.weeks.map((section) => [section.number, section.loading])).toEqual([
-      [45, false],
-    ]);
   });
 });

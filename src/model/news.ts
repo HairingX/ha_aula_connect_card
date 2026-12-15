@@ -1,0 +1,111 @@
+/**
+ * The news feed: the posts of every login the children are read through, each once, in Aula's
+ * order, as plain text.
+ *
+ * @packageDocumentation
+ */
+
+import { dayOf, instant } from "../core/dates.ts";
+import { htmlToParagraphs } from "../core/text.ts";
+import { woven } from "./order.ts";
+import type { Child, Day, Post } from "../core/types.ts";
+
+/** A post as the news feed shows it. */
+export interface NewsItem {
+  /** The post as Aula Connect gives it. */
+  readonly post: Post;
+  /** Its text, without HTML. */
+  readonly text: string;
+  /** The day it was written, in the time zone shown. */
+  readonly day: Day;
+  /** When it was written. */
+  readonly at: Date;
+  /** Whether a guardian has not read it in Aula. */
+  readonly unread: boolean;
+  /** Whether it is marked important today: from its first day important to its last, as Aula shows it. */
+  readonly important: boolean;
+  /** The logins it is unread to, each as one of its children. */
+  readonly from: readonly Child[];
+  /** The children shown it is for. */
+  readonly children: readonly Child[];
+}
+
+/** The news feed. */
+export interface NewsView {
+  /** The posts, in Aula's order. */
+  readonly items: readonly NewsItem[];
+  /** How many of them are unread. */
+  readonly unread: number;
+  /** Whether a login's posts are still on their way, and none has come. */
+  readonly loading: boolean;
+  /** Why a login's posts could not be read. */
+  readonly errors: readonly unknown[];
+  /** Whether more than one child is shown, so that each post says whom it is for. */
+  readonly several: boolean;
+}
+
+/** What came of one login's posts. */
+export interface PostsLoad {
+  /** The login, as one of its children. */
+  readonly entry: Child;
+  /** The posts that came; undefined until some have. */
+  readonly data: readonly Post[] | undefined;
+  /** Why the last request failed. */
+  readonly error: unknown;
+  /** Whether a request is on its way. */
+  readonly loading: boolean;
+}
+
+/**
+ * Returns the news feed of the logins' posts for the children shown: a post two logins share
+ * once, for the children either says, and unread where either guardian has not read it. A post that
+ * names no child is for every child.
+ */
+export function newsView(
+  loads: readonly PostsLoad[],
+  zone: string,
+  shown: readonly Child[],
+  today: Day,
+): NewsView {
+  const byId = new Map<number, NewsItem>();
+  const timed = woven(
+    loads.map((load) =>
+      (load.data ?? []).flatMap((post) => {
+        const at = instant(post.time);
+        return at ? [{ item: { load, post, at }, at: at.getTime() }] : [];
+      }),
+    ),
+  );
+  for (const {
+    item: { load, post, at },
+  } of timed) {
+    const known = byId.get(post.id);
+    const children = shown.filter(
+      (child) =>
+        post.children.length === 0 ||
+        post.children.includes(child.child_id) ||
+        (known?.children.includes(child) ?? false),
+    );
+    byId.set(post.id, {
+      post,
+      text: htmlToParagraphs(post.html),
+      day: dayOf(at, zone),
+      at,
+      unread: post.unread || (known?.unread ?? false),
+      important:
+        post.important &&
+        (post.important_from === null || post.important_from <= today) &&
+        (post.important_to === null || today <= post.important_to),
+      from: [...(known?.from ?? []), ...(post.unread ? [load.entry] : [])],
+      children,
+    });
+  }
+  const items = [...byId.values()].filter((item) => item.children.length > 0);
+  return {
+    items,
+    unread: items.filter((item) => item.unread).length,
+    loading: items.length === 0 && loads.some((load) => load.loading),
+    errors: loads.flatMap((load) => (load.error !== undefined ? [load.error] : [])),
+    several: shown.length > 1,
+  };
+}

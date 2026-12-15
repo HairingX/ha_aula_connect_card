@@ -3,9 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addDays,
   dayOf,
+  dayPeriods,
   daysBetween,
+  formatDate,
   formatDay,
+  formatDayMonth,
+  formatDayRange,
+  formatShortDate,
   formatTimeParts,
+  formatWeekdayShortDate,
   isDay,
   isWeekend,
   startOfWeek,
@@ -35,6 +41,8 @@ describe("isDay", () => {
   it.each([
     ["2026-10-29", true],
     ["2026-13-01", false],
+    ["2026-11-31", false],
+    ["2028-02-29", true],
     ["2026-10-29T08:00:00Z", false],
     ["", false],
   ])("tells %j is a day: %s", (text, expected) => {
@@ -135,8 +143,20 @@ describe("calendar arithmetic", () => {
 
 describe("formatting", () => {
   it("formats a day in the language", () => {
-    expect(formatDay("2026-10-29", "da")).toBe("torsdag 29. oktober");
-    expect(formatDay("2026-10-29", "en")).toBe("Thursday, October 29");
+    expect(formatDay("2026-10-29", "da")).toBe("torsdag 29.\u00a0oktober");
+    expect(formatDay("2026-10-29", "en")).toBe("Thursday, October\u00a029");
+  });
+
+  it("never breaks a line between a day of month and its month", () => {
+    expect(formatShortDate("2026-12-17", "da")).toBe("17.\u00a0dec.");
+    expect(formatShortDate("2026-12-17", "en")).toBe("Dec\u00a017");
+    expect(formatWeekdayShortDate("2026-12-17", "da")).toBe("torsdag 17.\u00a0dec.");
+    expect(formatDayMonth("2026-12-17", "da")).toBe("17.\u00a0december");
+    expect(formatDate("2026-12-17", "da")).toBe("17.\u00a0december 2026");
+    expect(formatDayRange("2026-12-21", "2026-12-23", "da", "short").replace(/\u2060/g, "")).toBe(
+      "21.–23.\u00a0dec.",
+    );
+    expect(formatDayRange("2026-12-21", "2026-12-21", "da", "short")).toBe("21.\u00a0dec.");
   });
 
   it("formats a time in the time zone, in 24 or 12 hours", () => {
@@ -148,6 +168,12 @@ describe("formatting", () => {
     expect(format("da", "Europe/Copenhagen", false)).toBe("08.05");
     expect(format("en", "Europe/Copenhagen", true)).toMatch(/^8:05\sAM$/);
     expect(format("en", "UTC", false)).toBe("07:05");
+  });
+
+  it("names AM and PM as the language writes them", () => {
+    expect(dayPeriods("en-US")).toEqual({ am: "AM", pm: "PM" });
+    expect(dayPeriods("en-GB")).toEqual({ am: "am", pm: "pm" });
+    expect(dayPeriods("ja")).toEqual({ am: "午前", pm: "午後" });
   });
 
   it("gives AM and PM as a part of their own", () => {

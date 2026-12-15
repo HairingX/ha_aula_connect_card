@@ -1,41 +1,56 @@
 /**
- * The Aula Connect cards: the school day, the homework, and the week, from the Aula Connect
- * integration. They only show; nothing in them changes anything in Aula.
+ * The Aula Connect dashboard: its strategy, `custom:aula-connect`, defined first, and the card
+ * elements its views are built from - the children's bar, the overview, and the pages Vigtigt,
+ * Uge, Komme/gå, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. No card is offered in
+ * Home Assistant's card picker. A card acts in Aula only on a tap of the one button that names
+ * what is done, with no dialog to confirm it; a picture or an album opened is marked seen as Aula
+ * marks it.
  *
  * @packageDocumentation
  */
 
-import { AulaConnectDayCard } from "./cards/day-card.ts";
-import { AulaConnectWeekplanCard } from "./cards/weekplan-card.ts";
-import { registerCard } from "./cards/register.ts";
+import { AulaConnectChildrenCard } from "./cards/children-card.ts";
+import { AulaConnectGalleryCard } from "./cards/gallery-card.ts";
+import { AulaConnectContactsCard } from "./cards/contacts-card.ts";
+import { AulaConnectMessagesCard } from "./cards/messages-card.ts";
+import { AulaConnectImportantCard } from "./cards/important-card.ts";
+import { AulaConnectNewsCard } from "./cards/news-card.ts";
+import { AulaConnectNotificationsCard } from "./cards/notifications-card.ts";
+import { AulaConnectOverviewCard } from "./cards/overview-card.ts";
+import { AulaConnectPresenceCard } from "./cards/presence-card.ts";
+import { defineCard } from "./cards/register.ts";
 import { AulaConnectWeekCard } from "./cards/week-card.ts";
-import { DAY_CARD } from "./config/day.ts";
-import { WEEKPLAN_CARD } from "./config/weekplan.ts";
+import {
+  CHILDREN_CARD,
+  GALLERY_CARD,
+  IMPORTANT_CARD,
+  MESSAGES_CARD,
+  CONTACTS_CARD,
+  NEWS_CARD,
+  NOTIFICATIONS_CARD,
+  OVERVIEW_CARD,
+  PRESENCE_CARD,
+} from "./config/family.ts";
 import { WEEK_CARD } from "./config/week.ts";
+import { registerStrategy } from "./strategy.ts";
 
 /** The cards' version, set when they are built. */
 export const CARD_VERSION = __CARD_VERSION__;
 
+// The strategy first: Home Assistant waits a few seconds for its element before it gives up.
+const strategy = registerStrategy();
+
 const defined = [
-  registerCard(DAY_CARD, AulaConnectDayCard, {
-    name: "pickerDayName",
-    description: "pickerDayDescription",
-    preview: true,
-    anchor: "#school-day-card",
-  }),
-  registerCard(WEEKPLAN_CARD, AulaConnectWeekplanCard, {
-    name: "pickerHomeworkName",
-    description: "pickerHomeworkDescription",
-    preview: true,
-    anchor: "#week-plan-card",
-  }),
-  // A week is about 1300 px high: as a preview it would stretch its row of the picker.
-  registerCard(WEEK_CARD, AulaConnectWeekCard, {
-    name: "pickerWeekName",
-    description: "pickerWeekDescription",
-    preview: false,
-    anchor: "#week-card",
-  }),
+  defineCard(WEEK_CARD, AulaConnectWeekCard),
+  defineCard(CHILDREN_CARD, AulaConnectChildrenCard),
+  defineCard(OVERVIEW_CARD, AulaConnectOverviewCard),
+  defineCard(IMPORTANT_CARD, AulaConnectImportantCard),
+  defineCard(NEWS_CARD, AulaConnectNewsCard),
+  defineCard(GALLERY_CARD, AulaConnectGalleryCard),
+  defineCard(MESSAGES_CARD, AulaConnectMessagesCard),
+  defineCard(CONTACTS_CARD, AulaConnectContactsCard),
+  defineCard(NOTIFICATIONS_CARD, AulaConnectNotificationsCard),
+  defineCard(PRESENCE_CARD, AulaConnectPresenceCard),
 ];
 
-if (defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);
+if (strategy || defined.some(Boolean)) console.info(`AULA-CONNECT-CARD ${CARD_VERSION}`);

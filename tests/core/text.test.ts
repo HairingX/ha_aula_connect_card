@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { glue, htmlToText, initials, TEXT_CACHE_SIZE } from "../../src/core/text.ts";
+import {
+  glue,
+  htmlToParagraphs,
+  htmlToText,
+  initials,
+  TEXT_CACHE_SIZE,
+} from "../../src/core/text.ts";
 
 describe("htmlToText", () => {
   it("keeps plain text as it is, trimmed", () => {
@@ -35,8 +41,50 @@ describe("htmlToText", () => {
     expect((window as unknown as { ran?: boolean }).ran).toBeUndefined();
   });
 
+  it("leaves out the text of styles and scripts, as pasted from Word", () => {
+    expect(
+      htmlToText(
+        "<p>Husk idrætstøj</p><style>p.MsoNormal{margin:0cm;font-size:11pt}</style><script>x()</script>",
+      ),
+    ).toBe("Husk idrætstøj");
+    expect(
+      htmlToParagraphs("<div><p>Hej</p><style>p{x:y}</style><template>t</template></div>"),
+    ).toBe("Hej");
+  });
+
   it("gives nothing for empty HTML", () => {
     expect(htmlToText("<p></p>")).toBe("");
+  });
+});
+
+describe("htmlToParagraphs", () => {
+  it("keeps an empty line between a post's paragraphs, as Aula shows them, but not inside one", () => {
+    const html =
+      "<div>Kære børn.&nbsp;</div>\n<div>Vi tændte juletræet.</div>\n<p><strong>&nbsp;</strong></p>" +
+      "<ul><li>Sang</li><li>Kakao</li></ul><p>Mvh.<br>Line</p>";
+    expect(htmlToParagraphs(html)).toBe(
+      "Kære børn.\n\nVi tændte juletræet.\n\n• Sang\n• Kakao\n\nMvh.\nLine",
+    );
+    expect(htmlToText(html)).toBe("Kære børn.\nVi tændte juletræet.\n• Sang\n• Kakao\nMvh.\nLine");
+  });
+
+  it("keeps the paragraphs of a post wrapped in blocks, and an empty line made of line breaks", () => {
+    const wrapped =
+      "<div><div><p><strong>Kære forældre</strong></p><p></p><p>Vi følger op.<br>Tak.</p>" +
+      "<ul><li>Kort</li><li>Squishies</li></ul></div></div>";
+    expect(htmlToParagraphs(wrapped)).toBe(
+      "Kære forældre\n\nVi følger op.\nTak.\n\n• Kort\n• Squishies",
+    );
+    expect(htmlToParagraphs("Hej<br><br>Vi ses<br>i morgen")).toBe("Hej\n\nVi ses\ni morgen");
+    expect(htmlToParagraphs("<blockquote><p>Citat</p><p>Mere</p></blockquote><p>Svar</p>")).toBe(
+      "Citat\nMere\n\nSvar",
+    );
+  });
+
+  it("keeps a plain text's paragraphs, one empty line at most, and converts each text once", () => {
+    expect(htmlToParagraphs("En\n\n\n\nTo")).toBe("En\n\nTo");
+    for (let n = 0; n <= TEXT_CACHE_SIZE; n += 1) htmlToParagraphs(`<p>${String(n)}</p>`);
+    expect(htmlToParagraphs("<p>0</p>")).toBe("0");
   });
 });
 

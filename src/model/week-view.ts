@@ -15,11 +15,11 @@ import {
   weekNumber,
 } from "../core/dates.ts";
 import { extraKey, type StoreSnapshot } from "../core/store.ts";
-import type { CalendarEvent, Child, Day, DayRange } from "../core/types.ts";
+import type { CalendarEvent, Child, Day, DayRange, PackChange } from "../core/types.ts";
 import {
   dayContent,
   planBlocks,
-  visibleFacts,
+  type BlockId,
   type BlockPlan,
   type DayContent,
   type Fact,
@@ -31,16 +31,19 @@ import {
   type ChildBasis,
   type ChildState,
   type Hold,
+  type ViewOptions,
 } from "./child.ts";
-import type { DayViewOptions } from "./day-view.ts";
-import { heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
+import { eventKey, heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
 import type { Focus } from "./focus.ts";
+import { covers } from "./pack.ts";
+import type { SubjectNamer } from "./subjects.ts";
+import type { DetailTarget } from "./details.ts";
 import { todayRest } from "./today.ts";
 
 /** What the week card's view takes from its configuration. */
-export interface WeekViewOptions extends DayViewOptions {
-  /** 1: the week of the focus day, after this week when it is next week; 2: this week and next. */
-  readonly weeks: 1 | 2;
+export interface WeekViewOptions extends ViewOptions {
+  /** The blocks an open day shows, in order. */
+  readonly blocks: readonly BlockId[];
 }
 
 /** A day of a week, closed or open. */
@@ -133,6 +136,10 @@ export interface WeekSection {
   readonly rows: readonly WeekRow[];
   /** Its number, when its week plan is not in Aula yet and no open day says so. */
   readonly notYet: number | undefined;
+  /** The changes to what the child brings that apply on one of its days or more. */
+  readonly changes: readonly PackChange[];
+  /** Names the subjects the changes name. */
+  readonly namer: SubjectNamer;
 }
 
 /** A child's weeks. */
@@ -157,8 +164,8 @@ export interface WeekCardView {
   readonly differentSchools: boolean;
   /** The weeks the card is browsed away from the weeks it shows by itself. */
   readonly offset: number;
-  /** The ISO 8601 numbers of the weeks shown. */
-  readonly numbers: readonly number[];
+  /** The ISO 8601 numbers of the two weeks shown. */
+  readonly numbers: readonly [number, number];
   /** The card's height in units of 50 pixels, roughly, for the masonry view. */
   readonly size: number;
 }
@@ -188,6 +195,8 @@ function week(
     number: weekNumber(start),
     relation: daysBetween(startOfWeek(today), start) / 7,
     error: undefined,
+    changes: rules.changes.filter((change) => covers(change, start, addDays(start, 6))),
+    namer: rules.namer,
   };
   if (views.some((view) => !view.known)) {
     return { ...section, error, loading: true, rows: [], notYet: undefined };
@@ -198,7 +207,7 @@ function week(
       day: view.day,
       content,
       plan: planBlocks(content, options.blocks),
-      facts: visibleFacts(content, options.blocks),
+      facts: content.facts,
       relation:
         view.day === today ? "today" : view.day === addDays(today, 1) ? "tomorrow" : undefined,
       past: view.day < today,
@@ -210,17 +219,18 @@ function week(
     const holiday = holidayOf(view);
     if (holiday && view.lessons.length === 0) holidays.set(view.day, holiday);
   }
+  // Every time of a repeating holiday has the event's id: each is a holiday of its own.
+  const same = (a: CalendarEvent | undefined, b: CalendarEvent): boolean =>
+    a !== undefined && eventKey(a) === eventKey(b);
   const over = (event: CalendarEvent): boolean =>
-    current &&
-    [...holidays].filter(([, item]) => item.id === event.id).every(([day]) => day < today);
-  const events = options.blocks.includes("events");
+    current && [...holidays].filter(([, item]) => same(item, event)).every(([day]) => day < today);
   const todayView = dayIn(basis, today);
   const left =
     focus.day !== today &&
     todayView?.known &&
     (!isWeekend(today) || heldLessons(todayView)) &&
     !holidays.has(today)
-      ? todayRest(todayView, ctx.now, ctx.zone, [], events)
+      ? todayRest(todayView, ctx.now, ctx.zone)
       : undefined;
   const earlier: DayRowView[] = [];
   const rows: WeekRow[] = [];
@@ -230,12 +240,12 @@ function week(
   for (const view of views) {
     const holiday = holidays.get(view.day);
     if (holiday && !over(holiday)) {
-      if (lastHoliday?.id !== holiday.id) {
+      if (!same(lastHoliday, holiday)) {
         rows.push({
           kind: "holiday",
           event: holiday,
           ...holidaySpan(holiday, view.day),
-          today: holidays.get(today)?.id === holiday.id,
+          today: same(holidays.get(today), holiday),
           whole: false,
         });
       }
@@ -250,7 +260,7 @@ function week(
       const item = row(view);
       if (item.facts.length === 0 && item.plan.timed.length === 0) continue;
       const now =
-        view.day === today && todayRest(view, ctx.now, ctx.zone, item.facts, events) !== undefined;
+        view.day === today && todayRest(view, ctx.now, ctx.zone, item.facts) !== undefined;
       if (current && (view.day < today || (view.day === today && !now))) earlier.push(item);
       else {
         weekend.push(item);
@@ -285,7 +295,7 @@ function continued(weeks: readonly WeekSection[]): WeekSection[] {
     weeks
       .slice(0, 1)
       .flatMap((section) => section.rows)
-      .flatMap((row) => (row.kind === "holiday" ? [row.event.id] : [])),
+      .flatMap((row) => (row.kind === "holiday" ? [eventKey(row.event)] : [])),
   );
   return weeks.map((section, index) => {
     if (index === 0) return section;
@@ -294,7 +304,7 @@ function continued(weeks: readonly WeekSection[]): WeekSection[] {
       ...section,
       // A holiday shown the week before began before this week's Monday.
       rows: section.rows.map((row): WeekRow => {
-        if (row.kind !== "holiday" || !shown.has(row.event.id)) return row;
+        if (row.kind !== "holiday" || !shown.has(eventKey(row.event))) return row;
         const to = row.last < end ? row.last : end;
         return { ...row, first: section.start, last: to, whole: to === end };
       }),
@@ -316,8 +326,8 @@ export function extraWeeks(range: DayRange, weeks: 1 | 2, offset: number): DayRa
 }
 
 /**
- * Builds the week card's view: this week, and next week as configured or once the focus day is
- * in it; browsed `offset` weeks away, the weeks from that many after this week.
+ * Builds the week card's view: this week and next; browsed `offset` weeks away, the two weeks from
+ * that many after this week.
  */
 export function weekCardView(
   snapshot: StoreSnapshot,
@@ -328,20 +338,13 @@ export function weekCardView(
 ): WeekCardView {
   const { bases, missing } = childBases(snapshot, options, ctx, hold);
   const thisWeek = startOfWeek(ctx.today);
-  const nextWeek = addDays(thisWeek, 7);
-  const extra = extraWeeks(snapshot.range, options.weeks, offset);
+  const extra = extraWeeks(snapshot.range, 2, offset);
   let rows = 0;
-  let numbers: number[] = [];
+  const first = addDays(thisWeek, 7 * offset);
+  const second = addDays(first, 7);
+  const starts = [first, second];
+  const numbers = [weekNumber(first), weekNumber(second)] as const;
   const children = bases.map((basis): WeekChildView => {
-    const focusWeek = basis.focus.day === undefined ? thisWeek : startOfWeek(basis.focus.day);
-    const first = addDays(thisWeek, 7 * offset);
-    const starts =
-      offset !== 0
-        ? [first, ...(options.weeks === 2 ? [addDays(first, 7)] : [])]
-        : options.weeks === 2 || focusWeek === nextWeek
-          ? [thisWeek, nextWeek]
-          : [thisWeek];
-    numbers = starts.map(weekNumber);
     const entry = extra && snapshot.data.get(extraKey(basis.key, extra));
     const other = extra && basisFor(basis, entry, extra, ctx.zone);
     const weeks =
@@ -358,10 +361,10 @@ export function weekCardView(
       for (const item of section.rows) {
         rows++;
         if (item.kind === "focus") {
-          const { timetable, homework, plan } = item.row.content;
+          const { timetable, important, plan } = item.row.content;
           rows +=
             timetable.filter((entry) => entry.kind === "lesson").length +
-            2 * (homework.length + plan.length);
+            2 * (important.length + plan.length);
         }
       }
     }
@@ -373,6 +376,49 @@ export function weekCardView(
     differentSchools: new Set(bases.map((basis) => basis.child.institution_name)).size > 1,
     offset,
     numbers,
-    size: bases.some((basis) => basis.state.kind === "ready") ? 3 + rows : 3 + 7 * options.weeks,
+    size: bases.some((basis) => basis.state.kind === "ready") ? 3 + rows : 3 + 14,
   };
+}
+
+/** Returns the days a row of a week holds, each with what its blocks show. */
+function daysOf(row: WeekRow): readonly DayRowView[] {
+  switch (row.kind) {
+    case "earlier":
+    case "weekend":
+      return row.days;
+    case "holiday":
+      return [];
+    default:
+      return [row.row];
+  }
+}
+
+/**
+ * Finds a child's lesson or event by its id in the weeks the card shows of it, a repeating event's
+ * time by its day `occurrence` too where given: `loading` while the child's data or a week shown
+ * has not come, and undefined where none of them has it.
+ */
+export function findInWeeks(
+  shown: WeekChildView,
+  id: string,
+  occurrence: Day | null = null,
+): DetailTarget | "loading" | undefined {
+  if (shown.state.kind === "loading" || shown.weeks.some((week) => week.loading)) return "loading";
+  const { child } = shown;
+  const named = (event: CalendarEvent): boolean =>
+    String(event.id) === id && (occurrence === null || event.occurrence === occurrence);
+  for (const row of shown.weeks.flatMap((week) => week.rows)) {
+    if (row.kind === "holiday" && named(row.event)) {
+      return { kind: "event", event: row.event, child };
+    }
+    for (const day of daysOf(row)) {
+      const lesson = day.content.timetable.find(
+        (entry) => entry.kind === "lesson" && String(entry.block.lesson.id) === id,
+      );
+      if (lesson?.kind === "lesson") return { kind: "lesson", row: lesson };
+      const event = day.content.view.events.find(named);
+      if (event) return { kind: "event", event, child };
+    }
+  }
+  return undefined;
 }

@@ -16,13 +16,33 @@ export interface ControllerHost {
   requestUpdate(): void;
 }
 
+/** What a card shows of the store. */
+export interface Wanted {
+  /** The child ids; every child when empty. */
+  readonly children: readonly number[];
+  /** The days beyond the store's range the card shows. */
+  readonly extra: DayRange | undefined;
+  /** Whether it shows the children's day as it is now. */
+  readonly today: boolean;
+  /** Whether it shows the children's coming and going this week and next. */
+  readonly plans: boolean;
+  /** Other days it shows the children's coming and going of. */
+  readonly planDays: readonly DayRange[];
+}
+
+// The days a card shows beyond the store's range, as one text.
+function beyond(wanted: Wanted | undefined): string {
+  const days: (DayRange | undefined)[] = [wanted?.extra].concat(wanted?.planDays);
+  return days.map((range) => (range ? `${range.start}/${range.end}` : "")).join("|");
+}
+
 /** What a controller asks its card. */
 export interface ControllerHooks {
   /**
    * The child ids the card shows, and the days beyond the store's range it shows, as when
    * browsed to another week; undefined while it has no configuration.
    */
-  readonly wanted: () => { children: readonly number[]; extra: DayRange | undefined } | undefined;
+  readonly wanted: () => Wanted | undefined;
   /** Called on each tick of the clock, before the card renders again. */
   readonly tick: (now: Date) => void;
 }
@@ -37,12 +57,17 @@ export class AulaController {
   #release: (() => void) | undefined;
   #stopClock: (() => void) | undefined;
   #connected = false;
-  #extra: string | undefined;
+  #extra = "";
 
   /** Makes the controller of `host`, which tells it when it comes onto the page and leaves it. */
   constructor(host: ControllerHost, hooks: ControllerHooks) {
     this.#host = host;
     this.#hooks = hooks;
+  }
+
+  /** The store the card watches; undefined until it does. */
+  get store(): AulaStore | undefined {
+    return this.#store;
   }
 
   /** What the store holds now; undefined until the card watches it. */
@@ -82,21 +107,29 @@ export class AulaController {
   }
 
   #sync(): void {
-    const wanted = this.#hooks.wanted();
-    if (!this.#connected || !this.#hass || wanted === undefined) {
+    if (!this.#connected || !this.#hass) {
       this.#unwatch();
       return;
     }
     const store = storeFor(this.#hass);
     if (store !== this.#store) this.#unwatch();
+    // The store first, as what the card wants may follow its days.
     this.#store = store;
+    const wanted = this.#hooks.wanted();
+    if (wanted === undefined) {
+      this.#unwatch();
+      return;
+    }
     const previous = this.#release;
-    const { children, extra } = wanted;
-    this.#extra = extra && `${extra.start}/${extra.end}`;
+    const { children, extra, today, plans, planDays } = wanted;
+    this.#extra = beyond(wanted);
     // Watching before letting go keeps a child both want from lingering or resubscribing.
     this.#release = store.watch({
       children,
       extra,
+      today,
+      plans,
+      planDays,
       onChange: () => {
         this.#host.requestUpdate();
       },
@@ -105,8 +138,7 @@ export class AulaController {
     this.#stopClock ??= onMinute((now) => {
       this.#store?.touch(now);
       // Days beyond the range move with it, as at Monday 00:00 while another week is shown.
-      const extra = this.#hooks.wanted()?.extra;
-      if ((extra && `${extra.start}/${extra.end}`) !== this.#extra) this.#sync();
+      if (beyond(this.#hooks.wanted()) !== this.#extra) this.#sync();
       this.#hooks.tick(now);
       this.#host.requestUpdate();
     });

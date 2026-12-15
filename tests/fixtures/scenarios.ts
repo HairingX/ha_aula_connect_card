@@ -9,8 +9,10 @@ import type { Child, DayRange, Task, WeekData } from "../../src/core/types.ts";
 import { oskarData } from "./oskar.ts";
 import {
   allDay,
+  BASIC_READS,
   CHILDREN,
   events,
+  EVERY_CHANGE,
   holidayFortnight,
   local,
   MEETING,
@@ -51,6 +53,11 @@ export const EMMA: Child = {
   first_name: "Emma",
   name: "Emma Testesen",
   institution_name: "Bakkedal Skole",
+  picture_entity: null,
+  guardian: "Lise Testesen",
+  allowed: EVERY_CHANGE,
+  own: true,
+  reads: BASIC_READS,
 };
 
 const EMMA_SUBJECTS: Subjects = {
@@ -96,9 +103,14 @@ export function emmaData(monday: string): WeekData {
         subject: "Musik",
         group: "1.A",
         author: "Sofie Nørgaard",
+        done: false,
       },
     ],
     birthdays: [],
+    pack: {},
+    changes: [],
+    things: [],
+    used: [],
   };
 }
 
@@ -543,7 +555,17 @@ function timed(id: string, title: string, start: string, end: string, type: stri
 }
 
 function note(date: string, id: number, type: string, subject: string, content: string): Task {
-  return { id, date, type, title: null, content, subject, group: "3.B", author: "Karen Lund" };
+  return {
+    id,
+    date,
+    type,
+    title: null,
+    content,
+    subject,
+    group: "3.B",
+    author: "Karen Lund",
+    done: false,
+  };
 }
 
 /** Removes the notes from `first` on: a week plan not yet in Aula. */

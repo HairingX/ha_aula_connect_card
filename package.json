@@ -2,7 +2,7 @@
   "name": "aula-connect-card",
   "version": "0.0.0",
   "private": true,
-  "description": "A Home Assistant dashboard card with each child's week from Aula Connect: timetable, homework, events and birthdays.",
+  "description": "A Home Assistant dashboard for Aula from Aula Connect: each child's day and week, what is important, absence, news, pictures, messages, contacts and what is unread.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -15,6 +15,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "home-assistant-js-websocket": "9.9.0",
     "lit": "3.3.3"
   },
   "devDependencies": {

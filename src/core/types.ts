@@ -42,6 +42,8 @@ export interface HassConnection {
   addEventListener(event: ConnectionEvent, callback: () => void): void;
   /** Stops calling `callback` for `event`. */
   removeEventListener(event: ConnectionEvent, callback: () => void): void;
+  /** Whether the socket is open now; undefined where the connection does not tell. */
+  readonly connected?: boolean;
 }
 
 /** The user's display preferences, `hass.locale`. */
@@ -69,7 +71,57 @@ export interface HomeAssistant {
   connection: HassConnection;
   /** Sends a command and resolves with its result. */
   callWS: <T>(message: Record<string, unknown>) => Promise<T>;
+  /** The entities' states, as far as the cards read them: pictures and names. */
+  states?: Readonly<Record<string, HassEntity | undefined>>;
+  /** The user signed in, as far as the cards read it. */
+  user?: { readonly id: string; readonly name: string };
 }
+
+/** An entity's state, as far as the cards read it. */
+export interface HassEntity {
+  /** The state. */
+  readonly state: string;
+  /** The attributes, such as `entity_picture` and `friendly_name`. */
+  readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+/** The changes in Aula a user may be let make through an entry of Aula Connect. */
+export const CHANGES = [
+  "sick_reports",
+  "vacations",
+  "vacation_requests",
+  "messages",
+  "read_messages",
+  "news_seen",
+  "gallery_seen",
+  "clear_notifications",
+  "pack_changes",
+  "presence_plans",
+  "event_answers",
+] as const;
+
+/**
+ * A change a user may make: in Aula, reporting a child sick and taking it back, registering and
+ * deleting a vacation, answering a vacation request, writing in a thread about a child, telling
+ * Aula a thread has been read, telling Aula a post or an album's pictures have been seen,
+ * clearing Aula's notifications, planning when a child comes and goes and who collects it, or
+ * answering an invitation and booking a meeting's time; and in Aula Connect alone, changing what
+ * is to be packed.
+ */
+export type Change = (typeof CHANGES)[number];
+
+/**
+ * What an entry can be read for: the children's days, what is unread, the news, the
+ * pictures, the messages and the contact lists.
+ */
+export const READS = ["day", "unread", "news", "gallery", "messages", "contacts"] as const;
+
+/**
+ * What an entry is read for: the children's days - their timetables, week plans, opening hours,
+ * presence, sickness and vacations; what is unread to its guardian; the news; the
+ * pictures; the messages; or the contact lists.
+ */
+export type Read = (typeof READS)[number];
 
 /** A child as `aula_connect/children` lists it. */
 export interface Child {
@@ -83,6 +135,16 @@ export interface Child {
   name: string;
   /** The child's school or institution. */
   institution_name: string;
+  /** The `image` entity with the child's picture from Aula; null without one. */
+  picture_entity: string | null;
+  /** The display name of the guardian whose entry this is; empty when Aula Connect names none. */
+  guardian: string;
+  /** Whether the entry's login is the user's own: theirs, or no one's. */
+  own: boolean;
+  /** What the user may read through the entry, of this child. */
+  reads: readonly Read[];
+  /** The changes in Aula the user may make through the entry; a command for any other is refused. */
+  allowed: readonly Change[];
 }
 
 /** The result of `aula_connect/children`. */
@@ -125,9 +187,14 @@ export interface CalendarEvent {
   type: string;
   /** Where the event is. */
   location: string | null;
+  /**
+   * The day of the occurrence it is, where the event repeats; null for one that does not, and
+   * left out where Aula Connect does not tell.
+   */
+  occurrence?: Day | null;
 }
 
-/** A note for a day from the school's week plan: homework, something to bring, information. */
+/** A note for a day from the school's week plan: homework, something to bring, something to decide, information. */
 export interface Task {
   /** The note's id. */
   id: string | number;
@@ -145,6 +212,8 @@ export interface Task {
   group: string;
   /** Who wrote the note. */
   author: string;
+  /** Whether the family ticked the task done; a note is never done. */
+  done: boolean;
 }
 
 /** A birthday in a child's group. */
@@ -153,6 +222,71 @@ export interface Birthday {
   date: string;
   /** Whose birthday it is. */
   name: string;
+}
+
+/** A thing another holds, as it is brought. */
+export interface PackContent {
+  /** The thing's name. */
+  readonly name: string;
+  /** Its mdi icon; null without one. */
+  readonly icon: string | null;
+}
+
+/** A thing a child brings on a day, as Aula Connect works it out from the family's standard. */
+export interface PackItem extends PackContent {
+  /** What it says; null where it says nothing. */
+  readonly text: string | null;
+  /** The lesson title it is brought for; null for the day itself. */
+  readonly subject: string | null;
+  /** What it holds for the child, one level deep. */
+  readonly contents: readonly PackContent[];
+  /** Whether a change touched it, or what it holds. */
+  readonly changed: boolean;
+  /** Whether the family ticked it packed for the day. */
+  readonly packed: boolean;
+}
+
+/** What a change puts in place of a thing, adds, or takes away. */
+export type PackChangeKind = "replace" | "add" | "remove";
+
+/** The part of the standard a change changes. */
+export interface PackWhere {
+  /** What a thing holds, what a subject brings, or what the day itself brings. */
+  readonly kind: "thing" | "subject" | "day";
+  /** The thing's or the subject's name; null for the day. */
+  readonly name: string | null;
+}
+
+/** A change to what is packed, as the cards ask for it. */
+export interface PackChangeRequest {
+  /** The first day it applies, `YYYY-MM-DD`. */
+  readonly from: Day;
+  /** The last day it applies; null until further notice. */
+  readonly to: Day | null;
+  /** What it does. */
+  readonly kind: PackChangeKind;
+  /** Where. */
+  readonly where: PackWhere;
+  /** The thing brought; null for a removal. */
+  readonly thing: string | null;
+  /** The thing taken away; null for an addition. */
+  readonly replaces: string | null;
+  /** The mdi icon of the thing brought, where the standard has none for it; null without one. */
+  readonly icon: string | null;
+}
+
+/** A change to what is packed, as Aula Connect keeps it. */
+export interface PackChange extends PackChangeRequest {
+  /** Aula Connect's id of it. */
+  readonly id: string;
+  /** The children it is for, by id. */
+  readonly children: readonly number[];
+  /** Who made it; null where an automation did. */
+  readonly author: string | null;
+  /** When it was made, an ISO 8601 time. */
+  readonly created: string;
+  /** The last day it can apply to the child; null while it applies until further notice. */
+  readonly ends: Day | null;
 }
 
 /** An event of `aula_connect/week/subscribe`: everything in the range, replacing the last. */
@@ -171,6 +305,14 @@ export interface WeekData {
   tasks: Task[];
   /** The birthdays in the range; empty without a week plan. */
   birthdays: Birthday[];
+  /** What the child brings, by day; a day not told has nothing. */
+  pack: Readonly<Record<Day, readonly PackItem[]>>;
+  /** The changes for the child that can apply on a day of the range. */
+  changes: readonly PackChange[];
+  /** The family's things in their order, to choose from. */
+  things: readonly PackContent[];
+  /** The things typed in the child's changes, newest first, to choose from again. */
+  used: readonly PackContent[];
 }
 
 /** Who made an event: a name and Aula's institution role, such as "teacher" or "other". */
@@ -237,4 +379,849 @@ export interface EventDetails {
   private: boolean;
   /** Whether the event is deleted in Aula. */
   deleted: boolean;
+  /** Whether the guardian may answer it: invited to an event that is no meeting, before its deadline. */
+  can_answer: boolean;
+  /** The answers the guardian may give, in Aula's order. */
+  answer_options: EventAnswer[];
+  /** How many may come, where Aula asks for the number; null where it does not. */
+  participants: EventParticipants | null;
+  /** The occurrence of a repeating event; null for an event that does not repeat. */
+  series: EventSeries | null;
+  /** The meeting's times, where the event is a meeting with times to book; null otherwise. */
+  meeting: Meeting | null;
+}
+
+/** A guardian's answer to an invitation. */
+export type EventAnswer = "accepted" | "declined";
+
+/** The answers a guardian may give to an invitation. */
+export const EVENT_ANSWERS: readonly EventAnswer[] = ["accepted", "declined"];
+
+/** How many may come to an event that asks for the number, and how many the guardian said. */
+export interface EventParticipants {
+  /** How many may come at most; null without a limit. */
+  max: number | null;
+  /** How many have said they come; null where Aula does not tell. */
+  taken: number | null;
+  /** How many places are left; null without a limit. */
+  free: number | null;
+  /** The adults the guardian said come; null before an answer. */
+  adults: number | null;
+  /** The children the guardian said come; null before an answer. */
+  children: number | null;
+}
+
+/** The occurrence of a repeating event an answer is for. */
+export interface EventSeries {
+  /** The occurrence's day; null where Aula names none. */
+  occurrence: Day | null;
+  /** Whether the guardian may answer for the whole series rather than this occurrence alone. */
+  can_answer_series: boolean;
+}
+
+/** A time of a meeting, as it concerns the child asked for. */
+export interface MeetingTime {
+  /** Aula's id of the slot the time is in. */
+  slot_id: number;
+  /** The time's place in its slot. */
+  index: number;
+  /** When it begins, ISO 8601 with offset. */
+  start: string;
+  /** When it ends, ISO 8601 with offset. */
+  end: string;
+  /** Where it is, where it has a place of its own. */
+  location: string | null;
+  /** How many more may book it. */
+  free: number;
+  /** Whether the staff blocked it. */
+  blocked: boolean;
+  /** Whether it is booked for the child asked for. */
+  own: boolean;
+}
+
+/** A meeting's times to book, as they concern the child asked for. */
+export interface Meeting {
+  /** Whether the guardian may book, move or decline a time for the child. */
+  can_book: boolean;
+  /** How many may book each time. */
+  per_time: number;
+  /** The times, in order. */
+  times: MeetingTime[];
+}
+
+/** A guardian's answer to an invitation, as the card sends it. */
+export interface EventAnswerRequest {
+  /** The answer. */
+  readonly answer: EventAnswer;
+  /** The occurrence answered for alone; null for the whole series or an event that does not repeat. */
+  readonly occurrence: Day | null;
+  /** The adults who come, where Aula asks; null otherwise. */
+  readonly adults: number | null;
+  /** The children who come, where Aula asks; null otherwise. */
+  readonly children: number | null;
+}
+
+/** A child of an entry Aula lists among an event's invited, and the time booked for it. */
+export interface InvitedChild {
+  /** Aula's id of the child. */
+  id: number;
+  /** The time booked for the child in a parents' meeting; null without one. */
+  booked: BookedTime | null;
+}
+
+/** An event as `aula_connect/event` tells it of its id alone. */
+export interface EventById {
+  /** The event, as the week would give it. */
+  event: CalendarEvent;
+  /** What Aula tells of it, as it concerns the guardian. */
+  details: EventDetails;
+  /** The entry's children Aula lists among the invited; none where it lists none. */
+  invited: readonly InvitedChild[];
+}
+
+/** A child's presence today, as the institution's check-in registers it. */
+export interface Presence {
+  /** Aula's presence status: 0 not arrived, 1 sick, 2 reported absent, 3 present, 4 on a field
+   * trip, 5 sleeping, 6 at a spare-time activity, 7 placed somewhere else, 8 gone home. */
+  status: number | null;
+  /** When the child came, "HH:MM". */
+  check_in: string | null;
+  /** When the child went, "HH:MM". */
+  check_out: string | null;
+  /** When the child is planned to come, "HH:MM". */
+  planned_in: string | null;
+  /** When the child is planned to go, "HH:MM". */
+  planned_out: string | null;
+  /** Who collects the child, as the family wrote it in Aula. */
+  exit_with: string | null;
+}
+
+/** How a child is reported sick: Aula's own presence module, IST Tabulex, or not at all. */
+export type SickRoute = "aula" | "tabulex" | "none";
+
+/** What `aula_connect/sick/check` finds of reporting a child sick now, sending nothing. */
+export interface SickCheck {
+  /** The route a report would take. */
+  route: SickRoute;
+  /** Whether the route knows the child. */
+  child_found: boolean;
+  /** Whether the route's institution is the child's in Aula; null where it cannot tell. */
+  same_institution: boolean | null;
+  /** Whether the child is reported sick today already; null where it cannot tell. */
+  sick_today: boolean | null;
+  /** What a report would send, as the integration says it; null where it says nothing. */
+  would_send: string | null;
+}
+
+/** What is known of a child's sickness. */
+export interface SickState {
+  /** The route a report takes; `none` also until Aula Connect has first looked for one. */
+  route: SickRoute;
+  /** Whether the child is reported sick today. */
+  today: boolean;
+  /** The first day of the sickness, while it lasts. */
+  since: Day | null;
+  /** Whether the family wrote a message about the child through Home Assistant on the weekday before. */
+  wrote_yesterday: boolean;
+}
+
+/** An event of `aula_connect/today/subscribe`: the child's day as it is now. */
+export interface TodayData {
+  /** The presence; null where the institution registers none. */
+  presence: Presence | null;
+  /** The sickness. */
+  sick: SickState;
+  /** How many vacation requests await an answer. */
+  vacation_requests_pending: number;
+}
+
+/** A message thread a family can write about a child in. */
+export interface Thread {
+  /** Aula's id of the thread. */
+  thread_id: string | number;
+  /** Its subject. */
+  subject: string;
+  /** When something last happened in it, ISO 8601. */
+  last_activity: string;
+  /** Its recipients other than the family's guardians, by name: the staff, mostly. */
+  employees: string[];
+  /** Whether a reply can be written in it: it is not deleted. */
+  can_reply: boolean;
+}
+
+/** The threads of `aula_connect/threads`: the newest first, and the one remembered. */
+export interface ThreadList {
+  /** The threads. */
+  threads: Thread[];
+  /** The thread last written in for the child; null for none. */
+  remembered: string | number | null;
+  /** Whether the remembered thread should be chosen again: from before the school year, left,
+   * or closed to replies. */
+  remembered_stale: boolean;
+}
+
+/** A vacation registered for a child. */
+export interface Vacation {
+  /** Aula's id of it. */
+  id: string | number;
+  /** Its first day. */
+  start: Day;
+  /** Its last day. */
+  end: Day;
+  /** What the family wrote with it. */
+  comment: string;
+  /** Whether it can be deleted. */
+  editable: boolean;
+}
+
+/** A day of a vacation request, and the answer given for it. */
+export interface VacationDay {
+  /** The day. */
+  date: Day;
+  /** Whether the child comes; null while it is not answered. */
+  is_coming: boolean | null;
+  /** When the child comes, "HH:MM", where times are asked for. */
+  entry_time: string | null;
+  /** When the child goes, "HH:MM", where times are asked for. */
+  exit_time: string | null;
+}
+
+/** A vacation request from the institution: which days of a holiday the child comes. */
+export interface VacationRequest {
+  /** Aula's id of the answer it awaits. */
+  id: string | number;
+  /** The holiday's title. */
+  title: string;
+  /** Its first day. */
+  start: Day;
+  /** Its last day. */
+  end: Day;
+  /** The last day to answer; null for none. */
+  deadline: Day | null;
+  /** Whether it is not answered yet. */
+  missing_answer: boolean;
+  /** The institution's note to the family. */
+  note: string;
+  /** Whether the times a child comes and goes are asked for. */
+  times_required: boolean;
+  /** The days asked about: Monday to Friday. */
+  days: VacationDay[];
+}
+
+/** What is attached to a post: a file, a picture or a video. */
+export interface PostAttachment {
+  /** Its name. */
+  name: string;
+  /** Where it is, for a while: Aula's links to files expire. */
+  url: string | null;
+  /** A small picture of it, for a picture or a video. */
+  thumbnail: string | null;
+  /** Whether it is a picture or a video. */
+  media: boolean;
+}
+
+/** A post in Aula's news feed. */
+export interface Post {
+  /** Aula's id of it. */
+  id: number;
+  /** Its title. */
+  title: string;
+  /** Its text, as Aula's HTML; shown as plain text. */
+  html: string;
+  /** When it was written, an ISO date-time with offset. */
+  time: string;
+  /** Whether Aula counts it unread to the guardian. */
+  unread: boolean;
+  /** Whether it is marked important. */
+  important: boolean;
+  /** The first day it is important, where it says. */
+  important_from: Day | null;
+  /** The last day it is important, where it says. */
+  important_to: Day | null;
+  /** Who wrote it. */
+  author: string | null;
+  /** The institution its author is at. */
+  institution: string | null;
+  /** The groups it is shared with, by name. */
+  groups: string[];
+  /** How many comments it has. */
+  comments: number;
+  /** What is attached to it. */
+  attachments: PostAttachment[];
+  /** The children it is for, by Aula's id; empty where Aula Connect does not say. */
+  children: number[];
+}
+
+/** A thread of Aula's messages, as the list of threads shows it. */
+export interface MessageThread {
+  /** Aula's id of it. */
+  id: number;
+  /** Its subject. */
+  subject: string;
+  /** When its newest message was sent, an ISO date-time with offset. */
+  time: string;
+  /** Its newest message's text, as Aula's HTML; null for a thread marked sensitive. */
+  text: string | null;
+  /** Whether the guardian has read it. */
+  read: boolean;
+  /** Whether it is marked sensitive, to be read in Aula alone. */
+  sensitive: boolean;
+  /** The children it is about, by Aula's id. */
+  children: number[];
+  /** Who started it, where it was an employee. */
+  from: string | null;
+}
+
+/** Who wrote a message: an employee and the guardian by name, anyone else only by their role. */
+export interface MessageSender {
+  /** Their name; null where it is not the family's to read. */
+  name: string | null;
+  /** Their role in Aula: "employee", "guardian" or "child"; empty where Aula does not say. */
+  role: string;
+  /** Whether the guardian wrote it. */
+  own: boolean;
+}
+
+/** What is attached to a message. */
+export interface MessageAttachment {
+  /** Its name. */
+  name: string;
+  /** What it is: "file", "media" (a picture or a video), "link" or "document"; another is a file. */
+  kind: string;
+  /**
+   * Where it opens, for a while, as Aula's links to files expire; null where it does not open
+   * here: a document, which opens in Aula alone, or one Aula does not have available.
+   */
+  url: string | null;
+}
+
+/** A message of a thread. */
+export interface ThreadMessage {
+  /** Aula's id of it. */
+  id: string;
+  /** What it is: "Message", or one of Aula's own, such as "RecipientsAdded". */
+  kind: string;
+  /** When it was sent, an ISO date-time with offset. */
+  time: string;
+  /** Its text, as Aula's HTML; shown as plain text. */
+  html: string;
+  /** Who wrote it. */
+  from: MessageSender;
+  /** What is attached to it. */
+  attachments: MessageAttachment[];
+}
+
+/** Threads in Aula's order, the one with the newest message first, and whether more follow them. */
+export interface ThreadsPage {
+  /** The threads. */
+  threads: MessageThread[];
+  /** Whether Aula has threads further back than these; undefined where Aula Connect does not say. */
+  more: boolean | undefined;
+}
+
+/** A thread as `aula_connect/thread` tells it, and its newest messages, the newest first. */
+export interface ThreadPage {
+  /** The thread: its id, subject, whether it is read, and the children it is about. */
+  thread: Pick<MessageThread, "id" | "subject" | "read" | "children"> | null;
+  /** Its newest messages. */
+  messages: ThreadMessage[];
+  /**
+   * The newest message an unread thread was read to; null where it is read or none was, and
+   * undefined where Aula Connect does not tell it.
+   */
+  lastRead: string | null | undefined;
+}
+
+/** An album of Aula's gallery. */
+export interface Album {
+  /** Aula's id of it. */
+  id: number;
+  /** Its title. */
+  title: string;
+  /** What it is about; may be empty. */
+  description: string;
+  /** When it was made, an ISO date-time with offset; null where Aula does not say. */
+  time: string | null;
+  /** Who made it, by name. */
+  creator: string | null;
+  /** Small pictures of it, at Home Assistant's addresses, which the browser keeps a week. */
+  thumbnails: string[];
+  /** How many of its pictures Aula counts unseen by the guardian. */
+  unread: number;
+}
+
+/** A picture or a video in an album. */
+export interface Media {
+  /** Aula's id of it. */
+  id: number;
+  /** Whether it is a video. */
+  video: boolean;
+  /** Its title, where it has one. */
+  title: string | null;
+  /** What it shows, where Aula says. */
+  description: string | null;
+  /** When it was put in the album, an ISO date-time with offset. */
+  time: string | null;
+  /** A picture of it at the size of a tile; for a video, a still. At Home Assistant's address. */
+  thumbnail: string | null;
+  /** A picture of it at the size of a screen; for a video, a still. At Home Assistant's address. */
+  large: string | null;
+  /** Its file: the picture in full at Home Assistant's address, or the video at Aula's, for a while. */
+  url: string | null;
+  /** Who put it in the album; null where Aula does not say. */
+  by: string | null;
+  /** The names of every child tagged in it. */
+  tagged: string[];
+  /** The children tagged in it, by Aula's id. */
+  children: number[];
+  /** Whether Aula counts it unseen by the guardian. */
+  unread: boolean;
+}
+
+/** An album, and a page of its pictures and videos, the newest first. */
+export interface AlbumPage {
+  /** The album; null where Aula no longer has it. */
+  album: Album | null;
+  /** How many pictures and videos it has in all. */
+  total: number;
+  /** Where the page begins among them. */
+  index: number;
+  /** The page's pictures and videos. */
+  media: Media[];
+}
+
+/** A period an institution is closed, such as a holiday, by the name it gives it. */
+export interface ClosedDays {
+  /** Its name, such as "Juleferie"; may be empty. */
+  name: string;
+  /** Its first day. */
+  start: Day;
+  /** Its last day, included. */
+  end: Day;
+}
+
+/** An institution's hours on one day. */
+export interface OpeningDay {
+  /** The day. */
+  date: Day;
+  /** Whether it is closed all day. */
+  closed: boolean;
+  /** When it opens, "HH:MM"; null when closed or not said. */
+  open: string | null;
+  /** When it closes, "HH:MM"; null when closed or not said. */
+  close: string | null;
+}
+
+/** A child's institution's closed days and hours, from `aula_connect/opening_hours`. */
+export interface OpeningHours {
+  /** The periods it is closed. */
+  closed_days: ClosedDays[];
+  /** Its hours, day by day, for the days asked. */
+  days: OpeningDay[];
+}
+
+/** A group the children are in, such as a class, for its contact list. */
+export interface ContactGroup {
+  /** Aula's id of it. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Whether Aula's portal shows it first, as a child's own class. */
+  default: boolean;
+  /** The children in it, by Aula's id. */
+  children: number[];
+}
+
+/** A guardian of a child of a contact list, with what they let Aula show of how to reach them. */
+export interface ContactGuardian {
+  /** Aula's id of them. */
+  id: number;
+  /** Their name. */
+  name: string;
+  /** Their first name. */
+  first_name: string;
+  /** What they are to the child, in Aula's words, such as "Mor"; empty where not told. */
+  relation: string;
+  /** Their address on one line; null where not shown. */
+  address: string | null;
+  /** Their home phone number; null where not shown. */
+  home_phone: string | null;
+  /** Their mobile phone number; null where not shown. */
+  mobile_phone: string | null;
+  /** Their work phone number; null where not shown. */
+  work_phone: string | null;
+  /** Their email; null where not shown. */
+  email: string | null;
+}
+
+/** A child of a group's contact list, with its guardians. */
+export interface ContactChild {
+  /** Aula's id of the child. */
+  id: number;
+  /** Whether it is one of the household's own children. */
+  own: boolean;
+  /** The child's name. */
+  name: string;
+  /** The child's first name. */
+  first_name: string;
+  /** The child's guardians, as Aula lists them. */
+  guardians: ContactGuardian[];
+}
+
+/** The kinds of what Aula's notifications leave unread, by Aula's areas. */
+export const UNREAD_KINDS = [
+  "calendar",
+  "schedule",
+  "presence",
+  "messages",
+  "posts",
+  "pictures",
+  "documents",
+  "administration",
+  "file_scanning",
+] as const;
+
+/** A kind of what is unread: an area of Aula, its Gallery and Album as one, `pictures`. */
+export type UnreadKind = (typeof UNREAD_KINDS)[number];
+
+/**
+ * A thing Aula's notifications leave unread, with Aula's ids of what it is about; null, or empty,
+ * where they tell none.
+ */
+export interface UnreadItem {
+  /** What its notifications share of their ids. */
+  id: string;
+  /** Aula's type of it, in snake case; null for a thread unread by its own read mark. */
+  event_type: string | null;
+  /** The child it is about. */
+  child_id: number | null;
+  /** The event it is about. */
+  event_id: number | null;
+  /** The guardian's answer to a vacation request it is about. */
+  response_id: number | null;
+  /** The post it is about. */
+  post_id: number | null;
+  /** The thread it is about. */
+  thread_id: number | null;
+  /** The album it is about. */
+  album_id: number | null;
+  /** The pictures and videos it is about. */
+  media_ids: number[];
+  /** The common file it is about. */
+  common_file_id: number | null;
+  /** The document it is about. */
+  document_id: number | null;
+}
+
+/** What is unread to an entry's guardian, by kind. */
+export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>>;
+
+/** A vacation request as the overview of what is unread tells it. */
+export interface NotificationRequest {
+  /** Aula's id of the answer it awaits. */
+  id: string | number;
+  /** The child it is for. */
+  child_id: number | null;
+  /** The holiday's title. */
+  title: string;
+  /** Its first day. */
+  start: Day;
+  /** Its last day. */
+  end: Day;
+  /** The last day to answer; null for none. */
+  deadline: Day | null;
+  /** Whether it is not answered yet. */
+  missing_answer: boolean;
+}
+
+/** An item of the overview of what is unread, as far as the user may see it. */
+export interface NotificationItem extends UnreadItem {
+  /** When Aula last notified of it, ISO 8601; null where it does not say. */
+  time: string | null;
+  /** The post's, the event's, the vacation request's or the album's title; null for none told. */
+  title: string | null;
+  /** The event it names, as Aula tells it of its id alone; null for none, or none read. */
+  event: EventById | null;
+  /** The local day of the start of the event's time it names, where the event repeats; else null. */
+  occurrence: Day | null;
+  /** How many of an album's pictures are unseen. */
+  unseen: number;
+  /** The vacation request it is about; null for none, or none read. */
+  request: NotificationRequest | null;
+  /** The thread unread by its own read mark; null for none, or one the user may not read. */
+  thread: MessageThread | null;
+}
+
+/** What of a kind the overview of what is unread lists. */
+export interface NotificationItems {
+  /** Whether Aula clears the kind's notifications at once. */
+  clearable: boolean;
+  /** Of the messages, how many of their notifications are unread, which clearing them clears. */
+  notifications: number;
+  /** The kind's unread items, one by one, in Aula's order. */
+  items: NotificationItem[];
+}
+
+/** What clearing notifications did. */
+export interface Cleared {
+  /** How many unread items went. */
+  cleared: number;
+  /** Where the messages were cleared, how many threads stay unread by their own read mark. */
+  threads_unread: number | null;
+}
+
+/** How a child goes home, in Aula's order: collected, deciding itself, sent home, or with another child. */
+export const PLAN_TYPES = ["picked_up_by", "self_decider", "send_home", "go_home_with"] as const;
+
+/** How a child goes home: Aula's "Hentes af", "Selvbestemmer", "Send hjem" or "Gå hjem med". */
+export type PlanType = (typeof PLAN_TYPES)[number];
+
+/** How a plan repeats: never, every week, or every other week. */
+export const PLAN_REPEATS = ["never", "weekly", "every_2_weeks"] as const;
+
+/** How a plan repeats. */
+export type PlanRepeat = (typeof PLAN_REPEATS)[number];
+
+/** Why a day cannot be planned: it has passed, is a weekend, a vacation, closed, or too far ahead. */
+export const PLAN_LOCKS = ["past", "weekend", "vacation", "closed", "too_far"] as const;
+
+/** Why a day cannot be planned. */
+export type PlanLock = (typeof PLAN_LOCKS)[number];
+
+/** A spare-time activity a child is sent to, "HH:MM" to "HH:MM". */
+export interface SpareTime {
+  /** When it begins. */
+  readonly start: string;
+  /** When it ends. */
+  readonly end: string;
+  /** What the family wrote of it; null for nothing. */
+  readonly comment: string | null;
+}
+
+/** A day's plan of when a child comes and goes, as Aula keeps it; times are "HH:MM". */
+export interface Plan {
+  /** Aula's id of it; null for none. */
+  readonly id: number | null;
+  /** How the child goes home; null where none is chosen. */
+  readonly type: PlanType | null;
+  /** When the child comes. */
+  readonly entry: string | null;
+  /** When the child goes. */
+  readonly exit: string | null;
+  /** Who collects the child, or the child it goes home with. */
+  readonly exit_with: string | null;
+  /** When a child that decides itself may go, from. */
+  readonly self_decider_start: string | null;
+  /** When a child that decides itself may go, until. */
+  readonly self_decider_end: string | null;
+  /** What the family wrote. */
+  readonly comment: string | null;
+  /** The spare-time activity the child is sent to. */
+  readonly spare_time: SpareTime | null;
+  /** How it repeats. */
+  readonly repeat: PlanRepeat;
+  /** The first day of its series; null for none. */
+  readonly repeat_from: Day | null;
+  /** The last day of its series; null for none, or no end. */
+  readonly repeat_to: Day | null;
+  /** Whether the time the child comes is the institution's default. */
+  readonly default_entry: boolean;
+  /** Whether the time the child goes is the institution's default. */
+  readonly default_exit: boolean;
+  /** Whether a time is outside the institution's hours. */
+  readonly outside_opening_hours: boolean;
+}
+
+/** A weekday of `aula_connect/plans/subscribe`: its plan, and why it cannot be planned. */
+export interface PlanDay {
+  /** The day. */
+  readonly date: Day;
+  /** Its plan; null for none. */
+  readonly plan: Plan | null;
+  /** When the child came and went, as Aula told it on the day; null where nothing is kept. */
+  readonly presence: PlanPresence | null;
+  /** Why it cannot be planned; null where it can. */
+  readonly locked: PlanLock | null;
+}
+
+/** When a child came and went on a day. */
+export interface PlanPresence {
+  /** When it came, "HH:MM"; null where Aula told none. */
+  readonly check_in: string | null;
+  /** When it went, "HH:MM"; null where Aula told none. */
+  readonly check_out: string | null;
+}
+
+/** Which of a plan's times the institution lets the family set. */
+export interface PlanFields {
+  /** When the child comes. */
+  readonly entry: boolean;
+  /** When the child goes, and how. */
+  readonly exit: boolean;
+  /** The spare-time activity. */
+  readonly spare_time: boolean;
+}
+
+/** A guardian of the child, who may always collect it. */
+export interface PickupParent {
+  /** Their name. */
+  readonly name: string;
+  /** What they are to the child, in Aula's words, such as "Mor". */
+  readonly relation: string;
+}
+
+/** Someone else the family has named to collect the child. */
+export interface PickupOther {
+  /** Aula's id of the name. */
+  readonly id: number;
+  /** The name. */
+  readonly name: string;
+}
+
+/** Who may collect a child: its guardians, and the others the family named. */
+export interface Pickup {
+  /** The guardians. */
+  readonly parents: readonly PickupParent[];
+  /** The others. */
+  readonly others: readonly PickupOther[];
+}
+
+/** An event of `aula_connect/plans/subscribe`: a child's coming and going in a range. */
+export interface PlansData {
+  /** The first day of the range. */
+  readonly start: Day;
+  /** The day after the last. */
+  readonly end: Day;
+  /** The weekdays of the range, Monday to Friday. */
+  readonly days: readonly PlanDay[];
+  /** How the child may go home, in Aula's order. */
+  readonly types: readonly PlanType[];
+  /** Which times the family may set. */
+  readonly fields: PlanFields;
+  /** Whether the guardian has custody of the child, which planning needs. */
+  readonly custody: boolean;
+  /** Who may collect the child. */
+  readonly pickup: Pickup;
+  /** The times and names the child's days were planned with most, the most used first. */
+  readonly often: PlanOften;
+}
+
+/** What a child's days were planned with most, as Aula Connect remembers them. */
+export interface PlanOften {
+  /** The times it came, "HH:MM". */
+  readonly entry: readonly string[];
+  /** The times it went, "HH:MM". */
+  readonly exit: readonly string[];
+  /** The names who collected it. */
+  readonly picked_up_by: readonly string[];
+}
+
+/** A plan as the cards save it for a day. */
+export interface PlanRequest {
+  /** The day, the first of a series. */
+  readonly date: Day;
+  /** How the child goes home; not `type`, which names the websocket command. */
+  readonly exit_type: PlanType | null;
+  /** When the child comes. */
+  readonly entry: string | null;
+  /** When the child goes. */
+  readonly exit: string | null;
+  /** Who collects the child, or the child it goes home with. */
+  readonly exit_with: string | null;
+  /** When a child that decides itself may go, from. */
+  readonly self_decider_start: string | null;
+  /** When a child that decides itself may go, until. */
+  readonly self_decider_end: string | null;
+  /** What the family writes. */
+  readonly comment: string | null;
+  /** The spare-time activity the child is sent to. */
+  readonly spare_time: SpareTime | null;
+  /** How it repeats. */
+  readonly repeat: PlanRepeat;
+  /** The last day it repeats; null for no end. */
+  readonly repeat_to: Day | null;
+}
+
+/** The days a repeat would overwrite plans already saved: from `start`, to `end` or with no end. */
+export interface PlanOverlap {
+  /** The first day. */
+  readonly start: Day;
+  /** The last day; null for no end. */
+  readonly end: Day | null;
+}
+
+/** A child another may go home with, as Aula lists it. */
+export interface GoHomeWith {
+  /** Its name. */
+  readonly name: string;
+  /** Its main group, such as its class; null where Aula names none. */
+  readonly group: string | null;
+}
+
+/**
+ * Where a change Aula Connect lists stands: out, sent without telling whether it was done, read
+ * back now, or settled - found done or not done, for the minute it stays listed after.
+ */
+export type ListedStatus = "sending" | "unknown" | "checking" | "done" | "not_done";
+
+/** What a listed change is about, for placing it: its days, and what else it concerns. */
+export interface ListedAbout {
+  /** Its first day; null where it has no days. */
+  readonly from: Day | null;
+  /** Its last day; null where it has no days, or no end. */
+  readonly to: Day | null;
+  /** The event it answers or books a time in. */
+  readonly event_id?: number | null;
+  /** The day of the time of the event it answers, where it answers one time of it. */
+  readonly occurrence?: Day | null;
+  /** The thread it replies in or marks. */
+  readonly thread_id?: number | null;
+  /** The post it marks seen. */
+  readonly post_id?: number | null;
+  /** The album it marks seen or opened. */
+  readonly album_id?: number | null;
+  /** The picture it marks shown. */
+  readonly media_id?: number | null;
+  /** The vacation request it answers. */
+  readonly request_id?: number | null;
+  /** The kind of notifications it clears; null for every kind. */
+  readonly kind?: string | null;
+  /** How a change of a child's plans repeats from its first day; null where not told. */
+  readonly repeat?: PlanRepeat | null;
+}
+
+/** What a read back found of a child's part of a listed change. */
+export type FoundPart = "done" | "not_done";
+
+/**
+ * A change sent to Aula that Aula Connect lists until it is settled, whoever sent it and from
+ * where, as it is told to the user: Aula Connect decides who is told it and what of it.
+ */
+export interface ListedChange {
+  /** Aula Connect's id of it. */
+  readonly id: string;
+  /** Its command, without `aula_connect/`. */
+  readonly command: string;
+  /** The login it went through. */
+  readonly entry_id: string;
+  /** Where it stands. */
+  readonly status: ListedStatus;
+  /** When it was sent, ISO. */
+  readonly sent: string;
+  /** What it is about. */
+  readonly about: ListedAbout;
+  /** Equal for two changes that do the same in Aula. */
+  readonly same: string;
+  /** The children of it the user is told it for; none for a change of the login's own. */
+  readonly children: readonly number[];
+  /** What a read back found of each of those children, by the child's id as text. */
+  readonly found: Readonly<Record<string, FoundPart>>;
+  /** What Aula calls what it changes, such as a thread's subject; null where not told. */
+  readonly title: string | null;
+  /** Its comment; null where it has none, or the user is not told it. */
+  readonly comment: string | null;
+  /** Its text, such as a reply's; null where it has none, or the user is not told it. */
+  readonly text: string | null;
+  /** Which of `title`, `comment` and `text` the user is not told. */
+  readonly untold: readonly string[];
 }

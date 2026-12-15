@@ -10,23 +10,28 @@ import { errorText } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import {
   capitalize,
+  dayPeriods,
   formatDayMonth,
   formatDayNumber,
   formatDaysAhead,
+  formatShortDate,
   formatTime,
   formatTimeParts,
   formatWeekday,
   formatWeekdayShort,
   daysBetween,
   instant,
+  startOfWeek,
+  weekNumber,
 } from "../core/dates.ts";
-import type { Translate } from "../core/i18n.ts";
+import type { TextKey, Translate } from "../core/i18n.ts";
 import { glue } from "../core/text.ts";
 import type { Child, Day } from "../core/types.ts";
 import type { Fact, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
-import type { CardState } from "./card.ts";
-import type { FocusReason } from "../model/focus.ts";
+import { eventKey } from "../model/days.ts";
+import { parseClock } from "../model/presence.ts";
+import type { CardState, Face } from "./card.ts";
 
 /** Shows an mdi icon, hidden from screen readers. */
 export function icon(name: string, cls = ""): TemplateResult {
@@ -41,9 +46,30 @@ export function alert(kind: "error" | "warning" | "info", message: string): Temp
   </div>`;
 }
 
+/**
+ * Shows, in one line, what Aula Connect's options do not let the user do, as the text `off`
+ * says.
+ */
+export function turnedOff(off: TextKey, t: Translate): TemplateResult {
+  return html`<p class="window-note off">
+    ${icon("mdi:toggle-switch-off-outline")}<span>${t(off)}</span>
+  </p>`;
+}
+
 /** Shows an error from the API. */
 export function apiError(error: unknown, t: Translate): TemplateResult {
   return alert("error", errorText(error, t));
+}
+
+/** Shows a line saying what a window has done so far, as it offers the rest again. */
+export function doneSoFar(text: string): TemplateResult {
+  return html`<p class="info-line">${icon("mdi:check")}<span>${text}</span></p>`;
+}
+
+/** Shows errors from the API, each text once, as errors that come the same way say the same. */
+export function apiErrors(errors: readonly unknown[], t: Translate): TemplateResult[] {
+  const texts = new Map(errors.map((error) => [errorText(error, t), error] as const));
+  return [...texts.values()].map((error) => apiError(error, t));
 }
 
 /** Shows what keeps a child's data from being shown, or comes with it; nothing when all is well. */
@@ -57,6 +83,32 @@ export function loading(t: Translate): TemplateResult {
   return html`<p class="status" role="status" aria-busy="true">
     <span class="pulse" aria-hidden="true"></span>${t("loading")}
   </p>`;
+}
+
+/** What reads what a card shows again on a tap, and whether it is doing so. */
+export interface Refresh {
+  /** Whether it is being read again. */
+  readonly busy: boolean;
+  /** Reads it again now. */
+  readonly run: () => void;
+}
+
+/** Shows, at the end of a line of its own, the button that reads what is shown again now. */
+export function refreshButton(refresh: Refresh, t: Translate): TemplateResult {
+  return html`<div class="refresh-line">
+    <button
+      class="text-button refresh-button"
+      type="button"
+      ?disabled=${refresh.busy}
+      @click=${() => {
+        refresh.run();
+      }}
+    >
+      ${icon("mdi:refresh", refresh.busy ? "is-turning" : "")}<span
+        >${t(refresh.busy ? "refreshingNow" : "refresh")}</span
+      >
+    </button>
+  </div>`;
 }
 
 /** Shows, quietly, that data is being renewed. */
@@ -112,20 +164,49 @@ export function nowLabel(t: Translate): TemplateResult {
   return label(html`<span class="dot" aria-hidden="true"></span>${t("now")}`, "now");
 }
 
-/**
- * Returns the classes of a set of children's columns: one column a child up to three; with more,
- * two rows, as a column narrower than a third of a wall screen cannot hold its type.
- */
-export function columns(count: number, prefix = "n-"): string {
-  return count > 3
-    ? `${prefix}${String(Math.min(3, Math.ceil(count / 2)))} tworow`
-    : `${prefix}${String(count)}`;
-}
-
 /** Shows a child's initial in a circle. */
-export function avatar(child: Child): TemplateResult {
+function avatar(child: Child): TemplateResult {
   return html`<span class="avatar" aria-hidden="true"
     >${child.first_name.charAt(0).toUpperCase()}</span
+  >`;
+}
+
+/** Shows a child's face: its picture, else its initial in a circle. */
+export function faceImage(face: Face, cls = ""): TemplateResult {
+  return face.picture
+    ? html`<img class="face ${cls}" src=${face.picture} alt="" />`
+    : html`<span class="face initial ${cls}" aria-hidden="true"
+        >${face.name.charAt(0).toUpperCase()}</span
+      >`;
+}
+
+/** Returns the name a guardian's entry is shown by: the guardian's, else the entry's id. */
+export function guardianName(entry: Child): string {
+  return entry.guardian || entry.entry_id;
+}
+
+/** Returns when something was written, from today: "i dag", "i går", a weekday, or a date. */
+export function agoText(day: Day, ctx: ViewContext): string {
+  const ago = daysBetween(day, ctx.today);
+  if (ago === 0) return ctx.t("today");
+  if (ago === 1) return ctx.t("yesterday");
+  return ago < 7
+    ? capitalize(formatWeekday(day, ctx.language), ctx.language)
+    : formatShortDate(day, ctx.language);
+}
+
+/**
+ * Shows the faces of the children something concerns, side by side and overlapping, with their
+ * names for a screen reader.
+ */
+export function minis(faces: readonly Face[], ctx: ViewContext, cls = ""): TemplateResult {
+  return html`<span class="ov-minis ${cls}"
+    >${faces.map((face) => faceImage(face, "mini"))}<span class="sr"
+      >${listOf(
+        faces.map((face) => face.name),
+        ctx,
+      )}</span
+    ></span
   >`;
 }
 
@@ -152,7 +233,7 @@ export function eventIcon(type: string): string {
 
 /**
  * Shows a fact of a day's header in words, with its icon: a whole-day event, with its place,
- * or a birthday, spoken in full. Text, not a chip: nothing on the card can be tapped. `after`
+ * or a birthday, spoken in full. Text, not a chip. `after`
  * follows in the same run of text, such as the days the fact is on.
  */
 export function fact(item: Fact, ctx: ViewContext, after: unknown = nothing): TemplateResult {
@@ -187,14 +268,42 @@ export function counted(name: string, text: string): TemplateResult {
   return html`<span class="fact">${icon(name)}<span>${text}</span></span>`;
 }
 
-/** Shows a day's whole-day events a line each, and its birthdays as one line. */
-export function factStack(items: readonly Fact[], ctx: ViewContext): unknown {
+/** Where a stack of facts opens an event's window: on the card, for the child. */
+export interface FactOpener {
+  /** The card. */
+  readonly state: CardState;
+  /** The child whose day it is. */
+  readonly child: Child;
+}
+
+/**
+ * Shows a day's whole-day events a line each, and its birthdays as one line; with `opens`, each
+ * event is a button that opens its window.
+ */
+export function factStack(items: readonly Fact[], ctx: ViewContext, opens?: FactOpener): unknown {
   const events = items.filter((item) => item.kind === "event");
   const people = items.flatMap((item) => (item.kind === "birthday" ? [item.birthday.name] : []));
   return items.length === 0
     ? nothing
     : html`<ul class="facts">
-        ${events.map((item) => html`<li>${fact(item, ctx)}</li>`)}
+        ${events.map((item) => {
+          if (!opens) return html`<li>${fact(item, ctx)}</li>`;
+          const { event } = item;
+          const key = `fact|${String(opens.child.child_id)}|${eventKey(event)}`;
+          return html`<li>
+            <button
+              class="opens fact-open"
+              type="button"
+              aria-haspopup="dialog"
+              data-detail=${key}
+              @click=${() => {
+                opens.state.showDetail({ kind: "event", event, child: opens.child }, key);
+              }}
+            >
+              ${fact(item, ctx)}
+            </button>
+          </li>`;
+        })}
         ${
           people.length > 0
             ? html`<li>${counted("mdi:cake-variant-outline", birthdays(people, ctx))}</li>`
@@ -203,23 +312,8 @@ export function factStack(items: readonly Fact[], ctx: ViewContext): unknown {
       </ul>`;
 }
 
-/**
- * Returns the parts a summary line gives a day's events and birthdays: each by itself when it
- * is the only one of its kind, else how many there are, as "2 begivenheder", "3 fødselsdage".
- */
-export function summed<T>(
-  items: readonly T[],
-  isEvent: (item: T) => boolean,
-  name: (item: T) => unknown,
-  ctx: ViewContext,
-): unknown[] {
-  const events = items.filter(isEvent);
-  const born = items.filter((item) => !isEvent(item));
-  return [
-    ...(events.length > 1 ? [ctx.t("eventCount", { n: events.length })] : events.map(name)),
-    ...(born.length > 1 ? [ctx.t("birthdayCount", { n: born.length })] : born.map(name)),
-  ];
-}
+/** The lines a text folded after a number of lines may show beyond them rather than be folded. */
+export const FOLD_SLACK = 2;
 
 /**
  * Shows the button that unfolds or folds what is kept by `key`: its words and a chevron, or with
@@ -285,43 +379,19 @@ export function dateLine(day: Day, ctx: ViewContext): string[] {
   return [formatDayMonth(day, ctx.language), formatDaysAhead(ahead, ctx.language)];
 }
 
-/** Shows the date tile: the weekday over the day of the month, with a bar for today. */
-export function tile(day: Day, ctx: ViewContext, isToday: boolean): TemplateResult {
-  return html`<span class="tile ${isToday ? "today" : ""}" aria-hidden="true">
+/** Shows the date tile: the weekday over the day of the month. */
+export function tile(day: Day, ctx: ViewContext): TemplateResult {
+  return html`<span class="tile" aria-hidden="true">
     <span class="weekday">${formatWeekdayShort(day, ctx.language)}</span>
     <span class="number">${formatDayNumber(day, ctx.language)}</span>
   </span>`;
 }
 
-/**
- * Shows a day's heading: its title, then its date line, read as one ("I morgen, fredag 30.
- * oktober, næste skoledag"). The next school day is named in the date line.
- */
-export function heading(
-  day: Day,
-  reason: FocusReason | undefined,
-  ctx: ViewContext,
-  titleClass = "title",
-): TemplateResult {
-  // "I dag" and "I morgen" say it already.
-  const next =
-    (reason === "tomorrow" || reason === "next_school_day") && daysBetween(ctx.today, day) > 1;
-  return titled(
-    dayTitle(day, ctx),
-    [...dateLine(day, ctx), ...(next ? [ctx.t("nextSchoolDay")] : [])],
-    titleClass,
-  );
-}
-
-/** Shows a title over its date line, read as one. */
-export function titled(
-  title: unknown,
-  line: readonly unknown[],
-  titleClass = "title",
-): TemplateResult {
+/** Shows a day's heading: its title, then its date line, read as one ("I morgen, 30. oktober"). */
+export function heading(day: Day, ctx: ViewContext): TemplateResult {
   return html`<span class="heading">
-    <span class=${titleClass}>${title}<span class="sr">,</span></span>
-    ${segments(line, "date-line")}
+    <span class="title">${dayTitle(day, ctx)}<span class="sr">,</span></span>
+    ${segments(dateLine(day, ctx), "date-line")}
   </span>`;
 }
 
@@ -396,4 +466,47 @@ export function names(children: readonly Child[], ctx: ViewContext): string {
 export function weekdayWord(day: Day, ctx: ViewContext): string {
   const short = formatWeekdayShort(day, ctx.language);
   return ctx.lang === "da" ? `${short.toLocaleLowerCase(ctx.language)}.` : short;
+}
+
+/**
+ * Shows where a list of days goes into another week: a thin line with the new week's number, in
+ * a list item where `item` is set. Nothing where `day` is in the week of `previous`, or there is
+ * no `previous`.
+ */
+export function weekBreak(
+  day: Day,
+  previous: Day | undefined,
+  ctx: ViewContext,
+  item = false,
+): TemplateResult | typeof nothing {
+  if (previous === undefined || startOfWeek(previous) === startOfWeek(day)) return nothing;
+  const text = ctx.t("weekNumber", { n: weekNumber(day) });
+  return item
+    ? html`<li class="week-break" role="separator"><span>${text}</span></li>`
+    : html`<div class="week-break" role="separator"><span>${text}</span></div>`;
+}
+
+/**
+ * Returns a time of day written "HH:MM" as Home Assistant's profile writes times, such as "07.05"
+ * or "7:05 AM"; the empty time is the empty text.
+ */
+export function clockText(clock: string, ctx: ViewContext): string {
+  if (clock === "") return "";
+  const at = new Date(Date.UTC(2000, 0, 1, Number(clock.slice(0, 2)), Number(clock.slice(3, 5))));
+  return formatTime(at, ctx.language, "UTC", ctx.amPm);
+}
+
+/** Returns two times of day "HH:MM" as a span, "08.00–12.55" or "8:00 AM – 12:55 PM". */
+export function clockSpan(from: string, to: string, ctx: ViewContext): string {
+  // Thin spaces set the dash off from AM and PM, and a word joiner keeps it with the time after.
+  return `${clockText(from, ctx)}${ctx.amPm ? "\u2009–\u2060\u202f" : "–"}${clockText(to, ctx)}`;
+}
+
+/**
+ * Returns a time of day the user wrote, in 24 hours, or in 12 with AM or PM as Home Assistant's
+ * language writes them or in Latin letters, as "HH:MM"; the empty text is the empty time, and a
+ * text that cannot be read undefined.
+ */
+export function readClock(text: string, ctx: ViewContext): string | undefined {
+  return parseClock(text, dayPeriods(ctx.language));
 }

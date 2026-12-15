@@ -9,11 +9,30 @@
 import type {
   Birthday,
   CalendarEvent,
+  Change,
   Child,
+  Read,
   Lesson,
+  PackChange,
+  PackItem,
   Task,
   WeekData,
 } from "../../src/core/types.ts";
+
+/** What every login is read for, where its options allow neither the messages nor the contact lists. */
+export const BASIC_READS: readonly Read[] = ["day", "news", "gallery"];
+
+/** Every change in Aula but marking a thread read, which goes with reading the messages. */
+export const EVERY_CHANGE: readonly Change[] = [
+  "sick_reports",
+  "vacations",
+  "vacation_requests",
+  "messages",
+  "news_seen",
+  "gallery_seen",
+  "pack_changes",
+  "presence_plans",
+];
 
 /** Two made-up children at a made-up school. */
 export const CHILDREN: Child[] = [
@@ -23,6 +42,11 @@ export const CHILDREN: Child[] = [
     first_name: "Ida",
     name: "Ida Testesen",
     institution_name: "Bakkedal Skole",
+    picture_entity: "image.ida_testesen",
+    guardian: "Lise Testesen",
+    allowed: EVERY_CHANGE,
+    own: true,
+    reads: BASIC_READS,
   },
   {
     entry_id: "entry-a",
@@ -30,6 +54,11 @@ export const CHILDREN: Child[] = [
     first_name: "Oskar",
     name: "Oskar Testesen",
     institution_name: "Bakkedal Skole",
+    picture_entity: "image.oskar_testesen",
+    guardian: "Lise Testesen",
+    allowed: EVERY_CHANGE,
+    own: true,
+    reads: BASIC_READS,
   },
 ];
 
@@ -149,6 +178,7 @@ function note(
     subject,
     group: "3.B",
     author: "Karen Lund",
+    done: false,
   };
 }
 
@@ -272,6 +302,10 @@ export function weekData(monday: string): WeekData {
     events: events(monday),
     tasks: tasks(monday),
     birthdays: birthdays(monday),
+    pack: {},
+    changes: [],
+    things: [],
+    used: [],
   };
 }
 
@@ -332,6 +366,34 @@ export const PARTY: CalendarEvent = {
   location: "SFO'en",
 };
 
+/**
+ * The times of Ida's parent–teacher meeting, as they concern her: hers at 14.15, two taken, one
+ * blocked, and the rest free.
+ */
+export const MEETING_TIMES: readonly Readonly<Record<string, unknown>>[] = [
+  ["14:00", 1, false],
+  ["14:15", 0, false],
+  ["14:30", 0, false],
+  ["14:45", 1, false],
+  ["15:00", 1, true],
+  ["15:15", 1, false],
+  ["15:30", 1, false],
+  ["15:45", 0, false],
+].map(([at, free, blocked], index) => {
+  const [hours = 0, minutes = 0] = String(at).split(":").map(Number);
+  const end = `${String(hours + Math.floor((minutes + 15) / 60)).padStart(2, "0")}:${String((minutes + 15) % 60).padStart(2, "0")}`;
+  return {
+    slot_id: 301,
+    index,
+    start: local("2026-10-30", String(at)),
+    end: local("2026-10-30", end),
+    location: "B12",
+    free,
+    blocked,
+    own: index === 1,
+  };
+});
+
 /** What `aula_connect/event` gives of the events the fixtures have details of, by their id. */
 export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unknown>>>> = {
   4711: {
@@ -361,6 +423,25 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
       location: "B12",
     },
     attachments: 2,
+    can_answer: false,
+    answer_options: [],
+    participants: null,
+    series: null,
+    meeting: {
+      can_book: true,
+      per_time: 1,
+      times: MEETING_TIMES,
+    },
+    children: [
+      {
+        id: 1001,
+        booked: {
+          start: local("2026-10-30", "14:15"),
+          end: local("2026-10-30", "14:30"),
+          location: "B12",
+        },
+      },
+    ],
     private: false,
     deleted: false,
   },
@@ -387,7 +468,66 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     answered_at: null,
     booked: null,
     attachments: 0,
+    can_answer: true,
+    answer_options: ["accepted", "declined"],
+    participants: { max: 60, taken: 41, free: 19, adults: null, children: null },
+    series: null,
+    meeting: null,
+    children: [],
     private: false,
     deleted: false,
   },
 };
+
+/** Returns the children with what is unread read through their entries too. */
+export function seeingUnread(children: readonly Child[]): Child[] {
+  return children.map((child) => ({ ...child, reads: [...child.reads, "unread"] }));
+}
+
+/** Returns a thing to bring, as Aula Connect sends it: for the day, holding nothing, unchanged. */
+export function packItem(name: string, more: Partial<PackItem> = {}): PackItem {
+  return {
+    name,
+    icon: null,
+    text: null,
+    subject: null,
+    contents: [],
+    changed: false,
+    packed: false,
+    ...more,
+  };
+}
+
+/** Returns a change made by Lise from `from` alone: Indesko in place of Sko in Idrætstaske. */
+export function packChange(id: string, more: Partial<PackChange> = {}): PackChange {
+  return {
+    id,
+    children: [1001],
+    from: "2026-10-30",
+    to: "2026-10-30",
+    ends: null,
+    kind: "replace",
+    where: { kind: "thing", name: "Idrætstaske" },
+    thing: "Indesko",
+    replaces: "Sko",
+    icon: null,
+    author: "Lise Testesen",
+    created: "2026-10-28T19:00:00+01:00",
+    ...more,
+  };
+}
+
+/** Returns a child's data with `items` to bring on `day`, for the children `ids` alone where given. */
+export function packOn(
+  data: (child: Child) => WeekData,
+  day: string,
+  items: readonly PackItem[],
+  ids?: readonly number[],
+): (child: Child) => WeekData {
+  return (child) => {
+    const week = data(child);
+    return ids === undefined || ids.includes(child.child_id)
+      ? { ...week, pack: { ...week.pack, [day]: [...items] } }
+      : week;
+  };
+}
