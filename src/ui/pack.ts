@@ -561,6 +561,40 @@ function holdsBlock(
   </li>`;
 }
 
+/**
+ * Shows the button that adds to a thing which holds nothing yet, where what it holds is known and
+ * its block of what it holds is not shown; nothing otherwise.
+ */
+function addInside(
+  name: string,
+  holds: readonly PackContent[] | undefined,
+  always: boolean,
+  scope: PackScope,
+  draft: Draft,
+  ctx: ViewContext,
+  busy: boolean,
+): unknown {
+  const inside: PackWhere = { kind: "thing", name };
+  if (holds === undefined || holds.length > 0 || always || addedAt(draft.edits, inside).length > 0)
+    return nothing;
+  const id = `add|thing|${thingKey(name)}`;
+  const title = ctx.t("packAddThing", { name });
+  return html`<button
+    class="icon-button pack-in"
+    type="button"
+    data-pick=${id}
+    ?disabled=${busy}
+    aria-label=${title}
+    ${focusOnce(draft, id)}
+    @click=${() => {
+      draft.picking = picker("add", inside, "", title, id);
+      scope.state.requestUpdate();
+    }}
+  >
+    ${icon("mdi:plus")}
+  </button>`;
+}
+
 /** Shows a thing of the list at a place, with what can be done to it, and what it holds below it. */
 function thingRow(
   item: PackContent,
@@ -597,7 +631,19 @@ function thingRow(
         ${icon(packIcon(editBrings(edit), edit.icon))}<span class="pack-line-text"
           ><span>${aula(editBrings(edit), ctx)}</span
           ><small>${t("packInsteadOf", { name })}</small></span
-        >${undo}
+        >${
+          look === undefined
+            ? nothing
+            : addInside(
+                editBrings(edit),
+                look.holds?.get(thingKey(editBrings(edit))),
+                false,
+                scope,
+                draft,
+                ctx,
+                busy,
+              )
+        }${undo}
       </li>
       ${
         look === undefined
@@ -634,10 +680,11 @@ function thingRow(
       >${undo}
     </li>`;
   }
+  const always = draft.at === thingKey(name);
   return html`<li class="pack-line">
       ${icon(packIcon(name, item.icon))}<span class="pack-line-text"
         ><span>${aula(name, ctx)}</span></span
-      ><button
+      >${addInside(name, holds, always, scope, draft, ctx, busy)}<button
         class="icon-button pack-out"
         type="button"
         data-pick=${id}
@@ -653,7 +700,7 @@ function thingRow(
         ${icon("mdi:close")}
       </button>
     </li>
-    ${holdsBlock(name, holds, draft.at === thingKey(name), scope, draft, ctx, busy)}`;
+    ${holdsBlock(name, holds, always, scope, draft, ctx, busy)}`;
 }
 
 /**
@@ -672,10 +719,11 @@ function addedRow(
   const { t } = ctx;
   const { state } = scope;
   const name = editBrings(added);
+  const holds = look?.holds?.get(thingKey(name));
   return html`<li class="pack-line new">
       ${icon(packIcon(name, added.icon))}<span class="pack-line-text"
         ><span>${aula(name, ctx)}</span><small>${t("packNew")}</small></span
-      ><button
+      >${look === undefined ? nothing : addInside(name, holds, false, scope, draft, ctx, busy)}<button
         class="icon-button pack-out"
         type="button"
         ?disabled=${busy}
@@ -688,11 +736,7 @@ function addedRow(
         ${icon("mdi:close")}
       </button>
     </li>
-    ${
-      look === undefined
-        ? nothing
-        : holdsBlock(name, look.holds?.get(thingKey(name)), false, scope, draft, ctx, busy)
-    }`;
+    ${look === undefined ? nothing : holdsBlock(name, holds, false, scope, draft, ctx, busy)}`;
 }
 
 function addButton(

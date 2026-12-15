@@ -663,6 +663,54 @@ describe("a thing added in the window", () => {
     expect(texts(card, "dialog .pack-line.new")).toEqual(["SvømmetaskeNy"]);
   });
 
+  it("is added to before saving, though it holds nothing, a thing typed by name too", async () => {
+    const HAT = packItem("Nissehue", { icon: "mdi:hat-fedora", changed: true });
+    const preview = vi.fn(() => answer([...PACK, HAT]));
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
+    );
+    await tap(card, EDIT);
+    await add(card, "Tilføj til dagen", [], "Nissehue");
+    await tap(card, 'dialog .pack-line.new .pack-in[aria-label="Tilføj i Nissehue"]');
+    await type(card, "dialog .pack-name", "Bjælde");
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-holds .pack-line.new")).toEqual(["BjældeNy"]);
+    expect(texts(card, "dialog .pack-add-line")).toContain("Tilføj i Nissehue");
+    expect(all(card, 'dialog .pack-in[aria-label="Tilføj i Nissehue"]')).toEqual([]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({
+        kind: "add",
+        where: { kind: "day", name: null },
+        thing: "Nissehue",
+      }),
+      expect.objectContaining({
+        kind: "add",
+        where: { kind: "thing", name: "Nissehue" },
+        thing: "Bjælde",
+      }),
+    ]);
+  });
+
+  it("offers to add to every thing of the list that holds nothing, and to none it holds", async () => {
+    const lunch = (child: Child): WeekData => ({
+      ...packed(child),
+      pack: {
+        [THURSDAY]: [
+          packItem("Madpakke"),
+          packItem("Idrætstaske", { contents: [{ name: "Håndklæde", icon: null }] }),
+        ],
+      },
+    });
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
+    await tap(card, EDIT);
+    expect(all(card, "dialog .pack-in").map((button) => button.getAttribute("aria-label"))).toEqual(
+      ["Tilføj i Madpakke"],
+    );
+  });
+
   it("keeps the last list while a preview is on its way, and counts only the newest answer", async () => {
     const answers: ((value: unknown) => void)[] = [];
     const preview = vi.fn(
