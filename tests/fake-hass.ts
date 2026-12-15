@@ -190,7 +190,7 @@ export type FakeHass = HomeAssistant & {
 };
 
 // The commands whose `request` is their own, rather than the key of the tap that sends a change.
-const OWN_REQUEST = new Set(["aula_connect/request", "aula_connect/pack/change/add"]);
+const OWN_REQUEST = new Set(["aula_connect/request", "aula_connect/pack/changes/add"]);
 
 /** Returns a fake `hass` in Danish with times in Copenhagen's time zone unless told otherwise. */
 export function fakeHass(options: FakeHassOptions = {}): FakeHass {

@@ -13,7 +13,10 @@ import { find, root, settled, tap, texts, type, windowText } from "./family-help
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
 const THURSDAY = "2026-10-29";
+const ADD = "aula_connect/pack/changes/add";
 const CLOSE = "dialog .window-actions .text-button";
+const EDIT = ".nx-pack .nx-pack-head .nx-action";
+const SAVE = "dialog .pack-save";
 
 const PACK: readonly PackItem[] = [
   packItem("Idrætstaske", {
@@ -24,45 +27,62 @@ const PACK: readonly PackItem[] = [
     ],
   }),
   packItem("Badetøj", { subject: "IDR" }),
+  packItem("Madpakke"),
 ];
 
-/** Ida's Thursday with her things to bring; Oskar brings nothing. */
+/** Ida's Thursday with her things to bring; Oskar brings only his packed lunch. */
 function packed(child: Child): WeekData {
   return {
     ...scenarioNamed("thu-1000").data(child),
-    ...(child.child_id === 1001 ? { pack: { [THURSDAY]: [...PACK] } } : {}),
+    pack: { [THURSDAY]: child.child_id === 1001 ? [...PACK] : [packItem("Madpakke")] },
     things: [
       { name: "Idrætstaske", icon: "mdi:bag-personal" },
       { name: "Madpakke", icon: null },
+      { name: "Drikkedunk", icon: "mdi:bottle-soda-outline" },
     ],
   };
 }
 
 function options(more: Partial<MountOptions> = {}): MountOptions {
-  return {
-    week: packed,
-    commands: { "aula_connect/pack/change/add": () => ({ id: "new" }) },
-    ...more,
-  };
-}
-
-function icons(card: Card, which = ""): string[] {
-  return [
-    ...root(card).querySelectorAll(
-      `dialog [aria-labelledby="pack-icon"] .icon-choice:not(.icon-more)${which}`,
-    ),
-  ].map((cell) => cell.getAttribute("aria-label") ?? "");
-}
-
-function pressed(card: Card, group: string): string[] {
-  return texts(card, `dialog [aria-labelledby="${group}"] [aria-pressed="true"]`);
+  return { week: packed, commands: { [ADD]: () => ({ changes: [] }) }, ...more };
 }
 
 function sent(card: { calls: readonly (readonly unknown[])[] }): Record<string, unknown>[] {
   return card.calls
     .map(([message]) => message as Record<string, unknown>)
-    .filter((message) => message.type === "aula_connect/pack/change/add");
+    .filter((message) => message.type === ADD);
 }
+
+/** The buttons of a kind in the window, by their label. */
+function labels(card: Card, selector: string): string[] {
+  return all(card, `dialog ${selector}`).map((element) => element.getAttribute("aria-label") ?? "");
+}
+
+async function out(card: Card, name: string): Promise<void> {
+  await tap(card, `dialog .pack-out[aria-label="Tag ${name} ud"]`);
+}
+
+async function until(card: Card, value: string): Promise<void> {
+  const select = find(card, "dialog .pack-until", undefined, HTMLSelectElement);
+  select.value = value;
+  select.dispatchEvent(new Event("change"));
+  await settled(card);
+}
+
+/** Adds things at the place a button names: those of the list by name, and one typed. */
+async function add(
+  card: Card,
+  button: string,
+  names: readonly string[],
+  typed = "",
+): Promise<void> {
+  await tap(card, "dialog .pack-add-line", button);
+  for (const name of names) await tap(card, "dialog .choices .choice", name);
+  if (typed !== "") await type(card, "dialog .pack-name", typed);
+  await tap(card, "dialog .pack-pick-done");
+}
+
+const TWO = (): Child[] => [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -81,217 +101,403 @@ afterEach(async () => {
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-describe("Ret at Husk", () => {
-  it("opens the window for the day, the child chosen, at the first subject that brings something", async () => {
+describe("the window that changes what is brought", () => {
+  it("shows the child's list for the day, the day's own first, then each subject with what its things hold", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    expect(texts(card, ".nx-pack .nx-pack-head .nx-action")).toEqual(["Ret"]);
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
+    expect(texts(card, EDIT)).toEqual(["Ret", "Ret"]);
+    await tap(card, EDIT);
     expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["Torsdag 29. okt."]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-for"] .choice > span:last-child')).toEqual([
-      "Ida",
-      "Oskar",
-    ]);
     expect(
       texts(card, 'dialog [aria-labelledby="pack-for"] [aria-pressed="true"] > span:last-child'),
     ).toEqual(["Ida"]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-where"] .choice')).toEqual([
-      "Idræt",
-      "Dansk",
-      "Engelsk",
-      "Hele dagen",
-    ]);
-    expect(pressed(card, "pack-where")).toEqual(["Idræt"]);
-    expect(pressed(card, "pack-what")).toEqual(["I stedet for"]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual([
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt"]);
+    expect(texts(card, "dialog .pack-line")).toEqual([
+      "Madpakke",
       "Idrætstaske",
+      "Håndklæde",
+      "Indesko",
       "Badetøj",
     ]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-in"] .choice')).toEqual([
-      "Idrætstaske",
+    expect(texts(card, "dialog .pack-add-line")).toEqual([
+      "Tilføj til dagen",
+      "Tilføj i Idrætstaske",
+      "Tilføj til Idræt",
+    ]);
+    expect(texts(card, "dialog .pack-lesson")).toEqual(["Tilføj til en anden time"]);
+    expect(texts(card, SAVE)).toEqual(["Gem"]);
+    expect(find(card, SAVE).disabled).toBe(true);
+    expect(all(card, "dialog .pack-summary")).toEqual([]);
+  });
+
+  it("keeps a subject's things together, though Aula Connect lists them apart", async () => {
+    const apart = (child: Child): WeekData => ({
+      ...packed(child),
+      pack: { [THURSDAY]: [PACK[0], PACK[2], PACK[1]].flatMap((item) => (item ? [item] : [])) },
+    });
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: apart }));
+    await tap(card, EDIT);
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt"]);
+    expect(texts(card, "dialog .pack-line")).toEqual([
       "Madpakke",
+      "Idrætstaske",
+      "Håndklæde",
+      "Indesko",
+      "Badetøj",
     ]);
-    expect(pressed(card, "pack-until")).toEqual(["Samme dag"]);
-    expect(find(card, "dialog .filled-button").disabled).toBe(true);
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
-    expect(find(card, "dialog .filled-button").disabled).toBe(false);
-    await tap(card, '[aria-labelledby="pack-for"] .choice', "Ida");
-    expect(pressed(card, "pack-for")).toEqual([]);
-    expect(texts(card, "dialog .info-line")).toEqual([]);
-    expect(find(card, "dialog .filled-button").disabled).toBe(true);
   });
 
-  it("offers to add to Husk for a child who brings nothing, for that child alone", async () => {
+  it("offers nothing to choose where everything is brought already, only to type a name", async () => {
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: (child) => ({ ...packed(child), things: [{ name: "Madpakke", icon: null }] }),
+      }),
+    );
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    expect(all(card, "dialog .choices")).toEqual([]);
+    expect(all(card, "dialog .pack-name")).toHaveLength(1);
+  });
+
+  it("takes back a thing chosen to add before it is added", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack-none .pack-add");
-    expect(texts(card, "dialog .detail-title")).toEqual(["Ret hvad der skal med"]);
-    expect(
-      texts(card, 'dialog [aria-labelledby="pack-for"] [aria-pressed="true"] > span:last-child'),
-    ).toEqual(["Oskar"]);
-    expect(pressed(card, "pack-what")).toEqual(["Tilføj"]);
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til Idræt");
+    await tap(card, "dialog .choices .choice", "Madpakke");
+    await tap(card, "dialog .choices .choice", "Drikkedunk");
+    await tap(card, "dialog .choices .choice", "Madpakke");
+    expect(texts(card, 'dialog .choices [aria-pressed="true"]')).toEqual(["Drikkedunk"]);
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-line.new")).toEqual(["DrikkedunkNy"]);
   });
 
-  it("saves a replacement for the day shown, once, and says it is saved", async () => {
+  it("takes several things out and adds others, and saves them in one command, once", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await type(card, "dialog .pack-name", "Svømmebriller");
-    expect(texts(card, "dialog .info-line")).toEqual([
-      "Svømmebriller i stedet for Badetøj til Idræt · Ida",
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await out(card, "Håndklæde");
+    expect(texts(card, SAVE)).toEqual(["Gem 2 ændringer"]);
+    await add(card, "Tilføj til dagen", ["Drikkedunk"], "Svømmebriller");
+    expect(texts(card, "dialog .pack-line.gone")).toEqual([
+      "HåndklædeTaget ud Byt Fortryd",
+      "BadetøjTaget ud Byt Fortryd",
     ]);
-    await tap(card, "dialog .filled-button");
+    expect(texts(card, "dialog .pack-line.new")).toEqual(["DrikkedunkNy", "SvømmebrillerNy"]);
+    expect(texts(card, "dialog .pack-summary li")).toEqual([
+      "Ikke Badetøj til Idræt",
+      "Ikke Håndklæde i Idrætstaske",
+      "Også Drikkedunk for hele dagen",
+      "Også Svømmebriller for hele dagen",
+    ]);
+    expect(texts(card, SAVE)).toEqual(["Gem 4 ændringer"]);
+    await tap(card, SAVE);
     const [saved] = sent(hass.callWS.mock);
     expect(saved?.request).toMatch(/^[0-9a-f]{32}$/);
     expect(sent(hass.callWS.mock)).toEqual([
       {
-        type: "aula_connect/pack/change/add",
+        type: ADD,
         entry_id: "entry-a",
         child_ids: [1001],
         from: THURSDAY,
         to: THURSDAY,
-        kind: "replace",
-        where: { kind: "subject", name: "IDR" },
-        thing: "Svømmebriller",
-        replaces: "Badetøj",
-        icon: "mdi:glasses",
+        changes: [
+          {
+            kind: "remove",
+            where: { kind: "subject", name: "IDR" },
+            thing: null,
+            replaces: "Badetøj",
+            icon: null,
+          },
+          {
+            kind: "remove",
+            where: { kind: "thing", name: "Idrætstaske" },
+            thing: null,
+            replaces: "Håndklæde",
+            icon: null,
+          },
+          {
+            kind: "add",
+            where: { kind: "day", name: null },
+            thing: "Drikkedunk",
+            replaces: null,
+            icon: null,
+          },
+          {
+            kind: "add",
+            where: { kind: "day", name: null },
+            thing: "Svømmebriller",
+            replaces: null,
+            icon: "mdi:glasses",
+          },
+        ],
         request: saved?.request,
       },
     ]);
-    expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
+    expect(texts(card, "dialog .done-line")).toEqual(["De 4 ændringer er gemt."]);
     await tap(card, "dialog .filled-button");
     expect(windowText(card)).toBe("");
   });
 
-  it("gives the focus to Færdig once the change is saved", async () => {
+  it("says a single change is saved, and gives the focus to Færdig", async () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card } = await mount(
       OVERVIEW,
       "thu-1000",
       options({
         commands: {
-          "aula_connect/pack/change/add": () =>
+          [ADD]: () =>
             new Promise((resolve) => {
               answer = resolve;
             }),
         },
       }),
     );
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
-    const save = find(card, "dialog .filled-button");
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    expect(texts(card, SAVE)).toEqual(["Gem 1 ændring"]);
+    const save = find(card, SAVE);
     save.focus();
     save.click();
     await settled(card);
+    expect(texts(card, SAVE)).toEqual(["Gemmer…"]);
     expect(root(card).activeElement).toBe(save);
-    answer({ id: "new" });
+    answer({ changes: [] });
     await settled(card);
     await vi.advanceTimersByTimeAsync(10);
+    expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
     expect(root(card).activeElement).toBe(find(card, "dialog .filled-button", "Færdig"));
   });
 
-  it("adds a thing of the standard for the whole day until further notice, for both children", async () => {
+  it("takes back what was done to a thing, and a thing added", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(root(card).activeElement).toBe(find(card, "dialog .pack-swap"));
+    await add(card, "Tilføj til Idræt", ["Drikkedunk"]);
+    expect(texts(card, SAVE)).toEqual(["Gem 2 ændringer"]);
+    await tap(card, 'dialog .pack-undo[aria-label="Fortryd: Badetøj"]');
+    expect(labels(card, ".pack-out")).toContain("Tag Badetøj ud");
+    await tap(card, 'dialog .pack-out[aria-label="Tag Drikkedunk ud igen"]');
+    expect(all(card, "dialog .pack-line.new")).toEqual([]);
+    expect(texts(card, SAVE)).toEqual(["Gem"]);
+    expect(find(card, SAVE).disabled).toBe(true);
+  });
+
+  it("swaps a thing taken out for one chosen or typed, and takes the swap back", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    await tap(card, '[aria-labelledby="pack-where"] .choice', "Hele dagen");
-    await tap(card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
-    expect(all(card, '[aria-labelledby="pack-out"]')).toEqual([]);
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await tap(card, "dialog .pack-swap");
+    expect(texts(card, "dialog .pack-pick-title")).toEqual(["Byt Badetøj ud med"]);
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Madpakke", "Drikkedunk"]);
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(true);
+    await tap(card, "dialog .choices .choice", "Madpakke");
+    await tap(card, "dialog .choices .choice", "Drikkedunk");
+    expect(texts(card, 'dialog .choices [aria-pressed="true"]')).toEqual(["Drikkedunk"]);
+    await type(card, "dialog .pack-name", "Svømmebriller");
+    expect(texts(card, 'dialog .choices [aria-pressed="true"]')).toEqual([]);
+    await tap(card, "dialog .choices .choice", "Drikkedunk");
     expect(
       find<HTMLInputElement>(card, "dialog .pack-name", undefined, HTMLInputElement).value,
-    ).toBe("Madpakke");
-    await tap(card, '[aria-labelledby="pack-until"] .choice', "Indtil videre");
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)).toEqual([
-      expect.objectContaining({
-        child_ids: [1001, 1002],
-        to: null,
-        kind: "add",
-        where: { kind: "day", name: null },
-        thing: "Madpakke",
-        replaces: null,
-      }),
+    ).toBe("");
+    await tap(card, "dialog .choices .choice", "Drikkedunk");
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(true);
+    await tap(card, "dialog .choices .choice", "Drikkedunk");
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-line.swapped")).toEqual([
+      "Drikkedunki stedet for Badetøj Fortryd",
+    ]);
+    expect(texts(card, "dialog .pack-summary li")).toEqual([
+      "Drikkedunk i stedet for Badetøj til Idræt",
+    ]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      {
+        kind: "replace",
+        where: { kind: "subject", name: "IDR" },
+        thing: "Drikkedunk",
+        replaces: "Badetøj",
+        icon: null,
+      },
     ]);
   });
 
-  it("removes a thing to a date, and waits for a date that is not before the day", async () => {
-    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-what"] .choice', "Fjern");
-    expect(all(card, '[aria-labelledby="pack-in"]')).toEqual([]);
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Idrætstaske");
-    await tap(card, '[aria-labelledby="pack-until"] .choice', "En dato");
-    expect(find(card, "dialog .filled-button").disabled).toBe(true);
-    await type(card, 'dialog .date-field input[type="date"]', "2026-10-28");
-    expect(find(card, "dialog .filled-button").disabled).toBe(true);
-    await type(card, 'dialog .date-field input[type="date"]', "2026-11-05");
-    expect(texts(card, "dialog .info-line")).toEqual(["Ikke Idrætstaske til Idræt · Ida"]);
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)).toEqual([
-      expect.objectContaining({
-        to: "2026-11-05",
-        kind: "remove",
-        thing: null,
-        replaces: "Idrætstaske",
-      }),
-    ]);
-  });
-
-  it("says where nothing is brought to take away, and forgets the thing chosen at another place", async () => {
+  it("takes a swap back to the thing as it was", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await tap(card, '[aria-labelledby="pack-where"] .choice', "Dansk");
-    expect(pressed(card, "pack-where")).toEqual(["Dansk"]);
-    expect(windowText(card)).toContain("Der skal intet med her nu.");
-    await tap(card, '[aria-labelledby="pack-where"] .choice', "Hele dagen");
-    expect(pressed(card, "pack-out")).toEqual([]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual([
-      "Idrætstaske",
-      "Badetøj",
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await tap(card, "dialog .pack-swap");
+    await type(card, "dialog .pack-name", "Svømmebriller");
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-line.swapped")).toEqual([
+      "Svømmebrilleri stedet for Badetøj Fortryd",
+    ]);
+    await tap(card, "dialog .pack-line.swapped .pack-undo");
+    expect(all(card, "dialog .pack-line.swapped, dialog .pack-line.gone")).toEqual([]);
+  });
+
+  it("offers to add only what is not in that list already, and goes back to the list on Annullér", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til Idræt");
+    expect(texts(card, "dialog .pack-pick-title")).toEqual(["Tilføj til Idræt"]);
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Madpakke", "Drikkedunk"]);
+    await tap(card, CLOSE, "Annullér");
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt"]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(root(card).activeElement).toBe(find(card, "dialog .pack-add-line", "Tilføj til Idræt"));
+    await add(card, "Tilføj til dagen", [], "Kage");
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Drikkedunk"]);
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(true);
+    await type(card, "dialog .pack-name", "kage");
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-line.new")).toEqual(["KageNy"]);
+  });
+
+  it("adds to what a thing holds", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await add(card, "Tilføj i Idrætstaske", [], " Sæbe ");
+    expect(texts(card, "dialog .pack-holds .pack-line")).toEqual([
+      "Håndklæde",
+      "Indesko",
+      "SæbeNy",
+    ]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({
+        kind: "add",
+        where: { kind: "thing", name: "Idrætstaske" },
+        thing: "Sæbe",
+      }),
     ]);
   });
 
-  it("says why a save failed, and saves again only through the entries not saved yet", async () => {
-    let fails = true;
-    const add = vi.fn((message: Record<string, unknown>) => {
-      if (fails && message.entry_id === "entry-b") throw wsError("not_allowed", "no");
-      return { id: "new" };
-    });
-    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
+  it("adds a lesson of the day that brings nothing yet, and brings something for it", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-lesson");
+    expect(texts(card, "dialog .pack-pick-title")).toEqual(["Tilføj til en anden time"]);
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Dansk", "Engelsk"]);
+    await tap(card, "dialog .choices .choice", "Dansk");
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt", "Dansk"]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(root(card).activeElement).toBe(find(card, "dialog .pack-add-line", "Tilføj til Dansk"));
+    await tap(card, "dialog .pack-lesson");
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Engelsk"]);
+    await tap(card, CLOSE, "Annullér");
+    await add(card, "Tilføj til Dansk", ["Drikkedunk"]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({ kind: "add", where: { kind: "subject", name: "DAN" } }),
+    ]);
+  });
+
+  it("offers no other lesson where every lesson of the day is shown already", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-lesson");
+    await tap(card, "dialog .choices .choice", "Dansk");
+    await tap(card, "dialog .pack-lesson");
+    await tap(card, "dialog .choices .choice", "Engelsk");
+    expect(all(card, "dialog .pack-lesson")).toEqual([]);
+  });
+
+  it("saves until further notice, or to a date not before the day", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    expect(texts(card, "dialog .pack-until option")).toEqual([
+      "Kun torsdag 29. okt.",
+      "Indtil videre",
+      "Til en dato",
+    ]);
+    await out(card, "Badetøj");
+    await until(card, "date");
+    expect(find(card, SAVE).disabled).toBe(true);
+    await type(card, 'dialog .date-field input[type="date"]', "2026-10-28");
+    expect(find(card, SAVE).disabled).toBe(true);
+    await type(card, 'dialog .date-field input[type="date"]', "2026-11-05");
+    expect(find(card, SAVE).disabled).toBe(false);
+    await tap(card, SAVE);
+    await tap(card, "dialog .filled-button", "Færdig");
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await until(card, "open");
+    expect(all(card, "dialog .date-field")).toEqual([]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock).map((message) => message.to)).toEqual(["2026-11-05", null]);
+  });
+
+  it("saves the same changes for the other children chosen, saying what one of them does not bring there", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    expect(texts(card, 'dialog [aria-labelledby="pack-for"] .choice > span:last-child')).toEqual([
+      "Ida",
+      "Oskar",
+    ]);
+    await out(card, "Badetøj");
+    await out(card, "Madpakke");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    expect(texts(card, "dialog .pack-summary .pack-missing")).toEqual([
+      "Oskar har ikke Badetøj med der.",
+    ]);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Ida");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    expect(find(card, SAVE).disabled).toBe(true);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Ida");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)).toEqual([
+      expect.objectContaining({ entry_id: "entry-a", child_ids: [1001, 1002] }),
+    ]);
+  });
+
+  it("says nothing of another child's list where the card does not have its day", async () => {
     const { card } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ children, commands: { "aula_connect/pack/change/add": add } }),
+      options({
+        week: (child) =>
+          child.child_id === 1001
+            ? packed(child)
+            : { ...packed(child), start: "2026-11-02", end: "2026-11-16" },
+      }),
     );
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Idrætstaske");
-    await tap(card, "dialog .filled-button");
-    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual(["entry-a", "entry-b"]);
-    expect(texts(card, "dialog .alert")).toEqual([
-      "Aula Connects indstillinger tillader ikke dette. Slå det til der, og prøv igen.",
-    ]);
-    expect(texts(card, "dialog .info-line")[1]).toBe("Gemt for Ida.");
-    expect(find(card, '[aria-labelledby="pack-for"] .choice', "Ida").disabled).toBe(true);
-    fails = false;
-    await tap(card, "dialog .filled-button");
-    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual([
-      "entry-a",
-      "entry-b",
-      "entry-b",
-    ]);
-    expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
+    expect(all(card, "dialog .pack-missing")).toEqual([]);
   });
 
   it("offers only the children whose entry allows changes, and asks no one where only one is", async () => {
     const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), allowed: [] }];
     const { card } = await mount(OVERVIEW, "thu-1000", options({ children }));
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
+    await tap(card, EDIT);
     expect(all(card, '[aria-labelledby="pack-for"]')).toEqual([]);
+  });
+
+  it("opens with what to add for the day for a child who brings nothing", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: (child) => ({
+          ...packed(child),
+          pack: child.child_id === 1001 ? { [THURSDAY]: [...PACK] } : {},
+        }),
+      }),
+    );
+    await tap(card, ".nx-pack-none .pack-add");
+    expect(texts(card, "dialog .pack-pick-title")).toEqual(["Tilføj til dagen"]);
+    await tap(card, "dialog .choices .choice", "Madpakke");
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen"]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]).toMatchObject({ child_ids: [1002] });
   });
 
   it("stands at the board's heading, in the week's Husk, and in a column", async () => {
@@ -302,7 +508,7 @@ describe("Ret at Husk", () => {
     unmountAll();
     setLook("columns");
     const { card: columns } = await mount(OVERVIEW, "thu-1000", options());
-    expect(texts(columns, ".nx-pack .nx-pack-head .nx-action")).toEqual(["Ret"]);
+    expect(texts(columns, EDIT)).toEqual(["Ret", "Ret"]);
     unmountAll();
     const { card: week } = await mount(WEEK, "thu-1010", options({ config: { children: [1001] } }));
     await tap(week, '[data-block="task"] .note-pack .pack-edit');
@@ -310,112 +516,178 @@ describe("Ret at Husk", () => {
   });
 });
 
-describe("Ret where only the day brings something", () => {
-  const lunch = (child: Child): WeekData => ({
-    ...packed(child),
-    pack: { [THURSDAY]: [packItem("Madpakke", { text: "Uden nødder." })] },
-  });
-
-  it("opens at the whole day, to take away what the day brings", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    expect(pressed(card, "pack-where")).toEqual(["Hele dagen"]);
-    expect(pressed(card, "pack-what")).toEqual(["I stedet for"]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual(["Madpakke"]);
-  });
-
-  it("adds to a thing that holds nothing yet", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
+describe("the window opened from a thing's window", () => {
+  it("opens at the thing, with the focus on it", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-edit");
-    expect(pressed(card, "pack-what")).toEqual(["Tilføj"]);
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt"]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(root(card).activeElement).toBe(
+      find(card, 'dialog .pack-out[aria-label="Tag Idrætstaske ud"]'),
+    );
+  });
+
+  it("offers to add to a thing that holds nothing yet", async () => {
+    const lunch = (child: Child): WeekData => ({
+      ...packed(child),
+      pack: { [THURSDAY]: [packItem("Madpakke", { text: "Uden nødder." })] },
+    });
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
+    await tap(card, ".nx-pack .nx-chip-more");
+    await tap(card, "dialog .pack-edit");
+    expect(texts(card, "dialog .pack-add-line")).toEqual(["Tilføj i Madpakke", "Tilføj til dagen"]);
+    await add(card, "Tilføj i Madpakke", [], "Gaffel");
+    expect(texts(card, "dialog .pack-add-line")).toEqual(["Tilføj i Madpakke", "Tilføj til dagen"]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({ where: { kind: "thing", name: "Madpakke" }, thing: "Gaffel" }),
+    ]);
   });
 });
 
-describe("Ret in a thing's window", () => {
-  it("changes what the thing holds, choosing from what it holds now", async () => {
+describe("the icon of a thing typed", () => {
+  function icons(card: Card, which = ""): string[] {
+    return labels(card, `[aria-labelledby="pack-icon"] .icon-choice:not(.icon-more)${which}`);
+  }
+
+  it("is guessed by the name, offered with four more, and saved with the change", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack .nx-chip-more");
-    await tap(card, "dialog .pack-edit");
-    expect(texts(card, "dialog .pack-fixed")[0]).toBe("I Idrætstaske");
-    expect(all(card, '[aria-labelledby="pack-where"]')).toEqual([]);
-    expect(texts(card, 'dialog [aria-labelledby="pack-out"] .choice')).toEqual([
-      "Håndklæde",
-      "Indesko",
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    expect(icons(card)).toEqual([]);
+    await type(card, "dialog .pack-name", "Gummistøvler");
+    expect(texts(card, "dialog #pack-icon")).toEqual(["Ikon (valgfrit)"]);
+    expect(icons(card)).toEqual(["Sko", "Taske", "Tøj", "Mad", "Drikkedunk"]);
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Sko"]);
+    await tap(card, "dialog .pack-pick-done");
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({ thing: "Gummistøvler", icon: "mdi:shoe-sneaker" }),
     ]);
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Indesko");
-    await type(card, "dialog .pack-name", " Sko ");
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)).toEqual([
-      expect.objectContaining({
-        where: { kind: "thing", name: "Idrætstaske" },
-        thing: "Sko",
-        replaces: "Indesko",
+  });
+
+  it("is chosen from every icon, and taken away by tapping it again", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    await type(card, "dialog .pack-name", "Skovtur");
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Skov"]);
+    await tap(card, "dialog .icon-more");
+    expect(icons(card)).toHaveLength(41);
+    await tap(card, 'dialog .icon-choice[aria-label="Kamera"]');
+    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Kamera"]);
+    await tap(card, "dialog .icon-more");
+    await tap(card, 'dialog .icon-choice[aria-label="Kamera"]');
+    expect(icons(card, '[aria-pressed="true"]')).toEqual([]);
+    await tap(card, "dialog .pack-pick-done");
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({ thing: "Skovtur", icon: null }),
+    ]);
+  });
+
+  it("is not asked for a thing of the standard, which has its own", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    await type(card, "dialog .pack-name", "drikkedunk");
+    expect(icons(card)).toEqual([]);
+  });
+
+  it("offers first the icons of the things typed before", async () => {
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: (child) => ({
+          ...packed(child),
+          used: [
+            { name: "Kastanjer", icon: "mdi:camera-outline" },
+            { name: "Kage", icon: null },
+          ],
+        }),
       }),
+    );
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    await type(card, "dialog .pack-name", "Blyant");
+    expect(icons(card)).toContain("Kamera");
+  });
+
+  it("offers the things typed before, with the icon they had", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: (child) => ({
+          ...packed(child),
+          used: [
+            { name: "Kastanjer", icon: "mdi:camera-outline" },
+            { name: "Drikkedunk", icon: null },
+          ],
+        }),
+      }),
+    );
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til Idræt");
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Madpakke", "Drikkedunk", "Kastanjer"]);
+    await tap(card, "dialog .choices .choice", "Kastanjer");
+    await tap(card, "dialog .pack-pick-done");
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({ thing: "Kastanjer", icon: "mdi:camera-outline" }),
     ]);
-    expect(root(card).querySelector("dialog .done-line")).not.toBeNull();
   });
 });
 
 const NO_ANSWER_SAVE =
-  "Svaret kom ikke tilbage. Du kan roligt gemme igen her: ændringen gemmes kun én gang.";
+  "Svaret kom ikke tilbage. Du kan roligt gemme igen her: ændringerne gemmes kun én gang.";
 
 /** An add whose first answer the lost connection keeps away, and which is kept after that. */
 function lostOnce(): ReturnType<typeof vi.fn<(message: Record<string, unknown>) => unknown>> {
   return vi
-    .fn<(message: Record<string, unknown>) => unknown>(() => ({ id: "new" }))
+    .fn<(message: Record<string, unknown>) => unknown>(() => ({ changes: [] }))
     .mockImplementationOnce(() => rejectedWith(lostCommand()));
 }
 
-async function replaceBadetoj(card: Card): Promise<void> {
-  await tap(card, ".nx-pack .nx-pack-head .nx-action");
-  await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-  await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+async function takeOutBadetoj(card: Card): Promise<void> {
+  await tap(card, EDIT);
+  await out(card, "Badetøj");
+  await add(card, "Tilføj til dagen", ["Drikkedunk"]);
 }
 
-describe("a change of what is brought, its answer lost with the connection", () => {
-  it("says the answer did not come back, and saves it again on a tap, as a change is kept only once", async () => {
-    const add = lostOnce();
+describe("changes of what is brought, their answer lost with the connection", () => {
+  it("say the answer did not come back, keep the list as it was, and send the same again on a tap", async () => {
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": add } }),
+      options({ commands: { [ADD]: lostOnce() } }),
     );
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
+    await takeOutBadetoj(card);
+    await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
-    expect(find(card, "dialog .filled-button").disabled).toBe(false);
-    await tap(card, "dialog .filled-button");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
+    expect(
+      all(
+        card,
+        "dialog .pack-out, dialog .pack-swap, dialog .pack-undo, dialog .pack-add-line, dialog .pack-lesson, dialog .pack-until",
+      ).every((element) => (element as HTMLButtonElement).disabled),
+    ).toBe(true);
+    expect(find(card, SAVE).disabled).toBe(false);
+    await tap(card, SAVE);
     const [first, again] = sent(hass.callWS.mock);
     expect(again).toEqual(first);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
+    expect(windowText(card)).toContain("De 2 ændringer er gemt.");
   });
 
-  it("from a thing's window, is offered again", async () => {
-    const add = lostOnce();
-    const { card } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": add } }),
-    );
-    await tap(card, ".nx-pack .nx-chip-more");
-    await tap(card, "dialog .pack-edit");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Indesko");
-    await type(card, "dialog .pack-name", "Sko");
-    await tap(card, "dialog .filled-button");
-    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
-    await tap(card, "dialog .filled-button");
-    expect(add).toHaveBeenCalledTimes(2);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
-  });
-
-  it("is not said saved by the same change the week listed already", async () => {
+  it("are not said saved by the same change the week listed already", async () => {
     const theirs = packChange("theirs", {
       from: THURSDAY,
       to: THURSDAY,
-      kind: "replace",
+      kind: "remove",
       where: { kind: "subject", name: "IDR" },
-      thing: "Madpakke",
+      thing: null,
       replaces: "Badetøj",
       author: "Anden Forælder",
     });
@@ -424,174 +696,99 @@ describe("a change of what is brought, its answer lost with the connection", () 
       "thu-1000",
       options({
         week: (child) => ({ ...packed(child), changes: child.child_id === 1001 ? [theirs] : [] }),
-        commands: { "aula_connect/pack/change/add": lostOnce() },
+        commands: { [ADD]: lostOnce() },
       }),
     );
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
-    expect(windowText(card)).not.toContain("Ændringen er gemt.");
+    await takeOutBadetoj(card);
+    await tap(card, SAVE);
+    expect(windowText(card)).not.toContain("er gemt.");
     expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
   });
 
-  it("through a second entry, saves it again through that entry alone", async () => {
-    let lost = false;
-    const add = vi.fn((message: Record<string, unknown>) => {
-      if (message.entry_id !== "entry-b" || lost) return { id: "new" };
-      lost = true;
-      return rejectedWith(lostCommand());
-    });
-    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
-    const { card } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ children, commands: { "aula_connect/pack/change/add": add } }),
-    );
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
-    await tap(card, "dialog .filled-button");
-    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
-    await tap(card, "dialog .filled-button");
-    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual([
-      "entry-a",
-      "entry-b",
-      "entry-b",
-    ]);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
-  });
-
-  it("closed by Luk and opened anew, is offered again", async () => {
+  it("closed by Luk and opened anew, are offered again", async () => {
     const add = lostOnce();
-    const { card } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": add } }),
-    );
-    await replaceBadetoj(card);
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ commands: { [ADD]: add } }));
+    await takeOutBadetoj(card);
     expect(texts(card, CLOSE)).toEqual(["Annullér"]);
-    await tap(card, "dialog .filled-button");
-    expect(texts(card, "dialog .alert")).toEqual([NO_ANSWER_SAVE]);
-    expect(texts(card, CLOSE)).toEqual(["Luk"]);
-    await tap(card, "dialog .text-button", "Luk");
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
+    await tap(card, SAVE);
+    await tap(card, CLOSE, "Luk");
+    await takeOutBadetoj(card);
+    await tap(card, SAVE);
     expect(add).toHaveBeenCalledTimes(2);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
+    expect(windowText(card)).toContain("De 2 ændringer er gemt.");
   });
 
-  it("waits for the connection while it is down, and is offered again once it is back", async () => {
+  it("wait for the connection while it is down, and are offered again once it is back", async () => {
     const add = lostOnce();
-    const { card, hass } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": add } }),
-    );
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ commands: { [ADD]: add } }));
+    await takeOutBadetoj(card);
+    await tap(card, SAVE);
     hass.connection.emit("disconnected");
     await settled(card);
     expect(windowText(card)).toContain("Kan ændres, når forbindelsen er tilbage.");
-    expect(find(card, "dialog .filled-button").getAttribute("aria-disabled")).toBe("true");
+    expect(find(card, SAVE).getAttribute("aria-disabled")).toBe("true");
     hass.connection.emit("ready");
     await settled(card);
-    await tap(card, "dialog .filled-button");
+    await tap(card, SAVE);
     expect(add).toHaveBeenCalledTimes(2);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
   });
 });
 
-describe("a change of what is brought, once it may have been kept", () => {
-  /** The change's own fields, as Save sends them. */
-  const change = (message: Record<string, unknown>): string =>
-    JSON.stringify([
-      message.from,
-      message.to,
-      message.kind,
-      message.where,
-      message.thing,
-      message.replaces,
-    ]);
-  const TWO = (): Child[] => [
-    present(CHILDREN[0]),
-    { ...present(CHILDREN[1]), entry_id: "entry-b" },
-  ];
-
-  it("saved for Ida and refused for Oskar, keeps its choices, closed by Luk, and sends the same change for Oskar", async () => {
-    let refused = false;
+describe("changes saved through two entries", () => {
+  it("say why a save failed, and save again only through the entries not saved yet", async () => {
+    let fails = true;
     const add = vi.fn((message: Record<string, unknown>) => {
-      if (message.entry_id !== "entry-b" || refused) return { id: "new" };
-      refused = true;
-      throw wsError("home_assistant_error", "busy");
+      if (fails && message.entry_id === "entry-b") throw wsError("not_allowed", "no");
+      return { changes: [] };
     });
-    const { card, hass } = await mount(
+    const { card } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ children: TWO(), commands: { "aula_connect/pack/change/add": add } }),
+      options({ children: TWO(), commands: { [ADD]: add } }),
     );
-    await replaceBadetoj(card);
+    await takeOutBadetoj(card);
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    await tap(card, "dialog .filled-button");
-    expect(texts(card, CLOSE)).toEqual(["Luk"]);
-    expect(
-      all(card, "dialog .choice, dialog .pack-name").every(
-        (element) => (element as HTMLButtonElement).disabled,
-      ),
-    ).toBe(true);
-    await tap(card, "dialog .filled-button");
-    const [ida, oskar, again] = sent(hass.callWS.mock) as [
-      Record<string, unknown>,
-      Record<string, unknown>,
-      Record<string, unknown>,
-    ];
-    expect([oskar.entry_id, again.entry_id]).toEqual(["entry-b", "entry-b"]);
-    expect(change(again)).toBe(change(ida));
-    expect(windowText(card)).toContain("Ændringen er gemt.");
+    await tap(card, SAVE);
+    expect(add.mock.calls.map(([message]) => message.entry_id)).toEqual(["entry-a", "entry-b"]);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Aula Connects indstillinger tillader ikke dette. Slå det til der, og prøv igen.",
+    ]);
+    expect(texts(card, "dialog .info-line")).toContain("Gemt for Ida.");
+    expect(find(card, '[aria-labelledby="pack-for"] .choice', "Ida").disabled).toBe(true);
+    expect(find(card, "dialog .pack-out").disabled).toBe(true);
+    fails = false;
+    await tap(card, SAVE);
+    const calls = add.mock.calls.map(([message]) => message);
+    expect(calls.map((message) => message.entry_id)).toEqual(["entry-a", "entry-b", "entry-b"]);
+    expect(calls[2]).toEqual(calls[1]);
+    expect(calls[0]?.request).toBe(calls[1]?.request);
+    expect(texts(card, "dialog .done-line")).toEqual(["De 2 ændringer er gemt."]);
   });
 
-  it("its answer lost, keeps its choices and sends the same change again", async () => {
-    const add = lostOnce();
-    const { card, hass } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": add } }),
-    );
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
-    expect(find(card, '[aria-labelledby="pack-in"] .choice').disabled).toBe(true);
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Idrætstaske");
-    await tap(card, "dialog .filled-button");
-    const [first, again] = sent(hass.callWS.mock) as [
-      Record<string, unknown>,
-      Record<string, unknown>,
-    ];
-    expect(again).toEqual(first);
-  });
-
-  it("saved for Ida as the connection went before Oskar's, says it was saved for Ida and not sent for Oskar", async () => {
+  it("saved for Ida as the connection went before Oskar's, say it was saved for Ida and not sent for Oskar", async () => {
     const add = vi.fn(() => {
       hass.connection.connected = false;
-      return { id: "new" };
+      return { changes: [] };
     });
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ children: TWO(), commands: { "aula_connect/pack/change/add": add } }),
+      options({ children: TWO(), commands: { [ADD]: add } }),
     );
-    await replaceBadetoj(card);
+    await takeOutBadetoj(card);
     await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    await tap(card, "dialog .filled-button");
+    await tap(card, SAVE);
     expect(texts(card, "dialog .info-line")).toContain("Gemt for Ida.");
     expect(texts(card, "dialog .alert")).toEqual([
       "Ikke gemt for Oskar: forbindelsen til Home Assistant er afbrudt, så den blev ikke sendt.",
     ]);
   });
 
-  it("forgets a save refused as the connection went, once the connection is back", async () => {
+  it("forget a save refused as the connection went, once the connection is back", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    await replaceBadetoj(card);
+    await takeOutBadetoj(card);
     hass.connection.connected = false;
-    await tap(card, "dialog .filled-button");
+    await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([
       "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
     ]);
@@ -604,156 +801,21 @@ describe("a change of what is brought, once it may have been kept", () => {
 });
 
 describe("the request a window of what is brought sends with each save", () => {
-  /** The request each add was sent with. */
-  const requests = (hass: { callWS: { calls: readonly (readonly unknown[])[] } }): unknown[] =>
-    sent(hass.callWS).map((message) => message.request);
   const KEY = /^[0-9a-f]{32}$/;
 
-  it("is the same on a save sent again after its answer was lost", async () => {
-    const { card, hass } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": lostOnce() } }),
-    );
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
-    await tap(card, "dialog .filled-button");
-    const [first, again] = requests({ callWS: hass.callWS.mock });
-    expect(first).toMatch(KEY);
-    expect(again).toBe(first);
-  });
-
-  it("is the same for every entry the change is saved through", async () => {
-    const children = [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
-    const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ children }));
-    await replaceBadetoj(card);
-    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
-    await tap(card, "dialog .filled-button");
-    const [ida, oskar] = requests({ callWS: hass.callWS.mock });
-    expect(ida).toMatch(KEY);
-    expect(oskar).toBe(ida);
-  });
-
-  it("is new in a window opened anew", async () => {
-    const { card, hass } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ commands: { "aula_connect/pack/change/add": lostOnce() } }),
-    );
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
-    await tap(card, "dialog .text-button", "Luk");
-    await replaceBadetoj(card);
-    await tap(card, "dialog .filled-button");
-    const [first, anew] = requests({ callWS: hass.callWS.mock });
-    expect([first, anew]).toEqual([expect.stringMatching(KEY), expect.stringMatching(KEY)]);
-    expect(anew).not.toBe(first);
-  });
-
-  it("is never one two windows share, and needs no secure context's randomUUID", async () => {
+  it("is new in a window opened anew, and needs no secure context's randomUUID", async () => {
     vi.spyOn(crypto, "randomUUID").mockImplementation(() => {
       throw new Error("Only in a secure context");
     });
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
-    for (let window = 0; window < 20; window += 1) {
-      await replaceBadetoj(card);
-      await tap(card, "dialog .filled-button");
+    for (let window = 0; window < 5; window += 1) {
+      await takeOutBadetoj(card);
+      await tap(card, SAVE);
       await tap(card, "dialog .filled-button", "Færdig");
     }
-    const made = requests({ callWS: hass.callWS.mock });
-    expect(made).toHaveLength(20);
+    const made = sent(hass.callWS.mock).map((message) => message.request);
+    expect(made).toHaveLength(5);
     expect(made.every((request) => typeof request === "string" && KEY.test(request))).toBe(true);
-    expect(new Set(made).size).toBe(20);
-  });
-});
-
-describe("the icon of a thing typed in Ret", () => {
-  async function adding(
-    more: Partial<MountOptions> = {},
-  ): Promise<Awaited<ReturnType<typeof mount>>> {
-    const mounted = await mount(OVERVIEW, "thu-1000", options(more));
-    await tap(mounted.card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(mounted.card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
-    return mounted;
-  }
-
-  it("is guessed by the name, offered with four more, and saved with the change", async () => {
-    const { card, hass } = await adding();
-    expect(icons(card)).toEqual([]);
-    await type(card, "dialog .pack-name", "Gummistøvler");
-    expect(texts(card, "dialog #pack-icon")).toEqual(["Ikon (valgfrit)"]);
-    expect(icons(card)).toEqual(["Sko", "Taske", "Tøj", "Mad", "Drikkedunk"]);
-    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Sko"]);
-    const more = find(card, "dialog .icon-more");
-    expect(more.getAttribute("aria-label")).toBe("Flere ikoner");
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)[0]?.icon).toBe("mdi:shoe-sneaker");
-  });
-
-  it("is chosen from every icon, and taken away by tapping it again", async () => {
-    const { card, hass } = await adding();
-    await type(card, "dialog .pack-name", "Skovtur");
-    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Skov"]);
-    await tap(card, "dialog .icon-more");
-    expect(find(card, "dialog .icon-more").getAttribute("aria-expanded")).toBe("true");
-    expect(find(card, "dialog .icon-more").getAttribute("aria-label")).toBe("Færre ikoner");
-    expect(icons(card)).toHaveLength(41);
-    await tap(card, 'dialog .icon-choice[aria-label="Kamera"]');
-    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Kamera"]);
-    await tap(card, "dialog .icon-more");
-    expect(icons(card)).toEqual(["Skov", "Taske", "Tøj", "Sko", "Kamera"]);
-    await tap(card, 'dialog .icon-choice[aria-label="Kamera"]');
-    expect(icons(card, '[aria-pressed="true"]')).toEqual([]);
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)[0]?.icon).toBeNull();
-  });
-
-  it("is not asked for a thing of the standard, which has its own, nor for one taken away", async () => {
-    const { card, hass } = await adding();
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
-    expect(icons(card)).toEqual([]);
-    await tap(card, '[aria-labelledby="pack-what"] .choice', "Fjern");
-    expect(icons(card)).toEqual([]);
-    await tap(card, '[aria-labelledby="pack-what"] .choice', "Tilføj");
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)[0]).toMatchObject({ thing: "Madpakke", icon: null });
-  });
-
-  it("offers the things typed before, with the icon they had", async () => {
-    const { card, hass } = await adding({
-      week: (child) => ({
-        ...packed(child),
-        used: [
-          { name: "Kastanjer", icon: "mdi:camera-outline" },
-          { name: "Kage", icon: null },
-        ],
-      }),
-    });
-    expect(texts(card, 'dialog [aria-labelledby="pack-in"] .choice')).toEqual([
-      "Idrætstaske",
-      "Madpakke",
-      "Kastanjer",
-      "Kage",
-    ]);
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Kastanjer");
-    expect(icons(card)).toEqual(["Blade", "Kamera", "Taske", "Tøj", "Sko"]);
-    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Kamera"]);
-    await type(card, "dialog .pack-name", "kage");
-    expect(icons(card, '[aria-pressed="true"]')).toEqual([]);
-    await tap(card, "dialog .filled-button");
-    expect(sent(hass.callWS.mock)[0]).toMatchObject({ thing: "kage", icon: null });
-  });
-
-  it("keeps the icon chosen while the name is typed on, and chooses anew with a thing tapped", async () => {
-    const { card } = await adding();
-    await type(card, "dialog .pack-name", "Tur");
-    await tap(card, 'dialog .icon-choice[aria-label="Taske"]');
-    await type(card, "dialog .pack-name", "Tur i skoven");
-    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Taske"]);
-    expect(icons(card)[0]).toBe("Skov");
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
-    await type(card, "dialog .pack-name", "Tur i skoven");
-    expect(icons(card, '[aria-pressed="true"]')).toEqual(["Skov"]);
+    expect(new Set(made).size).toBe(5);
   });
 });

@@ -257,12 +257,8 @@ export interface PackWhere {
   readonly name: string | null;
 }
 
-/** A change to what is packed, as the cards ask for it. */
-export interface PackChangeRequest {
-  /** The first day it applies, `YYYY-MM-DD`. */
-  readonly from: Day;
-  /** The last day it applies; null until further notice. */
-  readonly to: Day | null;
+/** What a change to what is packed does, and where, as the cards ask for it. */
+export interface PackChangeItem {
   /** What it does. */
   readonly kind: PackChangeKind;
   /** Where. */
@@ -273,6 +269,14 @@ export interface PackChangeRequest {
   readonly replaces: string | null;
   /** The mdi icon of the thing brought, where the standard has none for it; null without one. */
   readonly icon: string | null;
+}
+
+/** A change to what is packed, with its days. */
+export interface PackChangeRequest extends PackChangeItem {
+  /** The first day it applies, `YYYY-MM-DD`. */
+  readonly from: Day;
+  /** The last day it applies; null until further notice. */
+  readonly to: Day | null;
 }
 
 /** A change to what is packed, as Aula Connect keeps it. */

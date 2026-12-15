@@ -7,28 +7,40 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
+import type { DirectiveResult } from "lit/directive.js";
 import { ref } from "lit/directives/ref.js";
 
-import { addPackChange, ChangeFailed, deletePackChange, packErrorText } from "../core/api.ts";
+import { addPackChanges, ChangeFailed, deletePackChange, packErrorText } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
 import type {
   Child,
+  Day,
   PackChange,
-  PackChangeKind,
-  PackChangeRequest,
+  PackChangeItem,
+  PackContent,
+  PackItem,
   PackWhere,
 } from "../core/types.ts";
 import type { DayContent } from "../model/blocks.ts";
 import {
+  addedAt,
+  addThings,
   changeEnd,
-  chosenIcon,
-  packRequest,
+  editBrings,
+  editKey,
+  editOf,
+  editTakes,
+  missingFrom,
+  packTo,
   presentAt,
-  type PackDraft,
+  swapFor,
+  takeOut,
+  thingIcon,
+  undoEdit,
   type PackUntil,
 } from "../model/pack.ts";
-import type { SubjectNamer } from "../model/subjects.ts";
+import type { SubjectLabel, SubjectNamer } from "../model/subjects.ts";
 import { iconSuggestions, packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { iconChoice } from "./icon-choice.ts";
@@ -187,12 +199,12 @@ export function changeList(
 }
 
 /**
- * Shows the button that opens the window changing what is brought at `where` on the day, where
- * the child's entry allows it; `key` is its `data-detail`.
+ * Shows the button that opens the window changing what is brought on the day, at the thing named
+ * where given, where the child's entry allows it; `key` is its `data-detail`.
  */
 export function packEdit(
   scope: PackScope,
-  where: PackWhere | undefined,
+  thing: string | undefined,
   key: string,
   ctx: ViewContext,
   cls = "pack-edit",
@@ -207,7 +219,7 @@ export function packEdit(
     data-detail=${key}
     @click=${(tap: Event) => {
       tap.stopPropagation();
-      openPackChange(scope, where, key);
+      openPackChange(scope, thing, key, adding);
     }}
   >
     ${icon(adding ? "mdi:plus" : "mdi:pencil-outline")}<span
@@ -216,17 +228,50 @@ export function packEdit(
   </button>`;
 }
 
-/** What the window that makes a change holds. */
-interface Draft extends PackDraft, Step {
+/** The picker the window shows in place of its list: what to add at a place, to swap a thing for, or another lesson. */
+interface Picking {
+  readonly mode: "add" | "swap" | "lesson";
+  /** The place it adds at, or the thing swapped is at. */
+  readonly where: PackWhere;
+  /** The thing swapped. */
+  readonly name: string;
+  /** The title of the place, as the window shows it. */
+  readonly title: string;
+  /** The things chosen, by name. */
+  chosen: string[];
+  /** The name typed. */
+  typed: string;
+  /** The icon chosen for the thing typed; left out until one is chosen. */
+  icon?: string | null | undefined;
+  /** Whether every icon is offered for the thing typed, rather than the few likely. */
+  allIcons: boolean;
+  /** The `data-pick` of the button that opened it, which has the focus again when it closes. */
+  readonly from: string;
+}
+
+/** What the window holds. */
+interface Draft extends Step {
+  /** The changes made in it, in the order they were made. */
+  edits: PackChangeItem[];
+  /** The subjects added to it from the day's other lessons, by the timetable's text. */
+  lessons: string[];
+  until: PackUntil;
+  /** The last day, where the changes last to a date; empty until one is given. */
+  date: string;
   chosen: Set<number>;
   /** The entries it is saved through already, where a save failed part-way. */
   saved: Set<string>;
-  /** Whether a save may have been kept, so that the change is no longer changed but sent again. */
+  /** Whether a save may have been kept, so that the changes are no longer changed but sent again. */
   fixed: boolean;
   /** The key every save of the window is sent with, so that Aula Connect keeps it only once. */
   readonly requestKey: string;
-  /** Whether every icon is offered for the thing brought, rather than the few likely. */
-  allIcons: boolean;
+  /** How many changes were saved, once they are. */
+  count: number;
+  picking: Picking | undefined;
+  /** The `data-pick` of the button to give the focus at the next render. */
+  focus: string | undefined;
+  /** The key of the thing the window was opened at, which offers to add to it. */
+  readonly at: string | undefined;
 }
 
 // A random key of 32 hex digits. `crypto.randomUUID` needs a secure context, and Home Assistant
@@ -237,41 +282,79 @@ function newRequestKey(): string {
   ).join("");
 }
 
-// From Remember, the first subject that brings something, else the day.
-function firstWhere(content: DayContent): PackWhere {
-  const keys = new Set(content.pack.flatMap((row) => (row.subject ? [row.subject.key] : [])));
-  const subject = content.subjects.find((item) => keys.has(item.key));
-  return subject === undefined
-    ? { kind: "day", name: null }
-    : { kind: "subject", name: subject.raw };
+const DAY: PackWhere = { kind: "day", name: null };
+
+/** A part of the day's list: the day's own things, or a subject's. */
+interface Part {
+  readonly where: PackWhere;
+  /** The subject; undefined for the day itself. */
+  readonly subject: SubjectLabel | undefined;
+  readonly items: readonly PackItem[];
+}
+
+/** Returns the day's list in parts: the day's own first, then each subject that brings something, then the lessons added. */
+function parts(content: DayContent, lessons: readonly string[]): Part[] {
+  const day: PackItem[] = [];
+  const subjects = new Map<string, { subject: SubjectLabel; items: PackItem[] }>();
+  const part = (subject: SubjectLabel): PackItem[] => {
+    const known = subjects.get(subject.key) ?? { subject, items: [] };
+    subjects.set(subject.key, known);
+    return known.items;
+  };
+  for (const row of content.pack)
+    (row.subject === undefined ? day : part(row.subject)).push(...row.items);
+  for (const raw of lessons) part(content.namer(raw));
+  return [
+    { where: DAY, subject: undefined, items: day },
+    ...[...subjects.values()].map(({ subject, items }) => ({
+      where: { kind: "subject" as const, name: subject.raw },
+      subject,
+      items,
+    })),
+  ];
 }
 
 /**
- * Opens the window that changes what is brought from the day shown, for the child and any other
- * children chosen: at a thing, a subject or the whole day, `where` given, else the first that
- * brings something. `key` is the opening button's `data-detail`.
+ * Opens the window that changes what is brought on the day shown, for the child and any other
+ * children chosen: the day's whole list, at the thing named where given, or with what to
+ * add for the day open where `adding`. `key` is the opening button's `data-detail`.
  */
-export function openPackChange(scope: PackScope, given: PackWhere | undefined, key: string): void {
-  const { content, state } = scope;
-  const where = given ?? firstWhere(content);
-  const present = presentAt(where, content.view.pack, content.namer);
+export function openPackChange(
+  scope: PackScope,
+  thing: string | undefined,
+  key: string,
+  adding = false,
+): void {
+  const { state } = scope;
   const draft: Draft = {
-    where,
-    kind: present.length > 0 ? "replace" : "add",
-    replaces: "",
-    thing: "",
+    edits: [],
+    lessons: [],
     until: "day",
     date: "",
     chosen: new Set([scope.child.child_id]),
     saved: new Set(),
     fixed: false,
     requestKey: newRequestKey(),
-    allIcons: false,
+    count: 0,
+    picking: undefined,
+    focus: thing === undefined ? undefined : `out|${thingKey(thing)}`,
+    at: thing === undefined ? undefined : thingKey(thing),
     busy: false,
     error: undefined,
     done: false,
   };
+  if (adding) draft.picking = picker("add", DAY, "", "", "add|day");
   state.openModal(key, (ctx, close) => modal(changeWindow(scope, draft, ctx, close), close));
+}
+
+function picker(
+  mode: Picking["mode"],
+  where: PackWhere,
+  name: string,
+  title: string,
+  from: string,
+): Picking {
+  return { mode, where, name, title, chosen: [], typed: "", allIcons: false, from };
 }
 
 /** Shows a choice of a window, pressed where it is chosen; `pick` chooses it. */
@@ -301,35 +384,26 @@ export function field(id: string, title: string, content: unknown): TemplateResu
   </div>`;
 }
 
-const KINDS: readonly (readonly [PackChangeKind, "packReplace" | "packAdd" | "packRemove"])[] = [
-  ["replace", "packReplace"],
-  ["add", "packAdd"],
-  ["remove", "packRemove"],
-];
-
-const UNTIL: readonly (readonly [PackUntil, "packSameDay" | "packOpen" | "packToDate"])[] = [
-  ["day", "packSameDay"],
-  ["open", "packOpen"],
-  ["date", "packToDate"],
-];
-
-function save(scope: PackScope, draft: Draft, request: PackChangeRequest): void {
+function save(scope: PackScope, draft: Draft, to: Day | null): void {
   const { state } = scope;
-  // A change is made through one entry for the children in it: one request per guardian, and an
-  // entry it was saved through already is not sent again.
+  const from = scope.content.view.day;
+  // Changes are made through one entry for the children in it: one request per guardian, and an
+  // entry they were saved through already is not sent again.
   const byEntry = new Map<string, number[]>();
   for (const child of packers(scope)) {
     if (!draft.chosen.has(child.child_id) || draft.saved.has(child.entry_id)) continue;
     byEntry.set(child.entry_id, [...(byEntry.get(child.entry_id) ?? []), child.child_id]);
   }
+  const edits = [...draft.edits];
   run(
     state,
     draft,
     async () => {
       for (const [entryId, ids] of byEntry) {
-        await addPackChange(state.callWS, entryId, ids, request, draft.requestKey);
+        await addPackChanges(state.callWS, entryId, ids, { from, to }, edits, draft.requestKey);
         draft.saved.add(entryId);
       }
+      draft.count = edits.length;
     },
     () => undefined,
     {
@@ -340,7 +414,7 @@ function save(scope: PackScope, draft: Draft, request: PackChangeRequest): void 
   );
 }
 
-// The children a change may be made for: the child first, then the others shown whose entry allows it.
+// The children changes may be made for: the child first, then the others shown whose entry allows it.
 function packers(scope: PackScope): Child[] {
   return [
     scope.child,
@@ -349,6 +423,327 @@ function packers(scope: PackScope): Child[] {
     ),
   ];
 }
+
+/** Gives the focus to the element once, where the window asked for it by its `data-pick`. */
+function focusOnce(draft: Draft, id: string): DirectiveResult {
+  return ref((element) => {
+    if (draft.focus !== id || !(element instanceof HTMLElement)) return;
+    draft.focus = undefined;
+    focusDone(element);
+  });
+}
+
+/** Shows a thing of the list at a place, with what can be done to it, and what it holds below it. */
+function thingRow(
+  item: PackContent,
+  holds: readonly PackContent[] | undefined,
+  where: PackWhere,
+  scope: PackScope,
+  draft: Draft,
+  ctx: ViewContext,
+  busy: boolean,
+): TemplateResult {
+  const { t } = ctx;
+  const { state } = scope;
+  const update = (): void => {
+    state.requestUpdate();
+  };
+  const edit = editOf(draft.edits, where, item.name);
+  const name = item.name;
+  const id = `out|${thingKey(name)}`;
+  const undo = html`<button
+    class="text-button pack-undo"
+    type="button"
+    ?disabled=${busy}
+    aria-label=${`${t("packUndo")}: ${name}`}
+    @click=${() => {
+      draft.edits = undoEdit(draft.edits, where, name);
+      update();
+    }}
+  >
+    ${t("packUndo")}
+  </button>`;
+  if (edit?.kind === "replace")
+    return html`<li class="pack-line swapped">
+      ${icon(packIcon(editBrings(edit), edit.icon))}<span class="pack-line-text"
+        ><span>${aula(editBrings(edit), ctx)}</span
+        ><small>${t("packInsteadOf", { name })}</small></span
+      >${undo}
+    </li>`;
+  if (edit !== undefined) {
+    const swap = `swap|${thingKey(name)}`;
+    return html`<li class="pack-line gone">
+      ${icon(packIcon(name, item.icon))}<span class="pack-line-text"
+        ><span class="pack-line-name">${aula(name, ctx)}</span
+        ><small>${t("packTakenOut")}</small></span
+      ><button
+        class="text-button pack-swap"
+        type="button"
+        data-pick=${swap}
+        ?disabled=${busy}
+        aria-label=${t("packSwapFor", { name })}
+        ${focusOnce(draft, swap)}
+        @click=${() => {
+          draft.picking = picker("swap", where, name, name, swap);
+          update();
+        }}
+      >
+        ${t("packSwap")}</button
+      >${undo}
+    </li>`;
+  }
+  const inside: PackWhere = { kind: "thing", name };
+  const adds = holds === undefined ? [] : addedAt(draft.edits, inside);
+  const showAdd =
+    holds !== undefined && (holds.length > 0 || adds.length > 0 || draft.at === thingKey(name));
+  const addId = `add|thing|${thingKey(name)}`;
+  return html`<li class="pack-line">
+      ${icon(packIcon(name, item.icon))}<span class="pack-line-text"
+        ><span>${aula(name, ctx)}</span></span
+      ><button
+        class="icon-button pack-out"
+        type="button"
+        data-pick=${id}
+        ?disabled=${busy}
+        aria-label=${t("packTakeOut", { name })}
+        ${focusOnce(draft, id)}
+        @click=${() => {
+          draft.edits = takeOut(draft.edits, where, name);
+          draft.focus = `swap|${thingKey(name)}`;
+          update();
+        }}
+      >
+        ${icon("mdi:close")}
+      </button>
+    </li>
+    ${
+      showAdd
+        ? html`<li class="pack-holds">
+            <ul class="pack-list">
+              ${holds.map((held) => thingRow(held, undefined, inside, scope, draft, ctx, busy))}
+              ${adds.map((added) => addedRow(added, inside, draft, state, ctx, busy))}
+            </ul>
+            ${addButton(t("packAddThing", { name }), inside, name, addId, scope, draft, busy)}
+          </li>`
+        : nothing
+    }`;
+}
+
+/** Shows a thing added in the window, with the button that takes it back. */
+function addedRow(
+  added: PackChangeItem,
+  where: PackWhere,
+  draft: Draft,
+  state: CardState,
+  ctx: ViewContext,
+  busy: boolean,
+): TemplateResult {
+  const { t } = ctx;
+  const name = editBrings(added);
+  return html`<li class="pack-line new">
+    ${icon(packIcon(name, added.icon))}<span class="pack-line-text"
+      ><span>${aula(name, ctx)}</span><small>${t("packNew")}</small></span
+    ><button
+      class="icon-button pack-out"
+      type="button"
+      ?disabled=${busy}
+      aria-label=${t("packUndoAdd", { name })}
+      @click=${() => {
+        draft.edits = undoEdit(draft.edits, where, name);
+        state.requestUpdate();
+      }}
+    >
+      ${icon("mdi:close")}
+    </button>
+  </li>`;
+}
+
+function addButton(
+  text: string,
+  where: PackWhere,
+  title: string,
+  id: string,
+  scope: PackScope,
+  draft: Draft,
+  busy: boolean,
+): TemplateResult {
+  return html`<button
+    class="pack-add-line"
+    type="button"
+    data-pick=${id}
+    ?disabled=${busy}
+    ${focusOnce(draft, id)}
+    @click=${() => {
+      draft.picking = picker("add", where, "", title, id);
+      scope.state.requestUpdate();
+    }}
+  >
+    ${icon("mdi:plus")}<span>${text}</span>
+  </button>`;
+}
+
+/** Shows what can be chosen in the picker, and its buttons. */
+function pickerView(
+  scope: PackScope,
+  draft: Draft,
+  pick: Picking,
+  ctx: ViewContext,
+  top: TemplateResult,
+): TemplateResult {
+  const { t } = ctx;
+  const { content, state } = scope;
+  const update = (): void => {
+    state.requestUpdate();
+  };
+  const back = (): void => {
+    draft.picking = undefined;
+    draft.focus = pick.from;
+    update();
+  };
+  if (pick.mode === "lesson") {
+    const shown = new Set(
+      parts(content, draft.lessons).flatMap((part) => (part.subject ? [part.subject.key] : [])),
+    );
+    return html`${top}
+      <h3 class="pack-pick-title" tabindex="-1" ${ref(focusDone)}>${t("packAnotherLesson")}</h3>
+      <p class="window-note">${t("packOtherLessons")}</p>
+      <div class="choices" role="group" aria-label=${t("packAnotherLesson")}>
+        ${content.subjects
+          .filter((subject) => !shown.has(subject.key))
+          .map((subject) =>
+            choice(false, false, aula(subject.name, ctx), () => {
+              draft.lessons = [...draft.lessons, subject.raw];
+              draft.picking = undefined;
+              draft.focus = `add|subject|${subject.key}`;
+              update();
+            }),
+          )}
+      </div>
+      <div class="window-actions">
+        <button class="text-button" type="button" @click=${back}>${t("cancel")}</button>
+      </div>`;
+  }
+  const swapping = pick.mode === "swap";
+  const there = new Set([
+    ...presentAt(pick.where, content.view.pack, content.namer).map((item) => thingKey(item.name)),
+    ...addedAt(draft.edits, pick.where).map(editKey),
+    thingKey(pick.name),
+  ]);
+  const offered: PackContent[] = [];
+  for (const thing of [...content.things, ...content.used]) {
+    const key = thingKey(thing.name);
+    if (there.has(key) || offered.some((known) => thingKey(known.name) === key)) continue;
+    offered.push(thing);
+  }
+  const typed = pick.typed.trim();
+  const typedIcon = thingIcon(typed, pick.icon, content.things, content.used);
+  const chosen = [
+    ...offered.filter((thing) => pick.chosen.includes(thing.name)),
+    ...(typed === "" ? [] : [{ name: typed, icon: typedIcon }]),
+  ].map((thing) => ({
+    name: thing.name,
+    icon: thingIcon(
+      thing.name,
+      thing.name === typed ? pick.icon : undefined,
+      content.things,
+      content.used,
+    ),
+  }));
+  const newThing =
+    typed !== "" && !content.things.some((thing) => thingKey(thing.name) === thingKey(typed));
+  const title = swapping
+    ? t("packSwapFor", { name: pick.title })
+    : pick.where.kind === "day"
+      ? t("packAddDay")
+      : pick.where.kind === "thing"
+        ? t("packAddThing", { name: pick.title })
+        : t("packAddSubject", { subject: pick.title });
+  const ready = swapping ? chosen.length === 1 : chosen.length > 0;
+  return html`${top}
+    <h3 class="pack-pick-title" id="pack-pick" tabindex="-1" ${ref(focusDone)}>${title}</h3>
+    <p class="window-note">${t(swapping ? "packChooseOne" : "packChooseMany")}</p>
+    ${
+      offered.length > 0
+        ? html`<div class="choices" role="group" aria-labelledby="pack-pick">
+            ${offered.map((thing) =>
+              choice(
+                pick.chosen.includes(thing.name),
+                false,
+                html`${icon(packIcon(thing.name, thing.icon))}<span
+                    >${aula(thing.name, ctx)}</span
+                  >`,
+                () => {
+                  if (swapping) {
+                    pick.chosen = pick.chosen.includes(thing.name) ? [] : [thing.name];
+                    pick.typed = "";
+                  } else
+                    pick.chosen = pick.chosen.includes(thing.name)
+                      ? pick.chosen.filter((name) => name !== thing.name)
+                      : [...pick.chosen, thing.name];
+                  update();
+                },
+              ),
+            )}
+          </div>`
+        : nothing
+    }
+    <label class="field"
+      ><span class="field-label">${t("packType")}</span
+      ><input
+        class="text-input pack-name"
+        type="text"
+        autocomplete="off"
+        .value=${pick.typed}
+        @input=${(event: Event) => {
+          pick.typed = (event.target as HTMLInputElement).value;
+          if (swapping && pick.typed.trim() !== "") pick.chosen = [];
+          update();
+        }}
+    /></label>
+    ${
+      newThing
+        ? iconChoice(
+            {
+              id: "pack-icon",
+              chosen: typedIcon,
+              offered: iconSuggestions(
+                typed,
+                content.used.flatMap((thing) => (thing.icon === null ? [] : [thing.icon])),
+              ),
+              all: pick.allIcons,
+              busy: false,
+              pick: (icon) => {
+                pick.icon = icon;
+                update();
+              },
+              toggle: () => {
+                pick.allIcons = !pick.allIcons;
+                update();
+              },
+            },
+            ctx,
+          )
+        : nothing
+    }
+    <div class="window-actions">
+      <button class="text-button" type="button" @click=${back}>${t("cancel")}</button>
+      <button
+        class="filled-button pack-pick-done"
+        type="button"
+        ?disabled=${!ready}
+        @click=${() => {
+          draft.edits = swapping
+            ? swapFor(draft.edits, pick.where, pick.name, chosen[0] as PackContent)
+            : addThings(draft.edits, pick.where, chosen);
+          back();
+        }}
+      >
+        ${t(swapping ? "packSwap" : "packAdd")}
+      </button>
+    </div>`;
+}
+
+const UNTIL: readonly PackUntil[] = ["day", "open", "date"];
 
 function changeWindow(
   scope: PackScope,
@@ -379,45 +774,46 @@ function changeWindow(
     );
   if (draft.done)
     return html`${top}
-      <p class="done-line">${icon("mdi:check-circle-outline")}<span>${t("packSaved")}</span></p>
+      <p class="done-line">
+        ${icon("mdi:check-circle-outline")}<span
+          >${draft.count === 1 ? t("packSaved") : t("packSavedMany", { n: draft.count })}</span
+        >
+      </p>
       <div class="window-actions">
         <button class="filled-button" type="button" @click=${close} ${ref(focusDone)}>
           ${t("close2")}
         </button>
       </div>`;
+  forgetUnsent(state, draft);
+  // Once a save may have been kept, the window sends those same changes again, to the rest alone,
+  // under the window's request, which Aula Connect keeps them for only once.
+  const busy = draft.busy || draft.fixed || draft.saved.size > 0;
+  if (draft.picking !== undefined && !busy)
+    return pickerView(scope, draft, draft.picking, ctx, top);
   const update = (): void => {
     state.requestUpdate();
   };
-  forgetUnsent(state, draft);
-  // Once a save may have been kept, the window sends that same change again, to the rest alone,
-  // under the window's request, which Aula Connect keeps a change for only once.
-  const busy = draft.busy || draft.fixed || draft.saved.size > 0;
-  const place = draft.where.name ?? "";
-  const present = presentAt(draft.where, content.view.pack, namer);
-  const typed =
-    draft.kind !== "remove" &&
-    draft.thing.trim() !== "" &&
-    !content.things.some((thing) => thingKey(thing.name) === thingKey(draft.thing));
-  const chosenIconNow = chosenIcon(draft, content.things, content.used);
-  const request = packRequest(draft, from, chosenIconNow);
+  const to = packTo(draft.until, draft.date, from);
   const chosen = children.filter((child) => draft.chosen.has(child.child_id));
-  const ready = chosen.length > 0 && !draft.busy ? request : undefined;
+  const count = draft.edits.length;
+  const ready = count > 0 && chosen.length > 0 && to !== undefined && !draft.busy;
   const go = whileOnline(state, WINDOW_WAIT);
-  const thingChoice = (
-    name: string,
-    sent: string | null,
-    which: "thing" | "replaces",
-  ): TemplateResult =>
-    choice(
-      thingKey(draft[which]) === thingKey(name),
-      busy,
-      html`${icon(packIcon(name, sent))}<span>${aula(name, ctx)}</span>`,
-      () => {
-        draft[which] = name;
-        if (which === "thing") draft.icon = undefined;
-        update();
-      },
-    );
+  const listed = parts(content, draft.lessons);
+  const others = content.subjects.filter(
+    (subject) => !listed.some((part) => part.subject?.key === subject.key),
+  );
+  // Where another child chosen does not bring a thing taken out, there is nothing to take out for it.
+  const missing = chosen
+    .filter((child) => child.child_id !== scope.child.child_id)
+    .flatMap((child) => {
+      const items = state.packOn(child, from);
+      if (items === undefined) return [];
+      return draft.edits
+        .filter((edit) => missingFrom(edit, items, namer))
+        .map((edit) => t("packMissing", { name: state.face(child).name, thing: editTakes(edit) }));
+    });
+  const title = (part: Part): unknown =>
+    part.subject === undefined ? t("packWholeDay") : aula(part.subject.name, ctx);
   return html`${top}
     ${
       children.length > 1
@@ -440,146 +836,102 @@ function changeWindow(
           )
         : nothing
     }
-    ${
-      draft.where.kind === "thing"
-        ? html`<div class="field">
-            <span class="field-label">${t("packWhere")}</span>
-            <p class="pack-fixed">
-              ${icon(packIcon(place, null))}<span>${t("packInThing", { name: place })}</span>
-            </p>
-          </div>`
-        : field("pack-where", t("packWhere"), [
-            ...content.subjects.map((subject) =>
-              choice(
-                draft.where.kind === "subject" && namer(place).key === subject.key,
-                busy,
-                aula(subject.name, ctx),
-                () => {
-                  draft.where = { kind: "subject", name: subject.raw };
-                  draft.replaces = "";
-                  update();
-                },
-              ),
-            ),
-            choice(draft.where.kind === "day", busy, t("packWholeDay"), () => {
-              draft.where = { kind: "day", name: null };
-              draft.replaces = "";
-              update();
-            }),
-          ])
-    }
-    ${field(
-      "pack-what",
-      t("packWhat"),
-      KINDS.map(([kind, text]) =>
-        choice(draft.kind === kind, busy, t(text), () => {
-          draft.kind = kind;
-          update();
-        }),
-      ),
-    )}
-    ${
-      draft.kind === "add"
-        ? nothing
-        : present.length === 0
-          ? html`<div class="field">
-              <span class="field-label">${t("packOut")}</span>
-              <p class="window-note">${t("packNothingHere")}</p>
-            </div>`
-          : field(
-              "pack-out",
-              t("packOut"),
-              present.map((item) => thingChoice(item.name, item.icon, "replaces")),
-            )
-    }
-    ${
-      draft.kind === "remove"
-        ? nothing
-        : html`${field(
-              "pack-in",
-              t("packIn"),
-              [...content.things, ...content.used].map((item) =>
-                thingChoice(item.name, item.icon, "thing"),
-              ),
+    ${listed.map(
+      (part) =>
+        html`<section class="pack-part" aria-label=${part.subject?.name ?? t("packWholeDay")}>
+          <h3 class="field-label pack-part-title">${title(part)}</h3>
+          <ul class="pack-list">
+            ${part.items.map((item) =>
+              thingRow(item, item.contents, part.where, scope, draft, ctx, busy),
             )}
-            <label class="field"
-              ><span class="field-label">${t("packType")}</span
-              ><input
-                class="text-input pack-name"
-                type="text"
-                .value=${draft.thing}
-                ?disabled=${busy}
-                @input=${(event: Event) => {
-                  draft.thing = (event.target as HTMLInputElement).value;
-                  update();
-                }}
-            /></label>
-            ${
-              typed
-                ? iconChoice(
-                    {
-                      id: "pack-icon",
-                      chosen: chosenIconNow,
-                      offered: iconSuggestions(
-                        draft.thing,
-                        content.used.flatMap((thing) => (thing.icon === null ? [] : [thing.icon])),
-                      ),
-                      all: draft.allIcons,
-                      busy,
-                      pick: (chosen) => {
-                        draft.icon = chosen;
-                        update();
-                      },
-                      toggle: () => {
-                        draft.allIcons = !draft.allIcons;
-                        update();
-                      },
-                    },
-                    ctx,
-                  )
-                : nothing
-            }`
-    }
-    <div class="field">
-      <span class="field-label">${t("packFromLabel")}</span>
-      <p class="pack-fixed">${icon("mdi:calendar-start")}<span>${day}</span></p>
-    </div>
-    ${field(
-      "pack-until",
-      t("packUntil"),
-      UNTIL.map(([until, text]) =>
-        choice(draft.until === until, busy, t(text), () => {
-          draft.until = until;
-          update();
-        }),
-      ),
+            ${addedAt(draft.edits, part.where).map((added) =>
+              addedRow(added, part.where, draft, state, ctx, busy),
+            )}
+          </ul>
+          ${addButton(
+            part.subject === undefined
+              ? t("packAddDay")
+              : t("packAddSubject", { subject: part.subject.name }),
+            part.where,
+            part.subject?.name ?? "",
+            part.subject === undefined ? "add|day" : `add|subject|${part.subject.key}`,
+            scope,
+            draft,
+            busy,
+          )}
+        </section>`,
     )}
     ${
-      draft.until !== "date"
-        ? nothing
-        : html`<label class="date-field"
-            ><span class="field-label">${t("packUntil")}</span
-            ><input
-              class="text-input"
-              type="date"
-              min=${from}
-              .value=${draft.date}
-              ?disabled=${busy}
-              @input=${(event: Event) => {
-                draft.date = (event.target as HTMLInputElement).value;
-                update();
-              }}
-          /></label>`
-    }
-    ${
-      request !== undefined && chosen.length > 0
-        ? html`<p class="info-line">
-            ${icon("mdi:bag-checked")}<span
-              >${changeText(request, namer, ctx)} · ${names(() => true)}</span
-            >
-          </p>`
+      others.length > 0
+        ? html`<button
+            class="text-button pack-lesson"
+            type="button"
+            data-pick="lesson"
+            ?disabled=${busy}
+            ${focusOnce(draft, "lesson")}
+            @click=${() => {
+              draft.picking = picker("lesson", DAY, "", "", "lesson");
+              update();
+            }}
+          >
+            ${icon("mdi:plus")}<span>${t("packAnotherLesson")}</span>
+          </button>`
         : nothing
     }
+    ${
+      count > 0
+        ? html`<ul class="pack-summary">
+            ${draft.edits.map((edit) => html`<li>${changeText(edit, namer, ctx)}</li>`)}
+            ${missing.map((line) => html`<li class="pack-missing">${line}</li>`)}
+          </ul>`
+        : nothing
+    }
+    <div class="pack-period">
+      <label class="field"
+        ><span class="field-label">${t("packHowLong")}</span>
+        <div class="kg-select">
+          <select
+            class="text-input pack-until"
+            ?disabled=${busy}
+            @change=${(event: Event) => {
+              draft.until = (event.target as HTMLSelectElement).value as PackUntil;
+              update();
+            }}
+          >
+            ${UNTIL.map(
+              (until) =>
+                html`<option value=${until} ?selected=${draft.until === until}>
+                  ${
+                    until === "day"
+                      ? t("packOnly", { day: formatWeekdayShortDate(from, ctx.language) })
+                      : until === "open"
+                        ? t("packOpen")
+                        : t("packToDate")
+                  }
+                </option>`,
+            )}
+          </select>
+          ${icon("mdi:chevron-down", "kg-select-chevron")}
+        </div></label
+      >
+      ${
+        draft.until !== "date"
+          ? nothing
+          : html`<label class="field date-field"
+              ><span class="field-label">${t("packLastDay")}</span
+              ><input
+                class="text-input"
+                type="date"
+                min=${from}
+                .value=${draft.date}
+                ?disabled=${busy}
+                @input=${(event: Event) => {
+                  draft.date = (event.target as HTMLInputElement).value;
+                  update();
+                }}
+            /></label>`
+      }
+    </div>
     ${
       draft.saved.size > 0
         ? doneSoFar(t("packSavedFor", { names: names((child) => draft.saved.has(child.entry_id)) }))
@@ -601,20 +953,28 @@ function changeWindow(
         ${closeText(t, [draft], draft.fixed || draft.saved.size > 0)}
       </button>
       <button
-        class="filled-button"
+        class="filled-button pack-save"
         type="button"
-        ?disabled=${ready === undefined}
+        ?disabled=${!ready}
         aria-disabled=${go.disabled}
         aria-describedby=${go.describedBy}
         @click=${
-          ready === undefined
+          !ready
             ? nothing
             : go.click(() => {
-                save(scope, draft, ready);
+                save(scope, draft, to);
               })
         }
       >
-        ${draft.busy ? t("packSaving") : t("packSave")}
+        ${
+          draft.busy
+            ? t("packSaving")
+            : count === 0
+              ? t("packSaveNone")
+              : count === 1
+                ? t("packSaveOne")
+                : t("packSaveMany", { n: count })
+        }
       </button>
     </div>`;
 }

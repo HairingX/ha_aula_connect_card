@@ -14,7 +14,7 @@ import { blanks, flashes, recordFrames } from "./frames.ts";
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
 const THURSDAY = "2026-10-29";
-const ADD = "aula_connect/pack/change/add";
+const ADD = "aula_connect/pack/changes/add";
 const DELETE = "aula_connect/pack/change/delete";
 
 const PACK: readonly PackItem[] = [
@@ -57,7 +57,7 @@ function options(commands: Record<string, Answer>, more: Partial<MountOptions> =
   return {
     week: packed,
     commands: {
-      [ADD]: () => ({ id: "new" }),
+      [ADD]: () => ({ changes: [] }),
       [DELETE]: () => null,
       ...commands,
     },
@@ -113,10 +113,13 @@ function held(): {
   };
 }
 
+/** Swaps Badetøj for Madpakke in the window, opened at the day, the window's language aside. */
 async function replaceBadetoj(card: Card): Promise<void> {
   await tap(card, ".nx-pack .nx-pack-head .nx-action");
-  await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-  await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+  await tap(card, 'dialog .pack-out[data-pick="out|badetøj"]');
+  await tap(card, "dialog .pack-swap");
+  await tap(card, "dialog .choices .choice", "Madpakke");
+  await tap(card, "dialog .pack-pick-done");
 }
 
 const TWO = (): Child[] => [present(CHILDREN[0]), { ...present(CHILDREN[1]), entry_id: "entry-b" }];
@@ -162,11 +165,11 @@ describe("Gem of a change of what is brought, while it runs", () => {
     await settled(card);
     expect(slow.count()).toBe(1);
     expect(
-      all(card, "dialog .choice, dialog .pack-name").every(
+      all(card, "dialog .pack-line button, dialog .pack-add-line, dialog .pack-lesson").every(
         (element) => (element as HTMLButtonElement).disabled,
       ),
     ).toBe(true);
-    slow.resolve({ id: "new" });
+    slow.resolve({ changes: [] });
     await settled(card);
     clean(frames.stop());
     expect(sent(hass, ADD)).toHaveLength(1);
@@ -187,7 +190,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
       OVERVIEW,
       "thu-1000",
       options({
-        [ADD]: (message) => (refuse ? slow.answer(message) : Promise.resolve({ id: "new" })),
+        [ADD]: (message) => (refuse ? slow.answer(message) : Promise.resolve({ changes: [] })),
       }),
     );
     await replaceBadetoj(card);
@@ -202,7 +205,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
     expect(texts(card, "dialog .alert").join(" ")).toContain(words);
     const button = find(card, "dialog .filled-button");
     expect(button.disabled).toBe(false);
-    expect(button.textContent.trim()).toBe("Gem ændring");
+    expect(button.textContent.trim()).toBe("Gem 1 ændring");
     refuse = false;
     await tap(card, "dialog .filled-button");
     expect(sent(hass, ADD)).toHaveLength(2);
@@ -216,7 +219,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
       "thu-1000",
       options({
         [ADD]: () => {
-          if (!first) return { id: "new" };
+          if (!first) return { changes: [] };
           first = false;
           throw Object.assign(wsError("unknown", "x"), {
             translation_placeholders: { unsettled_id: "u1" },
@@ -242,7 +245,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
       OVERVIEW,
       "thu-1000",
       options({
-        [ADD]: (message) => (lose ? slow.answer(message) : { id: "new" }),
+        [ADD]: (message) => (lose ? slow.answer(message) : { changes: [] }),
       }),
     );
     await replaceBadetoj(card);
@@ -269,7 +272,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
       options(
         {
           [ADD]: (message) =>
-            message.entry_id === "entry-b" && refuse ? slow.answer(message) : { id: "new" },
+            message.entry_id === "entry-b" && refuse ? slow.answer(message) : { changes: [] },
         },
         { children: TWO() },
       ),
@@ -298,12 +301,12 @@ describe("Gem of a change of what is brought, while it runs", () => {
     await tap(card, "dialog .filled-button");
     await tap(card, "dialog .text-button", "Luk");
     expect(windowText(card)).toBe("");
-    slow.resolve({ id: "new" });
+    slow.resolve({ changes: [] });
     await settled(card);
     expect(windowText(card)).toBe("");
     await tap(card, ".nx-pack .nx-pack-head .nx-action");
     expect(windowText(card)).not.toContain("Ændringen er gemt.");
-    expect(find(card, "dialog .filled-button").textContent.trim()).toBe("Gem ændring");
+    expect(find(card, "dialog .filled-button").textContent.trim()).toBe("Gem");
     expect(sent(hass, ADD)).toHaveLength(1);
   });
 
@@ -314,9 +317,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
       "thu-1000",
       options({ [ADD]: slow.answer }, { language: "en" }),
     );
-    await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
-    await tap(card, '[aria-labelledby="pack-in"] .choice', "Madpakke");
+    await replaceBadetoj(card);
     const frames = recordFrames(card);
     await tap(card, "dialog .filled-button");
     expect(find(card, "dialog .filled-button").textContent.trim()).toBe("Saving…");
@@ -489,7 +490,7 @@ describe("Gem while the week changes under it", () => {
       ],
     });
     await settled(card);
-    slow.resolve({ id: "new" });
+    slow.resolve({ changes: [] });
     await settled(card);
     clean(frames.stop());
     expect(windowText(card)).toContain("Ændringen er gemt.");
@@ -501,7 +502,7 @@ describe("Gem while the week changes under it", () => {
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ [ADD]: (m) => (lose ? slow.answer(m) : { id: "new" }) }),
+      options({ [ADD]: (m) => (lose ? slow.answer(m) : { changes: [] }) }),
     );
     await replaceBadetoj(card);
     const frames = recordFrames(card);
@@ -526,7 +527,8 @@ describe("a window of what is brought, typed into", () => {
   it("keeps what was typed while the week sends new data", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options({}));
     await tap(card, ".nx-pack .nx-pack-head .nx-action");
-    await tap(card, '[aria-labelledby="pack-out"] .choice', "Badetøj");
+    await tap(card, 'dialog .pack-out[data-pick="out|badetøj"]');
+    await tap(card, "dialog .pack-swap");
     await type(card, "dialog .pack-name", "Svømmebriller");
     const week = present(
       hass.connection.subscriptions.find(
@@ -539,7 +541,10 @@ describe("a window of what is brought, typed into", () => {
     expect(
       find<HTMLInputElement>(card, "dialog .pack-name", undefined, HTMLInputElement).value,
     ).toBe("Svømmebriller");
-    expect(texts(card, "dialog .info-line")[0]).toContain("Svømmebriller i stedet for Badetøj");
+    await tap(card, "dialog .pack-pick-done");
+    expect(texts(card, "dialog .pack-summary li")).toEqual([
+      "Svømmebriller i stedet for Badetøj til Idræt",
+    ]);
   });
 });
 describe("more answers", () => {
@@ -547,7 +552,7 @@ describe("more answers", () => {
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ [ADD]: () => ({ id: "new", after_error: true }) }),
+      options({ [ADD]: () => ({ changes: [], after_error: true }) }),
     );
     await replaceBadetoj(card);
     const frames = recordFrames(card);
