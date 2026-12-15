@@ -37,7 +37,7 @@ export class AulaConnectWeekCard
 {
   /** The card's styles. */
   static override styles = base + blocks + details + weekStyles + familyRows + hoursStyles + family;
-  protected override windows = ["begivenhed"] as const;
+  protected override windows = ["event"] as const;
   protected override browsesWeeks = true;
 
   /**
@@ -49,7 +49,7 @@ export class AulaConnectWeekCard
       target.kind === "event"
         ? [String(target.event.id), ...(target.event.occurrence ? [target.event.occurrence] : [])]
         : [String(target.row.block.lesson.id)];
-    super.showDetail(target, key, { kind: "begivenhed", ids });
+    super.showDetail(target, key, { kind: "event", ids });
   }
   readonly #hours = this.loads<OpeningHours>();
 

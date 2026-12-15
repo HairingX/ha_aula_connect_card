@@ -67,7 +67,7 @@ describe("Komme/gå's tabs", () => {
   });
 
   it("leave Fravær out where both its parts are, and show Tider for an address it would have", async () => {
-    history.replaceState(null, "", "/aula/fravaer?aula=sygemeld");
+    history.replaceState(null, "", "/aula/presence?aula=sick");
     const { card } = await presence({ config: { sick: false, vacation: false } });
     expect(texts(card, '[role="tab"]')).toEqual(["Tider", "Henteansvarlige"]);
     expect(all(card, ".kg-tider")).toHaveLength(1);

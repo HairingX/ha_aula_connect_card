@@ -56,7 +56,7 @@ const TAB_TEXT = { times: "kgTabTimes", absence: "kgTabAbsence", pickup: "kgTabP
 export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family + presence;
-  protected override windows: readonly WindowKind[] = ["anmodning", "sygemeld", "ferie"];
+  protected override windows: readonly WindowKind[] = ["request", "sick", "vacation"];
   // Every child's times are read, as a child the children's bar hides is offered in the sheet.
   protected override followsSelection = false;
   protected override wantsToday = true;
@@ -385,7 +385,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     }
     const { children, parts } = this.#absence.read(shown, config.sender, this.callWS, ctx.today);
     this.follow((address) =>
-      address.kind === "sygemeld"
+      address.kind === "sick"
         ? config.sick
           ? sickOpening(shown, sick, this.#sick)
           : "addressTurnedOff"

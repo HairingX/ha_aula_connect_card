@@ -558,7 +558,7 @@ describe("the sick card", () => {
   });
 
   it("opens the window the address names once the children's days have come", async () => {
-    history.replaceState(null, "", "/aula/fravaer?aula=sygemeld");
+    history.replaceState(null, "", "/aula/presence?aula=sick");
     const { card, hass } = await mountSick("thu-1000", { commands: commands() });
     expect(all(card, "dialog")).toEqual([]);
     for (const item of hass.connection.active) {

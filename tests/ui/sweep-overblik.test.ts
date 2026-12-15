@@ -87,7 +87,7 @@ afterEach(() => {
 
 describe("clearing an area's notifications, through every answer", () => {
   it("records more than one view while it clears, and clears once with no flash", async () => {
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri");
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures");
     await openGallery(card);
     const frames = recordFrames(card);
     await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
@@ -100,7 +100,7 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("says it sends while slow, sends once for a second tap, then says it was cleared", async () => {
     const answer = held<unknown>();
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": () => answer.promise,
     });
     await openGallery(card);
@@ -128,7 +128,7 @@ describe("clearing an area's notifications, through every answer", () => {
       "Aula Connects indstillinger tillader ikke dette. Slå det til der, og prøv igen.",
     ],
   ])("offers it again after a refusal before it went: %s", async (code, said) => {
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": () => {
         throw wsError(code, "No");
       },
@@ -145,7 +145,7 @@ describe("clearing an area's notifications, through every answer", () => {
   });
 
   it("says a refusal of not_supported in words, never its code", async () => {
-    const { card } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": () => {
         throw wsError("not_supported", "Not supported");
       },
@@ -159,7 +159,7 @@ describe("clearing an area's notifications, through every answer", () => {
   });
 
   it("says it was cleared though Aula answered with an error", async () => {
-    const { card } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": outcomes(["after"], { cleared: { pictures: 2 } }),
     });
     await openGallery(card);
@@ -171,7 +171,7 @@ describe("clearing an area's notifications, through every answer", () => {
   });
 
   it("says not done and offers it again, sent once per tap", async () => {
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": outcomes(["not_done", "ok"], {
         cleared: { pictures: 2 },
       }),
@@ -188,7 +188,7 @@ describe("clearing an area's notifications, through every answer", () => {
   });
 
   it("holds the change where it cannot be seen, and Tjek igen reads it back without sending", async () => {
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": outcomes(["unknown"]),
       "aula_connect/check": checks(["unknown", "done"]),
     });
@@ -207,7 +207,7 @@ describe("clearing an area's notifications, through every answer", () => {
   });
 
   it("asks what became of the tap after the connection was lost, and holds it", async () => {
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": () => {
         throw lostCommand();
       },
@@ -229,7 +229,7 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("holds a change refused as the same one not settled, never as a failure", async () => {
     const box: { hass?: FakeHass } = {};
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": () => {
         const connection = present(box.hass).connection;
         connection.unsettled = [
@@ -255,7 +255,7 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("shows the window fresh when it is opened again after one cleared", async () => {
     const answer = held<unknown>();
-    const { card, hass } = await mountOn("/aula/notifikationer?omraade=galleri", {
+    const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": () => answer.promise,
     });
     await openGallery(card);
@@ -271,7 +271,7 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("clears every part in English with English words alone", async () => {
     const { card } = await mountOn(
-      "/aula/notifikationer",
+      "/aula/notifications",
       { "aula_connect/notifications/clear": () => ({ cleared: { posts: 3, pictures: 2 } }) },
       "en",
     );
@@ -287,7 +287,7 @@ describe("clearing an area's notifications, through every answer", () => {
 describe("the overview of what is unread while its items come", () => {
   it("shows an area's items after a slow answer with no blank or flash", async () => {
     const answer = held<unknown>();
-    const { card } = await mountOn("/aula/notifikationer", {
+    const { card } = await mountOn("/aula/notifications", {
       "aula_connect/notifications/items": () => answer.promise,
     });
     const frames = recordFrames(card, (each) => texts(each, ".body, ha-card").join(" "));

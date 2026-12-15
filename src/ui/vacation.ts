@@ -163,7 +163,7 @@ export function openAddVacation(
       follow(state, draft);
       return modal(addWindow(draft, children, ctx, close, state, add), close);
     },
-    { kind: "ferie", ids: [] },
+    { kind: "vacation", ids: [] },
   );
 }
 
@@ -656,7 +656,7 @@ export function vacationOpening(
   requestsWaiting: boolean,
   state: CardState,
 ): Opening {
-  if (address.kind === "ferie") {
+  if (address.kind === "vacation") {
     const allowed = children.filter(({ entry }) => entry.allowed.includes("vacations"));
     if (allowed.length === 0) return "addressNotShared";
     return () => {

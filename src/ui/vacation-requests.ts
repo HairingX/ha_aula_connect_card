@@ -198,7 +198,7 @@ export function openRequestGroup(
       for (const item of items) follow(state, stepOf(answer, item));
       return modal(requestWindow(answer, group, items, ctx, close, state, send), close);
     },
-    { kind: "anmodning", ids: [String(group.items[0]?.request.id)] },
+    { kind: "request", ids: [String(group.items[0]?.request.id)] },
   );
 }
 

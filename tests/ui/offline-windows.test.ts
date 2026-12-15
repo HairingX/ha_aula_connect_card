@@ -334,7 +334,7 @@ const WINDOWS: readonly Opened[] = [
   {
     name: "the window that clears notifications",
     open: async () => {
-      history.replaceState(null, "", "/aula/notifikationer?omraade=galleri");
+      history.replaceState(null, "", "/aula/notifications?area=pictures");
       return opened(
         mount("aula-connect-notifications-card", "thu-1000", {
           children: EVERY,

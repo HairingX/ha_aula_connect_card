@@ -111,24 +111,24 @@ afterEach(() => {
 
 describe("an address", () => {
   it("names a window by its kind and ids, an event's id being the whole rest", () => {
-    expect(parseAddress("opslag-9001")).toEqual({ kind: "opslag", ids: ["9001"] });
-    expect(parseAddress("begivenhed-2026-10-29-0")).toEqual({
-      kind: "begivenhed",
+    expect(parseAddress("post-9001")).toEqual({ kind: "post", ids: ["9001"] });
+    expect(parseAddress("event-2026-10-29-0")).toEqual({
+      kind: "event",
       ids: ["2026-10-29-0"],
     });
-    expect(parseAddress("begivenhed-4711")).toEqual({ kind: "begivenhed", ids: ["4711"] });
-    expect(parseAddress("begivenhed-4711-2026-10-30")).toEqual({
-      kind: "begivenhed",
+    expect(parseAddress("event-4711")).toEqual({ kind: "event", ids: ["4711"] });
+    expect(parseAddress("event-4711-2026-10-30")).toEqual({
+      kind: "event",
       ids: ["4711", "2026-10-30"],
     });
-    expect(parseAddress("sygemeld")).toEqual({ kind: "sygemeld", ids: [] });
-    expect(parseAddress("billede-701-801")).toEqual({ kind: "billede", ids: ["701", "801"] });
-    for (const wrong of [null, "", "opslag", "opslag-1-2", "sygemeld-1", "nyt-1", "begivenhed"]) {
+    expect(parseAddress("sick")).toEqual({ kind: "sick", ids: [] });
+    expect(parseAddress("picture-701-801")).toEqual({ kind: "picture", ids: ["701", "801"] });
+    for (const wrong of [null, "", "post", "post-1-2", "sick-1", "nyt-1", "event"]) {
       expect(parseAddress(wrong)).toBeUndefined();
     }
-    expect(formatAddress({ kind: "kontakt", ids: ["61", "41"] })).toBe("kontakt-61-41");
-    expect(sameAddress(parseAddress("traad-1"), parseAddress("traad-1"))).toBe(true);
-    expect(sameAddress(undefined, parseAddress("traad-1"))).toBe(false);
+    expect(formatAddress({ kind: "contact", ids: ["61", "41"] })).toBe("contact-61-41");
+    expect(sameAddress(parseAddress("thread-1"), parseAddress("thread-1"))).toBe(true);
+    expect(sameAddress(undefined, parseAddress("thread-1"))).toBe(false);
   });
 
   it("names a week by its ISO number, and no week that does not exist", () => {
@@ -141,44 +141,44 @@ describe("an address", () => {
     for (const wrong of [null, "2025-W53", "2026-W00", "2026-W54", "43", "2026-43"]) {
       expect(parseWeek(wrong)).toBeUndefined();
     }
-    at("/aula/uge?uge=2026-W43");
+    at("/aula/week?week=2026-W43");
     writeWeek("2026-10-19");
     expect(history.length).toBeGreaterThan(0);
-    expect(location.search).toBe("?uge=2026-W43");
+    expect(location.search).toBe("?week=2026-W43");
   });
 });
 
 describe("a window opened by a tap", () => {
   it("adds one step, marked, which the back button closes it by", async () => {
-    at("/aula/nyheder");
+    at("/aula/news");
     const card = await mountOn("news");
     const before = history.length;
     await tap(card, '[data-detail="post|9001"]');
-    expect(location.search).toBe("?aula=opslag-9001");
+    expect(location.search).toBe("?aula=post-9001");
     expect(history.length).toBe(before + 1);
     expect(marked()).toBe(true);
     history.back();
     await settled(card);
     expect(open(card)).toBe(false);
-    expect(location.pathname).toBe("/aula/nyheder");
+    expect(location.pathname).toBe("/aula/news");
     expect(location.search).toBe("");
   });
 
   it("takes exactly its own step away when its X closes it, and stays on the page", async () => {
-    at("/aula/nyheder");
+    at("/aula/news");
     const card = await mountOn("news");
     await tap(card, '[data-detail="post|9001"]');
     const back = vi.spyOn(history, "back");
     await tap(card, "dialog .detail-close");
     expect(back).toHaveBeenCalledTimes(1);
     expect(open(card)).toBe(false);
-    expect(location.pathname).toBe("/aula/nyheder");
+    expect(location.pathname).toBe("/aula/news");
     expect(location.search).toBe("");
     back.mockRestore();
   });
 
   it("stays closed by its X until the browser goes back, and asks Aula for nothing again", async () => {
-    at("/aula/billeder");
+    at("/aula/pictures");
     const opened = vi.fn(() => ({ marked: 1 }));
     const { card, hass } = await mount("aula-connect-gallery-card", "thu-1000", {
       children: READING,
@@ -206,7 +206,7 @@ describe("a window opened by a tap", () => {
     expect(location.search).toBe("");
     expect(opened).toHaveBeenCalledTimes(1);
     expect(reads()).toBe(read);
-    history.pushState(null, "", "/aula/billeder?aula=album-701");
+    history.pushState(null, "", "/aula/pictures?aula=album-701");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await settled(card);
     expect(open(card)).toBe(true);
@@ -214,7 +214,7 @@ describe("a window opened by a tap", () => {
   });
 
   it("closes as its X does after ten minutes without a touch on a wall", async () => {
-    at("/aula/nyheder");
+    at("/aula/news");
     const card = await mountOn("news");
     await tap(card, '[data-detail="post|9001"]');
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
@@ -228,10 +228,10 @@ describe("a window opened by a tap", () => {
     at("/aula");
     const card = await mountOn("overview");
     await tap(card, ".presence", "Mødt 07.05");
-    expect(location.search).toBe("?aula=fremmoede-1001");
+    expect(location.search).toBe("?aula=presence-1001");
     await tap(card, "dialog .filled-button");
     expect(windowText(card)).toContain("Hvem er syg?");
-    expect(location.search).toBe("?aula=fremmoede-1001");
+    expect(location.search).toBe("?aula=presence-1001");
     expect(marked()).toBe(true);
     await tap(card, "dialog .detail-close");
     expect(marked()).toBe(false);
@@ -251,7 +251,7 @@ describe("a window opened by a tap", () => {
   });
 
   it("goes back over its marked step when its X closes it after a reload", async () => {
-    history.replaceState({ [MARK]: true }, "", "/aula/nyheder?aula=opslag-9001");
+    history.replaceState({ [MARK]: true }, "", "/aula/news?aula=post-9001");
     const card = await mountOn("news");
     expect(open(card)).toBe(true);
     const back = vi.spyOn(history, "back");
@@ -261,7 +261,7 @@ describe("a window opened by a tap", () => {
   });
 
   it("goes back over its marked step when its X closes it after back and forward", async () => {
-    at("/aula/nyheder");
+    at("/aula/news");
     const card = await mountOn("news");
     await tap(card, '[data-detail="post|9001"]');
     history.back();
@@ -282,7 +282,7 @@ describe("a window opened by a tap", () => {
     const card = await mountOn("overview", { children: READING });
     const before = history.length;
     await tap(card, '[data-detail="presence|1001"]');
-    expect(location.search).toBe("?aula=fremmoede-1001");
+    expect(location.search).toBe("?aula=presence-1001");
     await tap(card, "dialog .detail-close");
     const thread = card.shadowRoot?.querySelector<HTMLButtonElement>(
       '.ov-tile, [data-detail="thread|601"]',
@@ -294,38 +294,38 @@ describe("a window opened by a tap", () => {
 
 describe("a window opened from an address", () => {
   it("adds no step, and its X takes only the address away", async () => {
-    at("/aula/nyheder?aula=opslag-9002");
+    at("/aula/news?aula=post-9002");
     const card = await mountOn("news");
     expect(windowText(card)).toContain("Kor for 3.-5. klasse");
     expect(marked()).toBe(false);
     const back = vi.spyOn(history, "back");
     await tap(card, "dialog .detail-close");
     expect(back).not.toHaveBeenCalled();
-    expect(location.pathname).toBe("/aula/nyheder");
+    expect(location.pathname).toBe("/aula/news");
     expect(location.search).toBe("");
     back.mockRestore();
   });
 
   it("opens again from the address the forward button brings back", async () => {
-    at("/aula/nyheder");
+    at("/aula/news");
     const card = await mountOn("news");
-    history.pushState(null, "", "/aula/nyheder?aula=opslag-9001");
+    history.pushState(null, "", "/aula/news?aula=post-9001");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await settled(card);
     expect(windowText(card)).toContain("Juleklip");
   });
 
   it("says so where it is gone, not shared or of a child not there, and never acts", async () => {
-    at("/aula/nyheder?aula=opslag-1");
+    at("/aula/news?aula=post-1");
     const gone = await mountOn("news");
     expect(texts(gone, "dialog .detail-title")).toEqual(["Ikke fundet"]);
     expect(windowText(gone)).toContain("ikke længere blandt");
     unmountAll();
-    at("/aula/beskeder?aula=traad-601");
+    at("/aula/messages?aula=thread-601");
     const shared = await mountOn("messages", { children: DAYS_ONLY });
     expect(windowText(shared)).toContain("ikke delt med dig");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-ida");
+    at("/aula/week?aula=event-ida");
     const { card: other } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1002] },
       week: (child, start) => {
@@ -339,8 +339,8 @@ describe("a window opened from an address", () => {
     await settled(other);
     expect(windowText(other)).toContain("ikke længere blandt");
     for (const [tag, address] of [
-      ["news", "/aula/nyheder?aula=opslag-9001"],
-      ["gallery", "/aula/billeder?aula=album-701"],
+      ["news", "/aula/news?aula=post-9001"],
+      ["gallery", "/aula/pictures?aula=album-701"],
     ] as const) {
       unmountAll();
       at(address);
@@ -350,24 +350,24 @@ describe("a window opened from an address", () => {
   });
 
   it("opens a thread marked sensitive to say it is read in Aula", async () => {
-    at("/aula/beskeder?aula=traad-603");
+    at("/aula/messages?aula=thread-603");
     const card = await mountOn("messages");
     expect(windowText(card)).toContain("Følsom");
   });
 
   it("opens an album, and a picture in it, naming each as it is shown", async () => {
-    at("/aula/billeder?aula=billede-701-802");
+    at("/aula/pictures?aula=picture-701-802");
     const card = await mountOn("gallery");
     expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
     await tap(card, '.viewer-button[aria-label="Alle billeder"]');
     expect(location.search).toBe("?aula=album-701");
     unmountAll();
-    at("/aula/billeder?aula=billede-701-999");
+    at("/aula/pictures?aula=picture-701-999");
     const missing = await mountOn("gallery");
     expect(missing.shadowRoot?.querySelector(".viewer")).toBeNull();
     expect(location.search).toBe("?aula=album-701");
     unmountAll();
-    at("/aula/billeder?aula=album-x");
+    at("/aula/pictures?aula=album-x");
     const gone = await mountOn("gallery");
     expect(windowText(gone)).toContain("Ikke fundet");
   });
@@ -379,17 +379,17 @@ describe("a window opened from an address", () => {
       index: Number(message.index),
       media: ALBUM.media.map((media) => ({ ...media, id: media.id + Number(message.index) })),
     }));
-    at("/aula/billeder?aula=billede-701-812");
+    at("/aula/pictures?aula=picture-701-812");
     const card = await mountOn("gallery", {
       commands: { ...COMMANDS, "aula_connect/album": album },
     });
     await settled(card);
     expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5, 10]);
     expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
-    expect(location.search).toBe("?aula=billede-701-812");
+    expect(location.search).toBe("?aula=picture-701-812");
     unmountAll();
     album.mockClear();
-    at("/aula/billeder?aula=billede-701-999");
+    at("/aula/pictures?aula=picture-701-999");
     const missing = await mountOn("gallery", {
       commands: { ...COMMANDS, "aula_connect/album": album },
     });
@@ -409,17 +409,17 @@ describe("a window opened from an address", () => {
       media: ALBUM.media.map((media) => ({ ...media, id: media.id + Number(message.index) })),
     }));
     const commands = { ...COMMANDS, "aula_connect/album": album };
-    at("/aula/billeder?aula=billede-706-802");
+    at("/aula/pictures?aula=picture-706-802");
     const first = await mountOn("gallery", { commands });
     await settled(first);
     expect(album.mock.calls.map(([message]) => message.index)).toEqual([0]);
     first.remove();
-    at("/aula/billeder?aula=billede-706-808");
+    at("/aula/pictures?aula=picture-706-808");
     const again = await mountOn("gallery", { commands });
     await settled(again);
     expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5]);
     expect(again.shadowRoot?.querySelector(".viewer")).not.toBeNull();
-    expect(location.search).toBe("?aula=billede-706-808");
+    expect(location.search).toBe("?aula=picture-706-808");
   });
 
   it("opens an album and a picture again from what was read, as when the cards are made anew", async () => {
@@ -428,7 +428,7 @@ describe("a window opened from an address", () => {
       album: { ...ALBUMS.albums[0], id: 705, title: "Høstfest" },
     }));
     const commands = { ...COMMANDS, "aula_connect/album": album };
-    at("/aula/billeder?aula=billede-705-802");
+    at("/aula/pictures?aula=picture-705-802");
     const first = await mountOn("gallery", { commands });
     expect(album).toHaveBeenCalledTimes(1);
     const shown = first.shadowRoot?.querySelector("dialog .viewer-media")?.getAttribute("src");
@@ -442,7 +442,7 @@ describe("a window opened from an address", () => {
     await tap(again, '.viewer-button[aria-label="Alle billeder"]');
     expect(texts(again, "dialog .detail-title")).toEqual(["Høstfest"]);
     again.remove();
-    at("/aula/billeder?aula=billede-705-999");
+    at("/aula/pictures?aula=picture-705-999");
     const missing = await mountOn("gallery", { commands });
     expect(album).toHaveBeenCalledTimes(1);
     expect(missing.shadowRoot?.querySelector(".viewer")).toBeNull();
@@ -458,7 +458,7 @@ describe("a window opened from an address", () => {
       if (message.album_id === 707) throw wsError("home_assistant_error", "Aula is down");
       return { album: null, total: 0, index: 0, media: [] };
     };
-    at("/aula/billeder?aula=billede-705-802");
+    at("/aula/pictures?aula=picture-705-802");
     const card = await mountOn("gallery", {
       commands: { ...COMMANDS, "aula_connect/album": albums },
     });
@@ -473,7 +473,7 @@ describe("a window opened from an address", () => {
       ["707", "Aula is down"],
     ] as const) {
       unmountAll();
-      at(`/aula/billeder?aula=album-${id}`);
+      at(`/aula/pictures?aula=album-${id}`);
       const missing = await mountOn("gallery", {
         commands: { ...COMMANDS, "aula_connect/album": albums },
       });
@@ -481,7 +481,7 @@ describe("a window opened from an address", () => {
     }
     // While its first page comes, the window is the gallery's, with grey tiles and no text.
     unmountAll();
-    at("/aula/billeder?aula=album-709");
+    at("/aula/pictures?aula=album-709");
     const coming = await mountOn("gallery", {
       commands: { ...COMMANDS, "aula_connect/album": () => new Promise(() => undefined) },
     });
@@ -503,7 +503,7 @@ describe("a window opened from an address", () => {
       throw wsError("not_found", "No such thread");
     };
     const commands = { ...COMMANDS, "aula_connect/thread": thread };
-    at("/aula/beskeder?aula=traad-607");
+    at("/aula/messages?aula=thread-607");
     const card = await mountOn("messages", { commands });
     expect(texts(card, "dialog .detail-title")).toEqual(["Gammel tråd"]);
     expect(windowText(card)).toContain("Oskar");
@@ -516,7 +516,7 @@ describe("a window opened from an address", () => {
       ["x", "Ikke fundet"],
     ] as const) {
       unmountAll();
-      at(`/aula/beskeder?aula=traad-${id}`);
+      at(`/aula/messages?aula=thread-${id}`);
       const other = await mountOn("messages", { commands });
       if (id === "608") expect(windowText(other)).not.toContain(text);
       else expect(windowText(other)).toContain(text);
@@ -524,17 +524,17 @@ describe("a window opened from an address", () => {
   });
 
   it("opens an event or a lesson of the week the address names", async () => {
-    at("/aula/uge?aula=begivenhed-e3");
+    at("/aula/week?aula=event-e3");
     const event = await mountOn("week", { config: { children: [1001] } });
     expect(windowText(event)).toContain("Loppemarked i skolegården");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-2026-10-29-0");
+    at("/aula/week?aula=event-2026-10-29-0");
     const lesson = await mountOn("week", { config: { children: [1001] } });
     expect(texts(lesson, "dialog .detail-title")).toHaveLength(1);
     expect(windowText(lesson)).not.toContain("Hvem gælder det?");
     await tap(lesson, "dialog .detail-close");
     unmountAll();
-    at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
+    at("/aula/week?week=2026-W46&aula=event-e3");
     const { card: later } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
@@ -544,11 +544,11 @@ describe("a window opened from an address", () => {
     expect(windowText(later)).toContain("Lørdag 14. november");
     expect(texts(later, ".week-head").join()).toContain("Uge 46");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-nothing");
+    at("/aula/week?aula=event-nothing");
     const gone = await mountOn("week");
     expect(windowText(gone)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-e3");
+    at("/aula/week?aula=event-e3");
     const { card: waiting } = await mount("aula-connect-week-card", "thu-1000", {
       week: () => undefined,
     });
@@ -557,16 +557,16 @@ describe("a window opened from an address", () => {
   });
 
   it("lets the user choose whose lesson it is, where the address names several children's", async () => {
-    at("/aula/uge?aula=begivenhed-2026-10-29-0");
+    at("/aula/week?aula=event-2026-10-29-0");
     const card = await mountOn("week");
     expect(texts(card, "dialog .detail-title")).toEqual(["Hvem gælder det?"]);
     await tap(card, "dialog .news-item", "Oskar");
     expect(windowText(card)).toContain("For Oskar");
-    expect(location.search).toBe("?aula=begivenhed-2026-10-29-0");
+    expect(location.search).toBe("?aula=event-2026-10-29-0");
   });
 
   it("reads an event by its id alone, for the child Aula lists among the invited", async () => {
-    at("/aula/uge?aula=begivenhed-4711");
+    at("/aula/week?aula=event-4711");
     const { card, hass } = await mount("aula-connect-week-card", "thu-1000", {
       children: READING,
       commands: COMMANDS,
@@ -583,7 +583,7 @@ describe("a window opened from an address", () => {
   });
 
   it("reads an event beyond the weeks shown, and lets the user choose among those invited", async () => {
-    at("/aula/uge?aula=begivenhed-5521");
+    at("/aula/week?aula=event-5521");
     const meeting = {
       ...EVENT_DETAILS[4711],
       id: "5521",
@@ -614,7 +614,7 @@ describe("a window opened from an address", () => {
   });
 
   it("says where Aula lists none of the children among a meeting's invited, or has no such event", async () => {
-    at("/aula/uge?aula=begivenhed-4711");
+    at("/aula/week?aula=event-4711");
     const { card: none } = await mount("aula-connect-week-card", "thu-1000", {
       children: READING,
       commands: COMMANDS,
@@ -624,84 +624,84 @@ describe("a window opened from an address", () => {
     expect(windowText(none)).toContain("Skole-hjem-samtaler 3.B");
     expect(windowText(none)).toContain("Aula viser ingen af jeres børn blandt de inviterede.");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-4712");
+    at("/aula/week?aula=event-4712");
     const party = await mountOn("week");
     expect(windowText(party)).toContain("Halloween-fest i SFO");
     expect(windowText(party)).not.toContain("Aula viser ingen af jeres børn");
     unmountAll();
-    at("/aula/uge?aula=begivenhed-4799");
+    at("/aula/week?aula=event-4799");
     const gone = await mountOn("week");
     expect(windowText(gone)).toContain("Om begivenheden");
     expect(windowText(gone)).toContain("findes ikke");
   });
 
   it("names an event opened by a tap on the week by its id", async () => {
-    at("/aula/uge");
+    at("/aula/week");
     const card = await mountOn("week", {
       scenario: "thu-1930-meeting",
       config: { children: [1001] },
     });
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, '.opens[data-detail$="|4711"]');
-    expect(location.search).toBe("?aula=begivenhed-4711");
+    expect(location.search).toBe("?aula=event-4711");
   });
 
   it("names a lesson or an event opened by a tap on the week by its id", async () => {
-    at("/aula/uge");
+    at("/aula/week");
     const card = await mountOn("week", { config: { children: [1001] } });
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, '.opens[data-detail$="|2026-10-29T12:10:00+01:00"]');
-    expect(location.search).toMatch(/^\?aula=begivenhed-2026-10-29-\d$/);
+    expect(location.search).toMatch(/^\?aula=event-2026-10-29-\d$/);
     await tap(card, "dialog .detail-close");
     await tap(card, '.nav-step[data-step="1"]');
-    expect(location.search).toBe("?uge=2026-W45");
+    expect(location.search).toBe("?week=2026-W45");
   });
 
   it("opens Fravær's request, sick report and vacation at their first step", async () => {
-    at("/aula/fravaer?aula=anmodning-91");
+    at("/aula/presence?aula=request-91");
     const request = await mountOn("presence");
     expect(windowText(request)).toContain("Juleferie");
     unmountAll();
-    at("/aula/fravaer?aula=sygemeld");
+    at("/aula/presence?aula=sick");
     const sick = await mountOn("presence");
     expect(windowText(sick)).toContain("Hvem er syg?");
     expect(sick.shadowRoot?.querySelector("dialog .face-choice[aria-pressed=true]")).toBeNull();
     unmountAll();
-    at("/aula/fravaer?aula=ferie");
+    at("/aula/presence?aula=vacation");
     const vacation = await mountOn("presence", { config: { sick: false } });
     expect(windowText(vacation)).toContain("Meld ferie/fri");
     unmountAll();
-    at("/aula/fravaer?aula=anmodning-5");
+    at("/aula/presence?aula=request-5");
     const gone = await mountOn("presence", { config: { sick: false } });
     expect(windowText(gone)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/fravaer?aula=sygemeld");
+    at("/aula/presence?aula=sick");
     const off = await mountOn("presence", { children: DAYS_ONLY, config: { vacation: false } });
     expect(windowText(off)).toContain("ikke delt med dig");
     unmountAll();
-    at("/aula/fravaer?aula=ferie");
+    at("/aula/presence?aula=vacation");
     const none = await mountOn("presence", { children: DAYS_ONLY });
     expect(windowText(none)).toContain("ikke delt med dig");
   });
 
   it("opens the overview's important notes, hours and presence of a child", async () => {
-    at("/aula?aula=vigtigt-1001");
+    at("/aula?aula=important-1001");
     const important = await mountOn("overview");
     expect(windowText(important)).toContain("Vigtigt for Ida");
     unmountAll();
-    at("/aula?aula=aabningstider-1002");
+    at("/aula?aula=hours-1002");
     const hours = await mountOn("overview");
     expect(texts(hours, "dialog .detail-title")).toEqual(["Åbningstider"]);
     unmountAll();
-    at("/aula?aula=fremmoede-1001");
+    at("/aula?aula=presence-1001");
     const presence = await mountOn("overview");
     expect(windowText(presence)).toContain("Ida i dag");
     unmountAll();
-    at("/aula?aula=fremmoede-1001");
+    at("/aula?aula=presence-1001");
     const hidden = await mountOn("overview", { config: { children: [1002] } });
     expect(windowText(hidden)).toContain("ikke længere blandt");
     unmountAll();
-    at("/aula?aula=vigtigt-7");
+    at("/aula?aula=important-7");
     const nobody = await mountOn("overview");
     expect(windowText(nobody)).toContain("Barnet er ikke i Aula Connect");
   });
@@ -710,19 +710,19 @@ describe("a window opened from an address", () => {
     const refused = (): never => {
       throw wsError("home_assistant_error", "Aula could not be reached");
     };
-    at("/aula?aula=aabningstider-1002");
+    at("/aula?aula=hours-1002");
     const hours = await mountOn("overview", {
       commands: { ...COMMANDS, "aula_connect/opening_hours": refused },
     });
     expect(windowText(hours)).toContain("Det kunne ikke hentes fra Aula lige nu.");
     unmountAll();
-    at("/aula?aula=fremmoede-1001");
+    at("/aula?aula=presence-1001");
     const presence = await mountOn("overview", {
       commands: { ...COMMANDS, "aula_connect/today/subscribe": refused },
     });
     expect(windowText(presence)).toContain("Det kunne ikke hentes fra Aula lige nu.");
     unmountAll();
-    at("/aula?aula=fremmoede-1001");
+    at("/aula?aula=presence-1001");
     const none = await mountOn("overview", {
       commands: {
         ...COMMANDS,
@@ -731,7 +731,7 @@ describe("a window opened from an address", () => {
     });
     expect(windowText(none)).toContain("Institutionen registrerer ikke fremmøde for barnet i dag.");
     unmountAll();
-    at("/aula?aula=fremmoede-1001");
+    at("/aula?aula=presence-1001");
     const waiting = await mountOn("overview", {
       commands: { ...COMMANDS, "aula_connect/today/subscribe": () => undefined },
     });
@@ -739,26 +739,26 @@ describe("a window opened from an address", () => {
   });
 
   it("opens a contact in its group once the group's guardians have come", async () => {
-    at("/aula/kontakter?aula=kontakt-62-51");
+    at("/aula/contacts?aula=contact-62-51");
     const card = await mountOn("contacts");
     expect(find(card, ".contact-group select", undefined, HTMLSelectElement).value).toBe("62");
     expect(open(card)).toBe(true);
     unmountAll();
-    at("/aula/kontakter?aula=kontakt-61-999");
+    at("/aula/contacts?aula=contact-61-999");
     const gone = await mountOn("contacts");
     expect(windowText(gone)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/kontakter?aula=kontakt-5-51");
+    at("/aula/contacts?aula=contact-5-51");
     const group = await mountOn("contacts");
     expect(windowText(group)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/kontakter?aula=kontakt-61-51");
+    at("/aula/contacts?aula=contact-61-51");
     const off = await mountOn("contacts", { children: DAYS_ONLY });
     expect(windowText(off)).toContain("ikke delt med dig");
   });
 
   it("says a contact's list could not be read, and shows the contact once Opdater reads it", async () => {
-    at("/aula/kontakter?aula=kontakt-61-51");
+    at("/aula/contacts?aula=contact-61-51");
     let up = false;
     const contacts = (): unknown => {
       if (!up) throw wsError("home_assistant_error", "Aula could not be reached");
@@ -774,15 +774,15 @@ describe("a window opened from an address", () => {
     await settled(card);
     expect(windowText(card)).not.toContain("ikke længere");
     expect(texts(card, "dialog .alert")).toHaveLength(1);
-    expect(location.search).toBe("?aula=kontakt-61-51");
+    expect(location.search).toBe("?aula=contact-61-51");
     up = true;
     await tap(card, "dialog .refresh-button", "Opdater");
     await settled(card);
     expect(windowText(card)).toContain("Sam Sample");
-    expect(location.search).toBe("?aula=kontakt-61-51");
+    expect(location.search).toBe("?aula=contact-61-51");
     unmountAll();
     up = false;
-    at("/aula/kontakter?aula=kontakt-61-999");
+    at("/aula/contacts?aula=contact-61-999");
     const gone = await mountOn("contacts", {
       commands: {
         ...COMMANDS,
@@ -796,7 +796,7 @@ describe("a window opened from an address", () => {
     expect(windowText(gone)).toContain("ikke længere");
     unmountAll();
     up = false;
-    at("/aula/kontakter?aula=kontakt-61-x");
+    at("/aula/contacts?aula=contact-61-x");
     const named = await mountOn("contacts", {
       commands: { ...COMMANDS, "aula_connect/contacts": contacts },
     });
@@ -806,7 +806,7 @@ describe("a window opened from an address", () => {
 
 describe("a window opened from an address, once what it shows has come", () => {
   it("waits for what it shows, and is marked read from there as from a tap", async () => {
-    at("/aula/nyheder?aula=opslag-9001");
+    at("/aula/news?aula=post-9001");
     const news = await mount("aula-connect-news-card", "thu-1000", {
       children: READING,
       commands: { ...COMMANDS, "aula_connect/posts/subscribe": () => undefined },
@@ -818,7 +818,7 @@ describe("a window opened from an address, once what it shows has come", () => {
     await tap(news.card, "dialog .window-actions .filled-button", "Markér som læst");
     expect(windowText(news.card)).toContain("Markeret som læst");
     unmountAll();
-    at("/aula/beskeder?aula=traad-601");
+    at("/aula/messages?aula=thread-601");
     const messages = await mount("aula-connect-messages-card", "thu-1000", {
       children: READING,
       commands: {
@@ -834,7 +834,7 @@ describe("a window opened from an address, once what it shows has come", () => {
     await tap(messages.card, "dialog .window-actions .filled-button", "Markér som læst");
     expect(windowText(messages.card)).toContain("Markeret som læst");
     unmountAll();
-    at("/aula/billeder?aula=album-701");
+    at("/aula/pictures?aula=album-701");
     const gallery = await mount("aula-connect-gallery-card", "thu-1000", {
       children: READING,
       commands: {
@@ -854,7 +854,7 @@ describe("a window opened from an address, once what it shows has come", () => {
 
   it("names nothing of a picture shown once its album's window has closed", async () => {
     let answer: (album: unknown) => void = () => undefined;
-    at("/aula/billeder?aula=billede-701-801");
+    at("/aula/pictures?aula=picture-701-801");
     const { card } = await mount("aula-connect-gallery-card", "thu-1000", {
       children: READING,
       commands: {
@@ -873,11 +873,11 @@ describe("a window opened from an address, once what it shows has come", () => {
   });
 
   it("opens a picture on a step of its own, which the back button closes before the album", async () => {
-    at("/aula/billeder");
+    at("/aula/pictures");
     const card = await mountOn("gallery");
     await tap(card, '[data-detail="album|701"]');
     await tap(card, ".gallery-thumb");
-    expect(location.search).toBe("?aula=billede-701-801");
+    expect(location.search).toBe("?aula=picture-701-801");
     expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
     history.back();
     await settled(card);
@@ -901,22 +901,22 @@ describe("a window opened from an address, once what it shows has come", () => {
   });
 
   it("closes an album the back button leaves for another of its own address", async () => {
-    at("/aula/billeder");
+    at("/aula/pictures");
     const card = await mountOn("gallery");
     await tap(card, '[data-detail="album|701"]');
-    history.pushState({ [MARK]: true }, "", "/aula/billeder?aula=billede-701-999");
+    history.pushState({ [MARK]: true }, "", "/aula/pictures?aula=picture-701-999");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await settled(card);
     expect(card.shadowRoot?.querySelector(".viewer")).toBeNull();
     expect(windowText(card)).toContain("Udflugt til skoven");
-    history.replaceState({ [MARK]: true }, "", "/aula/billeder?aula=album-702");
+    history.replaceState({ [MARK]: true }, "", "/aula/pictures?aula=album-702");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await settled(card);
     expect(windowText(card)).toContain("Motionsdag");
   });
 
   it("finds a holiday of a week the address names", async () => {
-    at("/aula/uge?uge=2026-W42&aula=begivenhed-h42");
+    at("/aula/week?week=2026-W42&aula=event-h42");
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => holidayFortnight(start),
@@ -924,7 +924,7 @@ describe("a window opened from an address, once what it shows has come", () => {
     await settled(card);
     expect(windowText(card)).toContain("Efterårsferie");
     unmountAll();
-    at("/aula/uge?uge=2026-W42&aula=begivenhed-none");
+    at("/aula/week?week=2026-W42&aula=event-none");
     const { card: gone } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => holidayFortnight(start),
@@ -934,7 +934,7 @@ describe("a window opened from an address, once what it shows has come", () => {
   });
 
   it("is followed by no card before it has its configuration", async () => {
-    at("/aula/nyheder?aula=opslag-9001");
+    at("/aula/news?aula=post-9001");
     const { hass } = await mount("aula-connect-news-card", "thu-1000", {
       children: READING,
       commands: COMMANDS,
@@ -950,22 +950,22 @@ describe("a window opened from an address, once what it shows has come", () => {
 
 describe("the week browsed", () => {
   it("is written in place of the address, this week by none, and a wrong one is this week", async () => {
-    at("/aula/uge");
+    at("/aula/week");
     const card = await mountOn("week");
     const before = history.length;
     await tap(card, '.nav-step[data-step="1"]');
-    expect(location.search).toBe("?uge=2026-W45");
+    expect(location.search).toBe("?week=2026-W45");
     await tap(card, ".nav-today");
     expect(location.search).toBe("");
     expect(history.length).toBe(before);
     unmountAll();
-    at("/aula/uge?uge=2026-W99");
+    at("/aula/week?week=2026-W99");
     await mountOn("week");
     expect(location.search).toBe("");
   });
 
   it("goes back to this week after ten minutes without a touch, on the important page too", async () => {
-    at("/aula/vigtigt?uge=2026-W46");
+    at("/aula/important?week=2026-W46");
     const card = await mountOn("important");
     expect(texts(card, ".note-week").join()).toContain("Uge 46");
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
@@ -976,7 +976,7 @@ describe("the week browsed", () => {
 
 describe("leaving a page", () => {
   it("takes its card's window and week out of the address Home Assistant carries along", async () => {
-    at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
+    at("/aula/week?week=2026-W46&aula=event-e3");
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
@@ -984,7 +984,7 @@ describe("leaving a page", () => {
     await settled(card);
     expect(open(card)).toBe(true);
     const back = vi.spyOn(history, "back");
-    history.pushState({ [MARK]: true }, "", "/aula/vigtigt?uge=2026-W46&aula=begivenhed-e3");
+    history.pushState({ [MARK]: true }, "", "/aula/important?week=2026-W46&aula=event-e3");
     card.remove();
     expect(location.search).toBe("");
     expect(back).not.toHaveBeenCalled();
@@ -992,36 +992,36 @@ describe("leaving a page", () => {
   });
 
   it("leaves a new page's own window and week, which it did not write", async () => {
-    at("/aula/uge?uge=2026-W46&aula=begivenhed-e3");
+    at("/aula/week?week=2026-W46&aula=event-e3");
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
     });
     await settled(card);
-    history.pushState(null, "", "/aula/beskeder?uge=2026-W47&aula=traad-601");
+    history.pushState(null, "", "/aula/messages?week=2026-W47&aula=thread-601");
     card.remove();
-    expect(location.search).toBe("?uge=2026-W47&aula=traad-601");
-    history.pushState(null, "", "/aula/uge?aula=begivenhed-e3");
+    expect(location.search).toBe("?week=2026-W47&aula=thread-601");
+    history.pushState(null, "", "/aula/week?aula=event-e3");
     const { card: again } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
     });
     await settled(again);
     await tap(again, '.nav-step[data-step="1"]');
-    history.pushState(null, "", "/aula/vigtigt?uge=2026-W48&aula=begivenhed-4711");
+    history.pushState(null, "", "/aula/important?week=2026-W48&aula=event-4711");
     again.remove();
-    expect(location.search).toBe("?uge=2026-W48&aula=begivenhed-4711");
+    expect(location.search).toBe("?week=2026-W48&aula=event-4711");
   });
 
   it("leaves what is another card's, and its own while still on its page", async () => {
-    at("/aula/nyheder?aula=traad-601");
+    at("/aula/news?aula=thread-601");
     const card = await mountOn("news");
-    history.pushState(null, "", "/aula/beskeder?aula=traad-601");
+    history.pushState(null, "", "/aula/messages?aula=thread-601");
     card.remove();
-    expect(location.search).toBe("?aula=traad-601");
-    at("/aula/nyheder?aula=opslag-9001");
+    expect(location.search).toBe("?aula=thread-601");
+    at("/aula/news?aula=post-9001");
     const again = await mountOn("news");
     again.remove();
-    expect(location.search).toBe("?aula=opslag-9001");
+    expect(location.search).toBe("?aula=post-9001");
   });
 });

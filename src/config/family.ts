@@ -75,14 +75,14 @@ export const NEWS_ICON = "mdi:newspaper-variant-outline";
 
 /** The views the dashboard strategy makes, and the overview goes to by default. */
 export const DEFAULT_PATHS: { readonly [key in keyof Paths]: string } = {
-  important: "vigtigt",
-  week: "uge",
-  absence: "fravaer",
-  news: "nyheder",
-  gallery: "billeder",
-  messages: "beskeder",
-  contacts: "kontakter",
-  notifications: "notifikationer",
+  important: "important",
+  week: "week",
+  absence: "presence",
+  news: "news",
+  gallery: "pictures",
+  messages: "messages",
+  contacts: "contacts",
+  notifications: "notifications",
 };
 
 /** The children's bar's configuration. */

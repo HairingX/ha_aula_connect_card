@@ -326,7 +326,7 @@ const WINDOWS: readonly Held[] = [
   {
     name: "the window that clears notifications",
     mount: (found) => {
-      history.replaceState(null, "", "/aula/notifikationer?omraade=galleri");
+      history.replaceState(null, "", "/aula/notifications?area=pictures");
       return mount("aula-connect-notifications-card", "thu-1000", {
         children: EVERY,
         commands: {

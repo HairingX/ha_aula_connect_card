@@ -96,11 +96,11 @@ describe("a window over another", () => {
     nested.stack(opened);
     expect(opened).toHaveBeenCalledOnce();
     expect(state.stack).not.toHaveBeenCalled();
-    nested.readdress({ kind: "sygemeld" } as never);
-    nested.stepBack({ kind: "sygemeld" } as never);
+    nested.readdress({ kind: "sick" } as never);
+    nested.stepBack({ kind: "sick" } as never);
     nested.requestUpdate();
     nested.face({ child_id: 1 } as never);
-    nested.navigate("fravaer");
+    nested.navigate("presence");
     expect(nested.callWS).toBe(state.callWS);
     expect(nested.online()).toBe(false);
     expect(nested.waiting).toBe(state.waiting);
@@ -119,6 +119,6 @@ describe("a window over another", () => {
     expect(state.stepBack).not.toHaveBeenCalled();
     expect(state.requestUpdate).toHaveBeenCalled();
     expect(state.face).toHaveBeenCalled();
-    expect(state.navigate).toHaveBeenCalledWith("fravaer");
+    expect(state.navigate).toHaveBeenCalledWith("presence");
   });
 });

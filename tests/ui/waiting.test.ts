@@ -288,31 +288,31 @@ describe("where a listed change's window is opened", () => {
     listedOpens(listed({ id: "a", command, about: { from: null, to: null, ...about } }));
 
   it("is its page, and its window where it has one", () => {
-    expect(at("sick/report")).toEqual({ page: "absence", address: { kind: "sygemeld", ids: [] } });
-    expect(at("message/reply")?.address?.kind).toBe("sygemeld");
+    expect(at("sick/report")).toEqual({ page: "absence", address: { kind: "sick", ids: [] } });
+    expect(at("message/reply")?.address?.kind).toBe("sick");
     expect(at("sick/undo")).toEqual({ page: "absence" });
     expect(at("vacation/delete")).toEqual({ page: "absence" });
-    expect(at("vacation/add")?.address?.kind).toBe("ferie");
+    expect(at("vacation/add")?.address?.kind).toBe("vacation");
     expect(at("vacation_request/answer", { request_id: 5 })?.address).toEqual({
-      kind: "anmodning",
+      kind: "request",
       ids: ["5"],
     });
     expect(at("vacation_request/answer")?.address?.ids).toEqual([]);
     expect(at("event/answer", { event_id: 3, occurrence: "2026-11-02" })?.address).toEqual({
-      kind: "begivenhed",
+      kind: "event",
       ids: ["3", "2026-11-02"],
     });
     expect(at("meeting/book", { event_id: 3 })?.address?.ids).toEqual(["3"]);
     expect(at("meeting/move")?.page).toBe("week");
     expect(at("meeting/decline")?.page).toBe("week");
-    expect(at("thread/reply", { thread_id: 7 })?.address).toEqual({ kind: "traad", ids: ["7"] });
+    expect(at("thread/reply", { thread_id: 7 })?.address).toEqual({ kind: "thread", ids: ["7"] });
     expect(at("thread/read")?.page).toBe("messages");
     expect(at("thread/unread")?.page).toBe("messages");
-    expect(at("post/seen", { post_id: 2 })?.address).toEqual({ kind: "opslag", ids: ["2"] });
+    expect(at("post/seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
     expect(at("album/seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
     expect(at("notifications/clear", { kind: "pictures" })).toEqual({
       page: "notifications",
-      query: "omraade=galleri",
+      query: "area=pictures",
     });
     expect(at("notifications/clear")).toEqual({ page: "notifications" });
     expect(at("plan/save")).toEqual({ page: "absence" });

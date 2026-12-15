@@ -262,7 +262,7 @@ function told(open: AlbumWindow, index: number, state: CardState): void {
 function addressOf(item: GalleryItem, media: Media | undefined): Address {
   const album = String(item.album.id);
   return media
-    ? { kind: "billede", ids: [album, String(media.id)] }
+    ? { kind: "picture", ids: [album, String(media.id)] }
     : { kind: "album", ids: [album] };
 }
 
@@ -945,7 +945,7 @@ export function openAlbum(
     },
     picture === undefined
       ? { kind: "album", ids: [album] }
-      : { kind: "billede", ids: [album, String(picture)] },
+      : { kind: "picture", ids: [album, String(picture)] },
     // The back and forward buttons go between the album's pictures and one of them.
     (address) => {
       if (address?.ids[0] !== album) return false;
@@ -954,7 +954,7 @@ export function openAlbum(
         return true;
       }
       const at = open.media.findIndex((media) => String(media.id) === address.ids[1]);
-      if (address.kind !== "billede" || at < 0) return false;
+      if (address.kind !== "picture" || at < 0) return false;
       open.shown = at;
       told(open, at, state);
       return true;

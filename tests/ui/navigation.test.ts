@@ -92,7 +92,7 @@ describe("the overview's child", () => {
       ),
     ).toEqual(["mdi:pencil-outline", "mdi:clock-outline", "mdi:island", "mdi:thermometer"]);
     expect(all(card, '[data-detail^="child-pickup|"]')).toEqual([]);
-    expect(location.search).toBe("?aula=fremmoede-1001");
+    expect(location.search).toBe("?aula=presence-1001");
     await vi.advanceTimersByTimeAsync(0);
     expect(changes(hass)).toEqual([]);
   });
@@ -396,7 +396,7 @@ describe("windows opened from the child's window", () => {
     await tap(card, '[data-detail="child-plan|1001|2026-10-29"]');
     expect(texts(card, "dialog #kg-title")).toEqual(["Ret tider"]);
     expect(focused(card)?.id).toBe("kg-title");
-    expect(location.search).toBe("?aula=fremmoede-1001");
+    expect(location.search).toBe("?aula=presence-1001");
     await tap(card, "dialog .kg-head .detail-back");
     await vi.advanceTimersByTimeAsync(0);
     expect(titles(card)).toEqual(["Ida i dag"]);

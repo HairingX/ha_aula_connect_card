@@ -67,7 +67,7 @@ describe("the family's cards' configuration", () => {
         sender: "Peter Testesen",
       }),
     ).toMatchObject({
-      paths: { important: "vigtigt", week: "uge", absence: null },
+      paths: { important: "important", week: "week", absence: null },
       sickMessage: "{name} er syg.",
       sender: "Peter Testesen",
     });
@@ -108,7 +108,7 @@ describe("the family's cards' configuration", () => {
     [() => parseFlag("no", "sick_write"), "sick_write: must be true or false"],
     [() => parseFlag("yes", "look_switch"), "look_switch: must be true or false"],
     [
-      () => parsePaths("vigtigt"),
+      () => parsePaths("important"),
       "paths: must be a mapping of important, week, absence, news, gallery, messages, contacts and notifications",
     ],
     [
@@ -116,7 +116,7 @@ describe("the family's cards' configuration", () => {
       'paths: unknown key "events"; the keys are important, week, absence, news, gallery, messages, contacts and notifications',
     ],
     [() => parsePaths({ week: 3 }), "paths.week: must be false to leave the tile out"],
-    [() => parsePaths({ week: "/aula/uge" }), "paths.week: must be false to leave the tile out"],
+    [() => parsePaths({ week: "/aula/week" }), "paths.week: must be false to leave the tile out"],
     [() => parsePaths({ weekplan: false }), 'paths: unknown key "weekplan"'],
     [() => parseText(3, "sender"), "sender: must be a text"],
   ])("names what is wrong: %#", (parse, message) => {

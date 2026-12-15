@@ -24,7 +24,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = ["traad"] as const;
+  protected override windows = ["thread"] as const;
   readonly #readOn = new ReadOn(this);
   #unwatchForgotten: (() => void) | undefined;
 

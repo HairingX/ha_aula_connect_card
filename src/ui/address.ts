@@ -1,6 +1,6 @@
 /**
  * The dashboard's addresses: the window open, as `?aula=<kind>-<ids>`, and the week browsed, as
- * `?uge=YYYY-Www`, beside Home Assistant's own path of the page. A window opened by a tap adds one
+ * `?week=YYYY-Www`, beside Home Assistant's own path of the page. A window opened by a tap adds one
  * step to the browser's history, marked as the cards', so that the back button closes it; one
  * opened from an address adds none. Closing it takes away exactly the step it added, and only a
  * step that carries the mark.
@@ -18,10 +18,10 @@ import type { Day } from "../core/types.ts";
 export const WINDOW_PARAM = "aula";
 
 /** The parameter of the week browsed. */
-export const WEEK_PARAM = "uge";
+export const WEEK_PARAM = "week";
 
 /** The parameter of the area of Aula the overview of what is unread shows. */
-export const AREA_PARAM = "omraade";
+export const AREA_PARAM = "area";
 
 /** The key of the mark on a step of the history a window added. */
 export const MARK = "aulaConnectWindow";
@@ -31,17 +31,17 @@ export const MARK = "aulaConnectWindow";
  * of a repeating event where it has one.
  */
 const ARITY = {
-  opslag: 1,
+  post: 1,
   album: 1,
-  billede: 2,
-  traad: 1,
-  anmodning: 1,
-  sygemeld: 0,
-  ferie: 0,
-  vigtigt: 1,
-  aabningstider: 1,
-  fremmoede: 1,
-  kontakt: 2,
+  picture: 2,
+  thread: 1,
+  request: 1,
+  sick: 0,
+  vacation: 0,
+  important: 1,
+  hours: 1,
+  presence: 1,
+  contact: 2,
 } as const;
 
 /**
@@ -49,7 +49,7 @@ const ARITY = {
  * a vacation request, reporting sick, registering a vacation, a child's important notes, its
  * institution's hours, its presence, and a contact.
  */
-export type WindowKind = keyof typeof ARITY | "begivenhed";
+export type WindowKind = keyof typeof ARITY | "event";
 
 /** A window's address: its kind and the ids that name what it shows. */
 export interface Address {
@@ -59,7 +59,7 @@ export interface Address {
   readonly ids: readonly string[];
 }
 
-const isKind = (value: string): value is WindowKind => value === "begivenhed" || value in ARITY;
+const isKind = (value: string): value is WindowKind => value === "event" || value in ARITY;
 
 /** Returns the address as the URL writes it. */
 export function formatAddress(address: Address): string {
@@ -75,8 +75,8 @@ export function parseAddress(value: string | null): Address | undefined {
   if (value === null) return undefined;
   const [kind = "", ...parts] = value.split("-");
   if (!isKind(kind)) return undefined;
-  const ids = kind === "begivenhed" ? eventIds(parts.join("-")) : parts;
-  if (kind !== "begivenhed" && ids.length !== ARITY[kind]) return undefined;
+  const ids = kind === "event" ? eventIds(parts.join("-")) : parts;
+  if (kind !== "event" && ids.length !== ARITY[kind]) return undefined;
   if (ids.some((id) => id === "")) return undefined;
   return { kind, ids };
 }

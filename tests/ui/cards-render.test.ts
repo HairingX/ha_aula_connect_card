@@ -1178,6 +1178,6 @@ describe("browsing the weeks", () => {
       ),
     ).toContain("2026-10-19/2026-11-02");
     expect(heads(card)[0]).toMatch(/^Uge 43 · /);
-    expect(location.search).toBe("?uge=2026-W43");
+    expect(location.search).toBe("?week=2026-W43");
   });
 });

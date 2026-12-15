@@ -37,23 +37,23 @@ describe("the dashboard", () => {
           }),
         )
       ).views.map((view) => view.path);
-    expect(await paths(["day"])).toEqual(["aula", "vigtigt", "uge", "fravaer"]);
-    expect(await paths(["day", "messages"])).toContain("beskeder");
+    expect(await paths(["day"])).toEqual(["aula", "important", "week", "presence"]);
+    expect(await paths(["day", "messages"])).toContain("messages");
     expect(await paths(["day", "unread"])).toEqual([
       "aula",
-      "vigtigt",
-      "uge",
-      "fravaer",
-      "notifikationer",
+      "important",
+      "week",
+      "presence",
+      "notifications",
     ]);
     expect(await paths(["day", "news", "gallery", "contacts"])).toEqual([
       "aula",
-      "vigtigt",
-      "uge",
-      "fravaer",
-      "nyheder",
-      "billeder",
-      "kontakter",
+      "important",
+      "week",
+      "presence",
+      "news",
+      "pictures",
+      "contacts",
     ]);
   });
 
@@ -61,14 +61,14 @@ describe("the dashboard", () => {
     const generated = await AulaConnectStrategy.generate({}, fakeHass({ children: [] }));
     expect(generated.views.map((view) => view.path)).toEqual([
       "aula",
-      "vigtigt",
-      "uge",
-      "fravaer",
-      "nyheder",
-      "billeder",
-      "beskeder",
-      "kontakter",
-      "notifikationer",
+      "important",
+      "week",
+      "presence",
+      "news",
+      "pictures",
+      "messages",
+      "contacts",
+      "notifications",
     ]);
   });
 
@@ -80,14 +80,14 @@ describe("the dashboard", () => {
     expect(generated.title).toBe("Aula");
     expect(generated.views.map((view) => [view.path, view.title, view.subview ?? false])).toEqual([
       ["aula", "Aula", false],
-      ["vigtigt", "Vigtigt", false],
-      ["uge", "Uge", false],
-      ["fravaer", "Komme/gå", false],
-      ["nyheder", "Nyheder", false],
-      ["billeder", "Billeder", false],
-      ["beskeder", "Beskeder", false],
-      ["kontakter", "Kontakter", false],
-      ["notifikationer", "Notifikationer", false],
+      ["important", "Vigtigt", false],
+      ["week", "Uge", false],
+      ["presence", "Komme/gå", false],
+      ["news", "Nyheder", false],
+      ["pictures", "Billeder", false],
+      ["messages", "Beskeder", false],
+      ["contacts", "Kontakter", false],
+      ["notifications", "Notifikationer", false],
     ]);
     const [main, important, , absence, news] = generated.views;
     expect(news?.icon).toBe("mdi:newspaper-variant-outline");
@@ -125,14 +125,14 @@ describe("the dashboard", () => {
     const generated = dashboard({}, "da");
     expect(generated.views.map((view) => [view.path, view.icon, view.subview ?? false])).toEqual([
       ["aula", "mdi:school-outline", false],
-      ["vigtigt", "mdi:flag-outline", false],
-      ["uge", "mdi:calendar-week", false],
-      ["fravaer", "mdi:calendar-account-outline", false],
-      ["nyheder", "mdi:newspaper-variant-outline", false],
-      ["billeder", "mdi:image-multiple-outline", false],
-      ["beskeder", "mdi:email-outline", false],
-      ["kontakter", "mdi:card-account-phone-outline", false],
-      ["notifikationer", "mdi:bell-outline", false],
+      ["important", "mdi:flag-outline", false],
+      ["week", "mdi:calendar-week", false],
+      ["presence", "mdi:calendar-account-outline", false],
+      ["news", "mdi:newspaper-variant-outline", false],
+      ["pictures", "mdi:image-multiple-outline", false],
+      ["messages", "mdi:email-outline", false],
+      ["contacts", "mdi:card-account-phone-outline", false],
+      ["notifications", "mdi:bell-outline", false],
     ]);
     expect(generated.views[0]?.sections[0]?.cards[1]).toEqual({
       type: "custom:aula-connect-overview-card",

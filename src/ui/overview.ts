@@ -1190,7 +1190,7 @@ export function openImportant(
         close,
       );
     },
-    { kind: "vigtigt", ids: [String(item.child.child_id)] },
+    { kind: "important", ids: [String(item.child.child_id)] },
   );
 }
 
@@ -1222,7 +1222,7 @@ export function openChild(
       const shown = options.links.current(id) ?? { item, options };
       return childWindow(shown.item, day, state, shown.options, ctx, close);
     },
-    { kind: "fremmoede", ids: [String(id)] },
+    { kind: "presence", ids: [String(id)] },
   );
 }
 

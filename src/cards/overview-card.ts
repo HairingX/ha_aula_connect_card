@@ -73,7 +73,7 @@ import { base, blocks, details, family, next, presence } from "../ui/styles.ts";
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family + presence + next;
-  protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
+  protected override windows = ["important", "hours", "presence"] as const;
   readonly #link = new RecordsLink(() => {
     this.requestUpdate();
   });
@@ -147,7 +147,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const allUnread =
       unreadSource && this.feeds.get(this.connection, unreadSource.entry_id, "unread").data;
     const area = (slug: string): string | null =>
-      paths.notifications === null ? null : `${paths.notifications}?omraade=${slug}`;
+      paths.notifications === null ? null : `${paths.notifications}?area=${slug}`;
     const messages = paths.messages === null ? undefined : this.#messages(view, ctx);
     const posts = reading("news") ? unreadPosts(this.#unread(view, "news")) : 0;
     const pictures = reading("gallery") ? unseenPictures(this.#unread(view, "gallery")) : 0;
@@ -180,10 +180,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         unseenPictures: pictures,
         paths: {
           requests: config.paths.absence,
-          invitations: area("kalender"),
+          invitations: area("calendar"),
           messages: paths.messages,
-          news: area("overblik"),
-          gallery: area("galleri"),
+          news: area("posts"),
+          gallery: area("pictures"),
         },
         changed: absence.answered,
       },
@@ -228,12 +228,12 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         return listed ? "addressGone" : "addressChild";
       }
       // Each opens as by a tap on its button, which has the focus once it closes.
-      if (address.kind === "vigtigt") {
+      if (address.kind === "important") {
         return () => {
           openImportant(item, ctx, this, options, `important|${String(id)}`);
         };
       }
-      if (address.kind === "fremmoede") {
+      if (address.kind === "presence") {
         if (item.today) {
           return () => {
             openChild(item, this, options, `child|${String(id)}`);

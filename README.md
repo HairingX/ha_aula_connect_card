@@ -340,7 +340,7 @@ invitations awaiting the guardian's answer and the meetings with a time still to
 shown (**Invitationer**, each with its deadline, "Svar senest 29. okt.", the first due first), and
 the unread threads, the first three of each and a way to the page for the rest, and how many posts
 are unread and pictures unseen ("2 ulæste opslag", "2 usete billeder"), a tap going to their area
-of [Notifikationer](#notifikationer) (`notifikationer?omraade=overblik`, `?omraade=galleri`).
+of [Notifikationer](#notifikationer) (`notifications?area=posts`, `?area=pictures`).
 The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
 is read through: the overview reads neither the posts nor the albums to count them. On a wide
 screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
@@ -477,7 +477,7 @@ after the weeks come the institutions' hours this week and next and the days the
 ahead, each institution once.
 
 **‹ and ›** step a week back or ahead, as far as you like: to see what last week's plan said, or
-what is on in three weeks. The week browsed is in the page's address (`?uge=2026-W46`), written in
+what is on in three weeks. The week browsed is in the page's address (`?week=2026-W46`), written in
 place, so that the back button does not step through the weeks. A week back shows every day as a row of its own. **I dag** brings the
 page back, and it comes back by itself after ten minutes without a touch, so a shared screen is
 always on this week. With one child the steps sit beside the first week's name; with several,
@@ -554,7 +554,7 @@ was opened from.
 **Komme/gå** is one card with three tabs, in Aula's order: **Tider**, when each child comes and
 goes and who collects it; **Fravær**, sickness, vacations and vacation requests; and
 **Henteansvarlige**, who may collect the children. The tabs are moved between by a tap or the arrow
-keys. Its address stays `fravaer`. Its colours are the Home Assistant theme's.
+keys. Its address stays `presence`. Its colours are the Home Assistant theme's.
 
 The overview's head of each child says when it comes and how it goes home on the day it shows,
 as the plan says, and a tap on it opens Tider's sheet for that day with the child chosen, where
@@ -964,7 +964,7 @@ what is unread, the dashboard has no **Notifikationer** page and the overview no
 area shows its items one by one, as Aula Connect reads each from its notification, so that a post
 eighteen pages down the news stands first: an event, a vacation request, a thread, a post, or an
 album's unseen pictures as one item ("2 usete billeder"). The area is in the page's address
-(`?omraade=galleri`), written in place; **Alle områder** goes back, as does the page by itself
+(`?area=pictures`), written in place; **Alle områder** goes back, as does the page by itself
 after ten minutes without a touch on a wall. A tap on an item opens its window on its own page by
 its address, as a link would: an event on **Uge**, a request on **Komme/gå**, a thread on
 **Beskeder**, a post on **Nyheder**, an album on **Billeder**; what has no window there, such as a
@@ -1096,20 +1096,20 @@ by their faces.
 
 Every page of the dashboard is its own view, and each window below has an address of its own on
 its page, `?aula=<kind>-<ids>`, so that a notification can open exactly that, for example
-`/aula/uge?aula=begivenhed-4711`. The address names no login: the window reads it through the
+`/aula/week?aula=event-4711`. The address names no login: the window reads it through the
 login it reads that kind through, your own first.
 
-| Window                            | Page           | Address                                                                           |
-| --------------------------------- | -------------- | --------------------------------------------------------------------------------- |
-| A post                            | Nyheder        | `?aula=opslag-<post>`                                                             |
-| An album, a picture in it         | Billeder       | `?aula=album-<album>`, `?aula=billede-<album>-<id>`                               |
-| A thread                          | Beskeder       | `?aula=traad-<thread>`                                                            |
-| An event or a lesson              | Uge            | `?aula=begivenhed-<id>`, with `?uge=` its week; one time of a series `-<day>` too |
-| A vacation request                | Komme/gå       | `?aula=anmodning-<id>`, the guardian's answer's id                                |
-| Reporting sick, Ferie/fri         | Komme/gå       | `?aula=sygemeld`, `?aula=ferie`                                                   |
-| What is important, hours, a child | the overview   | `?aula=vigtigt-<child>`, `?aula=aabningstider-<child>`, `?aula=fremmoede-<child>` |
-| A child of a contact list         | Kontakter      | `?aula=kontakt-<group>-<child>`                                                   |
-| An area of what is unread         | Notifikationer | `?omraade=<area>`, such as `?omraade=galleri`, written in place                   |
+| Window                            | Page           | Address                                                                       |
+| --------------------------------- | -------------- | ----------------------------------------------------------------------------- |
+| A post                            | Nyheder        | `?aula=post-<post>`                                                           |
+| An album, a picture in it         | Billeder       | `?aula=album-<album>`, `?aula=picture-<album>-<id>`                           |
+| A thread                          | Beskeder       | `?aula=thread-<thread>`                                                       |
+| An event or a lesson              | Uge            | `?aula=event-<id>`, with `?week=` its week; one time of a series `-<day>` too |
+| A vacation request                | Komme/gå       | `?aula=request-<id>`, the guardian's answer's id                              |
+| Reporting sick, Ferie/fri         | Komme/gå       | `?aula=sick`, `?aula=vacation`                                                |
+| What is important, hours, a child | the overview   | `?aula=important-<child>`, `?aula=hours-<child>`, `?aula=presence-<child>`    |
+| A child of a contact list         | Kontakter      | `?aula=contact-<group>-<child>`                                               |
+| An area of what is unread         | Notifikationer | `?area=<area>`, such as `?area=pictures`, written in place                    |
 
 - A window opened by a tap adds one step to the browser's history, marked as the cards', so that
   the phone's back button closes it and stays on the page. Its **X** closes it and takes that step
@@ -1130,7 +1130,7 @@ login it reads that kind through, your own first.
   address never sends anything by itself.
 - Where what an address names is gone, is not shared with you, is of a child turned off, or is a
   thread marked sensitive, the window opens and says so. A week that does not exist is this week.
-- The week browsed on **Uge** and **Vigtigt** is `?uge=YYYY-Www`, written in place, so
+- The week browsed on **Uge** and **Vigtigt** is `?week=YYYY-Www`, written in place, so
   that the back button does not go week by week. After ten minutes without a touch the window
   closes and the week comes back, as with **X**.
 - Home Assistant keeps the address's parameters when another view of the dashboard is chosen; as
@@ -1159,7 +1159,7 @@ login it reads that kind through, your own first.
   of the entry's children Aula lists among the invited, and for a meeting the window asks again
   with the first of them shown, for its times. For one time of a series it also sends that
   time's `occurrence`: the one the week's event names, or the notification, or the window's
-  address (`?aula=begivenhed-<id>-<day>`), and asked again, the one first read. An Aula Connect without it gives the window what the week has,
+  address (`?aula=event-<id>-<day>`), and asked again, the one first read. An Aula Connect without it gives the window what the week has,
   and the window says that an update shows more.
 - `aula_connect/event/answer` with an `entry_id`, an `event_id`, the `answer` (`accepted` or
   `declined`), the `occurrence` (the date of the time answered alone, or null) and the `adults`

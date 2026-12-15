@@ -324,7 +324,7 @@ describe("the overview", () => {
   });
 
   it("opens a child's important notes from their address, and goes from them to the Important page", async () => {
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
     expect(windowText(card)).toContain("Vigtigt for Ida");
     expect(windowText(card)).toContain("Fra i dag og frem");
@@ -334,13 +334,13 @@ describe("the overview", () => {
     window.addEventListener("location-changed", heard);
     await tap(card, "dialog .filled-button");
     window.removeEventListener("location-changed", heard);
-    expect(location.pathname).toBe("/aula/vigtigt");
+    expect(location.pathname).toBe("/aula/important");
     expect(heard).toHaveBeenCalledOnce();
     expect(windowText(card)).toBe("");
   });
 
   it("starts the flag's line in the window at the first day the overview counts, among all from today on", async () => {
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
     expect(windowText(card)).toContain("Fra i dag og frem");
     expect(texts(card, "dialog .due-head").slice(0, 2)).toEqual([
@@ -358,7 +358,7 @@ describe("the overview", () => {
   });
 
   it("greys the flag in the window where what is important is first due after the day shown", async () => {
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: todayOf,
       week: (_child, start) => {
@@ -387,11 +387,11 @@ describe("the overview", () => {
         toJSON: () => ({}),
       };
     });
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card } = await mount(OVERVIEW, "thu-1530", { today: goneHomeOf });
     expect(find(card, "dialog", undefined, HTMLDialogElement).scrollTop).toBe(220);
     unmountAll();
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card: morning } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
     expect(find(morning, "dialog", undefined, HTMLDialogElement).scrollTop).toBe(0);
     vi.restoreAllMocks();
@@ -444,7 +444,7 @@ describe("the overview", () => {
     expect(windowText(card)).toContain("Skolefoto");
     await tap(card, ".detail-close");
     await tap(card, ".ov-tile:nth-child(2)");
-    expect(location.pathname).toBe("/aula/uge");
+    expect(location.pathname).toBe("/aula/week");
   });
 
   it("lists each time of a repeating event coming, and opens each for its own time", async () => {
@@ -693,7 +693,7 @@ describe("the overview's other days", () => {
   });
 
   it("shows important notes without a subject or a text in their window, and one a week ahead by its date", async () => {
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card } = await mount(OVERVIEW, "empty-tue", {
       week: (child, start) => {
         const data = weekData(start);
@@ -836,7 +836,7 @@ describe("Fravær on the overview", () => {
     });
     expect(texts(card, ".ov-band .family-title")).toEqual(["Juleferie", "Påskeferie"]);
     await tap(card, ".ov-band-more", "+ 1 mere");
-    expect(location.pathname).toBe("/aula/fravaer");
+    expect(location.pathname).toBe("/aula/presence");
   });
 
   it("says the requests awaiting an answer could not be read, and nothing where none awaits", async () => {
@@ -952,7 +952,7 @@ describe("Fravær on the overview", () => {
     });
     expect(texts(card, ".ov-tile")).toEqual(["Uge"]);
     unmountAll();
-    history.replaceState(null, "", "/aula/aula?aula=vigtigt-1001");
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card: important } = await mount(OVERVIEW, "thu-1000", {
       config: { paths: { important: false } },
     });

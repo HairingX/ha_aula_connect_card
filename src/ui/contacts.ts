@@ -210,7 +210,7 @@ export function openContact(
   key: string,
 ): void {
   state.openModal(key, contactWindow(child, group, state), {
-    kind: "kontakt",
+    kind: "contact",
     ids: [String(group.id), String(child.id)],
   });
 }
@@ -251,7 +251,7 @@ export function openUnreadContact(
         close,
       );
     },
-    { kind: "kontakt", ids: [String(group.id), String(id)] },
+    { kind: "contact", ids: [String(group.id), String(id)] },
   );
 }
 

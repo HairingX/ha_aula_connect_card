@@ -46,7 +46,7 @@ set up: the README.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. When the children come and go, who may collect them,
   sickness, vacations and vacation requests are Komme/gå, a page of their own with Aula's three
-  parts in Aula's order - Tider, Fravær and Henteansvarlige - at the path `fravaer`.
+  parts in Aula's order - Tider, Fravær and Henteansvarlige - at the path `presence`.
 - The children's bar's choice (hidden children, the overview's look, the guardian last acted as)
   is kept per device in browser storage, wrapped in try/catch: ids and words, never a child's
   data. People standing in for children come from configuration.
