@@ -645,7 +645,7 @@ export function renderVacations(
 }
 
 /**
- * Returns how the window of the Fravær the page's address names is opened: a vacation request's,
+ * Returns how the window of the Absence the page's address names is opened: a vacation request's,
  * found among the children's once they have come, or the one that registers a vacation, for the
  * children whose entry allows it.
  */

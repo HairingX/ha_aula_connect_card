@@ -1,5 +1,5 @@
 /**
- * What Komme/gå remembers of the times it saved, for every card of one connection: a child's day
+ * What Coming and going remembers of the times it saved, for every card of one connection: a child's day
  * whose save is on its way, may have gone through, or was surely not done, with what was written
  * for it, until a save of the day succeeds, it is discarded or the day passes; and the one polite
  * live region the cards speak through. A save that may have gone through is kept with how it is
@@ -59,7 +59,7 @@ export type DayTouch =
       readonly to: Day | null;
     };
 
-/** A child's day Komme/gå has not saved, and what was written for it. */
+/** A child's day Coming and going has not saved, and what was written for it. */
 export interface PlanRecord {
   /** The child, as it is shown. */
   readonly child: Child;
@@ -183,7 +183,7 @@ const HIDDEN_STYLE =
   "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;" +
   "clip-path:inset(50%);white-space:nowrap;border:0";
 
-/** Komme/gå's memory of one connection, which every card of it shares. */
+/** Coming and going's memory of one connection, which every card of it shares. */
 export class PlanRecords {
   readonly #records = new Map<string, PlanRecord>();
   readonly #listeners = new Set<() => void>();
@@ -355,7 +355,7 @@ const memory = new WeakMap<HassConnection, PlanRecords>();
 // A card Home Assistant has given no connection yet keeps what it is told apart from every other.
 const unconnected = new PlanRecords();
 
-/** Returns Komme/gå's memory of a connection, made at first use. */
+/** Returns Coming and going's memory of a connection, made at first use. */
 export function recordsFor(connection: HassConnection | undefined): PlanRecords {
   if (!connection) return unconnected;
   let records = memory.get(connection);

@@ -185,7 +185,7 @@ export function guardianName(entry: Child): string {
   return entry.guardian || entry.entry_id;
 }
 
-/** Returns when something was written, from today: "i dag", "i går", a weekday, or a date. */
+/** Returns when something was written, from today: "today", "yesterday", a weekday, or a date. */
 export function agoText(day: Day, ctx: ViewContext): string {
   const ago = daysBetween(day, ctx.today);
   if (ago === 0) return ctx.t("today");
@@ -258,7 +258,7 @@ export function fact(item: Fact, ctx: ViewContext, after: unknown = nothing): Te
   >`;
 }
 
-/** Returns a day's birthdays as one sentence: "Alma, Bo og Carl har fødselsdag". */
+/** Returns a day's birthdays as one sentence: "Alma, Bo and Carl have a birthday". */
 export function birthdays(people: readonly string[], ctx: ViewContext): string {
   return ctx.t("birthdayOf", { n: people.length, names: listOf(people, ctx) });
 }
@@ -416,7 +416,7 @@ export function headingOf(level: number, content: unknown, cls = ""): TemplateRe
 
 /**
  * Shows when an event is on a day: its span within the day, or only its start with `startOnly`;
- * "08.00 →" on the first of several days, "→ 14.00" on the last, and "Hele dagen" between.
+ * "8:00 AM →" on the first of several days, "→ 2:00 PM" on the last, and "All day" between.
  */
 export function eventWhen(item: TimedEvent, ctx: ViewContext, startOnly = false): unknown {
   const { event } = item;

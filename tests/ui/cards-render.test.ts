@@ -565,7 +565,7 @@ describe("the folded day", () => {
   };
 
   it("names a part of the bar where it has room, else abbreviates it, else gives its colour alone", async () => {
-    // Idræt fits, Dansk only as DAN, and Engelsk, with a substitute, not even so.
+    // "Idræt" fits, "Dansk" only as DAN, and "Engelsk", with a substitute, not even so.
     expect(
       await measured({
         Idræt: { "|": 40 },

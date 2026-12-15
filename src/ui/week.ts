@@ -288,7 +288,7 @@ function weekendRow(
     if (today) facts();
   }
   const items = [...entries.values()].map(({ show, days, when }) => {
-    // A weekend's two days at most: "lør.–søn.".
+    // A weekend's two days at most: "Sat–Sun".
     const where =
       when === nothing ? glue(days.map((day) => weekdayWord(day, ctx)).join("–")) : when;
     return html`<span class="weekend-item"

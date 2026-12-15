@@ -1,7 +1,7 @@
 /**
  * How a window acts in Aula, and what it says of a change that did not go well: that it was done
  * all the same, that it was not, or that it cannot be seen whether it was, as Aula Connect lists
- * it, with **Tjek igen**, which reads it back and sends nothing. Each tap sends its change with a
+ * it, with **Check again**, which reads it back and sends nothing. Each tap sends its change with a
  * key of its own, by which Aula Connect tells what became of it where its answer was lost, for as
  * long as it keeps that.
  *
@@ -189,7 +189,7 @@ function gone(step: Step): boolean {
 }
 
 /**
- * Says the button that closes a window acting in Aula, or the part of it that does: **Annullér**
+ * Says the button that closes a window acting in Aula, or the part of it that does: **Cancel**
  * while nothing of it has gone to Aula, and **Luk** once any of `steps` is on its way, done, or not
  * to be seen whether it went, or `partly` says some of it is done, as closing takes nothing back.
  */
@@ -495,7 +495,7 @@ const FOUND: Readonly<Record<CheckResult, TextKey>> = {
   unknown: "kgChangeStillUnknown",
 };
 
-/** Says what reading back a change found, in the words of Komme/gå's list. */
+/** Says what reading back a change found, in the words of Coming and going's list. */
 export function foundText(result: CheckResult, t: Translate): string {
   return t(FOUND[result]);
 }
@@ -556,7 +556,7 @@ export async function checkListedChange(
   return found;
 }
 
-// **Tjek igen** of the listed change that is `step`'s own: read back and still unknown, the
+// **Check again** of the listed change that is `step`'s own: read back and still unknown, the
 // window says so in place of how its answer was lost.
 function checkOf(state: CardState, step: Step, change: ListedChange, ctx: ViewContext): Check {
   return {
@@ -604,7 +604,7 @@ export function changeFailure(
 
 /**
  * Shows why `step`'s change failed: held by another change it clashes with, that change in its own
- * words; held as its own change, what was found of it, and **Tjek igen**.
+ * words; held as its own change, what was found of it, and **Check again**.
  */
 export function stepFailure(
   state: CardState,
@@ -647,7 +647,7 @@ export function listedText(
 
 /**
  * Shows a listed change in Aula a window's change may clash with, in its own words: on its way;
- * not known done, with what was found of it and **Tjek igen**; or, for the minute it stays listed
+ * not known done, with what was found of it and **Check again**; or, for the minute it stays listed
  * once settled, what was found.
  */
 export function listedNote(

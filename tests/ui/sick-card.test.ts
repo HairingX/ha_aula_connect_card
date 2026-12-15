@@ -619,7 +619,7 @@ describe("the sick card", () => {
       "Aula Connects indstillinger giver dig ikke lov at sygemelde.",
       "Aula Connects indstillinger giver dig ikke lov at svare i tråde.",
     ]);
-    // Tider, shown first, reads the institution's hours; nothing of the absence is read.
+    // Times, shown first, reads the institution's hours; nothing of the absence is read.
     expect(
       hass.callWS.mock.calls
         .map(([message]) => message.type)

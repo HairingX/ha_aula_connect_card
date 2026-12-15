@@ -74,7 +74,7 @@ function unknownListed(message: Record<string, unknown>): Error {
   });
 }
 
-/** The sheet of Tider with a save for Ida not confirmed. */
+/** The sheet of Times with a save for Ida not confirmed. */
 const SHEET_SAVE: Opened = {
   name: "the sheet of Tider, a save not confirmed",
   open: async () => {
@@ -97,7 +97,7 @@ const SHEET_SAVE: Opened = {
   buttons: ["dialog .check-again button"],
 };
 
-/** The sheet of Tider with a series delete not confirmed. */
+/** The sheet of Times with a series delete not confirmed. */
 const SHEET_DELETE: Opened = {
   name: "the sheet of Tider, a series delete not confirmed",
   open: () =>

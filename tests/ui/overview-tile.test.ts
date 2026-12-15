@@ -16,7 +16,7 @@ usePresenceTests();
 const OVERVIEW = "aula-connect-overview-card";
 const IDA = 1001;
 
-// Ida's plan today, as Komme/gå has it, with `fields` over her Thursdays'.
+// Ida's plan today, as Coming and going has it, with `fields` over her Thursdays'.
 function idaPlan(fields: Record<string, unknown> | null) {
   return commands({
     "aula_connect/plans/subscribe": (message) => {

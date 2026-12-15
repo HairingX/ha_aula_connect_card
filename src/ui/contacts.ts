@@ -217,7 +217,7 @@ export function openContact(
 
 /**
  * Opens the window of a child whose group's list could not be read: that it could not, with
- * **Opdater**, and the child once the list is read; `current` gives the list as it stands, and
+ * **Refresh**, and the child once the list is read; `current` gives the list as it stands, and
  * `refresh` what reads it again.
  */
 export function openUnreadContact(

@@ -72,7 +72,7 @@ export interface BlockOptions {
   readonly children: readonly Child[];
 }
 
-/** The blocks' icons; Vigtigt has a flag, as the teacher marked it. */
+/** The blocks' icons; Important has a flag, as the teacher marked it. */
 export const BLOCK_ICONS: Readonly<Record<BlockId, string>> = {
   task: "mdi:flag-outline",
   pack: "mdi:bag-personal-outline",
@@ -136,8 +136,8 @@ export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContex
 }
 
 /**
- * Shows Vigtigt on one surface: what the week plan marks, or why it marks nothing, then what to
- * bring, each thing in its subject's colour after "Husk:", a thing that holds something for the
+ * Shows Important on one surface: what the week plan marks, or why it marks nothing, then what to
+ * bring, each thing in its subject's colour after "Remember:", a thing that holds something for the
  * child, says something or was changed opening its window, and the button that changes it.
  */
 function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): TemplateResult {
@@ -648,7 +648,7 @@ export function renderBlock(
     ${headingOf(
       options.level,
       html`${icon(BLOCK_ICONS[id])}<span>${title(id, ctx)}</span>`,
-      // Vigtigt's box and the day's bar say what they are; the others are named, quietly.
+      // Important's box and the day's bar say what they are; the others are named, quietly.
       id === "comment" ? "block-head" : "block-head sr",
     )}
     ${

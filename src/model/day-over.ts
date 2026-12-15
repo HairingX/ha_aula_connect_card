@@ -17,7 +17,7 @@ export interface DayFacts {
   readonly view: DayView | undefined;
   /** The child's day as it is now: its presence and sickness. */
   readonly today: TodayData | undefined;
-  /** Today in Komme/gå: its plan, and why it cannot be planned. */
+  /** Today in Coming and going: its plan, and why it cannot be planned. */
   readonly plan: PlanDay | undefined;
   /** The institution's hours today. */
   readonly hours: DayHours | undefined;

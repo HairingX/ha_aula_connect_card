@@ -111,7 +111,7 @@ export interface ClockMark {
 export interface TileView {
   /** Where the child is in the day. */
   readonly phase: TilePhase;
-  /** The day's plan, as Komme/gå has it; null for none, or none read. */
+  /** The day's plan, as Coming and going has it; null for none, or none read. */
   readonly plan: Plan | null;
   /** The child's coming and going it is read from, which names who collects it. */
   readonly plans: PlansData | undefined;
@@ -182,7 +182,7 @@ export interface OverviewDays {
   readonly browsed: Day | undefined;
 }
 
-/** How far ahead "Det sker" and the count of important notes look, in days from today. */
+/** How far ahead "Coming up" and the count of important notes look, in days from today. */
 export const AHEAD_DAYS = 7;
 
 /** Returns "HH:MM" of an ISO 8601 time in a time zone. */

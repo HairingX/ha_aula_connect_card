@@ -1,5 +1,5 @@
 /**
- * Husk: what a child brings on a day, as Aula Connect works it out from the family's standard and
+ * Remember: what a child brings on a day, as Aula Connect works it out from the family's standard and
  * its changes, and the change the cards ask for. The card works out nothing of what is brought.
  *
  * @packageDocumentation

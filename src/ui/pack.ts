@@ -79,7 +79,7 @@ export function changeDates(change: PackChange, ctx: ViewContext): string {
 /** The part of a change the sentence says. */
 type Said = Pick<PackChange, "kind" | "where" | "thing" | "replaces">;
 
-/** Returns what a change does, and where, as "Indesko i stedet for Sko til Idræt". */
+/** Returns what a change does, and where, as "Slippers instead of Shoes in PE". */
 export function changeText(change: Said, namer: SubjectNamer, ctx: ViewContext): string {
   const thing = change.thing ?? "";
   const replaces = change.replaces ?? "";
@@ -237,7 +237,7 @@ function newRequestKey(): string {
   ).join("");
 }
 
-// From Husk, the first subject that brings something, else the day.
+// From Remember, the first subject that brings something, else the day.
 function firstWhere(content: DayContent): PackWhere {
   const keys = new Set(content.pack.flatMap((row) => (row.subject ? [row.subject.key] : [])));
   const subject = content.subjects.find((item) => keys.has(item.key));

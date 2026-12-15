@@ -1,5 +1,5 @@
 /**
- * Komme/gå: a child's coming and going as Aula Connect sends it, the limits Aula sets on a plan,
+ * Coming and going: a child's coming and going as Aula Connect sends it, the limits Aula sets on a plan,
  * and the people who may collect the children.
  *
  * @packageDocumentation

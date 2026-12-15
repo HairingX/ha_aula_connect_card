@@ -53,7 +53,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // A group's children are asked when its list is opened, and again on **Opdater**, through the
+  // A group's children are asked when its list is opened, and again on **Refresh**, through the
   // login the contact lists come through, which answers from what it keeps; the card keeps them
   // only while it is shown.
   protected override content(

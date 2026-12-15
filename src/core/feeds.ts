@@ -377,7 +377,7 @@ export function feedCollection<K extends FeedKind>(
 
 /**
  * Makes the subscription of `kind` for the entry `entryId` again where Aula Connect refused it
- * with an error, as on a tap of **Opdater**; nothing where it stands otherwise.
+ * with an error, as on a tap of **Refresh**; nothing where it stands otherwise.
  */
 export function retryFeed(connection: HassConnection, entryId: string, kind: FeedKind): void {
   const state = feedCollection(connection, entryId, kind).state;

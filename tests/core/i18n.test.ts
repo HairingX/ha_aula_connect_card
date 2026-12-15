@@ -90,7 +90,13 @@ describe("the sheet's texts", () => {
     );
   });
 
-  it("name Komme/gå by the page's own name", () => {
+  it("name the presence page the same wherever it is named", () => {
+    expect(en("areaPresence")).toBe(en("navPresence"));
+    expect(en("itemPresence")).toBe(en("navPresence"));
+    expect(da("areaPresence")).toBe(da("navPresence"));
+  });
+
+  it("name the presence page by its own name", () => {
     expect(en("kgOverviewNotSaved", { n: 2, page: en("navPresence") })).toBe(
       `2 days not saved in ${en("navPresence")}`,
     );

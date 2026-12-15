@@ -3,7 +3,7 @@
 A Home Assistant dashboard, installed through HACS, from the Aula Connect integration
 (`HairingX/ha_aula_connect`): the dashboard strategy `custom:aula-connect`, whose views are built
 from the bundle's card elements - the children's bar and the overview on its first page, and the
-pages Vigtigt, Uge, Komme/gå, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. It shows the
+pages Important, Week, Coming and going, News, Pictures, Messages, Contacts and Notifications. It shows the
 children's day that matters now, when they come and go and who collects them, the timetable with
 the calendar's events in it, the week plan's
 tasks and notes, the things to bring as Aula Connect works them out from the family's standard
@@ -18,35 +18,34 @@ set up: the README.
   visual editor or a stub; the dashboard's settings, set in its own editor, are given to every
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
-- The overview, Vigtigt, Uge and Kontakter only show, but for an event's window, for **Ret**
-  and **Slet** of what is brought, and for the overview's ticks of homework done and things
-  packed, which change only what Aula Connect keeps, on a tap. Komme/gå,
+- The overview, Important, Week and Contacts only show, but for an event's window, for **Edit**
+  and **Delete** of what is brought, and for the overview's ticks of homework done and things
+  packed, which change only what Aula Connect keeps, on a tap. Coming and going,
   the overview's presence, request and plan windows, an event's window, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,
-  its one button naming it ("Meld syg i dag og send besked"), with no dialog to confirm it and no note
+  its one button naming it ("Report sick today and send message"), with no dialog to confirm it and no note
   that Aula is told. What cannot be taken back - a sick report, a message - is sent only after a
   choice made in the window, such as the child or the reply written, nothing chosen for the
   user: a tap in a pocket never sends it. A change that could not be sent or that Aula refused
   (`home_assistant_error`, or a refusal of Aula Connect's own) was not done: the window says so and
   offers it again on a tap. Only a change that went to Aula without a good answer is read back,
-  and the window says what Aula Connect found: done all the same ("Aula svarede med en fejl, men dit svar
-  'Deltager' er registreret."), not done, with the change offered again on a tap, or that it cannot
-  be seen whether it went through, with **Tjek igen**, which only reads it back and never sends the
+  and the window says what Aula Connect found: done all the same ("Aula answered with an error, but your answer 'Attending' is registered."), not done, with the change offered again on a tap, or that it cannot
+  be seen whether it went through, with **Check again**, which only reads it back and never sends the
   change, the change itself not offered again meanwhile. Where part of it fails, the window says
   what was done and offers the rest again. A post, an album's pictures and a thread are marked read only by their own button, never by
   being shown, with one exception, as Aula does: a picture opened is marked seen, and an album
   opened has its own notifications deleted. What is
   opened closes again by itself.
-- The overview shows, in Rækker and Kolonner, each child's day with what to bring and the next
-  school days' homework and notes, ticked - in Rækker only the first of those days open and each
-  later one a line that opens on a tap, in Kolonner every one open; on Tavle the children's own
+- The overview shows, in Rows and Columns, each child's day with what to bring and the next
+  school days' homework and notes, ticked - in Rows only the first of those days open and each
+  later one a line that opens on a tap, in Columns every one open; on Board the children's own
   view - their day, what to pack and their homework - and nothing that is the family's: no
-  **Mangler jer**, no requests, no tiles and no **Det sker**.
+  **Waiting for you**, no requests, no tiles and no **Coming up**.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. When the children come and go, who may collect them,
-  sickness, vacations and vacation requests are Komme/gå, a page of their own with Aula's three
-  parts in Aula's order - Tider, Fravær and Henteansvarlige - at the path `presence`.
+  sickness, vacations and vacation requests are Coming and going, a page of their own with Aula's three
+  parts in Aula's order - Times, Absence and Pickup people - at the path `presence`.
 - The children's bar's choice (hidden children, the overview's look, the guardian last acted as)
   is kept per device in browser storage, wrapped in try/catch: ids and words, never a child's
   data. People standing in for children come from configuration.
@@ -56,10 +55,10 @@ set up: the README.
   the pictures, the messages and the contact lists are each read through one login, the first the
   user may read them through, as Aula Connect lists the user's own first.
 - The dashboard strategy `custom:aula-connect` is defined as soon as the bundle loads. Its pages are
-  Home Assistant's own tabs, which carry no count: what is unread is counted in **Mangler jer**;
+  Home Assistant's own tabs, which carry no count: what is unread is counted in **Waiting for you**;
   `tabs: false` makes them subviews, reached from the overview's tiles.
 - The day that matters is today while any child's day goes on - until it is checked out, does not
-  come, has had its last lesson where Komme/gå is not used, or its institution closes - then the
+  come, has had its last lesson where Coming and going is not used, or its institution closes - then the
   next school day; the cards
   share one store and one clock per connection, in `src/core/`.
 - The layers stay apart: `src/model/` builds plain views from the store's data and imports no
@@ -213,16 +212,16 @@ set up: the README.
     by the listed change it names: found done, the window's change is done; found not done, it is
     offered again; a change it clashed with offers it again once that one is settled or listed no
     more, or each of the window's children it has is found `done` or `not_done`, as Aula Connect
-    holds a change back per child. **Tjek igen** is `aula_connect/check` with `unsettled_id` alone; it answers `result` and
+    holds a change back per child. **Check again** is `aula_connect/check` with `unsettled_id` alone; it answers `result` and
     `found`, sends nothing to Aula, and what it found is said in the change's own words. A change
     sent while the same is listed is refused with `unsettled` and `same`: it is held as that
-    change is, with its **Tjek igen**, never shown as a failure nor offered again. A change Aula
+    change is, with its **Check again**, never shown as a failure nor offered again. A change Aula
     Connect could not note before sending it is refused with `home_assistant_error` and the
-    translation key `not_written`: nothing was sent, and it is offered again. "Venter på Aula" on
+    translation key `not_written`: nothing was sent, and it is offered again. "Waiting for Aula" on
     the overview lists every listed change the cards have words for but one being sent, each
-    opening its page and window, with **Tjek igen** until it is settled. Komme/gå follows its
+    opening its page and window, with **Check again** until it is settled. Coming and going follows its
     changes the same way, and keeps in memory only a child's day surely not saved, or whose
-    save's answer was lost until Aula Connect answers its `request`, with what was written for it; Tider shows each listed change of the times on each day it covers, and Henteansvarlige
+    save's answer was lost until Aula Connect answers its `request`, with what was written for it; Times shows each listed change of the times on each day it covers, and Pickup people
     each listed change of a name.
   - `aula_connect/posts/subscribe` with `entry_id`, where the entry reads `news`, sends the
     login's newest posts, `posts`, each with `id`, `title`, `html`, `time`, `unread` (while Aula
@@ -231,7 +230,7 @@ set up: the README.
     `attachments` (`name`, `url`, `thumbnail`, `media`) and `children`, the ids of the children
     Aula relates it to; a post that names none is for every child. The posts are read when the
     first subscription of any screen starts, and again only when a notification of a post comes
-    while one is subscribed, or on **Opdater**: never at an interval. `aula_connect/post/seen`
+    while one is subscribed, or on **Refresh**: never at an interval. `aula_connect/post/seen`
     with `entry_id` and `post_id` tells Aula the post was seen, where the entry allows
     `news_seen`, on a tap, and answers `marked`, how many of Aula's notifications of it went; its
     errors are those of the other changes.
@@ -253,7 +252,7 @@ set up: the README.
     `album_id`, sent when an album is opened, deletes its own notifications, that it was shared
     or had pictures added; `aula_connect/media/shown` with `entry_id` and `media_id`, sent when a
     picture is opened, deletes the badges that it is new or that the guardian is tagged in it;
-    and `aula_connect/album/seen` with `entry_id` and `album_id`, on a tap of "Markér som set",
+    and `aula_connect/album/seen` with `entry_id` and `album_id`, on a tap of "Mark as seen",
     deletes the badges of every unseen picture of the album. Neither of the first two asks Aula
     anything where there is nothing to delete.
   - `aula_connect/messages/subscribe` with `entry_id`, where the entry reads `messages`, sends the
@@ -265,9 +264,9 @@ set up: the README.
     an hour old, at its start too.
     `aula_connect/threads/page` with `entry_id` and `page` (1 and up, the first the one after the
     newest) answers with that page of the threads further back, `threads` as the subscription
-    sends them and `more`; it only reads, and is asked as the foot of the Beskeder list nears the
+    sends them and `more`; it only reads, and is asked as the foot of the Messages list nears the
     screen, one page at a time, never again by itself after it failed: the list says so, with
-    "Prøv igen". The threads read further back are kept in the card only while Beskeder is shown:
+    "Try again". The threads read further back are kept in the card only while Messages is shown:
     shown anew, or its entry loaded anew, it starts from the newest. Its errors are `not_found`,
     `not_allowed`, `invalid_format` and `home_assistant_error`.
     `aula_connect/thread` with `entry_id` and `thread_id` answers with the `thread` (`id`,
@@ -282,7 +281,7 @@ set up: the README.
     `aula_connect/thread/read` with `entry_id` and `thread_id` tells Aula the thread was read,
     where the entry allows `read_messages`, on a tap, and answers `marked`;
     `aula_connect/thread/unread` with the same tells Aula the thread was not read, as Aula's
-    "Markér som ulæst" does, with the same right, on a tap of a thread the card knows is read,
+    "Mark as unread" does, with the same right, on a tap of a thread the card knows is read,
     and answers `marked`, whether it was sent; `aula_connect/thread/reply` with `entry_id`, `thread_id` and
     `text` replies to everyone in it, where the entry allows `messages`, on a tap, and answers
     `read`, whether the thread was marked read to the reply after; their errors are those of the
@@ -300,7 +299,7 @@ set up: the README.
     where not told), `address`, `home_phone`, `mobile_phone`, `work_phone` and `email` (null where
     not shown). The groups are one list to choose from,
     under the children shown in them where they are not all one child's. Aula
-    Connect keeps each list in memory a week after it was read, then forgets it; **Opdater**
+    Connect keeps each list in memory a week after it was read, then forgets it; **Refresh**
     forgets them all and reads the groups again, and a reload or an unload forgets them.
     Both only read; a group none of the children is in is `not_found`. Other families' data: kept
     in the card only while it is shown, never in browser storage.
@@ -321,7 +320,7 @@ set up: the README.
     at their start; where something was read before, a read that fails sends that.
     `aula_connect/refresh` with `entry_id` and `kind` (`posts`, `albums`, `threads`, `contacts`,
     `notifications`, each needing its read, `notifications` that of `unread`) reads it on a tap
-    of **Opdater**, by Home Assistant's debouncer: it reads at once and answers once it is read,
+    of **Refresh**, by Home Assistant's debouncer: it reads at once and answers once it is read,
     but within ten seconds of a read it started, it answers at once and reads at the end of those
     ten seconds, once for every tap meanwhile. The subscriptions send what it changed.
   - `aula_connect/notifications/items` with `entry_id` and `kind` (one of the kinds of
@@ -355,9 +354,9 @@ set up: the README.
     again when `unread/subscribe` changes that kind.
   - `aula_connect/notifications/clear` with `entry_id` and `kind`, or none for every part, where
     the entry allows `clear_notifications`, tells Aula once to clear the guardian's notifications
-    of the part of Aula the kind is in, as Aula's "Ryd notifikationer fra" does: `calendar`
-    (Kalender), `presence` (Komme/gå), `messages` (Beskeder), `documents` (Dokumenter), `posts`
-    and `file_scanning` together (Overblik), and `pictures` (Galleri, the notifications of new
+    of the part of Aula the kind is in, as Aula's "clear notifications from" does: `calendar`
+    (Calendar), `presence` (Coming and going), `messages` (Messages), `documents` (Documents), `posts`
+    and `file_scanning` together (Overview), and `pictures` (Gallery, the notifications of new
     pictures included, though Aula's portal counts them apart); `schedule` and `administration` are `not_supported`. Without `kind`, only the parts with something
     unread are cleared, and nothing is sent where none has. It answers `cleared`, how many unread
     items of each kind it cleared (a kind with none left out), and where the messages were
@@ -378,7 +377,7 @@ set up: the README.
     guardian may plan for the child; `pickup`, `parents` (`name`, `relation`) and `others`
     (`id`, `name`); and `often`, the `entry` and `exit` times ("HH:MM") and the names who
     collected it (`picked_up_by`) Aula Connect found used most in the last 60 days, five of each
-    at most, most used first. The store subscribes each child for this week and next; Tider browsed to other
+    at most, most used first. The store subscribes each child for this week and next; Times browsed to other
     weeks subscribes for that week apart, kept a minute after it moves on; one refused is asked
     again as the others are. A day is planned only where the entry allows `presence_plans`, `custody` is true and
     it is not `locked`; every change goes through the entry the plans are read through.
@@ -397,7 +396,7 @@ set up: the README.
     subscription sends what they changed, and their errors are those of the other changes.
   - `aula_connect/go_home_with` with `entry_id` and `child_id` answers `children`, those the
     child may go home with, each `name` and `group` (null without one); it only reads, and is
-    asked when **Gå hjem med** is chosen, kept only while the window is open.
+    asked when **Goes home with** is chosen, kept only while the window is open.
   - `aula_connect/opening_hours` with `entry_id`, `child_id`, `start` and `end` (both included, at
     most 62 days apart) answers with the child's institution's `closed_days` (`name`, `start`,
     `end`, both included) and its `days` from `start` to `end` (`date`, `closed`, and `open` and

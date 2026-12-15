@@ -1,5 +1,5 @@
 /**
- * Fravær: the vacation requests and the vacations of the children shown, each told once for every
+ * Absence: the vacation requests and the vacations of the children shown, each told once for every
  * child it concerns, as a family thinks of them.
  *
  * @packageDocumentation

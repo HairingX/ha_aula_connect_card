@@ -557,7 +557,7 @@ export const blocks = css`
     overflow-wrap: anywhere;
   }
 
-  /* Husk heads Vigtigt: each thing in its subject's colour, as its part of the day's bar. */
+  /* Remember heads Important: each thing in its subject's colour, as its part of the day's bar. */
   .note-pack {
     flex-direction: row;
     flex-wrap: wrap;
@@ -586,7 +586,7 @@ export const blocks = css`
   .label.opens-thing {
     padding-inline-end: 2px;
   }
-  /* Vigtigt's box is named by a flag in its corner, not a heading over it. */
+  /* Important's box is named by a flag in its corner, not a heading over it. */
   .vital {
     position: relative;
   }
@@ -601,7 +601,7 @@ export const blocks = css`
     padding-inline-end: calc(var(--aula-space-3) * 2 + 16px);
   }
   /*
-   * After the timetable, Vigtigt has no box: Husk follows the bar it comes from, with a line
+   * After the timetable, Important has no box: Remember follows the bar it comes from, with a line
    * below it, and what the plan marks follows in rows beside one flag.
    */
   [data-block="timetable"] + [data-block="task"] .vital {
@@ -637,7 +637,7 @@ export const blocks = css`
     font-size: var(--aula-font-s);
     font-weight: var(--aula-normal);
   }
-  /* Ret stands quietly at the end of Husk's line, out of the way of the things. */
+  /* Ret stands quietly at the end of Remember's line, out of the way of the things. */
   .pack-edit:not(.text-button) {
     display: inline-flex;
     align-items: center;
@@ -1652,7 +1652,7 @@ export const weekStyles = css`
   .day-row:not(.focus-day) > .day-body {
     padding-top: var(--aula-space-2);
   }
-  /* An open day's Husk sits close under its bar, the timetable's line moving below it. */
+  /* An open day's Remember sits close under its bar, the timetable's line moving below it. */
   .day-body [data-block="timetable"]:has(+ [data-block="task"] .note-pack) {
     padding-bottom: 0;
     border-bottom: 0;
@@ -2124,7 +2124,7 @@ export const family = css`
     background: var(--aula-fill-muted);
     color: var(--aula-text);
   }
-  /* Fravær's two ways in side by side, as wide as the card allows. */
+  /* Absence's two ways in side by side, as wide as the card allows. */
   .absence-actions {
     display: grid;
     max-width: 560px;
@@ -4549,7 +4549,7 @@ export const family = css`
 `;
 
 /**
- * Komme/gå: its tabs, Tider's rows and days coming, the sheet that changes the times, and the
+ * Coming and going: its tabs, Times's rows and days coming, the sheet that changes the times, and the
  * snackbar. The colours that must stay readable on any theme are worked out from it on the card.
  */
 export const presence = css`
@@ -4567,7 +4567,7 @@ export const presence = css`
     outline: 2px solid var(--kg-ring);
     outline-offset: 2px;
   }
-  /* The tabs: Aula's three parts of Komme/gå, the chosen one underlined. */
+  /* The tabs: Aula's three parts of Coming and going, the chosen one underlined. */
   .kg-tabs {
     display: flex;
     gap: var(--aula-space-1);

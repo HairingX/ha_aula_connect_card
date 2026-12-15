@@ -1,5 +1,5 @@
 /**
- * What Komme/gå measures and moves on the page after a render: the live region into an open sheet,
+ * What Coming and going measures and moves on the page after a render: the live region into an open sheet,
  * the sheet's room for its foot, the page's room for the snackbar, and the focus where the button
  * that had it is gone.
  *

@@ -1,5 +1,5 @@
 /**
- * Driving Komme/gå in tests: its card mounted on made-up plans, and the sheet's fields.
+ * Driving Coming and going in tests: its card mounted on made-up plans, and the sheet's fields.
  *
  * @packageDocumentation
  */
@@ -35,7 +35,7 @@ export function commands(overrides: Commands = {}): Commands {
   };
 }
 
-/** Mounts Komme/gå, or another card given by `tag`, on the made-up plans at Thursday 10:00. */
+/** Mounts Coming and going, or another card given by `tag`, on the made-up plans at Thursday 10:00. */
 export function presence(options: MountOptions & { tag?: string } = {}): ReturnType<typeof mount> {
   const { tag = PRESENCE, ...rest } = options;
   return mount(tag, "thu-1000", {
@@ -112,7 +112,7 @@ export function snack(card: Card): string {
   return texts(card, ".kg-snack-text").join(" ");
 }
 
-/** Runs each test of Komme/gå on fake timers, from a page loaded anew. */
+/** Runs each test of Coming and going on fake timers, from a page loaded anew. */
 export function usePresenceTests(): void {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });

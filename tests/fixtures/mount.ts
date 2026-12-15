@@ -51,7 +51,7 @@ export interface MountOptions {
   readonly states?: FakeHassOptions["states"];
   /** What `aula_connect/event` answers besides the fixtures' events, by the event's id. */
   readonly events?: FakeHassOptions["events"];
-  /** The tab of Komme/gå to show, by its id's end: `absence` or `pickup`. */
+  /** The tab of Coming and going to show, by its id's end: `absence` or `pickup`. */
   readonly tab?: string;
 }
 

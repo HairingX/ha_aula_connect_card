@@ -1,7 +1,7 @@
 /**
- * Komme/gå's Tider: the day that matters, each child's coming and going in a row that opens the
+ * Coming and going's Times: the day that matters, each child's coming and going in a row that opens the
  * sheet, the days coming by week, and the snackbar that says how a save went, on every page that
- * shows Komme/gå's times. What failed or could not be confirmed is marked where its day is shown.
+ * shows Coming and going's times. What failed or could not be confirmed is marked where its day is shown.
  *
  * @packageDocumentation
  */
@@ -113,7 +113,7 @@ export function planOn(
 }
 
 /**
- * Returns the weeks beyond this week and next Tider shows the coming and going of: those
+ * Returns the weeks beyond this week and next Times shows the coming and going of: those
  * unfolded from `first`, and those with a record.
  */
 export function shownWeeks(
@@ -140,7 +140,7 @@ export interface DayOf {
   readonly day: Day;
 }
 
-/** A child's day Komme/gå marks: where a save not done, or a change Aula Connect lists, is shown. */
+/** A child's day Coming and going marks: where a save not done, or a change Aula Connect lists, is shown. */
 export interface Mark extends DayOf {
   /** What tells it from every other mark. */
   readonly id: string;
@@ -154,7 +154,7 @@ export interface Mark extends DayOf {
   readonly record: boolean;
 }
 
-/** The commands of Komme/gå's times, as Aula Connect lists them. */
+/** The commands of Coming and going's times, as Aula Connect lists them. */
 const PLAN_COMMANDS: ReadonlySet<string> = new Set(["plan/save", "plan/delete_repeat"]);
 
 // How many days on from a listed change's first day, or today, its first school day is looked
@@ -205,7 +205,7 @@ function listedOn(
 }
 
 /**
- * Returns the days Komme/gå marks from `today` on, the soonest first: the records of the days not
+ * Returns the days Coming and going marks from `today` on, the soonest first: the records of the days not
  * saved, and of `listed` the changes of the times not settled, of the children `own` where given.
  */
 export function marksOf(
@@ -329,7 +329,7 @@ export function snackbar(
   </div>`;
 }
 
-/** A child's row of a day, as Tider and the overview show it. */
+/** A child's row of a day, as Times and the overview show it. */
 export interface DayRow {
   /** The child, its entries and its day. */
   readonly item: SheetChild;
@@ -339,7 +339,7 @@ export interface DayRow {
   readonly record: PlanRecord | undefined;
   /**
    * The change of its times Aula Connect lists on the day, where it has no record: one not settled
-   * first, with its **Tjek igen**.
+   * first, with its **Check again**.
    */
   readonly listed: ListedChange | undefined;
 }
@@ -415,7 +415,7 @@ function recordLine(
   };
 }
 
-/** Tells whether a listed change waits for its **Tjek igen**: neither being sent nor settled. */
+/** Tells whether a listed change waits for its **Check again**: neither being sent nor settled. */
 function checks(change: ListedChange | undefined): change is ListedChange {
   return change !== undefined && change.status !== "sending" && !settled(change);
 }
@@ -481,7 +481,7 @@ function markOf(waits: boolean, listed: ListedChange | undefined): string {
 
 /** What the rows of a day open. */
 export interface RowActions {
-  /** Komme/gå's memory. */
+  /** Coming and going's memory. */
   readonly records: PlanRecords;
   /** Whether the connection is up. */
   readonly online: boolean;
@@ -551,7 +551,7 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
 }
 
 /**
- * The children a day's **Ret for …** chooses: those the children's bar shows whose day may be
+ * The children a day's **Change for …** chooses: those the children's bar shows whose day may be
  * planned, is not being saved, and has no listed change not settled.
  */
 function editable(rows: readonly DayRow[]): DayRow[] {
@@ -565,7 +565,7 @@ function editable(rows: readonly DayRow[]): DayRow[] {
   );
 }
 
-/** Returns the label of a day's **Ret for …**: for all, for some by name, or the day alone. */
+/** Returns the label of a day's **Change for …**: for all, for some by name, or the day alone. */
 function editLabel(
   rows: readonly DayRow[],
   chosen: readonly DayRow[],
@@ -587,7 +587,7 @@ function editLabel(
   });
 }
 
-/** What Tider is given at each render. */
+/** What Times is given at each render. */
 export interface TiderView {
   /** The children the children's bar shows. */
   readonly rows: (day: Day) => DayRow[];
@@ -627,7 +627,7 @@ function hoursOf(
   });
 }
 
-/** Returns the day that matters for Tider, as the plans and hours of the children shown say. */
+/** Returns the day that matters for Times, as the plans and hours of the children shown say. */
 function tiderDay(view: TiderView, ctx: ViewContext): Day {
   const rows = view.rows(ctx.today).filter((row) => !row.item.hidden);
   const ends = childEnds(
@@ -639,7 +639,7 @@ function tiderDay(view: TiderView, ctx: ViewContext): Day {
   return mattersDay(ctx.today, ctx.minute, ends);
 }
 
-/** Returns the day Tider shows: the day chosen with the switch, else the day that matters. */
+/** Returns the day Times shows: the day chosen with the switch, else the day that matters. */
 export function tiderShownDay(view: TiderView, ctx: ViewContext): Day {
   const matters = tiderDay(view, ctx);
   return isWeekend(ctx.today) ? matters : (view.chosenDay ?? matters);
@@ -656,7 +656,7 @@ function rowsOf(
   </ul>`;
 }
 
-/** Renders Tider. */
+/** Renders Times. */
 export function renderTider(
   view: TiderView,
   ctx: ViewContext,
@@ -932,7 +932,7 @@ function comingDay(
 }
 
 /**
- * Makes the rows of a day of the children `items`, as the store, Komme/gå's records and the changes
+ * Makes the rows of a day of the children `items`, as the store, Coming and going's records and the changes
  * Aula Connect lists, `listed`, hold them: each change on every day it covers, so that a row is
  * marked only where the change touches its day; a child the children's bar hides only on a day with
  * a change, so that what was not saved is never out of sight.
@@ -951,7 +951,7 @@ export function rowsFor(
       const { child } = item.family;
       // A row is one change: what it says, and what a tap on it does, are that change's.
       const record = kept.find((each) => each.child.child_id === child.child_id);
-      // Of the changes listed on its day, a row shows first one not settled, with its Tjek igen.
+      // Of the changes listed on its day, a row shows first one not settled, with its Check again.
       const [change] = placed
         .filter((each) => each.childId === child.child_id)
         .map((each) => each.change)
@@ -996,7 +996,7 @@ function painted(color: string): Rgb | undefined {
 }
 
 /**
- * Sets Komme/gå's colours on `host` from Home Assistant's theme as it is on it: the text on a
+ * Sets Coming and going's colours on `host` from Home Assistant's theme as it is on it: the text on a
  * filled button, the accent and focus ring, and the error, each readable on the card. Returns
  * the colours set, by their CSS name, so that a card sets them again only when they change.
  */
@@ -1021,7 +1021,7 @@ export function applyTheme(host: HTMLElement, last: string): string {
 export interface HostParts {
   /** The card. */
   readonly state: CardState;
-  /** Komme/gå's memory of the connection. */
+  /** Coming and going's memory of the connection. */
   readonly records: PlanRecords;
   /** The store's data as it is now; undefined before it has any. */
   readonly snapshot: () => StoreSnapshot | undefined;
@@ -1060,7 +1060,7 @@ export function sheetHost(parts: HostParts): SheetHost {
   };
 }
 
-/** Keeps a card told of every change of Komme/gå's memory of its connection. */
+/** Keeps a card told of every change of Coming and going's memory of its connection. */
 export class RecordsLink {
   readonly #changed: () => void;
   #records: PlanRecords | undefined;
@@ -1109,11 +1109,11 @@ export interface DayTimes {
   /** How the child comes and goes, as the overview's line says it; undefined without a plan. */
   readonly line: string | undefined;
   /**
-   * Why the day cannot be planned, in Tider's words; undefined where it can, and where only the
+   * Why the day cannot be planned, in Times's words; undefined where it can, and where only the
    * user's rights keep it from being planned, which is not said.
    */
   readonly why: string | undefined;
-  /** Whether Tider's sheet opens for it: it may be planned, and no change of it is on its way. */
+  /** Whether Times's sheet opens for it: it may be planned, and no change of it is on its way. */
   readonly opens: boolean;
 }
 
@@ -1141,7 +1141,7 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
 /**
  * Renders the overview's line of a child's coming and going on the day it shows, itself a button:
  * it opens the sheet for that day with the child chosen, where its day may be planned and the
- * connection is up, else `show`, the child's window, which says why. Beside it **Ret**, which opens
+ * connection is up, else `show`, the child's window, which says why. Beside it **Edit**, which opens
  * the sheet too; and what was not saved beside what Aula has, where a save went wrong. Nothing for
  * a day with neither.
  */
@@ -1212,8 +1212,8 @@ export function overviewTimes(
 }
 
 /**
- * Renders the overview's line of the days not saved in Komme/gå that it does not show, once the
- * snackbar is closed: a tap opens Tider at the first of them.
+ * Renders the overview's line of the days not saved in Coming and going that it does not show, once the
+ * snackbar is closed: a tap opens Times at the first of them.
  */
 export function elsewhereLine(
   records: readonly Mark[],

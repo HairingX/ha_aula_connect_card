@@ -676,7 +676,7 @@ const TEXTS = {
     "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",
     "Svaret kom ikke tilbage. Du kan roligt slette igen: er ændringen allerede slettet, sker der ikke mere.",
   ],
-  // Komme/gå: the times, and who may collect a child
+  // Coming and going: the times, and who may collect a child
   navPresence: ["Coming and going", "Komme/gå"],
   planNone: ["No times", "Ingen tider"],
   planComes: ["Comes {time}", "Kommer {time}"],
@@ -888,7 +888,7 @@ const TEXTS = {
   notificationsAll: ["All areas", "Alle områder"],
   areaCalendar: ["Calendar", "Kalender"],
   areaSchedule: ["Schedule", "Skema"],
-  areaPresence: ["Comings and goings", "Komme/gå"],
+  areaPresence: ["Coming and going", "Komme/gå"],
   areaMessages: ["Messages", "Beskeder"],
   areaOverview: ["Overview", "Overblik"],
   areaGallery: ["Gallery", "Galleri"],
@@ -897,7 +897,7 @@ const TEXTS = {
   areaFileScanning: ["File scanning", "Filscanning"],
   itemEvent: ["Event", "Begivenhed"],
   itemSchedule: ["A change of the timetable", "En ændring i skemaet"],
-  itemPresence: ["Comings and goings", "Komme/gå"],
+  itemPresence: ["Coming and going", "Komme/gå"],
   itemThread: ["Thread", "Tråd"],
   itemPost: ["Post", "Opslag"],
   itemPictures: ["Pictures", "Billeder"],
@@ -1006,7 +1006,7 @@ const TEXTS = {
   lookRows: ["Rows", "Rækker"],
   lookColumns: ["Columns", "Kolonner"],
   lookBoard: ["Board", "Tavle"],
-  // Komme/gå
+  // Coming and going
   kgTabTimes: ["Times", "Tider"],
   kgTabAbsence: ["Absence", "Fravær"],
   kgTabPickup: ["Pickup people", "Henteansvarlige"],
