@@ -1309,6 +1309,15 @@ function childWindow(
     : shown
       ? presenceText(shown, item, ctx, true)
       : undefined;
+  // While the child that came is there, how long counts on with the clock.
+  const there =
+    isToday && !vacation && shown?.kind === "here" && came && !went
+      ? [
+          t("presenceStayed", {
+            duration: stayedText(Math.max(0, ctx.minute - minutesOf(came)), ctx),
+          }),
+        ]
+      : [];
   const go = whileOnline(state, WINDOW_WAIT);
   // Each window the child's opens stands over it, and comes back to it by Tilbage.
   const over = (open: () => void): (() => void) =>
@@ -1369,7 +1378,7 @@ function childWindow(
         : link(`child-sick|${id}`, t("reportSickTitle"), sick, "mdi:thermometer", "filled-button");
   return modal(
     html`${head(t("presenceTitle", { name: face.name, day: whenText(day ?? ctx.today, ctx) }), [t("presenceMeta", { day: formatDay(day ?? ctx.today, ctx.language) })], [], ctx, close, faceImage(face, "window-face"))}
-      ${now === undefined ? nothing : ticket(ctx.today, t("presenceNow"), now, [], ctx)}
+      ${now === undefined ? nothing : ticket(ctx.today, t("presenceNow"), now, there, ctx)}
       ${section(t("presenceTimes"), rows)}
       ${
         shown

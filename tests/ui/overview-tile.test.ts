@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
+import { MINUTE_MS, TICK_DELAY_MS } from "../../src/core/clock.ts";
 import { setLook } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { goneHomeOf, todayOf } from "../fixtures/family.ts";
@@ -186,6 +187,19 @@ describe("a child's head on the overview", () => {
     await tap(card, ".detail-close");
     await tap(card, ".ov-big");
     expect(windowText(card)).toContain("fredag");
+  });
+
+  it("counts under now in today's window how long a child that came is there, minute by minute", async () => {
+    const { card } = await presence({
+      tag: OVERVIEW,
+      clock: local(TODAY, "10:42"),
+      today: ida({ status: 3, check_in: "07:49", check_out: null }),
+    });
+    await tap(card, '[data-detail="presence|1001"]');
+    expect(texts(card, "dialog .detail-ticket .detail-under")).toEqual(["I skole 2 t 53 min"]);
+    await vi.advanceTimersByTimeAsync(MINUTE_MS + TICK_DELAY_MS);
+    await card.updateComplete;
+    expect(texts(card, "dialog .detail-ticket .detail-under")).toEqual(["I skole 2 t 54 min"]);
   });
 
   it("says a child gone home without the time it came by its presence alone", async () => {

@@ -209,6 +209,7 @@ const TEXTS = {
   tileSelf: ["Goes alone", "Går selv"],
   tileLeaves: ["Leaves", "Går"],
   tileStayed: ["At school", "I skole"],
+  presenceStayed: ["At school {duration}", "I skole {duration}"],
   tileHours: ["{h} h {m} min", "{h} t {m} min"],
   tileMinutes: ["{m} min", "{m} min"],
   tileWith: ["with {name}", "med {name}"],

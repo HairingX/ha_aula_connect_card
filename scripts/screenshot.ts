@@ -1485,6 +1485,18 @@ const SETS: Record<string, () => Shot[]> = {
   phone,
   review: () => [
     ...SCENARIOS.map((item) => shot("week", item.id, 380)),
+    // A child there: today's window counts how long it has been there.
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      (["da", "en-US"] as const).map((locale) =>
+        shot("overview", "thu-1000", 400, {
+          theme,
+          locale,
+          children: 2,
+          dialog: PRESENCE,
+          tag: "presence-here",
+        }),
+      ),
+    ),
     // A child gone home, the overview on the next day: its presence opens today's window.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).map((locale) =>
