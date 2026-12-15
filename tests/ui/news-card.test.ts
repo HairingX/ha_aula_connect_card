@@ -206,6 +206,7 @@ describe("the news feed", () => {
   it("counts the unread posts on the overview's tile from what is unread, reading no posts", async () => {
     const posts = vi.fn(() => POSTS);
     const { card } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: seeingUnread(CHILDREN),
       commands: {
         "aula_connect/posts/subscribe": posts,

@@ -291,6 +291,7 @@ describe("a login that belongs to another", () => {
 
   it("shows only the pages it shares, and what waits to be answered, with nothing to act on", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: shared(["day", "messages"]),
       today: pending,
       commands: commands(),

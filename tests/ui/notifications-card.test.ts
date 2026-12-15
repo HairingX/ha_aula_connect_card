@@ -556,12 +556,19 @@ describe("clearing notifications", () => {
 
 describe("the overview card", () => {
   it("has a tile of what is unread, going to the overview of it", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { children: SEEING, commands: commands() });
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: SEEING,
+      config: { tabs: false },
+      commands: commands(),
+    });
     expect(texts(card, ".ov-tile")).toContain("9 Notifikationer");
     await tap(card, ".ov-tile", "Notifikationer");
     expect(location.pathname).toBe("/lovelace/notifikationer");
     unmountAll();
-    const { card: none } = await mount(OVERVIEW, "thu-1000", { commands: commands() });
+    const { card: none } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
+      commands: commands(),
+    });
     expect(texts(none, ".ov-tile").join()).not.toContain("Notifikationer");
   });
 });

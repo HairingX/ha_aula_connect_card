@@ -319,12 +319,14 @@ describe("the contact lists", () => {
 
   it("has a tile on the overview where a login allows the contact lists", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: ALLOWING,
       commands: commands(),
     });
     expect(texts(card, ".ov-tile")).toContain("Kontakter");
     unmountAll();
     const { card: off } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: UNREAD,
       commands: commands(),
     });

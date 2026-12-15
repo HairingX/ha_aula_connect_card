@@ -1497,7 +1497,7 @@ const SETS: Record<string, () => Shot[]> = {
         }),
       ),
     ),
-    // With the pages as Home Assistant's tabs, the overview has no tiles of its own.
+    // With the pages as subviews, the overview has tiles to them.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).flatMap((locale) =>
         [400, 1216].map((width) =>
@@ -1505,8 +1505,8 @@ const SETS: Record<string, () => Shot[]> = {
             theme,
             locale,
             ...WAITING,
-            config: { tabs: true },
-            tag: "tabs",
+            config: { tabs: false },
+            tag: "tiles",
           }),
         ),
       ),

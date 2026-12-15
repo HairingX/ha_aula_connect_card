@@ -145,12 +145,14 @@ describe("the messages", () => {
 
   it("counts the unread threads on the overview's tile, only where reading them is allowed", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: seeingUnread(READING),
       commands: commands({ "aula_connect/unread/subscribe": () => UNREAD_ITEMS }),
     });
     expect(texts(card, ".ov-tile")).toContain("1 Beskeder");
     unmountAll();
     const { card: off } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: UNREAD,
       commands: commands(),
     });
@@ -158,7 +160,7 @@ describe("the messages", () => {
     unmountAll();
     const { card: left, hass } = await mount(OVERVIEW, "thu-1000", {
       children: READING,
-      config: { paths: { messages: false } },
+      config: { tabs: false, paths: { messages: false } },
       commands: commands(),
     });
     expect(texts(left, ".ov-tile").join()).not.toContain("Beskeder");

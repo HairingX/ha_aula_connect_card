@@ -196,7 +196,7 @@ function fields(t: Translate): Record<FieldName, FormSchema> {
     },
     sick: { name: "sick", default: true, selector: { boolean: {} } },
     vacation: { name: "vacation", default: true, selector: { boolean: {} } },
-    tabs: { name: "tabs", default: false, selector: { boolean: {} } },
+    tabs: { name: "tabs", default: true, selector: { boolean: {} } },
     sick_message: { name: "sick_message", selector: { text: { multiline: true } } },
     sick_write: { name: "sick_write", default: true, selector: { boolean: {} } },
     sick_threads: {

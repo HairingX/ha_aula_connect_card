@@ -994,10 +994,10 @@ const TEXTS = {
   clockLabel: ["School {span}; it is {now}", "Skole {span}; klokken er {now}"],
   editorDashboardSick: ["Reporting sick", "Sygemelding"],
   editorDashboardVacation: ["Vacations and vacation requests", "Ferie og ferieanmodninger"],
-  editorTabs: ["Tabs (beta)", "Faner (beta)"],
+  editorTabs: ["Tabs", "Faner"],
   editorTabsHelper: [
-    "The pages as Home Assistant's tabs at the top, in place of the overview's buttons to them.",
-    "Siderne som Home Assistants faner øverst, i stedet for oversigtens knapper til dem.",
+    "The pages as Home Assistant's tabs at the top. Off: the overview's buttons lead to them.",
+    "Siderne som Home Assistants faner øverst. Fra: oversigtens knapper fører til dem.",
   ],
   editorSenderHelper: [
     "The guardian Aula is told it is from, where both have Aula Connect. Empty: the one used last.",

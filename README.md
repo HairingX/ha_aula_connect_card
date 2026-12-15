@@ -38,12 +38,13 @@ Through HACS:
 In **Settings > Dashboards**, add a dashboard and choose **Aula Connect**. Its first page shows only
 what matters now: the children's bar and the overview, the whole width. What needs you comes to
 the overview by itself - a vacation request awaiting an answer, a child sick yesterday who may
-still be - and goes again once it is done. Under it the overview's pages are subviews, each under
-the children's bar: [Vigtigt](#vigtigt), [Uge](#uge), [Komme/gå](#kommegå), [Nyheder](#nyheder),
-[Billeder](#billeder), [Beskeder](#beskeder), [Kontakter](#kontakter) and
-[Notifikationer](#notifikationer); with `tabs` set, still in trial, they are Home Assistant's
-tabs at the top instead, each by its icon, and the overview has no tiles to them. A page of what Aula Connect lets you read nothing of - the news,
-the pictures, the messages, the contact lists or what is unread - is left out, with its tile.
+still be - and goes again once it is done. The overview's pages are Home Assistant's own tabs at
+the top, each by its icon, and each under the children's bar: [Vigtigt](#vigtigt), [Uge](#uge),
+[Komme/gå](#kommegå), [Nyheder](#nyheder), [Billeder](#billeder), [Beskeder](#beskeder),
+[Kontakter](#kontakter) and [Notifikationer](#notifikationer). With `tabs: false` they are
+subviews instead, reached from the overview's tiles, with a back arrow. A page of what Aula Connect
+lets you read nothing of - the news, the pictures, the messages, the contact lists or what is
+unread - is left out, with its tab or tile.
 Where the children cannot be listed when the dashboard is made, or none are, as while Home
 Assistant starts and Aula Connect logs in, every page is there.
 
@@ -57,7 +58,7 @@ strategy:
   children: [1001, 1002] # every child when left out
   sick: true # false leaves reporting sick out of Komme/gå
   vacation: true # false leaves the vacations out of Komme/gå; both false leave its Fravær out
-  tabs: false # true shows the pages as Home Assistant's tabs, in trial
+  tabs: true # false: the pages as subviews, reached from the overview's tiles
   subject_names:
     - aula: UUV
       name: Bevægelse
@@ -79,7 +80,7 @@ strategy:
 | `children`             | every child   | The children to show, by Aula's child id, in this order; the editor lists them by name.                              |
 | `sick`                 | `true`        | `false` leaves reporting sick out of Komme/gå.                                                                       |
 | `vacation`             | `true`        | `false` leaves the vacations and vacation requests out of Komme/gå; with `sick: false` too, Komme/gå has no Fravær.  |
-| `tabs`                 | `false`       | `true` shows the pages as Home Assistant's tabs, in place of the overview's tiles, in trial: **Faner (beta)**.       |
+| `tabs`                 | `true`        | `false` shows the pages as subviews, reached from tiles on the overview, in place of Home Assistant's tabs.          |
 | `subject_names`        | none          | [Names, colours and merging](#subject-names) for lesson titles, over the built-in ones.                              |
 | `expand_abbreviations` | `true`        | `false` shows the subjects' abbreviations as Aula has them, in place of the [built-in names](#subject-names).        |
 | `people`               | none          | A `person` whose name and picture stand in for a child's, on every page.                                             |
@@ -329,8 +330,8 @@ goes into another week, a thin line with the new week's number marks it.
 
 The overview is a snapshot of the day that matters; **Uge** is for browsing. Everything on it
 that has a window of its own opens it in one tap, as [What each tap opens](#what-each-tap-opens)
-lists. On a screen wide enough, the tiles and **Det sker** stand in a column at the right, apart from the
-children.
+lists. On a screen wide enough, **Mangler jer**, the tiles where `tabs` is off, and **Det sker**
+stand in a column at the right, apart from the children.
 
 ![What waits for the family, on a wide screen](docs/overview-thu-1000-1920-light-blue-da-2child-attention.png)
 
@@ -416,7 +417,7 @@ takes the focus, and closing it gives the focus back to what was tapped.
 | A thing to bring                                                            | [Its window](#things-to-bring), with what it holds for the child.                                                                                                           |
 | A vacation request                                                          | Its answer.                                                                                                                                                                 |
 | A row of **Mangler jer**                                                    | The request's, the invitation's, the meeting's or the thread's window; a count, its area of [Notifikationer](#notifikationer).                                              |
-| A tile                                                                      | Its page.                                                                                                                                                                   |
+| A tile, where `tabs` is off                                                 | Its page.                                                                                                                                                                   |
 | An event in **Det sker**                                                    | Its window.                                                                                                                                                                 |
 | A day an institution is closed in **Det sker**                              | The institution's hours, that day marked.                                                                                                                                   |
 | A vacation or a birthday in **Det sker**, the day's title, the shared title | Nothing: they have no window of their own. The vacations are in [Fravær](#fravær).                                                                                          |
@@ -893,7 +894,7 @@ the video; where Aula's storage keeps the page from reading it, it opens on its 
 from there. **Fuld skærm** hides the browser too, where it lets a page do so. As Aula does, where they allow it, opening an album tells Aula it was
 opened, which takes away its own notifications that it was shared or had pictures added, and
 opening an unseen picture tells Aula it was seen; nothing else is marked seen by being shown. An
-album an address names that is no longer among the newest is read by its id. The overview's **Billeder** tile counts the unseen pictures. Aula's
+album an address names that is no longer among the newest is read by its id. **Mangler jer** counts the unseen pictures, as the overview's **Billeder** tile does where `tabs` is off. Aula's
 links to the pictures expire within the hour, so Aula Connect never sends albums older than 45
 minutes while the page is shown, and reads them again when Aula tells of new pictures; **Opdater**,
 at the top, has them read now.
@@ -926,8 +927,8 @@ longer among the newest is found further back by its id. Scrolled towards the en
 **Beskeder** reads the threads further back from Aula, a page at a time, saying **Henter flere
 tråde…** while they come and **Ikke flere tråde** once there are none; where a page could not be
 read, **Prøv igen** reads it again, and nothing is read again by itself. They are kept only while
-**Beskeder** is shown: opened again, it starts from the newest. The overview's **Beskeder** tile
-counts the unread threads. A message's text keeps its paragraphs, bold, italic, underline, lists and links, as a post's does.
+**Beskeder** is shown: opened again, it starts from the newest. **Mangler jer** counts the
+unread threads, as the overview's **Beskeder** tile does where `tabs` is off. A message's text keeps its paragraphs, bold, italic, underline, lists and links, as a post's does.
 
 ![A thread](docs/messages-thu-1000-380-light-blue-da-2child-thread.png)
 

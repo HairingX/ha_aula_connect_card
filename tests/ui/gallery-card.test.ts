@@ -225,6 +225,7 @@ describe("the gallery", () => {
   it("counts the unseen pictures on the overview's tile from what is unread, reading no albums", async () => {
     const albums = vi.fn(() => ALBUMS);
     const { card } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       children: seeingUnread(CHILDREN),
       commands: commands({
         "aula_connect/albums/subscribe": albums,

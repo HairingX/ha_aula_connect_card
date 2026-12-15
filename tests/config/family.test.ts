@@ -130,9 +130,9 @@ describe("the family's cards' configuration", () => {
     });
   });
 
-  it("leaves the pages to Home Assistant's tabs only where tabs is set", () => {
-    expect(resolveOverviewConfig({}).tabs).toBe(false);
-    expect(resolveOverviewConfig({ tabs: true }).tabs).toBe(true);
+  it("leaves the pages to Home Assistant's tabs unless tabs is off", () => {
+    expect(resolveOverviewConfig({}).tabs).toBe(true);
+    expect(resolveOverviewConfig({ tabs: false }).tabs).toBe(false);
     expect(() => resolveOverviewConfig({ tabs: "yes" })).toThrow("tabs: must be true or false");
     expect(() => {
       assertDashboardConfig({ tabs: 1 });

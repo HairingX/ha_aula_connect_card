@@ -74,7 +74,7 @@ export function assertDashboardConfig(config: unknown, lenient = false): void {
   parseFlag(raw.sick_write, "sick_write");
   parseText(raw.sender, "sender");
   parseBoardSettings(raw.board);
-  parseFlag(raw.tabs, "tabs", false);
+  parseFlag(raw.tabs, "tabs");
 }
 
 /** Returns the dashboard's form for the visual editor: the parts it has, then the cards' settings. */

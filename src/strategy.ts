@@ -1,7 +1,7 @@
 /**
  * The Aula Connect dashboard, `strategy: {type: custom:aula-connect}`: a sections view with the
- * children's bar, the overview and the cards that act, and the overview's pages as subviews, or as
- * Home Assistant's tabs with `tabs` set.
+ * children's bar, the overview and the cards that act, and the overview's pages as Home Assistant's
+ * tabs, or as subviews with `tabs` off.
  *
  * @packageDocumentation
  */
@@ -119,7 +119,7 @@ function page(
  * pages, each under the bar: Vigtigt, Uge, Komme/gå, one card with the times, Fravær, unless `sick`
  * and `vacation` leave both out, and the pickup people as tabs, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
  * `reads` has the news, the pictures, the messages, the contact lists and what is unread, or is
- * undefined; the pages are Home Assistant's tabs where `tabs` is set, else subviews. Each card is
+ * undefined; the pages are Home Assistant's tabs, or subviews where `tabs` is false. Each card is
  * given the settings of `config` it has.
  */
 export function dashboard(
@@ -141,7 +141,7 @@ export function dashboard(
     ...(config.vacation === false ? { vacation: false } : {}),
   });
   const overview = of(OVERVIEW_CARD);
-  const tab = config.tabs === true;
+  const tab = config.tabs !== false;
   const pageOf = (title: string, path: string, icon: string, cards: readonly CardConfig[]) =>
     page(title, path, icon, cards, tab);
   return {

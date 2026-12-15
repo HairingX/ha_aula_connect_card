@@ -55,7 +55,9 @@ set up: the README.
   it and what they may change is Aula Connect's to say: the cards choose nothing of it. The news,
   the pictures, the messages and the contact lists are each read through one login, the first the
   user may read them through, as Aula Connect lists the user's own first.
-- The dashboard strategy `custom:aula-connect` is defined as soon as the bundle loads.
+- The dashboard strategy `custom:aula-connect` is defined as soon as the bundle loads. Its pages are
+  Home Assistant's own tabs, which carry no count: what is unread is counted in **Mangler jer**;
+  `tabs: false` makes them subviews, reached from the overview's tiles.
 - The day that matters is today while any child's day goes on - until it is checked out, does not
   come, has had its last lesson where Komme/gå is not used, or its institution closes - then the
   next school day; the cards

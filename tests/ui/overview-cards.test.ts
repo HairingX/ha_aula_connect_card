@@ -257,7 +257,11 @@ describe("the cards in a sections view", () => {
 
 describe("the overview", () => {
   it("shows each child's day and presence, and what is coming", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf, states: STATES });
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      today: todayOf,
+      states: STATES,
+      config: { tabs: false },
+    });
     expect(texts(card, ".ov-title")).toEqual(["I dag torsdag 29. oktober"]);
     expect(texts(card, ".ov-name")).toEqual(["Ida", "Oskar"]);
     expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Ikke tjekket ind"]);
@@ -435,7 +439,7 @@ describe("the overview", () => {
   });
 
   it("opens an event coming, and goes to the pages", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000");
+    const { card } = await mount(OVERVIEW, "thu-1000", { config: { tabs: false } });
     await tap(card, ".ov-coming-row .opens", "Skolefoto");
     expect(windowText(card)).toContain("Skolefoto");
     await tap(card, ".detail-close");
@@ -788,6 +792,7 @@ describe("Fravær on the overview", () => {
 
   it("shows a request awaiting an answer once for both children, and answers it for both", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
       today: pending,
       commands: {
         ...quiet,
@@ -936,6 +941,7 @@ describe("Fravær on the overview", () => {
   it("leaves out the tiles set to false, and the window's way to the Important page", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       config: {
+        tabs: false,
         paths: {
           important: false,
           absence: false,
@@ -955,6 +961,7 @@ describe("Fravær on the overview", () => {
     unmountAll();
     const { card: bare } = await mount(OVERVIEW, "thu-1000", {
       config: {
+        tabs: false,
         paths: {
           important: false,
           week: false,
@@ -967,8 +974,8 @@ describe("Fravær on the overview", () => {
     expect(all(bare, ".ov-nav")).toEqual([]);
   });
 
-  it("leaves its tiles to Home Assistant's tabs with tabs set, and keeps what waits for the family", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1000", { config: { tabs: true } });
+  it("leaves its tiles to Home Assistant's tabs, and keeps what waits for the family", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000");
     expect(all(card, ".ov-nav")).toEqual([]);
     expect(all(card, ".ov-tile")).toEqual([]);
     expect(card.shadowRoot?.textContent).toContain("Mangler jer");

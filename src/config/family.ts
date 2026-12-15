@@ -254,7 +254,7 @@ export function resolveOverviewConfig(config: unknown, lenient = false): Overvie
     ...resolveActionConfig(raw, lenient),
     paths: parsePaths(raw.paths),
     board: parseBoardSettings(raw.board),
-    tabs: parseFlag(raw.tabs, "tabs", false),
+    tabs: parseFlag(raw.tabs, "tabs"),
   };
 }
 

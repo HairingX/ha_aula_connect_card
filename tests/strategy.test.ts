@@ -80,14 +80,14 @@ describe("the dashboard", () => {
     expect(generated.title).toBe("Aula");
     expect(generated.views.map((view) => [view.path, view.title, view.subview ?? false])).toEqual([
       ["aula", "Aula", false],
-      ["vigtigt", "Vigtigt", true],
-      ["uge", "Uge", true],
-      ["fravaer", "Komme/gå", true],
-      ["nyheder", "Nyheder", true],
-      ["billeder", "Billeder", true],
-      ["beskeder", "Beskeder", true],
-      ["kontakter", "Kontakter", true],
-      ["notifikationer", "Notifikationer", true],
+      ["vigtigt", "Vigtigt", false],
+      ["uge", "Uge", false],
+      ["fravaer", "Komme/gå", false],
+      ["nyheder", "Nyheder", false],
+      ["billeder", "Billeder", false],
+      ["beskeder", "Beskeder", false],
+      ["kontakter", "Kontakter", false],
+      ["notifikationer", "Notifikationer", false],
     ]);
     const [main, important, , absence, news] = generated.views;
     expect(news?.icon).toBe("mdi:newspaper-variant-outline");
@@ -121,8 +121,8 @@ describe("the dashboard", () => {
     ]);
   });
 
-  it("shows its pages as Home Assistant's tabs, and the overview without its tiles, with tabs set", () => {
-    const generated = dashboard({ tabs: true }, "da");
+  it("shows its pages as Home Assistant's tabs, and the overview without its tiles, unless tabs is off", () => {
+    const generated = dashboard({}, "da");
     expect(generated.views.map((view) => [view.path, view.icon, view.subview ?? false])).toEqual([
       ["aula", "mdi:school-outline", false],
       ["vigtigt", "mdi:flag-outline", false],
@@ -136,9 +136,23 @@ describe("the dashboard", () => {
     ]);
     expect(generated.views[0]?.sections[0]?.cards[1]).toEqual({
       type: "custom:aula-connect-overview-card",
-      tabs: true,
     });
-    expect(dashboard({ tabs: false }, "da").views[1]?.subview).toBe(true);
+    const subviews = dashboard({ tabs: false }, "da");
+    expect(subviews.views.map((view) => view.subview ?? false)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(subviews.views[0]?.sections[0]?.cards[1]).toEqual({
+      type: "custom:aula-connect-overview-card",
+      tabs: false,
+    });
   });
 
   it("shows the children chosen, and Komme/gå without Fravær where both its parts are left out", () => {
