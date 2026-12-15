@@ -674,6 +674,7 @@ describe("a thing added in the window", () => {
     await tap(card, EDIT);
     await add(card, "Tilføj til dagen", [], "Nissehue");
     await tap(card, 'dialog .pack-line.new .pack-in[aria-label="Tilføj i Nissehue"]');
+    expect(texts(card, "dialog .pack-pick-title")).toEqual(["Tilføj i Nissehue"]);
     await type(card, "dialog .pack-name", "Bjælde");
     await tap(card, "dialog .pack-pick-done");
     expect(texts(card, "dialog .pack-holds .pack-line.new")).toEqual(["BjældeNy"]);

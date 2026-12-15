@@ -288,10 +288,16 @@ interface Previewed {
   readonly children: readonly PackPreview[];
 }
 
-/** What the window shows of the previews. */
+/** What a thing holds, by its name, as Aula Connect told it; undefined where it has not told. */
+type HoldsOf = (name: string) => readonly PackContent[] | undefined;
+
+/** What the window shows of the day and its previews. */
 interface Look {
-  /** What each thing would hold, by its key, where things are added; undefined until told. */
-  readonly holds: ReadonlyMap<string, readonly PackContent[]> | undefined;
+  /**
+   * What each thing would hold with the window's changes: as the newest preview tells it, else as
+   * the day's list does.
+   */
+  readonly holdsOf: HoldsOf;
   /** The changes that would change nothing for another child chosen. */
   readonly idle: readonly { readonly child: Child; readonly edit: PackChangeItem }[];
   /** Whether a preview is on its way. */
@@ -357,8 +363,9 @@ function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
           if (quiet.has(JSON.stringify(edit))) idle.push({ child: kid, edit });
       }
     }
+  const told = new Map(scope.content.view.pack.map((item) => [thingKey(item.name), item.contents]));
   return {
-    holds,
+    holdsOf: (name) => holds?.get(thingKey(name)) ?? told.get(thingKey(name)),
     idle,
     loading: loads.some((load) => load.loading),
     failed: loads.some((load) => !load.loading && load.error !== undefined),
@@ -527,93 +534,95 @@ function focusOnce(draft: Draft, id: string): DirectiveResult {
   });
 }
 
-/**
- * Shows what a thing holds below it, with what was added to it in the window and the button that
- * adds to it; nothing where it holds nothing and nothing was added, unless `always`, nor where what
- * it holds is not known.
- */
-function holdsBlock(
-  name: string,
-  holds: readonly PackContent[] | undefined,
-  always: boolean,
-  scope: PackScope,
-  draft: Draft,
-  ctx: ViewContext,
-  busy: boolean,
-): unknown {
-  const inside: PackWhere = { kind: "thing", name };
-  const adds = holds === undefined ? [] : addedAt(draft.edits, inside);
-  if (holds === undefined || (holds.length === 0 && adds.length === 0 && !always)) return nothing;
-  return html`<li class="pack-holds">
-    <ul class="pack-list">
-      ${holds.map((held) => thingRow(held, undefined, inside, scope, draft, ctx, busy))}
-      ${adds.map((added) => addedRow(added, inside, scope, draft, ctx, busy))}
-    </ul>
-    ${addButton(
-      ctx.t("packAddThing", { name }),
-      inside,
-      name,
-      `add|thing|${thingKey(name)}`,
-      scope,
-      draft,
-      busy,
-    )}
-  </li>`;
+/** A line of the list: a thing brought at a place, or added there in the window. */
+interface Line {
+  readonly name: string;
+  readonly icon: string | null;
+  /** Whether the window added it. */
+  readonly added: boolean;
 }
 
 /**
- * Shows the button that adds to a thing which holds nothing yet, where what it holds is known and
- * its block of what it holds is not shown; nothing otherwise.
+ * Shows what a thing brought holds: below its line, what it holds and what the window put in it,
+ * with the button that adds to it; or, while it holds nothing, that button on its line alone.
+ * Nothing where what it holds is not known.
  */
-function addInside(
+function holding(
   name: string,
-  holds: readonly PackContent[] | undefined,
-  always: boolean,
   scope: PackScope,
   draft: Draft,
   ctx: ViewContext,
   busy: boolean,
-): unknown {
+  holdsOf: HoldsOf,
+): { readonly inline: unknown; readonly below: unknown } {
+  const holds = holdsOf(name);
+  if (holds === undefined) return { inline: nothing, below: nothing };
   const inside: PackWhere = { kind: "thing", name };
-  if (holds === undefined || holds.length > 0 || always || addedAt(draft.edits, inside).length > 0)
-    return nothing;
+  const adds = addedAt(draft.edits, inside);
   const id = `add|thing|${thingKey(name)}`;
   const title = ctx.t("packAddThing", { name });
-  return html`<button
-    class="icon-button pack-in"
-    type="button"
-    data-pick=${id}
-    ?disabled=${busy}
-    aria-label=${title}
-    ${focusOnce(draft, id)}
-    @click=${() => {
-      draft.picking = picker("add", inside, "", title, id);
-      scope.state.requestUpdate();
-    }}
-  >
-    ${icon("mdi:plus")}
-  </button>`;
+  if (holds.length === 0 && adds.length === 0 && draft.at !== thingKey(name))
+    return {
+      inline: html`<button
+        class="icon-button pack-in"
+        type="button"
+        data-pick=${id}
+        ?disabled=${busy}
+        aria-label=${title}
+        ${focusOnce(draft, id)}
+        @click=${() => {
+          draft.picking = picker("add", inside, "", name, id);
+          scope.state.requestUpdate();
+        }}
+      >
+        ${icon("mdi:plus")}
+      </button>`,
+      below: nothing,
+    };
+  // What a thing holds is one level deep: what it holds holds nothing in turn.
+  return {
+    inline: nothing,
+    below: html`<li class="pack-holds">
+      <ul class="pack-list">
+        ${holds.map((held) =>
+          thingRow({ ...held, added: false }, inside, scope, draft, ctx, busy, undefined),
+        )}
+        ${adds.map((added) =>
+          thingRow(
+            { name: editBrings(added), icon: added.icon, added: true },
+            inside,
+            scope,
+            draft,
+            ctx,
+            busy,
+            undefined,
+          ),
+        )}
+      </ul>
+      ${addButton(title, inside, name, id, scope, draft, busy)}
+    </li>`,
+  };
 }
 
-/** Shows a thing of the list at a place, with what can be done to it, and what it holds below it. */
+/**
+ * Shows a line of the list as the window's changes leave it - brought, taken out, swapped or added
+ * - with what can be done to it, and what the thing it brings holds, where `holdsOf` tells it.
+ */
 function thingRow(
-  item: PackContent,
-  holds: readonly PackContent[] | undefined,
+  line: Line,
   where: PackWhere,
   scope: PackScope,
   draft: Draft,
   ctx: ViewContext,
   busy: boolean,
-  look?: Look,
+  holdsOf: HoldsOf | undefined,
 ): TemplateResult {
   const { t } = ctx;
-  const { state } = scope;
   const update = (): void => {
-    state.requestUpdate();
+    scope.state.requestUpdate();
   };
-  const edit = editOf(draft.edits, where, item.name);
-  const name = item.name;
-  const id = `out|${thingKey(name)}`;
+  const { name } = line;
+  const edit = line.added ? undefined : editOf(draft.edits, where, name);
   const undo = html`<button
     class="text-button pack-undo"
     type="button"
@@ -626,42 +635,10 @@ function thingRow(
   >
     ${t("packUndo")}
   </button>`;
-  if (edit?.kind === "replace")
-    return html`<li class="pack-line swapped">
-        ${icon(packIcon(editBrings(edit), edit.icon))}<span class="pack-line-text"
-          ><span>${aula(editBrings(edit), ctx)}</span
-          ><small>${t("packInsteadOf", { name })}</small></span
-        >${
-          look === undefined
-            ? nothing
-            : addInside(
-                editBrings(edit),
-                look.holds?.get(thingKey(editBrings(edit))),
-                false,
-                scope,
-                draft,
-                ctx,
-                busy,
-              )
-        }${undo}
-      </li>
-      ${
-        look === undefined
-          ? nothing
-          : holdsBlock(
-              editBrings(edit),
-              look.holds?.get(thingKey(editBrings(edit))),
-              false,
-              scope,
-              draft,
-              ctx,
-              busy,
-            )
-      }`;
-  if (edit !== undefined) {
+  if (edit?.kind === "remove") {
     const swap = `swap|${thingKey(name)}`;
     return html`<li class="pack-line gone">
-      ${icon(packIcon(name, item.icon))}<span class="pack-line-text"
+      ${icon(packIcon(name, line.icon))}<span class="pack-line-text"
         ><span class="pack-line-name">${aula(name, ctx)}</span
         ><small>${t("packTakenOut")}</small></span
       ><button
@@ -680,63 +657,57 @@ function thingRow(
       >${undo}
     </li>`;
   }
-  const always = draft.at === thingKey(name);
-  return html`<li class="pack-line">
-      ${icon(packIcon(name, item.icon))}<span class="pack-line-text"
-        ><span>${aula(name, ctx)}</span></span
-      >${addInside(name, holds, always, scope, draft, ctx, busy)}<button
-        class="icon-button pack-out"
-        type="button"
-        data-pick=${id}
-        ?disabled=${busy}
-        aria-label=${t("packTakeOut", { name })}
-        ${focusOnce(draft, id)}
-        @click=${() => {
-          draft.edits = takeOut(draft.edits, where, name);
-          draft.focus = `swap|${thingKey(name)}`;
-          update();
-        }}
-      >
-        ${icon("mdi:close")}
-      </button>
+  const brings = edit === undefined ? line : { name: editBrings(edit), icon: edit.icon };
+  const held =
+    holdsOf === undefined
+      ? { inline: nothing, below: nothing }
+      : holding(brings.name, scope, draft, ctx, busy, holdsOf);
+  const out = `out|${thingKey(name)}`;
+  const end =
+    edit !== undefined
+      ? undo
+      : line.added
+        ? html`<button
+            class="icon-button pack-out"
+            type="button"
+            ?disabled=${busy}
+            aria-label=${t("packUndoAdd", { name })}
+            @click=${() => {
+              draft.edits = undoEdit(draft.edits, where, name);
+              update();
+            }}
+          >
+            ${icon("mdi:close")}
+          </button>`
+        : html`<button
+            class="icon-button pack-out"
+            type="button"
+            data-pick=${out}
+            ?disabled=${busy}
+            aria-label=${t("packTakeOut", { name })}
+            ${focusOnce(draft, out)}
+            @click=${() => {
+              draft.edits = takeOut(draft.edits, where, name);
+              draft.focus = `swap|${thingKey(name)}`;
+              update();
+            }}
+          >
+            ${icon("mdi:close")}
+          </button>`;
+  const note =
+    edit !== undefined
+      ? html`<small>${t("packInsteadOf", { name })}</small>`
+      : line.added
+        ? html`<small>${t("packNew")}</small>`
+        : nothing;
+  const kind =
+    edit !== undefined ? "pack-line swapped" : line.added ? "pack-line new" : "pack-line";
+  return html`<li class=${kind}>
+      ${icon(packIcon(brings.name, brings.icon))}<span class="pack-line-text"
+        ><span>${aula(brings.name, ctx)}</span>${note}</span
+      >${held.inline}${end}
     </li>
-    ${holdsBlock(name, holds, always, scope, draft, ctx, busy)}`;
-}
-
-/**
- * Shows a thing added in the window, with the button that takes it back, and what it holds below
- * it as Aula Connect previews it, where `look` is given.
- */
-function addedRow(
-  added: PackChangeItem,
-  where: PackWhere,
-  scope: PackScope,
-  draft: Draft,
-  ctx: ViewContext,
-  busy: boolean,
-  look?: Look,
-): TemplateResult {
-  const { t } = ctx;
-  const { state } = scope;
-  const name = editBrings(added);
-  const holds = look?.holds?.get(thingKey(name));
-  return html`<li class="pack-line new">
-      ${icon(packIcon(name, added.icon))}<span class="pack-line-text"
-        ><span>${aula(name, ctx)}</span><small>${t("packNew")}</small></span
-      >${look === undefined ? nothing : addInside(name, holds, false, scope, draft, ctx, busy)}<button
-        class="icon-button pack-out"
-        type="button"
-        ?disabled=${busy}
-        aria-label=${t("packUndoAdd", { name })}
-        @click=${() => {
-          draft.edits = undoEdit(draft.edits, where, name);
-          state.requestUpdate();
-        }}
-      >
-        ${icon("mdi:close")}
-      </button>
-    </li>
-    ${look === undefined ? nothing : holdsBlock(name, holds, false, scope, draft, ctx, busy)}`;
+    ${held.below}`;
 }
 
 function addButton(
@@ -768,7 +739,7 @@ function pickerView(
   scope: PackScope,
   draft: Draft,
   pick: Picking,
-  holds: Look["holds"],
+  holdsOf: HoldsOf,
   ctx: ViewContext,
   top: TemplateResult,
 ): TemplateResult {
@@ -807,11 +778,11 @@ function pickerView(
   }
   const swapping = pick.mode === "swap";
   const there = new Set([
-    ...presentAt(pick.where, content.view.pack, content.namer).map((item) => thingKey(item.name)),
+    ...(pick.where.kind === "thing"
+      ? (holdsOf(pick.title) ?? [])
+      : presentAt(pick.where, content.view.pack, content.namer)
+    ).map((item) => thingKey(item.name)),
     ...addedAt(draft.edits, pick.where).map(editKey),
-    ...(pick.where.kind === "thing" ? (holds?.get(thingKey(pick.title)) ?? []) : []).map((item) =>
-      thingKey(item.name),
-    ),
     thingKey(pick.name),
   ]);
   const offered: PackContent[] = [];
@@ -976,7 +947,7 @@ function changeWindow(
   const chosen = children.filter((child) => draft.chosen.has(child.child_id));
   const seen = look(scope, draft, chosen);
   if (draft.picking !== undefined && !busy)
-    return pickerView(scope, draft, draft.picking, seen.holds, ctx, top);
+    return pickerView(scope, draft, draft.picking, seen.holdsOf, ctx, top);
   const update = (): void => {
     state.requestUpdate();
   };
@@ -1019,10 +990,26 @@ function changeWindow(
             <h3 class="field-label pack-part-title">${title(part)}</h3>
             <ul class="pack-list">
               ${part.items.map((item) =>
-                thingRow(item, item.contents, part.where, scope, draft, ctx, busy, seen),
+                thingRow(
+                  { name: item.name, icon: item.icon, added: false },
+                  part.where,
+                  scope,
+                  draft,
+                  ctx,
+                  busy,
+                  seen.holdsOf,
+                ),
               )}
               ${addedAt(draft.edits, part.where).map((added) =>
-                addedRow(added, part.where, scope, draft, ctx, busy, seen),
+                thingRow(
+                  { name: editBrings(added), icon: added.icon, added: true },
+                  part.where,
+                  scope,
+                  draft,
+                  ctx,
+                  busy,
+                  seen.holdsOf,
+                ),
               )}
             </ul>
             ${addButton(
