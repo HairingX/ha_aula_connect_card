@@ -193,7 +193,7 @@ export function openPost(
         close,
       );
     },
-    { kind: "opslag", ids: [String(item.post.id)] },
+    { kind: "post", ids: [String(item.post.id)] },
   );
 }
 

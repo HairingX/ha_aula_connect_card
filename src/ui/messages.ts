@@ -478,7 +478,7 @@ function openWindow(
   changed: Changed,
 ): void {
   if (!open.item.thread.sensitive) load(open.item, open, state);
-  const address: Address = { kind: "traad", ids: [String(open.item.thread.id)] };
+  const address: Address = { kind: "thread", ids: [String(open.item.thread.id)] };
   state.openModal(
     key,
     (ctx, close) => {

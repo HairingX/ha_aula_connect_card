@@ -116,8 +116,8 @@ function page(
 
 /**
  * Builds the dashboard: the overview's view, the children's bar over it, the whole width; and its
- * pages, each under the bar: Vigtigt, Uge, Komme/gå, one card with the times, Fravær, unless `sick`
- * and `vacation` leave both out, and the pickup people as tabs, and Nyheder, Billeder, Beskeder, Kontakter and Notifikationer where
+ * pages, each under the bar: Important, Week, Coming and going, one card with the times, Absence, unless `sick`
+ * and `vacation` leave both out, and the pickup people as tabs, and News, Pictures, Messages, Contacts and Notifications where
  * `reads` has the news, the pictures, the messages, the contact lists and what is unread, or is
  * undefined; the pages are Home Assistant's tabs, or subviews where `tabs` is false. Each card is
  * given the settings of `config` it has.
@@ -134,7 +134,7 @@ export function dashboard(
     card(type, children, extra, config);
   const bar = (looks: boolean): CardConfig =>
     of(CHILDREN_CARD, looks ? {} : { look_switch: false });
-  // Fravær is a tab of Komme/gå; where one half is left out, the other half alone, and where both
+  // Absence is a tab of Coming and going; where one half is left out, the other half alone, and where both
   // are, no tab.
   const presence = of(PRESENCE_CARD, {
     ...(config.sick === false ? { sick: false } : {}),

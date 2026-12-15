@@ -86,7 +86,7 @@ async function openEvent(
   told: Told,
   options: { children?: readonly Child[]; commands?: Commands; language?: string } = {},
 ): Promise<{ card: Card; hass: FakeHass }> {
-  history.replaceState(null, "", "/aula/uge");
+  history.replaceState(null, "", "/aula/week");
   const mounted = await mount(WEEK, "thu-1930-meeting", {
     children: options.children ?? ANSWERING,
     config: { children: [1001] },
@@ -784,7 +784,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
 
 describe("an event's window read by its id", () => {
   it("reads a meeting's times again for the child, and again after a change", async () => {
-    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4711");
+    history.replaceState(null, "", "/aula/week?aula=event-4711");
     const told: Told = { events: { 4711: meeting(1) } };
     const { card, hass } = await mount(WEEK, "thu-1000", {
       children: ANSWERING,
@@ -809,7 +809,7 @@ describe("an event's window read by its id", () => {
   });
 
   it("shows no time as the child's while the event read by its id is read again after a move", async () => {
-    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4711");
+    history.replaceState(null, "", "/aula/week?aula=event-4711");
     const invited = (own: number): Fields => ({
       ...meeting(own),
       children: [{ id: 1001, booked: meeting(own).booked }],
@@ -843,7 +843,7 @@ describe("an event's window read by its id", () => {
   });
 
   it("reads nothing again where the login does not allow booking", async () => {
-    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4711");
+    history.replaceState(null, "", "/aula/week?aula=event-4711");
     const told: Told = { events: { 4711: meeting(1) } };
     const { card, hass } = await mount(WEEK, "thu-1000", {
       children: CHILDREN,
@@ -855,7 +855,7 @@ describe("an event's window read by its id", () => {
   });
 
   it("keeps the event shown where reading it again failed", async () => {
-    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4712");
+    history.replaceState(null, "", "/aula/week?aula=event-4712");
     const told: Told = {
       events: {
         4712: {
@@ -892,7 +892,7 @@ describe("an event's window read by its id", () => {
   });
 
   it("says nothing of whose a plain invitation is, before, while or after it is answered", async () => {
-    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4712");
+    history.replaceState(null, "", "/aula/week?aula=event-4712");
     const answer = heldAnswer();
     const { card } = await mount(WEEK, "thu-1000", {
       children: ANSWERING,
@@ -907,7 +907,7 @@ describe("an event's window read by its id", () => {
   });
 
   it("says Aula lists none of the children for a meeting, in every view while it is answered", async () => {
-    history.replaceState(null, "", "/aula/uge?aula=begivenhed-4711");
+    history.replaceState(null, "", "/aula/week?aula=event-4711");
     const answer = heldAnswer();
     const { card } = await mount(WEEK, "thu-1000", {
       children: ANSWERING,
@@ -949,7 +949,7 @@ describe("a repeating event from the week", () => {
   }
 
   it("answers for this time alone for the day the week shows, naming it in the address", async () => {
-    history.replaceState(null, "", "/aula/uge");
+    history.replaceState(null, "", "/aula/week");
     const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
       children: ANSWERING,
       config: { children: [1001] },
@@ -960,7 +960,7 @@ describe("a repeating event from the week", () => {
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, `.opens[data-detail$="|4712-${SHOWN}"]`);
     await settled(card);
-    expect(location.search).toBe(`?aula=begivenhed-4712-${SHOWN}`);
+    expect(location.search).toBe(`?aula=event-4712-${SHOWN}`);
     expect(calls(hass, "event")[0]).toMatchObject({ event_id: 4712, occurrence: SHOWN });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     await tap(card, '[aria-labelledby="answer-scope"] .choice', "Kun denne gang");
@@ -971,7 +971,7 @@ describe("a repeating event from the week", () => {
 
   it("shows each time of a repeating event in a week, and opens each for its own time", async () => {
     const NEXT = "2026-11-02";
-    history.replaceState(null, "", "/aula/uge");
+    history.replaceState(null, "", "/aula/week");
     const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
       children: ANSWERING,
       config: { children: [1001] },
@@ -991,7 +991,7 @@ describe("a repeating event from the week", () => {
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, `.opens[data-detail$="|4712-${SHOWN}"]`);
     await settled(card);
-    expect(location.search).toBe(`?aula=begivenhed-4712-${SHOWN}`);
+    expect(location.search).toBe(`?aula=event-4712-${SHOWN}`);
     await tap(card, "dialog .detail-close");
     const monday = present(
       [...(card.shadowRoot?.querySelectorAll<HTMLDetailsElement>(".day-row") ?? [])].find(
@@ -1006,12 +1006,12 @@ describe("a repeating event from the week", () => {
     await settled(card);
     await tap(card, `.opens[data-detail$="|4712-${NEXT}"]`);
     await settled(card);
-    expect(location.search).toBe(`?aula=begivenhed-4712-${NEXT}`);
+    expect(location.search).toBe(`?aula=event-4712-${NEXT}`);
     expect(calls(hass, "event").map((message) => message.occurrence)).toEqual([SHOWN, NEXT]);
   });
 
   it("reads the occurrence the page's address names", async () => {
-    history.replaceState(null, "", `/aula/uge?aula=begivenhed-4712-${SHOWN}`);
+    history.replaceState(null, "", `/aula/week?aula=event-4712-${SHOWN}`);
     const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
       children: ANSWERING,
       config: { children: [1001] },

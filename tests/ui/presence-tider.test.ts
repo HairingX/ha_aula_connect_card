@@ -461,7 +461,7 @@ describe("Komme/gå left alone", () => {
   });
 
   it("says a sick report is turned off where only vacations are offered", async () => {
-    history.replaceState(null, "", "/aula/fravaer?aula=sygemeld");
+    history.replaceState(null, "", "/aula/presence?aula=sick");
     const { card } = await presence({ config: { sick: false } });
     expect(texts(card, "dialog .window-note")).toContain("Det er slået fra på dette dashboard.");
   });

@@ -285,7 +285,7 @@ export class AulaStore {
   }
 
   /**
-   * Lists the children again now, as on a tap of **Prøv igen**: a subscription that was refused
+   * Lists the children again now, as on a tap of **Try again**: a subscription that was refused
    * is made again once they are.
    */
   relist(): void {

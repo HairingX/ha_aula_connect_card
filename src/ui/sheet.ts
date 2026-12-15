@@ -1,5 +1,5 @@
 /**
- * The sheet that changes Komme/gå's times of a day, for one child or several at once: whom for,
+ * The sheet that changes Coming and going's times of a day, for one child or several at once: whom for,
  * how they go home and when, who collects them, and what more; each child's own value where they
  * differ. Saving sends each child whose plan changes once, one after the other, a new name who
  * collects first; how each went stays with the child's day until it is settled. Nothing is sent
@@ -148,7 +148,7 @@ export interface ContactSource {
 export interface SheetHost {
   /** The card. */
   readonly state: CardState;
-  /** Komme/gå's memory of the connection. */
+  /** Coming and going's memory of the connection. */
   readonly records: PlanRecords;
   /** Whether the connection to Home Assistant is up. */
   online(): boolean;
@@ -2371,7 +2371,7 @@ class Sheet {
             : t(again ? "kgSaveAgainFor" : "kgSaveFor", { names, day: saves });
     // The times wait for a name's add that may be in Aula, so that it is never sent twice.
     const adding = this.#adds.find((add) => held(add.step));
-    // No child is left to choose while each waits for its own Tjek igen.
+    // No child is left to choose while each waits for its own Check again.
     const checkFirst =
       kids.every((kid) => kid.lock !== undefined) &&
       kids.some((kid) => kid.record?.status === "unsure");
@@ -2415,7 +2415,7 @@ class Sheet {
       children: kids.map((kid) => kid.child.child_id),
       about: (about) => covers(about, this.#day),
     });
-    // Each Tjek igen is described, while the connection is down, by the one note it waits with.
+    // Each Check again is described, while the connection is down, by the one note it waits with.
     const unsureStep = steps.find((step) => unsure(step.error));
     const checks =
       unsureStep !== undefined ||
@@ -2561,7 +2561,7 @@ class Sheet {
   }
 
   // What each child's save came to: kept with its day where surely not done, else followed by the
-  // sheet as Aula Connect lists it, with its Tjek igen; the name's add the times waited for, and
+  // sheet as Aula Connect lists it, with its Check again; the name's add the times waited for, and
   // the series' delete that may have gone through, likewise.
   #results(kids: readonly Kid[], ctx: ViewContext): unknown {
     const { t } = ctx;
@@ -3012,7 +3012,7 @@ class Sheet {
     this.#update();
   }
 
-  // A delete of a child's series on its way or not confirmed, out of its step, with its Tjek igen.
+  // A delete of a child's series on its way or not confirmed, out of its step, with its Check again.
   #deletePending(kid: Kid, ctx: ViewContext): unknown {
     const deleting = this.#deleting;
     if (deleting?.id !== kid.child.child_id || deleting.open || !held(deleting.step))

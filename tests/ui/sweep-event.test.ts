@@ -81,7 +81,7 @@ async function openEvent(
   told: Told,
   options: { commands?: Commands; language?: string } = {},
 ): Promise<{ card: Card; hass: FakeHass }> {
-  history.replaceState(null, "", "/aula/uge");
+  history.replaceState(null, "", "/aula/week");
   const mounted = await mount(WEEK, "thu-1930-meeting", {
     children: ANSWERING,
     config: { children: [1001] },

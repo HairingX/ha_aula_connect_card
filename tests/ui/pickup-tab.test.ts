@@ -38,7 +38,7 @@ function allowing(allowed: readonly Change[], children = CHILDREN): Child[] {
   return children.map((child) => ({ ...child, allowed }));
 }
 
-// Henteansvarlige is Komme/gå's third tab.
+// Pickup people is Coming and going's third tab.
 function mountPickup(scenario: string, options: MountOptions = {}): ReturnType<typeof mount> {
   return mount(PRESENCE, scenario, { ...options, tab: "pickup" });
 }

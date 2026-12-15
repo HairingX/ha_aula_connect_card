@@ -1,5 +1,5 @@
 /**
- * How a change of Komme/gå's times failed, told apart: one that may have gone through, which Aula
+ * How a change of Coming and going's times failed, told apart: one that may have gone through, which Aula
  * Connect lists, from one surely not done, which is offered again, and why.
  *
  * @packageDocumentation
@@ -36,7 +36,7 @@ import {
   type RecordStatus,
 } from "./records.ts";
 
-/** How a change of Komme/gå's failed. */
+/** How a change of Coming and going's failed. */
 export interface Failure {
   /** The error's code; undefined for one without. */
   readonly code: string | undefined;
@@ -63,7 +63,7 @@ export function failureOf(error: unknown): Failure {
   };
 }
 
-/** Returns why a change of Komme/gå was not done, by how it failed, where it says. */
+/** Returns why a change of Coming and going was not done, by how it failed, where it says. */
 export function reasonOf(failure: Failure): FailReason | undefined {
   if (failure.notWritten) return "notWritten";
   if (failure.code === NOT_READY) return "notReady";
@@ -129,7 +129,7 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
 }
 
 /**
- * Settles a series deleted from its day: forgets the days of the series Komme/gå kept from then
+ * Settles a series deleted from its day: forgets the days of the series Coming and going kept from then
  * on, lights the day up, and says it, saying too where Aula answered with an error though it was
  * deleted. `name` names the child as it is shown.
  */
@@ -207,7 +207,7 @@ export function savedDay(
 }
 
 /**
- * Follows every save Komme/gå keeps that may have gone through, by what Aula Connect lists and
+ * Follows every save Coming and going keeps that may have gone through, by what Aula Connect lists and
  * answers of its tap, wherever it is shown: found done, its day is saved; found not done, never
  * had by Aula Connect, or let go by another change, its day is kept as not saved, with what was
  * written, and offered again; too old for Aula Connect to tell, it is kept as not confirmed, and

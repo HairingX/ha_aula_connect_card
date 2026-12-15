@@ -178,6 +178,6 @@ export function openHours(
         close,
       );
     },
-    { kind: "aabningstider", ids: [String(child.child_id)] },
+    { kind: "hours", ids: [String(child.child_id)] },
   );
 }

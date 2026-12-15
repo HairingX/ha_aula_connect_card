@@ -10,8 +10,8 @@ afterEach(() => {
 
 describe("going to another view", () => {
   it("goes to a view of the dashboard shown, or to an address as it is", () => {
-    expect(viewPath("vigtigt", "/aula/aula")).toBe("/aula/vigtigt");
-    expect(viewPath("vigtigt", "/")).toBe("/lovelace/vigtigt");
+    expect(viewPath("important", "/aula/aula")).toBe("/aula/important");
+    expect(viewPath("important", "/")).toBe("/lovelace/important");
     expect(viewPath("/other/view", "/aula/aula")).toBe("/other/view");
   });
 
@@ -19,9 +19,9 @@ describe("going to another view", () => {
     history.replaceState(null, "", "/aula/aula");
     const heard = vi.fn();
     window.addEventListener("location-changed", heard);
-    navigate("uge");
+    navigate("week");
     window.removeEventListener("location-changed", heard);
-    expect(location.pathname).toBe("/aula/uge");
+    expect(location.pathname).toBe("/aula/week");
     expect(heard).toHaveBeenCalledOnce();
     expect((heard.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({ replace: false });
   });

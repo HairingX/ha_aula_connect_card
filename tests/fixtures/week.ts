@@ -498,7 +498,7 @@ export function packItem(name: string, more: Partial<PackItem> = {}): PackItem {
   };
 }
 
-/** Returns a change made by Lise from `from` alone: Indesko in place of Sko in Idrætstaske. */
+/** Returns a change made by Lise from `from` alone: slippers ("Indesko") in place of shoes ("Sko") in the PE bag. */
 export function packChange(id: string, more: Partial<PackChange> = {}): PackChange {
   return {
     id,

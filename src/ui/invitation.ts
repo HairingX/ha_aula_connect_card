@@ -199,7 +199,7 @@ export function eventActions(
   };
 }
 
-// How many come, said as "2 voksne og 1 barn", without a number that is none.
+// How many come, said as "2 adults and 1 child", without a number that is none.
 function numbersText(draft: AnswerDraft, ctx: ViewContext): string {
   return listOf(
     [

@@ -1,7 +1,7 @@
 /**
  * The Aula Connect dashboard: its strategy, `custom:aula-connect`, defined first, and the card
- * elements its views are built from - the children's bar, the overview, and the pages Vigtigt,
- * Uge, Komme/gå, Nyheder, Billeder, Beskeder, Kontakter and Notifikationer. No card is offered in
+ * elements its views are built from - the children's bar, the overview, and the pages Important,
+ * Week, Coming and going, News, Pictures, Messages, Contacts and Notifications. No card is offered in
  * Home Assistant's card picker. A card acts in Aula only on a tap of the one button that names
  * what is done, with no dialog to confirm it; a picture or an album opened is marked seen as Aula
  * marks it.

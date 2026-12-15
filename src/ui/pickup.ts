@@ -1,5 +1,5 @@
 /**
- * Komme/gå's pickup people: those who may collect each child, the parents first, the window that
+ * Coming and going's pickup people: those who may collect each child, the parents first, the window that
  * adds a name for the children chosen, and the one that deletes one. Nothing is sent without a
  * tap.
  *
@@ -500,7 +500,7 @@ const NAME_COMMANDS: ReadonlySet<string> = new Set(["pickup/add", "pickup/delete
 
 /**
  * Renders each change of a name of `every` child Aula Connect lists, in its own words: on its way,
- * found, or not confirmed with its **Tjek igen**, where it stays until it is settled.
+ * found, or not confirmed with its **Check again**, where it stays until it is settled.
  */
 function listedNames(every: readonly Child[], ctx: ViewContext, state: CardState): unknown {
   const listed = concerning(state.waiting.list(), {
@@ -514,7 +514,7 @@ function listedNames(every: readonly Child[], ctx: ViewContext, state: CardState
 }
 
 /**
- * Renders the Henteansvarlige card: who may collect the children, the parents first, a name the
+ * Renders the Pickup people card: who may collect the children, the parents first, a name the
  * family added with the button that deletes it, each change of a name Aula Connect lists, and the
  * button that adds one, where allowed. `now` reads the children's pickup people as they are now.
  * The changes listed are those of `every` child, a child the children's bar hides as well, so

@@ -1,8 +1,8 @@
 /**
- * Komme/gå, `custom:aula-connect-presence-card`: the children's coming and going, their absence
- * and who may collect them, each a tab of one card. Tider shows the day that matters and the days
- * coming, and opens the sheet that changes them; Fravær reports a child sick and registers a
- * vacation; Henteansvarlige adds and deletes a name. The snackbar says how a save went on every tab.
+ * Coming and going, `custom:aula-connect-presence-card`: the children's coming and going, their absence
+ * and who may collect them, each a tab of one card. Times shows the day that matters and the days
+ * coming, and opens the sheet that changes them; Absence reports a child sick and registers a
+ * vacation; Pickup people adds and deletes a name. The snackbar says how a save went on every tab.
  *
  * @packageDocumentation
  */
@@ -47,16 +47,16 @@ import { SickWindow, renderSickCard, sickOpening, sickOptions } from "../ui/sick
 import { base, blocks, details, family, presence } from "../ui/styles.ts";
 import { renderVacations, vacationOpening } from "../ui/vacation.ts";
 
-/** Komme/gå's tabs, in Aula's order. */
+/** Coming and going's tabs, in Aula's order. */
 type Tab = "times" | "absence" | "pickup";
 
 const TAB_TEXT = { times: "kgTabTimes", absence: "kgTabAbsence", pickup: "kgTabPickup" } as const;
 
-/** Komme/gå. */
+/** Coming and going. */
 export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family + presence;
-  protected override windows: readonly WindowKind[] = ["anmodning", "sygemeld", "ferie"];
+  protected override windows: readonly WindowKind[] = ["request", "sick", "vacation"];
   // Every child's times are read, as a child the children's bar hides is offered in the sheet.
   protected override followsSelection = false;
   protected override wantsToday = true;
@@ -68,16 +68,16 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   // The day chosen with the switch, and the date it was chosen on: a choice of another date goes.
   #chosen: { readonly day: Day; readonly on: Day } | undefined;
   #weeks = 1;
-  // The first day Tider shows, and the day it was shown on, from which nothing is gone by.
+  // The first day Times shows, and the day it was shown on, from which nothing is gone by.
   #first: { readonly day: Day; readonly today: Day } | undefined;
-  // The children Tider shows, whose days alone bring a week beyond the next into sight.
+  // The children Times shows, whose days alone bring a week beyond the next into sight.
   #own = new Set<number>();
   // The focus **Vis** asked for, once taken; and whether its row is still to come.
   #taken: PlanRecords["focus"];
   #focusWaits = false;
   #days = "";
   #theme = "";
-  // Komme/gå's memory is the connection's, and every card of it is told when it changes.
+  // Coming and going's memory is the connection's, and every card of it is told when it changes.
   readonly #link = new RecordsLink(() => {
     this.#syncDays();
     this.requestUpdate();
@@ -134,7 +134,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   ): TemplateResult {
     const { t } = ctx;
     const records = this.#link.of(this.connection);
-    // A save that may have gone through is followed wherever Komme/gå's days are shown.
+    // A save that may have gone through is followed wherever Coming and going's days are shown.
     followSaves(this, records, ctx, () => {
       this.#hours.refresh();
     });
@@ -223,13 +223,13 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     });
   }
 
-  // **Vis** brings the first day not saved into sight on Tider.
+  // **Vis** brings the first day not saved into sight on Times.
   #show(records: PlanRecords, record: DayOf): void {
     records.focus = { childId: record.childId, day: record.day };
     this.requestUpdate();
   }
 
-  // A focus asked for, here or on another page, shows Tider once, at the day on the switch where
+  // A focus asked for, here or on another page, shows Times once, at the day on the switch where
   // it is one of its two, else among the days coming, unfolded.
   #take(records: PlanRecords, today: Day): void {
     const { focus } = records;
@@ -385,7 +385,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     }
     const { children, parts } = this.#absence.read(shown, config.sender, this.callWS, ctx.today);
     this.follow((address) =>
-      address.kind === "sygemeld"
+      address.kind === "sick"
         ? config.sick
           ? sickOpening(shown, sick, this.#sick)
           : "addressTurnedOff"
@@ -433,7 +433,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const row = this.renderRoot.querySelector<HTMLElement>(
       `[data-row="${String(focus.childId)}|${focus.day}"]`,
     );
-    // A row still to come is waited for; one Tider does not draw is given up.
+    // A row still to come is waited for; one Times does not draw is given up.
     if (!row && this.#focusWaits) return;
     records.focus = undefined;
     row?.scrollIntoView({ block: "center" });

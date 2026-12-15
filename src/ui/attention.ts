@@ -1,5 +1,5 @@
 /**
- * What waits for the family, "Mangler jer": the vacation requests awaiting an answer, the
+ * What waits for the family, "Waiting for you": the vacation requests awaiting an answer, the
  * invitations awaiting an answer and the meetings with a time to book, the unread threads, and
  * how many posts are unread and pictures unseen. Beside the overview on a wide card, and
  * as a row of counts on a narrow one.

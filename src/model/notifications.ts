@@ -23,7 +23,7 @@ export type AulaPart = "calendar" | "presence" | "messages" | "overview" | "gall
 export interface Area {
   /** The kind of what is unread. */
   readonly kind: UnreadKind;
-  /** Its name in the page's address, `?omraade=`. */
+  /** Its name in the page's address, `?area=`. */
   readonly slug: string;
   /** Its name. */
   readonly name: TextKey;
@@ -42,13 +42,13 @@ const area = (
 ): Area => ({ kind, slug, name, item, part });
 
 const AREAS: Readonly<Record<UnreadKind, Area>> = {
-  calendar: area("calendar", "kalender", "areaCalendar", "itemEvent", "calendar"),
-  schedule: area("schedule", "skema", "areaSchedule", "itemSchedule", undefined),
-  presence: area("presence", "komme-gaa", "areaPresence", "itemPresence", "presence"),
-  messages: area("messages", "beskeder", "areaMessages", "itemThread", "messages"),
-  posts: area("posts", "overblik", "areaOverview", "itemPost", "overview"),
-  pictures: area("pictures", "galleri", "areaGallery", "itemPictures", "gallery"),
-  documents: area("documents", "dokumenter", "areaDocuments", "itemDocument", "documents"),
+  calendar: area("calendar", "calendar", "areaCalendar", "itemEvent", "calendar"),
+  schedule: area("schedule", "schedule", "areaSchedule", "itemSchedule", undefined),
+  presence: area("presence", "presence", "areaPresence", "itemPresence", "presence"),
+  messages: area("messages", "messages", "areaMessages", "itemThread", "messages"),
+  posts: area("posts", "posts", "areaOverview", "itemPost", "overview"),
+  pictures: area("pictures", "pictures", "areaGallery", "itemPictures", "gallery"),
+  documents: area("documents", "documents", "areaDocuments", "itemDocument", "documents"),
   administration: area(
     "administration",
     "administration",
@@ -58,7 +58,7 @@ const AREAS: Readonly<Record<UnreadKind, Area>> = {
   ),
   file_scanning: area(
     "file_scanning",
-    "filscanning",
+    "file-scanning",
     "areaFileScanning",
     "itemFileScanning",
     "overview",
@@ -153,7 +153,7 @@ export function itemPath(
   switch (kind) {
     case "posts":
       return item.post_id !== null && reads.has("news")
-        ? to(paths.news, `opslag-${String(item.post_id)}`)
+        ? to(paths.news, `post-${String(item.post_id)}`)
         : undefined;
     case "pictures":
       return item.album_id !== null && reads.has("gallery")
@@ -161,18 +161,15 @@ export function itemPath(
         : undefined;
     case "messages":
       return item.thread_id !== null && reads.has("messages")
-        ? to(paths.messages, `traad-${String(item.thread_id)}`)
+        ? to(paths.messages, `thread-${String(item.thread_id)}`)
         : undefined;
     case "presence":
       return item.response_id !== null
-        ? to(paths.absence, `anmodning-${String(item.response_id)}`)
+        ? to(paths.absence, `request-${String(item.response_id)}`)
         : undefined;
     default:
       return item.event_id !== null
-        ? to(
-            paths.week,
-            `begivenhed-${eventKey({ id: item.event_id, occurrence: item.occurrence })}`,
-          )
+        ? to(paths.week, `event-${eventKey({ id: item.event_id, occurrence: item.occurrence })}`)
         : undefined;
   }
 }

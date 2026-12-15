@@ -1,8 +1,8 @@
 /**
- * Komme/gå's times as the sheet that changes them holds them: a day's values for several children
+ * Coming and going's times as the sheet that changes them holds them: a day's values for several children
  * at once, each child's own where they differ, what is sent for each child and whether anything
  * changed against Aula's plan, checked as Aula checks it; times and days written as people write
- * them; and the day that matters on Tider.
+ * them; and the day that matters on Times.
  *
  * @packageDocumentation
  */
@@ -277,7 +277,7 @@ export function minutesOf(clock: string): number {
 }
 
 /**
- * Returns the day that matters for Tider: today until the last of the children shown has left,
+ * Returns the day that matters for Times: today until the last of the children shown has left,
  * each at the time its plan says it goes or else when its institution closes, then the next school
  * day. A weekend is Monday's.
  *

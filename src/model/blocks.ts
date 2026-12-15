@@ -39,7 +39,7 @@ export const TIMETABLE_FIRST: readonly BlockId[] = [
   ...BLOCKS.filter((id) => id !== "timetable"),
 ];
 
-/** Returns the blocks drawn as blocks of their own, in order: Husk is drawn in Vigtigt. */
+/** Returns the blocks drawn as blocks of their own, in order: Remember is drawn in Important. */
 function drawnBlocks(blocks: readonly BlockId[]): BlockId[] {
   return [...new Set(blocks.map((id) => (id === "pack" ? "task" : id)))];
 }
@@ -256,16 +256,16 @@ export interface PlannedBlock {
   readonly empty: EmptyKind | undefined;
 }
 
-/** The blocks a day shows, and what Husk and the timetable add to them. */
+/** The blocks a day shows, and what Remember and the timetable add to them. */
 export interface BlockPlan {
-  /** The blocks, in the configured order, without those that have nothing to show; Husk is
-   * Vigtigt's, where either is shown. */
+  /** The blocks, in the configured order, without those that have nothing to show; Remember is
+   * Important's, where either is shown. */
   readonly blocks: readonly PlannedBlock[];
-  /** What the week plan marks, in Vigtigt. */
+  /** What the week plan marks, in Important. */
   readonly important: readonly NoteView[];
-  /** Why Vigtigt has no task to show beside Husk; undefined when it has, or shows none. */
+  /** Why Important has no task to show beside Remember; undefined when it has, or shows none. */
   readonly noImportant: EmptyKind | undefined;
-  /** The things to bring, in Vigtigt. */
+  /** The things to bring, in Important. */
   readonly pack: readonly PackRow[];
   /** The events lasting the whole day the timetable shows first. */
   readonly allDay: readonly CalendarEvent[];

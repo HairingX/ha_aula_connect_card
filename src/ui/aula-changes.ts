@@ -193,7 +193,7 @@ export function listedOpens(change: ListedChange): Opens | undefined {
   switch (change.command) {
     case "sick/report":
     case "message/reply":
-      return { page: "absence", address: { kind: "sygemeld", ids: [] } };
+      return { page: "absence", address: { kind: "sick", ids: [] } };
     case "sick/undo":
     case "vacation/delete":
     case "plan/save":
@@ -202,9 +202,9 @@ export function listedOpens(change: ListedChange): Opens | undefined {
     case "pickup/delete":
       return ABSENCE;
     case "vacation/add":
-      return { page: "absence", address: { kind: "ferie", ids: [] } };
+      return { page: "absence", address: { kind: "vacation", ids: [] } };
     case "vacation_request/answer":
-      return { page: "absence", address: { kind: "anmodning", ids: id(about.request_id) } };
+      return { page: "absence", address: { kind: "request", ids: id(about.request_id) } };
     case "event/answer":
     case "meeting/book":
     case "meeting/move":
@@ -212,23 +212,23 @@ export function listedOpens(change: ListedChange): Opens | undefined {
       return {
         page: "week",
         address: {
-          kind: "begivenhed",
+          kind: "event",
           ids: [...id(about.event_id), ...(about.occurrence ? [about.occurrence] : [])],
         },
       };
     case "thread/reply":
     case "thread/read":
     case "thread/unread":
-      return { page: "messages", address: { kind: "traad", ids: id(about.thread_id) } };
+      return { page: "messages", address: { kind: "thread", ids: id(about.thread_id) } };
     case "post/seen":
-      return { page: "news", address: { kind: "opslag", ids: id(about.post_id) } };
+      return { page: "news", address: { kind: "post", ids: id(about.post_id) } };
     case "album/seen":
       return { page: "gallery", address: { kind: "album", ids: id(about.album_id) } };
     case "notifications/clear": {
       const kind = UNREAD_KINDS.find((each) => each === about.kind);
       return {
         page: "notifications",
-        ...(kind === undefined ? {} : { query: `omraade=${areaOf(kind).slug}` }),
+        ...(kind === undefined ? {} : { query: `area=${areaOf(kind).slug}` }),
       };
     }
     default:

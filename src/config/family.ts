@@ -22,7 +22,7 @@ export const MESSAGES_CARD = "aula-connect-messages-card";
 export const GALLERY_CARD = "aula-connect-gallery-card";
 /** The contact lists' element. */
 export const CONTACTS_CARD = "aula-connect-contacts-card";
-/** Komme/gå: the times, the absence and the pickup people, each a tab of one card. */
+/** Coming and going: the times, the absence and the pickup people, each a tab of one card. */
 export const PRESENCE_CARD = "aula-connect-presence-card";
 /** The overview of what is unread, by Aula's areas, and clearing Aula's notifications. */
 export const NOTIFICATIONS_CARD = "aula-connect-notifications-card";
@@ -41,7 +41,7 @@ export interface Paths {
   readonly important: string | null;
   /** The week. */
   readonly week: string | null;
-  /** Komme/gå: the times, sickness, vacations and vacation requests, and the pickup people. */
+  /** Coming and going: the times, sickness, vacations and vacation requests, and the pickup people. */
   readonly absence: string | null;
   /** The news feed. */
   readonly news: string | null;
@@ -55,7 +55,7 @@ export interface Paths {
   readonly notifications: string | null;
 }
 
-/** Komme/gå's icon, on the overview's tile and the dashboard's view. */
+/** Coming and going's icon, on the overview's tile and the dashboard's view. */
 export const ABSENCE_ICON = "mdi:calendar-account-outline";
 
 /** The messages' icon, on the overview's tile and the dashboard's view. */
@@ -75,14 +75,14 @@ export const NEWS_ICON = "mdi:newspaper-variant-outline";
 
 /** The views the dashboard strategy makes, and the overview goes to by default. */
 export const DEFAULT_PATHS: { readonly [key in keyof Paths]: string } = {
-  important: "vigtigt",
-  week: "uge",
-  absence: "fravaer",
-  news: "nyheder",
-  gallery: "billeder",
-  messages: "beskeder",
-  contacts: "kontakter",
-  notifications: "notifikationer",
+  important: "important",
+  week: "week",
+  absence: "presence",
+  news: "news",
+  gallery: "pictures",
+  messages: "messages",
+  contacts: "contacts",
+  notifications: "notifications",
 };
 
 /** The children's bar's configuration. */
@@ -283,16 +283,16 @@ export function resolveActionConfig(config: unknown, lenient = false): ActionCon
   };
 }
 
-/** Komme/gå's configuration: the cards' that act on Aula, and which half of Fravær it shows. */
+/** Coming and going's configuration: the cards' that act on Aula, and which half of Absence it shows. */
 export interface PresenceConfig extends ActionConfig {
-  /** Whether Fravær reports a child sick. */
+  /** Whether Absence reports a child sick. */
   readonly sick: boolean;
-  /** Whether Fravær has the vacations and the vacation requests. */
+  /** Whether Absence has the vacations and the vacation requests. */
   readonly vacation: boolean;
 }
 
 /**
- * Checks Komme/gå's configuration and fills in its defaults.
+ * Checks Coming and going's configuration and fills in its defaults.
  *
  * @throws Error naming the first invalid key.
  */

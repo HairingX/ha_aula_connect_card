@@ -558,7 +558,7 @@ describe("the sick card", () => {
   });
 
   it("opens the window the address names once the children's days have come", async () => {
-    history.replaceState(null, "", "/aula/fravaer?aula=sygemeld");
+    history.replaceState(null, "", "/aula/presence?aula=sick");
     const { card, hass } = await mountSick("thu-1000", { commands: commands() });
     expect(all(card, "dialog")).toEqual([]);
     for (const item of hass.connection.active) {
@@ -619,7 +619,7 @@ describe("the sick card", () => {
       "Aula Connects indstillinger giver dig ikke lov at sygemelde.",
       "Aula Connects indstillinger giver dig ikke lov at svare i tråde.",
     ]);
-    // Tider, shown first, reads the institution's hours; nothing of the absence is read.
+    // Times, shown first, reads the institution's hours; nothing of the absence is read.
     expect(
       hass.callWS.mock.calls
         .map(([message]) => message.type)

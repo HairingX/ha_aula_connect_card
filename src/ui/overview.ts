@@ -75,7 +75,7 @@ import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
 import { rich } from "./rich.ts";
 
-/** What the overview knows of Fravær, besides each child's day. */
+/** What the overview knows of Absence, besides each child's day. */
 export interface AbsenceView {
   /** The requests awaiting an answer, once for every child they are asked of. */
   readonly requests: readonly RequestGroup[];
@@ -106,15 +106,15 @@ export interface ChildLinks {
    * longer shown.
    */
   readonly current: (id: number) => ShownChild | undefined;
-  /** A child's coming and going on a day, as Tider says it; undefined until it has come. */
+  /** A child's coming and going on a day, as Times says it; undefined until it has come. */
   readonly times: (child: Child, day: Day) => DayTimes | undefined;
-  /** Opens Tider's sheet of a child's day; `key` is the opening button's `data-detail`. */
+  /** Opens Times's sheet of a child's day; `key` is the opening button's `data-detail`. */
   readonly plan: (child: Child, day: Day, key: string) => void;
   /** Opens the window that registers a vacation for the child; undefined where none may. */
   readonly vacation: (child: Child) => ((key: string) => void) | undefined;
 }
 
-/** The request rows the overview shows before it sends to Fravær for the rest. */
+/** The request rows the overview shows before it sends to Absence for the rest. */
 export const BAND_ROWS = 2;
 
 /** How the overview is shown. */
@@ -125,7 +125,7 @@ export interface OverviewOptions {
   readonly paths: Paths;
   /** How a child is reported sick and written about. */
   readonly sick: SickOptions;
-  /** What it knows of Fravær. */
+  /** What it knows of Absence. */
   readonly absence: AbsenceView;
   /** How many posts are unread. */
   readonly news: number;
@@ -154,7 +154,7 @@ export interface OverviewOptions {
   readonly plan: (child: Child, show: (key: string) => void) => unknown;
   /** What a child's window links to, as the card has it at the time asked. */
   readonly links: ChildLinks;
-  /** The line of the days not saved in Komme/gå the overview does not show. */
+  /** The line of the days not saved in Coming and going the overview does not show. */
   readonly elsewhere: unknown;
   /** How the board shows the school hours. */
   readonly board: BoardSettings;
@@ -196,7 +196,7 @@ export function subjectIcon(subject: SubjectLabel): string {
 }
 
 /**
- * Returns when a day is, from today: "i går", "i dag", "i morgen", a weekday within a week either
+ * Returns when a day is, from today: "yesterday", "today", "tomorrow", a weekday within a week either
  * way, or a date further on.
  */
 export function whenText(day: Day, ctx: ViewContext): string {
@@ -432,7 +432,7 @@ export function waiting(item: OverviewChild, ctx: ViewContext): unknown {
     : childState(item.state, ctx.t);
 }
 
-// The first letter made small, so that a sentence reads on after another: "hentes 15.30 af Mor".
+// The first letter made small, so that a sentence reads on after another: "collected 3:30 PM by Mum".
 function lowerFirst(text: string, ctx: ViewContext): string {
   return text.charAt(0).toLocaleLowerCase(ctx.lang) + text.slice(1);
 }
@@ -982,7 +982,7 @@ function comingList(
 
 /**
  * Shows the vacation requests awaiting an answer, once for every child they are asked of, the
- * first few and a way to Fravær for the rest; nothing where none awaits one.
+ * first few and a way to Absence for the rest; nothing where none awaits one.
  */
 function requestBand(ctx: ViewContext, state: CardState, options: OverviewOptions): unknown {
   const { requests, requestsFailed, answered } = options.absence;
@@ -1190,7 +1190,7 @@ export function openImportant(
         close,
       );
     },
-    { kind: "vigtigt", ids: [String(item.child.child_id)] },
+    { kind: "important", ids: [String(item.child.child_id)] },
   );
 }
 
@@ -1222,7 +1222,7 @@ export function openChild(
       const shown = options.links.current(id) ?? { item, options };
       return childWindow(shown.item, day, state, shown.options, ctx, close);
     },
-    { kind: "fremmoede", ids: [String(id)] },
+    { kind: "presence", ids: [String(id)] },
   );
 }
 
@@ -1274,7 +1274,7 @@ function childWindow(
           ...stayed,
         ]
       : [];
-  // Where Tider's words tell the plan, and the presence now when the child came or went, the rows
+  // Where Times's words tell the plan, and the presence now when the child came or went, the rows
   // tell only what they leave out: when a child gone home came, and how long it was there.
   const gone =
     came && went

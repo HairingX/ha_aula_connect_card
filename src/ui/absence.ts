@@ -1,5 +1,5 @@
 /**
- * Fravær in one card: reporting a child sick and registering a vacation, the vacation requests
+ * Absence in one card: reporting a child sick and registering a vacation, the vacation requests
  * awaiting an answer, who is away from today on, and the requests answered.
  *
  * @packageDocumentation
@@ -148,7 +148,7 @@ function sickRow(
 }
 
 /**
- * Renders the Fravær card: the buttons that report a child sick and register a vacation, the
+ * Renders the Absence card: the buttons that report a child sick and register a vacation, the
  * requests awaiting an answer, the children reported sick today and the vacations from today on,
  * and the requests answered, folded.
  */

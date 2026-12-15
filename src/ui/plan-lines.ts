@@ -1,5 +1,5 @@
 /**
- * How Komme/gå says a child's coming and going in a line: how it goes home and when, how it
+ * How Coming and going says a child's coming and going in a line: how it goes home and when, how it
  * repeats, a day as a word in a sentence, whose it is, and the institutions' hours.
  *
  * @packageDocumentation
@@ -65,7 +65,7 @@ export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string
   }
 }
 
-/** Returns how a plan repeats, as "hver uge til 18. dec."; undefined for one day alone. */
+/** Returns how a plan repeats, as "every week until Dec 18"; undefined for one day alone. */
 export function repeatText(plan: Plan, day: Day, ctx: ViewContext): string | undefined {
   const { t } = ctx;
   if (plan.repeat === "never") return undefined;
@@ -80,7 +80,7 @@ export function repeatText(plan: Plan, day: Day, ctx: ViewContext): string | und
     : `${how} ${t("planRepeatUntil", { day: formatShortDate(plan.repeat_to, ctx.language) })}`;
 }
 
-/** Returns how a series repeats on its weekday, as "hver fredag til 18. dec.". */
+/** Returns how a series repeats on its weekday, as "every Friday until Dec 18". */
 export function seriesText(plan: Plan, day: Day, ctx: ViewContext): string {
   const { t } = ctx;
   const weekday = formatWeekday(day, ctx.language);
@@ -112,7 +112,7 @@ export function dayLine(plan: Plan | null, data: PlansData, day: Day, ctx: ViewC
 }
 
 /**
- * Returns a day as a word in a sentence: "i dag", its weekday within three days, else its
+ * Returns a day as a word in a sentence: "today", its weekday within three days, else its
  * weekday and date, "tirsdag 3. nov.".
  */
 export function dayWord(day: Day, ctx: ViewContext): string {
@@ -151,8 +151,8 @@ export interface ChildHours {
 }
 
 /**
- * Returns the children's hours of a day in a line: "Åbent 06.30–17.00" where they are alike,
- * else each child's, "Åbent: Ida 06.30–17.00 · Oskar 06.30–16.00"; undefined for none told.
+ * Returns the children's hours of a day in a line: "Open 6:30 AM–5:00 PM" where they are alike,
+ * else each child's, "Open: Ida 6:30 AM–5:00 PM · Oskar 6:30 AM–4:00 PM"; undefined for none told.
  */
 export function hoursLine(hours: readonly ChildHours[], ctx: ViewContext): string | undefined {
   const [first] = hours;

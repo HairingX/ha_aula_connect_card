@@ -210,14 +210,14 @@ export function openContact(
   key: string,
 ): void {
   state.openModal(key, contactWindow(child, group, state), {
-    kind: "kontakt",
+    kind: "contact",
     ids: [String(group.id), String(child.id)],
   });
 }
 
 /**
  * Opens the window of a child whose group's list could not be read: that it could not, with
- * **Opdater**, and the child once the list is read; `current` gives the list as it stands, and
+ * **Refresh**, and the child once the list is read; `current` gives the list as it stands, and
  * `refresh` what reads it again.
  */
 export function openUnreadContact(
@@ -251,7 +251,7 @@ export function openUnreadContact(
         close,
       );
     },
-    { kind: "kontakt", ids: [String(group.id), String(id)] },
+    { kind: "contact", ids: [String(group.id), String(id)] },
   );
 }
 

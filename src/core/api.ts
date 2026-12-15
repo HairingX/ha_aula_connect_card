@@ -384,7 +384,7 @@ export function subscribeToday(
   );
 }
 
-/** What an entry of Aula Connect reads again on a tap of **Opdater**. */
+/** What an entry of Aula Connect reads again on a tap of **Refresh**. */
 export type RefreshKind = "posts" | "albums" | "threads" | "contacts" | "notifications";
 
 /**
@@ -1336,7 +1336,7 @@ export function refusalOf(error: unknown): Refusal | undefined {
 
 /**
  * Says a refusal, the same in every window: the same change held as it was sent before, a note
- * with its **Tjek igen**; nothing sent, offered again.
+ * with its **Check again**; nothing sent, offered again.
  */
 export function refusalText(refusal: Refusal, t: Translate): string {
   return t(refusal === "unsettled" ? "changeUnsettled" : "changeNotWritten");

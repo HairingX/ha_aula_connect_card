@@ -636,7 +636,7 @@ function doneLine(text: string, after: unknown = nothing): TemplateResult {
 /** The key of the sick window a sick card opens, as its button's `data-detail`. */
 const SICK_KEY = "sick";
 
-const SICK_ADDRESS: Address = { kind: "sygemeld", ids: [] };
+const SICK_ADDRESS: Address = { kind: "sick", ids: [] };
 
 /**
  * The sick window open on a card: opened, and given at every render the children as the card

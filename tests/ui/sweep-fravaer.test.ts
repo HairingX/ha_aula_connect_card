@@ -85,7 +85,7 @@ function clean(views: readonly string[]): void {
   for (const view of views) expect(BAD.exec(view)?.[0], view).toBeUndefined();
 }
 
-/** A change the Fravær tab sends, from opening its window to the tap that sends it. */
+/** A change the Absence tab sends, from opening its window to the tap that sends it. */
 interface Flow {
   readonly name: string;
   readonly command: string;

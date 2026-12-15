@@ -162,7 +162,7 @@ describe("the overview's times", () => {
     await settled(card);
     expect(texts(card, ".kg-elsewhere")).toEqual(["2 dage ikke gemt i Komme/gå"]);
     await tap(card, ".kg-elsewhere");
-    expect(location.pathname).toBe("/lovelace/fravaer");
+    expect(location.pathname).toBe("/lovelace/presence");
     expect(recordsFor(hass.connection).focus).toEqual({ childId: 1001, day: FRIDAY });
   });
 

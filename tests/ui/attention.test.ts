@@ -160,13 +160,9 @@ describe("what waits for the family", () => {
       commands: commands(),
     });
     await tap(card, ".attn .attn-row", "2 ulæste opslag");
-    expect(`${location.pathname}${location.search}`).toBe(
-      "/lovelace/notifikationer?omraade=overblik",
-    );
+    expect(`${location.pathname}${location.search}`).toBe("/lovelace/notifications?area=posts");
     await tap(card, '.attn-chip[data-detail="attn|gallery"]');
-    expect(`${location.pathname}${location.search}`).toBe(
-      "/lovelace/notifikationer?omraade=galleri",
-    );
+    expect(`${location.pathname}${location.search}`).toBe("/lovelace/notifications?area=pictures");
     expect(all(card, "dialog")).toEqual([]);
     unmountAll();
     const { card: nowhere } = await mount(OVERVIEW, "thu-1000", {
@@ -177,7 +173,7 @@ describe("what waits for the family", () => {
     expect(texts(nowhere, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
     await tap(nowhere, '.attn-chip[data-detail="attn|gallery"]');
     expect(all(nowhere, "dialog")).toEqual([]);
-    expect(location.search).toBe("?omraade=galleri");
+    expect(location.search).toBe("?area=pictures");
   });
 
   it("counts a kind it cannot list yet, and says so in the count where it has no page", async () => {
@@ -229,7 +225,7 @@ describe("what waits for the family", () => {
     expect(texts(card, "dialog .attn-more")).toEqual(["+ 1 mere"]);
     await tap(card, "dialog .detail-close");
     await tap(card, ".attn-more", "+ 3 mere");
-    expect(location.pathname).toBe("/lovelace/beskeder");
+    expect(location.pathname).toBe("/lovelace/messages");
   });
 
   it("reads the requests again once one is answered", async () => {

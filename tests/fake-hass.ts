@@ -294,7 +294,7 @@ function namedHeld(error: unknown): string | undefined {
   return typeof named?.unsettled_id === "string" ? named.unsettled_id : undefined;
 }
 
-// What a listed change of Komme/gå is about, and whom it names, as Aula Connect tells them: a
+// What a listed change of Coming and going is about, and whom it names, as Aula Connect tells them: a
 // plan's days, its series' to its end, and how it repeats, a series deleted as the fixtures' are,
 // weekly; a name's add by the name. A name's delete names none here,
 // as Aula Connect reads it from the plans.

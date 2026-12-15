@@ -1,5 +1,5 @@
 /**
- * The colours Komme/gå derives from Home Assistant's theme, each worked out to be read: a filled
+ * The colours Coming and going derives from Home Assistant's theme, each worked out to be read: a filled
  * button's text black or white, whichever stands out more from its fill, and the accent and error
  * colours mixed toward black on a light card and toward white on a dark one until they reach
  * 4.5:1 against it.

@@ -973,7 +973,7 @@ export interface Cleared {
 /** How a child goes home, in Aula's order: collected, deciding itself, sent home, or with another child. */
 export const PLAN_TYPES = ["picked_up_by", "self_decider", "send_home", "go_home_with"] as const;
 
-/** How a child goes home: Aula's "Hentes af", "Selvbestemmer", "Send hjem" or "Gå hjem med". */
+/** How a child goes home: collected by someone, deciding for itself, sent home, or going home with another child, as Aula offers them. */
 export type PlanType = (typeof PLAN_TYPES)[number];
 
 /** How a plan repeats: never, every week, or every other week. */

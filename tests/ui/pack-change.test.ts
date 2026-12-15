@@ -502,7 +502,7 @@ describe("a change of what is brought, its answer lost with the connection", () 
 });
 
 describe("a change of what is brought, once it may have been kept", () => {
-  /** The change's own fields, as Gem sends them. */
+  /** The change's own fields, as Save sends them. */
   const change = (message: Record<string, unknown>): string =>
     JSON.stringify([
       message.from,

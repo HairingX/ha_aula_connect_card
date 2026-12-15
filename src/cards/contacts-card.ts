@@ -31,7 +31,7 @@ function keyOf(item: GroupItem): string {
 export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = ["kontakt"] as const;
+  protected override windows = ["contact"] as const;
   readonly #contacts = this.loads<ContactChild[]>();
   #group: number | undefined;
   /** How many times each group's list was opened by a tap, by its key. */
@@ -53,7 +53,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return familyView(snapshot, config.children);
   }
 
-  // A group's children are asked when its list is opened, and again on **Opdater**, through the
+  // A group's children are asked when its list is opened, and again on **Refresh**, through the
   // login the contact lists come through, which answers from what it keeps; the card keeps them
   // only while it is shown.
   protected override content(

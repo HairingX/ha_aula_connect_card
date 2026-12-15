@@ -163,7 +163,7 @@ export function openAddVacation(
       follow(state, draft);
       return modal(addWindow(draft, children, ctx, close, state, add), close);
     },
-    { kind: "ferie", ids: [] },
+    { kind: "vacation", ids: [] },
   );
 }
 
@@ -645,7 +645,7 @@ export function renderVacations(
 }
 
 /**
- * Returns how the window of the Fravær the page's address names is opened: a vacation request's,
+ * Returns how the window of the Absence the page's address names is opened: a vacation request's,
  * found among the children's once they have come, or the one that registers a vacation, for the
  * children whose entry allows it.
  */
@@ -656,7 +656,7 @@ export function vacationOpening(
   requestsWaiting: boolean,
   state: CardState,
 ): Opening {
-  if (address.kind === "ferie") {
+  if (address.kind === "vacation") {
     const allowed = children.filter(({ entry }) => entry.allowed.includes("vacations"));
     if (allowed.length === 0) return "addressNotShared";
     return () => {

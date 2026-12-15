@@ -73,7 +73,7 @@ import { base, blocks, details, family, next, presence } from "../ui/styles.ts";
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family + presence + next;
-  protected override windows = ["vigtigt", "aabningstider", "fremmoede"] as const;
+  protected override windows = ["important", "hours", "presence"] as const;
   readonly #link = new RecordsLink(() => {
     this.requestUpdate();
   });
@@ -147,7 +147,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const allUnread =
       unreadSource && this.feeds.get(this.connection, unreadSource.entry_id, "unread").data;
     const area = (slug: string): string | null =>
-      paths.notifications === null ? null : `${paths.notifications}?omraade=${slug}`;
+      paths.notifications === null ? null : `${paths.notifications}?area=${slug}`;
     const messages = paths.messages === null ? undefined : this.#messages(view, ctx);
     const posts = reading("news") ? unreadPosts(this.#unread(view, "news")) : 0;
     const pictures = reading("gallery") ? unseenPictures(this.#unread(view, "gallery")) : 0;
@@ -180,10 +180,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         unseenPictures: pictures,
         paths: {
           requests: config.paths.absence,
-          invitations: area("kalender"),
+          invitations: area("calendar"),
           messages: paths.messages,
-          news: area("overblik"),
-          gallery: area("galleri"),
+          news: area("posts"),
+          gallery: area("pictures"),
         },
         changed: absence.answered,
       },
@@ -228,12 +228,12 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         return listed ? "addressGone" : "addressChild";
       }
       // Each opens as by a tap on its button, which has the focus once it closes.
-      if (address.kind === "vigtigt") {
+      if (address.kind === "important") {
         return () => {
           openImportant(item, ctx, this, options, `important|${String(id)}`);
         };
       }
-      if (address.kind === "fremmoede") {
+      if (address.kind === "presence") {
         if (item.today) {
           return () => {
             openChild(item, this, options, `child|${String(id)}`);
@@ -253,7 +253,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     });
   }
 
-  // A child's times are changed through the entry they are read through, in the sheet Komme/gå
+  // A child's times are changed through the entry they are read through, in the sheet Coming and going
   // opens, for the day the overview shows; what was not saved is said where its day is shown.
   #presence(
     view: OverviewView,
@@ -262,7 +262,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   ): Pick<OverviewOptions, "plan" | "elsewhere"> &
     Pick<ChildLinks, "times"> & { readonly open: ChildLinks["plan"] } {
     const records = this.#link.of(this.connection);
-    // A save that may have gone through is followed wherever Komme/gå's days are shown.
+    // A save that may have gone through is followed wherever Coming and going's days are shown.
     followSaves(this, records, ctx, () => {
       this.#sheetHours.refresh();
     });
@@ -351,7 +351,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   }
 
   // Where the snackbar's Luk took the focus with it, it goes to its day's times, else to what is
-  // left of Komme/gå on the overview.
+  // left of Coming and going on the overview.
   #settle(at: DayOf, config: OverviewConfig): void {
     settleFocus(this.renderRoot, [
       `[data-detail="plan|${String(at.childId)}|${at.day}"]`,
@@ -361,7 +361,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ]);
   }
 
-  // **Vis** opens Komme/gå's times at the day, which brings it into sight with the focus.
+  // **Vis** opens Coming and going's times at the day, which brings it into sight with the focus.
   #showIn(records: PlanRecords, path: string | null): ((record: DayOf) => void) | undefined {
     if (path === null) return undefined;
     return (record) => {
@@ -450,7 +450,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   }
 
   // The days an answer says a child does not come are its vacation as much as one registered. A
-  // child's vacation is registered through the entry Fravær registers it through.
+  // child's vacation is registered through the entry Absence registers it through.
   #absence(
     view: OverviewView,
     config: OverviewConfig,

@@ -127,7 +127,7 @@ describe("a name deleted, no longer listed, then added again in Aula", () => {
     await tap(card, "dialog .filled-button.danger");
     await settled(card);
     await closeWindow(card);
-    // Tider is shown meanwhile: the plans are followed all the same.
+    // Times is shown meanwhile: the plans are followed all the same.
     await tap(card, "#kg-tab-times");
     others = [];
     listing.push(hass);

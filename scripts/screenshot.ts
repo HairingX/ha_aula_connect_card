@@ -292,8 +292,8 @@ const PARTY = '.opens[data-detail$="|4712"]';
 const ANSWERING = { click: UNFOLD, allow: ["event_answers"], scroll: "dialog .event-act" } as const;
 const ATTENDING = 'dialog [aria-labelledby="answer-choice"] .choice:nth-child(1)';
 const NOT_ATTENDING = 'dialog [aria-labelledby="answer-choice"] .choice:nth-child(2)';
-const MORE_ADULTS = 'dialog .counter button[aria-label="Flere voksne"]';
-const MORE_CHILDREN = 'dialog .counter button[aria-label="Flere børn"]';
+const MORE_ADULTS = "dialog .counters > .counter:nth-child(1) button:last-of-type";
+const MORE_CHILDREN = "dialog .counters > .counter:nth-child(2) button:last-of-type";
 const ONCE = 'dialog [aria-labelledby="answer-scope"] .choice:nth-child(1)';
 const DECLINE_MEETING = "dialog .event-act .text-button.danger";
 
@@ -326,13 +326,13 @@ const ADD_VACATION = '[data-detail="vacation-add"]';
 const PRESENCE = '.presence[data-detail="presence|1001"]';
 const IMPORTANT = '[data-detail="important|1001"]';
 
-// Komme/gå's tabs: Fravær, with sickness, vacations or both, and Henteansvarlige.
+// Coming and going's tabs: Absence, with sickness, vacations or both, and Pickup people.
 const ABSENCE = { click: "#kg-tab-absence" } as const;
 const SICK_ONLY = { ...ABSENCE, config: { vacation: false } } as const;
 const VACATION_ONLY = { ...ABSENCE, config: { sick: false } } as const;
 const PICKUP = { click: "#kg-tab-pickup" } as const;
 
-// Ida's weekly Thursday, today, in Tider's sheet: the times used most behind the pick-up time's
+// Ida's weekly Thursday, today, in Times's sheet: the times used most behind the pick-up time's
 // button, sent home and saved, and the series changed as a whole, every other week, over times
 // saved before.
 const IDA_THURSDAY = '[data-row="1001|2026-10-29"]';
@@ -972,7 +972,7 @@ const ICONED = {
   }) satisfies Packed,
 };
 
-/** The icon of a thing typed: chosen in Ret, every icon offered, and set in the thing's window. */
+/** The icon of a thing typed: chosen in Edit, every icon offered, and set in the thing's window. */
 function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
   const tall = PHONE.width - 32;
   const ret = {
@@ -1005,7 +1005,7 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
   ];
 }
 
-// Oskar brings nothing on the day: his Husk says so, with Tilføj.
+// Oskar brings nothing on the day: his Remember says so, with Add.
 const EMPTY_PACK = {
   children: 2 as const,
   pack: ((child, data) => {
@@ -1317,164 +1317,194 @@ const SETS: Record<string, () => Shot[]> = {
       tag: "board-ticked-analog",
     }),
   ],
-  docs: () => [
-    ...iconShots("light", "da").slice(0, 1),
-    shot("week", "thu-1010", 380),
-    shot("week", "thu-1930", 800),
-    shot("week", "sun-1800", 380),
-    shot("week", "thu-1010", 380, { browse: -1, tag: "browsed-back" }),
-    shot("week", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
-    shot("week", "thu-1930-meeting", 380, {
-      ...ANSWERING,
-      dialog: PARTY,
-      then: [ATTENDING, MORE_ADULTS, MORE_ADULTS, MORE_CHILDREN],
-      tag: "invitation",
-    }),
-    shot("week", "thu-1930-meeting", 380, {
-      ...ANSWERING,
-      dialog: PARTY,
-      events: PARTY_SERIES,
-      then: [NOT_ATTENDING, ONCE],
-      tag: "invitation-series",
-    }),
-    shot("week", "thu-1930-meeting", 380, {
-      ...ANSWERING,
-      dialog: MEETING,
-      events: UNBOOKED_MEETING,
-      then: ['dialog [aria-labelledby="meeting-times"] .choice:nth-child(2)'],
-      tag: "meeting",
-    }),
-    shot("week", "thu-1930-meeting", 380, { ...ANSWERING, dialog: MEETING, tag: "meeting-booked" }),
-    shot("week", "thu-1930-meeting", 380, {
-      ...ANSWERING,
-      dialog: MEETING,
-      then: [DECLINE_MEETING],
-      tag: "meeting-decline",
-    }),
-    shot("children", "thu-1000", 380, { children: 2 }),
-    shot("overview", "thu-1000", 380, { children: 2, tag: "rows" }),
-    shot("overview", "thu-1000", 380, {
-      children: 2,
-      today: (child) => ({ ...familyToday(child), vacation_requests_pending: 1 }),
-      tag: "request",
-    }),
-    shot("overview", "thu-1000", 1216, { children: 2, tag: "rows" }),
-    shot("overview", "thu-1000", 800, { children: 2, look: "board", tag: "board" }),
-    ...([380, 800] as const).flatMap((width) =>
-      (["light", "dark"] as const).flatMap((theme) =>
-        (["da", "en-US"] as const).map((locale) =>
-          shot("overview", "thu-1000", width, {
-            children: 2,
+  docs: () =>
+    inEnglish([
+      // The README's tour.
+      ...(
+        [
+          ["overview", 1216, { ...WAITING, tag: "tour" }],
+          ["overview", 380, { ...WAITING, tag: "tour" }],
+          ["overview", 800, { children: 2, look: "board", theme: "dark", tag: "tour" }],
+          ["presence", 380, { ...PLANNING, tag: "tour" }],
+          ["important", 380, { children: 2, tag: "tour" }],
+          ["news", 380, { children: 2, tag: "tour" }],
+          ["gallery", 380, { children: 2, dialog: '[data-detail="album|701"]', tag: "tour" }],
+          [
+            "messages",
+            380,
+            {
+              children: 2,
+              allow: ["read_messages"],
+              dialog: '[data-detail="thread|601"]',
+              tag: "tour",
+            },
+          ],
+          ["contacts", 380, { children: 2, allow: ["contacts"], tag: "tour" }],
+          ["notifications", 380, { ...NOTIFIED, tag: "tour" }],
+        ] as const
+      ).map(([card, width, look]) => shot(card, "thu-1000", width, { ...look, locale: "en-US" })),
+      shot("week", "thu-1010", 380, { locale: "en-US", tag: "tour" }),
+      ...iconShots("light", "da").slice(0, 1),
+      shot("week", "thu-1010", 380),
+      shot("week", "thu-1930", 800),
+      shot("week", "sun-1800", 380),
+      shot("week", "thu-1010", 380, { browse: -1, tag: "browsed-back" }),
+      shot("week", "thu-1930-meeting", 380, { click: UNFOLD, dialog: MEETING, tag: "event" }),
+      shot("week", "thu-1930-meeting", 380, {
+        ...ANSWERING,
+        dialog: PARTY,
+        then: [ATTENDING, MORE_ADULTS, MORE_ADULTS, MORE_CHILDREN],
+        tag: "invitation",
+      }),
+      shot("week", "thu-1930-meeting", 380, {
+        ...ANSWERING,
+        dialog: PARTY,
+        events: PARTY_SERIES,
+        then: [NOT_ATTENDING, ONCE],
+        tag: "invitation-series",
+      }),
+      shot("week", "thu-1930-meeting", 380, {
+        ...ANSWERING,
+        dialog: MEETING,
+        events: UNBOOKED_MEETING,
+        then: ['dialog [aria-labelledby="meeting-times"] .choice:nth-child(2)'],
+        tag: "meeting",
+      }),
+      shot("week", "thu-1930-meeting", 380, {
+        ...ANSWERING,
+        dialog: MEETING,
+        tag: "meeting-booked",
+      }),
+      shot("week", "thu-1930-meeting", 380, {
+        ...ANSWERING,
+        dialog: MEETING,
+        then: [DECLINE_MEETING],
+        tag: "meeting-decline",
+      }),
+      shot("children", "thu-1000", 380, { children: 2 }),
+      shot("overview", "thu-1000", 380, { children: 2, tag: "rows" }),
+      shot("overview", "thu-1000", 380, {
+        children: 2,
+        today: (child) => ({ ...familyToday(child), vacation_requests_pending: 1 }),
+        tag: "request",
+      }),
+      shot("overview", "thu-1000", 1216, { children: 2, tag: "rows" }),
+      shot("overview", "thu-1000", 800, { children: 2, look: "board", tag: "board" }),
+      ...([380, 800] as const).flatMap((width) =>
+        (["light", "dark"] as const).flatMap((theme) =>
+          (["da", "en-US"] as const).map((locale) =>
+            shot("overview", "thu-1000", width, {
+              children: 2,
+              theme,
+              locale,
+              look: "board",
+              config: { board: { clock: "analog" } },
+              answers: HOURS_ANSWERS,
+              tag: "board-analog",
+            }),
+          ),
+        ),
+      ),
+      // What is brought and the homework, each ticked.
+      ...(["light", "dark"] as const).flatMap((theme) =>
+        (["da", "en-US"] as const).flatMap((locale) => [
+          shot("overview", "thu-1000", 380, { ...TICKED, theme, locale, tag: "ticked" }),
+          shot("overview", "thu-1000", 800, {
+            ...TICKED,
             theme,
             locale,
             look: "board",
-            config: { board: { clock: "analog" } },
-            answers: HOURS_ANSWERS,
-            tag: "board-analog",
+            tag: "board-ticked",
+          }),
+        ]),
+      ),
+      shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "columns-ticked" }),
+      // The day before, browsed to with ‹: when the children came and went, as it was kept.
+      ...(["light", "dark"] as const).flatMap((theme) =>
+        (["da", "en-US"] as const).map((locale) =>
+          shot("overview", "thu-1000", 380, {
+            children: 2,
+            theme,
+            locale,
+            click: '[data-detail="day-previous"]',
+            tag: "yesterday",
           }),
         ),
       ),
-    ),
-    // What is brought and the homework, each ticked.
-    ...(["light", "dark"] as const).flatMap((theme) =>
-      (["da", "en-US"] as const).flatMap((locale) => [
-        shot("overview", "thu-1000", 380, { ...TICKED, theme, locale, tag: "ticked" }),
-        shot("overview", "thu-1000", 800, {
-          ...TICKED,
-          theme,
-          locale,
-          look: "board",
-          tag: "board-ticked",
-        }),
-      ]),
-    ),
-    shot("overview", "thu-1000", 1216, { ...TICKED, look: "columns", tag: "columns-ticked" }),
-    // The day before, browsed to with ‹: when the children came and went, as it was kept.
-    ...(["light", "dark"] as const).flatMap((theme) =>
-      (["da", "en-US"] as const).map((locale) =>
-        shot("overview", "thu-1000", 380, {
-          children: 2,
-          theme,
-          locale,
-          click: '[data-detail="day-previous"]',
-          tag: "yesterday",
-        }),
+      shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
+      shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
+      shot("overview", "thu-1000", 1920, { ...INVITED, tag: "attention-invitations" }),
+      shot("overview", "thu-1000", PHONE.width - 32, {
+        ...WAITING,
+        phone: "portrait",
+        tag: "attention",
+      }),
+      shot("overview", "thu-1000", PHONE.width - 32, {
+        ...WAITING,
+        phone: "portrait",
+        dialog: '.attn-chip[data-detail="attn|messages"]',
+        tag: "attention-list",
+      }),
+      shot("important", "thu-1000", 380, { children: 2 }),
+      shot("news", "thu-1000", 380, { children: 2 }),
+      shot("messages", "thu-1000", 380, { children: 2, allow: ["read_messages"] }),
+      shot("messages", "thu-1000", 380, {
+        children: 2,
+        allow: ["read_messages"],
+        dialog: '[data-detail="thread|601"]',
+        tag: "thread",
+      }),
+      shot("gallery", "thu-1000", 380, { children: 2 }),
+      shot("gallery", "thu-1000", 380, {
+        children: 2,
+        dialog: '[data-detail="album|701"]',
+        tag: "album",
+      }),
+      shot("contacts", "thu-1000", 380, { children: 2, allow: ["contacts"] }),
+      shot("contacts", "thu-1000", 380, {
+        children: 2,
+        allow: ["contacts"],
+        dialog: '[data-detail="contact|53"]',
+        tag: "contact",
+      }),
+      shot("notifications", "thu-1000", 380, NOTIFIED),
+      shot("notifications", "thu-1000", 380, { ...NOTIFIED, click: GALLERY_AREA, tag: "area" }),
+      shot("notifications", "thu-1000", 380, {
+        ...NOTIFIED,
+        click: GALLERY_AREA,
+        dialog: ".notif-clear button",
+        tag: "clear",
+      }),
+      shot("presence", "thu-1000", 380, PLANNING),
+      ...SHEET_SHOTS.map((sheet) =>
+        shot("presence", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, ...sheet }),
       ),
-    ),
-    shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
-    shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
-    shot("overview", "thu-1000", 1920, { ...INVITED, tag: "attention-invitations" }),
-    shot("overview", "thu-1000", PHONE.width - 32, {
-      ...WAITING,
-      phone: "portrait",
-      tag: "attention",
-    }),
-    shot("overview", "thu-1000", PHONE.width - 32, {
-      ...WAITING,
-      phone: "portrait",
-      dialog: '.attn-chip[data-detail="attn|messages"]',
-      tag: "attention-list",
-    }),
-    shot("important", "thu-1000", 380, { children: 2 }),
-    shot("news", "thu-1000", 380, { children: 2 }),
-    shot("messages", "thu-1000", 380, { children: 2, allow: ["read_messages"] }),
-    shot("messages", "thu-1000", 380, {
-      children: 2,
-      allow: ["read_messages"],
-      dialog: '[data-detail="thread|601"]',
-      tag: "thread",
-    }),
-    shot("gallery", "thu-1000", 380, { children: 2 }),
-    shot("gallery", "thu-1000", 380, {
-      children: 2,
-      dialog: '[data-detail="album|701"]',
-      tag: "album",
-    }),
-    shot("contacts", "thu-1000", 380, { children: 2, allow: ["contacts"] }),
-    shot("contacts", "thu-1000", 380, {
-      children: 2,
-      allow: ["contacts"],
-      dialog: '[data-detail="contact|53"]',
-      tag: "contact",
-    }),
-    shot("notifications", "thu-1000", 380, NOTIFIED),
-    shot("notifications", "thu-1000", 380, { ...NOTIFIED, click: GALLERY_AREA, tag: "area" }),
-    shot("notifications", "thu-1000", 380, {
-      ...NOTIFIED,
-      click: GALLERY_AREA,
-      dialog: ".notif-clear button",
-      tag: "clear",
-    }),
-    shot("presence", "thu-1000", 380, PLANNING),
-    ...SHEET_SHOTS.map((sheet) =>
-      shot("presence", "thu-1000", 380, { ...PLANNING, dialog: IDA_THURSDAY, ...sheet }),
-    ),
-    shot("presence", "thu-1000", 380, {
-      ...PLANNING,
-      dialog: IDA_THURSDAY,
-      then: [PLAN_SCOPE, PLAN_REPEAT, PLAN_EVERY_2_WEEKS],
-      scroll: "dialog .kg-foot",
-      answers: {
-        "aula_connect/plan/overlap": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
-      },
-      tag: "overlap",
-    }),
-    shot("presence", "thu-1000", 380, {
-      children: 2,
-      ...ABSENCE,
-      dialog: SICK,
-      then: [IDA_SICK],
-      tag: "sick-form",
-    }),
-    shot("presence", "thu-1000", 380, {
-      children: 2,
-      ...ABSENCE,
-      dialog: REQUEST_ROW,
-      tag: "vacation-answer",
-    }),
-    shot("presence", "thu-1000", 380, { children: 2, ...ABSENCE, tag: "absence" }),
-    shot("presence", "thu-1000", 380, { ...PLANNING, ...PICKUP, tag: "pickup" }),
-  ],
+      shot("presence", "thu-1000", 380, {
+        ...PLANNING,
+        dialog: IDA_THURSDAY,
+        then: [PLAN_SCOPE, PLAN_REPEAT, PLAN_EVERY_2_WEEKS],
+        scroll: "dialog .kg-foot",
+        answers: {
+          "aula_connect/plan/overlap": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
+        },
+        tag: "overlap",
+      }),
+      shot("presence", "thu-1000", 380, {
+        children: 2,
+        ...ABSENCE,
+        dialog: SICK,
+        then: [IDA_SICK],
+        tag: "sick-form",
+      }),
+      shot("presence", "thu-1000", 380, {
+        children: 2,
+        ...ABSENCE,
+        dialog: REQUEST_ROW,
+        tag: "vacation-answer",
+      }),
+      shot("presence", "thu-1000", 380, { children: 2, ...ABSENCE, tag: "absence" }),
+      shot("presence", "thu-1000", 380, { ...PLANNING, ...PICKUP, tag: "pickup" }),
+    ]),
   family: () => [
     ...family(380),
     ...family(800),
@@ -1611,6 +1641,19 @@ const SETS: Record<string, () => Shot[]> = {
     }),
   ],
 };
+
+/** The shots in English, each file once. */
+function inEnglish(shots: readonly Shot[]): Shot[] {
+  const seen = new Set<string>();
+  return shots
+    .map((item) => ({ ...item, locale: "en-US" as const }))
+    .filter((item) => {
+      const key = name(item);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
 
 function name(item: Shot): string {
   return [

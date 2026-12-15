@@ -85,9 +85,9 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
     expect(
       addressOf(listed({ id: "u-clear", command: "notifications/clear" }), {
         ...paths,
-        notifications: "/aula/notifikationer",
+        notifications: "/aula/notifications",
       }),
-    ).toBe("/aula/notifikationer");
+    ).toBe("/aula/notifications");
   });
 
   it("says a day other than today or yesterday by its date, and a long text cut", async () => {
@@ -170,7 +170,7 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
       "En henteansvarlig slettet for Ida, sendt som Lise Testesen",
     ]);
     await tap(card, `${ROW} .family-open`);
-    expect(location.pathname).toBe("/aula/fravaer");
+    expect(location.pathname).toBe("/aula/presence");
   });
 
   it("reads a change back on Tjek igen by its id, sending nothing, and says what it found", async () => {
@@ -222,14 +222,14 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
     const { card, hass } = await overview();
     await list(card, hass, CLEAR);
     await tap(card, `${ROW} .family-open`);
-    expect(`${location.pathname}${location.search}`).toBe("/aula/notifikationer?omraade=galleri");
+    expect(`${location.pathname}${location.search}`).toBe("/aula/notifications?area=pictures");
   });
 
   it("opens a thread's window on the messages' page", async () => {
     const { card, hass } = await overview();
     await list(card, hass, REPLY);
     await tap(card, `${ROW} .family-open`);
-    expect(`${location.pathname}${location.search}`).toBe("/aula/beskeder?aula=traad-601");
+    expect(`${location.pathname}${location.search}`).toBe("/aula/messages?aula=thread-601");
   });
 
   it("lists a change whose page the dashboard leaves out, with no way to open it", async () => {

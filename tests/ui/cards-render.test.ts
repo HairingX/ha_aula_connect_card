@@ -565,7 +565,7 @@ describe("the folded day", () => {
   };
 
   it("names a part of the bar where it has room, else abbreviates it, else gives its colour alone", async () => {
-    // Idræt fits, Dansk only as DAN, and Engelsk, with a substitute, not even so.
+    // "Idræt" fits, "Dansk" only as DAN, and "Engelsk", with a substitute, not even so.
     expect(
       await measured({
         Idræt: { "|": 40 },
@@ -1178,6 +1178,6 @@ describe("browsing the weeks", () => {
       ),
     ).toContain("2026-10-19/2026-11-02");
     expect(heads(card)[0]).toMatch(/^Uge 43 · /);
-    expect(location.search).toBe("?uge=2026-W43");
+    expect(location.search).toBe("?week=2026-W43");
   });
 });
