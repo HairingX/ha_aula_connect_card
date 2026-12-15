@@ -639,7 +639,12 @@ const TEXTS = {
     "Vælg så mange du vil, eller skriv et navn.",
   ],
   packChooseOne: ["Choose one, or write a name.", "Vælg én, eller skriv et navn."],
-  packMissing: ["{name} does not bring {thing} there.", "{name} har ikke {thing} med der."],
+  packIdle: ["Changes nothing for {name}: {change}", "Ændrer intet for {name}: {change}"],
+  packPreviewFailed: [
+    "Could not show what the changes make of the day. They can still be saved.",
+    "Kunne ikke vise, hvad ændringerne gør ved dagen. De kan stadig gemmes.",
+  ],
+  packTryAgain: ["Try again", "Prøv igen"],
   packSaveNone: ["Save", "Gem"],
   packSaveOne: ["Save 1 change", "Gem 1 ændring"],
   packSaveMany: ["Save {n} changes", "Gem {n} ændringer"],

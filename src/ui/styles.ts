@@ -3140,8 +3140,22 @@ export const family = css`
     font-size: var(--aula-font-s);
     overflow-wrap: anywhere;
   }
-  .pack-missing {
+  .pack-idle {
     color: var(--aula-text-2);
+  }
+  .pack-parts {
+    display: grid;
+    gap: inherit;
+    transition: opacity 0.15s;
+  }
+  .pack-parts[aria-busy="true"] {
+    opacity: 0.6;
+    transition-delay: 0.3s;
+  }
+  .pack-preview-failed {
+    display: grid;
+    gap: var(--aula-space-2);
+    justify-items: start;
   }
   .pack-period {
     display: grid;

@@ -10,7 +10,13 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import type { DirectiveResult } from "lit/directive.js";
 import { ref } from "lit/directives/ref.js";
 
-import { addPackChanges, ChangeFailed, deletePackChange, packErrorText } from "../core/api.ts";
+import {
+  addPackChanges,
+  ChangeFailed,
+  deletePackChange,
+  packErrorText,
+  previewPack,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
 import type {
@@ -20,6 +26,7 @@ import type {
   PackChangeItem,
   PackContent,
   PackItem,
+  PackPreview,
   PackWhere,
 } from "../core/types.ts";
 import type { DayContent } from "../model/blocks.ts";
@@ -30,8 +37,6 @@ import {
   editBrings,
   editKey,
   editOf,
-  editTakes,
-  missingFrom,
   packTo,
   presentAt,
   swapFor,
@@ -44,6 +49,7 @@ import type { SubjectLabel, SubjectNamer } from "../model/subjects.ts";
 import { iconSuggestions, packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { iconChoice } from "./icon-choice.ts";
+import { Loads, type Load } from "./loads.ts";
 import { alert, aula, doneSoFar, faceImage, icon, listOf } from "./primitives.ts";
 import {
   forgetUnsent,
@@ -272,6 +278,91 @@ interface Draft extends Step {
   focus: string | undefined;
   /** The key of the thing the window was opened at, which offers to add to it. */
   readonly at: string | undefined;
+  /** What Aula Connect previews the changes make of the day. */
+  readonly previews: Loads<Previewed>;
+}
+
+/** A preview, with the changes it was asked for. */
+interface Previewed {
+  readonly sent: readonly PackChangeItem[];
+  readonly children: readonly PackPreview[];
+}
+
+/** What the window shows of the previews. */
+interface Look {
+  /** What each thing would hold, by its key, where things are added; undefined until told. */
+  readonly holds: ReadonlyMap<string, readonly PackContent[]> | undefined;
+  /** The changes that would change nothing for another child chosen. */
+  readonly idle: readonly { readonly child: Child; readonly edit: PackChangeItem }[];
+  /** Whether a preview is on its way. */
+  readonly loading: boolean;
+  /** Whether a preview failed. */
+  readonly failed: boolean;
+}
+
+function previewed(
+  state: CardState,
+  entryId: string,
+  childIds: readonly number[],
+  day: Day,
+  sent: readonly PackChangeItem[],
+): Promise<Previewed> {
+  return previewPack(state.callWS, entryId, childIds, day, sent).then((children) => ({
+    sent,
+    children,
+  }));
+}
+
+/**
+ * Asks Aula Connect what the window's changes make of the day: what the things the child is
+ * brought anew hold, and, per entry, which changes would change nothing for the other children
+ * chosen. An answer to changes since made is kept until the newer one comes.
+ */
+function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
+  const { child: opened, state } = scope;
+  const day = scope.content.view.day;
+  const loads: Load<Previewed>[] = [];
+  // What a thing holds does not depend on the changes inside things, which the window shows itself.
+  const brings = draft.edits.filter(
+    (edit) => edit.kind !== "remove" && edit.where.kind !== "thing",
+  );
+  let holds: Map<string, readonly PackContent[]> | undefined;
+  if (brings.length > 0) {
+    const load = draft.previews.get("list", JSON.stringify(brings), () =>
+      previewed(state, opened.entry_id, [opened.child_id], day, brings),
+    );
+    loads.push(load);
+    const own = load.data?.children.find((child) => child.child_id === opened.child_id);
+    if (own !== undefined)
+      holds = new Map(own.pack.map((item) => [thingKey(item.name), item.contents]));
+  }
+  const others = new Map<string, Child[]>();
+  for (const child of chosen)
+    if (child.child_id !== opened.child_id)
+      others.set(child.entry_id, [...(others.get(child.entry_id) ?? []), child]);
+  const idle: { child: Child; edit: PackChangeItem }[] = [];
+  if (draft.edits.length > 0)
+    for (const [entryId, kids] of others) {
+      const ids = kids.map((child) => child.child_id);
+      const edits = [...draft.edits];
+      const load = draft.previews.get(`idle|${entryId}`, JSON.stringify([ids, edits]), () =>
+        previewed(state, entryId, ids, day, edits),
+      );
+      loads.push(load);
+      const sent = load.data?.sent ?? [];
+      for (const kid of kids) {
+        const found = load.data?.children.find((child) => child.child_id === kid.child_id);
+        const quiet = new Set(found?.idle.map((index) => JSON.stringify(sent[index])));
+        for (const edit of draft.edits)
+          if (quiet.has(JSON.stringify(edit))) idle.push({ child: kid, edit });
+      }
+    }
+  return {
+    holds,
+    idle,
+    loading: loads.some((load) => load.loading),
+    failed: loads.some((load) => !load.loading && load.error !== undefined),
+  };
 }
 
 // A random key of 32 hex digits. `crypto.randomUUID` needs a secure context, and Home Assistant
@@ -342,6 +433,9 @@ export function openPackChange(
     busy: false,
     error: undefined,
     done: false,
+    previews: new Loads(() => {
+      state.requestUpdate();
+    }),
   };
   if (adding) draft.picking = picker("add", DAY, "", "", "add|day");
   state.openModal(key, (ctx, close) => modal(changeWindow(scope, draft, ctx, close), close));
@@ -433,6 +527,40 @@ function focusOnce(draft: Draft, id: string): DirectiveResult {
   });
 }
 
+/**
+ * Shows what a thing holds below it, with what was added to it in the window and the button that
+ * adds to it; nothing where it holds nothing and nothing was added, unless `always`, nor where what
+ * it holds is not known.
+ */
+function holdsBlock(
+  name: string,
+  holds: readonly PackContent[] | undefined,
+  always: boolean,
+  scope: PackScope,
+  draft: Draft,
+  ctx: ViewContext,
+  busy: boolean,
+): unknown {
+  const inside: PackWhere = { kind: "thing", name };
+  const adds = holds === undefined ? [] : addedAt(draft.edits, inside);
+  if (holds === undefined || (holds.length === 0 && adds.length === 0 && !always)) return nothing;
+  return html`<li class="pack-holds">
+    <ul class="pack-list">
+      ${holds.map((held) => thingRow(held, undefined, inside, scope, draft, ctx, busy))}
+      ${adds.map((added) => addedRow(added, inside, scope, draft, ctx, busy))}
+    </ul>
+    ${addButton(
+      ctx.t("packAddThing", { name }),
+      inside,
+      name,
+      `add|thing|${thingKey(name)}`,
+      scope,
+      draft,
+      busy,
+    )}
+  </li>`;
+}
+
 /** Shows a thing of the list at a place, with what can be done to it, and what it holds below it. */
 function thingRow(
   item: PackContent,
@@ -442,6 +570,7 @@ function thingRow(
   draft: Draft,
   ctx: ViewContext,
   busy: boolean,
+  look?: Look,
 ): TemplateResult {
   const { t } = ctx;
   const { state } = scope;
@@ -465,11 +594,24 @@ function thingRow(
   </button>`;
   if (edit?.kind === "replace")
     return html`<li class="pack-line swapped">
-      ${icon(packIcon(editBrings(edit), edit.icon))}<span class="pack-line-text"
-        ><span>${aula(editBrings(edit), ctx)}</span
-        ><small>${t("packInsteadOf", { name })}</small></span
-      >${undo}
-    </li>`;
+        ${icon(packIcon(editBrings(edit), edit.icon))}<span class="pack-line-text"
+          ><span>${aula(editBrings(edit), ctx)}</span
+          ><small>${t("packInsteadOf", { name })}</small></span
+        >${undo}
+      </li>
+      ${
+        look === undefined
+          ? nothing
+          : holdsBlock(
+              editBrings(edit),
+              look.holds?.get(thingKey(editBrings(edit))),
+              false,
+              scope,
+              draft,
+              ctx,
+              busy,
+            )
+      }`;
   if (edit !== undefined) {
     const swap = `swap|${thingKey(name)}`;
     return html`<li class="pack-line gone">
@@ -492,11 +634,6 @@ function thingRow(
       >${undo}
     </li>`;
   }
-  const inside: PackWhere = { kind: "thing", name };
-  const adds = holds === undefined ? [] : addedAt(draft.edits, inside);
-  const showAdd =
-    holds !== undefined && (holds.length > 0 || adds.length > 0 || draft.at === thingKey(name));
-  const addId = `add|thing|${thingKey(name)}`;
   return html`<li class="pack-line">
       ${icon(packIcon(name, item.icon))}<span class="pack-line-text"
         ><span>${aula(name, ctx)}</span></span
@@ -516,46 +653,46 @@ function thingRow(
         ${icon("mdi:close")}
       </button>
     </li>
-    ${
-      showAdd
-        ? html`<li class="pack-holds">
-            <ul class="pack-list">
-              ${holds.map((held) => thingRow(held, undefined, inside, scope, draft, ctx, busy))}
-              ${adds.map((added) => addedRow(added, inside, draft, state, ctx, busy))}
-            </ul>
-            ${addButton(t("packAddThing", { name }), inside, name, addId, scope, draft, busy)}
-          </li>`
-        : nothing
-    }`;
+    ${holdsBlock(name, holds, draft.at === thingKey(name), scope, draft, ctx, busy)}`;
 }
 
-/** Shows a thing added in the window, with the button that takes it back. */
+/**
+ * Shows a thing added in the window, with the button that takes it back, and what it holds below
+ * it as Aula Connect previews it, where `look` is given.
+ */
 function addedRow(
   added: PackChangeItem,
   where: PackWhere,
+  scope: PackScope,
   draft: Draft,
-  state: CardState,
   ctx: ViewContext,
   busy: boolean,
+  look?: Look,
 ): TemplateResult {
   const { t } = ctx;
+  const { state } = scope;
   const name = editBrings(added);
   return html`<li class="pack-line new">
-    ${icon(packIcon(name, added.icon))}<span class="pack-line-text"
-      ><span>${aula(name, ctx)}</span><small>${t("packNew")}</small></span
-    ><button
-      class="icon-button pack-out"
-      type="button"
-      ?disabled=${busy}
-      aria-label=${t("packUndoAdd", { name })}
-      @click=${() => {
-        draft.edits = undoEdit(draft.edits, where, name);
-        state.requestUpdate();
-      }}
-    >
-      ${icon("mdi:close")}
-    </button>
-  </li>`;
+      ${icon(packIcon(name, added.icon))}<span class="pack-line-text"
+        ><span>${aula(name, ctx)}</span><small>${t("packNew")}</small></span
+      ><button
+        class="icon-button pack-out"
+        type="button"
+        ?disabled=${busy}
+        aria-label=${t("packUndoAdd", { name })}
+        @click=${() => {
+          draft.edits = undoEdit(draft.edits, where, name);
+          state.requestUpdate();
+        }}
+      >
+        ${icon("mdi:close")}
+      </button>
+    </li>
+    ${
+      look === undefined
+        ? nothing
+        : holdsBlock(name, look.holds?.get(thingKey(name)), false, scope, draft, ctx, busy)
+    }`;
 }
 
 function addButton(
@@ -587,6 +724,7 @@ function pickerView(
   scope: PackScope,
   draft: Draft,
   pick: Picking,
+  holds: Look["holds"],
   ctx: ViewContext,
   top: TemplateResult,
 ): TemplateResult {
@@ -627,6 +765,9 @@ function pickerView(
   const there = new Set([
     ...presentAt(pick.where, content.view.pack, content.namer).map((item) => thingKey(item.name)),
     ...addedAt(draft.edits, pick.where).map(editKey),
+    ...(pick.where.kind === "thing" ? (holds?.get(thingKey(pick.title)) ?? []) : []).map((item) =>
+      thingKey(item.name),
+    ),
     thingKey(pick.name),
   ]);
   const offered: PackContent[] = [];
@@ -788,13 +929,14 @@ function changeWindow(
   // Once a save may have been kept, the window sends those same changes again, to the rest alone,
   // under the window's request, which Aula Connect keeps them for only once.
   const busy = draft.busy || draft.fixed || draft.saved.size > 0;
+  const chosen = children.filter((child) => draft.chosen.has(child.child_id));
+  const seen = look(scope, draft, chosen);
   if (draft.picking !== undefined && !busy)
-    return pickerView(scope, draft, draft.picking, ctx, top);
+    return pickerView(scope, draft, draft.picking, seen.holds, ctx, top);
   const update = (): void => {
     state.requestUpdate();
   };
   const to = packTo(draft.until, draft.date, from);
-  const chosen = children.filter((child) => draft.chosen.has(child.child_id));
   const count = draft.edits.length;
   const ready = count > 0 && chosen.length > 0 && to !== undefined && !draft.busy;
   const go = whileOnline(state, WINDOW_WAIT);
@@ -802,16 +944,6 @@ function changeWindow(
   const others = content.subjects.filter(
     (subject) => !listed.some((part) => part.subject?.key === subject.key),
   );
-  // Where another child chosen does not bring a thing taken out, there is nothing to take out for it.
-  const missing = chosen
-    .filter((child) => child.child_id !== scope.child.child_id)
-    .flatMap((child) => {
-      const items = state.packOn(child, from);
-      if (items === undefined) return [];
-      return draft.edits
-        .filter((edit) => missingFrom(edit, items, namer))
-        .map((edit) => t("packMissing", { name: state.face(child).name, thing: editTakes(edit) }));
-    });
   const title = (part: Part): unknown =>
     part.subject === undefined ? t("packWholeDay") : aula(part.subject.name, ctx);
   return html`${top}
@@ -836,53 +968,79 @@ function changeWindow(
           )
         : nothing
     }
-    ${listed.map(
-      (part) =>
-        html`<section class="pack-part" aria-label=${part.subject?.name ?? t("packWholeDay")}>
-          <h3 class="field-label pack-part-title">${title(part)}</h3>
-          <ul class="pack-list">
-            ${part.items.map((item) =>
-              thingRow(item, item.contents, part.where, scope, draft, ctx, busy),
+    <div class="pack-parts" aria-busy=${seen.loading ? "true" : "false"}>
+      ${listed.map(
+        (part) =>
+          html`<section class="pack-part" aria-label=${part.subject?.name ?? t("packWholeDay")}>
+            <h3 class="field-label pack-part-title">${title(part)}</h3>
+            <ul class="pack-list">
+              ${part.items.map((item) =>
+                thingRow(item, item.contents, part.where, scope, draft, ctx, busy, seen),
+              )}
+              ${addedAt(draft.edits, part.where).map((added) =>
+                addedRow(added, part.where, scope, draft, ctx, busy, seen),
+              )}
+            </ul>
+            ${addButton(
+              part.subject === undefined
+                ? t("packAddDay")
+                : t("packAddSubject", { subject: part.subject.name }),
+              part.where,
+              part.subject?.name ?? "",
+              part.subject === undefined ? "add|day" : `add|subject|${part.subject.key}`,
+              scope,
+              draft,
+              busy,
             )}
-            ${addedAt(draft.edits, part.where).map((added) =>
-              addedRow(added, part.where, draft, state, ctx, busy),
-            )}
-          </ul>
-          ${addButton(
-            part.subject === undefined
-              ? t("packAddDay")
-              : t("packAddSubject", { subject: part.subject.name }),
-            part.where,
-            part.subject?.name ?? "",
-            part.subject === undefined ? "add|day" : `add|subject|${part.subject.key}`,
-            scope,
-            draft,
-            busy,
-          )}
-        </section>`,
-    )}
+          </section>`,
+      )}
+      ${
+        others.length > 0
+          ? html`<button
+              class="text-button pack-lesson"
+              type="button"
+              data-pick="lesson"
+              ?disabled=${busy}
+              ${focusOnce(draft, "lesson")}
+              @click=${() => {
+                draft.picking = picker("lesson", DAY, "", "", "lesson");
+                update();
+              }}
+            >
+              ${icon("mdi:plus")}<span>${t("packAnotherLesson")}</span>
+            </button>`
+          : nothing
+      }
+    </div>
     ${
-      others.length > 0
-        ? html`<button
-            class="text-button pack-lesson"
-            type="button"
-            data-pick="lesson"
-            ?disabled=${busy}
-            ${focusOnce(draft, "lesson")}
-            @click=${() => {
-              draft.picking = picker("lesson", DAY, "", "", "lesson");
-              update();
-            }}
-          >
-            ${icon("mdi:plus")}<span>${t("packAnotherLesson")}</span>
-          </button>`
+      seen.failed
+        ? html`<div class="pack-preview-failed">
+            ${alert("error", t("packPreviewFailed"))}
+            <button
+              class="text-button pack-preview-retry"
+              type="button"
+              @click=${() => {
+                draft.previews.retryFailed();
+              }}
+            >
+              ${icon("mdi:refresh")}<span>${t("packTryAgain")}</span>
+            </button>
+          </div>`
         : nothing
     }
     ${
       count > 0
         ? html`<ul class="pack-summary">
             ${draft.edits.map((edit) => html`<li>${changeText(edit, namer, ctx)}</li>`)}
-            ${missing.map((line) => html`<li class="pack-missing">${line}</li>`)}
+            ${seen.idle.map(
+              ({ child, edit }) =>
+                html`<li class="pack-idle">
+                  ${t("packIdle", {
+                    name: state.face(child).name,
+                    change: changeText(edit, namer, ctx),
+                  })}
+                </li>`,
+            )}
           </ul>`
         : nothing
     }

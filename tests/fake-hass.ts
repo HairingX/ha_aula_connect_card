@@ -174,7 +174,8 @@ export interface FakeHassOptions {
   events?: Readonly<Record<number, unknown>>;
   /**
    * What other commands answer, by their type; a function may also throw or reject.
-   * `aula_connect/sick/check` finds the child, not reported sick, unless told otherwise.
+   * `aula_connect/sick/check` finds the child, not reported sick, and `aula_connect/pack/preview`
+   * tells nothing of any child, unless told otherwise.
    */
   commands?: Readonly<Record<string, (message: Record<string, unknown>) => unknown>>;
   /** Home Assistant's entities' states, by entity id. */
@@ -233,6 +234,7 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
     }
     if (message.type === "aula_connect/sick/check")
       return Promise.resolve(sickCheck(connection, message));
+    if (message.type === "aula_connect/pack/preview") return Promise.resolve({ children: [] });
     if (message.type !== "aula_connect/children") {
       return Promise.reject(new Error("unexpected command"));
     }
