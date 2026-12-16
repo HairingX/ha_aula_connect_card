@@ -38,6 +38,7 @@ import {
   label,
   more,
   nowLabel,
+  opensWindow,
   segments,
   time,
   timeText,
@@ -421,30 +422,6 @@ export interface BarOpener {
 // Makes an event's content the button that opens its window.
 type Opener = (event: CalendarEvent) => (content: unknown) => unknown;
 
-/**
- * Shows what opens a lesson's or an event's window: a button over its whole row, so that a tap
- * anywhere on the row opens it, and never folds the timetable it is in.
- */
-function opener(
-  content: unknown,
-  key: string,
-  target: DetailTarget,
-  state: CardState,
-): TemplateResult {
-  return html`<button
-    class="opens"
-    type="button"
-    aria-haspopup="dialog"
-    data-detail=${key}
-    @click=${(tap: Event) => {
-      tap.stopPropagation();
-      state.showDetail(target, key);
-    }}
-  >
-    ${content}
-  </button>`;
-}
-
 function lessonRow(
   row: TimetableRow,
   ctx: ViewContext,
@@ -480,7 +457,7 @@ function lessonRow(
     >
     <span class="lesson-main">
       <span class="lesson-head">
-        ${opener(subjectName(row, ctx), `${key}|${block.start}`, { kind: "lesson", row }, state)}
+        ${opensWindow(subjectName(row, ctx), `${key}|${block.start}`, { kind: "lesson", row }, state)}
         ${row.time === "now" && !row.cancelled ? nowLabel(ctx.t) : nothing}
         ${statusLabel(status, ctx)}
       </span>
@@ -615,7 +592,7 @@ function body(
       const { state } = options;
       const key = `${part.key}|detail|${options.day}`;
       const open: Opener = (event) => (content) =>
-        opener(
+        opensWindow(
           content,
           `${key}|${eventKey(event)}`,
           { kind: "event", event, child: part.owner },

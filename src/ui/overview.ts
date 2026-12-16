@@ -24,8 +24,8 @@ import {
 } from "../config/family.ts";
 import type { BoardSettings } from "../config/looks.ts";
 import type { RequestGroup, VacationGroup } from "../model/absence.ts";
-import { eventKey, isHolidayEvent } from "../model/days.ts";
-import type { LessonRow, TimetableRow } from "../model/blocks.ts";
+import { eventKey } from "../model/days.ts";
+import { allDayEvents, type LessonRow, type TimetableRow } from "../model/blocks.ts";
 import { allowing } from "../model/family.ts";
 import { dayHours, type ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
@@ -54,6 +54,7 @@ import {
   minis,
   namedDay,
   names,
+  opensWindow,
   segments,
   timeSpan,
   timeText,
@@ -227,9 +228,7 @@ export function sharedAxis(bars: readonly (DayBar | undefined)[]): BarAxis | und
 export function barOf(item: OverviewChild, ctx: ViewContext): DayBar | undefined {
   const { content } = item;
   if (!content || content.timetable.length === 0) return undefined;
-  const allDay = content.facts.flatMap((fact) =>
-    fact.kind === "event" && !isHolidayEvent(fact.event) ? [fact.event] : [],
-  );
+  const allDay = allDayEvents(content);
   return dayBar(
     content.timetable,
     content.timed,
@@ -862,19 +861,14 @@ function comingRow(item: ComingItem, ctx: ViewContext, state: CardState): Templa
   const key = `coming|${eventKey(event)}`;
   const [child] = item.children as [Child];
   return html`<li class="ov-coming-row">
-    <button
-      class="opens"
-      type="button"
-      aria-haspopup="dialog"
-      data-detail=${key}
-      @click=${() => {
-        state.showDetail({ kind: "event", event, child }, key);
-      }}
-    >
-      ${comingDay(item.day, ctx)} ${icon(eventIcon(event.type))}<span class="ov-coming-text"
-        >${aula(event.title, ctx)}</span
-      >${facesOf(item.children, state, ctx)}
-    </button>
+    ${opensWindow(
+      html`${comingDay(item.day, ctx)} ${icon(eventIcon(event.type))}<span class="ov-coming-text"
+          >${aula(event.title, ctx)}</span
+        >${facesOf(item.children, state, ctx)}`,
+      key,
+      { kind: "event", event, child },
+      state,
+    )}
   </li>`;
 }
 

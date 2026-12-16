@@ -1790,6 +1790,7 @@ export const weekStyles = css`
     background: var(--aula-accent);
   }
   .holiday-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--aula-space-3);
