@@ -274,6 +274,24 @@ describe("a child's tile", () => {
 });
 
 describe("the overview", () => {
+  it("counts only the important notes not yet ticked done", () => {
+    const item = scenarioNamed("thu-1000");
+    const ticked = {
+      ...item,
+      data: (child: Child) => {
+        const data = item.data(child);
+        return { ...data, tasks: data.tasks.map((task) => ({ ...task, done: true })) };
+      },
+    };
+    const view = overviewView(
+      withToday(snapshotOf(ticked), todayOf),
+      OPTIONS,
+      contextOf(item),
+      noHold,
+    );
+    expect(view.importantSoon).toBe(0);
+  });
+
   it("shows each child's day, its important notes from it, and what is coming the next week", () => {
     const item = scenarioNamed("thu-1000");
     const view = overviewView(

@@ -202,11 +202,11 @@ describe("the timetable", () => {
 });
 
 describe("what is never cut", () => {
-  it("clamps no quote of the week plan, only the plan's notes behind Vis mere", () => {
+  it("clamps no quote of the week plan but the plan's notes behind Vis mere, and homework ticked done, whole again untick", () => {
     const clamped = ALL.flatMap(rules)
       .filter((rule) => rule.declarations.some((item) => item.includes("line-clamp")))
       .flatMap((rule) => rule.selectors);
-    expect(clamped).toEqual([".plan-text.clamp"]);
+    expect(clamped).toEqual([".plan-text.clamp", ".nx-done-text"]);
     expect(declared(blocks, ".plan-text.clamp")).toContain("-webkit-line-clamp: var(--lines)");
   });
 

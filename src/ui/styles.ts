@@ -540,8 +540,25 @@ export const blocks = css`
     padding: var(--aula-space-3);
     min-width: 0;
   }
-  .hw + .hw {
+  .hw + .hw,
+  .important > * + .nx-done-line,
+  .important > .nx-done-line + .hw {
     border-top: 1px solid var(--aula-line);
+  }
+  .hw-task {
+    flex-direction: row;
+    align-items: center;
+    padding-block: var(--aula-space-2);
+  }
+  .hw-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    min-width: 0;
+  }
+  .important > .nx-done-line {
+    padding: var(--aula-space-1) var(--aula-space-3);
   }
   .note-head {
     display: flex;
@@ -1040,6 +1057,71 @@ export const blocks = css`
   }
   .opens:active::after {
     background: var(--aula-fill-strong);
+  }
+  /* A tick's circle wears the colour of what it is for, filled green once ticked. */
+  .nx-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--aula-surface);
+    box-shadow: inset 0 0 0 2px var(--subject, var(--aula-text-2));
+  }
+  .nx-mark ha-icon {
+    --mdc-icon-size: 15px;
+    color: #fff;
+  }
+  .nx-mark.is-ticked {
+    background: var(--aula-success);
+    box-shadow: none;
+  }
+  .nx-tick-error {
+    display: flex;
+    gap: var(--aula-space-2);
+    margin: 0;
+    color: var(--error-color, #db4437);
+    font-size: var(--aula-font-s);
+    --mdc-icon-size: 16px;
+  }
+  /* Homework is ticked done by the same button wherever it is shown. */
+  .nx-task-tick,
+  .nx-done-tick {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: var(--aula-target);
+    min-height: var(--aula-target);
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nx-task-tick .nx-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .nx-done-tick {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-height: 36px;
+    padding: 0;
+    color: var(--aula-text-2);
+    font: inherit;
+    text-align: start;
+  }
+  .nx-done-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .nx-done-text > strong {
+    font-weight: var(--aula-bold);
   }
 `;
 
@@ -3372,8 +3454,18 @@ export const family = css`
     min-height: 32px;
     font-size: var(--aula-font-m);
   }
+  .due-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+    min-width: 0;
+  }
   .note-due > li.due {
-    padding: var(--aula-space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    padding: var(--aula-space-2) var(--aula-space-2) var(--aula-space-2) var(--aula-space-3);
     border-radius: var(--aula-radius);
     background: color-mix(in srgb, var(--subject, var(--aula-text-2)) 14%, var(--aula-surface));
   }
@@ -5708,33 +5800,6 @@ export const next = css`
     color: var(--aula-text-2);
     cursor: pointer;
   }
-  /* A tick's circle wears the colour of what it is for, filled green once ticked. */
-  .nx-mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--aula-surface);
-    box-shadow: inset 0 0 0 2px var(--subject, var(--aula-text-2));
-  }
-  .nx-mark ha-icon {
-    --mdc-icon-size: 15px;
-    color: #fff;
-  }
-  .nx-mark.is-ticked {
-    background: var(--aula-success);
-    box-shadow: none;
-  }
-  .nx-tick-error {
-    display: flex;
-    gap: var(--aula-space-2);
-    margin: 0;
-    color: var(--error-color, #db4437);
-    font-size: var(--aula-font-s);
-    --mdc-icon-size: 16px;
-  }
   .nx-days {
     display: flex;
     flex-direction: column;
@@ -5865,22 +5930,6 @@ export const next = css`
   .nx-task-body p {
     margin: 0;
   }
-  .nx-task-tick,
-  .nx-done-tick {
-    display: grid;
-    flex: none;
-    place-items: center;
-    min-width: var(--aula-target);
-    min-height: var(--aula-target);
-    border: 0;
-    background: none;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .nx-task-tick .nx-mark {
-    width: 28px;
-    height: 28px;
-  }
   .nx-task-icon {
     display: grid;
     flex: none;
@@ -5894,27 +5943,6 @@ export const next = css`
   .nx-task-icon > ha-icon {
     --mdc-icon-size: 28px;
     color: inherit;
-  }
-  .nx-done-tick {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    min-height: 36px;
-    padding: 0;
-    color: var(--aula-text-2);
-    font: inherit;
-    text-align: start;
-  }
-  .nx-done-text {
-    display: -webkit-box;
-    min-width: 0;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-  .nx-done-text > strong {
-    font-weight: var(--aula-bold);
   }
   /* The children's board: large tiles a finger ticks, in the colours they know their subjects by. */
   .nx-panel .ov-big-label,

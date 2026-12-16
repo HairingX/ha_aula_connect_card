@@ -20,7 +20,9 @@ import type { ImportantItem, ImportantPageView } from "../model/important-page.t
 import { subjectLabel } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import { apiError, aula, faceImage, icon, loading, names } from "./primitives.ts";
+import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
 import { rich } from "./rich.ts";
+import { isTicked, tickErrors } from "./ticks.ts";
 
 /** What the Important page's template asks the element besides what is open: the week shown. */
 export interface ImportantBrowser extends CardState {
@@ -28,9 +30,13 @@ export interface ImportantBrowser extends CardState {
   browse(step: -1 | 0 | 1): void;
 }
 
+// Each note is ticked done by its button, and once done is one line saying what it was.
 function item(entry: ImportantItem, ctx: ViewContext, state: CardState): TemplateResult {
   const face = state.face(entry.child);
   const { note } = entry;
+  const tick = homeworkTick(entry.child, entry.day, note, state);
+  if (isTicked(state, tick))
+    return homeworkDoneLine(note, tick, ctx, state, faceImage(face, "mini"));
   return html`<li class="note-entry">
     ${faceImage(face, "mini")}
     <span class="note-entry-text">
@@ -41,7 +47,23 @@ function item(entry: ImportantItem, ctx: ViewContext, state: CardState): Templat
       >
       ${note.text ? rich(note.note.content, ctx, "note-text") : nothing}
     </span>
+    ${homeworkTickButton(note, tick, ctx, state)}
   </li>`;
+}
+
+// A list of notes, and what a tick of them was not kept with.
+function items(
+  entries: readonly ImportantItem[],
+  ctx: ViewContext,
+  state: CardState,
+): TemplateResult {
+  return html`<ul class="note-list">
+      ${entries.map((entry) => item(entry, ctx, state))}
+    </ul>
+    ${tickErrors(
+      state,
+      entries.map((entry) => homeworkTick(entry.child, entry.day, entry.note, state).key),
+    )}`;
 }
 
 function dayHead(day: string, ctx: ViewContext): TemplateResult {
@@ -135,23 +157,14 @@ export function renderWeekplanPage(
               ${t("earlierInWeek", { n: view.earlier.length })}
               ${icon("mdi:chevron-down", "chevron")}
             </summary>
-            ${
-              open
-                ? html`<ul class="note-list">
-                    ${view.earlier.map((entry) => item(entry, ctx, browser))}
-                  </ul>`
-                : nothing
-            }
+            ${open ? items(view.earlier, ctx, browser) : nothing}
           </details>`
         : nothing
     }
     ${view.days.map(
       (day) =>
         html`<section class="note-day">
-          ${dayHead(day.day, ctx)}
-          <ul class="note-list">
-            ${day.items.map((entry) => item(entry, ctx, browser))}
-          </ul>
+          ${dayHead(day.day, ctx)} ${items(day.items, ctx, browser)}
         </section>`,
     )}
     ${
