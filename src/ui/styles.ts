@@ -586,12 +586,11 @@ export const blocks = css`
   .pack-none {
     color: var(--aula-text-2);
   }
-  .pack-row {
-    display: contents;
-  }
-  .label.pack-item {
-    background: var(--subject, var(--aula-fill-strong));
-    color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
+  .pack-head {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: var(--aula-space-2);
   }
   /* A thing that holds something, or says something, opens its window: a chevron says so. */
   button.opens-thing {
@@ -600,9 +599,6 @@ export const blocks = css`
     font-family: inherit;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-  }
-  .label.opens-thing {
-    padding-inline-end: 2px;
   }
   /* Important's box is named by a flag in its corner, not a heading over it. */
   .vital {
@@ -649,11 +645,6 @@ export const blocks = css`
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
     --mdc-icon-size: 16px;
-  }
-  .pack-source {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    font-weight: var(--aula-normal);
   }
   /* Ret stands quietly at the end of Remember's line, out of the way of the things. */
   .pack-edit:not(.text-button) {
@@ -1122,6 +1113,126 @@ export const blocks = css`
   }
   .nx-done-text > strong {
     font-weight: var(--aula-bold);
+  }
+  /* What is brought is ticked by the same chips wherever it is shown. Text is centred by its
+     capitals, as a font's line box leaves more room under the letters than over them. */
+  :is(.nx-chip-name, .nx-chip-holds, .nx-pack-for) {
+    text-box: trim-both cap alphabetic;
+  }
+  /* Each subject's things under its name, the same however many there are. */
+  .nx-pack-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--aula-space-2);
+    min-width: 0;
+  }
+  /* A subject's things are told by a dot in its colour before its name. */
+  .nx-pack-for {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--subject, var(--aula-text-2));
+    font-size: var(--aula-font-s);
+    font-weight: var(--aula-bold);
+  }
+  .nx-pack-for::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--subject, var(--aula-text-2));
+  }
+  .nx-chips,
+  .nx-tiles,
+  .nx-tasks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--aula-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nx-chip {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    border-radius: 18px;
+    background: var(--aula-fill-faint);
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in srgb, var(--subject, var(--aula-text-2)) 45%, transparent);
+  }
+  .nx-chip-tick {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--aula-space-2);
+    min-height: 40px;
+    padding: 6px 14px 6px 8px;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--aula-text);
+    min-width: 0;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nx-chip-icon {
+    flex: none;
+    color: var(--aula-text);
+    --mdc-icon-size: 24px;
+  }
+  .nx-chip.is-packed .nx-chip-icon {
+    color: var(--aula-text-2);
+  }
+  .nx-chip-text {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .nx-chip:has(.nx-chip-more) .nx-chip-tick {
+    padding-inline-end: 0;
+  }
+  .nx-chip-name {
+    font-weight: var(--aula-medium);
+  }
+  /* Clipped with a margin, as the line is trimmed to its capitals and would cut the descenders. */
+  .nx-chip-holds {
+    overflow: clip;
+    overflow-clip-margin: 0.3em;
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nx-chip.is-packed .nx-chip-name {
+    color: var(--aula-text-2);
+    text-decoration: line-through;
+  }
+  .nx-chip.is-packed {
+    opacity: 0.7;
+  }
+  .nx-chip-more,
+  .nx-tile-more {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 36px;
+    min-height: 40px;
+    border: 0;
+    background: none;
+    color: var(--aula-text-2);
+    cursor: pointer;
+  }
+  .nx-chips {
+    min-width: 0;
+    max-width: 100%;
   }
 `;
 
@@ -5588,9 +5699,6 @@ export const next = css`
   /* Text is centred by its capitals, as a font's line box leaves more room under the letters than
      over them, and a word looks set high in its pill. */
   :is(
-    .nx-chip-name,
-    .nx-chip-holds,
-    .nx-pack-for,
     .nx-action > span,
     .nx-day-head > span,
     .nx-day-count > span,
@@ -5689,117 +5797,6 @@ export const next = css`
     flex-direction: column;
     gap: var(--aula-space-2);
   }
-  /* Each subject's things under its name, the same however many there are. */
-  .nx-pack-row {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--aula-space-2);
-    min-width: 0;
-  }
-  /* A subject's things are told by a dot in its colour before its name. */
-  .nx-pack-for {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--subject, var(--aula-text-2));
-    font-size: var(--aula-font-s);
-    font-weight: var(--aula-bold);
-  }
-  .nx-pack-for::before {
-    content: "";
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--subject, var(--aula-text-2));
-  }
-  .nx-chips,
-  .nx-tiles,
-  .nx-tasks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--aula-space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .nx-chip {
-    display: inline-flex;
-    align-items: center;
-    box-sizing: border-box;
-    max-width: 100%;
-    min-width: 0;
-    border-radius: 18px;
-    background: var(--aula-fill-faint);
-    box-shadow: inset 0 0 0 1.5px
-      color-mix(in srgb, var(--subject, var(--aula-text-2)) 45%, transparent);
-  }
-  .nx-chip-tick {
-    display: inline-flex;
-    flex: 0 1 auto;
-    align-items: center;
-    gap: var(--aula-space-2);
-    min-height: 40px;
-    padding: 6px 14px 6px 8px;
-    border: 0;
-    border-radius: 18px;
-    background: none;
-    color: var(--aula-text);
-    min-width: 0;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .nx-chip-icon {
-    flex: none;
-    color: var(--aula-text);
-    --mdc-icon-size: 24px;
-  }
-  .nx-chip.is-packed .nx-chip-icon {
-    color: var(--aula-text-2);
-  }
-  .nx-chip-text {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-  .nx-chip:has(.nx-chip-more) .nx-chip-tick {
-    padding-inline-end: 0;
-  }
-  .nx-chip-name {
-    font-weight: var(--aula-medium);
-  }
-  /* Clipped with a margin, as the line is trimmed to its capitals and would cut the descenders. */
-  .nx-chip-holds {
-    overflow: clip;
-    overflow-clip-margin: 0.3em;
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .nx-chip.is-packed .nx-chip-name {
-    color: var(--aula-text-2);
-    text-decoration: line-through;
-  }
-  .nx-chip.is-packed {
-    opacity: 0.7;
-  }
-  .nx-chip-more,
-  .nx-tile-more {
-    display: grid;
-    flex: none;
-    place-items: center;
-    min-width: 36px;
-    min-height: 40px;
-    border: 0;
-    background: none;
-    color: var(--aula-text-2);
-    cursor: pointer;
-  }
   .nx-days {
     display: flex;
     flex-direction: column;
@@ -5893,10 +5890,6 @@ export const next = css`
   /* A note cut to its first lines spends none of them on the space between its paragraphs. */
   .nx-day .plan-text.clamp > * + * {
     margin-top: 0;
-  }
-  .nx-chips {
-    min-width: 0;
-    max-width: 100%;
   }
   .nx-task {
     display: flex;

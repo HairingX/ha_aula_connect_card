@@ -8,7 +8,6 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { tickPacked } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import {
   capitalize,
@@ -23,7 +22,7 @@ import type { DayBar } from "../model/daybar.ts";
 import type { NoteView } from "../model/notes.ts";
 import type { OverviewChild, OverviewView } from "../model/overview.ts";
 import type { SubjectLabel } from "../model/subjects.ts";
-import { packIcon, thingKey } from "../model/things.ts";
+import { packIcon } from "../model/things.ts";
 import { planNotes, renderDayBar, subjectColor, type BarAxis } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import {
@@ -41,8 +40,9 @@ import {
 import { canChange, packEdit, type PackScope } from "./pack.ts";
 import { aula, factStack, icon } from "./primitives.ts";
 import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
+import { packRowsView, packTick, packTicks } from "./pack-ticks.ts";
+import { thingMore } from "./things.ts";
 import { rich } from "./rich.ts";
-import { opensThing, packThing } from "./things.ts";
 import { isTicked, tickErrors, tickMark, tickTap, type Tick } from "./ticks.ts";
 
 /** The lines a note of the plan is folded after in the overview's columns and board. */
@@ -50,74 +50,6 @@ export const NOTE_FOLD = 2;
 
 /** The lines a note of the plan is folded after in the overview's rows. */
 export const NOTE_FOLD_ROWS = 1;
-
-function packTick(item: OverviewChild, day: string, thing: PackItem, state: CardState): Tick {
-  const { child } = item;
-  return {
-    key: `pack|${child.entry_id}|${String(child.child_id)}|${day}|${thingKey(thing.name)}`,
-    done: thing.packed,
-    send: (done) => tickPacked(state.callWS, child.entry_id, child.child_id, day, thing.name, done),
-  };
-}
-
-// A thing with a window opens it by a button of its own beside its tick.
-function thingMore(
-  thing: PackItem,
-  scope: PackScope,
-  key: string,
-  cls: string,
-  ctx: ViewContext,
-  tiles: boolean,
-): unknown {
-  return opensThing(thing, scope)
-    ? packThing(
-        thing,
-        html`<span class="sr">${ctx.t("thingOpen", { name: thing.name })}</span>`,
-        cls,
-        "",
-        scope,
-        key,
-        ctx,
-        tiles,
-      )
-    : nothing;
-}
-
-function chip(
-  thing: PackItem,
-  subject: SubjectLabel | undefined,
-  tick: Tick,
-  scope: PackScope,
-  ctx: ViewContext,
-): TemplateResult {
-  const { state, child, content } = scope;
-  const ticked = isTicked(state, tick);
-  const key = `thing|${String(child.child_id)}|${content.view.day}|${thing.name}`;
-  return html`<li
-    class="nx-chip ${ticked ? "is-packed" : ""} ${thing.contents.length > 0 ? "is-bag" : ""}"
-    style=${subject ? subjectColor(subject) : ""}
-  >
-    <button
-      class="nx-chip-tick"
-      type="button"
-      aria-pressed=${ticked ? "true" : "false"}
-      data-tick=${tick.key}
-      @click=${tickTap(state, tick, ctx)}
-    >
-      ${tickMark(ticked)}${icon(packIcon(thing.name, thing.icon), "nx-chip-icon")}<span
-        class="nx-chip-text"
-        ><span class="nx-chip-name">${aula(thing.name, ctx)}</span>${
-          thing.contents.length > 0
-            ? html`<span class="nx-chip-holds"
-                >${aula(thing.contents.map((held) => held.name).join(" · "), ctx)}</span
-              >`
-            : nothing
-        }</span
-      >
-    </button>
-    ${thingMore(thing, scope, key, "nx-chip-more", ctx, false)}
-  </li>`;
-}
 
 /** What a child brings on the day shown, a row for each subject, each thing ticked as it is packed. */
 function packBlock(
@@ -141,11 +73,7 @@ function packBlock(
           </div>
         </section>`
       : nothing;
-  const rows = content.pack.map((row) => ({
-    subject: row.subject,
-    things: row.items.map((thing) => ({ thing, tick: packTick(item, day, thing, state) })),
-  }));
-  const ticks = rows.flatMap((row) => row.things.map(({ tick }) => tick));
+  const ticks = packTicks(scope, content.pack);
   const packed = ticks.filter((tick) => isTicked(state, tick)).length;
   return html`<section class="nx-pack" aria-label=${ctx.t("packTitle")}>
     <div class="nx-pack-head">
@@ -153,21 +81,7 @@ function packBlock(
       <span class="nx-count">${ctx.t("packedCount", { n: packed, total: ticks.length })}</span>
       ${packEdit(scope, undefined, `thing|${String(child.child_id)}|${day}|change`, ctx, "nx-action")}
     </div>
-    ${rows.map(
-      (row) =>
-        html`<div class="nx-pack-row" style=${row.subject ? subjectColor(row.subject) : ""}>
-          <span class="nx-pack-for"
-            >${row.subject ? aula(row.subject.name, ctx) : ctx.t("packDay")}</span
-          >
-          <ul class="nx-chips">
-            ${row.things.map(({ thing, tick }) => chip(thing, row.subject, tick, scope, ctx))}
-          </ul>
-        </div>`,
-    )}
-    ${tickErrors(
-      state,
-      ticks.map((tick) => tick.key),
-    )}
+    ${packRowsView(scope, content.pack, `thing|${String(child.child_id)}|${day}`, ctx)}
   </section>`;
 }
 
@@ -432,7 +346,7 @@ function boardPack(
     row.items.map((thing) => ({
       thing,
       subject: row.subject,
-      tick: packTick(item, day, thing, state),
+      tick: packTick(child, day, thing, state),
     })),
   );
   const packed = things.filter(({ tick }) => isTicked(state, tick)).length;
