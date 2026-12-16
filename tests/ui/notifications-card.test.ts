@@ -94,7 +94,7 @@ describe("the overview of what is unread", () => {
       "Komme/gå 1",
       "Beskeder 1",
       "Overblik 2",
-      "Galleri 2",
+      "Galleri 1",
       "Dokumenter 1",
     ]);
     expect(texts(card, ".notif-clear button")).toEqual(["Ryd alle notifikationer"]);
@@ -217,7 +217,10 @@ describe("the overview of what is unread", () => {
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(1);
     unread.callback({
-      unread: { ...EVERY_UNREAD.unread, pictures: [EVERY_UNREAD.unread.pictures[0]] },
+      unread: {
+        ...EVERY_UNREAD.unread,
+        pictures: [{ ...present(EVERY_UNREAD.unread.pictures[0]), media_ids: [802] }],
+      },
     });
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
@@ -561,7 +564,7 @@ describe("the overview card", () => {
       config: { tabs: false },
       commands: commands(),
     });
-    expect(texts(card, ".ov-tile")).toContain("9 Notifikationer");
+    expect(texts(card, ".ov-tile")).toContain("8 Notifikationer");
     await tap(card, ".ov-tile", "Notifikationer");
     expect(location.pathname).toBe("/lovelace/notifications");
     unmountAll();

@@ -13,16 +13,11 @@ export function unreadPosts(unread: Unread | undefined): number {
 }
 
 /**
- * Returns how many pictures and videos are unseen, each once, and each album notified without
- * them, as one shared with the family, once.
+ * Returns how many albums have something unseen, and pictures outside one: each item of the
+ * pictures as Aula Connect sends it, as Aula counts its gallery by album.
  */
-export function unseenPictures(unread: Unread | undefined): number {
-  const items = unread?.pictures ?? [];
-  const media = new Set(items.flatMap((item) => item.media_ids));
-  const albums = new Set(
-    items.filter((item) => item.media_ids.length === 0).map((item) => item.album_id ?? item.id),
-  );
-  return media.size + albums.size;
+export function unseenAlbums(unread: Unread | undefined): number {
+  return unread?.pictures.length ?? 0;
 }
 
 /** Returns the ids of the threads unread by their own read mark. */

@@ -505,8 +505,7 @@ export const UNREAD = {
       unreadItem("2:9002", { event_type: "new_post", post_id: 9002 }),
     ],
     pictures: [
-      unreadItem("3:801", { event_type: "new_media", album_id: 701, media_ids: [801] }),
-      unreadItem("3:802", { event_type: "new_media", album_id: 701, media_ids: [802, 801] }),
+      unreadItem("3:801", { event_type: "new_media", album_id: 701, media_ids: [801, 802] }),
     ],
     documents: [],
     administration: [],

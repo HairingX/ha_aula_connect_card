@@ -232,7 +232,7 @@ describe("the gallery", () => {
         "aula_connect/unread/subscribe": () => UNREAD,
       }),
     });
-    expect(texts(card, ".ov-tile")).toContain("2 Billeder");
+    expect(texts(card, ".ov-tile")).toContain("1 Billeder");
     expect(albums).not.toHaveBeenCalled();
   });
 });

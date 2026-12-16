@@ -14,7 +14,7 @@ import {
   type UnreadKind,
 } from "../core/types.ts";
 import { eventKey } from "./days.ts";
-import { unreadPosts, unreadThreads, unseenPictures } from "./unread.ts";
+import { unreadPosts, unreadThreads, unseenAlbums } from "./unread.ts";
 
 /** A part of Aula whose notifications Aula's "Ryd notifikationer fra" clears at once. */
 export type AulaPart = "calendar" | "presence" | "messages" | "overview" | "gallery" | "documents";
@@ -86,7 +86,7 @@ export function areaNamed(slug: string | null): Area | undefined {
 }
 
 /**
- * Returns how many of an area's items are unread: each post once, each picture once, each thread
+ * Returns how many of an area's items are unread: each post once, each album once, each thread
  * unread by its own read mark, and each other item once.
  */
 export function unreadCount(unread: Unread, kind: UnreadKind): number {
@@ -94,7 +94,7 @@ export function unreadCount(unread: Unread, kind: UnreadKind): number {
     case "posts":
       return unreadPosts(unread);
     case "pictures":
-      return unseenPictures(unread);
+      return unseenAlbums(unread);
     case "messages":
       return unreadThreads(unread).size;
     default:

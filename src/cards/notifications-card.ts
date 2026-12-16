@@ -70,7 +70,7 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
     const items =
       area &&
       now &&
-      this.#items.get(`${entry.entry_id}|${area.kind}`, now.map((item) => item.id).join(), () =>
+      this.#items.get(`${entry.entry_id}|${area.kind}`, JSON.stringify(now), () =>
         fetchNotificationItems(this.callWS, entry.entry_id, area.kind),
       );
     const reads = new Set<Read>(
