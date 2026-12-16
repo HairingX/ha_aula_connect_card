@@ -186,7 +186,7 @@ describe("a child's head on the overview", () => {
     expect(text).not.toContain("i morgen");
     await tap(card, ".detail-close");
     await tap(card, ".ov-big");
-    expect(windowText(card)).toContain("fredag");
+    expect(windowText(card)).toContain("Gem i morgen");
   });
 
   it("counts under now in today's window how long a child that came is there, minute by minute", async () => {

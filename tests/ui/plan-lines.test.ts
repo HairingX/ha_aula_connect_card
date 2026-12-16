@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Plan, PlansData } from "../../src/core/types.ts";
 import {
   dayLine,
-  dayWord,
   hoursLine,
   joinSentences,
   leaveText,
@@ -88,11 +87,7 @@ describe("a plan in a line", () => {
 });
 
 describe("words of Komme/gå", () => {
-  it("say a day, a name as its owner's, a time as a field writes it", () => {
-    expect(dayWord(TODAY, DA)).toBe("i dag");
-    expect(dayWord("2026-10-30", DA)).toBe("fredag");
-    expect(dayWord("2026-11-03", DA)).toBe("tirsdag 3.\u00a0nov.");
-    expect(dayWord("2026-10-28", DA)).toBe("onsdag 28.\u00a0okt.");
+  it("say a name as its owner's, a time as a field writes it", () => {
     expect(possessive("Oskar", DA)).toBe("Oskars");
     expect(possessive("Lars", DA)).toBe("Lars'");
     expect(possessive("Ida", EN)).toBe("Ida's");

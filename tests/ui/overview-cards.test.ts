@@ -18,7 +18,8 @@ import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { childrenBarView } from "../../src/ui/children-bar.ts";
 import { LOAD_RETRY_MS } from "../../src/ui/loads.ts";
-import { subjectIcon, whenText } from "../../src/ui/overview.ts";
+import { subjectIcon } from "../../src/ui/overview.ts";
+import { whenText } from "../../src/ui/primitives.ts";
 import { viewContext } from "../../src/core/context.ts";
 import { fakeHass, present, wsError } from "../fake-hass.ts";
 import { goneHomeOf, OPENING_HOURS, REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
@@ -723,10 +724,10 @@ describe("the overview's other days", () => {
     expect(windowText(card)).toContain("Madpakke");
   });
 
-  it("says a day a week or more away by its date", () => {
+  it("says a day a week or more back by its date, and ahead by its weekday and date", () => {
     const ctx = viewContext(fakeHass(), new Date("2026-10-29T08:00:00Z"));
     expect(whenText("2026-11-02", ctx)).toBe("mandag");
-    expect(whenText("2026-11-05", ctx)).toBe("5.\u00a0nov.");
+    expect(whenText("2026-11-05", ctx)).toBe("torsdag 5.\u00a0nov.");
     expect(whenText("2026-10-22", ctx)).toBe("22.\u00a0okt.");
   });
 

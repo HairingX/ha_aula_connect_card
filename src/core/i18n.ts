@@ -1035,7 +1035,6 @@ const TEXTS = {
   kgTabPickup: ["Pickup people", "Henteansvarlige"],
   kgToday: ["today", "i dag"],
   kgTodayWord: ["Today", "I dag"],
-  kgTomorrow: ["Tomorrow", "I morgen"],
   kgTodayDate: ["Today, {day}", "I dag, {day}"],
   kgWeekend: ["Weekend – showing {day}", "Weekend – viser {day}"],
   kgLoading: ["Loading the times from Aula…", "Henter tider fra Aula…"],
