@@ -24,6 +24,7 @@ import {
   weekNumber,
 } from "../core/dates.ts";
 import {
+  dayWait,
   recordId,
   recordKey,
   recordsFor,
@@ -544,16 +545,11 @@ function dayRow(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions)
 
 /**
  * The children a day's **Change for …** chooses: those the children's bar shows whose day may be
- * planned, is not being saved, and has no listed change not settled.
+ * planned and does not wait for its own save.
  */
 function editable(rows: readonly DayRow[]): DayRow[] {
   return rows.filter(
-    (row) =>
-      !row.item.hidden &&
-      plannable(row) &&
-      row.record?.status !== "saving" &&
-      row.record?.status !== "unsure" &&
-      (row.listed === undefined || settled(row.listed)),
+    (row) => !row.item.hidden && plannable(row) && dayWait(row.record) === undefined,
   );
 }
 

@@ -36,6 +36,7 @@ import type { TextKey } from "../core/i18n.ts";
 import { rememberSender } from "../core/selection.ts";
 import { deletedSeries, failedRecord, failedStatus, failureOf, notSentText } from "./plan-check.ts";
 import {
+  dayWait,
   hasName,
   recordKey,
   type DayTouch,
@@ -424,7 +425,9 @@ class Sheet {
         const values = on
           ? effective(own, this.#touched, on.data, this.#withs.get(child.child_id))
           : own;
-        // A child whose save may have gone through waits for it to be settled.
+        // A child whose save may have gone through waits for it to be settled; a change listed on
+        // its day is Aula Connect's to hold back where it clashes.
+        const wait = dayWait(record);
         const lock =
           on === undefined
             ? undefined
@@ -432,9 +435,9 @@ class Sheet {
               ? ctx.t(LOCKS[on.day.locked])
               : !on.data.custody
                 ? ctx.t("kgNoCustody")
-                : record?.status === "saving"
+                : wait === "saving"
                   ? ctx.t("kgSavingShort")
-                  : record?.status === "unsure"
+                  : wait === "unsure"
                     ? ctx.t("kgCheckFirst")
                     : undefined;
         const chosen = lock === undefined && on !== undefined && this.#chosen.has(child.child_id);

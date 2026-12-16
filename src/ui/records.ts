@@ -139,6 +139,16 @@ export function unconfirmed(record: Pick<PlanRecord, "status">): boolean {
   return record.status === "unsure" || record.status === "forgotten";
 }
 
+/**
+ * Tells why a child's day waits before it is changed again: its save is on its way (`saving`), or
+ * may have gone through (`unsure`); undefined where it does not.
+ */
+export function dayWait(
+  record: Pick<PlanRecord, "status"> | undefined,
+): "saving" | "unsure" | undefined {
+  return record?.status === "saving" || record?.status === "unsure" ? record.status : undefined;
+}
+
 function sameName(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 }
