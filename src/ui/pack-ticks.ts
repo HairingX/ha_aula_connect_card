@@ -19,23 +19,38 @@ import type { CardState } from "./card.ts";
 import type { PackScope } from "./pack.ts";
 import { aula, icon } from "./primitives.ts";
 import { thingMore } from "./things.ts";
-import { isTicked, tickErrors, tickMark, tickTap, type Tick } from "./ticks.ts";
+import { isTicked, tickErrors, tickGo, tickMark, tickTap, type Tick } from "./ticks.ts";
 
-/** Returns the tick of a thing a child brings on a day. */
-export function packTick(child: Child, day: string, thing: PackItem, state: CardState): Tick {
+/**
+ * Returns the tick of a thing a child brings on a day, in the list whose note `wait` names, unique
+ * on the page.
+ */
+export function packTick(
+  child: Child,
+  day: string,
+  thing: PackItem,
+  state: CardState,
+  wait: string,
+): Tick {
   return {
     key: `pack|${child.entry_id}|${String(child.child_id)}|${day}|${thingKey(thing.name)}`,
     done: thing.packed,
     send: (done) => tickPacked(state.callWS, child.entry_id, child.child_id, day, thing.name, done),
+    wait,
   };
 }
 
-/** Returns the ticks of a day's things, in the order of its rows. */
-export function packTicks(scope: PackScope, rows: readonly PackRow[]): Tick[] {
+/** Returns the ticks of a day's things, in the order of its rows, as shown by `prefix`'s list. */
+export function packTicks(scope: PackScope, rows: readonly PackRow[], prefix: string): Tick[] {
   const { child, content, state } = scope;
   return rows.flatMap((row) =>
-    row.items.map((thing) => packTick(child, content.view.day, thing, state)),
+    row.items.map((thing) => packTick(child, content.view.day, thing, state, waitOf(prefix))),
   );
+}
+
+// The note a list of a day's things waits by, named by the prefix that keeps its windows.
+function waitOf(prefix: string): string {
+  return `wait|${prefix}`;
 }
 
 function chip(
@@ -56,6 +71,8 @@ function chip(
       class="nx-chip-tick"
       type="button"
       aria-pressed=${ticked ? "true" : "false"}
+      aria-disabled=${tickGo(state, tick).disabled}
+      aria-describedby=${tickGo(state, tick).describedBy}
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
@@ -90,7 +107,7 @@ export function packRowsView(
     row,
     things: row.items.map((thing) => ({
       thing,
-      tick: packTick(child, content.view.day, thing, state),
+      tick: packTick(child, content.view.day, thing, state, waitOf(prefix)),
     })),
   }));
   return html`${ticked.map(
@@ -108,6 +125,7 @@ export function packRowsView(
   )}
   ${tickErrors(
     state,
-    ticked.flatMap(({ things }) => things.map(({ tick }) => tick.key)),
+    ticked.flatMap(({ things }) => things.map(({ tick }) => tick)),
+    ctx,
   )}`;
 }

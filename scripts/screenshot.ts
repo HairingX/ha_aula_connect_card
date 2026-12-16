@@ -206,6 +206,8 @@ interface Shot {
   readonly pack?: Packed;
   /** What the family ticked, from the child's data with what it brings: the tasks and the things. */
   readonly ticked?: Ticked;
+  /** Whether the connection to Home Assistant is down when the shot is taken. */
+  readonly offline?: boolean;
 }
 
 /** What the family ticked done and packed, from a child's data. */
@@ -1607,6 +1609,19 @@ const SETS: Record<string, () => Shot[]> = {
   phone,
   review: () => [
     ...SCENARIOS.map((item) => shot("week", item.id, 380)),
+    // The connection down: every button that changes something waits for it, by a note.
+    ...(["light", "dark"] as const).flatMap((theme) => [
+      shot("overview", "thu-1000", 400, { theme, children: 2, offline: true, tag: "offline" }),
+      shot("week", "thu-1930-meeting", 380, { theme, offline: true, tag: "offline" }),
+      shot("week", "thu-1930-meeting", 380, {
+        theme,
+        offline: true,
+        ...ANSWERING,
+        dialog: PARTY,
+        then: [ATTENDING],
+        tag: "offline-answer",
+      }),
+    ]),
     // A child there: today's window counts how long it has been there.
     ...(["light", "dark"] as const).flatMap((theme) =>
       (["da", "en-US"] as const).map((locale) =>
@@ -1847,6 +1862,9 @@ interface Mount {
 function mount(arg: Mount): void {
   const errors: string[] = [];
   (window as unknown as { aulaErrors: string[] }).aulaErrors = errors;
+  // What the card listens for on the connection, by the event's type, for a shot to tell it.
+  const listeners: Record<string, (() => void)[]> = {};
+  (window as unknown as { aulaListeners: typeof listeners }).aulaListeners = listeners;
   const hass = {
     language: arg.language,
     locale: {
@@ -1950,7 +1968,9 @@ function mount(arg: Mount): void {
         }, 0);
         return Promise.resolve(() => Promise.resolve());
       },
-      addEventListener: () => undefined,
+      addEventListener: (type: string, listener: () => void) => {
+        (listeners[type] ??= []).push(listener);
+      },
       removeEventListener: () => undefined,
     },
   };
@@ -2354,6 +2374,15 @@ for (const item of shots) {
       { selector: tag, target: `.nav-step[data-step="${(item.browse ?? 0) < 0 ? "-1" : "1"}"]` },
     );
   }
+  if (item.offline === true)
+    await tab.evaluate(async (selector) => {
+      for (const listener of (
+        window as unknown as { aulaListeners: Record<string, (() => void)[]> }
+      ).aulaListeners.disconnected ?? [])
+        listener();
+      await document.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(selector)
+        ?.updateComplete;
+    }, tag);
   if (item.click !== undefined) {
     await tab.evaluate(
       async ({ selector, target }) => {

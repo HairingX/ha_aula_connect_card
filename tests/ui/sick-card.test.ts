@@ -244,6 +244,23 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "threads")).toHaveLength(1);
   });
 
+  it("waits with taking a report back for the connection, in the first step as after a report", async () => {
+    const { card, hass } = await mountSick("thu-1000", {
+      today: day({ today: true }),
+      commands: commands(),
+    });
+    await choose(card, "Ida");
+    hass.connection.emit("disconnected");
+    await settled(card);
+    const undo = find(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    const note = root(card).getElementById(undo.getAttribute("aria-describedby") ?? "");
+    expect(note?.textContent.trim()).toBe("Kan ændres, når forbindelsen er tilbage.");
+    undo.click();
+    await settled(card);
+    expect(sent(hass.callWS.mock.calls, "sick/undo")).toEqual([]);
+  });
+
   it("takes a report back, today", async () => {
     const { card, hass } = await mountSick("thu-1000", { today: day({}), commands: commands() });
     await choose(card, "Ida");

@@ -138,7 +138,8 @@ set up: the README.
     `child_id`, `date`, `thing` (its name) and `done` ticks a thing packed or not on the day it is
     brought, each on a tap, through the entry the child's day is read through. Every user ticks,
     with no right, and nothing of a tick goes to Aula; the week's subscription sends `done` and
-    `packed` anew. A tick shows at once and is taken back where it fails: `not_found`
+    `packed` anew. A tick waits for the connection while it is down, as every change does, by a
+    note under its list; it shows at once and is taken back where it fails: `not_found`
     (`task_not_found`, `thing_not_brought`) says the task or the thing is no longer there.
   - `aula_connect/event` with `entry_id`, `event_id` and, where the card knows it, `child_id`
     answers with what Aula tells of one event alone, as it concerns the guardian, the entry's

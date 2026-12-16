@@ -629,6 +629,9 @@ export const blocks = css`
   [data-block="timetable"] + [data-block="task"] .vital-flag {
     position: static;
   }
+  [data-block="timetable"] + [data-block="task"] .vital > :is(.window-note, .nx-tick-error) {
+    grid-column: 2;
+  }
   [data-block="timetable"] + [data-block="task"] .hw {
     grid-column: 2;
     padding: 0;
@@ -2411,7 +2414,12 @@ export const family = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  :is(.filled-button, .text-button, .choice, .icon-button, .icon-choice):disabled {
+  /* A button that waits for the connection looks as one that cannot be used. */
+  :is(.filled-button, .text-button, .choice, .icon-button, .icon-choice):is(
+    :disabled,
+    [aria-disabled="true"]
+  ),
+  :is(.nx-chip-tick, .nx-task-tick, .nx-done-tick, .nx-tile-tick)[aria-disabled="true"] {
     opacity: 0.4;
     cursor: default;
   }
