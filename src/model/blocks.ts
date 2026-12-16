@@ -245,6 +245,13 @@ export function dayContent(
   };
 }
 
+/** Returns the events lasting the whole day that are not holidays: the timetable's. */
+export function allDayEvents(content: DayContent): CalendarEvent[] {
+  return content.facts.flatMap((fact) =>
+    fact.kind === "event" && !isHolidayEvent(fact.event) ? [fact.event] : [],
+  );
+}
+
 /** Why a block shows a sentence instead of content. */
 export type EmptyKind = "noImportant" | "planMissing" | "noWeekPlan" | "noTimetable";
 
@@ -290,9 +297,7 @@ function importantEmpty(content: DayContent): EmptyKind | undefined {
  */
 export function planBlocks(content: DayContent, blocks: readonly BlockId[]): BlockPlan {
   const { important, pack, timed } = content;
-  const allDay = content.facts.flatMap((fact) =>
-    fact.kind === "event" && !isHolidayEvent(fact.event) ? [fact.event] : [],
-  );
+  const allDay = allDayEvents(content);
   const has: Record<BlockId, boolean> = {
     task: important.length > 0 || pack.length > 0,
     pack: false,

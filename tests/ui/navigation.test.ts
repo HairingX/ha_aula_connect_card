@@ -378,6 +378,18 @@ describe("the overview's events of the whole day", () => {
   });
 });
 
+describe("the week's holidays", () => {
+  it("open their windows from their rows, as every other event does", async () => {
+    const { card } = await mount("aula-connect-week-card", "before-holiday", {
+      config: { children: [1001] },
+    });
+    await tap(card, '.holiday-row [data-detail="holiday|1001|h42"]');
+    expect(titles(card)).toEqual(["Efterårsferie"]);
+    await tap(card, "dialog .detail-close");
+    expect(focused(card)?.getAttribute("data-detail")).toBe("holiday|1001|h42");
+  });
+});
+
 describe("windows opened from the child's window", () => {
   it("go back one window only on a double tap of Tilbage", async () => {
     const { card } = await overview();

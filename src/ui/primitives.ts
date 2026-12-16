@@ -29,6 +29,7 @@ import { glue } from "../core/text.ts";
 import type { Child, Day } from "../core/types.ts";
 import type { Fact, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
+import type { DetailTarget } from "../model/details.ts";
 import { eventKey } from "../model/days.ts";
 import { parseClock } from "../model/presence.ts";
 import type { CardState, Face } from "./card.ts";
@@ -268,6 +269,31 @@ export function counted(name: string, text: string): TemplateResult {
   return html`<span class="fact">${icon(name)}<span>${text}</span></span>`;
 }
 
+/**
+ * Shows what opens a lesson's or an event's window: a button over its whole row, so that a tap
+ * anywhere on the row opens it, and never folds what it is in.
+ */
+export function opensWindow(
+  content: unknown,
+  key: string,
+  target: DetailTarget,
+  state: CardState,
+  cls = "",
+): TemplateResult {
+  return html`<button
+    class="opens ${cls}"
+    type="button"
+    aria-haspopup="dialog"
+    data-detail=${key}
+    @click=${(tap: Event) => {
+      tap.stopPropagation();
+      state.showDetail(target, key);
+    }}
+  >
+    ${content}
+  </button>`;
+}
+
 /** Where a stack of facts opens an event's window: on the card, for the child. */
 export interface FactOpener {
   /** The card. */
@@ -277,31 +303,20 @@ export interface FactOpener {
 }
 
 /**
- * Shows a day's whole-day events a line each, and its birthdays as one line; with `opens`, each
- * event is a button that opens its window.
+ * Shows a day's whole-day events a line each, each a button that opens its window, and its
+ * birthdays as one line.
  */
-export function factStack(items: readonly Fact[], ctx: ViewContext, opens?: FactOpener): unknown {
+export function factStack(items: readonly Fact[], ctx: ViewContext, opens: FactOpener): unknown {
   const events = items.filter((item) => item.kind === "event");
   const people = items.flatMap((item) => (item.kind === "birthday" ? [item.birthday.name] : []));
   return items.length === 0
     ? nothing
     : html`<ul class="facts">
         ${events.map((item) => {
-          if (!opens) return html`<li>${fact(item, ctx)}</li>`;
           const { event } = item;
           const key = `fact|${String(opens.child.child_id)}|${eventKey(event)}`;
           return html`<li>
-            <button
-              class="opens fact-open"
-              type="button"
-              aria-haspopup="dialog"
-              data-detail=${key}
-              @click=${() => {
-                opens.state.showDetail({ kind: "event", event, child: opens.child }, key);
-              }}
-            >
-              ${fact(item, ctx)}
-            </button>
+            ${opensWindow(fact(item, ctx), key, { kind: "event", event, child: opens.child }, opens.state, "fact-open")}
           </li>`;
         })}
         ${

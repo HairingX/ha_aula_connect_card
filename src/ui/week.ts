@@ -59,6 +59,7 @@ import {
   label,
   loading,
   names,
+  opensWindow,
   segments,
   timeText,
   weekdayWord,
@@ -93,7 +94,7 @@ function blocks(
     noImportant: row.plan.noImportant === "noImportant" ? undefined : row.plan.noImportant,
   };
   const header = row.facts.filter((fact) => fact.kind === "birthday" || isHolidayEvent(fact.event));
-  const shown = factStack(header, ctx);
+  const shown = factStack(header, ctx, { state, child });
   if (plan.nothing) {
     return header.length > 0 ? shown : html`<p class="empty">${ctx.t("nothingThisDay")}</p>`;
   }
@@ -407,7 +408,14 @@ function weekRow(
         <span class="daycol" aria-hidden="true">${icon(eventIcon(item.event.type))}</span>
         <span class="row-text">
           <span class="line-1"
-            ><h4 class="holiday-name">${aula(item.event.title, ctx)}</h4>
+            ><h4 class="holiday-name">
+              ${opensWindow(
+                aula(item.event.title, ctx),
+                `holiday|${String(child.child_id)}|${eventKey(item.event)}`,
+                { kind: "event", event: item.event, child },
+                state,
+              )}
+            </h4>
             ${item.today ? label(ctx.t("today"), "relation") : nothing}</span
           >
           <span class="line-2"
