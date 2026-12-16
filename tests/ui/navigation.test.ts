@@ -496,6 +496,39 @@ describe("windows opened from the child's window", () => {
   });
 });
 
+describe("Coming and going's absence", () => {
+  it("open the sick window, whose report offers the times of the coming days, and goes back to it", async () => {
+    const { card, hass } = await presence({
+      tab: "absence",
+      commands: commands({
+        "aula_connect/sick/report": () => ({ route: "aula" }),
+        "aula_connect/sick/check": () => ({
+          route: "aula",
+          child_found: true,
+          same_institution: true,
+          sick_today: false,
+          would_send: true,
+        }),
+        "aula_connect/threads": () => ({ threads: [] }),
+        "aula_connect/vacations": () => ({ vacations: [] }),
+        "aula_connect/vacation_requests": () => ({ requests: [] }),
+      }),
+    });
+    await tap(card, '.absence-actions [data-detail="sick"]');
+    await tap(card, "dialog .face-choice", "Ida");
+    await tap(card, "dialog .window-actions .filled-button", "Meld syg i dag");
+    expect(sent(hass, "sick/report")).toHaveLength(1);
+    await tap(card, '[data-detail="sick-times|1001"]');
+    expect(texts(card, "dialog #kg-title")).toEqual(["Ret tider"]);
+    expect(texts(card, "dialog .kg-head .detail-meta")[0]).toContain("30. oktober");
+    await tap(card, "dialog .kg-head .detail-back");
+    expect(topText(card)).toContain("Ida er meldt syg i dag");
+    await tap(card, "dialog .detail-close");
+    expect(all(card, "dialog")).toHaveLength(0);
+    expect(sent(hass, "plan/save")).toEqual([]);
+  });
+});
+
 describe("Tider's sheet", () => {
   it("opens the window that adds a name, whose name is offered on return and chosen only by a tap", async () => {
     const { card, hass } = await overview();

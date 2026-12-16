@@ -76,6 +76,11 @@ export interface SickOptions {
   readonly threads: readonly SickThread[];
   /** Whether a report goes on to writing a message, rather than offering it. */
   readonly write: boolean;
+  /**
+   * Opens a child's times of the coming days over the window, given the opening button's
+   * `data-detail`; undefined where they may not be changed now, and missing where not from here.
+   */
+  readonly times?: (child: Child) => ((key: string) => void) | undefined;
 }
 
 /** Returns how a card's configuration has a child reported sick and written about. */
@@ -92,11 +97,6 @@ export function sickOptions(config: ActionConfig): SickOptions {
 export interface SickTarget extends SickOptions {
   /** The child, with its entries and day. */
   readonly family: FamilyChild;
-  /**
-   * Opens the child's times of the coming days over the window, given the opening button's
-   * `data-detail`, where they may be changed now; undefined where they may not, or not from here.
-   */
-  readonly times?: () => ((key: string) => void) | undefined;
 }
 
 /** What one child of the window holds: its report, its message, and how they went. */
@@ -487,6 +487,21 @@ function undoButton(
   </button>`;
 }
 
+function foundOf(flow: Flow): SickCheck | undefined {
+  const { check } = flow;
+  return check !== undefined && !("error" in check) ? check : undefined;
+}
+
+// Whether the child is sick today: reported in this window, or by its day or the check, and not
+// taken back since.
+function isSickToday({ flow, target }: Item): boolean {
+  const found = foundOf(flow);
+  return (
+    flow.reported ||
+    ((target.family.today?.sick.today === true || found?.sick_today === true) && !flow.undone)
+  );
+}
+
 function part(
   current: Item,
   ctx: ViewContext,
@@ -503,9 +518,8 @@ function part(
   const reports = may(family, "sick_reports");
   const writes = may(family, "messages");
   const check = flow.check;
-  const found = check !== undefined && !("error" in check) ? check : undefined;
-  const sickToday =
-    flow.reported || ((today?.sick.today === true || found?.sick_today === true) && !flow.undone);
+  const found = foundOf(flow);
+  const sickToday = isSickToday(current);
   const reporting = flow.mode === "report" && reports;
   // The check speaks for this moment: a route it finds none on, or a child it cannot find, is no report.
   const cannot =
@@ -517,7 +531,7 @@ function part(
   if (sickToday)
     summary = doneLine(
       t("sickDone", { name }),
-      route === "aula" && reports ? undoButton(current, busy, state, ctx, undo) : nothing,
+      undoable(family) ? undoButton(current, busy, state, ctx, undo) : nothing,
     );
   else if (reporting && !cannot) {
     if (check !== undefined && "error" in check) summary = apiError(check.error, t);
@@ -896,16 +910,14 @@ function doneWindow(
   const sentIn = message.done ? message.thread : undefined;
   // Tried and not done, the message failed or is being sent again.
   const failed = message.done ? undefined : message.thread;
-  const sickToday = flow.reported || (target.family.today?.sick.today === true && !flow.undone);
+  const sickToday = isSickToday(current);
   return html`${head(t("reportSickTitle"), [day], [], ctx, close)}
     ${stepFailure(state, flow.report, ctx)}
     ${
       sickToday
         ? doneLine(
             t("sickDone", { name }),
-            flow.reported && target.family.today?.sick.route === "aula"
-              ? undoButton(current, busy, state, ctx, undo)
-              : nothing,
+            undoable(target.family) ? undoButton(current, busy, state, ctx, undo) : nothing,
           )
         : nothing
     }
@@ -957,7 +969,7 @@ function doneWindow(
 
 // A child reported sick may have its times of the coming days changed, as it stays home.
 function comingTimes(target: SickTarget, ctx: ViewContext): unknown {
-  const open = target.times?.();
+  const open = target.times?.(target.family.child);
   if (!open) return nothing;
   const key = `sick-times|${String(target.family.child.child_id)}`;
   return html`<button

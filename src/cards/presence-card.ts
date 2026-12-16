@@ -27,6 +27,7 @@ import { checkListedChange } from "../ui/outcome.ts";
 import { followSaves } from "../ui/plan-check.ts";
 import {
   applyTheme,
+  childTimes,
   hoursAround,
   openDay,
   RecordsLink,
@@ -38,6 +39,7 @@ import {
   shownWeeks,
   snackbar,
   tiderShownDay,
+  timesOver,
   type TiderView,
   type DayOf,
 } from "../ui/presence.ts";
@@ -148,7 +150,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const shown = view.children.filter((item) => !hidden.includes(item.child.child_id));
     const panel =
       this.#tab === "absence"
-        ? this.#absenceTab(view, shown, config, ctx)
+        ? this.#absenceTab(view, shown, config, ctx, records)
         : this.#tab === "pickup"
           ? this.#pickupTab(view, shown, ctx)
           : this.#timesTab(view, config, ctx, records);
@@ -377,8 +379,19 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     shown: FamilyView["children"],
     config: PresenceConfig,
     ctx: ViewContext,
+    records: PlanRecords,
   ): TemplateResult {
-    const sick = sickOptions(config);
+    // A child reported sick may have its times of the coming days changed, as it stays home.
+    const host = this.#sheetHost(view, config, records, ctx.today);
+    const rows = rowsFor(this.#items(view), this.aula.snapshot, records, ctx.today, []);
+    const coming = nextSchoolDay(ctx.today);
+    const sick = {
+      ...sickOptions(config),
+      times: (child: Child) =>
+        timesOver(this, childTimes(rows, child, coming, ctx), (key) => {
+          openDay(host, coming, [child.child_id], key);
+        }),
+    };
     if (!config.vacation) {
       this.follow(() => sickOpening(shown, sick, this.#sick));
       return renderSickCard({ ...view, children: shown }, ctx, this.#sick, sick);

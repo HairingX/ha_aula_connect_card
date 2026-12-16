@@ -1034,7 +1034,24 @@ describe("choosing the child", () => {
       "Ida er meldt syg i dag",
       "Beskeden er sendt i Sygdom 3.B",
     ]);
+    expect(texts(card, "dialog .done-line .text-button")).toEqual(["Fortryd sygemeldingen"]);
     expect(texts(card, "dialog .window-actions button")).toEqual(["Færdig"]);
+  });
+
+  it("still says a child the check finds reported sick is, with its undo, once the message is sent", async () => {
+    const { card } = await mountSick("thu-1000", {
+      today: day({}),
+      commands: commands({
+        "aula_connect/sick/check": () => ({ route: "aula", child_found: true, sick_today: true }),
+      }),
+    });
+    await choose(card, "Ida");
+    await tap(card, PRIMARY, "Send besked");
+    expect(texts(card, "dialog .done-line > span")).toEqual([
+      "Ida er meldt syg i dag",
+      "Beskeden er sendt i Sygdom 3.B",
+    ]);
+    expect(texts(card, "dialog .done-line .text-button")).toEqual(["Fortryd sygemeldingen"]);
   });
 
   it("offers no message after a report where writing is turned off", async () => {

@@ -53,8 +53,8 @@ import { openAddVacation } from "../ui/vacation.ts";
 import {
   applyTheme,
   marksOf,
+  childTimes,
   elsewhereLine,
-  dayTimes,
   openDay,
   overviewTimes,
   RecordsLink,
@@ -320,10 +320,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         !rows(day).some((each) => each.record !== undefined && recordId(each.record) === mark.id)
       );
     });
-    const rowOf = (child: Child, day: string) =>
-      rows(day).filter((each) => each.item.family.child.child_id === child.child_id);
     return {
-      times: (child, day) => rowOf(child, day).map((row) => dayTimes(row, ctx))[0],
+      times: (child, day) => childTimes(rows, child, day, ctx),
       open: (child, day, key) => {
         openDay(host, day, [child.child_id], key);
       },
