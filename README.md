@@ -414,7 +414,8 @@ Three looks, chosen in the children's bar:
   tap closes it.
 
 A tap on a thing's circle ticks it packed, and on a homework's circle ticks it done, which makes
-it one line telling what it was; a tap on the line takes it back. The day that matters has its
+it one line telling what it was; a tap on the line takes it back. Homework is ticked the same way
+in the window of a child's important notes, on **Important** and on **Week**. The day that matters has its
 count flagged while homework is left for it. A child on a vacation shows its vacation alone,
 without its lessons or anything to bring.
 
@@ -474,7 +475,9 @@ without a connection the windows open all the same, and their buttons that send 
 
 **Important** shows what the week plan marks as important for a week -
 homework, things to bring, things to decide - for the children the bar shows, by the day it is
-for, with the faces naming whose it is. The days before today are folded; the
+for, with the faces naming whose it is. Homework is ticked done here as on the overview, by its
+circle, and is then one line telling what it was, which a tap takes back; the overview's count of
+what is important leaves out what is ticked done. The days before today are folded; the
 arrows browse a week at a time, and **Today** comes back, as does the page after ten minutes
 without a touch.
 

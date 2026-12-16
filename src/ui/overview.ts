@@ -73,7 +73,9 @@ import { minutesOf, nextSchoolDay } from "../model/presence.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
+import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
 import { rich } from "./rich.ts";
+import { isTicked, tickErrors } from "./ticks.ts";
 
 /** What the overview knows of Absence, besides each child's day. */
 export interface AbsenceView {
@@ -327,14 +329,25 @@ function presencePill(
   </button>`;
 }
 
-// A note is a card in its subject's colour, its subject named first.
-function dueItem(due: ImportantDue, ctx: ViewContext): TemplateResult {
+// A note is a card in its subject's colour, its subject named first, ticked done by its button;
+// once done it is one line saying what it was.
+function dueItem(
+  due: ImportantDue,
+  child: Child,
+  ctx: ViewContext,
+  state: CardState,
+): TemplateResult {
+  const tick = homeworkTick(child, due.day, due.note, state);
+  if (isTicked(state, tick)) return homeworkDoneLine(due.note, tick, ctx, state);
   return html`<li class="due" style=${due.note.subject ? subjectColor(due.note.subject) : ""}>
-    <span class="note-head"
-      >${due.note.subject ? subjectLabel(due.note.subject, ctx) : nothing}
-      ${due.note.title ? html`<span class="note-title">${aula(due.note.title, ctx)}</span>` : nothing}</span
-    >
-    ${due.note.text ? rich(due.note.note.content, ctx, "note-text") : nothing}
+    <span class="due-text">
+      <span class="note-head"
+        >${due.note.subject ? subjectLabel(due.note.subject, ctx) : nothing}
+        ${due.note.title ? html`<span class="note-title">${aula(due.note.title, ctx)}</span>` : nothing}</span
+      >
+      ${due.note.text ? rich(due.note.note.content, ctx, "note-text") : nothing}
+    </span>
+    ${homeworkTickButton(due.note, tick, ctx, state)}
   </li>`;
 }
 
@@ -1147,10 +1160,11 @@ export function openImportant(
   state.openModal(
     key,
     (ctx, close) => {
-      const face = state.face(item.child);
-      const days = byDay(item.upcoming);
+      const shown = options.links.current(item.child.child_id)?.item ?? item;
+      const face = state.face(shown.child);
+      const days = byDay(shown.upcoming);
       // The first day the overview counts is the flag's, and the window opens at it.
-      const flagged = item.important[0]?.day;
+      const flagged = shown.important[0]?.day;
       return modal(
         html`${head(ctx.t("importantTitle", { name: face.name }), [ctx.t("importantFrom", { day: whenText(ctx.today, ctx) })], [], ctx, close, faceImage(face, "window-face"))}
         ${days.map(
@@ -1167,8 +1181,12 @@ export function openImportant(
                 }
                 <h3 class="due-head">${dueDay(group.day, ctx)}</h3>
                 <ul class="note-due">
-                  ${group.notes.map((due) => dueItem(due, ctx))}
+                  ${group.notes.map((due) => dueItem(due, item.child, ctx, state))}
                 </ul>
+                ${tickErrors(
+                  state,
+                  group.notes.map((due) => homeworkTick(item.child, due.day, due.note, state).key),
+                )}
               </section>`,
         )}
         ${

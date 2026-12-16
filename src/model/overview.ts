@@ -166,7 +166,7 @@ export interface OverviewView {
   readonly browse: OverviewDays | undefined;
   /** What is coming the next seven days, from today. */
   readonly coming: readonly ComingItem[];
-  /** How many important notes are for the next seven days. */
+  /** How many important notes not ticked done are for the next seven days. */
   readonly importantSoon: number;
   /** The card's height in units of 50 pixels, roughly. */
   readonly size: number;
@@ -498,7 +498,8 @@ export function overviewView(
   const [shared] = focused;
   const last = addDays(ctx.today, AHEAD_DAYS - 1);
   const importantSoon = children.reduce(
-    (sum, item) => sum + item.important.filter((due) => due.day <= last).length,
+    (sum, item) =>
+      sum + item.important.filter((due) => due.day <= last && !due.note.note.done).length,
     0,
   );
   const items = coming(children, ctx);

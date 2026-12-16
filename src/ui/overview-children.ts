@@ -8,7 +8,7 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { tickPacked, tickTask } from "../core/api.ts";
+import { tickPacked } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import {
   capitalize,
@@ -21,7 +21,6 @@ import type { Child, PackItem } from "../core/types.ts";
 import type { DayContent } from "../model/blocks.ts";
 import type { DayBar } from "../model/daybar.ts";
 import type { NoteView } from "../model/notes.ts";
-import { oneLine } from "../model/notes.ts";
 import type { OverviewChild, OverviewView } from "../model/overview.ts";
 import type { SubjectLabel } from "../model/subjects.ts";
 import { packIcon, thingKey } from "../model/things.ts";
@@ -41,6 +40,7 @@ import {
 } from "./overview.ts";
 import { canChange, packEdit, type PackScope } from "./pack.ts";
 import { aula, factStack, icon } from "./primitives.ts";
+import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
 import { rich } from "./rich.ts";
 import { opensThing, packThing } from "./things.ts";
 import { isTicked, tickErrors, tickMark, tickTap, type Tick } from "./ticks.ts";
@@ -57,16 +57,6 @@ function packTick(item: OverviewChild, day: string, thing: PackItem, state: Card
     key: `pack|${child.entry_id}|${String(child.child_id)}|${day}|${thingKey(thing.name)}`,
     done: thing.packed,
     send: (done) => tickPacked(state.callWS, child.entry_id, child.child_id, day, thing.name, done),
-  };
-}
-
-function taskTick(item: OverviewChild, day: string, task: NoteView, state: CardState): Tick {
-  const { child } = item;
-  const { note } = task;
-  return {
-    key: `task|${child.entry_id}|${String(child.child_id)}|${day}|${String(note.id)}`,
-    done: note.done,
-    send: (done) => tickTask(state.callWS, child.entry_id, child.child_id, note.id, day, done),
   };
 }
 
@@ -204,7 +194,6 @@ function taskCard(
   state: CardState,
   board: boolean,
 ): TemplateResult {
-  const what = task.subject?.name ?? task.title ?? oneLine(task.text);
   return html`<li class="nx-task" style=${task.subject ? subjectColor(task.subject) : ""}>
     ${
       board
@@ -218,37 +207,7 @@ function taskCard(
       ${task.title ? html`<span class="nx-task-title">${aula(task.title, ctx)}</span>` : nothing}
       ${task.text ? rich(task.note.content, ctx, "nx-task-body") : nothing}
     </div>
-    <button
-      class="nx-task-tick"
-      type="button"
-      aria-pressed="false"
-      aria-label=${ctx.t("taskDoneLabel", { what })}
-      data-tick=${tick.key}
-      @click=${tickTap(state, tick, ctx)}
-    >
-      ${tickMark(false)}
-    </button>
-  </li>`;
-}
-
-// Homework done is one line saying what it was, which a tap takes back.
-function doneLine(task: NoteView, tick: Tick, ctx: ViewContext, state: CardState): TemplateResult {
-  const rest = [task.title, oneLine(task.text)].filter((part) => part !== undefined && part !== "");
-  const subject = task.subject?.name;
-  return html`<li class="nx-done-line">
-    <button
-      class="nx-done-tick"
-      type="button"
-      aria-pressed="true"
-      data-tick=${tick.key}
-      @click=${tickTap(state, tick, ctx)}
-    >
-      ${tickMark(true)}<span class="nx-done-text"
-        >${subject ? html`<strong>${aula(subject, ctx)}</strong>` : nothing}${subject && rest.length > 0 ? " · " : ""}${
-          subject || rest.length > 0 ? aula(rest.join(" · "), ctx) : ctx.t("homework")
-        }</span
-      >
-    </button>
+    ${homeworkTickButton(task, tick, ctx, state)}
   </li>`;
 }
 
@@ -275,7 +234,7 @@ function daysBlock(
   const days = item.next.map((content) => ({
     content,
     tasks: content.important.map(
-      (task) => [task, taskTick(item, content.view.day, task, state)] as const,
+      (task) => [task, homeworkTick(item.child, content.view.day, task, state)] as const,
     ),
   }));
   const flagged = days.find(
@@ -349,7 +308,7 @@ function daysBlock(
             ? html`<ul class="nx-tasks">
                 ${tasks.map(([task, tick]) =>
                   isTicked(state, tick)
-                    ? doneLine(task, tick, ctx, state)
+                    ? homeworkDoneLine(task, tick, ctx, state)
                     : taskCard(task, tick, ctx, state, board),
                 )}
               </ul>`

@@ -42,7 +42,9 @@ import {
   time,
   timeText,
 } from "./primitives.ts";
+import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
 import { rich, richBlocks } from "./rich.ts";
+import { isTicked, tickErrors } from "./ticks.ts";
 import { canChange, packEdit } from "./pack.ts";
 import { packThing } from "./things.ts";
 
@@ -93,21 +95,33 @@ function title(id: BlockId, ctx: ViewContext): string {
   }
 }
 
-function importantItems(notes: readonly NoteView[], ctx: ViewContext): unknown {
-  return notes.map(
-    (note) =>
-      html`<li class="hw">
-        ${
-          note.subject || note.title
-            ? html`<div class="note-head">
-                ${note.subject ? subjectLabel(note.subject, ctx) : nothing}
-                ${note.title ? html`<span class="note-title">${aula(note.title, ctx)}</span>` : nothing}
-              </div>`
-            : nothing
-        }
-        ${note.text ? rich(note.note.content, ctx, "note-text") : nothing}
-      </li>`,
-  );
+// Each note is ticked done by its button, and once done is one line saying what it was.
+function importantItems(
+  notes: readonly NoteView[],
+  part: Part,
+  ctx: ViewContext,
+  options: BlockOptions,
+): unknown {
+  const { state, day } = options;
+  return notes.map((note) => {
+    const tick = homeworkTick(part.owner, day, note, state);
+    return isTicked(state, tick)
+      ? homeworkDoneLine(note, tick, ctx, state)
+      : html`<li class="hw hw-task">
+          <div class="hw-text">
+            ${
+              note.subject || note.title
+                ? html`<div class="note-head">
+                    ${note.subject ? subjectLabel(note.subject, ctx) : nothing}
+                    ${note.title ? html`<span class="note-title">${aula(note.title, ctx)}</span>` : nothing}
+                  </div>`
+                : nothing
+            }
+            ${note.text ? rich(note.note.content, ctx, "note-text") : nothing}
+          </div>
+          ${homeworkTickButton(note, tick, ctx, state)}
+        </li>`;
+  });
 }
 
 /**
@@ -157,7 +171,7 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
         : nothing
     }
     <ul class="important">
-      ${importantItems(important, ctx)}
+      ${importantItems(important, part, ctx, options)}
       ${
         important.length === 0 && noImportant
           ? html`<li class="hw">
@@ -204,6 +218,10 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
             : nothing
       }
     </ul>
+    ${tickErrors(
+      options.state,
+      important.map((note) => homeworkTick(part.owner, options.day, note, options.state).key),
+    )}
   </div>`;
 }
 
