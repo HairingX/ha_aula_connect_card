@@ -252,6 +252,21 @@ describe("the overview in rows", () => {
     expect(ticks(hass)).toHaveLength(1);
   });
 
+  it("marks a thing to bring and homework done after their words, as the homework still to do", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: week({ done: [3] }) }));
+    const buttons = all(card, ".nx-chip-tick, .nx-done-tick, .nx-task-tick");
+    expect(all(card, ".nx-chip-tick").length).toBeGreaterThan(0);
+    expect(all(card, ".nx-done-tick").length).toBeGreaterThan(0);
+    expect(buttons.map((button) => button.lastElementChild?.classList.contains("nx-mark"))).toEqual(
+      buttons.map(() => true),
+    );
+    expect(
+      all(card, ".nx-chip-tick").map((button) =>
+        button.firstElementChild?.classList.contains("nx-chip-icon"),
+      ),
+    ).toEqual(all(card, ".nx-chip-tick").map(() => true));
+  });
+
   it("shows the first of the next days in full, and each later day as one line a tap opens", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
     const ida = present(all(card, ".nx-child")[0]);
