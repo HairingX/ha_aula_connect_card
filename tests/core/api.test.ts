@@ -198,6 +198,8 @@ describe("errors", () => {
   it.each([
     [{ code: "unknown_command", message: "Unknown command." }, t("notLoaded")],
     [{ code: "not_found", message: "Child not found" }, t("errorNotFound")],
+    [{ code: "not_allowed", message: "Not allowed" }, t("actionNotAllowed")],
+    [{ code: "not_supported", message: "Not supported" }, t("actionNotSupported")],
     [
       { code: "invalid_format", message: "end before start" },
       "Aula Connect could not read the request: end before start",

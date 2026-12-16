@@ -1372,6 +1372,10 @@ export function errorText(error: unknown, t: Translate): string {
       return t("notLoaded");
     case "not_found":
       return t("errorNotFound");
+    case "not_allowed":
+      return t("actionNotAllowed");
+    case "not_supported":
+      return t("actionNotSupported");
     case "invalid_format":
       return t("errorInvalidFormat", { message });
     default:
