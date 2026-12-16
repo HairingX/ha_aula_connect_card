@@ -7,7 +7,7 @@ import { OPENING_HOURS, todayOf } from "../fixtures/family.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { all, mount, type Card } from "../fixtures/mount.ts";
 import { allDay, EVERY_CHANGE, local, plusDays, weekData } from "../fixtures/week.ts";
-import { find, root, settled, tap, texts, type } from "./family-helpers.ts";
+import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
   allowing,
   choose,
@@ -16,7 +16,6 @@ import {
   sent,
   TODAY,
   usePresenceTests,
-  write,
 } from "./presence-helpers.ts";
 
 usePresenceTests();
@@ -530,33 +529,11 @@ describe("Coming and going's absence", () => {
 });
 
 describe("Tider's sheet", () => {
-  it("opens the window that adds a name, whose name is offered on return and chosen only by a tap", async () => {
-    const { card, hass } = await overview();
-    await tap(card, '[data-detail="big|1001"]');
-    await choose(card, "Hentes af");
-    await write(card, "#kg-exit", "15:00");
-    const who = find(card, "#kg-who", undefined, HTMLInputElement).value;
-    expect(texts(card, "dialog .kg-option-label")).not.toContain("Moster Ane");
-    await tap(card, "dialog .kg-add-name");
-    expect(texts(card, "dialog dialog .detail-title")).toEqual(["Tilføj henteansvarlig"]);
-    await type(card, "dialog dialog .pickup-name", "Moster Ane");
-    await tap(card, "dialog dialog .window-actions .filled-button");
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
-    await tap(card, "dialog dialog .detail-back");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(all(card, "dialog dialog")).toHaveLength(0);
-    expect(focused(card)?.getAttribute("data-detail")).toBe("kg-pickup");
-    expect(texts(card, "dialog .kg-option-label")).toContain("Moster Ane");
-    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe(who);
-    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("15.00");
-    expect(sent(hass, "plan/save")).toEqual([]);
-  });
-
   it("closes with every window from the X of a window over it", async () => {
     const { card } = await overview();
     await tap(card, '[data-detail="big|1001"]');
-    await choose(card, "Hentes af");
-    await tap(card, "dialog .kg-add-name");
+    await tap(card, "dialog .kg-sick-button");
+    expect(all(card, "dialog dialog")).toHaveLength(1);
     await tap(card, "dialog dialog .detail-close");
     expect(all(card, "dialog")).toHaveLength(0);
   });
@@ -568,16 +545,5 @@ describe("Tider's sheet", () => {
     await tap(card, '[data-detail="child|1001"]');
     expect(texts(card, "dialog .window-actions button")).not.toContain("Ret tider");
     expect(texts(card, "dialog .window-actions button")).not.toContain("Tilføj henteansvarlig");
-  });
-
-  it("waits for the connection before it opens the window that adds a name", async () => {
-    const { card, hass } = await overview();
-    await tap(card, '[data-detail="big|1001"]');
-    await choose(card, "Hentes af");
-    hass.connection.emit("disconnected");
-    await settled(card);
-    expect(find(card, "dialog .kg-add-name").getAttribute("aria-disabled")).toBe("true");
-    await tap(card, "dialog .kg-add-name");
-    expect(all(card, "dialog dialog")).toHaveLength(0);
   });
 });

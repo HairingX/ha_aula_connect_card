@@ -94,13 +94,11 @@ function nameChanges(
  * Opens the window that adds a name who may collect the children chosen, all of them at first;
  * `key` is the opening button's `data-detail`. Each guardian's children are sent the name once,
  * with a key of their own, and a change of the name Aula Connect lists for a child chosen is shown.
- * `added` is told the name and the children once it is added for every one of them.
  */
 export function openAddPickup(
   state: CardState,
   children: readonly ReadPickup[],
   key: string,
-  added?: (name: string, ids: readonly number[]) => void,
 ): void {
   const draft: Draft = {
     name: "",
@@ -119,10 +117,6 @@ export function openAddPickup(
     );
   const finish = (): void => {
     for (const { entry } of chosenOf()) rememberSender(entry.child_id, entry.entry_id);
-    added?.(
-      draft.name.trim(),
-      chosenOf().map((item) => item.child.child_id),
-    );
   };
   const add = (): void => {
     // A name is saved through one entry for the children in it: one request per guardian.

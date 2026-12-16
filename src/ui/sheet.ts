@@ -112,7 +112,6 @@ import {
   TYPES,
 } from "./plan-lines.ts";
 import { nestedState } from "./nested.ts";
-import { openAddPickup } from "./pickup.ts";
 import {
   clockSpan,
   clockText,
@@ -368,8 +367,6 @@ class Sheet {
     readonly afterError: boolean;
   }[] = [];
   #adds: Added[] = [];
-  /** The names added from the window over the sheet, for the children they were added for. */
-  readonly #named: { readonly name: string; readonly ids: readonly number[] }[] = [];
   readonly #combo: Combo = {
     query: undefined,
     active: -1,
@@ -487,7 +484,7 @@ class Sheet {
     const listed = kid.on.data.pickup.others;
     return [
       ...listed,
-      ...[...this.#added, ...this.#named]
+      ...this.#added
         .filter((added) => added.ids.includes(id) && !hasName(listed, added.name))
         .map(({ name }) => ({ name })),
     ];
@@ -1848,7 +1845,6 @@ class Sheet {
     );
     const field = comboField({
       adorn: suggest,
-      action: this.#addName(chosen, ctx),
       combo: this.#combo,
       kids,
       value,
@@ -1886,34 +1882,6 @@ class Sheet {
     return html`<div class="kg-suggest-scope" @focusout=${this.#leaveSuggest("who")}>
       ${field}
     </div>`;
-  }
-
-  // A name not yet among those who may collect is added in its own window over the sheet; once
-  // added, it is offered among the names, and chosen only by a tap. A child chosen here may be
-  // planned for, which is the right to change who collects it too.
-  #addName(chosen: readonly Ready[], ctx: ViewContext): unknown {
-    const items = chosen.map((kid) => ({
-      child: kid.child,
-      entry: kid.item.entry,
-      data: kid.on.data,
-    }));
-    // Offline, the sheet's banner says why it waits.
-    return html`<button
-      class="text-button kg-add-name"
-      type="button"
-      aria-haspopup="dialog"
-      data-detail="kg-pickup"
-      aria-label=${ctx.t("pickupAdd")}
-      aria-disabled=${this.#host.online() ? "false" : "true"}
-      @click=${() => {
-        if (this.#host.online())
-          openAddPickup(this.#nested(), items, "kg-pickup", (name, ids) => {
-            this.#named.push({ name, ids });
-          });
-      }}
-    >
-      ${icon("mdi:plus")}<span>${ctx.t("pickupAddShort")}</span>
-    </button>`;
   }
 
   // Whom a child goes home with is chosen of its own list in Aula, one field for each child.

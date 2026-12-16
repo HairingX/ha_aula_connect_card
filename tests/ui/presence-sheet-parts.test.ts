@@ -39,10 +39,9 @@ describe("the times sheet at a glance", () => {
     expect(texts(card, "#kg-times-title")).toEqual(["Tider"]);
     expect(texts(card, "dialog .kg-times .field-label")).toEqual(["Kommer kl.", "Hentes kl."]);
     expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
-    expect(texts(card, "dialog .kg-who .kg-label-row > *")).toEqual(["Hvem henter", "Tilføj"]);
-    expect(find(card, "dialog .kg-add-name").getAttribute("aria-label")).toBe(
-      "Tilføj henteansvarlig",
-    );
+    // A name is added by typing it, saved with the times: there is no second way here.
+    expect(texts(card, "dialog .kg-who .field-label")).toEqual(["Hvem henter"]);
+    expect(all(card, "dialog .kg-add-name")).toHaveLength(0);
     expect(all(card, "dialog .kg-who-hint")).toHaveLength(0);
     expect(all(card, "#kg-comment")).toHaveLength(0);
     expect(texts(card, "dialog .kg-step-row .kg-step-label")).toEqual([

@@ -622,8 +622,7 @@ is, as "Lise Testesen (Mor)"; only what is changed is saved:
   and, from two letters, the classes' contact lists where the login
   reads them; a name not saved before is added for the children who have it not before the times
   are saved, once, only where it was chosen; a name typed and left unchosen stays in the field,
-  which says to choose or clear it, and nothing is saved meanwhile. **Add** at the end of its
-  label adds a name who may collect - and for
+  which says to choose or clear it, and nothing is saved meanwhile - and for
   **Goes home with**, the children each child may go home with, asked of Aula only once it is chosen.
 - A row for each rarer choice, saying what it is now, which opens it as a step of its own, with
   **Back** and **Done** back to the day: **Repeat**, "Only this day", where the day may
