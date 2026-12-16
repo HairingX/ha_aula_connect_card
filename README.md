@@ -802,7 +802,8 @@ once: each day says whom its answer is for. Where the children's times differ, o
 does not come, **Set for each child** splits that day into one answer for each child, and **One answer for all** joins it again. **Send answer** sends each child's answer once, in turn, saying first for whom;
 where one fails, the answers after it wait, the window says why, and sends again only those not sent. Every child's days stay
 shown, with whom each is for, while they are sent. Where every day is answered and a time is
-missing, or the child leaves before it comes, the window says so by **Send answer**. Days gone by
+missing, cannot be read as a time - "Write the time as 2:30 PM.", as every time field says - or
+the child leaves before it comes, the window says so by **Send answer**. Days gone by
 are not answered, and after the deadline nothing is.
 
 **Register vacation** registers a vacation for the children chosen, from a first day from today to

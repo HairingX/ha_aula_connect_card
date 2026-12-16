@@ -209,6 +209,20 @@ describe("the vacation requests in the Ferie/fri card", () => {
     expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(false);
   });
 
+  it("says how to write a time it cannot read, as every time field does", async () => {
+    const { card } = await mountVacation("thu-1000", { today: todayOf, commands: commands() });
+    await tap(card, ".family-row", "Juleferie");
+    await day(card, 1, "Kommer");
+    await day(card, 2, "Kommer ikke");
+    await day(card, 3, "Kommer ikke");
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "08:00");
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "snart");
+    expect(texts(card, 'dialog .window-note[role="alert"]')).toEqual(["Skriv tiden som 14.30."]);
+    expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(true);
+    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "15.00");
+    expect(texts(card, 'dialog .window-note[role="alert"]')).toEqual([]);
+  });
+
   it("says in English why an answer cannot be sent", async () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
