@@ -51,6 +51,8 @@ import {
   run,
   stepAfterError,
   stepFailure,
+  leave,
+  unsure,
   whileOnline,
   windowWait,
   WINDOW_WAIT,
@@ -93,6 +95,8 @@ interface AnswerStep extends Step {
   draft: AnswerDraft | undefined;
   /** Whether the guardian asked to change an answer given before. */
   open: boolean;
+  /** Whether the guardian closed the form while its answer cannot be seen to have gone. */
+  closed?: boolean;
   /** The answer sent last. */
   given?: EventAnswer | null;
 }
@@ -327,14 +331,16 @@ function answerPart(
   const update = (): void => {
     state.requestUpdate();
   };
-  // An answer not settled holds the form open, to say so and read it back.
+  // An answer not settled holds the form open, to say so and read it back, till it is closed.
   follow(state, step);
   const listed = listedAnswers(state, target);
-  if (!step.done && (step.held !== undefined || listed.length > 0)) step.open = true;
+  step.closed = step.closed === true && unsure(step.error);
+  if (!step.done && !step.closed && (step.held !== undefined || listed.length > 0))
+    step.open = true;
   const answered = details.answer === "accepted" || details.answer === "declined";
-  if (!step.open && (answered || step.done)) {
+  if (!step.open && (answered || step.done || step.closed)) {
     return html`<div class="event-act">
-      ${step.done ? doneLine(t("answerSent")) : nothing}
+      ${step.done ? doneLine(t("answerSent")) : stepFailure(state, step, ctx, eventChangeErrorText(step.error, t))}
       ${
         !step.given
           ? nothing
@@ -345,7 +351,8 @@ function answerPart(
           class="filled-button tonal"
           type="button"
           @click=${() => {
-            Object.assign(step, { open: true, done: false, error: undefined, draft: undefined });
+            Object.assign(step, { open: true, done: false, draft: undefined, closed: false });
+            leave(step);
             update();
           }}
         >
@@ -414,7 +421,8 @@ function answerPart(
               type="button"
               ?disabled=${busy}
               @click=${() => {
-                Object.assign(step, { open: false, error: undefined, draft: undefined });
+                Object.assign(step, { open: false, draft: undefined, closed: true });
+                leave(step);
                 update();
               }}
             >
@@ -515,7 +523,8 @@ function declineStep(
         type="button"
         ?disabled=${step.busy}
         @click=${() => {
-          Object.assign(step, { declining: false, error: undefined });
+          step.declining = false;
+          leave(step);
           state.requestUpdate();
         }}
       >
@@ -601,7 +610,8 @@ function meetingTimes(
           class="text-button danger"
           type="button"
           @click=${() => {
-            Object.assign(step, { declining: true, done: false, error: undefined, did: undefined });
+            Object.assign(step, { declining: true, done: false, did: undefined });
+            leave(step);
             update();
           }}
         >
@@ -614,11 +624,11 @@ function meetingTimes(
             Object.assign(step, {
               moving: true,
               done: false,
-              error: undefined,
               did: undefined,
               chosen: undefined,
               taken: false,
             });
+            leave(step);
             update();
           }}
         >
@@ -675,7 +685,8 @@ function meetingTimes(
               type="button"
               ?disabled=${step.busy}
               @click=${() => {
-                Object.assign(step, { moving: false, error: undefined, chosen: undefined });
+                Object.assign(step, { moving: false, chosen: undefined });
+                leave(step);
                 update();
               }}
             >
