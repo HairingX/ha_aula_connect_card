@@ -209,6 +209,19 @@ const WRITTEN = new WeakMap<
   Partial<Record<"entry_time" | "exit_time", string | undefined>>
 >();
 
+// Tells whether a time typed for a day the child comes cannot be read as one.
+function unreadable(answer: Answer, ctx: ViewContext): boolean {
+  return answer.days
+    .flatMap((day) => (day.split ? day.split.map((own) => own.day) : [day.shared]))
+    .some(
+      (day) =>
+        day.is_coming === true &&
+        Object.values(WRITTEN.get(day) ?? {}).some(
+          (typed) => typed !== undefined && readClock(typed, ctx) === undefined,
+        ),
+    );
+}
+
 function dayChoices(
   day: VacationDay,
   name: string,
@@ -433,11 +446,13 @@ function requestWindow(
   // A day not answered yet is plain to see; what keeps the answer back once all are, is not.
   const problem = problems.includes("unanswered")
     ? undefined
-    : problems.includes("times")
-      ? "answerTimesMissing"
-      : problems.includes("order")
-        ? "answerTimesOrder"
-        : undefined;
+    : times && unreadable(answer, ctx)
+      ? "kgTimeFormat"
+      : problems.includes("times")
+        ? "answerTimesMissing"
+        : problems.includes("order")
+          ? "answerTimesOrder"
+          : undefined;
   return html`${top} ${note}
     ${
       passed
@@ -506,7 +521,9 @@ function requestWindow(
       problem === undefined || locked
         ? nothing
         : html`<p class="window-note" role="alert">
-            ${icon("mdi:information-outline")}<span>${t(problem)}</span>
+            ${icon("mdi:information-outline")}<span
+              >${t(problem, { example: clockText("14:30", ctx) })}</span
+            >
           </p>`
     }
     ${
