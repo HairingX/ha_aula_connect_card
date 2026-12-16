@@ -37,7 +37,7 @@ import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
 import { aulaPending } from "../ui/aula-pending.ts";
-import { openEventById } from "../ui/event-window.ts";
+import { openEvent } from "../ui/event-window.ts";
 import { openHours } from "../ui/hours.ts";
 import {
   openChild,
@@ -403,7 +403,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ).map((item) => ({
       item,
       open: (key) => {
-        openEventById(this, entry, item.id, this.listedChildren(), key, {
+        openEvent(this, entry, item.id, this.listedChildren(), key, {
           changed: () => {
             this.#calendar.refresh();
           },

@@ -5,15 +5,27 @@ import {
   eventErrorText,
   eventId,
   fetchChildren,
-  fetchEvent,
   fetchEventById,
   NotConnected,
   sendThrough,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
+import type { CalendarEvent, Child, Day, EventDetails } from "../../src/core/types.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING } from "../fixtures/week.ts";
 import { fakeHass, FakeConnection, lostCommand, present, wsError } from "../fake-hass.ts";
+
+/** What `aula_connect/event` answers of a child's event, as the week gives it. */
+async function fetchEvent(
+  callWS: Parameters<typeof fetchEventById>[0],
+  child: Pick<Child, "entry_id" | "child_id">,
+  event: CalendarEvent,
+  id: number,
+  occurrence?: Day | null,
+): Promise<EventDetails> {
+  return (await fetchEventById(callWS, child.entry_id, id, child.child_id, occurrence, event))
+    .details;
+}
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
