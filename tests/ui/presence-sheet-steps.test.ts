@@ -9,6 +9,7 @@ import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { CONTACT_GROUPS, CONTACTS, todayOf } from "../fixtures/family.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
+import { listed } from "../fixtures/listed.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
@@ -301,6 +302,26 @@ describe("closing the sheet", () => {
     await tap(card, "dialog .kg-confirm .kg-discard");
     expect(all(card, "dialog[open]")).toHaveLength(1);
     expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda"]);
+  });
+});
+
+describe("a child with another change listed on the day", () => {
+  it("is chosen for all, as its own sheet chooses it, Aula Connect holding a save that clashes", async () => {
+    const { card, hass } = await presence();
+    hass.connection.unsettled.push(
+      listed({
+        id: "u-oskar",
+        command: "plan/save",
+        children: [1002],
+        about: { from: TODAY, to: TODAY },
+      }),
+    );
+    hass.connection.listUnsettled();
+    await settled(card);
+    expect(texts(card, ".kg-tider > .kg-edit .kg-edit-all")).toEqual(["Ret for alle i dag"]);
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    expect(texts(card, 'dialog .face-choice[aria-pressed="true"]')).toEqual(["IIda", "OOskar"]);
+    expect(find(card, "dialog .face-choice", "Oskar", HTMLButtonElement).disabled).toBe(false);
   });
 });
 
