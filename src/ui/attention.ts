@@ -36,7 +36,7 @@ export interface AttentionView {
   /** How many posts are unread. */
   readonly unreadPosts: number;
   /** How many pictures are unseen. */
-  readonly unseenPictures: number;
+  readonly unseenAlbums: number;
   /** The pages each kind goes on to, null for none. */
   readonly paths: Readonly<Record<AttentionKind, string | null>>;
   /** Called once a request is answered, so that the requests are read again. */
@@ -163,8 +163,8 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       icon: GALLERY_ICON,
       title: "attnGallery",
       word: "navGallery",
-      count: view.unseenPictures,
-      counted: "attnPictures",
+      count: view.unseenAlbums,
+      counted: "attnAlbums",
       rows: [],
     },
   ];

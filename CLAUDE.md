@@ -323,8 +323,10 @@ set up: the README.
     about: `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`,
     `media_ids`, `common_file_id` and `document_id`, null or empty where none is told. Of
     `messages` it sends the threads unread by their own read mark, as the entity counts them,
-    each with `id` and `thread_id` its thread's id and `event_type` null. The counts come from it
-    alone, for each login apart, with no list read.
+    each with `id` and `thread_id` its thread's id and `event_type` null; of `pictures`, the
+    pictures of one album are one item, with every unseen picture's id in `media_ids`, as Aula
+    counts its gallery by album. The counts are its items, from it alone, for each login apart,
+    with no list read.
   - The subscriptions of the posts, albums, messages, contact groups and what is unread answer
     `not_found` for an entry not loaded, `not_allowed` without their read, and
     `home_assistant_error` where nothing has been read of what they send and it could not be read

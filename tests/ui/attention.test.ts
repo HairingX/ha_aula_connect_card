@@ -72,21 +72,21 @@ describe("what waits for the family", () => {
       today: pending,
       commands: commands(),
     });
-    expect(texts(card, ".attn-head")).toEqual(["Mangler jer6"]);
+    expect(texts(card, ".attn-head")).toEqual(["Mangler jer5"]);
     expect(texts(card, ".attn-group-head")).toEqual([
       "Ferieanmodninger1",
       "Ulæste beskeder1",
       "Ulæste opslag2",
-      "Usete billeder2",
+      "Usete billeder1",
     ]);
     expect(texts(card, ".attn .attn-title")).toEqual([
       "Juleferie",
       "Tur til skoven fredag",
       "2 ulæste opslag",
-      "2 usete billeder",
+      "1 album med usete billeder",
     ]);
     expect(texts(card, ".attn .attn-row.is-none .attn-title")).toEqual(["Juleferie"]);
-    expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "2"]);
+    expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "1"]);
     const types = hass.connection.subscriptions.map(({ message }) => message.type);
     expect(types).not.toContain("aula_connect/posts/subscribe");
     expect(types).not.toContain("aula_connect/albums/subscribe");
@@ -109,7 +109,7 @@ describe("what waits for the family", () => {
       "Ferie: 1 anmodning mangler svar",
       "Beskeder: 1 ulæst tråd",
       "Nyheder: 2 ulæste opslag",
-      "Billeder: 2 usete billeder",
+      "Billeder: 1 album med usete billeder",
     ]);
     expect(chips.filter((chip) => chip.hasAttribute("title"))).toEqual([]);
     unmountAll();
@@ -131,7 +131,7 @@ describe("what waits for the family", () => {
       "Vacation: 1 request awaiting an answer",
       "Messages: 1 unread thread",
       "News: 2 unread posts",
-      "Pictures: 2 unseen pictures",
+      "Pictures: 1 album with unseen pictures",
     ]);
   });
 
@@ -150,7 +150,7 @@ describe("what waits for the family", () => {
     expect(texts(card, ".attn-group-head")).toEqual([
       "Ferieanmodninger1",
       "Ulæste opslag2",
-      "Usete billeder2",
+      "Usete billeder1",
     ]);
   });
 
@@ -170,7 +170,10 @@ describe("what waits for the family", () => {
       commands: commands(),
       config: { paths: { notifications: false } },
     });
-    expect(texts(nowhere, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
+    expect(texts(nowhere, ".attn span.attn-row")).toEqual([
+      "2 ulæste opslag",
+      "1 album med usete billeder",
+    ]);
     await tap(nowhere, '.attn-chip[data-detail="attn|gallery"]');
     expect(all(nowhere, "dialog")).toEqual([]);
     expect(location.search).toBe("?area=pictures");
@@ -183,7 +186,10 @@ describe("what waits for the family", () => {
       config: { paths: { notifications: false } },
     });
     expect(texts(card, ".attn .attn-title")).toContain("1 ulæst tråd");
-    expect(texts(card, ".attn span.attn-row")).toEqual(["2 ulæste opslag", "2 usete billeder"]);
+    expect(texts(card, ".attn span.attn-row")).toEqual([
+      "2 ulæste opslag",
+      "1 album med usete billeder",
+    ]);
     await tap(card, '.attn-chip[data-detail="attn|news"]');
     expect(all(card, "dialog")).toEqual([]);
   });
@@ -270,7 +276,7 @@ describe("what waits for the family", () => {
     expect(texts(card, ".attn-group-head")).toEqual([
       "Ferieanmodninger1",
       "Ulæste opslag2",
-      "Usete billeder2",
+      "Usete billeder1",
     ]);
   });
 });

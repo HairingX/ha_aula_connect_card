@@ -31,7 +31,7 @@ import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
-import { unreadPosts, unreadThreads, unseenPictures } from "../model/unread.ts";
+import { unreadPosts, unreadThreads, unseenAlbums } from "../model/unread.ts";
 import { followSaves } from "../ui/plan-check.ts";
 import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
@@ -150,7 +150,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       paths.notifications === null ? null : `${paths.notifications}?area=${slug}`;
     const messages = paths.messages === null ? undefined : this.#messages(view, ctx);
     const posts = reading("news") ? unreadPosts(this.#unread(view, "news")) : 0;
-    const pictures = reading("gallery") ? unseenPictures(this.#unread(view, "gallery")) : 0;
+    const pictures = reading("gallery") ? unseenAlbums(this.#unread(view, "gallery")) : 0;
     const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
     const { absence, vacation } = this.#absence(view, config, ctx);
     const { plan, elsewhere, times, open } = this.#presence(view, config, ctx);
@@ -177,7 +177,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         messages,
         unreadThreads: threads,
         unreadPosts: posts,
-        unseenPictures: pictures,
+        unseenAlbums: pictures,
         paths: {
           requests: config.paths.absence,
           invitations: area("calendar"),
@@ -394,7 +394,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   #invitations(view: OverviewView, entry: Child): WaitingRow[] {
     const unread = this.feeds.get(this.connection, entry.entry_id, "unread").data?.calendar ?? [];
     if (unread.length === 0) return [];
-    const items = this.#calendar.get(entry.entry_id, unread.map((item) => item.id).join(), () =>
+    const items = this.#calendar.get(entry.entry_id, JSON.stringify(unread), () =>
       fetchNotificationItems(this.callWS, entry.entry_id, "calendar"),
     ).data?.items;
     return waitingEvents(

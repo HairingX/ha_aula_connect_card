@@ -368,7 +368,8 @@ stand in a column at the right, apart from the children.
 invitations awaiting the guardian's answer and the meetings with a time still to book for a child
 shown (**Invitations**, each with its deadline, "Answer by Oct 29", the first due first), and
 the unread threads, the first three of each and a way to the page for the rest, and how many posts
-are unread and pictures unseen ("2 unread posts", "2 unseen pictures"), a tap going to their area
+are unread and how many albums have pictures unseen, as Aula counts its gallery ("2 unread posts",
+"1 album with unseen pictures"), a tap going to their area
 of [Notifications](#notifications) (`notifications?area=posts`, `?area=pictures`).
 The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
 is read through: the overview reads neither the posts nor the albums to count them. On a wide
@@ -898,7 +899,7 @@ the video; where Aula's storage keeps the page from reading it, it opens on its 
 from there. **Full screen** hides the browser too, where it lets a page do so. As Aula does, where they allow it, opening an album tells Aula it was
 opened, which takes away its own notifications that it was shared or had pictures added, and
 opening an unseen picture tells Aula it was seen; nothing else is marked seen by being shown. An
-album an address names that is no longer among the newest is read by its id. **Waiting for you** counts the unseen pictures, as the overview's **Pictures** tile does where `tabs` is off. Aula's
+album an address names that is no longer among the newest is read by its id. **Waiting for you** counts the albums with pictures unseen, as Aula counts its gallery, as the overview's **Pictures** tile does where `tabs` is off. Aula's
 links to the pictures expire within the hour, so Aula Connect never sends albums older than 45
 minutes while the page is shown, and reads them again when Aula tells of new pictures; **Refresh**,
 at the top, has them read now.

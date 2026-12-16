@@ -12,7 +12,7 @@ import {
 } from "../../src/core/feeds.ts";
 import type { Post } from "../../src/core/types.ts";
 import { areaCounts, areaOf } from "../../src/model/notifications.ts";
-import { unreadPosts, unreadThreads, unseenPictures } from "../../src/model/unread.ts";
+import { unreadPosts, unreadThreads, unseenAlbums } from "../../src/model/unread.ts";
 import { Feeds, loadOf } from "../../src/ui/feeds.ts";
 import {
   FakeConnection,
@@ -384,28 +384,27 @@ describe("what is unread", () => {
   it("is counted each post, picture and thread once", () => {
     const unread = unreadOf(UNREAD);
     expect(unreadPosts(unread)).toBe(2);
-    expect(unseenPictures(unread)).toBe(2);
+    expect(unseenAlbums(unread)).toBe(1);
     expect([...unreadThreads(unread)]).toEqual([601]);
     expect(unreadPosts(undefined)).toBe(0);
-    expect(unseenPictures(undefined)).toBe(0);
+    expect(unseenAlbums(undefined)).toBe(0);
     expect(unreadThreads(undefined).size).toBe(0);
     const bare = unreadOf({ unread: { posts: [unreadItem("x")], messages: [unreadItem("y")] } });
     expect(unreadPosts(bare)).toBe(0);
     expect(unreadThreads(bare).size).toBe(0);
   });
 
-  it("is counted an album notified without pictures once, as one shared with the family", () => {
+  it("is counted each item of the pictures once: an album, or a picture outside one", () => {
     const unread = unreadOf({
       unread: {
         pictures: [
-          unreadItem("a1", { album_id: 77 }),
-          unreadItem("a2", { album_id: 77 }),
-          unreadItem("a3"),
-          unreadItem("a4", { album_id: 78, media_ids: [5, 6] }),
+          unreadItem("a1", { album_id: 77, media_ids: [1, 2] }),
+          unreadItem("a2", { album_id: 78 }),
+          unreadItem("a3", { media_ids: [5] }),
         ],
       },
     });
-    expect(unseenPictures(unread)).toBe(4);
+    expect(unseenAlbums(unread)).toBe(3);
     expect(
       areaCounts(unreadOf({ unread: { pictures: [unreadItem("a1", { album_id: 77 })] } })),
     ).toEqual([{ area: areaOf("pictures"), count: 1 }]);

@@ -981,6 +981,10 @@ const TEXTS = {
     { one: "{n} unread post", other: "{n} unread posts" },
     { one: "{n} ulæst opslag", other: "{n} ulæste opslag" },
   ],
+  attnAlbums: [
+    { one: "{n} album with unseen pictures", other: "{n} albums with unseen pictures" },
+    { one: "{n} album med usete billeder", other: "{n} album med usete billeder" },
+  ],
   attnPictures: [
     { one: "{n} unseen picture", other: "{n} unseen pictures" },
     { one: "{n} uset billede", other: "{n} usete billeder" },
