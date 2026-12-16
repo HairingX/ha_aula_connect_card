@@ -276,16 +276,32 @@ export async function attempt(
 }
 
 // Shows `step` on its way while `action` runs.
-function busy(state: CardState, step: Step, action: () => Promise<unknown>): void {
+async function busy<T>(state: CardState, step: Step, action: () => Promise<T>): Promise<T> {
   step.busy = true;
   state.requestUpdate();
-  void action().then(() => {
+  try {
+    return await action();
+  } finally {
     step.busy = false;
     state.requestUpdate();
-  });
+  }
 }
 
-/** Does `action` once for `step` as `attempt` does, showing it on its way, failed or done. */
+/**
+ * Does `action` once for `step` as `attempt` does, showing it on its way, failed or done, and
+ * tells whether it was done, so that changes sent in turn stop at the first that was not.
+ */
+export function sendStep(
+  state: CardState,
+  step: Step,
+  action: (callWS: CallWS) => Promise<unknown>,
+  done: () => void,
+  outcomes?: Outcomes,
+): Promise<boolean> {
+  return busy(state, step, () => attempt(state, step, action, done, outcomes));
+}
+
+/** Does `action` once for `step` as `sendStep` does. */
 export function run(
   state: CardState,
   step: Step,
@@ -293,7 +309,7 @@ export function run(
   done: () => void,
   outcomes?: Outcomes,
 ): void {
-  busy(state, step, () => attempt(state, step, action, done, outcomes));
+  void sendStep(state, step, action, done, outcomes);
 }
 
 /** One change for each of several items: what names an item, and what sends its change. */
@@ -332,7 +348,7 @@ export function runEach<T>(
     says: false,
     request: { key: "", at: 0 },
   };
-  busy(state, step, async () => {
+  void busy(state, step, async () => {
     step.error = undefined;
     step.held = undefined;
     step.lost = false;

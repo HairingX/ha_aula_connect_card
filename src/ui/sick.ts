@@ -23,7 +23,6 @@ import { capitalize, dayOf, formatDay, formatShortDate, instant } from "../core/
 import { rememberThreads } from "../core/memory.ts";
 import { rememberSender } from "../core/selection.ts";
 import type {
-  CallWS,
   Change,
   Child,
   ListedChange,
@@ -48,8 +47,8 @@ import {
   guardianName,
 } from "./primitives.ts";
 import {
-  attempt,
   follow,
+  sendStep,
   held,
   listedNotes,
   stepAfterError,
@@ -60,7 +59,6 @@ import {
   WINDOW_WAIT,
   waitNote,
   closeText,
-  type Outcomes,
   type Step,
 } from "./outcome.ts";
 import { concerning, meetsDays } from "./waiting.ts";
@@ -174,31 +172,6 @@ interface Item {
   readonly threads: () => readonly (string | number)[];
 }
 
-// Sends a step's change as `attempt` does, the step on its way until it is answered: the change
-// Aula Connect lists meanwhile is the step's own, not another.
-function sending(
-  state: CardState,
-  step: Step,
-  action: (callWS: CallWS) => Promise<unknown>,
-  done: () => void,
-  outcomes: Pick<Outcomes, "found"> = {},
-): Promise<boolean> {
-  step.busy = true;
-  const answered = (): void => {
-    step.busy = false;
-  };
-  return attempt(
-    state,
-    step,
-    action,
-    () => {
-      answered();
-      done();
-    },
-    { ...outcomes, failed: answered },
-  );
-}
-
 // A step not taken yet, with no thread.
 function untaken(): Step & { thread: Thread | undefined } {
   return { busy: false, error: undefined, done: false, thread: undefined };
@@ -287,7 +260,7 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
     const entry = entryFor("messages");
     flow.message.thread = thread;
     const text = flow.text.trim();
-    await sending(
+    await sendStep(
       state,
       flow.message,
       (callWS) => replyMessage(callWS, entry, thread.thread_id, text),
@@ -735,7 +708,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
     const entry = current.entryFor("sick_reports");
     const { flow } = current;
     run(async () => {
-      await sending(
+      await sendStep(
         state,
         flow.report,
         (callWS) => undoSick(callWS, entry),
@@ -806,7 +779,7 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
             flow.reported = true;
             flow.undone = false;
           };
-          const sent = await sending(
+          const sent = await sendStep(
             state,
             flow.report,
             (callWS) => reportSick(callWS, entry),
