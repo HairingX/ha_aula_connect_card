@@ -83,7 +83,7 @@ describe("an important note", () => {
         };
       },
     });
-    const notes = all(card, '.focus-day [data-block="task"] .hw');
+    const notes = all(card, '.focus-day [data-block="task"] .hw:not(.note-pack)');
     expect(notes).toHaveLength(2);
     const [bare, titled] = notes;
     expect(bare?.textContent).toContain("Husk madpakke.");

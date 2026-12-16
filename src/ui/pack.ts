@@ -16,6 +16,7 @@ import {
   deletePackChange,
   packErrorText,
   previewPack,
+  setPackChangeIcon,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
@@ -33,6 +34,7 @@ import type { DayContent } from "../model/blocks.ts";
 import {
   addedAt,
   addThings,
+  broughtKey,
   changeEnd,
   editBrings,
   editKey,
@@ -259,6 +261,12 @@ interface Picking {
 interface Draft extends Step {
   /** The changes made in it, in the order they were made. */
   edits: PackChangeItem[];
+  /** The icon chosen for each thing kept changes bring, by the thing's key, with its name. */
+  icons: Map<string, { readonly name: string; readonly icon: string | null }>;
+  /** The line whose icon is being chosen, as `lineKey` names it. */
+  iconing: string | undefined;
+  /** Whether every icon is offered on that line, rather than the few likely. */
+  allIcons: boolean;
   /** The subjects added to it from the day's other lessons, by the timetable's text. */
   lessons: string[];
   until: PackUntil;
@@ -426,6 +434,9 @@ export function openPackChange(
   const { state } = scope;
   const draft: Draft = {
     edits: [],
+    icons: new Map(),
+    iconing: undefined,
+    allIcons: false,
     lessons: [],
     until: "day",
     date: "",
@@ -496,15 +507,26 @@ function save(scope: PackScope, draft: Draft, to: Day | null): void {
     byEntry.set(child.entry_id, [...(byEntry.get(child.entry_id) ?? []), child.child_id]);
   }
   const edits = [...draft.edits];
+  const icons = [...draft.icons.values()];
+  // An icon is set on each kept change of the child that brings the thing; setting it again sets
+  // nothing more, so a save sent again sends it again.
+  const sets = icons.flatMap(({ name, icon: chosen }) =>
+    scope.content.changes
+      .filter((change) => broughtKey(change) === thingKey(name))
+      .map((change) => ({ id: change.id, icon: chosen })),
+  );
   run(
     state,
     draft,
     async () => {
-      for (const [entryId, ids] of byEntry) {
-        await addPackChanges(state.callWS, entryId, ids, { from, to }, edits, draft.requestKey);
-        draft.saved.add(entryId);
-      }
-      draft.count = edits.length;
+      for (const set of sets)
+        await setPackChangeIcon(state.callWS, scope.child.entry_id, set.id, set.icon);
+      if (edits.length > 0)
+        for (const [entryId, ids] of byEntry) {
+          await addPackChanges(state.callWS, entryId, ids, { from, to }, edits, draft.requestKey);
+          draft.saved.add(entryId);
+        }
+      draft.count = edits.length + icons.length;
     },
     () => undefined,
     {
@@ -532,6 +554,87 @@ function focusOnce(draft: Draft, id: string): DirectiveResult {
     draft.focus = undefined;
     focusDone(element);
   });
+}
+
+/**
+ * Tells whether the icon of the thing `name` is chosen in the window: not for a thing of the
+ * standard, which has its own, and only where the window's change or a kept change brings it.
+ */
+function iconable(content: DayContent, name: string, edited: boolean): boolean {
+  const key = thingKey(name);
+  if (key === "" || content.things.some((thing) => thingKey(thing.name) === key)) return false;
+  return edited || content.changes.some((change) => broughtKey(change) === key);
+}
+
+/** Returns the key of the line of the thing `name` at a place. */
+function lineKey(where: PackWhere, name: string): string {
+  return `${where.kind}|${where.name ?? ""}|${thingKey(name)}`;
+}
+
+/**
+ * Shows a line's icon: as the button that opens the choice of it where `chosen` is given, and that
+ * choice below the line while it is open.
+ */
+function lineIcon(
+  name: string,
+  shown: string | null,
+  where: PackWhere,
+  scope: PackScope,
+  draft: Draft,
+  ctx: ViewContext,
+  busy: boolean,
+  chosen: ((icon: string | null) => void) | undefined,
+): { readonly lead: unknown; readonly below: unknown } {
+  const lead = icon(packIcon(name, shown));
+  if (chosen === undefined)
+    return { lead: html`<span class="pack-line-lead">${lead}</span>`, below: nothing };
+  const update = (): void => {
+    scope.state.requestUpdate();
+  };
+  const id = lineKey(where, name);
+  const open = draft.iconing === id && !busy;
+  const { used } = scope.content;
+  return {
+    lead: html`<button
+      class="pack-line-lead pack-line-icon"
+      type="button"
+      ?disabled=${busy}
+      aria-label=${ctx.t("packIconFor", { name })}
+      aria-expanded=${open ? "true" : "false"}
+      @click=${() => {
+        draft.iconing = open ? undefined : id;
+        draft.allIcons = false;
+        update();
+      }}
+    >
+      ${lead}
+    </button>`,
+    below: open
+      ? html`<li class="pack-line-icons">
+          ${iconChoice(
+            {
+              id: "line-icon",
+              chosen: shown,
+              offered: iconSuggestions(
+                name,
+                used.flatMap((thing) => (thing.icon === null ? [] : [thing.icon])),
+              ),
+              all: draft.allIcons,
+              busy,
+              pick: (picked) => {
+                chosen(picked);
+                update();
+              },
+              toggle: () => {
+                draft.allIcons = !draft.allIcons;
+                update();
+              },
+            },
+            ctx,
+          )}
+        </li>`
+      : nothing,
+  };
 }
 
 /** A line of the list: a thing brought at a place, or added there in the window. */
@@ -638,7 +741,8 @@ function thingRow(
   if (edit?.kind === "remove") {
     const swap = `swap|${thingKey(name)}`;
     return html`<li class="pack-line gone">
-      ${icon(packIcon(name, line.icon))}<span class="pack-line-text"
+      <span class="pack-line-lead">${icon(packIcon(name, line.icon))}</span
+      ><span class="pack-line-text"
         ><span class="pack-line-name">${aula(name, ctx)}</span
         ><small>${t("packTakenOut")}</small></span
       ><button
@@ -658,6 +762,36 @@ function thingRow(
     </li>`;
   }
   const brings = edit === undefined ? line : { name: editBrings(edit), icon: edit.icon };
+  // The window's own change of the line, whose icon is its own; else the line as kept.
+  const edited =
+    edit ??
+    (line.added
+      ? addedAt(draft.edits, where).find((added) => editKey(added) === thingKey(name))
+      : undefined);
+  const key = thingKey(brings.name);
+  const kept = draft.icons.get(key);
+  const shown = edited !== undefined ? edited.icon : kept !== undefined ? kept.icon : line.icon;
+  const look = lineIcon(
+    brings.name,
+    shown,
+    where,
+    scope,
+    draft,
+    ctx,
+    busy,
+    !iconable(scope.content, brings.name, edited !== undefined)
+      ? undefined
+      : edited !== undefined
+        ? (picked) => {
+            draft.edits = draft.edits.map((each) =>
+              each === edited ? { ...each, icon: picked } : each,
+            );
+          }
+        : (picked) => {
+            if (picked === line.icon) draft.icons.delete(key);
+            else draft.icons.set(key, { name: brings.name, icon: picked });
+          },
+  );
   const held =
     holdsOf === undefined
       ? { inline: nothing, below: nothing }
@@ -703,11 +837,10 @@ function thingRow(
   const kind =
     edit !== undefined ? "pack-line swapped" : line.added ? "pack-line new" : "pack-line";
   return html`<li class=${kind}>
-      ${icon(packIcon(brings.name, brings.icon))}<span class="pack-line-text"
-        ><span>${aula(brings.name, ctx)}</span>${note}</span
+      ${look.lead}<span class="pack-line-text"><span>${aula(brings.name, ctx)}</span>${note}</span
       >${held.inline}${end}
     </li>
-    ${held.below}`;
+    ${look.below} ${held.below}`;
 }
 
 function addButton(
@@ -952,8 +1085,13 @@ function changeWindow(
     state.requestUpdate();
   };
   const to = packTo(draft.until, draft.date, from);
-  const count = draft.edits.length;
-  const ready = count > 0 && chosen.length > 0 && to !== undefined && !draft.busy;
+  const icons = [...draft.icons.values()];
+  const count = draft.edits.length + icons.length;
+  // Icons alone are set on the kept changes, for no child chosen and no period.
+  const ready =
+    count > 0 &&
+    !draft.busy &&
+    (draft.edits.length === 0 || (chosen.length > 0 && to !== undefined));
   const go = whileOnline(state, WINDOW_WAIT);
   const listed = parts(content, draft.lessons);
   const others = content.subjects.filter(
@@ -1063,6 +1201,7 @@ function changeWindow(
       count > 0
         ? html`<ul class="pack-summary">
             ${draft.edits.map((edit) => html`<li>${changeText(edit, namer, ctx)}</li>`)}
+            ${icons.map(({ name }) => html`<li>${t("packIconFor", { name })}</li>`)}
             ${seen.idle.map(
               ({ child, edit }) =>
                 html`<li class="pack-idle">
@@ -1151,7 +1290,7 @@ function changeWindow(
           !ready
             ? nothing
             : go.click(() => {
-                save(scope, draft, to);
+                save(scope, draft, to ?? null);
               })
         }
       >

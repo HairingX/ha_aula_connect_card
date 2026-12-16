@@ -43,7 +43,7 @@ import {
   timeText,
 } from "./primitives.ts";
 import { rich, richBlocks } from "./rich.ts";
-import { packEdit } from "./pack.ts";
+import { canChange, packEdit } from "./pack.ts";
 import { packThing } from "./things.ts";
 
 /** A child's day as a block shows it. */
@@ -138,7 +138,8 @@ export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContex
 /**
  * Shows Important on one surface: what the week plan marks, or why it marks nothing, then what to
  * bring, each thing in its subject's colour after "Remember:", a thing that holds something for the
- * child, says something or was changed opening its window, and the button that changes it.
+ * child, says something or was changed opening its window, and the button that changes it; a day
+ * that brings nothing says so with the button that adds to it, where the login allows changes.
  */
 function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): TemplateResult {
   const { important, noImportant, pack } = part.plan;
@@ -194,7 +195,13 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
               )}
               ${packEdit(scope, undefined, `${key}|change`, ctx)}
             </li>`
-          : nothing
+          : canChange(part.owner)
+            ? html`<li class="hw note-pack">
+                <span class="pack-label">${ctx.t("remember")}</span>
+                <span class="pack-none">${ctx.t("packNone")}</span>
+                ${packEdit(scope, undefined, `${key}|change`, ctx, "pack-edit pack-add", true)}
+              </li>`
+            : nothing
       }
     </ul>
   </div>`;

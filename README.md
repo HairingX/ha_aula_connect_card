@@ -123,12 +123,9 @@ where none is known. A thing that holds something for the child, has a text, or 
 chevron, and a tap opens a window of it for that child: what it holds for the child, each with
 its icon - as the board's tiles where the board opened it - its text, and the changes that touched
 it. A thing ends in that one chevron, a change made to it shown in its window.
-A child that brings nothing on the day has a quiet **Remember: Nothing** with **Add**, where the
-login allows changes, so that something can be added to an empty day too; without the right, an
-empty day says nothing of it. A thing a change
-brings that the standard does not have shows its icon there too, where the login allows changes:
-a tap on another sets it on the day's changes that bring the thing, and the board, Remember and the
-new overview show it as Aula Connect sends it.
+A child that brings nothing on a school day has a quiet **Remember: Nothing** with **Add**, on the
+overview and in the week alike, where the login allows changes, so that something can be added to an empty day too; without the right, an
+empty day says nothing of it.
 
 **Edit** changes what is brought, where the login the child's day is read through allows it (the
 right "Change what is to be packed" in Aula Connect's options): at the end of Remember, for the
@@ -158,7 +155,10 @@ before one save:
   wanted - the one its name tells first, then those used before, then the common ones - and
   every icon behind the last button. The one its name tells, or the one it had before, is chosen
   until another is tapped, and a tap on the one chosen leaves the thing without one. A thing of
-  the standard keeps the standard's icon.
+  the standard keeps the standard's icon. The same choice opens from the icon of every line of
+  the list whose thing has none of the standard's, whether added in the window or brought by a
+  change kept before: the icon of a thing kept is set on each of the child's changes that bring
+  it, with the save, as one change of it, for no period, as it is the thing's on every day.
 
   ![A thing written, with the icon its name tells](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-pack-icon.png)
 
