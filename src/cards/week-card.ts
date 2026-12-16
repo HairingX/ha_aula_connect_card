@@ -16,7 +16,7 @@ import { hoursPeriod } from "../model/hours.ts";
 import { detailView, type DetailTarget, type EventLoad } from "../model/details.ts";
 import { extraWeeks, findInWeeks, weekCardView, type WeekCardView } from "../model/week-view.ts";
 import { AulaCard } from "../ui/card.ts";
-import { openChoices, openEventById, type Choice } from "../ui/event-window.ts";
+import { openChoices, openEvent, type Choice } from "../ui/event-window.ts";
 import {
   base,
   blocks,
@@ -131,7 +131,7 @@ export class AulaConnectWeekCard
       const shown = choices(true);
       if (shown.length === 0 && first && /^\d+$/.test(id) && Number.isSafeInteger(asked)) {
         return () => {
-          openEventById(this, first, asked, listed, key, { address, occurrence });
+          openEvent(this, first, asked, listed, key, { address, occurrence });
         };
       }
       if (shown.length === 0) shown.push(...choices(false));

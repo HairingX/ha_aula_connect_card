@@ -921,6 +921,29 @@ describe("an event's window read by its id", () => {
   });
 });
 
+describe("an event's window opened from a page", () => {
+  it("says whom a meeting is for where Aula lists several of the children, as by its id", async () => {
+    const booked = meeting(1).booked;
+    const told: Told = {
+      events: {
+        4711: {
+          ...meeting(1),
+          children: [
+            { id: 1001, booked },
+            { id: 1002, booked: null },
+          ],
+        },
+      },
+    };
+    const { card, hass } = await openEvent(4711, told);
+    expect(texts(card, "dialog .window-note")).toEqual(["For Ida"]);
+    expect(calls(hass, "event")).toEqual([
+      { type: "aula_connect/event", entry_id: "entry-a", child_id: 1001, event_id: 4711 },
+    ]);
+    expect(windowText(card)).toContain("Jeres tid 14.15–14.30");
+  });
+});
+
 describe("a repeating event from the week", () => {
   const SHOWN = "2026-10-30";
 

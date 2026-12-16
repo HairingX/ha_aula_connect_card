@@ -10,7 +10,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { eventErrorText, fetchEventById } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import type { Child, Day, EventById } from "../core/types.ts";
+import type { CalendarEvent, Child, Day, EventById } from "../core/types.ts";
 import { eventDetail, type DetailView } from "../model/details.ts";
 import type { Address } from "./address.ts";
 import type { CardState } from "./card.ts";
@@ -19,14 +19,18 @@ import { eventActing, eventActions, eventRead, shownDetails } from "./invitation
 import { icon, loading, minis } from "./primitives.ts";
 import { head, modal } from "./window.ts";
 
-/** How an event's window named by its id alone is opened. */
+/** How an event's window is opened. */
 export interface EventWindowOptions {
   /** The address the page names the window by. */
-  readonly address?: Address;
+  readonly address?: Address | undefined;
   /** Called once a change made in the window is done. */
   readonly changed?: () => void;
   /** The occurrence of a repeating event, where it is known. */
-  readonly occurrence?: Day | null;
+  readonly occurrence?: Day | null | undefined;
+  /** The child whose page it is opened from, for whom it acts; none where it is named by its id. */
+  readonly child?: Child;
+  /** The event as the page shows it, shown while it is read. */
+  readonly known?: CalendarEvent;
 }
 
 /** A child's lesson or event the window may show. */
@@ -118,20 +122,20 @@ export function openChoices(
 }
 
 /**
- * Opens the window of an event by its id alone, read through `entry`: for the one of `children`
- * Aula lists among the invited, with the time booked for it; for the one the user chooses where
- * several are; and, for a meeting, saying so where none is. A meeting's times are read again for
- * the child, where the entry allows booking them, and a repeating event for `occurrence` where it is
- * known, then for the occurrence first read; `changed` is called once a change made in the window is
- * done.
+ * Opens the window of an event by its id, read through `entry`: for `child` where it is opened from
+ * that child's page, else for the one of `children` Aula lists among the invited, or the one the
+ * user chooses where several are, saying whom it is for where Aula lists several; for a meeting,
+ * saying so where Aula lists none. A meeting's times are read for the child, where the entry allows
+ * booking them, and a repeating event for `occurrence` where it is known, then for the occurrence
+ * first read; `changed` is called once a change made in the window is done.
  */
-export function openEventById(
+export function openEvent(
   state: CardState,
   entry: Child,
   id: number,
   children: readonly Child[],
   key: string,
-  { address, changed, occurrence }: EventWindowOptions = {},
+  { address, changed, occurrence, child: from, known }: EventWindowOptions = {},
 ): void {
   const open: {
     found: EventById | undefined;
@@ -143,7 +147,7 @@ export function openEventById(
   } = {
     found: undefined,
     error: undefined,
-    chosen: undefined,
+    chosen: from,
     reading: false,
     asked: undefined,
     readFor: undefined,
@@ -152,7 +156,7 @@ export function openEventById(
   const read = (childId?: number): void => {
     Object.assign(open, { reading: true, asked: childId });
     const asked = open.found?.details.series?.occurrence ?? occurrence;
-    fetchEventById(state.callWS, entry.entry_id, id, childId, asked).then(
+    fetchEventById(state.callWS, entry.entry_id, id, childId, asked, known).then(
       (found) => {
         Object.assign(open, { found, error: undefined, reading: false, readFor: childId });
         eventRead(acting);
@@ -164,12 +168,24 @@ export function openEventById(
       },
     );
   };
-  read();
+  read(from?.child_id);
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
       const { found } = open;
+      if (found === undefined && known !== undefined) {
+        return detailDialog(
+          eventDetail(
+            known,
+            { details: undefined, loading: open.reading, error: open.error },
+            ctx.zone,
+          ),
+          ctx,
+          close,
+          nothing,
+        );
+      }
       if (found === undefined) {
         return modal(
           html`${head(t("aboutEvent"), [], [], ctx, close)}${
@@ -205,7 +221,11 @@ export function openEventById(
       ) {
         read(child.child_id);
       }
-      const booked = found.invited.find((item) => item.id === child?.child_id)?.booked ?? null;
+      // The time booked is the one Aula tells where read for the child, else the one it lists.
+      const booked =
+        open.readFor !== undefined && open.readFor === child?.child_id
+          ? found.details.booked
+          : (found.invited.find((item) => item.id === child?.child_id)?.booked ?? null);
       const view = eventDetail(
         found.event,
         {

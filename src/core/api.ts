@@ -881,40 +881,17 @@ function meeting(value: unknown): Meeting | null {
     : null;
 }
 
-/**
- * Fetches what Aula has of a child's event, of the occurrence `occurrence` where it is known to be
- * one of a repeating event's. What the answer lacks is taken from `event`, as the week gives it,
- * or left empty.
- *
- * @throws The websocket error when the integration cannot answer.
- */
-export async function fetchEvent(
-  callWS: CallWS,
-  child: Pick<Child, "entry_id" | "child_id">,
-  event: CalendarEvent,
-  id: number,
-  occurrence?: Day | null,
-): Promise<EventDetails> {
-  const answer = await callWS({
-    type: "aula_connect/event",
-    entry_id: child.entry_id,
-    child_id: child.child_id,
-    event_id: id,
-    ...occurrenceOf(occurrence),
-  });
-  return eventDetails(fields(answer) ?? {}, event);
-}
-
 // An occurrence is asked for only where the event is known to repeat.
 function occurrenceOf(occurrence: Day | null | undefined): { occurrence?: Day } {
   return occurrence ? { occurrence } : {};
 }
 
 /**
- * Fetches what Aula has of an event by its id alone, through an entry: the event as the week would
- * give it, its details, and the entry's children Aula lists among the invited; with `childId`, its
- * meeting's times as they concern that child, and with `occurrence`, that occurrence of a
- * repeating event.
+ * Fetches what Aula has of an event by its id, through an entry: the event, its details, and the
+ * entry's children Aula lists among the invited; with `childId`, its meeting's times and the time
+ * booked as they concern that child, and with `occurrence`, that occurrence of a repeating event.
+ * Where `known` gives the event as the week does, it is the event, and fills what the answer
+ * lacks; else what the answer lacks is left empty.
  *
  * @throws The websocket error when the integration cannot answer.
  */
@@ -924,6 +901,7 @@ export async function fetchEventById(
   id: number,
   childId?: number,
   occurrence?: Day | null,
+  known?: CalendarEvent,
 ): Promise<EventById> {
   const item =
     fields(
@@ -935,7 +913,7 @@ export async function fetchEventById(
         ...occurrenceOf(occurrence),
       }),
     ) ?? {};
-  return eventById(item, id);
+  return eventById(item, id, known);
 }
 
 /**
@@ -1005,9 +983,9 @@ export function meetingMessage(
   };
 }
 
-// An event as `aula_connect/event` answers of its id alone.
-function eventById(item: Fields, id: number): EventById {
-  const event: CalendarEvent = {
+// An event as `aula_connect/event` answers of it, or as the week gives it where known.
+function eventById(item: Fields, id: number, known?: CalendarEvent): EventById {
+  const event: CalendarEvent = known ?? {
     id: String(id),
     start: or(item.start, ""),
     end: or(item.end, ""),

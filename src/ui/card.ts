@@ -9,14 +9,7 @@
 
 import { html, nothing, render as renderTemplate, type TemplateResult } from "lit/html.js";
 
-import {
-  eventId,
-  fetchEvent,
-  NotConnected,
-  refreshKind,
-  sendThrough,
-  type RefreshKind,
-} from "../core/api.ts";
+import { eventId, NotConnected, refreshKind, sendThrough, type RefreshKind } from "../core/api.ts";
 import { selectChildren } from "../core/children.ts";
 import { addDays, dayOf } from "../core/dates.ts";
 import type { FeedKind } from "../core/feeds.ts";
@@ -52,7 +45,7 @@ import {
 } from "./address.ts";
 import { AulaController } from "./controller.ts";
 import { detailDialog } from "./details.ts";
-import { eventActing, eventActions, eventRead, shownDetails } from "./invitation.ts";
+import { openEvent } from "./event-window.ts";
 import { Feeds } from "./feeds.ts";
 import { Loads } from "./loads.ts";
 import { navigate } from "./navigate.ts";
@@ -733,52 +726,24 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
 
   /**
    * Opens the window of a lesson or an event; `key` is the `data-detail` of the button that opened
-   * it, which has the focus again when the window closes. An event's details are asked of Aula, and
-   * again after a change made in the window, for the occurrence first read.
+   * it, which has the focus again when the window closes. An event Aula knows by its id is the
+   * window every event is, for the child whose it is.
    */
   showDetail(target: DetailTarget, key: string, address?: Address): void {
-    const detail = { load: NO_LOAD };
-    const acting = eventActing();
     const id = target.kind === "event" ? eventId(target.event) : undefined;
-    const read = (): void => {
-      if (target.kind !== "event" || id === undefined) return;
-      detail.load = { ...detail.load, loading: true, error: undefined };
-      // A repeating event is asked for one time of it, named by its day: the listed one's at first,
-      // then the one Aula answered for, so that a read after a change asks for the same time.
-      const occurrence = detail.load.details?.series?.occurrence ?? target.event.occurrence;
-      fetchEvent(this.callWS, target.child, target.event, id, occurrence).then(
-        (details) => {
-          detail.load = { ...NO_LOAD, details };
-          eventRead(acting);
-          this.requestUpdate();
-        },
-        (error: unknown) => {
-          detail.load = { ...detail.load, loading: false, error };
-          this.requestUpdate();
-        },
-      );
-    };
-    read();
+    if (target.kind === "event" && id !== undefined) {
+      const { child, event } = target;
+      openEvent(this, child, id, this.#listed, key, {
+        address,
+        child,
+        known: event,
+        occurrence: event.occurrence,
+      });
+      return;
+    }
     this.openModal(
       key,
-      (ctx, close) => {
-        const { details } = detail.load;
-        return detailDialog(
-          detailView(target, { ...detail.load, details: shownDetails(acting, details) }, ctx.zone),
-          ctx,
-          close,
-          nothing,
-          target.kind === "event" && id !== undefined && details
-            ? eventActions(
-                { entry: target.child, child: target.child, id, details },
-                acting,
-                this,
-                ctx,
-                read,
-              )
-            : undefined,
-        );
-      },
+      (ctx, close) => detailDialog(detailView(target, NO_LOAD, ctx.zone), ctx, close, nothing),
       address,
     );
   }
