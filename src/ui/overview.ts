@@ -307,6 +307,11 @@ function presencePill(
   </button>`;
 }
 
+// The note a child's important list of a day in the window waits by.
+function dueWait(child: Child, day: string): string {
+  return `wait|due|${String(child.child_id)}|${day}`;
+}
+
 // A note is a card in its subject's colour, its subject named first, ticked done by its button;
 // once done it is one line saying what it was.
 function dueItem(
@@ -315,7 +320,7 @@ function dueItem(
   ctx: ViewContext,
   state: CardState,
 ): TemplateResult {
-  const tick = homeworkTick(child, due.day, due.note, state);
+  const tick = homeworkTick(child, due.day, due.note, state, dueWait(child, due.day));
   if (isTicked(state, tick)) return homeworkDoneLine(due.note, tick, ctx, state);
   return html`<li class="due" style=${due.note.subject ? subjectColor(due.note.subject) : ""}>
     <span class="due-text">
@@ -1144,7 +1149,16 @@ export function openImportant(
                 </ul>
                 ${tickErrors(
                   state,
-                  group.notes.map((due) => homeworkTick(item.child, due.day, due.note, state).key),
+                  group.notes.map((due) =>
+                    homeworkTick(
+                      item.child,
+                      due.day,
+                      due.note,
+                      state,
+                      dueWait(item.child, due.day),
+                    ),
+                  ),
+                  ctx,
                 )}
               </section>`,
         )}

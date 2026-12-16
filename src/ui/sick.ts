@@ -464,6 +464,29 @@ function messagePart(
     </div>`;
 }
 
+// The button that takes a child's report today back, waiting for the connection while it is down.
+function undoButton(
+  current: Item,
+  busy: boolean,
+  state: CardState,
+  ctx: ViewContext,
+  undo: (current: Item) => void,
+): TemplateResult {
+  const go = whileOnline(state, WINDOW_WAIT);
+  return html`<button
+    class="text-button"
+    type="button"
+    ?disabled=${busy || held(current.flow.report)}
+    aria-disabled=${go.disabled}
+    aria-describedby=${go.describedBy}
+    @click=${go.click(() => {
+      undo(current);
+    })}
+  >
+    ${ctx.t("undoReport")}
+  </button>`;
+}
+
 function part(
   current: Item,
   ctx: ViewContext,
@@ -494,18 +517,7 @@ function part(
   if (sickToday)
     summary = doneLine(
       t("sickDone", { name }),
-      route === "aula" && reports
-        ? html`<button
-            class="text-button"
-            type="button"
-            ?disabled=${busy || held(flow.report)}
-            @click=${() => {
-              undo(current);
-            }}
-          >
-            ${t("undoReport")}
-          </button>`
-        : nothing,
+      route === "aula" && reports ? undoButton(current, busy, state, ctx, undo) : nothing,
     );
   else if (reporting && !cannot) {
     if (check !== undefined && "error" in check) summary = apiError(check.error, t);
@@ -892,18 +904,7 @@ function doneWindow(
         ? doneLine(
             t("sickDone", { name }),
             flow.reported && target.family.today?.sick.route === "aula"
-              ? html`<button
-                  class="text-button"
-                  type="button"
-                  ?disabled=${busy || held(flow.report)}
-                  aria-disabled=${go.disabled}
-                  aria-describedby=${go.describedBy}
-                  @click=${go.click(() => {
-                    undo(current);
-                  })}
-                >
-                  ${t("undoReport")}
-                </button>`
+              ? undoButton(current, busy, state, ctx, undo)
               : nothing,
           )
         : nothing

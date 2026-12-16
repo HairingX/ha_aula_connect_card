@@ -36,7 +36,7 @@ import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.t
 import { packRowsView, packTick, packTicks } from "./pack-ticks.ts";
 import { thingMore } from "./things.ts";
 import { rich } from "./rich.ts";
-import { isTicked, tickErrors, tickMark, tickTap, type Tick } from "./ticks.ts";
+import { isTicked, tickErrors, tickGo, tickMark, tickTap, type Tick } from "./ticks.ts";
 
 /** The lines a note of the plan is folded after in the overview's columns and board. */
 export const NOTE_FOLD = 2;
@@ -66,7 +66,7 @@ function packBlock(
           </div>
         </section>`
       : nothing;
-  const ticks = packTicks(scope, content.pack);
+  const ticks = packTicks(scope, content.pack, `thing|${String(child.child_id)}|${day}`);
   const packed = ticks.filter((tick) => isTicked(state, tick)).length;
   return html`<section class="nx-pack" aria-label=${ctx.t("packTitle")}>
     <div class="nx-pack-head">
@@ -138,7 +138,17 @@ function daysBlock(
   const days = item.next.map((content) => ({
     content,
     tasks: content.important.map(
-      (task) => [task, homeworkTick(item.child, content.view.day, task, state)] as const,
+      (task) =>
+        [
+          task,
+          homeworkTick(
+            item.child,
+            content.view.day,
+            task,
+            state,
+            `wait|nx|${id}|${content.view.day}`,
+          ),
+        ] as const,
     ),
   }));
   const flagged = days.find(
@@ -218,10 +228,7 @@ function daysBlock(
               </ul>`
             : nothing
         }
-        ${tickErrors(
-          state,
-          tasks.map(([, tick]) => tick.key),
-        )}
+        ${tickErrors(state, open ? tasks.map(([, tick]) => tick) : [], ctx)}
         ${
           open && notes > 0
             ? planNotes(
@@ -286,6 +293,8 @@ function tile(
       class="nx-tile-tick"
       type="button"
       aria-pressed=${ticked ? "true" : "false"}
+      aria-disabled=${tickGo(state, tick).disabled}
+      aria-describedby=${tickGo(state, tick).describedBy}
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
@@ -336,7 +345,7 @@ function boardPack(
     row.items.map((thing) => ({
       thing,
       subject: row.subject,
-      tick: packTick(child, day, thing, state),
+      tick: packTick(child, day, thing, state, `wait|nx-tiles|${String(child.child_id)}|${day}`),
     })),
   );
   const packed = things.filter(({ tick }) => isTicked(state, tick)).length;
@@ -370,10 +379,7 @@ function boardPack(
           </ul>`
         : nothing
     }
-    ${tickErrors(
-      state,
-      things.map(({ tick }) => tick.key),
-    )}
+    ${tickErrors(state, open ? things.map(({ tick }) => tick) : [], ctx)}
   </section>`;
 }
 

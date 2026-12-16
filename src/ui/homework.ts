@@ -13,15 +13,25 @@ import type { Child } from "../core/types.ts";
 import { oneLine, type NoteView } from "../model/notes.ts";
 import type { CardState } from "./card.ts";
 import { aula } from "./primitives.ts";
-import { tickMark, tickTap, type Tick } from "./ticks.ts";
+import { tickGo, tickMark, tickTap, type Tick } from "./ticks.ts";
 
-/** Returns the tick of a child's homework on its day. */
-export function homeworkTick(child: Child, day: string, task: NoteView, state: CardState): Tick {
+/**
+ * Returns the tick of a child's homework on its day, in the list whose note `wait` names, unique on
+ * the page.
+ */
+export function homeworkTick(
+  child: Child,
+  day: string,
+  task: NoteView,
+  state: CardState,
+  wait: string,
+): Tick {
   const { note } = task;
   return {
     key: `task|${child.entry_id}|${String(child.child_id)}|${day}|${String(note.id)}`,
     done: note.done,
     send: (done) => tickTask(state.callWS, child.entry_id, child.child_id, note.id, day, done),
+    wait,
   };
 }
 
@@ -38,6 +48,8 @@ export function homeworkTickButton(
     type="button"
     aria-pressed="false"
     aria-label=${ctx.t("taskDoneLabel", { what })}
+    aria-disabled=${tickGo(state, tick).disabled}
+    aria-describedby=${tickGo(state, tick).describedBy}
     data-tick=${tick.key}
     @click=${tickTap(state, tick, ctx)}
   >
@@ -64,6 +76,8 @@ export function homeworkDoneLine(
       class="nx-done-tick"
       type="button"
       aria-pressed="true"
+      aria-disabled=${tickGo(state, tick).disabled}
+      aria-describedby=${tickGo(state, tick).describedBy}
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >

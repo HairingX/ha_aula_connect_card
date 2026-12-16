@@ -96,6 +96,11 @@ function title(id: BlockId, ctx: ViewContext): string {
   }
 }
 
+// The note a part's important list of a day waits by.
+function importantWait(part: Part, day: string): string {
+  return `wait|${part.key}|important|${day}`;
+}
+
 // Each note is ticked done by its button, and once done is one line saying what it was.
 function importantItems(
   notes: readonly NoteView[],
@@ -105,7 +110,7 @@ function importantItems(
 ): unknown {
   const { state, day } = options;
   return notes.map((note) => {
-    const tick = homeworkTick(part.owner, day, note, state);
+    const tick = homeworkTick(part.owner, day, note, state, importantWait(part, day));
     return isTicked(state, tick)
       ? homeworkDoneLine(note, tick, ctx, state)
       : html`<li class="hw hw-task">
@@ -200,7 +205,16 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
     </ul>
     ${tickErrors(
       options.state,
-      important.map((note) => homeworkTick(part.owner, options.day, note, options.state).key),
+      important.map((note) =>
+        homeworkTick(
+          part.owner,
+          options.day,
+          note,
+          options.state,
+          importantWait(part, options.day),
+        ),
+      ),
+      ctx,
     )}
   </div>`;
 }

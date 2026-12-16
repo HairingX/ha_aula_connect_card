@@ -24,10 +24,15 @@ export interface ImportantBrowser extends CardState {
 }
 
 // Each note is ticked done by its button, and once done is one line saying what it was.
-function item(entry: ImportantItem, ctx: ViewContext, state: CardState): TemplateResult {
+function item(
+  entry: ImportantItem,
+  ctx: ViewContext,
+  state: CardState,
+  wait: string,
+): TemplateResult {
   const face = state.face(entry.child);
   const { note } = entry;
-  const tick = homeworkTick(entry.child, entry.day, note, state);
+  const tick = homeworkTick(entry.child, entry.day, note, state, wait);
   if (isTicked(state, tick))
     return homeworkDoneLine(note, tick, ctx, state, faceImage(face, "mini"));
   return html`<li class="note-entry">
@@ -44,18 +49,22 @@ function item(entry: ImportantItem, ctx: ViewContext, state: CardState): Templat
   </li>`;
 }
 
-// A list of notes, and what a tick of them was not kept with.
+// A list of notes, and what a tick of them was not kept with; its ticks wait by the note `list`
+// names.
 function items(
   entries: readonly ImportantItem[],
   ctx: ViewContext,
   state: CardState,
+  list: string,
 ): TemplateResult {
+  const wait = `wait|important|${list}`;
   return html`<ul class="note-list">
-      ${entries.map((entry) => item(entry, ctx, state))}
+      ${entries.map((entry) => item(entry, ctx, state, wait))}
     </ul>
     ${tickErrors(
       state,
-      entries.map((entry) => homeworkTick(entry.child, entry.day, entry.note, state).key),
+      entries.map((entry) => homeworkTick(entry.child, entry.day, entry.note, state, wait)),
+      ctx,
     )}`;
 }
 
@@ -145,14 +154,14 @@ export function renderWeekplanPage(
               ${t("earlierInWeek", { n: view.earlier.length })}
               ${icon("mdi:chevron-down", "chevron")}
             </summary>
-            ${open ? items(view.earlier, ctx, browser) : nothing}
+            ${open ? items(view.earlier, ctx, browser, "earlier") : nothing}
           </details>`
         : nothing
     }
     ${view.days.map(
       (day) =>
         html`<section class="note-day">
-          ${dayHead(day.day, ctx)} ${items(day.items, ctx, browser)}
+          ${dayHead(day.day, ctx)} ${items(day.items, ctx, browser, day.day)}
         </section>`,
     )}
     ${

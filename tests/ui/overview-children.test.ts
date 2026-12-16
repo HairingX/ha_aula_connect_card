@@ -73,6 +73,23 @@ async function resend(card: Card, hass: FakeHass, data: WeekData): Promise<void>
   await settled(card);
 }
 
+const WAIT = "Kan ændres, når forbindelsen er tilbage.";
+
+/** What every tick of the card is described by, once each, where each waits for the connection. */
+function waiting(card: Card): string[] {
+  const buttons = all(card, "[data-tick]");
+  expect(buttons.length).toBeGreaterThan(0);
+  return [
+    ...new Set(
+      buttons.map((button) => {
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        const id = button.getAttribute("aria-describedby") ?? "";
+        return root(card).getElementById(id)?.textContent.trim() ?? `no note ${id}`;
+      }),
+    ),
+  ];
+}
+
 function pressed(card: Card, selector: string): string[] {
   return all(card, selector).map((item) => item.getAttribute("aria-pressed") ?? "");
 }
@@ -215,20 +232,24 @@ describe("the overview in rows", () => {
     expect(texts(card, ".nx-tick-error")).toEqual([said]);
   });
 
-  it("sends no tick while the connection is down, and says so until tapped again", async () => {
-    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+  it("waits with every tick for the connection while it is down, as every change does", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: week({ done: [3] }) }),
+    );
     hass.connection.emit("disconnected");
     await settled(card);
+    expect(waiting(card)).toEqual([WAIT]);
     await tap(card, ".nx-chip-tick", "Madpakke");
+    await tap(card, ".nx-done-tick");
     expect(ticks(hass)).toEqual([]);
-    expect(texts(card, ".nx-tick-error")).toEqual([
-      "Intet blev sendt: forbindelsen til Home Assistant er afbrudt.",
-    ]);
+    expect(all(card, ".nx-tick-error")).toHaveLength(0);
     hass.connection.emit("ready");
     await settled(card);
+    expect(all(card, '[data-tick][aria-disabled="true"]')).toHaveLength(0);
     await tap(card, ".nx-chip-tick", "Madpakke");
     expect(ticks(hass)).toHaveLength(1);
-    expect(all(card, ".nx-tick-error")).toHaveLength(0);
   });
 
   it("shows the first of the next days in full, and each later day as one line a tap opens", async () => {
@@ -415,6 +436,16 @@ describe("the overview's board, the children's own", () => {
     expect(ticks(hass).map((message) => [message.thing, message.done])).toEqual([
       ["Madpakke", false],
     ]);
+  });
+
+  it("waits with every tile for the connection while it is down", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    hass.connection.emit("disconnected");
+    await settled(card);
+    expect(all(card, ".nx-tile-tick").length).toBeGreaterThan(0);
+    expect(waiting(card)).toEqual([WAIT]);
+    await tap(card, ".nx-tile-tick", "Madpakke");
+    expect(ticks(hass)).toEqual([]);
   });
 
   it("says a child on a vacation is off, without its school hours or its pill", async () => {
