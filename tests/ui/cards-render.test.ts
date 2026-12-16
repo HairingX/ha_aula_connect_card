@@ -125,11 +125,11 @@ describe("abbreviations", () => {
     });
     expect(texts(card, ".daybar .bar-short")).toEqual(["IDR", "DAN", "ENG"]);
     expect(texts(card, ".daybar .bar-name")).toEqual(["IDR", "DAN", "ENG"]);
-    expect(texts(card, ".pack-item")).toEqual(["Idrætstøj"]);
-    expect(texts(card, ".pack-source")).toEqual(["IDR"]);
+    expect(texts(card, ".nx-chip-name")).toEqual(["Idrætstøj"]);
+    expect(texts(card, ".nx-pack-for")).toEqual(["IDR"]);
   });
 
-  it("show what to bring in its subject's colour, naming the subject only to a screen reader", async () => {
+  it("show what to bring in its subject's colour, under the subject's name, as the overview does", async () => {
     const items = [
       packItem("Idrætstøj", { subject: "IDR" }),
       packItem("Håndklæde", { subject: "IDR" }),
@@ -138,10 +138,10 @@ describe("abbreviations", () => {
       config: { children: [1001] },
       week: packOn(THU.data, "2026-10-29", items),
     });
-    const sport = present(card.shadowRoot?.querySelector(".pack-row"));
+    const sport = present(card.shadowRoot?.querySelector(".nx-pack-row"));
     expect(sport.getAttribute("style")).toBe("--subject: #4db6ac");
-    expect(present(sport.querySelector(".pack-source")).classList.contains("sr")).toBe(true);
-    expect(sport.textContent.replace(/\s+/g, " ").trim()).toBe("Idrætstøj, Håndklæde Idræt");
+    expect(texts(card, ".nx-pack-for")).toEqual(["Idræt"]);
+    expect(texts(card, ".nx-chip-name")).toEqual(["Idrætstøj", "Håndklæde"]);
   });
 
   it("stand last in Vigtigt's box, under what the week plan marks or why it marks nothing", async () => {
@@ -167,9 +167,9 @@ describe("abbreviations", () => {
       config: { children: [1001], subject_names: [{ aula: "Idræt", color: null }] },
       week: packOn(THU.data, "2026-10-29", [packItem("Idrætstøj", { subject: "IDR" })]),
     });
-    const sport = present(card.shadowRoot?.querySelector(".pack-row"));
+    const sport = present(card.shadowRoot?.querySelector(".nx-pack-row"));
     expect(sport.getAttribute("style")).toBe("");
-    expect(present(sport.querySelector(".pack-source")).classList.contains("sr")).toBe(false);
+    expect(texts(card, ".nx-pack-for")).toEqual(["Idræt"]);
   });
 });
 
@@ -796,7 +796,7 @@ describe("rarer days", () => {
     const parts = all(card, '.focus-day [data-block="task"] .vital');
     expect(
       parts.map((part) => [
-        part.querySelector(".pack-item") !== null,
+        part.querySelector(".nx-chip") !== null,
         part.querySelector(".vital-flag") !== null,
       ]),
     ).toEqual([

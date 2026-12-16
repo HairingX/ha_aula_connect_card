@@ -43,10 +43,10 @@ import {
   timeText,
 } from "./primitives.ts";
 import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
+import { packRowsView } from "./pack-ticks.ts";
 import { rich, richBlocks } from "./rich.ts";
 import { isTicked, tickErrors } from "./ticks.ts";
 import { canChange, packEdit } from "./pack.ts";
-import { packThing } from "./things.ts";
 
 /** A child's day as a block shows it. */
 export interface Part {
@@ -151,9 +151,9 @@ export function emptyText(empty: EmptyKind, content: DayContent, ctx: ViewContex
 
 /**
  * Shows Important on one surface: what the week plan marks, or why it marks nothing, then what to
- * bring, each thing in its subject's colour after "Remember:", a thing that holds something for the
- * child, says something or was changed opening its window, and the button that changes it; a day
- * that brings nothing says so with the button that adds to it, where the login allows changes.
+ * bring after "Remember:", under each subject's name, each thing ticked as it is packed, and the
+ * button that changes it; a day that brings nothing says so with the button that adds to it, where
+ * the login allows changes.
  */
 function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): TemplateResult {
   const { important, noImportant, pack } = part.plan;
@@ -182,32 +182,11 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
       ${
         pack.length > 0
           ? html`<li class="hw note-pack">
-              <span class="pack-label">${ctx.t("remember")}</span>
-              ${pack.map(
-                (row) =>
-                  html`<span class="pack-row" style=${row.subject ? subjectColor(row.subject) : ""}
-                    >${row.items.map(
-                      (item, index) =>
-                        html`${index > 0 ? html`<span class="sr">, </span>` : nothing}${packThing(
-                          item,
-                          aula(item.name, ctx),
-                          "label pack-item",
-                          "",
-                          scope,
-                          `${key}|${item.name}`,
-                          ctx,
-                        )}`,
-                    )}
-                    ${
-                      row.subject
-                        ? html`<span class="pack-source ${row.subject.color ? "sr" : ""}"
-                            >${aula(row.subject.name, ctx)}</span
-                          >`
-                        : nothing
-                    }</span
-                  >`,
-              )}
-              ${packEdit(scope, undefined, `${key}|change`, ctx)}
+              <div class="pack-head">
+                <span class="pack-label">${ctx.t("remember")}</span>
+                ${packEdit(scope, undefined, `${key}|change`, ctx)}
+              </div>
+              ${packRowsView(scope, pack, key, ctx)}
             </li>`
           : canChange(part.owner)
             ? html`<li class="hw note-pack">

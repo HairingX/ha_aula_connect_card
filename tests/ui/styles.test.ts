@@ -61,13 +61,8 @@ function declared(sheet: string, selector: string, within = ""): string[] {
 const ALL = [base, blocks, details, weekStyles];
 
 describe("the things to bring", () => {
-  it("stand each in its subject's colour, its text black or white, grey without one", () => {
-    expect(declared(blocks, ".label.pack-item")).toEqual(
-      expect.arrayContaining([
-        "background: var(--subject, var(--aula-fill-strong))",
-        "color: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0)",
-      ]),
-    );
+  it("stand under their subject's name in its colour, grey without one, wherever they are shown", () => {
+    expect(declared(blocks, ".nx-pack-for")).toContain("color: var(--subject, var(--aula-text-2))");
   });
 });
 
@@ -229,16 +224,18 @@ describe("what is never cut", () => {
   });
 
   it("keeps the descenders of a line trimmed to its capitals, clipping it only with a margin", () => {
-    const trimmed = /:is\(([^)]*)\)\s*\{\s*text-box: trim-both cap alphabetic;/.exec(next);
-    const selectors = (trimmed?.[1] ?? "")
-      .split(",")
-      .map((item) => item.replace(/\s+/g, " ").trim());
+    const sheets = `${blocks}${next}`;
+    const selectors = [
+      ...sheets.matchAll(/:is\(([^)]*)\)\s*\{\s*text-box: trim-both cap alphabetic;/g),
+    ].flatMap((trimmed) =>
+      (trimmed[1] ?? "").split(",").map((item) => item.replace(/\s+/g, " ").trim()),
+    );
     expect(selectors).toContain(".nx-chip-holds");
-    expect(declared(next, ".nx-chip-holds")).toEqual(
+    expect(declared(blocks, ".nx-chip-holds")).toEqual(
       expect.arrayContaining(["overflow: clip", "overflow-clip-margin: 0.3em"]),
     );
     for (const selector of selectors) {
-      const overflow = declared(next, selector).filter((item) => item.startsWith("overflow"));
+      const overflow = declared(sheets, selector).filter((item) => item.startsWith("overflow"));
       expect(overflow, selector).not.toContain("overflow: hidden");
     }
   });

@@ -415,7 +415,8 @@ Three looks, chosen in the children's bar:
 
 A tap on a thing's circle ticks it packed, and on a homework's circle ticks it done, which makes
 it one line telling what it was; a tap on the line takes it back. Homework is ticked the same way
-in the window of a child's important notes, on **Important** and on **Week**. The day that matters has its
+in the window of a child's important notes, on **Important** and on **Week**, and things to bring
+the same way on **Week**. The day that matters has its
 count flagged while homework is left for it. A child on a vacation shows its vacation alone,
 without its lessons or anything to bring.
 

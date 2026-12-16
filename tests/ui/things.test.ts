@@ -277,12 +277,16 @@ describe("a thing on the board", () => {
 describe("a thing in the week", () => {
   it("opens its window from Husk, for the day's child", async () => {
     const { card } = await mount(WEEK, "thu-1010", options());
-    expect(texts(card, '[data-block="task"] button.pack-item')).toEqual([
-      "Idrætstaske (ændret)",
+    expect(texts(card, '[data-block="task"] .nx-chip-name')).toEqual([
+      "Idrætstaske",
+      "Badetøj",
       "Madpakke",
     ]);
-    expect(texts(card, '[data-block="task"] .pack-source')).toEqual(["Idræt"]);
-    await tap(card, '[data-block="task"] button.pack-item');
+    expect(texts(card, '[data-block="task"] .nx-chip-more')).toEqual([
+      "Vis Idrætstaske (ændret)",
+      "Vis Madpakke",
+    ]);
+    await tap(card, '[data-block="task"] .nx-chip-more');
     expect(texts(card, "dialog .detail-meta")).toEqual(["Til Ida"]);
     expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Indesko"]);
     expect(root(card).querySelector("dialog .window-actions .pack-edit")).not.toBeNull();

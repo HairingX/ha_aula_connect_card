@@ -20,8 +20,8 @@ set up: the README.
   of window on a page.
 - The overview, Important, Week and Contacts only show, but for an event's window, for **Edit**
   and **Delete** of what is brought, for the ticks of homework done, wherever homework is shown,
-  and for the overview's ticks of things packed, which change only what Aula Connect keeps, on a
-  tap. Coming and going,
+  and for the ticks of things packed, wherever what is brought is shown, which change only what
+  Aula Connect keeps, on a tap. Coming and going,
   the overview's presence, request and plan windows, an event's window, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
   Aula only on a tap: one window for what is done, saying what it does and for whom,

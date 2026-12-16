@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { html, nothing, type TemplateResult } from "lit/html.js";
+import { html, nothing } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { PackItem } from "../core/types.ts";
@@ -91,29 +91,24 @@ export function opensThing(item: PackItem, scope: PackScope): boolean {
 }
 
 /**
- * Shows a thing to bring, `content`, with the class `cls` and the style `style`, told to a screen
- * reader where a change made it what it is: as the button that opens its window where it holds something, says
- * something or was touched by a change, else as it is. `key` is its `data-detail`; with `tiles`,
- * the window shows what it holds as the board's tiles. An open window of it shows it as it is now.
+ * Returns the button that opens a thing's window, with the class `cls`, where it holds something,
+ * says something or was touched by a change; nothing otherwise. It tells a screen reader where a
+ * change made the thing what it is. `key` is its `data-detail`; with `tiles`, the window shows what
+ * it holds as the board's tiles. An open window of it shows it as it is now.
  */
-export function packThing(
+export function thingMore(
   item: PackItem,
-  content: unknown,
-  cls: string,
-  style: string,
   scope: PackScope,
   key: string,
+  cls: string,
   ctx: ViewContext,
-  tiles = false,
-): TemplateResult {
-  const opens = opensThing(item, scope);
-  const shown = html`${content}${changedMark(item, ctx)}`;
-  if (!opens) return html`<span class=${cls} style=${style || nothing}>${shown}</span>`;
+  tiles: boolean,
+): unknown {
+  if (!opensThing(item, scope)) return nothing;
   const render = thingWindow(item, scope, key, tiles);
   scope.state.renew(key, render);
   return html`<button
     class="${cls} opens-thing"
-    style=${style || nothing}
     type="button"
     aria-haspopup="dialog"
     data-detail=${key}
@@ -122,6 +117,7 @@ export function packThing(
       scope.state.openModal(key, render);
     }}
   >
-    ${shown}${icon("mdi:chevron-right", "thing-more")}
+    <span class="sr">${ctx.t("thingOpen", { name: item.name })}</span
+    >${changedMark(item, ctx)}${icon("mdi:chevron-right", "thing-more")}
   </button>`;
 }
