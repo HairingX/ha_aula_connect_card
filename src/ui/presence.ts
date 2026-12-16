@@ -952,6 +952,35 @@ export function rowsFor(
   };
 }
 
+/**
+ * Returns what opens a child's times of `day` over the window open now, given the opening
+ * button's `data-detail`; undefined where they may not be changed now.
+ */
+export function timesOver(
+  state: CardState,
+  times: DayTimes | undefined,
+  open: (key: string) => void,
+): ((key: string) => void) | undefined {
+  return times?.opens === true
+    ? (key) => {
+        state.stack(() => {
+          open(key);
+        });
+      }
+    : undefined;
+}
+
+/** Returns a child's coming and going on a day, as Times says it; undefined until it has come. */
+export function childTimes(
+  rows: (day: Day) => readonly DayRow[],
+  child: Child,
+  day: Day,
+  ctx: ViewContext,
+): DayTimes | undefined {
+  const row = rows(day).find((each) => each.item.family.child.child_id === child.child_id);
+  return row && dayTimes(row, ctx);
+}
+
 /** Opens the sheet of a day for the children `ids`, from a row or a button whose key is `key`. */
 export function openDay(host: SheetHost, day: Day, ids: readonly number[], key: string): void {
   openSheet(host, day, ids, key);

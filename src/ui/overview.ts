@@ -64,7 +64,7 @@ import {
 } from "./primitives.ts";
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { leaveText, whoText } from "./plan-lines.ts";
-import type { DayTimes } from "./presence.ts";
+import { timesOver, type DayTimes } from "./presence.ts";
 import { minutesOf, nextSchoolDay } from "../model/presence.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
@@ -1327,13 +1327,9 @@ function childWindow(
           family,
           ...options.sick,
           times: () =>
-            links.times(child, coming)?.opens === true
-              ? (key) => {
-                  state.stack(() => {
-                    links.plan(child, coming, key);
-                  });
-                }
-              : undefined,
+            timesOver(state, links.times(child, coming), (key) => {
+              links.plan(child, coming, key);
+            }),
         },
       ],
       `child-sick|${id}`,

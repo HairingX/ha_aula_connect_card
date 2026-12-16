@@ -774,6 +774,9 @@ window names the institution only where the children are at more than one.
   you tap. A child reported sick already is chosen the same way, and written about with
   **Send message**; after a report without a message, **Write a message** writes about that child
   alone.
+- Once the child is reported sick, the window opened from the overview or from Coming and going
+  offers **Change times for the coming days**, the sheet of the next school day, where those times
+  may be changed now.
 
 A child two guardians each have in Aula Connect is reported as the guardian in `sender`, else as
 the one used last for the child, else the first; the window lets you choose.
