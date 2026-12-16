@@ -704,6 +704,58 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     expect(close()).toEqual(["Annullér"]);
   });
 
+  it("still says an answer cannot be seen to have gone once its form is closed, and reads it back", async () => {
+    const told: Told = { events: { 4712: { participants: null } } };
+    const { card, hass } = await openEvent(4712, told, {
+      commands: {
+        "aula_connect/event/answer": outcomes(["unknown"]),
+        "aula_connect/check": checks(["unknown"]),
+      },
+    });
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    await tapSend(card);
+    await tap(card, "dialog .event-act .window-actions:not(.check-again) .text-button", "Luk");
+    expect(all(card, '[aria-labelledby="answer-choice"]')).toEqual([]);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    await tap(card, "dialog .check-again button", "Tjek igen");
+    expect(calls(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    await tap(card, "dialog .event-act button", "Skift svar");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(sendButton(card).disabled).toBe(true);
+  });
+
+  it("still says a move cannot be seen to have gone once its step is left", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card } = await openEvent(4711, told, {
+      commands: {
+        "aula_connect/meeting/move": outcomes(["unknown"]),
+        "aula_connect/meeting/decline": outcomes(["unknown"]),
+      },
+    });
+    await tap(card, "dialog .event-act button", "Skift tidspunkt");
+    await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
+    await tapSend(card);
+    await tap(card, "dialog .event-act .window-actions:not(.check-again) .text-button", "Luk");
+    expect(all(card, '[aria-labelledby="meeting-times"]')).toEqual([]);
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(all(card, "dialog .check-again button")).toHaveLength(1);
+    await tap(card, "dialog .event-act button", "Skift tidspunkt");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(sendButton(card).disabled).toBe(true);
+  });
+
+  it("still says a decline cannot be seen to have gone once its step is left", async () => {
+    const told: Told = { events: { 4711: meeting(1) } };
+    const { card } = await openEvent(4711, told, {
+      commands: { "aula_connect/meeting/decline": outcomes(["unknown"]) },
+    });
+    await tap(card, "dialog .event-act button", "Afslå samtalen");
+    await tapSend(card);
+    await tap(card, "dialog .event-act .text-button", "Tilbage");
+    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
+    expect(all(card, "dialog .check-again button")).toHaveLength(1);
+  });
+
   it("takes an answer found given on reading back as given", async () => {
     const told: Told = { events: { 4712: { participants: null } } };
     const { card, hass } = await openEvent(4712, told, {
