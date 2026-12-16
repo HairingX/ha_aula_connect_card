@@ -197,6 +197,14 @@ export function closeText(t: Translate, steps: readonly Step[], partly = false):
   return t(partly || anyGone(steps) ? "close" : "cancel");
 }
 
+/**
+ * Leaves the part of a window a step is on, forgetting what went wrong, but for a change that cannot
+ * be seen to have gone: that stays said, with **Check again**, as leaving takes nothing back.
+ */
+export function leave(step: Step): void {
+  if (!unsure(step.error)) step.error = undefined;
+}
+
 /** Whether any of the steps has sent its change, or cannot tell that it did not. */
 export function anyGone(steps: readonly Step[]): boolean {
   return steps.some(gone);
