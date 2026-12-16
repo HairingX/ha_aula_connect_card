@@ -8,18 +8,11 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import {
-  addDays,
-  capitalize,
-  daysBetween,
-  formatDayRange,
-  formatShortDate,
-  formatWeekday,
-} from "../core/dates.ts";
+import { addDays, daysBetween, formatDayRange, formatShortDate } from "../core/dates.ts";
 import type { ImportantItem, ImportantPageView } from "../model/important-page.ts";
 import { subjectLabel } from "./blocks.ts";
 import type { CardState } from "./card.ts";
-import { apiError, aula, faceImage, icon, loading, names } from "./primitives.ts";
+import { apiError, aula, dayTitle, faceImage, icon, loading, names } from "./primitives.ts";
 import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
 import { rich } from "./rich.ts";
 import { isTicked, tickErrors } from "./ticks.ts";
@@ -68,12 +61,7 @@ function items(
 
 function dayHead(day: string, ctx: ViewContext): TemplateResult {
   const ahead = daysBetween(ctx.today, day);
-  const title =
-    ahead === 0
-      ? ctx.t("today")
-      : ahead === 1
-        ? ctx.t("tomorrow")
-        : capitalize(formatWeekday(day, ctx.language), ctx.language);
+  const title = dayTitle(day, ctx);
   const line =
     ahead > 1
       ? `${formatShortDate(day, ctx.language)} · ${ctx.t("inDays", { n: ahead })}`

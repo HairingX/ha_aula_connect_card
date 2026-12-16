@@ -9,15 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import {
-  capitalize,
-  daysBetween,
-  formatDay,
-  formatShortDate,
-  formatTime,
-  formatWeekday,
-  formatWeekdayShort,
-} from "../core/dates.ts";
+import { capitalize, formatDay, formatShortDate, formatTime } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Look } from "../core/selection.ts";
 import type { Child, Day, OpeningHours, PlanType, Vacation } from "../core/types.ts";
@@ -55,19 +47,22 @@ import {
   aula,
   childState,
   clockText,
+  dayTitle,
   eventIcon,
   faceImage,
   icon,
   minis,
+  namedDay,
   names,
   segments,
   timeSpan,
   timeText,
   weekBreak,
   weekdayWord,
+  whenText,
 } from "./primitives.ts";
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
-import { dayWord, leaveText, whoText } from "./plan-lines.ts";
+import { leaveText, whoText } from "./plan-lines.ts";
 import type { DayTimes } from "./presence.ts";
 import { minutesOf, nextSchoolDay } from "../model/presence.ts";
 import { requestRow } from "./vacation-requests.ts";
@@ -197,25 +192,9 @@ export function subjectIcon(subject: SubjectLabel): string {
   return SUBJECT_ICONS[subjectKey(subject.name)] ?? "mdi:book-outline";
 }
 
-/**
- * Returns when a day is, from today: "yesterday", "today", "tomorrow", a weekday within a week either
- * way, or a date further on.
- */
-export function whenText(day: Day, ctx: ViewContext): string {
-  const ahead = daysBetween(ctx.today, day);
-  if (ahead === -1) return ctx.t("whenYesterday");
-  if (ahead === 0) return ctx.t("whenToday");
-  if (ahead === 1) return ctx.t("whenTomorrow");
-  return Math.abs(ahead) < 7
-    ? formatWeekday(day, ctx.language)
-    : formatShortDate(day, ctx.language);
-}
-
 /** Returns a day's heading among the important: "I morgen · 30. okt.", or its weekday. */
 function dueDay(day: Day, ctx: ViewContext): string {
-  const word =
-    daysBetween(ctx.today, day) < 7 ? whenText(day, ctx) : formatWeekday(day, ctx.language);
-  return `${capitalize(word, ctx.language)} · ${formatShortDate(day, ctx.language)}`;
+  return `${dayTitle(day, ctx)} · ${formatShortDate(day, ctx.language)}`;
 }
 
 // The flag is the day's only for what is important on the day shown: a later day's is grey.
@@ -858,13 +837,7 @@ function nav(
 }
 
 function comingDay(day: Day, ctx: ViewContext): TemplateResult {
-  const ahead = daysBetween(ctx.today, day);
-  const name =
-    ahead === 0
-      ? ctx.t("today")
-      : ahead === 1
-        ? ctx.t("tomorrow")
-        : capitalize(formatWeekdayShort(day, ctx.language), ctx.language);
+  const name = dayTitle(day, ctx, true);
   return html`<span class="ov-coming-day"
     >${name} <span>${formatShortDate(day, ctx.language)}</span></span
   >`;
@@ -1028,18 +1001,10 @@ function requestBand(ctx: ViewContext, state: CardState, options: OverviewOption
   </section>`;
 }
 
-// Yesterday, today and tomorrow are named; another day by its weekday.
-function dayName(day: Day, ctx: ViewContext): string | undefined {
-  const ahead = daysBetween(ctx.today, day);
-  if (ahead === 0) return ctx.t("today");
-  if (ahead === 1) return ctx.t("tomorrow");
-  return ahead === -1 ? ctx.t("yesterday") : undefined;
-}
-
 // A day named has its date beside; another day is its weekday and date.
 function sharedTitle(day: Day, ctx: ViewContext): unknown {
   const date = formatDay(day, ctx.language);
-  const word = dayName(day, ctx);
+  const word = namedDay(day, ctx);
   if (word === undefined)
     return html`<span class="ov-day-word">${capitalize(date, ctx.language)}</span>`;
   return html`<span class="ov-day-word">${word}</span> <span class="quiet">${date}</span>`;
@@ -1087,7 +1052,7 @@ function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptio
             go(undefined);
           }}
         >
-          ${dayName(now, ctx) ?? capitalize(formatWeekday(now, ctx.language), ctx.language)}
+          ${dayTitle(now, ctx)}
         </button>`;
   return html`<div class="ov-title-row">
     <h2 class="ov-title ${browsed === undefined ? "" : "is-browsed"}">
@@ -1416,7 +1381,7 @@ function childWindow(
         ${
           day !== undefined && times
             ? section(
-                t("childTimesOn", { day: dayWord(day, ctx) }),
+                t("childTimesOn", { day: whenText(day, ctx) }),
                 [],
                 html`<div class="child-times-row">
                     <p class="child-times">

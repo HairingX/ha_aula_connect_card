@@ -19,6 +19,7 @@ import {
   formatTimeParts,
   formatWeekday,
   formatWeekdayShort,
+  formatWeekdayShortDate,
   daysBetween,
   instant,
   startOfWeek,
@@ -185,14 +186,22 @@ export function guardianName(entry: Child): string {
   return entry.guardian || entry.entry_id;
 }
 
-/** Returns when something was written, from today: "today", "yesterday", a weekday, or a date. */
+/**
+ * Returns when a day is, from today, in a sentence: "yesterday", "today", "tomorrow", a weekday
+ * within a week either way, a date further back, or a weekday and date further ahead.
+ */
+export function whenText(day: Day, ctx: ViewContext): string {
+  const ahead = daysBetween(ctx.today, day);
+  if (ahead === -1) return ctx.t("whenYesterday");
+  if (ahead === 0) return ctx.t("whenToday");
+  if (ahead === 1) return ctx.t("whenTomorrow");
+  if (Math.abs(ahead) < 7) return formatWeekday(day, ctx.language);
+  return ahead < 0 ? formatShortDate(day, ctx.language) : formatWeekdayShortDate(day, ctx.language);
+}
+
+/** Returns when something was written, from today, as {@link whenText} says it, capitalised. */
 export function agoText(day: Day, ctx: ViewContext): string {
-  const ago = daysBetween(day, ctx.today);
-  if (ago === 0) return ctx.t("today");
-  if (ago === 1) return ctx.t("yesterday");
-  return ago < 7
-    ? capitalize(formatWeekday(day, ctx.language), ctx.language)
-    : formatShortDate(day, ctx.language);
+  return capitalize(whenText(day, ctx), ctx.language);
 }
 
 /**
@@ -361,12 +370,26 @@ export function segments(parts: readonly unknown[], cls = ""): TemplateResult {
   >`;
 }
 
-/** Returns a day's title: "I dag", "I morgen", or its weekday. */
-export function dayTitle(day: Day, ctx: ViewContext): string {
+/**
+ * Returns a day's title: "I går", "I dag" and "I morgen" named, another day its weekday, short with
+ * `short`.
+ */
+export function dayTitle(day: Day, ctx: ViewContext, short = false): string {
+  return (
+    namedDay(day, ctx) ??
+    capitalize(
+      short ? formatWeekdayShort(day, ctx.language) : formatWeekday(day, ctx.language),
+      ctx.language,
+    )
+  );
+}
+
+/** Returns the name of yesterday, today or tomorrow, as a title; undefined for another day. */
+export function namedDay(day: Day, ctx: ViewContext): string | undefined {
   const ahead = daysBetween(ctx.today, day);
+  if (ahead === -1) return ctx.t("yesterday");
   if (ahead === 0) return ctx.t("today");
-  if (ahead === 1) return ctx.t("tomorrow");
-  return capitalize(formatWeekday(day, ctx.language), ctx.language);
+  return ahead === 1 ? ctx.t("tomorrow") : undefined;
 }
 
 /**
