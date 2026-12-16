@@ -49,6 +49,16 @@ describe("the Important page", () => {
     expect(texts(card, ".fold .note-who")).toEqual(["Ida", "Ida", "Oskar"]);
   });
 
+  it("shows a day's important notes in the order of its timetable, as the week does", async () => {
+    const { card } = await mount(PAGE, "thu-1000", { config: { children: [1001] } });
+    const tomorrow = all(card, ".note-day").at(-1);
+    expect(
+      [...(tomorrow?.querySelectorAll(".note-head .subject") ?? [])].map((el) =>
+        el.textContent.trim(),
+      ),
+    ).toEqual(["Matematik", "Dansk"]);
+  });
+
   it("browses a week at a time, and back to this week", async () => {
     const { card } = await mount(PAGE, "thu-1000");
     await tap(card, '.nav-step[aria-label="Næste uge"]');

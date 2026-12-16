@@ -357,6 +357,17 @@ describe("the overview", () => {
     ).toContain("Mandag · 2.\u00a0nov.");
   });
 
+  it("lists a day's important notes in the window in the order of its timetable, as the week does", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=important-1001");
+    const { card } = await mount(OVERVIEW, "thu-1000", { today: todayOf });
+    const tomorrow = all(card, "dialog .due-day").find((day) =>
+      day.textContent.includes("30.\u00a0okt."),
+    );
+    expect(
+      [...(tomorrow?.querySelectorAll(".subject") ?? [])].map((el) => el.textContent.trim()),
+    ).toEqual(["Matematik", "Dansk"]);
+  });
+
   it("greys the flag in the window where what is important is first due after the day shown", async () => {
     history.replaceState(null, "", "/aula/aula?aula=important-1001");
     const { card } = await mount(OVERVIEW, "thu-1000", {

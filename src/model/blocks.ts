@@ -168,8 +168,8 @@ export interface ContentRules {
   readonly zone: string;
 }
 
-/** Returns a day's important notes, in the order of its timetable. */
-function importantOf(view: DayView, rules: ContentRules): NoteView[] {
+/** Returns a day's important notes, in the order of its timetable; none without a week plan. */
+export function importantOf(view: DayView, rules: ContentRules): NoteView[] {
   if (!rules.weekPlan) return [];
   return inTimetableOrder(
     view.notes.filter(isImportant).map((note) => noteView(note, rules.namer)),
