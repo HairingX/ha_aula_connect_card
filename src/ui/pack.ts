@@ -496,6 +496,37 @@ export function field(id: string, title: string, content: unknown): TemplateResu
   </div>`;
 }
 
+/**
+ * Shows a field of the children a window is for, each chosen or not by a tap; `busy` says
+ * which may not be changed.
+ */
+export function faceChoices(
+  id: string,
+  title: string,
+  children: readonly Child[],
+  chosen: Set<number>,
+  busy: (child: Child) => boolean,
+  state: CardState,
+): TemplateResult {
+  return field(
+    id,
+    title,
+    children.map((child) => {
+      const face = state.face(child);
+      return choice(
+        chosen.has(child.child_id),
+        busy(child),
+        html`${faceImage(face, "mini")}<span>${face.name}</span>`,
+        () => {
+          if (!chosen.delete(child.child_id)) chosen.add(child.child_id);
+          state.requestUpdate();
+        },
+        "choice face-choice",
+      );
+    }),
+  );
+}
+
 function save(scope: PackScope, draft: Draft, to: Day | null): void {
   const { state } = scope;
   const from = scope.content.view.day;
@@ -1102,23 +1133,7 @@ function changeWindow(
   return html`${top}
     ${
       children.length > 1
-        ? field(
-            "pack-for",
-            t("packChildren"),
-            children.map((child) => {
-              const face = state.face(child);
-              return choice(
-                draft.chosen.has(child.child_id),
-                busy,
-                html`${faceImage(face, "mini")}<span>${face.name}</span>`,
-                () => {
-                  if (!draft.chosen.delete(child.child_id)) draft.chosen.add(child.child_id);
-                  update();
-                },
-                "choice face-choice",
-              );
-            }),
-          )
+        ? faceChoices("pack-for", t("packChildren"), children, draft.chosen, () => busy, state)
         : nothing
     }
     <div class="pack-parts" aria-busy=${seen.loading ? "true" : "false"}>

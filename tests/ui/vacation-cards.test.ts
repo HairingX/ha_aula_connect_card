@@ -803,6 +803,9 @@ describe("the vacation card", () => {
       true,
     );
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
+    // The child it failed for stays chosen: unticked, the window would say it finished.
+    expect(find(card, "dialog .face-choice", "Oskar").disabled).toBe(true);
+    expect(find(card, "dialog .face-choice", "Oskar").getAttribute("aria-pressed")).toBe("true");
     failing = false;
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
     expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.entry_id)).toEqual([
@@ -835,6 +838,8 @@ describe("the vacation card", () => {
     expect(windowText(card)).toContain("Slettet for Ida.");
     expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
+    expect(find(card, "dialog .face-choice", "Oskar").disabled).toBe(true);
+    expect(find(card, "dialog .face-choice", "Oskar").getAttribute("aria-pressed")).toBe("true");
     failing = false;
     await tap(card, "dialog .filled-button", "Slet");
     expect(
@@ -1004,6 +1009,10 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
     expect(texts(card, "dialog .alert")).toEqual([LOST]);
     expect(find(card, "dialog .filled-button", "Meld ferie/fri").disabled).toBe(true);
+    // What may have gone is followed as it was sent: the days and the children wait for it.
+    const kept = all(card, "dialog .face-choice, dialog input, dialog textarea");
+    expect(kept.length).toBeGreaterThan(3);
+    expect(kept.every((node) => (node as HTMLInputElement).disabled)).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock, "vacation/add")).toHaveLength(1);
     expect(windowText(card)).toContain("Ferien er meldt");
@@ -1012,6 +1021,7 @@ describe("a vacation change Aula answered with an error", () => {
   it("reads back a vacation deleted as the connection was lost, never deleting it again on a tap", async () => {
     const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
+        "aula_connect/vacations": () => ({ vacations: [present(VACATIONS.vacations[0])] }),
         "aula_connect/vacation/delete": outcomes(["lost"]),
         "aula_connect/check": checks(["done"]),
       }),
@@ -1020,6 +1030,9 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .filled-button", "Slet");
     expect(texts(card, "dialog .alert")).toEqual([LOST]);
     expect(find(card, "dialog .filled-button", "Slet").disabled).toBe(true);
+    const kept = all(card, "dialog .face-choice");
+    expect(kept.length).toBeGreaterThan(1);
+    expect(kept.every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock, "vacation/delete")).toHaveLength(1);
     expect(windowText(card)).toContain("Ferien er slettet");
