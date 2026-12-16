@@ -10,7 +10,8 @@ import { addDays, startOfWeek, weekNumber } from "../core/dates.ts";
 import { extraKey, type StoreSnapshot } from "../core/store.ts";
 import type { Child, Day } from "../core/types.ts";
 import { basisFor, childBases, type ChildBasis, type Hold, type ViewOptions } from "./child.ts";
-import { isImportant, noteView, type NoteView } from "./notes.ts";
+import { importantOf } from "./blocks.ts";
+import type { NoteView } from "./notes.ts";
 import { extraWeeks } from "./week-view.ts";
 
 /** A child's important note, and the day it is for. */
@@ -48,15 +49,10 @@ export interface ImportantPageView {
 }
 
 function itemsOf(basis: ChildBasis, from: Day, to: Day): ImportantItem[] {
-  if (!basis.rules.weekPlan) return [];
   return basis.days
     .filter((view) => view.day >= from && view.day < to)
     .flatMap((view) =>
-      view.notes.filter(isImportant).map((note) => ({
-        child: basis.child,
-        note: noteView(note, basis.rules.namer),
-        day: view.day,
-      })),
+      importantOf(view, basis.rules).map((note) => ({ child: basis.child, note, day: view.day })),
     );
 }
 

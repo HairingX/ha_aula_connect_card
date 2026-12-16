@@ -19,7 +19,7 @@ import type {
   PlansData,
   TodayData,
 } from "../core/types.ts";
-import { dayContent, type DayContent } from "./blocks.ts";
+import { dayContent, importantOf, type DayContent } from "./blocks.ts";
 import { eventKey, isSchoolDay, type DayView } from "./days.ts";
 import { entriesOf } from "./family.ts";
 import {
@@ -33,7 +33,7 @@ import {
 } from "./child.ts";
 import type { Focus } from "./focus.ts";
 import { schoolHours } from "./lessons.ts";
-import { isImportant, noteView, type NoteView } from "./notes.ts";
+import type { NoteView } from "./notes.ts";
 import { plansFor } from "./plans.ts";
 
 /**
@@ -331,14 +331,9 @@ function nextDays(basis: ChildBasis, from: Day, ctx: ViewContext): DayContent[] 
 }
 
 function importantFrom(basis: ChildBasis, from: Day): ImportantDue[] {
-  if (!basis.rules.weekPlan) return [];
   return basis.days
     .filter((view) => view.day >= from)
-    .flatMap((view) =>
-      view.notes
-        .filter(isImportant)
-        .map((note) => ({ note: noteView(note, basis.rules.namer), day: view.day })),
-    );
+    .flatMap((view) => importantOf(view, basis.rules).map((note) => ({ note, day: view.day })));
 }
 
 function childOf(
