@@ -796,7 +796,7 @@ describe("rarer days", () => {
     const parts = all(card, '.focus-day [data-block="task"] .vital');
     expect(
       parts.map((part) => [
-        part.querySelector(".note-pack") !== null,
+        part.querySelector(".pack-item") !== null,
         part.querySelector(".vital-flag") !== null,
       ]),
     ).toEqual([

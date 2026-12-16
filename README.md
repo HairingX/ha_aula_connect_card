@@ -123,8 +123,8 @@ where none is known. A thing that holds something for the child, has a text, or 
 chevron, and a tap opens a window of it for that child: what it holds for the child, each with
 its icon - as the board's tiles where the board opened it - its text, and the changes that touched
 it. A thing ends in that one chevron, a change made to it shown in its window.
-A child that brings nothing on the day has a quiet **Remember: Nothing** with **Add**, where the
-login allows changes, so that something can be added to an empty day too; without the right, an
+A child that brings nothing on a school day has a quiet **Remember: Nothing** with **Add**, on the
+overview and in the week alike, where the login allows changes, so that something can be added to an empty day too; without the right, an
 empty day says nothing of it.
 
 **Edit** changes what is brought, where the login the child's day is read through allows it (the

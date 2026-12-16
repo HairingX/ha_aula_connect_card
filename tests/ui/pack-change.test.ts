@@ -529,6 +529,20 @@ describe("the window that changes what is brought", () => {
     expect(sent(hass.callWS.mock)[0]).toMatchObject({ child_ids: [1002] });
   });
 
+  it("is offered on a day of the week the child brings nothing, where the login allows it", async () => {
+    const nothing = (child: Child): WeekData => ({ ...packed(child), pack: {} });
+    const config = { children: [1001] };
+    const { card } = await mount(WEEK, "thu-1010", options({ week: nothing, config }));
+    const empty = '[data-block="task"] .note-pack';
+    expect(texts(card, `${empty} .pack-none`)).toContain("Intet");
+    await tap(card, `${empty} .pack-add`);
+    expect(texts(card, "dialog .pack-pick-title")).toEqual(["Tilføj til dagen"]);
+    unmountAll();
+    const children = CHILDREN.map((child) => ({ ...child, allowed: [] }));
+    const other = await mount(WEEK, "thu-1010", options({ week: nothing, config, children }));
+    expect(all(other.card, empty)).toEqual([]);
+  });
+
   it("stands at the board's heading, in the week's Husk, and in a column", async () => {
     setLook("board");
     const { card: board } = await mount(OVERVIEW, "thu-1000", options());

@@ -565,7 +565,8 @@ export const blocks = css`
     gap: var(--aula-space-2);
     overflow-wrap: anywhere;
   }
-  .pack-label {
+  .pack-label,
+  .pack-none {
     color: var(--aula-text-2);
   }
   .pack-row {
