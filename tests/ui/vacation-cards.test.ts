@@ -9,6 +9,7 @@ import { requestLine } from "../../src/ui/vacation-requests.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { listed } from "../fixtures/listed.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -511,7 +512,7 @@ describe("a request asked of two children", () => {
       commands: commands({
         "aula_connect/vacation_requests": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) => {
-          if (message.child_id === IDA.child_id)
+          if (message.child_id === OSKAR.child_id)
             throw wsError("home_assistant_error", "Aula is down");
           return null;
         },
@@ -521,15 +522,44 @@ describe("a request asked of two children", () => {
     for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
     await tap(card, "dialog .filled-button", "Send svar");
     expect(texts(card, "dialog .answer-for > span:not(.ov-minis)")).toEqual([
-      "Gælder Ida",
-      "Gælder Ida",
-      "Gælder Ida",
+      "Gælder Oskar",
+      "Gælder Oskar",
+      "Gælder Oskar",
     ]);
     expect(all(card, "dialog .answer-split-toggle")).toEqual([]);
     expect(texts(card, "dialog .label")).toEqual(["Mangler svar"]);
   });
 
   it("sends again only for the child whose answer failed, closed by Luk once one answer is sent", async () => {
+    let failing = true;
+    const { card, hass } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": (message) => {
+          if (failing && message.child_id === OSKAR.child_id)
+            throw wsError("home_assistant_error", "Aula is down");
+          return null;
+        },
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(windowText(card)).toContain("Svaret er sendt for Ida");
+    expect(texts(card, CLOSE)).toEqual(["Luk"]);
+    expect(windowText(card)).toContain("Oskar: ");
+    expect(windowText(card)).toContain("Svaret sendes for Oskar");
+    failing = false;
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(
+      sent(hass.callWS.mock, "vacation_request/answer").map((message) => message.child_id),
+    ).toEqual([1001, 1002, 1002]);
+    expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
+  });
+
+  it("sends no answer for the next child once one fails, as every window stops, and both again on a tap", async () => {
     let failing = true;
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
@@ -544,18 +574,57 @@ describe("a request asked of two children", () => {
     });
     await tap(card, ".family-row", "Juleferie");
     for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
-    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     await tap(card, "dialog .filled-button", "Send svar");
-    expect(windowText(card)).toContain("Svaret er sendt for Oskar");
-    expect(texts(card, CLOSE)).toEqual(["Luk"]);
+    const children = (): unknown[] =>
+      sent(hass.callWS.mock, "vacation_request/answer").map((message) => message.child_id);
+    expect(children()).toEqual([1001]);
     expect(windowText(card)).toContain("Ida: ");
-    expect(windowText(card)).toContain("Svaret sendes for Ida");
+    expect(windowText(card)).not.toContain("Svaret er sendt");
+    expect(texts(card, CLOSE)).toEqual(["Annullér"]);
     failing = false;
     await tap(card, "dialog .filled-button", "Send svar");
-    expect(
-      sent(hass.callWS.mock, "vacation_request/answer").map((message) => message.child_id),
-    ).toEqual([1001, 1002, 1001]);
+    expect(children()).toEqual([1001, 1001, 1002]);
     expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
+  });
+
+  it("shows an answer it is sending only as being sent, not as another change listed", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const { card, hass } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/answer": () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    });
+    await tap(card, ".family-row", "Juleferie");
+    for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
+    find(card, "dialog .filled-button", "Send svar").click();
+    await settled(card);
+    const key = present(
+      hass.requests.findLast((each) => each.type === "aula_connect/vacation_request/answer"),
+    );
+    hass.connection.unsettled.push({
+      ...listed({ id: "u-own", command: "vacation_request/answer", status: "sending" }),
+      children: [IDA.child_id],
+      about: {
+        from: null,
+        to: null,
+        request_id: present(sent(hass.callWS.mock, "vacation_request/answer")[0])
+          .request_id as number,
+      },
+      same: String(key.request),
+    });
+    hass.connection.listUnsettled();
+    await settled(card);
+    expect(windowText(card)).toContain("Sender");
+    expect(windowText(card)).not.toContain("På vej til Aula");
+    answer(null);
+    await settled(card);
+    answer(null);
+    await settled(card);
   });
 });
 
@@ -1180,29 +1249,29 @@ describe("a vacation change Aula answered with an error", () => {
       commands: commands({
         "aula_connect/vacation_requests": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) =>
-          message.child_id === IDA.child_id ? answer() : null,
+          message.child_id === OSKAR.child_id ? answer() : null,
         "aula_connect/check": checks(["unknown", "not_done"]),
       }),
     });
     await tap(card, ".family-row", "Juleferie");
     for (const index of [1, 2, 3]) await day(card, index, "Kommer ikke");
     await tap(card, "dialog .filled-button", "Send svar");
-    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${UNKNOWN}`]);
+    expect(texts(card, "dialog .alert")).toEqual([`Oskar: ${UNKNOWN}`]);
     expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${UNKNOWN}`]);
+    expect(texts(card, "dialog .alert")).toEqual([`Oskar: ${UNKNOWN}`]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(sent(hass.callWS.mock, "check")).toEqual([
       { type: "aula_connect/check", unsettled_id: "u-own" },
       { type: "aula_connect/check", unsettled_id: "u-own" },
     ]);
-    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${NOT_DONE}`]);
+    expect(texts(card, "dialog .alert")).toEqual([`Oskar: ${NOT_DONE}`]);
     await tap(card, "dialog .filled-button", "Send svar");
-    expect(texts(card, "dialog .alert")).toEqual([`Ida: ${NOT_DONE}`]);
+    expect(texts(card, "dialog .alert")).toEqual([`Oskar: ${NOT_DONE}`]);
     await tap(card, "dialog .filled-button", "Send svar");
     expect(
       sent(hass.callWS.mock, "vacation_request/answer").map((message) => message.child_id),
-    ).toEqual([1001, 1002, 1001, 1001]);
+    ).toEqual([1001, 1002, 1002, 1002]);
     expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
     expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
   });
@@ -1213,7 +1282,7 @@ describe("a vacation change Aula answered with an error", () => {
       commands: commands({
         "aula_connect/vacation_requests": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) =>
-          message.child_id === IDA.child_id ? outcomes(["unknown"])() : null,
+          message.child_id === OSKAR.child_id ? outcomes(["unknown"])() : null,
         "aula_connect/check": checks(["done"]),
       }),
     });
@@ -1224,7 +1293,7 @@ describe("a vacation change Aula answered with an error", () => {
     expect(windowText(card)).toContain("Svaret er sendt for Ida og Oskar");
     expect(texts(card, "dialog .after-error")).toEqual([after("dit svar er registreret")]);
     expect(texts(card, "dialog .alert")).toEqual([]);
-    expect(selection().senders.get(IDA.child_id)).toBe(IDA.entry_id);
+    expect(selection().senders.get(OSKAR.child_id)).toBe(OSKAR.entry_id);
   });
 });
 

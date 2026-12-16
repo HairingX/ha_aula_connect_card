@@ -799,8 +799,8 @@ and a vacation registered for several, is one row with their faces.
 A request is answered day by day, **Comes** or **Not coming**, with the times the child comes
 and goes where the institution asks for them, and a comment, for every child it is asked of at
 once: each day says whom its answer is for. Where the children's times differ, or one of them
-does not come, **Set for each child** splits that day into one answer for each child, and **One answer for all** joins it again. **Send answer** sends each child's answer once, saying first for whom;
-where one fails, the window says why, and sends again only that one. Every child's days stay
+does not come, **Set for each child** splits that day into one answer for each child, and **One answer for all** joins it again. **Send answer** sends each child's answer once, in turn, saying first for whom;
+where one fails, the answers after it wait, the window says why, and sends again only those not sent. Every child's days stay
 shown, with whom each is for, while they are sent. Where every day is answered and a time is
 missing, or the child leaves before it comes, the window says so by **Send answer**. Days gone by
 are not answered, and after the deadline nothing is.

@@ -29,7 +29,7 @@ import {
 import type { CardState } from "./card.ts";
 import { concerning } from "./waiting.ts";
 import {
-  attempt,
+  sendStep,
   doneAfterError,
   held,
   follow,
@@ -161,10 +161,10 @@ export function openRequestGroup(
     answer.sending = items.filter((item) => !stepOf(answer, item).done);
     state.requestUpdate();
     void (async () => {
-      // One answer for each child, in turn, each sent once.
+      // One answer for each child, in turn, each sent once; one not done stops the rest.
       for (const item of answer.sending) {
         const step = stepOf(answer, item);
-        await attempt(
+        const sent = await sendStep(
           state,
           step,
           (callWS) =>
@@ -186,6 +186,7 @@ export function openRequestGroup(
             },
           },
         );
+        if (!sent) break;
       }
       answer.busy = false;
       if (items.some((item) => stepOf(answer, item).done)) answered();
