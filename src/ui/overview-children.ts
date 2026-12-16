@@ -9,13 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import {
-  capitalize,
-  daysBetween,
-  formatShortDate,
-  formatWeekday,
-  formatWeekdayShortDate,
-} from "../core/dates.ts";
+import { daysBetween, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
 import type { Child, PackItem } from "../core/types.ts";
 import type { DayContent } from "../model/blocks.ts";
 import type { DayBar } from "../model/daybar.ts";
@@ -34,11 +28,10 @@ import {
   vacationOf,
   vacationText,
   waiting,
-  whenText,
   type OverviewOptions,
 } from "./overview.ts";
 import { canChange, packEdit, type PackScope } from "./pack.ts";
-import { aula, factStack, icon } from "./primitives.ts";
+import { agoText, aula, dayTitle, factStack, icon } from "./primitives.ts";
 import { homeworkDoneLine, homeworkTick, homeworkTickButton } from "./homework.ts";
 import { packRowsView, packTick, packTicks } from "./pack-ticks.ts";
 import { thingMore } from "./things.ts";
@@ -90,10 +83,7 @@ function packBlock(
 function dayHead(content: DayContent, ctx: ViewContext): TemplateResult {
   const { day } = content.view;
   const ahead = daysBetween(ctx.today, day);
-  const word = capitalize(
-    Math.abs(ahead) < 7 ? whenText(day, ctx) : formatWeekday(day, ctx.language),
-    ctx.language,
-  );
+  const word = dayTitle(day, ctx);
   const date =
     ahead >= -1 && ahead <= 1
       ? formatWeekdayShortDate(day, ctx.language)
@@ -415,7 +405,7 @@ function panel(
         : html`${waiting(item, ctx)}${
             content && content.timetable.length > 0
               ? html`<span class="board-head"
-                    >${today ? ctx.t("boardToday") : ctx.t("boardTomorrow", { day: capitalize(whenText(content.view.day, ctx), ctx.language) })}</span
+                    >${today ? ctx.t("boardToday") : ctx.t("boardTomorrow", { day: agoText(content.view.day, ctx) })}</span
                   >
                   <ul class="board-tiles">
                     ${firstLessons(content.timetable).map((lesson) => subjectTile(item, lesson, ctx, state))}

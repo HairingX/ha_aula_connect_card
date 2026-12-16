@@ -474,7 +474,7 @@ describe("the sheet's fields", () => {
     });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
-    expect(texts(card, "dialog .kg-save")).toEqual(["Gem fredag"]);
+    expect(texts(card, "dialog .kg-save")).toEqual(["Gem i morgen"]);
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await choose(card, "Hver anden uge");
     await settled(card);

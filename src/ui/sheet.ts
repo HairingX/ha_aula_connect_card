@@ -102,7 +102,6 @@ import type { Load } from "./loads.ts";
 import { Loads } from "./loads.ts";
 import {
   dayLine,
-  dayWord,
   hoursLine,
   LOCKS,
   planLine,
@@ -113,7 +112,15 @@ import {
 } from "./plan-lines.ts";
 import { nestedState } from "./nested.ts";
 import { openAddPickup } from "./pickup.ts";
-import { clockSpan, clockText, faceImage, icon, listOf, readClock } from "./primitives.ts";
+import {
+  clockSpan,
+  clockText,
+  faceImage,
+  icon,
+  listOf,
+  readClock,
+  whenText,
+} from "./primitives.ts";
 import { reportable, SickWindow, undoable, type SickTarget } from "./sick.ts";
 
 /** A child of the family as the sheet may offer it. */
@@ -688,7 +695,7 @@ class Sheet {
       named.map((kid) => kid.name),
       ctx,
     );
-    const day = dayWord(this.#day, ctx);
+    const day = whenText(this.#day, ctx);
     const others = kids.filter(
       (kid) => kid.chosen && kid.record !== undefined && !confirm.kids.includes(kid.child.child_id),
     );
@@ -760,7 +767,7 @@ class Sheet {
   // it saves, the same list says how far each child is, so that the sheet keeps one view.
   #receiptView(receipt: Receipt, kids: readonly Kid[], ctx: ViewContext): TemplateResult {
     const { t } = ctx;
-    const day = dayWord(this.#day, ctx);
+    const day = whenText(this.#day, ctx);
     const busy = this.#progress !== undefined && receipt.lines === this.#progress;
     const at = receipt.lines.findIndex((line) => line.state === "saving");
     const current = receipt.lines[at];
@@ -909,7 +916,7 @@ class Sheet {
                   kept.map((kid) => possessive(kid.name, ctx)),
                   ctx,
                 ),
-                day: dayWord(this.#day, ctx),
+                day: whenText(this.#day, ctx),
                 others:
                   fresh.length > 0
                     ? t("kgReopenedOthers", {
@@ -1109,7 +1116,7 @@ class Sheet {
     // While a child's delete may have gone, its series is not offered to be changed.
     const free = series.filter((kid) => this.#deletePending(kid, ctx) === undefined);
     const whole = series.some((kid) => kid.scope === "series");
-    const day = dayWord(this.#day, ctx);
+    const day = whenText(this.#day, ctx);
     const from = formatWeekdayShortDate(this.#day, ctx.language);
     const texts = new Set(
       plans
@@ -2312,7 +2319,7 @@ class Sheet {
   ): TemplateResult {
     const { t } = ctx;
     const online = this.#host.online();
-    const day = dayWord(this.#day, ctx);
+    const day = whenText(this.#day, ctx);
     const overlaps = this.#overlapsOf(targets);
     const asking = overlaps.filter(({ load }) => load.loading);
     const failed = overlaps.filter(({ load }) => !load.loading && load.error !== undefined);
@@ -2595,7 +2602,7 @@ class Sheet {
           lines.push(notSentText(record, name, ctx));
           break;
         case "forgotten":
-          lines.push(t("kgForgottenFor", { name, owner, day: dayWord(this.#day, ctx) }));
+          lines.push(t("kgForgottenFor", { name, owner, day: whenText(this.#day, ctx) }));
           break;
         case "locked":
           lines.push(
@@ -2625,7 +2632,7 @@ class Sheet {
           lines.push(t("kgRefusedFor", { name: owner }));
       }
     }
-    const day = dayWord(this.#day, ctx);
+    const day = whenText(this.#day, ctx);
     const steps = kids.flatMap((kid) => {
       const step = kid.record?.followed?.step;
       if (step === undefined) return [];
@@ -2777,7 +2784,7 @@ class Sheet {
     const repeats = new Set(requests.map((request) => request.repeat));
     if (repeats.size !== 1) return undefined;
     const [repeat] = repeats;
-    if (repeat === "never") return dayWord(this.#day, ctx);
+    if (repeat === "never") return whenText(this.#day, ctx);
     const { t, language } = ctx;
     return t(repeat === "weekly" ? "kgEveryWeekdayFrom" : "kgEveryOtherWeekdayFrom", {
       weekday: formatWeekday(this.#day, language).toLocaleLowerCase(language),
@@ -2792,7 +2799,7 @@ class Sheet {
   async #save(targets: readonly Ready[], ctx: ViewContext): Promise<void> {
     const { records, state } = this.#host;
     const { t } = ctx;
-    const day = dayWord(this.#day, ctx);
+    const day = whenText(this.#day, ctx);
     const total = targets.length;
     const plans = targets.map((kid) => ({
       kid,

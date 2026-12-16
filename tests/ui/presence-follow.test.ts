@@ -415,7 +415,9 @@ describe("a save whose answer was lost, the sheet closed", () => {
     expect(records.get(IDA, FRIDAY)).toMatchObject({ status: "unsure" });
     await answered(card, { status: "done", result: { saved: true, after_error: true } });
     expect(records.all(TODAY)).toEqual([]);
-    expect(snack(card)).toBe("Gemt for Ida fredag. Aula svarede med en fejl, men tiderne er gemt.");
+    expect(snack(card)).toBe(
+      "Gemt for Ida i morgen. Aula svarede med en fejl, men tiderne er gemt.",
+    );
   });
 
   it("is gone, said saved, once Aula Connect answers it was done", async () => {

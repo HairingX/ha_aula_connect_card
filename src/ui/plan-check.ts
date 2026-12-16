@@ -27,7 +27,8 @@ import { seriesCovers } from "../model/presence.ts";
 import { rememberSender } from "../core/selection.ts";
 import type { CardState } from "./card.ts";
 import { follow, held } from "./outcome.ts";
-import { dayWord, joinSentences, possessive } from "./plan-lines.ts";
+import { joinSentences, possessive } from "./plan-lines.ts";
+import { whenText } from "./primitives.ts";
 import {
   recordKey,
   type FailReason,
@@ -199,7 +200,7 @@ export function savedDay(
       seriesCovers(request.repeat, request.repeat_to, request.date, other),
     );
   const text = joinSentences([
-    t("kgSavedFor", { names: name, day: dayWord(record.day, ctx) }),
+    t("kgSavedFor", { names: name, day: whenText(record.day, ctx) }),
     afterError ? t("doneAfterError", { what: t("afterPlanSaved") }) : "",
   ]);
   records.saved(new Set([recordKey(child, record.day)]), text);

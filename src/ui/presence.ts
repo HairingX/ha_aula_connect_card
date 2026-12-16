@@ -58,17 +58,9 @@ import {
 } from "../model/presence.ts";
 import type { CardState } from "./card.ts";
 import type { Load, Loads } from "./loads.ts";
-import {
-  dayLine,
-  dayWord,
-  hoursLine,
-  joinSentences,
-  leaveText,
-  LOCKS,
-  possessive,
-} from "./plan-lines.ts";
+import { dayLine, hoursLine, joinSentences, leaveText, LOCKS, possessive } from "./plan-lines.ts";
 import { listedText } from "./outcome.ts";
-import { clockText, faceImage, icon, listOf } from "./primitives.ts";
+import { clockText, dayTitle, faceImage, icon, listOf, whenText } from "./primitives.ts";
 import {
   openSheet,
   type ContactSource,
@@ -268,7 +260,7 @@ export function snackbar(
   const open = all.filter((record) => record.status !== "saving" && !record.hidden);
   const flash = records.flash(Date.now());
   const named = (record: PlanRecord): string =>
-    t("kgNamedDay", { name: actions.name(record.child), day: dayWord(record.day, ctx) });
+    t("kgNamedDay", { name: actions.name(record.child), day: whenText(record.day, ctx) });
   // Records are said by name where each is a day of its own: a day may hold its own and a series'.
   const days = new Set(open.map((record) => recordKey(record.child, record.day))).size;
   // Saves not known to have gone through are said not confirmed, where every one is such.
@@ -440,7 +432,7 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions
     // What was not saved, or a change listed, stays in sight on a day that cannot be planned.
     const note = record
       ? t(unconfirmed(record) ? "kgSnackUnsure" : "kgSnackNotSaved", {
-          what: t("kgNamedDay", { name, day: dayWord(day, ctx) }),
+          what: t("kgNamedDay", { name, day: whenText(day, ctx) }),
         })
       : said;
     if (note === undefined) return { line: locked, label: locked, note: t("kgCannotPlan") };
@@ -575,7 +567,7 @@ function editLabel(
   state: CardState,
 ): string {
   const { t } = ctx;
-  const word = dayWord(day, ctx);
+  const word = whenText(day, ctx);
   if (rows.length === 1) return t(coming ? "kgEditTheDay" : "kgEditDay", { day: word });
   if (chosen.length === rows.length) return t(coming ? "kgEditDayAll" : "kgEditAll", { day: word });
   return t(coming ? "kgEditDayFor" : "kgEditFor", {
@@ -692,10 +684,7 @@ export function renderTider(
       <span>${label}</span>${marks.length > 0 ? icon("mdi:alert-circle", "kg-row-mark") : nothing}
     </button>`;
   };
-  const nextLabel =
-    next === addDays(ctx.today, 1)
-      ? t("kgTomorrow")
-      : capitalize(formatWeekday(next, ctx.language), ctx.language);
+  const nextLabel = dayTitle(next, ctx);
   const hours = hoursLine(hoursOf(view, rows, day), ctx);
   const editing = editable(rows);
   const canEdit = rows.some((row) => row.item.entry.allowed.includes("presence_plans"));
@@ -1179,7 +1168,7 @@ export function overviewTimes(
       aria-haspopup="dialog"
       aria-label=${t(opens ? "timesOpenSheet" : "timesOpenChild", {
         name,
-        day: dayWord(day, ctx),
+        day: whenText(day, ctx),
         line,
       })}
       data-detail=${lineKey}
@@ -1198,7 +1187,7 @@ export function overviewTimes(
             type="button"
             aria-haspopup="dialog"
             aria-disabled=${actions.online ? "false" : "true"}
-            aria-label=${t("kgOverviewEdit", { name, day: dayWord(day, ctx), line })}
+            aria-label=${t("kgOverviewEdit", { name, day: whenText(day, ctx), line })}
             data-detail=${key}
             @click=${() => {
               if (actions.online) actions.open(day, [child.child_id], key);

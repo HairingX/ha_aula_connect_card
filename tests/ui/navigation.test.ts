@@ -112,7 +112,7 @@ describe("the overview's child", () => {
     expect(titles(card)).toEqual(["Ida i morgen"]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["Komme/gå · fredag 30. oktober"]);
     expect(topText(card)).not.toContain("Tider i dag");
-    expect(topText(card)).toContain("Tider fredag");
+    expect(topText(card)).toContain("Tider i morgen");
     // A sick report is for today, which is over: it is not offered for the day after.
     expect(texts(card, "dialog .window-actions button")).toEqual(["Meld ferie/fri"]);
   });

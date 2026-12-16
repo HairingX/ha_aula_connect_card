@@ -6,13 +6,7 @@
  */
 
 import type { ViewContext } from "../core/context.ts";
-import {
-  daysBetween,
-  formatShortDate,
-  formatWeekday,
-  formatWeekdayShortDate,
-  weekNumber,
-} from "../core/dates.ts";
+import { formatShortDate, formatWeekday, weekNumber } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Day, Plan, PlanLock, PlansData, PlanType } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
@@ -109,18 +103,6 @@ export function planLine(plan: Plan, data: PlansData, day: Day, ctx: ViewContext
 export function dayLine(plan: Plan | null, data: PlansData, day: Day, ctx: ViewContext): string {
   const line = plan ? planLine(plan, data, day, ctx) : "";
   return line === "" ? ctx.t("planNone") : line;
-}
-
-/**
- * Returns a day as a word in a sentence: "today", its weekday within three days, else its
- * weekday and date, "tirsdag 3. nov.".
- */
-export function dayWord(day: Day, ctx: ViewContext): string {
-  if (day === ctx.today) return ctx.t("kgToday");
-  const ahead = daysBetween(ctx.today, day);
-  return ahead > 0 && ahead <= 3
-    ? formatWeekday(day, ctx.language)
-    : formatWeekdayShortDate(day, ctx.language);
 }
 
 /**

@@ -1009,7 +1009,7 @@ describe("the sheet as it saves", () => {
     await tap(card, row(1001, FRIDAY));
     await write(card, "#kg-entry", "08:30");
     await save(card);
-    expect(snack(card)).toBe("Gemt for Ida fredag.");
+    expect(snack(card)).toBe("Gemt for Ida i morgen.");
     await tap(card, "dialog .kg-again");
     await write(card, "#kg-entry", "08:15");
     await openStep(card, "repeat");
