@@ -76,8 +76,7 @@ function chip(
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
-      ${tickMark(ticked)}${icon(packIcon(thing.name, thing.icon), "nx-chip-icon")}<span
-        class="nx-chip-text"
+      ${icon(packIcon(thing.name, thing.icon), "nx-chip-icon")}<span class="nx-chip-text"
         ><span class="nx-chip-name">${aula(thing.name, ctx)}</span>${
           thing.contents.length > 0
             ? html`<span class="nx-chip-holds"
@@ -85,7 +84,7 @@ function chip(
               >`
             : nothing
         }</span
-      >
+      >${tickMark(ticked)}
     </button>
     ${thingMore(thing, scope, key, "nx-chip-more", ctx, false)}
   </li>`;

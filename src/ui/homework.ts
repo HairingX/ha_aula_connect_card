@@ -81,11 +81,11 @@ export function homeworkDoneLine(
       data-tick=${tick.key}
       @click=${tickTap(state, tick, ctx)}
     >
-      ${tickMark(true)}<span class="nx-done-text"
+      <span class="nx-done-text"
         >${subject ? html`<strong>${aula(subject, ctx)}</strong>` : nothing}${subject && rest.length > 0 ? " · " : ""}${
           subject || rest.length > 0 ? aula(rest.join(" · "), ctx) : ctx.t("homework")
         }</span
-      >
+      >${tickMark(true)}
     </button>
   </li>`;
 }

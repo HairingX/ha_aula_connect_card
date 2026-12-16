@@ -1096,12 +1096,21 @@ export const blocks = css`
     width: 28px;
     height: 28px;
   }
-  .nx-done-tick {
+  /* Done, the mark stays where the circle of the homework still to do was. */
+  .nx-done-line {
     display: flex;
     align-items: center;
     gap: var(--aula-space-2);
+  }
+  .nx-done-tick {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-2);
+    min-width: 0;
     min-height: 36px;
-    padding: 0;
+    padding: 0 calc(var(--aula-space-2) + (var(--aula-target) - 22px) / 2) 0 0;
     color: var(--aula-text-2);
     font: inherit;
     text-align: start;
@@ -1174,7 +1183,7 @@ export const blocks = css`
     align-items: center;
     gap: var(--aula-space-2);
     min-height: 40px;
-    padding: 6px 14px 6px 8px;
+    padding: 6px 8px 6px 14px;
     border: 0;
     border-radius: 18px;
     background: none;
