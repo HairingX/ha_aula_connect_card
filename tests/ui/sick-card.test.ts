@@ -5,7 +5,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { fillMessage } from "../../src/ui/sick.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { SECOND_ENTRY, THREADS, todayOf } from "../fixtures/family.ts";
 import { listed } from "../fixtures/listed.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
@@ -357,7 +357,22 @@ describe("the sick card", () => {
       }),
     });
     await choose(failing, "Ida");
-    expect(windowText(failing)).toContain("Det kunne ikke gøres i Aula lige nu.");
+    expect(windowText(failing)).toContain("Aula Connect er ikke indlæst.");
+  });
+
+  it("says a read that failed in the words of a read, never that nothing was sent", async () => {
+    const { card } = await mountSick("thu-1000", {
+      today: day({}),
+      commands: commands({
+        "aula_connect/threads": () => rejectedWith(lostCommand()),
+        "aula_connect/sick/check": () => rejectedWith(lostCommand()),
+      }),
+    });
+    await choose(card, "Ida");
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Kunne ikke hente fra Aula: forbindelsen til Home Assistant er afbrudt.",
+      "Kunne ikke hente fra Aula: forbindelsen til Home Assistant er afbrudt.",
+    ]);
   });
 
   it("says why a report failed, and reports nothing where Aula Connect cannot", async () => {

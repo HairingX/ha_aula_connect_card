@@ -363,7 +363,7 @@ function threadPicker(
   const { t } = ctx;
   const { flow } = current;
   const threads = flow.threads;
-  if (flow.threadsError !== undefined) return alert("error", actionErrorText(flow.threadsError, t));
+  if (flow.threadsError !== undefined) return apiError(flow.threadsError, t);
   if (!threads) return loading(t);
   if (threads.threads.length === 0) return alert("info", t("noThreads", { name }));
   const chosen = threads.threads.find((found) => found.thread_id === flow.thread);
@@ -508,8 +508,7 @@ function part(
         : nothing,
     );
   else if (reporting && !cannot) {
-    if (check !== undefined && "error" in check)
-      summary = alert("error", actionErrorText(check.error, t));
+    if (check !== undefined && "error" in check) summary = apiError(check.error, t);
     else {
       // The summary stands while the check runs, so that the window keeps its height when it
       // answers: only its second line waits for it.
