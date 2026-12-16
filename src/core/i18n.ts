@@ -750,7 +750,6 @@ const TEXTS = {
   pickupTitle: ["Pickup people", "Henteansvarlige"],
   pickupNone: ["No others are named.", "Ingen andre er tilføjet."],
   pickupAdd: ["Add pickup person", "Tilføj henteansvarlig"],
-  pickupAddShort: ["Add", "Tilføj"],
   pickupName: ["Name", "Navn"],
   pickupFor: ["For", "For"],
   pickupAdded: ["{name} is added.", "{name} er tilføjet."],

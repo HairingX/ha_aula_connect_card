@@ -5571,18 +5571,6 @@ export const presence = css`
   .kg-who {
     position: relative;
   }
-  /* Under who collects, where its name is added, set in at the field's edge as its words are. */
-  /* A field's label with a button of its own at the label's end. */
-  .kg-label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--aula-space-2);
-    margin-block: calc(-1 * var(--aula-space-2));
-  }
-  .kg-add-name {
-    margin-inline-end: calc(-1 * var(--aula-space-4));
-  }
   .kg-status {
     margin: 0;
     color: var(--aula-text-2);

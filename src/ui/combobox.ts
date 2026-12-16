@@ -48,8 +48,6 @@ export interface ComboKid {
 export interface ComboOptions {
   /** A button set in the field, and what it opens under it. */
   readonly adorn: { readonly button: unknown; readonly list: unknown };
-  /** A button set at the end of the field's label. */
-  readonly action: unknown;
   /** What the combobox holds while the sheet is open, changed as the user types and moves. */
   readonly combo: Combo;
   /** The children chosen. */
@@ -285,9 +283,7 @@ export function comboField(options: ComboOptions): TemplateResult {
           ].filter(Boolean),
         );
   return html`<div class="kg-field kg-who">
-    <div class="kg-label-row">
-      <label class="field-label" for="kg-who">${t("kgWho")}</label>${options.action}
-    </div>
+    <label class="field-label" for="kg-who">${t("kgWho")}</label>
     <div class="kg-adorned">
       <input
         id="kg-who"
