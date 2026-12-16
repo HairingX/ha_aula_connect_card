@@ -1006,7 +1006,7 @@ describe("several events and birthdays", () => {
     expect(text(card, '[data-block="timetable"]')).toContain("Intet skema i Aula.");
   });
 
-  it("name a holiday at the top of a day opened in the week", async () => {
+  it("name a holiday at the top of a day opened in the week, opening its window", async () => {
     const { card } = await mount(WEEK, "thu-1930", {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
@@ -1016,6 +1016,7 @@ describe("several events and birthdays", () => {
       })),
     });
     expect(texts(card, ".focus-day .day-body .facts > li")).toEqual(["Fridag"]);
+    expect(all(card, '.focus-day .facts [data-detail="fact|1001|f1"]')).toHaveLength(1);
     expect(events(card, ".focus-day")).not.toContain("Fridag");
   });
 
