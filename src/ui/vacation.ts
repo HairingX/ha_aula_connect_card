@@ -39,16 +39,8 @@ import {
   waitNote,
   type Step,
 } from "./outcome.ts";
-import {
-  apiErrors,
-  doneSoFar,
-  faceImage,
-  icon,
-  label,
-  listOf,
-  loading,
-  minis,
-} from "./primitives.ts";
+import { apiErrors, doneSoFar, icon, label, listOf, loading, minis } from "./primitives.ts";
+import { faceChoices } from "./pack.ts";
 import { openRequestGroup, requestRow } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -218,8 +210,8 @@ function addWindow(
   const ready = valid && chosen.length > 0 && !held(draft);
   const go = whileOnline(state, WINDOW_WAIT);
   // Once it is registered for some, the rest is registered for the same days.
-  const fixed = draft.busy || draft.saved.size > 0;
-  const saved = (item: ChildVacations): boolean => draft.saved.has(item.entry.entry_id);
+  // What was sent is followed as it was sent: the days, the comment and the children wait for it.
+  const fixed = held(draft) || draft.saved.size > 0;
   const date = (which: "start" | "end", name: string, min: string): TemplateResult =>
     html`<label class="date-field"
       ><span class="field-label">${name}</span
@@ -240,27 +232,14 @@ function addWindow(
   return html`${top}
     ${
       children.length > 1
-        ? html`<div class="field">
-            <span class="field-label" id="vacation-for">${t("vacationFor")}</span>
-            <div class="choices" role="group" aria-labelledby="vacation-for">
-              ${children.map((item) => {
-                const id = item.family.child.child_id;
-                const face = state.face(item.family.child);
-                return html`<button
-                  class="choice face-choice"
-                  type="button"
-                  aria-pressed=${draft.chosen.has(id) ? "true" : "false"}
-                  ?disabled=${draft.busy || saved(item)}
-                  @click=${() => {
-                    if (!draft.chosen.delete(id)) draft.chosen.add(id);
-                    state.requestUpdate();
-                  }}
-                >
-                  ${faceImage(face, "mini")}<span>${face.name}</span>
-                </button>`;
-              })}
-            </div>
-          </div>`
+        ? faceChoices(
+            "vacation-for",
+            t("vacationFor"),
+            children.map((item) => item.family.child),
+            draft.chosen,
+            () => fixed,
+            state,
+          )
         : nothing
     }
     <div class="field date-fields">
@@ -300,7 +279,9 @@ function addWindow(
         ? doneSoFar(
             t("vacationAddedFor", {
               names: listOf(
-                chosen.filter(saved).map((item) => state.face(item.family.child).name),
+                chosen
+                  .filter((item) => draft.saved.has(item.entry.entry_id))
+                  .map((item) => state.face(item.family.child).name),
                 ctx,
               ),
             }),
@@ -402,6 +383,9 @@ export function openDeleteVacation(
       close,
       minis(faces, ctx, "window-faces"),
     );
+    // Once a delete went, or may have, the children it is for stay chosen: unticking one left
+    // would make the window say it finished what it did not.
+    const locked = held(step) || deleted.size > 0;
     return modal(
       step.done
         ? finished(
@@ -415,27 +399,14 @@ export function openDeleteVacation(
             ${group.comment ? html`<p class="window-note">${icon("mdi:comment-text-outline")}<span>${group.comment}</span></p>` : nothing}
             ${
               items.length > 1
-                ? html`<div class="field">
-                    <span class="field-label" id="delete-for">${t("vacationFor")}</span>
-                    <div class="choices" role="group" aria-labelledby="delete-for">
-                      ${items.map((item) => {
-                        const id = item.child.child_id;
-                        const face = state.face(item.child);
-                        return html`<button
-                          class="choice face-choice"
-                          type="button"
-                          aria-pressed=${chosen.has(id) ? "true" : "false"}
-                          ?disabled=${step.busy || deleted.has(idOf(item))}
-                          @click=${() => {
-                            if (!chosen.delete(id)) chosen.add(id);
-                            state.requestUpdate();
-                          }}
-                        >
-                          ${faceImage(face, "mini")}<span>${face.name}</span>
-                        </button>`;
-                      })}
-                    </div>
-                  </div>`
+                ? faceChoices(
+                    "delete-for",
+                    t("vacationFor"),
+                    items.map((item) => item.child),
+                    chosen,
+                    () => locked,
+                    state,
+                  )
                 : nothing
             }
             ${

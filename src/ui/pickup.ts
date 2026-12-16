@@ -22,8 +22,8 @@ import {
   type PickupGroup,
 } from "../model/plans.ts";
 import type { CardState } from "./card.ts";
-import { choice, field } from "./pack.ts";
-import { apiError, doneSoFar, faceImage, icon, listOf, loading, minis } from "./primitives.ts";
+import { faceChoices } from "./pack.ts";
+import { apiError, doneSoFar, icon, listOf, loading, minis } from "./primitives.ts";
 import {
   follow,
   held,
@@ -66,33 +66,6 @@ function finished(
         ${ctx.t("close2")}
       </button>
     </div>`;
-}
-
-function faceChoices(
-  id: string,
-  title: string,
-  children: readonly Child[],
-  chosen: Set<number>,
-  busy: (child: Child) => boolean,
-  state: CardState,
-): TemplateResult {
-  return field(
-    id,
-    title,
-    children.map((child) => {
-      const face = state.face(child);
-      return choice(
-        chosen.has(child.child_id),
-        busy(child),
-        html`${faceImage(face, "mini")}<span>${face.name}</span>`,
-        () => {
-          if (!chosen.delete(child.child_id)) chosen.add(child.child_id);
-          state.requestUpdate();
-        },
-        "choice face-choice",
-      );
-    }),
-  );
 }
 
 /** What the window that adds a pickup person holds. */
