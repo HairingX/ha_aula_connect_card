@@ -113,8 +113,8 @@ set up: the README.
     typed, null for none, for a thing of the standard, which has its own, and for a removal), and
     `request`, keeps the changes for the entry's children, all or none, and answers `changes`,
     those kept, `aula_connect/pack/change/icon` with `entry_id`, `change_id` and `icon`
-    (null for none) sets the icon of the thing a change brings - in a thing's window, on each of
-    the day's changes that bring it - and `aula_connect/pack/change/delete` with `entry_id` and
+    (null for none) sets the icon of the thing a change brings - in the window that changes what
+    is brought, with its save, on each of the child's changes that bring it - and `aula_connect/pack/change/delete` with `entry_id` and
     `change_id` deletes one, where the entry allows `pack_changes`, each on a tap, through the
     entry the child's day is read through; the week's subscription sends what they changed. Nothing of them goes to Aula, and each is safe to
     send again: `request` is one key per window, sent with each of its saves, and an add whose

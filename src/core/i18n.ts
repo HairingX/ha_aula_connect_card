@@ -608,6 +608,7 @@ const TEXTS = {
   // What is packed, and its changes
   packIcon: ["Icon (optional)", "Ikon (valgfrit)"],
   packIconMore: ["More icons", "Flere ikoner"],
+  packIconFor: ["Icon for {name}", "Ikon til {name}"],
   packIconFewer: ["Fewer icons", "Færre ikoner"],
   packEdit: ["Edit", "Ret"],
   packChanged: ["changed", "ændret"],

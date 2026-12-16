@@ -8,100 +8,14 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { packErrorText, setPackChangeIcon } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import type { PackItem } from "../core/types.ts";
-import { broughtKey, touching } from "../model/pack.ts";
-import { iconSuggestions, packIcon, thingKey } from "../model/things.ts";
-import type { CardState, ModalRender } from "./card.ts";
-import { iconChoice } from "./icon-choice.ts";
-import { forgetUnsent, run, type Step } from "./outcome.ts";
-import { canChange, changeList, packEdit, type PackScope } from "./pack.ts";
-import { alert, aula, icon } from "./primitives.ts";
+import { touching } from "../model/pack.ts";
+import { packIcon } from "../model/things.ts";
+import type { ModalRender } from "./card.ts";
+import { changeList, packEdit, type PackScope } from "./pack.ts";
+import { aula, icon } from "./primitives.ts";
 import { head, modal, section } from "./window.ts";
-
-/** The icon set on a thing's changes: the one sent, until Aula Connect sends the day again. */
-interface IconStep extends Step {
-  /** The icon sent. */
-  icon: string | null;
-  /** The thing's icon as Aula Connect last sent it when the icon was sent. */
-  before: string | null;
-  /** Whether every icon is offered. */
-  all: boolean;
-}
-
-const ICON_STEPS = new WeakMap<CardState, Map<string, IconStep>>();
-
-function iconStep(state: CardState, key: string): IconStep {
-  const steps = ICON_STEPS.get(state) ?? new Map<string, IconStep>();
-  ICON_STEPS.set(state, steps);
-  const step = steps.get(key) ?? {
-    busy: false,
-    error: undefined,
-    done: false,
-    icon: null,
-    before: null,
-    all: false,
-  };
-  steps.set(key, step);
-  return step;
-}
-
-/**
- * Shows the choice of the icon of a thing the day's changes bring, where the child's entry allows
- * changes and the standard has no icon of its own for it: a tap sets it on each of those changes.
- */
-function thingIcon(item: PackItem, scope: PackScope, key: string, ctx: ViewContext): unknown {
-  const { child, content, state } = scope;
-  const name = thingKey(item.name);
-  const bringing = content.changes.filter((change) => broughtKey(change) === name);
-  if (
-    !canChange(child) ||
-    bringing.length === 0 ||
-    content.things.some((thing) => thingKey(thing.name) === name)
-  )
-    return nothing;
-  const step = iconStep(state, `${child.entry_id}|${key}`);
-  forgetUnsent(state, step);
-  // Until the day comes again, the icon sent is shown, not the one it replaced.
-  const sent = step.busy || (step.done && item.icon === step.before);
-  const update = (): void => {
-    state.requestUpdate();
-  };
-  return html`<div class="thing-icon-field">
-    ${iconChoice(
-      {
-        id: "thing-icon",
-        chosen: sent ? step.icon : item.icon,
-        offered: iconSuggestions(
-          item.name,
-          content.used.flatMap((thing) => (thing.icon === null ? [] : [thing.icon])),
-        ),
-        all: step.all,
-        busy: step.busy,
-        pick: (chosen) => {
-          step.icon = chosen;
-          step.before = item.icon;
-          run(
-            state,
-            step,
-            async (callWS) => {
-              for (const change of bringing)
-                await setPackChangeIcon(callWS, child.entry_id, change.id, chosen);
-            },
-            () => undefined,
-          );
-        },
-        toggle: () => {
-          step.all = !step.all;
-          update();
-        },
-      },
-      ctx,
-    )}
-    ${step.error === undefined ? nothing : alert("error", packErrorText(step.error, ctx.t))}
-  </div>`;
-}
 
 function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boolean): ModalRender {
   const { child, content, state } = scope;
@@ -152,7 +66,7 @@ function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boole
           : nothing
       }
       ${item.text === null ? nothing : html`<p class="thing-text">${item.text}</p>`}
-      ${thingIcon(item, scope, key, ctx)} ${section(t("packChanges"), [], changes)}
+      ${section(t("packChanges"), [], changes)}
       ${edit === nothing ? nothing : html`<div class="window-actions">${edit}</div>`}`,
       close,
     );

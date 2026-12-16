@@ -919,6 +919,177 @@ describe("the icon of a thing typed", () => {
   });
 });
 
+describe("the icon of a thing on the list", () => {
+  const ICON = "aula_connect/pack/change/icon";
+  const NUTS = packItem("Kastanjer", { changed: true });
+  const BRINGS = [
+    packChange("c4", {
+      from: THURSDAY,
+      to: THURSDAY,
+      kind: "add",
+      where: { kind: "day", name: null },
+      thing: "Kastanjer",
+      replaces: null,
+    }),
+    packChange("c5", {
+      from: "2026-10-26",
+      to: null,
+      kind: "add",
+      where: { kind: "subject", name: "IDR" },
+      thing: "kastanjer ",
+      replaces: null,
+    }),
+  ];
+
+  function brought(icon: string | null = null): (child: Child) => WeekData {
+    return (child) => ({
+      ...packed(child),
+      ...(child.child_id === 1001
+        ? { pack: { [THURSDAY]: [...PACK, { ...NUTS, icon }] }, changes: BRINGS }
+        : {}),
+    });
+  }
+
+  function chosen(card: Card): string[] {
+    return labels(card, '[aria-labelledby="line-icon"] .icon-choice[aria-pressed="true"]');
+  }
+
+  function iconSets(card: { calls: readonly (readonly unknown[])[] }): unknown[] {
+    return card.calls
+      .map(([message]) => message as Record<string, unknown>)
+      .filter((message) => message.type === ICON);
+  }
+
+  it("is chosen on the line of a thing a change brings, and set on each of its changes with the save", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: brought(),
+        commands: { [ADD]: () => ({ changes: [] }), [ICON]: () => ({ change: {} }) },
+      }),
+    );
+    await tap(card, EDIT);
+    expect(labels(card, ".pack-line-icon")).toEqual(["Ikon til Kastanjer"]);
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
+    expect(texts(card, "dialog #line-icon")).toEqual(["Ikon (valgfrit)"]);
+    expect(chosen(card)).toEqual([]);
+    await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Blade"]');
+    expect(chosen(card)).toEqual(["Blade"]);
+    expect(texts(card, "dialog .pack-summary li")).toEqual(["Ikon til Kastanjer"]);
+    expect(texts(card, SAVE)).toEqual(["Gem 1 ændring"]);
+    expect(iconSets(hass.callWS.mock)).toEqual([]);
+    await tap(card, SAVE);
+    expect(iconSets(hass.callWS.mock)).toEqual([
+      { type: ICON, entry_id: "entry-a", change_id: "c4", icon: "mdi:leaf" },
+      { type: ICON, entry_id: "entry-a", change_id: "c5", icon: "mdi:leaf" },
+    ]);
+    expect(sent(hass.callWS.mock)).toEqual([]);
+    expect(windowText(card)).toContain("Ændringen er gemt.");
+  });
+
+  it("is chosen on the line of a thing added, and saved with the change, the others as they were", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await add(card, "Tilføj til dagen", [], "Gummistøvler");
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Gummistøvler"]');
+    expect(chosen(card)).toEqual(["Sko"]);
+    await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Sko"]');
+    expect(chosen(card)).toEqual([]);
+    await tap(card, SAVE);
+    expect(sent(hass.callWS.mock)[0]?.changes).toEqual([
+      expect.objectContaining({ kind: "remove", replaces: "Badetøj" }),
+      expect.objectContaining({ thing: "Gummistøvler", icon: null }),
+    ]);
+  });
+
+  it("is sent with the window's other changes, and offered again where it failed", async () => {
+    const set = vi
+      .fn<(message: Record<string, unknown>) => unknown>(() => ({ change: {} }))
+      .mockImplementationOnce(() => {
+        throw wsError("home_assistant_error", "x");
+      });
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: brought("mdi:leaf"),
+        commands: { [ADD]: () => ({ changes: [] }), [ICON]: set },
+      }),
+    );
+    await tap(card, EDIT);
+    await out(card, "Badetøj");
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
+    expect(chosen(card)).toEqual(["Blade"]);
+    await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Taske"]');
+    expect(texts(card, SAVE)).toEqual(["Gem 2 ændringer"]);
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toHaveLength(1);
+    expect(sent(hass.callWS.mock)).toEqual([]);
+    await tap(card, SAVE);
+    expect(iconSets(hass.callWS.mock)).toHaveLength(3);
+    expect(sent(hass.callWS.mock)).toHaveLength(1);
+    expect(windowText(card)).toContain("De 2 ændringer er gemt.");
+  });
+
+  it("alone is saved for no period, as it is the thing's for every day", async () => {
+    const { card, hass } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ week: brought(), commands: { [ICON]: () => ({ change: {} }) } }),
+    );
+    await tap(card, EDIT);
+    await until(card, "date");
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
+    await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Blade"]');
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
+    expect(all(card, "dialog #line-icon")).toEqual([]);
+    await tap(card, SAVE);
+    expect(iconSets(hass.callWS.mock)).toHaveLength(2);
+  });
+
+  it("offers the icons given before first, and names an icon from outside the set by its name", async () => {
+    const used = (child: Child): WeekData => ({
+      ...brought("mdi:rocket-launch")(child),
+      used: [
+        { name: "Glimmer", icon: null },
+        { name: "Telt", icon: "mdi:tent" },
+      ],
+    });
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: used }));
+    await tap(card, EDIT);
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
+    expect(labels(card, '[aria-labelledby="line-icon"] .icon-choice:not(.icon-more)')).toEqual([
+      "Blade",
+      "Telt",
+      "Taske",
+      "Tøj",
+      "rocket launch",
+    ]);
+    expect(chosen(card)).toEqual(["rocket launch"]);
+  });
+
+  it("chosen as it was is no change", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: brought("mdi:leaf") }));
+    await tap(card, EDIT);
+    await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
+    await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Taske"]');
+    expect(texts(card, SAVE)).toEqual(["Gem 1 ændring"]);
+    await tap(card, "dialog .icon-more");
+    await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Blade"]');
+    expect(texts(card, SAVE)).toEqual(["Gem"]);
+    expect(all(card, "dialog .pack-summary")).toEqual([]);
+  });
+
+  it("is chosen only for a thing the standard has no icon of its own for", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options({ week: brought() }));
+    await tap(card, EDIT);
+    await add(card, "Tilføj til dagen", ["Drikkedunk"]);
+    expect(labels(card, ".pack-line-icon")).toEqual(["Ikon til Kastanjer"]);
+  });
+});
+
 const NO_ANSWER_SAVE =
   "Svaret kom ikke tilbage. Du kan roligt gemme igen her: ændringerne gemmes kun én gang.";
 

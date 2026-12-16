@@ -3065,12 +3065,44 @@ export const family = css`
     background: var(--aula-fill-faint);
     --mdc-icon-size: 20px;
   }
-  .pack-line > ha-icon {
+  /* Every line's icon in one box, so that the names stay in line whatever the icon's size. */
+  .pack-line-lead {
+    display: grid;
     flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-inline: -5px;
     color: var(--aula-text-2);
   }
   .pack-line .icon-button {
     margin-inline-end: 0;
+  }
+  /* A thing's icon that can be chosen: on a tinted square, which tells it opens, with a full target. */
+  .pack-line-icon {
+    position: relative;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: var(--aula-fill-muted);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pack-line-icon:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .pack-line-icon::before {
+    position: absolute;
+    inset: calc((30px - var(--aula-target)) / 2);
+    content: "";
+  }
+  .pack-line-icon[aria-expanded="true"] {
+    color: var(--primary-color);
+    box-shadow: inset 0 0 0 1.5px var(--primary-color);
+  }
+  .pack-line-icons {
+    padding: var(--aula-space-1) var(--aula-space-3) var(--aula-space-2);
   }
   .pack-line .text-button {
     flex: none;
