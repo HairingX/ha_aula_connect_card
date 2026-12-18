@@ -1272,7 +1272,7 @@ describe("changes of what is brought, their answer lost with the connection", ()
 });
 
 describe("changes saved through two entries", () => {
-  it("say why a save failed, and save again only through the entries not saved yet", async () => {
+  it("say why a save failed, and save again only through the entries not saved yet, under a new key", async () => {
     let fails = true;
     const add = vi.fn((message: Record<string, unknown>) => {
       if (fails && message.entry_id === "entry-b") throw wsError("not_allowed", "no");
@@ -1297,12 +1297,11 @@ describe("changes saved through two entries", () => {
     await tap(card, SAVE);
     const calls = add.mock.calls.map(([message]) => message);
     expect(calls.map((message) => message.entry_id)).toEqual(["entry-a", "entry-b", "entry-b"]);
-    expect(calls[2]).toEqual(calls[1]);
+    expect({ ...calls[2], request_key: null }).toEqual({ ...calls[1], request_key: null });
     // Aula Connect knows a tap's key across its logins: each login's save has a key of its own,
-    // and the one sent again to a login keeps it.
+    // and a save refused kept nothing, so the next tap is a new one.
     const [a, b, again] = keys(hass);
-    expect(new Set([a, b]).size).toBe(2);
-    expect(again).toBe(b);
+    expect(new Set([a, b, again]).size).toBe(3);
     expect(texts(card, "dialog .done-line")).toEqual(["De 2 ændringer er gemt."]);
   });
 
@@ -1376,5 +1375,22 @@ describe("the key a save of what is brought is sent with", () => {
     const [first, second] = keys(hass);
     expect(second).not.toBe(first);
     expect(windowText(card)).toContain("De 3 ændringer er gemt.");
+  });
+
+  it("is kept after a save whose answer was lost, even where the save sent again is refused", async () => {
+    const add = lostOnce().mockImplementationOnce(() => {
+      throw wsError("not_allowed", "no");
+    });
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ commands: { [ADD]: add } }));
+    await takeOutBadetoj(card);
+    await tap(card, SAVE);
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Aula Connects indstillinger tillader ikke dette. Slå det til der, og prøv igen.",
+    ]);
+    await tap(card, SAVE);
+    const [first, second, third] = keys(hass);
+    expect([second, third]).toEqual([first, first]);
+    expect(windowText(card)).toContain("De 2 ændringer er gemt.");
   });
 });

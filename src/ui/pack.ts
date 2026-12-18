@@ -575,6 +575,11 @@ function save(scope: PackScope, draft: Draft, period: PackPeriod | undefined): v
     {
       failed: (error) => {
         if (unsure(error)) draft.fixed = true;
+        // A refused save kept nothing: the next tap is a new decision, with new keys where none
+        // was kept.
+        else if (!draft.fixed)
+          for (const entryId of draft.keys.keys())
+            if (!draft.saved.has(entryId)) draft.keys.delete(entryId);
       },
     },
   );
@@ -1118,7 +1123,7 @@ function changeWindow(
       </div>`;
   forgetUnsent(state, draft);
   // Once a save may have been kept, the window sends those same changes again, to the rest alone,
-  // under the window's request, which Aula Connect keeps them for only once.
+  // under the keys they were first sent with, which Aula Connect keeps only once.
   const busy = draft.busy || draft.fixed || draft.saved.size > 0;
   const chosen = children.filter((child) => draft.chosen.has(child.child_id));
   const seen = look(scope, draft, chosen);
@@ -1130,7 +1135,7 @@ function changeWindow(
   const period = packPeriod(draft.until, draft.date, from);
   const icons = [...draft.icons.values()];
   const count = draft.edits.length + icons.length;
-  // Icons alone are set on the kept changes, for no child chosen and no period.
+  // Icons alone are set on the thing, for no child chosen and no period.
   const ready =
     count > 0 &&
     !draft.busy &&

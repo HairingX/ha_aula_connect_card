@@ -107,7 +107,8 @@ set up: the README.
     nothing.
   - Every change is sent once, on a tap, through the entry the child's day, the plans or the
     event were read through, with `request_key`, a key of its own, new for every tap and for every
-    item a retry sends again. Where its answer was lost, `aula_connect/request/get` with that key
+    item a retry sends again; the saves of what is brought, which keep theirs and are never asked
+    after, are below. Where its answer was lost, `aula_connect/request/get` with that key
     and `age`, the seconds since the tap by the wall clock, is asked once connected, and where the
     window's own listed change is listed no more: `preparing` is asked again after a second,
     `not_sent` offers the change again, `forgotten` - and any answer the cards cannot read - says

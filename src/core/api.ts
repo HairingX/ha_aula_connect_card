@@ -752,8 +752,8 @@ export async function previewPack(
 
 /**
  * Keeps changes to what children of one entry bring, all or none, from `from` to `to`, both
- * included, or until further notice where `to` is null, as the connection's user. Sent again with
- * the same `requestKey`, the key of the tap, they are kept only once.
+ * included, as the connection's user. Sent again with the same `requestKey`, the key of the tap,
+ * they are kept only once.
  *
  * @throws ChangeFailed for any error, with the changes as they were sent.
  */
@@ -761,7 +761,7 @@ export async function addPackChanges(
   callWS: CallWS,
   entryId: string,
   childIds: readonly number[],
-  period: { readonly from: Day; readonly to: Day | null },
+  period: { readonly from: Day; readonly to: Day },
   changes: readonly PackChangeItem[],
   requestKey: string,
 ): Promise<void> {
@@ -770,7 +770,7 @@ export async function addPackChanges(
     entry_id: entryId,
     child_ids: childIds,
     start: period.from,
-    end: period.to === null ? null : addDays(period.to, 1),
+    end: addDays(period.to, 1),
     changes,
     request_key: requestKey,
   });
@@ -1692,7 +1692,7 @@ export function packErrorText(error: unknown, t: Translate): string {
   if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
   // Aula Connect keeps a change once per request, and a change it no longer keeps is deleted all
   // the same: one whose answer did not come is safe to send again from its window.
-  if (error instanceof ChangeFailed && (error.lost || error.code === "outcome_unknown"))
+  if (error instanceof ChangeFailed && error.lost)
     return t(
       error.sent.type === "aula_connect/pack/change/delete"
         ? "packNoAnswerDelete"

@@ -1077,8 +1077,8 @@ written. A change whose page the dashboard leaves out is listed without opening.
 and of names on its own pages too: Times on their days, Pickup people in its list.
 
 A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
-again, as an add carries its window's `request` and is kept once, and deleting a change no longer
-kept is done. One whose answer was lost is offered again in its window. An album opened and a
+again, as a save carries the `request_key` of its tap, which a save sent again after its answer was
+lost keeps, and Aula Connect keeps it once; deleting a change no longer kept is done. One whose answer was lost is offered again in its window. An album opened and a
 picture shown say nothing of how they went, and are not held either.
 
 Without a connection, every button in a window that sends a change to Aula, or to Aula Connect, and

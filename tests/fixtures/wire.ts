@@ -1,6 +1,6 @@
 /**
  * What Aula Connect's websocket API sends, made from what the cards read: the children, a week, a
- * day, the plans and a listed change, as the fake and the screenshots answer with them.
+ * day, the plans and a listed change.
  *
  * @packageDocumentation
  */

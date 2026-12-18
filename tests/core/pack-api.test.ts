@@ -14,7 +14,15 @@ import {
 import { translator } from "../../src/core/i18n.ts";
 import type { CallWS, WeekData } from "../../src/core/types.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { FakeConnection, present, sendingOffContract, wireChild, wsError } from "../fake-hass.ts";
+import {
+  FakeConnection,
+  lostCommand,
+  rejectedWith,
+  present,
+  sendingOffContract,
+  wireChild,
+  wsError,
+} from "../fake-hass.ts";
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
@@ -253,14 +261,6 @@ describe("the commands that change what is packed", () => {
       changes,
       "5f0c",
     );
-    await addPackChanges(
-      callWS,
-      "entry-a",
-      [1001],
-      { from: "2026-10-29", to: null },
-      changes,
-      "5f0d",
-    );
     await updatePackStandard(callWS, "entry-a", [1001, 1002], changes, "5f0e");
     await setThingIcon(callWS, "entry-a", "Kastanjer", "mdi:leaf");
     await setThingIcon(callWS, "entry-a", "Kastanjer", null);
@@ -275,17 +275,6 @@ describe("the commands that change what is packed", () => {
           end: "2026-11-06",
           changes,
           request_key: "5f0c",
-        },
-      ],
-      [
-        {
-          type: "aula_connect/pack/change/create",
-          entry_id: "entry-a",
-          child_ids: [1001],
-          start: "2026-10-29",
-          end: null,
-          changes,
-          request_key: "5f0d",
         },
       ],
       [
@@ -326,8 +315,8 @@ describe("the commands that change what is packed", () => {
     expect(listed?.allowed).toEqual(["vacations", "pack_changes"]);
   });
 
-  it("say a change Aula Connect answered as unknown is safe to save, or delete, again", async () => {
-    const unknown = vi.fn<CallWS>(() => Promise.reject(wsError("outcome_unknown", "x")));
+  it("say a change whose answer the connection lost is safe to save, or delete, again", async () => {
+    const lost = vi.fn<CallWS>(() => rejectedWith(lostCommand()));
     const failure = (sent: Promise<void>): Promise<unknown> =>
       sent.then(
         () => null,
@@ -335,10 +324,10 @@ describe("the commands that change what is packed", () => {
       );
     const saved = await failure(
       addPackChanges(
-        unknown,
+        lost,
         "entry-a",
         [1001],
-        { from: "2026-10-29", to: null },
+        { from: "2026-10-29", to: "2026-10-29" },
         [
           {
             kind: "add",
@@ -351,7 +340,7 @@ describe("the commands that change what is packed", () => {
         "5f0c",
       ),
     );
-    const deleted = await failure(deletePackChange(unknown, "entry-a", "01J"));
+    const deleted = await failure(deletePackChange(lost, "entry-a", "01J"));
     expect([packErrorText(saved, t), packErrorText(deleted, t)]).toEqual([
       "The answer did not come back. You can safely save again here: the changes are kept only once.",
       "The answer did not come back. You can safely delete again: if it is already deleted, nothing more happens.",
@@ -359,7 +348,7 @@ describe("the commands that change what is packed", () => {
   });
 
   it("say a delete that failed could not be deleted", async () => {
-    const failing = vi.fn<CallWS>(() => Promise.reject(wsError("home_assistant_error", "x")));
+    const failing = vi.fn<CallWS>(() => Promise.reject(wsError("unknown_error", "x")));
     const error = await deletePackChange(failing, "entry-a", "01J").then(
       () => null,
       (failure: unknown) => failure,
