@@ -19,7 +19,7 @@ import {
   editTakes,
   heldSubjects,
   packRows,
-  packTo,
+  packPeriod,
   presentAt,
   samePlace,
   swapFor,
@@ -40,7 +40,6 @@ function item(name: string, subject: string | null, more: Partial<PackItem> = {}
   return {
     name,
     icon: null,
-    text: null,
     subject,
     contents: [],
     changed: false,
@@ -166,16 +165,24 @@ describe("what is there now at a place", () => {
   });
 });
 
-describe("the last day of a save", () => {
-  it("is the day shown, none until further notice, or the date given", () => {
-    expect(packTo("day", "", "2026-10-29")).toBe("2026-10-29");
-    expect(packTo("open", "", "2026-10-29")).toBeNull();
-    expect(packTo("date", "2026-11-05", "2026-10-29")).toBe("2026-11-05");
+describe("the days of a save", () => {
+  it("are the day shown, the family's standard always, or the days to the date given", () => {
+    expect(packPeriod("day", "", "2026-10-29")).toEqual({
+      always: false,
+      from: "2026-10-29",
+      to: "2026-10-29",
+    });
+    expect(packPeriod("always", "2026-11-05", "2026-10-29")).toEqual({ always: true });
+    expect(packPeriod("date", "2026-11-05", "2026-10-29")).toEqual({
+      always: false,
+      from: "2026-10-29",
+      to: "2026-11-05",
+    });
   });
 
-  it("is none while the date is missing or before the day shown", () => {
-    expect(packTo("date", "", "2026-10-29")).toBeUndefined();
-    expect(packTo("date", "2026-10-28", "2026-10-29")).toBeUndefined();
+  it("are none while the date is missing or before the day shown", () => {
+    expect(packPeriod("date", "", "2026-10-29")).toBeUndefined();
+    expect(packPeriod("date", "2026-10-28", "2026-10-29")).toBeUndefined();
   });
 });
 

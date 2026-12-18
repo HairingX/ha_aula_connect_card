@@ -251,8 +251,6 @@ export interface PackContent {
 
 /** A thing a child brings on a day, as Aula Connect works it out from the family's standard. */
 export interface PackItem extends PackContent {
-  /** What it says; null where it says nothing. */
-  readonly text: string | null;
   /** The lesson title it is brought for; null for the day itself. */
   readonly subject: string | null;
   /** What it holds for the child, one level deep. */

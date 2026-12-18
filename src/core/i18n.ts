@@ -626,7 +626,7 @@ const TEXTS = {
   packAdd: ["Add", "Tilføj"],
   packNone: ["Nothing", "Intet"],
   packType: ["Or write a name", "Eller skriv et navn"],
-  packOpen: ["Until further notice", "Indtil videre"],
+  packAlways: ["Always", "Altid"],
   packToDate: ["To a date", "Til en dato"],
   packHowLong: ["For how long", "Hvor længe"],
   packLastDay: ["Last day", "Sidste dag"],

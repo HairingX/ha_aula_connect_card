@@ -513,7 +513,6 @@ export function packItem(name: string, more: Partial<PackItem> = {}): PackItem {
   return {
     name,
     icon: null,
-    text: null,
     subject: null,
     contents: [],
     changed: false,

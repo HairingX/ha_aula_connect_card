@@ -16,7 +16,8 @@ import {
   deletePackChange,
   packErrorText,
   previewPack,
-  setPackChangeIcon,
+  setThingIcon,
+  updatePackStandard,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatShortDate, formatWeekdayShortDate } from "../core/dates.ts";
@@ -39,12 +40,13 @@ import {
   editBrings,
   editKey,
   editOf,
-  packTo,
+  packPeriod,
   presentAt,
   swapFor,
   takeOut,
   thingIcon,
   undoEdit,
+  type PackPeriod,
   type PackUntil,
 } from "../model/pack.ts";
 import type { SubjectLabel, SubjectNamer } from "../model/subjects.ts";
@@ -261,7 +263,7 @@ interface Picking {
 interface Draft extends Step {
   /** The changes made in it, in the order they were made. */
   edits: PackChangeItem[];
-  /** The icon chosen for each thing kept changes bring, by the thing's key, with its name. */
+  /** The icon chosen for each thing the window does not change, by the thing's key, with its name. */
   icons: Map<string, { readonly name: string; readonly icon: string | null }>;
   /** The line whose icon is being chosen, as `lineKey` names it. */
   iconing: string | undefined;
@@ -277,8 +279,8 @@ interface Draft extends Step {
   saved: Set<string>;
   /** Whether a save may have been kept, so that the changes are no longer changed but sent again. */
   fixed: boolean;
-  /** The key every save of the window is sent with, so that Aula Connect keeps it only once. */
-  readonly requestKey: string;
+  /** The key of the tap each entry's save was last sent with, by the entry. */
+  keys: Map<string, string>;
   /** How many changes were saved, once they are. */
   count: number;
   picking: Picking | undefined;
@@ -320,21 +322,24 @@ function previewed(
   childIds: readonly number[],
   day: Day,
   sent: readonly PackChangeItem[],
+  standard: boolean,
 ): Promise<Previewed> {
-  return previewPack(state.callWS, entryId, childIds, day, sent).then((children) => ({
+  return previewPack(state.callWS, entryId, childIds, day, sent, standard).then((children) => ({
     sent,
     children,
   }));
 }
 
 /**
- * Asks Aula Connect what the window's changes make of the day: what the things the child is
- * brought anew hold, and, per entry, which changes would change nothing for the other children
- * chosen. An answer to changes since made is kept until the newer one comes.
+ * Asks Aula Connect what the window's changes make of the day - as changes of the day, or of the
+ * standard where they are always - what the things the child is brought anew hold, and, per entry,
+ * which changes would change nothing for the other children chosen. An answer to changes since made
+ * is kept until the newer one comes.
  */
 function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
   const { child: opened, state } = scope;
   const day = scope.content.view.day;
+  const standard = draft.until === "always";
   const loads: Load<Previewed>[] = [];
   // What a thing holds does not depend on the changes inside things, which the window shows itself.
   const brings = draft.edits.filter(
@@ -342,8 +347,8 @@ function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
   );
   let holds: Map<string, readonly PackContent[]> | undefined;
   if (brings.length > 0) {
-    const load = draft.previews.get("list", JSON.stringify(brings), () =>
-      previewed(state, opened.entry_id, [opened.child_id], day, brings),
+    const load = draft.previews.get("list", JSON.stringify([brings, standard]), () =>
+      previewed(state, opened.entry_id, [opened.child_id], day, brings, standard),
     );
     loads.push(load);
     const own = load.data?.children.find((child) => child.child_id === opened.child_id);
@@ -359,8 +364,10 @@ function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
     for (const [entryId, kids] of others) {
       const ids = kids.map((child) => child.child_id);
       const edits = [...draft.edits];
-      const load = draft.previews.get(`idle|${entryId}`, JSON.stringify([ids, edits]), () =>
-        previewed(state, entryId, ids, day, edits),
+      const load = draft.previews.get(
+        `idle|${entryId}`,
+        JSON.stringify([ids, edits, standard]),
+        () => previewed(state, entryId, ids, day, edits, standard),
       );
       loads.push(load);
       const sent = load.data?.sent ?? [];
@@ -443,7 +450,7 @@ export function openPackChange(
     chosen: new Set([scope.child.child_id]),
     saved: new Set(),
     fixed: false,
-    requestKey: newRequestKey(),
+    keys: new Map(),
     count: 0,
     picking: undefined,
     focus: thing === undefined ? undefined : `out|${thingKey(thing)}`,
@@ -527,9 +534,9 @@ export function faceChoices(
   );
 }
 
-function save(scope: PackScope, draft: Draft, to: Day | null): void {
+// Icons alone are set for no period: `period` is undefined only where the window changes nothing else.
+function save(scope: PackScope, draft: Draft, period: PackPeriod | undefined): void {
   const { state } = scope;
-  const from = scope.content.view.day;
   // Changes are made through one entry for the children in it: one request per guardian, and an
   // entry they were saved through already is not sent again.
   const byEntry = new Map<string, number[]>();
@@ -537,24 +544,29 @@ function save(scope: PackScope, draft: Draft, to: Day | null): void {
     if (!draft.chosen.has(child.child_id) || draft.saved.has(child.entry_id)) continue;
     byEntry.set(child.entry_id, [...(byEntry.get(child.entry_id) ?? []), child.child_id]);
   }
+  // A tap is a new decision, with a key of its own for each entry, as Aula Connect knows a key
+  // across its entries. Once a save may have been kept, the window sends the same again under the
+  // same keys, which Aula Connect keeps only once.
+  if (!draft.fixed && draft.saved.size === 0) draft.keys = new Map();
+  const sends = [...byEntry].map(([entryId, ids]) => {
+    const key = draft.keys.get(entryId) ?? newRequestKey();
+    draft.keys.set(entryId, key);
+    return { entryId, ids, key };
+  });
   const edits = [...draft.edits];
   const icons = [...draft.icons.values()];
-  // An icon is set on each kept change of the child that brings the thing; setting it again sets
-  // nothing more, so a save sent again sends it again.
-  const sets = icons.flatMap(({ name, icon: chosen }) =>
-    scope.content.changes
-      .filter((change) => broughtKey(change) === thingKey(name))
-      .map((change) => ({ id: change.id, icon: chosen })),
-  );
   run(
     state,
     draft,
     async () => {
-      for (const set of sets)
-        await setPackChangeIcon(state.callWS, scope.child.entry_id, set.id, set.icon);
-      if (edits.length > 0)
-        for (const [entryId, ids] of byEntry) {
-          await addPackChanges(state.callWS, entryId, ids, { from, to }, edits, draft.requestKey);
+      // Setting an icon again sets nothing more, so a save sent again sends it again.
+      for (const { name, icon: chosen } of icons)
+        await setThingIcon(state.callWS, scope.child.entry_id, name, chosen);
+      if (edits.length > 0 && period !== undefined)
+        for (const { entryId, ids, key } of sends) {
+          await (period.always
+            ? updatePackStandard(state.callWS, entryId, ids, edits, key)
+            : addPackChanges(state.callWS, entryId, ids, period, edits, key));
           draft.saved.add(entryId);
         }
       draft.count = edits.length + icons.length;
@@ -1063,7 +1075,7 @@ function pickerView(
     </div>`;
 }
 
-const UNTIL: readonly PackUntil[] = ["day", "open", "date"];
+const UNTIL: readonly PackUntil[] = ["day", "always", "date"];
 
 function changeWindow(
   scope: PackScope,
@@ -1115,14 +1127,14 @@ function changeWindow(
   const update = (): void => {
     state.requestUpdate();
   };
-  const to = packTo(draft.until, draft.date, from);
+  const period = packPeriod(draft.until, draft.date, from);
   const icons = [...draft.icons.values()];
   const count = draft.edits.length + icons.length;
   // Icons alone are set on the kept changes, for no child chosen and no period.
   const ready =
     count > 0 &&
     !draft.busy &&
-    (draft.edits.length === 0 || (chosen.length > 0 && to !== undefined));
+    (draft.edits.length === 0 || (chosen.length > 0 && period !== undefined));
   const go = whileOnline(state, WINDOW_WAIT);
   const listed = parts(content, draft.lessons);
   const others = content.subjects.filter(
@@ -1247,8 +1259,8 @@ function changeWindow(
                   ${
                     until === "day"
                       ? t("packOnly", { day: formatWeekdayShortDate(from, ctx.language) })
-                      : until === "open"
-                        ? t("packOpen")
+                      : until === "always"
+                        ? t("packAlways")
                         : t("packToDate")
                   }
                 </option>`,
@@ -1305,7 +1317,7 @@ function changeWindow(
           !ready
             ? nothing
             : go.click(() => {
-                save(scope, draft, to ?? null);
+                save(scope, draft, period);
               })
         }
       >

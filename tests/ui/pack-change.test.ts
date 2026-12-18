@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
-import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -13,7 +13,8 @@ import { find, root, settled, tap, texts, type, windowText } from "./family-help
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
 const THURSDAY = "2026-10-29";
-const ADD = "aula_connect/pack/changes/add";
+const ADD = "aula_connect/pack/change/create";
+const STANDARD = "aula_connect/pack/standard/update";
 const PREVIEW = "aula_connect/pack/preview";
 const CLOSE = "dialog .window-actions .text-button";
 const EDIT = ".nx-pack .nx-pack-head .nx-action";
@@ -45,13 +46,27 @@ function packed(child: Child): WeekData {
 }
 
 function options(more: Partial<MountOptions> = {}): MountOptions {
-  return { week: packed, commands: { [ADD]: () => ({ changes: [] }) }, ...more };
+  return {
+    week: packed,
+    commands: { [ADD]: () => ({ changes: [] }), [STANDARD]: () => ({}) },
+    ...more,
+  };
 }
 
-function sent(card: { calls: readonly (readonly unknown[])[] }): Record<string, unknown>[] {
+function sent(
+  card: { calls: readonly (readonly unknown[])[] },
+  type = ADD,
+): Record<string, unknown>[] {
   return card.calls
     .map(([message]) => message as Record<string, unknown>)
-    .filter((message) => message.type === ADD);
+    .filter((message) => message.type === type);
+}
+
+/** The keys of the taps the saves of what is brought were sent with, in order. */
+function keys(hass: FakeHass): unknown[] {
+  return hass.requests
+    .filter((each) => each.type === ADD || each.type === STANDARD)
+    .map((each) => each.request);
 }
 
 /** The buttons of a kind in the window, by their label. */
@@ -194,15 +209,14 @@ describe("the window that changes what is brought", () => {
     ]);
     expect(texts(card, SAVE)).toEqual(["Gem 4 ændringer"]);
     await tap(card, SAVE);
-    const [saved] = sent(hass.callWS.mock);
-    expect(saved?.request).toMatch(/^[0-9a-f]{32}$/);
+    expect(keys(hass)).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/)]);
     expect(sent(hass.callWS.mock)).toEqual([
       {
         type: ADD,
         entry_id: "entry-a",
         child_ids: [1001],
-        from: THURSDAY,
-        to: THURSDAY,
+        start: THURSDAY,
+        end: "2026-10-30",
         changes: [
           {
             kind: "remove",
@@ -233,7 +247,6 @@ describe("the window that changes what is brought", () => {
             icon: "mdi:glasses",
           },
         ],
-        request: saved?.request,
       },
     ]);
     expect(texts(card, "dialog .done-line")).toEqual(["De 4 ændringer er gemt."]);
@@ -408,12 +421,12 @@ describe("the window that changes what is brought", () => {
     expect(all(card, "dialog .pack-lesson")).toEqual([]);
   });
 
-  it("saves until further notice, or to a date not before the day", async () => {
+  it("saves to a date not before the day, and the day after it is the end Aula Connect is sent", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, EDIT);
     expect(texts(card, "dialog .pack-until option")).toEqual([
       "Kun torsdag 29. okt.",
-      "Indtil videre",
+      "Altid",
       "Til en dato",
     ]);
     await out(card, "Badetøj");
@@ -424,13 +437,60 @@ describe("the window that changes what is brought", () => {
     await type(card, 'dialog .date-field input[type="date"]', "2026-11-05");
     expect(find(card, SAVE).disabled).toBe(false);
     await tap(card, SAVE);
-    await tap(card, "dialog .filled-button", "Færdig");
+    expect(sent(hass.callWS.mock).map((message) => [message.start, message.end])).toEqual([
+      [THURSDAY, "2026-11-06"],
+    ]);
+  });
+
+  it("saves always as a change of the family's standard, for every child chosen, under a key of the tap", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, EDIT);
     await out(card, "Badetøj");
-    await until(card, "open");
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await until(card, "always");
     expect(all(card, "dialog .date-field")).toEqual([]);
     await tap(card, SAVE);
-    expect(sent(hass.callWS.mock).map((message) => message.to)).toEqual(["2026-11-05", null]);
+    expect(sent(hass.callWS.mock)).toEqual([]);
+    expect(sent(hass.callWS.mock, STANDARD)).toEqual([
+      {
+        type: STANDARD,
+        entry_id: "entry-a",
+        child_ids: [1001, 1002],
+        changes: [
+          {
+            kind: "remove",
+            where: { kind: "subject", name: "IDR" },
+            thing: null,
+            replaces: "Badetøj",
+            icon: null,
+          },
+        ],
+      },
+    ]);
+    expect(keys(hass)).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/)]);
+    expect(texts(card, "dialog .done-line")).toEqual(["Ændringen er gemt."]);
+  });
+
+  it("previews always as the standard would have it, and the day alone as a change of that day", async () => {
+    const preview = vi.fn(() => ({ children: [] }));
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ commands: { [STANDARD]: () => ({}), [PREVIEW]: preview } }),
+    );
+    await tap(card, EDIT);
+    await tap(card, '[aria-labelledby="pack-for"] .choice', "Oskar");
+    await until(card, "always");
+    expect(preview).not.toHaveBeenCalled();
+    await out(card, "Badetøj");
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ child_ids: [1002], standard: true }),
+    );
+    await until(card, "day");
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ child_ids: [1002], standard: false }),
+    );
+    expect(preview).toHaveBeenCalledTimes(2);
   });
 
   it("saves the same changes for the other children chosen, noting those Aula Connect previews change nothing for one", async () => {
@@ -450,6 +510,8 @@ describe("the window that changes what is brought", () => {
       options({ commands: { [ADD]: () => ({ changes: [] }), [PREVIEW]: preview } }),
     );
     await tap(card, EDIT);
+    await settled(card);
+    expect(preview).not.toHaveBeenCalled();
     expect(texts(card, 'dialog [aria-labelledby="pack-for"] .choice > span:last-child')).toEqual([
       "Ida",
       "Oskar",
@@ -821,11 +883,19 @@ describe("the window opened from a thing's window", () => {
   });
 
   it("offers to add to a thing that holds nothing yet", async () => {
-    // A thing's text is the pack window's, not moved to the API's contract yet.
-    sendingOffContract();
     const lunch = (child: Child): WeekData => ({
       ...packed(child),
-      pack: { [THURSDAY]: [packItem("Madpakke", { text: "Uden nødder." })] },
+      pack: { [THURSDAY]: [packItem("Madpakke")] },
+      changes: [
+        packChange("c1", {
+          from: THURSDAY,
+          to: THURSDAY,
+          kind: "add",
+          where: { kind: "day", name: null },
+          thing: "Madpakke",
+          replaces: null,
+        }),
+      ],
     });
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ week: lunch }));
     await tap(card, ".nx-pack .nx-chip-more");
@@ -936,7 +1006,10 @@ describe("the icon of a thing typed", () => {
 });
 
 describe("the icon of a thing on the list", () => {
-  const ICON = "aula_connect/pack/change/icon";
+  const ICON = "aula_connect/pack/thing/update";
+  const SET = (message: Record<string, unknown>) => ({
+    thing: { name: String(message.thing), icon: message.icon },
+  });
   const NUTS = packItem("Kastanjer", { changed: true });
   const BRINGS = [
     packChange("c4", {
@@ -976,14 +1049,11 @@ describe("the icon of a thing on the list", () => {
       .filter((message) => message.type === ICON);
   }
 
-  it("is chosen on the line of a thing a change brings, and set on each of its changes with the save", async () => {
+  it("is chosen on the line of a thing a change brings, and set on the thing with the save", async () => {
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({
-        week: brought(),
-        commands: { [ADD]: () => ({ changes: [] }), [ICON]: () => ({ change: {} }) },
-      }),
+      options({ week: brought(), commands: { [ADD]: () => ({ changes: [] }), [ICON]: SET } }),
     );
     await tap(card, EDIT);
     expect(labels(card, ".pack-line-icon")).toEqual(["Ikon til Kastanjer"]);
@@ -997,8 +1067,7 @@ describe("the icon of a thing on the list", () => {
     expect(iconSets(hass.callWS.mock)).toEqual([]);
     await tap(card, SAVE);
     expect(iconSets(hass.callWS.mock)).toEqual([
-      { type: ICON, entry_id: "entry-a", change_id: "c4", icon: "mdi:leaf" },
-      { type: ICON, entry_id: "entry-a", change_id: "c5", icon: "mdi:leaf" },
+      { type: ICON, entry_id: "entry-a", thing: "Kastanjer", icon: "mdi:leaf" },
     ]);
     expect(sent(hass.callWS.mock)).toEqual([]);
     expect(windowText(card)).toContain("Ændringen er gemt.");
@@ -1022,9 +1091,9 @@ describe("the icon of a thing on the list", () => {
 
   it("is sent with the window's other changes, and offered again where it failed", async () => {
     const set = vi
-      .fn<(message: Record<string, unknown>) => unknown>(() => ({ change: {} }))
+      .fn<(message: Record<string, unknown>) => unknown>(SET)
       .mockImplementationOnce(() => {
-        throw wsError("home_assistant_error", "x");
+        throw wsError("not_found", "x", "thing_not_found");
       });
     const { card, hass } = await mount(
       OVERVIEW,
@@ -1044,7 +1113,7 @@ describe("the icon of a thing on the list", () => {
     expect(texts(card, "dialog .alert")).toHaveLength(1);
     expect(sent(hass.callWS.mock)).toEqual([]);
     await tap(card, SAVE);
-    expect(iconSets(hass.callWS.mock)).toHaveLength(3);
+    expect(iconSets(hass.callWS.mock)).toHaveLength(2);
     expect(sent(hass.callWS.mock)).toHaveLength(1);
     expect(windowText(card)).toContain("De 2 ændringer er gemt.");
   });
@@ -1053,7 +1122,7 @@ describe("the icon of a thing on the list", () => {
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ week: brought(), commands: { [ICON]: () => ({ change: {} }) } }),
+      options({ week: brought(), commands: { [ICON]: SET } }),
     );
     await tap(card, EDIT);
     await until(card, "date");
@@ -1062,7 +1131,8 @@ describe("the icon of a thing on the list", () => {
     await tap(card, 'dialog .pack-line-icon[aria-label="Ikon til Kastanjer"]');
     expect(all(card, "dialog #line-icon")).toEqual([]);
     await tap(card, SAVE);
-    expect(iconSets(hass.callWS.mock)).toHaveLength(2);
+    expect(iconSets(hass.callWS.mock)).toHaveLength(1);
+    expect(sent(hass.callWS.mock)).toEqual([]);
   });
 
   it("offers the icons given before first, and names an icon from outside the set by its name", async () => {
@@ -1143,6 +1213,8 @@ describe("changes of what is brought, their answer lost with the connection", ()
     await tap(card, SAVE);
     const [first, again] = sent(hass.callWS.mock);
     expect(again).toEqual(first);
+    const [key, same] = keys(hass);
+    expect(same).toBe(key);
     expect(windowText(card)).toContain("De 2 ændringer er gemt.");
   });
 
@@ -1206,7 +1278,7 @@ describe("changes saved through two entries", () => {
       if (fails && message.entry_id === "entry-b") throw wsError("not_allowed", "no");
       return { changes: [] };
     });
-    const { card } = await mount(
+    const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
       options({ children: TWO(), commands: { [ADD]: add } }),
@@ -1226,7 +1298,11 @@ describe("changes saved through two entries", () => {
     const calls = add.mock.calls.map(([message]) => message);
     expect(calls.map((message) => message.entry_id)).toEqual(["entry-a", "entry-b", "entry-b"]);
     expect(calls[2]).toEqual(calls[1]);
-    expect(calls[0]?.request).toBe(calls[1]?.request);
+    // Aula Connect knows a tap's key across its logins: each login's save has a key of its own,
+    // and the one sent again to a login keeps it.
+    const [a, b, again] = keys(hass);
+    expect(new Set([a, b]).size).toBe(2);
+    expect(again).toBe(b);
     expect(texts(card, "dialog .done-line")).toEqual(["De 2 ændringer er gemt."]);
   });
 
@@ -1265,7 +1341,7 @@ describe("changes saved through two entries", () => {
   });
 });
 
-describe("the request a window of what is brought sends with each save", () => {
+describe("the key a save of what is brought is sent with", () => {
   const KEY = /^[0-9a-f]{32}$/;
 
   it("is new in a window opened anew, and needs no secure context's randomUUID", async () => {
@@ -1278,9 +1354,27 @@ describe("the request a window of what is brought sends with each save", () => {
       await tap(card, SAVE);
       await tap(card, "dialog .filled-button", "Færdig");
     }
-    const made = sent(hass.callWS.mock).map((message) => message.request);
+    const made = keys(hass);
     expect(made).toHaveLength(5);
-    expect(made.every((request) => typeof request === "string" && KEY.test(request))).toBe(true);
+    expect(made.every((key) => typeof key === "string" && KEY.test(key))).toBe(true);
     expect(new Set(made).size).toBe(5);
+  });
+
+  it("is new for a tap after a save Aula Connect refused, which kept nothing", async () => {
+    const add = vi
+      .fn<(message: Record<string, unknown>) => unknown>(() => ({ changes: [] }))
+      .mockImplementationOnce(() => {
+        throw wsError("invalid_format", "x", "pack_change_thing");
+      });
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", options({ commands: { [ADD]: add } }));
+    await takeOutBadetoj(card);
+    await tap(card, SAVE);
+    expect(texts(card, "dialog .alert")).toHaveLength(1);
+    expect(find(card, "dialog .pack-out").disabled).toBe(false);
+    await out(card, "Madpakke");
+    await tap(card, SAVE);
+    const [first, second] = keys(hass);
+    expect(second).not.toBe(first);
+    expect(windowText(card)).toContain("De 3 ændringer er gemt.");
   });
 });

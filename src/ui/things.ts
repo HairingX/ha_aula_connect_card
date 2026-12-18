@@ -1,7 +1,7 @@
 /**
- * A thing to bring, marked where a change made it what it is: a tap on one that holds something,
- * says something or was changed opens its window, which lists what it holds for the child, each
- * with its icon, what it says, and the changes that touched it.
+ * A thing to bring, marked where a change made it what it is: a tap on one that holds something or
+ * was changed opens its window, which lists what it holds for the child, each with its icon, and
+ * the changes that touched it.
  *
  * @packageDocumentation
  */
@@ -65,7 +65,6 @@ function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boole
             )
           : nothing
       }
-      ${item.text === null ? nothing : html`<p class="thing-text">${item.text}</p>`}
       ${section(t("packChanges"), [], changes)}
       ${edit === nothing ? nothing : html`<div class="window-actions">${edit}</div>`}`,
       close,
@@ -81,18 +80,14 @@ export function changedMark(item: PackItem, ctx: ViewContext): unknown {
   return item.changed ? html`<span class="sr"> (${ctx.t("packChanged")})</span>` : nothing;
 }
 
-/** Tells whether a thing to bring has a window: it holds something, says something or was changed. */
+/** Tells whether a thing to bring has a window: it holds something or was changed. */
 export function opensThing(item: PackItem, scope: PackScope): boolean {
-  return (
-    item.contents.length > 0 ||
-    item.text !== null ||
-    touching(scope.content.changes, item.name).length > 0
-  );
+  return item.contents.length > 0 || touching(scope.content.changes, item.name).length > 0;
 }
 
 /**
- * Returns the button that opens a thing's window, with the class `cls`, where it holds something,
- * says something or was touched by a change; nothing otherwise. It tells a screen reader where a
+ * Returns the button that opens a thing's window, with the class `cls`, where it holds something or
+ * was touched by a change; nothing otherwise. It tells a screen reader where a
  * change made the thing what it is. `key` is its `data-detail`; with `tiles`, the window shows what
  * it holds as the board's tiles. An open window of it shows it as it is now.
  */

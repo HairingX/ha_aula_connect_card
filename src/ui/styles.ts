@@ -1397,12 +1397,6 @@ export const details = css`
     flex: none;
     color: var(--aula-text-2);
   }
-  .thing-text {
-    margin: 0;
-    line-height: var(--aula-paragraph);
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-  }
   .detail-close ha-icon {
     color: var(--aula-text);
   }

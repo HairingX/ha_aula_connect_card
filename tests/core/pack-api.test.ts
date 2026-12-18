@@ -3,15 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import {
   addPackChanges,
   deletePackChange,
-  setPackChangeIcon,
+  setThingIcon,
   fetchChildren,
   NotConnected,
   packErrorText,
   previewPack,
   subscribeWeek,
+  updatePackStandard,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
-import type { CallWS } from "../../src/core/types.ts";
+import type { CallWS, WeekData } from "../../src/core/types.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { FakeConnection, present, sendingOffContract, wireChild, wsError } from "../fake-hass.ts";
 
@@ -22,7 +23,6 @@ const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 const SHOES = {
   name: "Indesko",
   icon: null,
-  text: null,
   subject: "IDR",
   contents: [],
   changed: true,
@@ -46,7 +46,7 @@ function answering(reply: unknown): ReturnType<typeof vi.fn<CallWS>> {
 }
 
 describe("what a child brings, as the week sends it", () => {
-  it("takes each day's things, the changes with their icons, the standard's things and those typed before", async () => {
+  it("takes each day's things, but a text, the changes with their icons, the standard's things and those typed before", async () => {
     sendingOffContract();
     const connection = new FakeConnection();
     const callback = vi.fn();
@@ -78,13 +78,14 @@ describe("what a child brings, as the week sends it", () => {
       things: [{ name: "Indesko", icon: "mdi:shoe-sneaker" }, { name: "Sko" }, { icon: "mdi:x" }],
       used: [{ name: "Kastanjer", icon: "mdi:leaf" }, { name: "Kage" }, { icon: "mdi:x" }],
     });
-    expect(callback.mock.calls[0]?.[0]).toMatchObject({
+    const week = callback.mock.calls[0]?.[0] as WeekData;
+    expect(week.pack["2026-10-29"]?.[0]).not.toHaveProperty("text");
+    expect(week).toMatchObject({
       pack: {
         "2026-10-29": [
           {
             name: "Idrætstaske",
             icon: "mdi:bag-personal",
-            text: "Pakkes aftenen før.",
             subject: "IDR",
             contents: [{ name: "Håndklæde", icon: null }],
             changed: false,
@@ -161,23 +162,24 @@ describe("what a child brings, as the week sends it", () => {
 });
 
 describe("the preview of what changes make of a day", () => {
+  const remove = {
+    kind: "remove" as const,
+    where: { kind: "day" as const, name: null },
+    thing: null,
+    replaces: "Madpakke",
+    icon: null,
+  };
+
   it("is asked for children of one entry, and tells each child's list and the changes idle for it", async () => {
     const callWS = answering({
       children: [
-        { child_id: 1001, pack: [SHOES, { name: 7 }], idle: [1, 1.5, "0"] },
-        { child_id: "1002", pack: [], idle: [] },
-        { child_id: 1003 },
-        "nonsense",
+        { child_id: 1001, pack: [{ ...SHOES, packed: false }], idle: [1] },
+        { child_id: 1003, pack: [], idle: [] },
       ],
     });
-    const remove = {
-      kind: "remove" as const,
-      where: { kind: "day" as const, name: null },
-      thing: null,
-      replaces: "Madpakke",
-      icon: null,
-    };
-    expect(await previewPack(callWS, "entry-a", [1001, 1003], "2026-10-29", [remove])).toEqual([
+    expect(
+      await previewPack(callWS, "entry-a", [1001, 1003], "2026-10-29", [remove], false),
+    ).toEqual([
       { child_id: 1001, pack: [{ ...SHOES, packed: false }], idle: [1] },
       { child_id: 1003, pack: [], idle: [] },
     ]);
@@ -187,80 +189,127 @@ describe("the preview of what changes make of a day", () => {
       child_ids: [1001, 1003],
       date: "2026-10-29",
       changes: [remove],
+      standard: false,
     });
-    expect(await previewPack(answering(null), "entry-a", [1001], "2026-10-29", [])).toEqual([]);
+  });
+
+  it("is asked for the changes applied to the standard where they are always", async () => {
+    const callWS = answering({ children: [] });
+    await previewPack(callWS, "entry-a", [1001], "2026-10-29", [remove], true);
+    expect(callWS).toHaveBeenCalledWith(expect.objectContaining({ standard: true }));
+  });
+
+  it("reads an answer outside its contract as far as it can, where reading is not strict", async () => {
+    sendingOffContract();
+    const callWS = answering({
+      children: [
+        { child_id: 1001, pack: [SHOES, { name: 7 }], idle: [1, 1.5, "0"] },
+        { child_id: "1002", pack: [], idle: [] },
+        { child_id: 1003 },
+        "nonsense",
+      ],
+    });
+    expect(await previewPack(callWS, "entry-a", [1001, 1003], "2026-10-29", [], false)).toEqual([
+      { child_id: 1001, pack: [{ ...SHOES, packed: false }], idle: [1] },
+      { child_id: 1003, pack: [], idle: [] },
+    ]);
+    expect(await previewPack(answering(null), "entry-a", [1001], "2026-10-29", [], false)).toEqual(
+      [],
+    );
+  });
+
+  it("refuses an answer outside its contract where reading is strict", async () => {
+    const callWS = answering({ children: [{ child_id: 1001, pack: [{ name: 7 }], idle: [] }] });
+    await expect(previewPack(callWS, "entry-a", [1001], "2026-10-29", [], false)).rejects.toThrow(
+      /outside its API/,
+    );
   });
 });
 
 describe("the commands that change what is packed", () => {
-  it("keep changes for children of one entry together under the window's request, and delete one", async () => {
-    const callWS = answering({ change: CHANGE });
+  it("keep dated changes and the standard's under a tap's key, set a thing's icon, and delete a change", async () => {
+    const callWS = answering({});
+    const changes = [
+      {
+        kind: "replace" as const,
+        where: { kind: "subject" as const, name: "IDR" },
+        thing: "Indesko",
+        replaces: "Sko",
+        icon: "mdi:shoe-sneaker",
+      },
+      {
+        kind: "remove" as const,
+        where: { kind: "day" as const, name: null },
+        thing: null,
+        replaces: "Madpakke",
+        icon: null,
+      },
+    ];
     await addPackChanges(
       callWS,
       "entry-a",
       [1001, 1002],
-      { from: "2026-10-29", to: null },
-      [
-        {
-          kind: "replace",
-          where: { kind: "subject", name: "IDR" },
-          thing: "Indesko",
-          replaces: "Sko",
-          icon: "mdi:shoe-sneaker",
-        },
-        {
-          kind: "remove",
-          where: { kind: "day", name: null },
-          thing: null,
-          replaces: "Madpakke",
-          icon: null,
-        },
-      ],
+      { from: "2026-10-29", to: "2026-11-05" },
+      changes,
       "5f0c",
     );
-    await setPackChangeIcon(callWS, "entry-a", "01J", "mdi:leaf");
-    await setPackChangeIcon(callWS, "entry-a", "01J", null);
+    await addPackChanges(
+      callWS,
+      "entry-a",
+      [1001],
+      { from: "2026-10-29", to: null },
+      changes,
+      "5f0d",
+    );
+    await updatePackStandard(callWS, "entry-a", [1001, 1002], changes, "5f0e");
+    await setThingIcon(callWS, "entry-a", "Kastanjer", "mdi:leaf");
+    await setThingIcon(callWS, "entry-a", "Kastanjer", null);
     await deletePackChange(callWS, "entry-a", "01J");
     expect(callWS.mock.calls).toEqual([
       [
         {
-          type: "aula_connect/pack/changes/add",
+          type: "aula_connect/pack/change/create",
           entry_id: "entry-a",
           child_ids: [1001, 1002],
-          from: "2026-10-29",
-          to: null,
-          changes: [
-            {
-              kind: "replace",
-              where: { kind: "subject", name: "IDR" },
-              thing: "Indesko",
-              replaces: "Sko",
-              icon: "mdi:shoe-sneaker",
-            },
-            {
-              kind: "remove",
-              where: { kind: "day", name: null },
-              thing: null,
-              replaces: "Madpakke",
-              icon: null,
-            },
-          ],
-          request: "5f0c",
+          start: "2026-10-29",
+          end: "2026-11-06",
+          changes,
+          request_key: "5f0c",
         },
       ],
       [
         {
-          type: "aula_connect/pack/change/icon",
+          type: "aula_connect/pack/change/create",
           entry_id: "entry-a",
-          change_id: "01J",
+          child_ids: [1001],
+          start: "2026-10-29",
+          end: null,
+          changes,
+          request_key: "5f0d",
+        },
+      ],
+      [
+        {
+          type: "aula_connect/pack/standard/update",
+          entry_id: "entry-a",
+          child_ids: [1001, 1002],
+          changes,
+          request_key: "5f0e",
+        },
+      ],
+      [
+        {
+          type: "aula_connect/pack/thing/update",
+          entry_id: "entry-a",
+          thing: "Kastanjer",
           icon: "mdi:leaf",
         },
       ],
       [
         {
-          type: "aula_connect/pack/change/icon",
+          type: "aula_connect/pack/thing/update",
           entry_id: "entry-a",
-          change_id: "01J",
+          thing: "Kastanjer",
           icon: null,
         },
       ],

@@ -23,6 +23,7 @@ import {
   lostCommand,
   wirePlans,
   wireToday,
+  wirePackChange,
   wireWeek,
   rejectedWith,
   replaying,
@@ -34,6 +35,8 @@ import {
   EVENT_DETAILS,
   CHILDREN,
   holidayFortnight,
+  packChange,
+  packItem,
   weekData,
 } from "../fixtures/week.ts";
 import {
@@ -96,25 +99,21 @@ describe("what is not moved yet", () => {
     for (const type of UNSENT) expect(isFinal(type)).toBe(true);
   });
 
-  it("is held to nothing, as what the card sends now", () => {
-    expect(isPending("aula_connect/pack/changes/add")).toBe(true);
-    expect(isPending("aula_connect/thread/subscribe")).toBe(false);
-    expect(isFinal("aula_connect/pack/change/create")).toBe(false);
-    expect(isFinal("aula_connect/thread/subscribe")).toBe(true);
-    expect(isFinal("aula_connect/week/subscribe")).toBe(true);
-    expect(() => {
-      checkAnswer("aula_connect/pack/change/create", "result", { anything: true });
-    }).not.toThrow();
-  });
-
-  it("is only what is brought, every other command moved to its final shape", () => {
-    expect(Object.keys(PENDING).sort()).toEqual([
+  it("is nothing: every command the card sends is held to the contract", () => {
+    expect(PENDING).toEqual({});
+    expect([...RETIRING]).toEqual([]);
+    for (const type of [
       "aula_connect/pack/change/create",
-      "aula_connect/pack/preview",
       "aula_connect/pack/standard/update",
       "aula_connect/pack/thing/update",
-    ]);
-    expect([...RETIRING]).toEqual([]);
+      "aula_connect/pack/preview",
+    ]) {
+      expect(isPending(type)).toBe(false);
+      expect(isFinal(type)).toBe(true);
+    }
+    expect(() => {
+      checkAnswer("aula_connect/pack/change/create", "result", { anything: true });
+    }).toThrow(/outside the contract/);
   });
 });
 
@@ -274,6 +273,34 @@ describe("the fixtures", () => {
   const week = { start: "2026-10-26", end: "2026-11-09" };
   // What the cards read, as plain fields for the encoders.
   const plain = (data: object): Record<string, unknown> => ({ ...data });
+  const BAG = packItem("Idrætstaske", {
+    icon: "mdi:bag-personal",
+    subject: "IDR",
+    contents: [{ name: "Håndklæde", icon: null }],
+    changed: true,
+    packed: true,
+  });
+  const CHANGES = [
+    packChange("c1"),
+    packChange("c2", {
+      children: [1001, 1002],
+      to: null,
+      ends: "2026-11-30",
+      kind: "add",
+      where: { kind: "day", name: null },
+      thing: "Kastanjer",
+      replaces: null,
+      icon: "mdi:leaf",
+      author: null,
+    }),
+  ];
+  const packed = {
+    ...plain(weekData(week.start)),
+    pack: { "2026-10-29": [BAG, packItem("Madpakke")], "2026-10-30": [] },
+    changes: CHANGES,
+    things: [{ name: "Idrætstaske", icon: "mdi:bag-personal" }],
+    used: [{ name: "Kastanjer", icon: "mdi:leaf" }],
+  };
 
   it("are what Aula Connect can send, as each command they answer sends it", () => {
     const answers: [string, "result" | "event", unknown][] = [
@@ -282,6 +309,23 @@ describe("the fixtures", () => {
         "aula_connect/week/subscribe",
         "event",
         wireWeek(plain(holidayFortnight("2026-10-05")), { start: "2026-10-05", end: "2026-10-19" }),
+      ],
+      ["aula_connect/week/subscribe", "event", wireWeek(packed, week)],
+      [
+        "aula_connect/pack/preview",
+        "result",
+        { children: [{ child_id: 1001, pack: [BAG], idle: [0] }] },
+      ],
+      [
+        "aula_connect/pack/change/create",
+        "result",
+        { changes: CHANGES.map((change) => wirePackChange(plain(change))) },
+      ],
+      ["aula_connect/pack/standard/update", "result", {}],
+      [
+        "aula_connect/pack/thing/update",
+        "result",
+        { thing: { name: "Kastanjer", icon: "mdi:leaf" } },
       ],
       ...CHILDREN.flatMap((child): [string, "event", unknown][] => [
         ["aula_connect/today/subscribe", "event", wireToday(todayOf(child))],
