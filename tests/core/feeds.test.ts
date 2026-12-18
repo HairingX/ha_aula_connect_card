@@ -17,11 +17,12 @@ import { Feeds, loadOf } from "../../src/ui/feeds.ts";
 import {
   FakeConnection,
   lostCommand,
+  sendingOffContract,
   settle,
   wsError,
   type FakeSubscription,
 } from "../fake-hass.ts";
-import { POSTS, UNREAD, unreadItem } from "../fixtures/family.ts";
+import { POSTS, UNREAD, unreadItem, unreadWith } from "../fixtures/family.ts";
 
 const changed = (id: string, state: string, type: string | null = "updated") => ({
   type,
@@ -112,11 +113,11 @@ describe("Aula Connect's entries", () => {
 
 describe("a collection of what an entry keeps", () => {
   it("is subscribed once for every card of the connection, its state the data sent", async () => {
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     const one = posts();
     const two = posts();
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(1);
+    expect(subscriptionsOf("aula_connect/post/subscribe")).toHaveLength(1);
     expect(one.states.at(-1)?.status).toBe("ready");
     expect(one.states.at(-1)?.data?.map((post) => post.id)).toEqual([9001, 9002, 9003]);
     vi.advanceTimersByTime(0);
@@ -125,22 +126,22 @@ describe("a collection of what an entry keeps", () => {
     two.stop();
     vi.advanceTimersByTime(5_000);
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")[0]?.unsubscribe).toHaveBeenCalled();
+    expect(subscriptionsOf("aula_connect/post/subscribe")[0]?.unsubscribe).toHaveBeenCalled();
     expect(feedCollection(connection, "entry-a", "posts").state).toBeUndefined();
   });
 
   it("ends with its entry, keeping its data, and is made again once the entry is loaded anew", async () => {
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     const { states } = posts();
     await settle();
     const entries = connection.last("config_entries/subscribe");
-    const [first] = subscriptionsOf("aula_connect/posts/subscribe");
+    const [first] = subscriptionsOf("aula_connect/post/subscribe");
     entries.callback([changed("entry-a", "unload_in_progress")]);
     first?.callback({ ended: true });
     expect(states.at(-1)).toMatchObject({ status: "ended", data: expect.any(Array) as unknown });
     entries.callback([changed("entry-a", "loaded")]);
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
+    expect(subscriptionsOf("aula_connect/post/subscribe")).toHaveLength(2);
     expect(states.at(-1)?.status).toBe("ready");
     // What the ended subscription still sends counts no more.
     first?.callback({ ended: true });
@@ -148,21 +149,21 @@ describe("a collection of what an entry keeps", () => {
   });
 
   it("is made again at once when its entry has loaded anew before it ended", async () => {
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     posts();
     await settle();
     const entries = connection.last("config_entries/subscribe");
     entries.callback([changed("entry-a", "not_loaded")]);
     entries.callback([changed("entry-a", "loaded")]);
-    connection.last("aula_connect/posts/subscribe").callback({ ended: true });
+    connection.last("aula_connect/post/subscribe").callback({ ended: true });
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
+    expect(subscriptionsOf("aula_connect/post/subscribe")).toHaveLength(2);
   });
 
   it("waits for an entry not loaded, as Aula Connect refuses it, and tells an error apart", async () => {
     let code = "not_found";
     connection.feeds = {
-      "aula_connect/posts/subscribe": () => {
+      "aula_connect/post/subscribe": () => {
         throw wsError(code, "No");
       },
     };
@@ -183,11 +184,11 @@ describe("a collection of what an entry keeps", () => {
   });
 
   it("is made again after a lost connection, and not for the loss itself", async () => {
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     const { states } = posts();
     await settle();
     connection
-      .last("aula_connect/posts/subscribe")
+      .last("aula_connect/post/subscribe")
       .unsubscribe.mockRejectedValue(new Error("Subscription not found"));
     connection.refuse = lostCommand();
     connection.emit("ready");
@@ -196,12 +197,12 @@ describe("a collection of what an entry keeps", () => {
     connection.refuse = undefined;
     connection.emit("ready");
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
+    expect(subscriptionsOf("aula_connect/post/subscribe")).toHaveLength(2);
   });
 
   it("shows what it sent last at once when it is made again after it was let go, for 15 minutes", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     const first = posts();
     await settle();
     // The page hidden: its cards leave it, and the connection is suspended.
@@ -225,7 +226,7 @@ describe("a collection of what an entry keeps", () => {
   it("forgets what it kept of an entry once it ends or is refused, never showing it from memory then", async () => {
     let refuse: Error | undefined;
     connection.feeds = {
-      "aula_connect/posts/subscribe": () => {
+      "aula_connect/post/subscribe": () => {
         if (refuse) throw refuse;
         return POSTS;
       },
@@ -253,7 +254,7 @@ describe("a collection of what an entry keeps", () => {
     refuse = undefined;
     const third = posts();
     await settle();
-    connection.last("aula_connect/posts/subscribe").callback({ ended: true });
+    connection.last("aula_connect/post/subscribe").callback({ ended: true });
     // Ended, it keeps what it shows, but nothing is kept for a collection made again.
     expect(third.states.at(-1)?.data).toBeDefined();
     third.stop();
@@ -264,7 +265,7 @@ describe("a collection of what an entry keeps", () => {
 
   it("forgets what it kept of an entry unloaded, loaded anew or removed, and tells who listens", async () => {
     connection.entries = [{ entry_id: "entry-a" }, { entry_id: "entry-b" }];
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     const forgotten: string[] = [];
     const stop = onEntryForgotten((id) => forgotten.push(id));
     // Reads the entry's posts, and lets them go while the connection is lost.
@@ -305,12 +306,12 @@ describe("a collection of what an entry keeps", () => {
 
   it("changes nothing when it sends again what it sent, as after a lost connection", async () => {
     let sent: unknown = POSTS;
-    connection.feeds = { "aula_connect/posts/subscribe": () => sent };
+    connection.feeds = { "aula_connect/post/subscribe": () => sent };
     const { states } = posts();
     await settle();
     connection.emit("ready");
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(2);
+    expect(subscriptionsOf("aula_connect/post/subscribe")).toHaveLength(2);
     expect(states).toHaveLength(1);
     sent = { posts: POSTS.posts.slice(1) };
     connection.emit("ready");
@@ -322,7 +323,7 @@ describe("a collection of what an entry keeps", () => {
   it("is made again where it was refused with an error, and only then", async () => {
     let down = true;
     connection.feeds = {
-      "aula_connect/posts/subscribe": () => {
+      "aula_connect/post/subscribe": () => {
         if (down) throw wsError("home_assistant_error", "Down");
         return POSTS;
       },
@@ -336,13 +337,13 @@ describe("a collection of what an entry keeps", () => {
     expect(states.at(-1)?.status).toBe("ready");
     retryFeed(connection, "entry-a", "posts");
     await settle();
-    expect(subscriptionsOf("aula_connect/posts/subscribe")).toHaveLength(1);
+    expect(subscriptionsOf("aula_connect/post/subscribe")).toHaveLength(1);
   });
 });
 
 describe("what a card follows", () => {
   it("follows each kind once, lets go what it no longer asks for, and retries only what it follows", async () => {
-    connection.feeds = { "aula_connect/posts/subscribe": () => POSTS };
+    connection.feeds = { "aula_connect/post/subscribe": () => POSTS };
     const changes = vi.fn();
     const feeds = new Feeds(changes);
     expect(feeds.get(undefined, "entry-a", "posts")).toMatchObject({ loading: true });
@@ -356,7 +357,7 @@ describe("what a card follows", () => {
     feeds.sweep();
     vi.advanceTimersByTime(5_000);
     await settle();
-    expect(connection.last("aula_connect/posts/subscribe").unsubscribe).toHaveBeenCalled();
+    expect(connection.last("aula_connect/post/subscribe").unsubscribe).toHaveBeenCalled();
     const other = new FakeConnection();
     feeds.get(connection, "entry-a", "posts");
     feeds.get(other, "entry-a", "posts");
@@ -370,7 +371,8 @@ describe("what a card follows", () => {
 });
 
 describe("what is unread", () => {
-  it("is read by kind, each item only with an id, a kind not sent empty", () => {
+  it("is read by kind, each item only with a key, a kind not sent empty", () => {
+    sendingOffContract();
     const unread = unreadOf({
       unread: {
         posts: [unreadItem("1", { post_id: 1.5, media_ids: [1, "2"] }), { post_id: 4 }],
@@ -389,24 +391,24 @@ describe("what is unread", () => {
     expect(unreadPosts(undefined)).toBe(0);
     expect(unseenAlbums(undefined)).toBe(0);
     expect(unreadThreads(undefined).size).toBe(0);
-    const bare = unreadOf({ unread: { posts: [unreadItem("x")], messages: [unreadItem("y")] } });
+    const bare = unreadOf(unreadWith({ posts: [unreadItem("x")], messages: [unreadItem("y")] }));
     expect(unreadPosts(bare)).toBe(0);
     expect(unreadThreads(bare).size).toBe(0);
   });
 
   it("is counted each item of the pictures once: an album, or a picture outside one", () => {
-    const unread = unreadOf({
-      unread: {
+    const unread = unreadOf(
+      unreadWith({
         pictures: [
           unreadItem("a1", { album_id: 77, media_ids: [1, 2] }),
           unreadItem("a2", { album_id: 78 }),
           unreadItem("a3", { media_ids: [5] }),
         ],
-      },
-    });
+      }),
+    );
     expect(unseenAlbums(unread)).toBe(3);
     expect(
-      areaCounts(unreadOf({ unread: { pictures: [unreadItem("a1", { album_id: 77 })] } })),
+      areaCounts(unreadOf(unreadWith({ pictures: [unreadItem("a1", { album_id: 77 })] }))),
     ).toEqual([{ area: areaOf("pictures"), count: 1 }]);
   });
 });

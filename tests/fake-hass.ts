@@ -733,19 +733,32 @@ function answersNothing(type: string): boolean {
   return result?.properties !== undefined && Object.keys(result.properties).length === 0;
 }
 
-// What a test leaves out of an answer that Aula Connect always sends: a change's `after_error`,
-// what a sick report's check could not tell, the keys of `aula_connect/request/get` that do not
-// apply, and what a check found; nothing at all, where the command answers nothing.
+// What a change answers beside `after_error` where a test does not say: done as asked, and
+// nothing more.
+const DONE: Record<string, Wire> = {
+  "aula_connect/sick/report": { route: "aula" },
+  "aula_connect/sick/undo": { route: "aula" },
+  "aula_connect/thread/reply": { read: true },
+  "aula_connect/thread/mark_read": { changed: true },
+  "aula_connect/thread/mark_unread": { changed: true },
+  "aula_connect/post/mark_seen": { notifications_deleted: 0 },
+  "aula_connect/album/mark_seen": { notifications_deleted: 0 },
+  "aula_connect/notification/clear": { cleared: [], threads_unread: null },
+};
+
+// What a test leaves out of an answer that Aula Connect always sends: a change's `after_error`
+// and what it did, what a sick report's check could not tell, the keys of
+// `aula_connect/request/get` that do not apply, and what a check found; nothing at all, where the
+// command answers nothing.
 function completed(type: string, result: unknown): unknown {
   const fields = typeof result === "object" && result !== null ? (result as Wire) : undefined;
   if (reportsError(type) && (fields !== undefined || result === undefined || result === null))
-    return {
-      after_error: false,
-      ...(type === "aula_connect/sick/report" || type === "aula_connect/sick/undo"
-        ? { route: "aula" }
-        : {}),
-      ...fields,
-    };
+    return { after_error: false, ...DONE[type], ...fields };
+  if (
+    (type === "aula_connect/album/mark_opened" || type === "aula_connect/media/mark_seen") &&
+    (result === null || result === undefined)
+  )
+    return { notifications_deleted: 0 };
   if ((result === null || result === undefined) && answersNothing(type)) return {};
   if (type === "aula_connect/sick/check" && fields)
     return { same_institution: true, sick_today: null, ...fields };

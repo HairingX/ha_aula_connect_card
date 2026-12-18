@@ -13,6 +13,7 @@ import {
   todayOf,
   UNREAD,
   unreadItem,
+  unreadWith,
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
@@ -32,9 +33,9 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/vacation/list": () => ({ vacations: [] }),
     "aula_connect/vacation_request/list": () => REQUESTS,
     "aula_connect/vacation_request/answer": () => null,
-    "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
-    "aula_connect/thread": () => THREAD_MESSAGES,
-    "aula_connect/thread/read": () => ({ marked: true }),
+    "aula_connect/thread/subscribe": () => MESSAGE_THREADS,
+    "aula_connect/thread/get": () => THREAD_MESSAGES,
+    "aula_connect/thread/mark_read": () => ({ changed: true }),
     "aula_connect/unread/subscribe": () => UNREAD,
     ...overrides,
   };
@@ -88,8 +89,8 @@ describe("what waits for the family", () => {
     expect(texts(card, ".attn .attn-row.is-none .attn-title")).toEqual(["Juleferie"]);
     expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "1"]);
     const types = hass.connection.subscriptions.map(({ message }) => message.type);
-    expect(types).not.toContain("aula_connect/posts/subscribe");
-    expect(types).not.toContain("aula_connect/albums/subscribe");
+    expect(types).not.toContain("aula_connect/post/subscribe");
+    expect(types).not.toContain("aula_connect/album/subscribe");
   });
 
   it("names each count on a narrow card with a word, said once with its count", async () => {
@@ -182,7 +183,7 @@ describe("what waits for the family", () => {
   it("counts a kind it cannot list yet, and says so in the count where it has no page", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(MESSAGING),
-      commands: commands({ "aula_connect/messages/subscribe": () => undefined }),
+      commands: commands({ "aula_connect/thread/subscribe": () => undefined }),
       config: { paths: { notifications: false } },
     });
     expect(texts(card, ".attn .attn-title")).toContain("1 ulæst tråd");
@@ -211,6 +212,7 @@ describe("what waits for the family", () => {
     const ids = [1, 2, 3, 4, 5, 6].map((n) => 610 + n);
     const five = {
       threads: ids.slice(0, 5).map((id, n) => ({ ...thread, id, subject: `Tråd ${String(n)}` })),
+      more: false,
     };
     const unread = {
       unread: {
@@ -221,7 +223,7 @@ describe("what waits for the family", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(MESSAGING),
       commands: commands({
-        "aula_connect/messages/subscribe": () => five,
+        "aula_connect/thread/subscribe": () => five,
         "aula_connect/unread/subscribe": () => unread,
       }),
     });
@@ -259,7 +261,7 @@ describe("what waits for the family", () => {
       children: seeingUnread(MESSAGING),
       commands: commands({
         "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
-        "aula_connect/unread/subscribe": () => ({ unread: {} }),
+        "aula_connect/unread/subscribe": () => unreadWith({}),
       }),
     });
     expect(texts(card, ".attn .empty")).toEqual(["Intet mangler"]);

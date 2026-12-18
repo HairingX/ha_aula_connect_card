@@ -6,7 +6,7 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { listed } from "../fixtures/listed.ts";
-import { MESSAGE_THREADS, THREAD_MESSAGES } from "../fixtures/family.ts";
+import { MESSAGE_THREADS, THREAD_MESSAGES, threadOf } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
@@ -26,10 +26,10 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/messages/subscribe": () => ({ ...MESSAGE_THREADS, more: false }),
-    "aula_connect/thread": () => THREAD_MESSAGES,
-    "aula_connect/thread/read": () => ({ marked: true }),
-    "aula_connect/thread/unread": () => ({ marked: true }),
+    "aula_connect/thread/subscribe": () => ({ ...MESSAGE_THREADS, more: false }),
+    "aula_connect/thread/get": () => THREAD_MESSAGES,
+    "aula_connect/thread/mark_read": () => ({ changed: true }),
+    "aula_connect/thread/mark_unread": () => ({ changed: true }),
     "aula_connect/thread/reply": () => ({ read: true }),
     ...overrides,
   };
@@ -107,7 +107,7 @@ describe("opening a thread, watched frame by frame", () => {
     const answer = later();
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": () => answer.promise }),
+      commands: commands({ "aula_connect/thread/get": () => answer.promise }),
     });
     const frames = recordFrames(card);
     await tap(card, '[data-detail="thread|601"]');
@@ -125,7 +125,7 @@ describe("opening a thread, watched frame by frame", () => {
       const { card } = await mount(MESSAGES, "thu-1000", {
         children: READING,
         commands: commands({
-          "aula_connect/thread": () => {
+          "aula_connect/thread/get": () => {
             throw wsError(code, "Refused");
           },
         }),
@@ -142,7 +142,7 @@ describe("opening a thread, watched frame by frame", () => {
 
   it("asks nothing of a thread listed sensitive, and shows no button", async () => {
     const { card, hass } = await opened({}, { thread: 603 });
-    expect(sentOf(hass, "thread")).toEqual([]);
+    expect(sentOf(hass, "thread/get")).toEqual([]);
     expect(all(card, "dialog button.filled-button")).toEqual([]);
     expect(RAW.test(windowText(card))).toBe(false);
   });
@@ -153,7 +153,7 @@ describe("opening a thread, watched frame by frame", () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/thread": () => {
+        "aula_connect/thread/get": () => {
           calls += 1;
           return calls === 1 ? first.promise : THREAD_MESSAGES;
         },
@@ -216,29 +216,32 @@ describe("a reply, through every answer", () => {
     expect(sentOf(hass, "thread/reply")).toHaveLength(1);
   });
 
-  it.each(["home_assistant_error", "not_allowed", "not_found", "invalid_format", "not_supported"])(
-    "refused with %s: says so, keeps the text and offers it again on a tap",
-    async (code) => {
-      const { card, hass } = await writing({
-        "aula_connect/thread/reply": () => {
-          throw wsError(code, "Refused");
-        },
-      });
-      const frames = recordFrames(card);
-      await tap(card, "dialog .window-actions button", SEND);
-      await settled(card);
-      const views = frames.stop();
-      expect(blanks(views)).toEqual([]);
-      expect(views.filter((view) => RAW.test(view))).toEqual([]);
-      expect(all(card, "dialog .alert")).toHaveLength(1);
-      expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe(
-        "Ja, regntøj.",
-      );
-      expect(present(button(card, SEND)).disabled).toBe(false);
-      expect(texts(card, "dialog .done-line")).toEqual([]);
-      expect(sentOf(hass, "thread/reply")).toHaveLength(1);
-    },
-  );
+  it.each([
+    "home_assistant_error",
+    "not_allowed",
+    "not_found",
+    "invalid_format",
+    "service_validation_error",
+  ])("refused with %s: says so, keeps the text and offers it again on a tap", async (code) => {
+    const { card, hass } = await writing({
+      "aula_connect/thread/reply": () => {
+        throw wsError(code, "Refused");
+      },
+    });
+    const frames = recordFrames(card);
+    await tap(card, "dialog .window-actions button", SEND);
+    await settled(card);
+    const views = frames.stop();
+    expect(blanks(views)).toEqual([]);
+    expect(views.filter((view) => RAW.test(view))).toEqual([]);
+    expect(all(card, "dialog .alert")).toHaveLength(1);
+    expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe(
+      "Ja, regntøj.",
+    );
+    expect(present(button(card, SEND)).disabled).toBe(false);
+    expect(texts(card, "dialog .done-line")).toEqual([]);
+    expect(sentOf(hass, "thread/reply")).toHaveLength(1);
+  });
 
   it("refused with an error slowly, goes from sending back to the form with what was written", async () => {
     const answer = later();
@@ -389,13 +392,13 @@ describe("a reply, through every answer", () => {
 describe("marking a thread read or unread, through every answer", () => {
   const READ = {
     label: "Markér som læst",
-    command: "thread/read",
+    command: "thread/mark_read",
     thread: 601,
     done: "Markeret som læst",
   };
   const UNREAD = {
     label: "Markér som ulæst",
-    command: "thread/unread",
+    command: "thread/mark_unread",
     thread: 602,
     done: "Markeret som ulæst",
   };
@@ -431,7 +434,7 @@ describe("marking a thread read or unread, through every answer", () => {
       sending.click();
       await settled(card);
       expect(sentOf(hass, mark.command)).toHaveLength(1);
-      answer.resolve({ marked: true });
+      answer.resolve({ changed: true });
       await settled(card);
       clean(frames.stop());
       expect(windowText(card)).toContain(mark.done);
@@ -467,7 +470,7 @@ describe("marking a thread read or unread, through every answer", () => {
 
   it.each(MARKS)("%s: done after an error, says both", async (_name, mark) => {
     const { card } = await opened(
-      { [`aula_connect/${mark.command}`]: outcomes(["after"], { marked: true }) },
+      { [`aula_connect/${mark.command}`]: outcomes(["after"], { changed: true }) },
       { thread: mark.thread },
     );
     const frames = recordFrames(card);
@@ -480,7 +483,7 @@ describe("marking a thread read or unread, through every answer", () => {
 
   it.each(MARKS)("%s: not done, offered again and sent on a tap", async (_name, mark) => {
     const { card, hass } = await opened(
-      { [`aula_connect/${mark.command}`]: outcomes(["not_done", "ok"], { marked: true }) },
+      { [`aula_connect/${mark.command}`]: outcomes(["not_done", "ok"], { changed: true }) },
       { thread: mark.thread },
     );
     await tap(card, "dialog .window-actions .filled-button", mark.label);
@@ -523,7 +526,7 @@ describe("marking a thread read or unread, through every answer", () => {
     const { card, hass } = await opened(
       {
         [`aula_connect/${mark.command}`]: outcomes(["lost"]),
-        "aula_connect/request/get": () => ({ status: "done", result: { marked: true } }),
+        "aula_connect/request/get": () => ({ status: "done", result: { changed: true } }),
       },
       { thread: mark.thread },
     );
@@ -590,24 +593,24 @@ describe("reading on in the threads, watched frame by frame", () => {
     vi.unstubAllGlobals();
   });
 
-  const OLDER = {
+  const OLDER = threadOf({
     id: 604,
     subject: "Ældre tråd",
     time: "2026-09-20T08:00:00+02:00",
     text: "<p>Før</p>",
     read: false,
-    sensitive: false,
-    children: [1001],
-    from: "Karen Lund",
-  };
+    child_ids: [1001],
+    started_by: "Karen Lund",
+    participants: ["Karen Lund"],
+  });
 
   it("says while a page comes, then lists it, the list never flashing or standing empty", async () => {
     const page = later();
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/messages/subscribe": () => ({ ...MESSAGE_THREADS, more: true }),
-        "aula_connect/threads/page": () => page.promise,
+        "aula_connect/thread/subscribe": () => ({ ...MESSAGE_THREADS, more: true }),
+        "aula_connect/thread/list": () => page.promise,
       }),
     });
     const frames = recordFrames(card, listText);
@@ -618,8 +621,8 @@ describe("reading on in the threads, watched frame by frame", () => {
     const views = frames.stop();
     expect(views.length).toBeGreaterThan(1);
     clean(views);
-    expect(sentOf(hass, "threads/page")).toEqual([
-      { type: "aula_connect/threads/page", entry_id: ENTRY, page: 1 },
+    expect(sentOf(hass, "thread/list")).toEqual([
+      { type: "aula_connect/thread/list", entry_id: ENTRY, page: 1 },
     ]);
     expect(texts(card, ".read-on-end")).toEqual(["Ikke flere tråde"]);
   });
@@ -630,8 +633,8 @@ describe("reading on in the threads, watched frame by frame", () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/messages/subscribe": () => ({ ...MESSAGE_THREADS, more: true }),
-        "aula_connect/threads/page": () => {
+        "aula_connect/thread/subscribe": () => ({ ...MESSAGE_THREADS, more: true }),
+        "aula_connect/thread/list": () => {
           if (fails) throw wsError("home_assistant_error", "Down");
           return retry.promise;
         },
@@ -647,7 +650,7 @@ describe("reading on in the threads, watched frame by frame", () => {
     retry.resolve({ threads: [OLDER], more: false });
     await settled(card);
     clean(frames.stop());
-    expect(sentOf(hass, "threads/page")).toHaveLength(2);
+    expect(sentOf(hass, "thread/list")).toHaveLength(2);
     expect(texts(card, ".news-title").at(-1)).toBe("Ældre tråd Ulæst");
   });
 
@@ -656,9 +659,9 @@ describe("reading on in the threads, watched frame by frame", () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/messages/subscribe": () => ({ ...MESSAGE_THREADS, more: true }),
-        "aula_connect/threads/page": () => ({ threads: [OLDER], more: false }),
-        "aula_connect/thread/read": () => answer.promise,
+        "aula_connect/thread/subscribe": () => ({ ...MESSAGE_THREADS, more: true }),
+        "aula_connect/thread/list": () => ({ threads: [OLDER], more: false }),
+        "aula_connect/thread/mark_read": () => answer.promise,
       }),
     });
     await settled(card);
@@ -666,11 +669,11 @@ describe("reading on in the threads, watched frame by frame", () => {
     await settled(card);
     const frames = recordFrames(card);
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
-    answer.resolve({ marked: true });
+    answer.resolve({ changed: true });
     await settled(card);
     clean(frames.stop());
-    expect(sentOf(hass, "thread/read")).toEqual([
-      { type: "aula_connect/thread/read", entry_id: ENTRY, thread_id: 604, page: 1 },
+    expect(sentOf(hass, "thread/mark_read")).toEqual([
+      { type: "aula_connect/thread/mark_read", entry_id: ENTRY, thread_id: 604, page: 1 },
     ]);
     expect(windowText(card)).toContain("Markeret som læst");
   });
@@ -713,7 +716,7 @@ describe("in between, deeper", () => {
   it("checks once on Tjek igen while the check is slow, and then says what it found", async () => {
     const check = later();
     const { card, hass } = await opened({
-      "aula_connect/thread/read": outcomes(["unknown"]),
+      "aula_connect/thread/mark_read": outcomes(["unknown"]),
       "aula_connect/unsettled/check": () => check.promise,
     });
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
@@ -738,18 +741,18 @@ describe("in between, deeper", () => {
 
   it("closed while a read mark sends and opened again, the late answer leaves the new window whole", async () => {
     const answer = later();
-    const { card, hass } = await opened({ "aula_connect/thread/read": () => answer.promise });
+    const { card, hass } = await opened({ "aula_connect/thread/mark_read": () => answer.promise });
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
     await tap(card, "dialog .detail-close");
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
     const frames = recordFrames(card);
-    answer.resolve({ marked: true });
+    answer.resolve({ changed: true });
     await settled(card);
     const views = frames.stop();
     expect(blanks(views)).toEqual([]);
     expect(views.filter((view) => RAW.test(view))).toEqual([]);
-    expect(sentOf(hass, "thread/read")).toHaveLength(1);
+    expect(sentOf(hass, "thread/mark_read")).toHaveLength(1);
   });
 
   it("sends the text as written when the reply was tapped, not what was typed while it sends", async () => {

@@ -600,7 +600,7 @@ function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChan
       about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
     }),
     ...concerning(list, {
-      commands: ["message/reply", "thread/reply"],
+      commands: ["thread/reply"],
       entryId: current.entryFor("messages").entry_id,
       about: (about) => threads.includes(String(about.thread_id)),
     }),

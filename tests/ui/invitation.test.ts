@@ -5,7 +5,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child, WeekData } from "../../src/core/types.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
-import { todayOf, UNREAD, unreadItem } from "../fixtures/family.ts";
+import { notificationOf, todayOf, UNREAD, unreadItem } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVENT_DETAILS, local, MEETING_TIMES, seeingUnread } from "../fixtures/week.ts";
@@ -1115,7 +1115,7 @@ describe("a repeating event from the week", () => {
 
 describe("the overview", () => {
   const CALENDAR = [
-    unreadItem("5:4712", { event_type: "invited_to_event", event_id: 4712 }),
+    unreadItem("5:4712", { event_type: "invited_to_event_response_required", event_id: 4712 }),
     unreadItem("5:4711", {
       event_type: "invited_to_school_home_meeting",
       event_id: 4711,
@@ -1130,10 +1130,11 @@ describe("the overview", () => {
       "aula_connect/unread/subscribe": () => ({
         unread: { ...UNREAD.unread, calendar: CALENDAR },
       }),
-      "aula_connect/notifications/items": (message) => ({
+      "aula_connect/notification/list": (message) => ({
         kind: message.kind,
         clearable: true,
-        items: items(),
+        notifications: items(),
+        message_notification_count: 0,
       }),
       "aula_connect/event/answer": answer,
     };
@@ -1143,17 +1144,14 @@ describe("the overview", () => {
     const party: Fields = { ...EVENT_DETAILS[4712], participants: null };
     const told: Told = { events: { 4712: { participants: null } } };
     const listed = (): unknown[] => [
-      { ...CALENDAR[0], time: null, title: null, event: party },
-      {
-        ...CALENDAR[1],
-        time: null,
-        title: null,
+      notificationOf(present(CALENDAR[0]), { event: party }),
+      notificationOf(present(CALENDAR[1]), {
         event: {
           ...EVENT_DETAILS[4711],
           deadline_passed: false,
           children: [{ child_id: 1001, booked: null }],
         },
-      },
+      }),
     ];
     const { card, hass } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(ANSWERING),
@@ -1174,8 +1172,8 @@ describe("the overview", () => {
       "Halloween-fest i SFO Svar senest 29. okt.",
     ]);
     expect(all(card, '.attn .attn-row.is-none[data-detail^="invite|"]')).toHaveLength(2);
-    expect(calls(hass, "notifications/items")).toEqual([
-      { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "calendar" },
+    expect(calls(hass, "notification/list")).toEqual([
+      { type: "aula_connect/notification/list", entry_id: "entry-a", kind: "calendar" },
     ]);
     await tap(card, '.attn [data-detail="invite|4712"]');
     expect(calls(hass, "event/get")).toEqual([
@@ -1186,7 +1184,7 @@ describe("the overview", () => {
     await settled(card);
     await settled(card);
     expect(windowText(card)).toContain("Svaret er sendt.");
-    expect(calls(hass, "notifications/items")).toHaveLength(2);
+    expect(calls(hass, "notification/list")).toHaveLength(2);
     expect(texts(card, '.attn .attn-row[data-detail^="invite|"]')).toEqual([
       "Skole-hjem-samtaler 3.B Book en tid til Ida · Svar senest 23. okt.",
     ]);
@@ -1211,9 +1209,7 @@ describe("the overview", () => {
         );
       },
       commands: overviewCommands(
-        () => [
-          { ...CALENDAR[0], time: null, title: null, event: series(null), occurrence: invited },
-        ],
+        () => [notificationOf(present(CALENDAR[0]), { event: series(null), occurrence: invited })],
         () => ({ after_error: false }),
       ),
     });
@@ -1238,7 +1234,7 @@ describe("the overview", () => {
       children: seeingUnread(ANSWERING),
       today: todayOf,
       commands: overviewCommands(
-        () => [{ ...CALENDAR[0], time: null, title: null, event: party }],
+        () => [notificationOf(present(CALENDAR[0]), { event: party })],
         () => null,
       ),
     });
@@ -1256,7 +1252,7 @@ describe("the overview", () => {
       today: todayOf,
       setup: telling({ events: { 4712: { participants: null } } }),
       commands: overviewCommands(
-        () => [{ ...CALENDAR[0], time: null, title: null, event: party }],
+        () => [notificationOf(present(CALENDAR[0]), { event: party })],
         answer.command,
       ),
     });
@@ -1275,7 +1271,7 @@ describe("the overview", () => {
       today: todayOf,
       setup: telling({ events: { 4711: UNLISTED_MEETING } }),
       commands: overviewCommands(
-        () => [{ ...CALENDAR[1], time: null, title: null, event: unlisted }],
+        () => [notificationOf(present(CALENDAR[1]), { event: unlisted })],
         answer.command,
       ),
     });
@@ -1296,7 +1292,7 @@ describe("the overview", () => {
       ),
     });
     await settled(card);
-    expect(calls(hass, "notifications/items")).toEqual([]);
+    expect(calls(hass, "notification/list")).toEqual([]);
     expect(texts(card, ".attn-group-head")).not.toContain("Invitationer2");
   });
 });

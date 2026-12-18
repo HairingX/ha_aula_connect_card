@@ -29,7 +29,7 @@ const ABSENCE: Commands = {
     message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
   "aula_connect/vacation/list": (message) =>
     message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
-  "aula_connect/threads": () => THREADS,
+  "aula_connect/child/thread/list": () => THREADS,
 };
 
 /** A deferred answer a test resolves or rejects when it chooses. */
@@ -98,12 +98,12 @@ const WINDOWS: readonly Window[] = [
   },
   {
     name: "a post's window",
-    command: "post/seen",
+    command: "post/mark_seen",
     mount: (answer, language) =>
       mount("aula-connect-news-card", "thu-1000", {
         children: EVERY,
         ...(language === undefined ? {} : { language }),
-        commands: { "aula_connect/posts/subscribe": () => POSTS, ...answer },
+        commands: { "aula_connect/post/subscribe": () => POSTS, ...answer },
       }),
     open: [['[data-detail="post|9001"]']],
     send: [PRIMARY, "Markér"],
@@ -173,7 +173,7 @@ describe("a change answered slowly", () => {
       sendButton(card, window)?.click();
       await settled(card);
       expect(sentOf(hass, window.command)).toHaveLength(1);
-      answer.resolve(window.command === "post/seen" ? { marked: 1 } : null);
+      answer.resolve(window.command === "post/mark_seen" ? { notifications_deleted: 1 } : null);
       await settled(card);
       await settled(card);
       const views = frames.stop();
@@ -373,7 +373,7 @@ describe("a window closed while its change is sent", () => {
       await tap(card, ...window.send);
       await tap(card, "dialog .close, dialog [aria-label='Luk']");
       expect(windowText(card)).toBe("");
-      answer.resolve(window.command === "post/seen" ? { marked: 1 } : null);
+      answer.resolve(window.command === "post/mark_seen" ? { notifications_deleted: 1 } : null);
       await settled(card);
       await settled(card);
       const frames = framesOf(card, window);
@@ -537,7 +537,7 @@ describe("a window closed while its answer is lost", () => {
           id: "u-own",
           command: window.command,
           same: String(hass.requests[0]?.request),
-          ...(window.command === "post/seen"
+          ...(window.command === "post/mark_seen"
             ? { about: { from: null, to: null, post_id: 9001 } }
             : {}),
         }),
@@ -561,7 +561,7 @@ describe("a post's window, its subscription ended", () => {
     const window = present(WINDOWS[2]);
     const { card, hass } = await opened(window, {});
     const frames = framesOf(card, window);
-    hass.connection.last("aula_connect/posts/subscribe").callback({ ended: true });
+    hass.connection.last("aula_connect/post/subscribe").callback({ ended: true });
     await settled(card);
     hass.connection.reloaded(String(EVERY[0]?.entry_id));
     await settled(card);

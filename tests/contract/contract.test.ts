@@ -37,12 +37,24 @@ import {
   weekData,
 } from "../fixtures/week.ts";
 import {
+  ALBUM,
+  ALBUMS,
+  CONTACT_GROUPS,
+  CONTACTS,
+  EVERY_UNREAD,
   goneHomeOf,
+  MESSAGE_THREADS,
+  notificationItems,
   OPENING_HOURS,
+  POSTS,
   REQUESTS,
+  THREAD_MESSAGES,
+  THREADS,
   todayOf,
+  UNREAD,
   VACATIONS,
 } from "../fixtures/family.ts";
+import { UNREAD_KINDS } from "../../src/core/types.ts";
 import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
 import { coverageProblems } from "../global-setup.ts";
 
@@ -85,13 +97,24 @@ describe("what is not moved yet", () => {
   });
 
   it("is held to nothing, as what the card sends now", () => {
-    expect(isPending("aula_connect/messages/subscribe")).toBe(true);
-    expect(isPending("aula_connect/message/reply")).toBe(true);
-    expect(isFinal("aula_connect/thread/subscribe")).toBe(false);
+    expect(isPending("aula_connect/pack/changes/add")).toBe(true);
+    expect(isPending("aula_connect/thread/subscribe")).toBe(false);
+    expect(isFinal("aula_connect/pack/change/create")).toBe(false);
+    expect(isFinal("aula_connect/thread/subscribe")).toBe(true);
     expect(isFinal("aula_connect/week/subscribe")).toBe(true);
     expect(() => {
-      checkAnswer("aula_connect/thread/subscribe", "event", { anything: true });
+      checkAnswer("aula_connect/pack/change/create", "result", { anything: true });
     }).not.toThrow();
+  });
+
+  it("is only what is brought, every other command moved to its final shape", () => {
+    expect(Object.keys(PENDING).sort()).toEqual([
+      "aula_connect/pack/change/create",
+      "aula_connect/pack/preview",
+      "aula_connect/pack/standard/update",
+      "aula_connect/pack/thing/update",
+    ]);
+    expect([...RETIRING]).toEqual([]);
   });
 });
 
@@ -278,6 +301,22 @@ describe("the fixtures", () => {
         "result",
         { event },
       ]),
+      ["aula_connect/thread/subscribe", "event", MESSAGE_THREADS],
+      ["aula_connect/thread/list", "result", MESSAGE_THREADS],
+      ["aula_connect/child/thread/list", "result", THREADS],
+      ["aula_connect/thread/get", "result", THREAD_MESSAGES],
+      ["aula_connect/post/subscribe", "event", POSTS],
+      ["aula_connect/album/subscribe", "event", ALBUMS],
+      ["aula_connect/album/get", "result", ALBUM],
+      ["aula_connect/contact_group/subscribe", "event", CONTACT_GROUPS],
+      ["aula_connect/contact_group/get", "result", CONTACTS],
+      ["aula_connect/unread/subscribe", "event", UNREAD],
+      ["aula_connect/unread/subscribe", "event", EVERY_UNREAD],
+      ...UNREAD_KINDS.map((kind): [string, "result", unknown] => [
+        "aula_connect/notification/list",
+        "result",
+        notificationItems({ kind }),
+      ]),
     ];
     for (const [type, part, payload] of answers) {
       expect(isFinal(type)).toBe(true);
@@ -343,8 +382,9 @@ describe("the check of a whole run", () => {
       "aula_connect/children is not in the contract",
       "aula_connect/info is never sent",
     ]);
-    sent.delete("aula_connect/message/reply");
-    expect(coverageProblems(sent)).toContain("aula_connect/message/reply is never sent");
+    expect(
+      coverageProblems(sent, REQUIRED_REVISION, new Set(["aula_connect/old/command"])),
+    ).toContain("aula_connect/old/command is never sent");
   });
 
   it("names a command sent that needs a later revision than the card requires", () => {

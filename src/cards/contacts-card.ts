@@ -138,7 +138,7 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
   // Reads the groups again, and the children of each list once they are read.
   #refresh(logins: readonly { entry_id: string }[]): Refresh {
     return this.refresher(
-      "contacts",
+      "contact_group",
       logins.map((entry) => entry.entry_id),
       "contact_groups",
       () => {

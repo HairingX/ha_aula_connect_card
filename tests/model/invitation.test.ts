@@ -121,7 +121,7 @@ describe("a meeting's times", () => {
 describe("what waits for the family in the calendar", () => {
   function item(id: number, event: EventById | null): NotificationItem {
     return {
-      id: `5:${String(id)}`,
+      key: `5:${String(id)}`,
       event_type: "invitation",
       child_id: null,
       event_id: event === null ? null : id,

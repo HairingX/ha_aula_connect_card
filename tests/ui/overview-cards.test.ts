@@ -414,7 +414,7 @@ describe("the overview", () => {
       today: todayOf,
       commands: {
         "aula_connect/sick/report": () => ({ route: "aula" }),
-        "aula_connect/threads": () => ({ threads: [] }),
+        "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }),
       },
     });
     await tap(card, ".presence", "Mødt 07.05");
@@ -440,7 +440,7 @@ describe("the overview", () => {
   it("opens the message from the presence of a child reported sick", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: sickToday,
-      commands: { "aula_connect/threads": () => ({ threads: [] }) },
+      commands: { "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }) },
     });
     await tap(card, ".presence", "Syg");
     expect(windowText(card)).toContain("Nu Syg");

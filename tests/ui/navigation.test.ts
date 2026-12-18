@@ -473,7 +473,7 @@ describe("windows opened from the child's window", () => {
           same_institution: true,
           sick_today: false,
         }),
-        "aula_connect/threads": () => ({ threads: [] }),
+        "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }),
       }),
     });
     await tap(card, '[data-detail="child|1001"]');
@@ -506,7 +506,7 @@ describe("Coming and going's absence", () => {
           same_institution: true,
           sick_today: false,
         }),
-        "aula_connect/threads": () => ({ threads: [] }),
+        "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }),
         "aula_connect/vacation/list": () => ({ vacations: [] }),
         "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
       }),

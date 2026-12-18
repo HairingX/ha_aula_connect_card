@@ -5,7 +5,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, selection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { fillMessage } from "../../src/ui/sick.ts";
-import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
 import { SECOND_ENTRY, THREADS, todayOf } from "../fixtures/family.ts";
 import { listed } from "../fixtures/listed.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
@@ -50,8 +50,8 @@ function commands(overrides: Record<string, (message: Record<string, unknown>) =
   return {
     "aula_connect/sick/report": () => ({ route: "aula" }),
     "aula_connect/sick/undo": () => ({ route: "aula" }),
-    "aula_connect/threads": () => THREADS,
-    "aula_connect/message/reply": () => null,
+    "aula_connect/child/thread/list": () => THREADS,
+    "aula_connect/thread/reply": () => null,
     ...overrides,
   };
 }
@@ -167,9 +167,9 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([
       { type: "aula_connect/sick/report", entry_id: "entry-a", child_id: 1001 },
     ]);
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toEqual([
       {
-        type: "aula_connect/message/reply",
+        type: "aula_connect/thread/reply",
         entry_id: "entry-a",
         child_id: 1001,
         thread_id: 501,
@@ -188,17 +188,25 @@ describe("the sick card", () => {
       today: day({}),
       config: { sick_threads: [{ child: 1001, thread: "501" }] },
       commands: commands({
-        "aula_connect/threads": () => ({ ...THREADS, remembered: "502" }),
+        "aula_connect/child/thread/list": () => ({
+          ...THREADS,
+          remembered: { thread_id: 502, stale: false },
+        }),
       }),
     });
     await choose(card, "Ida");
-    expect(sent(hass.callWS.mock.calls, "threads")).toEqual([
-      { type: "aula_connect/threads", entry_id: "entry-a", child_id: 1001, thread_ids: [501] },
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toEqual([
+      {
+        type: "aula_connect/child/thread/list",
+        entry_id: "entry-a",
+        child_id: 1001,
+        thread_ids: [501],
+      },
     ]);
     expect(texts(card, "dialog .thread-chosen .thread-subject")).toEqual(["Sygdom 3.B"]);
     expect(all(card, "dialog .alert")).toEqual([]);
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toMatchObject([{ thread_id: 501 }]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toMatchObject([{ thread_id: 501 }]);
   });
 
   it("asks for a thread again where the one set can no longer be replied in", async () => {
@@ -224,24 +232,24 @@ describe("the sick card", () => {
     await choose(card, "Ida");
     expect(find(card, "dialog .switch-row").getAttribute("aria-checked")).toBe("false");
     expect(all(card, "dialog textarea")).toEqual([]);
-    expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toEqual([]);
     expect(windowText(card)).not.toContain("slået fra");
     expect(find(card, PRIMARY).textContent).toContain("Meld syg i dag");
     await tap(card, "dialog .switch-row");
-    expect(sent(hass.callWS.mock.calls, "threads")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toHaveLength(1);
     expect(find(card, PRIMARY).textContent).toContain("Meld syg i dag og send besked");
     await tap(card, "dialog .switch-row");
     expect(all(card, "dialog textarea")).toEqual([]);
     await tap(card, PRIMARY, "Meld syg i dag");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).not.toContain("Beskeden er sendt");
     await tap(card, "dialog .window-actions .text-button", "Skriv en besked");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Luk", "Send besked"]);
     expect(all(card, "dialog .switch-row")).toEqual([]);
     await tap(card, PRIMARY, "Send besked");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
-    expect(sent(hass.callWS.mock.calls, "threads")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toHaveLength(1);
   });
 
   it("waits with taking a report back for the connection, in the first step as after a report", async () => {
@@ -276,7 +284,7 @@ describe("the sick card", () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
-        "aula_connect/message/reply": () => {
+        "aula_connect/thread/reply": () => {
           if (fails) throw wsError("home_assistant_error", "Aula could not be reached");
           return null;
         },
@@ -289,7 +297,7 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     fails = false;
     await tap(card, PRIMARY, "Send igen");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(2);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(2);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(windowText(card)).toContain("Beskeden er sendt i Sygdom 3.B");
     expect(windowText(card)).not.toContain("ikke sendt");
@@ -300,7 +308,10 @@ describe("the sick card", () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
-        "aula_connect/threads": () => ({ ...THREADS, remembered: 77, remembered_stale: true }),
+        "aula_connect/child/thread/list": () => ({
+          ...THREADS,
+          remembered: { thread_id: 77, stale: true },
+        }),
       }),
     });
     await choose(card, "Ida");
@@ -318,7 +329,7 @@ describe("the sick card", () => {
     expect(find(card, PRIMARY).disabled).toBe(false);
     await tap(card, "dialog .window-actions .text-button", "Annullér");
     expect(windowText(card)).toBe("");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
   });
 
@@ -349,7 +360,9 @@ describe("the sick card", () => {
   it("says when there is no thread, or the threads cannot be had", async () => {
     const { card } = await mountSick("thu-1000", {
       today: day({ today: true }),
-      commands: commands({ "aula_connect/threads": () => ({ threads: [] }) }),
+      commands: commands({
+        "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }),
+      }),
     });
     await choose(card, "Ida");
     expect(windowText(card)).toContain("Ingen tråd om Ida at skrive i");
@@ -357,18 +370,20 @@ describe("the sick card", () => {
     unmountAll();
     const { card: reporting, hass } = await mountSick("thu-1000", {
       today: day({}),
-      commands: commands({ "aula_connect/threads": () => ({ threads: [] }) }),
+      commands: commands({
+        "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }),
+      }),
     });
     await choose(reporting, "Ida");
     expect(windowText(reporting)).toContain("Ingen tråd om Ida at skrive i");
     await tap(reporting, PRIMARY, "Meld syg i dag");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
     unmountAll();
     const { card: failing } = await mountSick("thu-1000", {
       today: day({ today: true }),
       commands: commands({
-        "aula_connect/threads": () => {
+        "aula_connect/child/thread/list": () => {
           throw wsError("unknown_command", "Unknown command.");
         },
       }),
@@ -381,7 +396,7 @@ describe("the sick card", () => {
     const { card } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
-        "aula_connect/threads": () => rejectedWith(lostCommand()),
+        "aula_connect/child/thread/list": () => rejectedWith(lostCommand()),
         "aula_connect/sick/check": () => rejectedWith(lostCommand()),
       }),
     });
@@ -426,7 +441,7 @@ describe("the sick card", () => {
     ]);
     await tap(card, "dialog .choice:not(.face-choice)", "Peter");
     expect(
-      sent(hass.callWS.mock.calls, "threads").map(
+      sent(hass.callWS.mock.calls, "child/thread/list").map(
         (message) => (message as { entry_id: string }).entry_id,
       ),
     ).toEqual(["entry-a", "entry-b"]);
@@ -453,7 +468,7 @@ describe("the sick card", () => {
     const { card } = await mountSick("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       today: day({}),
-      commands: commands({ "aula_connect/threads": threads }),
+      commands: commands({ "aula_connect/child/thread/list": threads }),
     });
     await choose(card, "Ida");
     await tap(card, "dialog .choice:not(.face-choice)", "Peter");
@@ -479,24 +494,25 @@ describe("the sick card", () => {
     });
     await choose(card, "Ida");
     await tap(card, "dialog .choice:not(.face-choice)", "Peter");
-    expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toEqual([]);
   });
 
   it("writes without reporting, in a thread whose last activity is unknown", async () => {
+    sendingOffContract();
     const { card, hass } = await mountSick("thu-1000", {
       children: allowing(["messages"]),
       today: day({}),
       commands: commands({
-        "aula_connect/threads": () => ({
-          threads: [{ ...THREADS.threads[0], last_activity: "" }],
-          remembered: 501,
+        "aula_connect/child/thread/list": () => ({
+          threads: [{ ...THREADS.threads[0], time: "" }],
+          remembered: { thread_id: 501, stale: false },
         }),
       }),
     });
     await choose(card, "Ida");
     expect(texts(card, ".thread-meta")).toEqual(["Karen Lund"]);
     await tap(card, PRIMARY, "Send besked");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
     expect(windowText(card)).toContain("Beskeden er sendt i Sygdom 3.B");
     expect(windowText(card)).not.toContain("meldt syg i dag");
   });
@@ -631,7 +647,7 @@ describe("the sick card", () => {
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).not.toContain("slået fra");
     expect(windowText(card)).not.toContain("Beskeden er sendt");
-    expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toEqual([]);
     await tap(card, "dialog .done-line .text-button", "Fortryd sygemeldingen");
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
@@ -714,8 +730,8 @@ describe("the sick card", () => {
         (message) => (message as { entry_id: string }).entry_id,
       );
     expect(entries("sick/report")).toEqual(["entry-b"]);
-    expect(entries("threads")).toEqual(["entry-a"]);
-    expect(entries("message/reply")).toEqual(["entry-a"]);
+    expect(entries("child/thread/list")).toEqual(["entry-a"]);
+    expect(entries("thread/reply")).toEqual(["entry-a"]);
     expect(entries("sick/undo")).toEqual(["entry-b"]);
   });
 
@@ -738,8 +754,8 @@ describe("the sick card", () => {
         (message) => (message as { entry_id: string }).entry_id,
       );
     expect(entries("sick/report")).toEqual(["entry-a"]);
-    expect(entries("threads")).toEqual(["entry-b"]);
-    expect(entries("message/reply")).toEqual(["entry-b"]);
+    expect(entries("child/thread/list")).toEqual(["entry-b"]);
+    expect(entries("thread/reply")).toEqual(["entry-b"]);
     expect(entries("sick/undo")).toEqual(["entry-a"]);
   });
 
@@ -924,7 +940,7 @@ describe("choosing the child", () => {
     expect(pressed()).toEqual([]);
     expect(find(card, PRIMARY, "Meld syg").disabled).toBe(true);
     expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
-    expect(sent(hass.callWS.mock.calls, "threads")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toEqual([]);
     await tap(card, "dialog .face-choice", "Ida");
     expect(find(card, PRIMARY, "Meld syg i dag og send besked").disabled).toBe(false);
     await tap(card, "dialog .face-choice", "Oskar");
@@ -939,7 +955,7 @@ describe("choosing the child", () => {
     ]);
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toMatchObject([{ child_id: 1002 }]);
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toMatchObject([{ child_id: 1002 }]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toMatchObject([{ child_id: 1002 }]);
   });
 
   it("keeps what was written for a child while another is looked at", async () => {
@@ -1003,7 +1019,7 @@ describe("choosing the child", () => {
     expect(texts(card, "dialog .window-actions button")).toEqual(["Luk", "Send besked"]);
     await tap(card, PRIMARY, "Send besked");
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toMatchObject([{ child_id: 1001 }]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toMatchObject([{ child_id: 1001 }]);
     expect(texts(card, "dialog .window-actions button")).toEqual(["Færdig"]);
   });
 
@@ -1019,7 +1035,7 @@ describe("choosing the child", () => {
     expect(windowText(card)).toContain("Ida kan ikke meldes syg herfra. Meld syg i Aula.");
     expect(all(card, "dialog .switch-row")).toEqual([]);
     expect(all(card, "dialog textarea")).toHaveLength(1);
-    expect(sent(hass.callWS.mock.calls, "threads")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "child/thread/list")).toHaveLength(1);
     expect(find(card, PRIMARY, "Send besked").disabled).toBe(false);
   });
 
@@ -1095,7 +1111,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
-        "aula_connect/message/reply": outcomes(["lost"]),
+        "aula_connect/thread/reply": outcomes(["lost"]),
         "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
@@ -1108,7 +1124,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
       `Beskeden blev ikke sendt. ${NOT_DONE_UNANSWERED}`,
     ]);
     expect(find(card, PRIMARY, "Send igen").disabled).toBe(false);
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
   });
 
   it("reads back a report's taking back, never taking it back again on a tap", async () => {
@@ -1177,7 +1193,7 @@ describe("a report or a message Aula answered with an error", () => {
     expect(windowText(card)).toContain(after("sygemeldingen er registreret"));
     expect(texts(card, "dialog .window-actions button")).toEqual(["Skriv en besked", "Færdig"]);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toEqual([]);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
     expect(selection().senders.get(1001)).toBe("entry-a");
   });
 
@@ -1231,7 +1247,7 @@ describe("a report or a message Aula answered with an error", () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
-        "aula_connect/message/reply": outcomes(["unknown", "after"]),
+        "aula_connect/thread/reply": outcomes(["unknown", "after"]),
         "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
     });
@@ -1250,7 +1266,7 @@ describe("a report or a message Aula answered with an error", () => {
     expect(sent(hass.callWS.mock.calls, "unsettled/check")).toEqual([check, check]);
     expect(texts(card, "dialog .alert")).toEqual([`Beskeden blev ikke sendt. ${NOT_DONE}`]);
     await tap(card, PRIMARY, "Send igen");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(2);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(2);
     expect(windowText(card)).toContain("Beskeden er sendt i Sygdom 3.B");
     expect(windowText(card)).toContain(after("beskeden er sendt"));
   });
@@ -1259,14 +1275,14 @@ describe("a report or a message Aula answered with an error", () => {
     const { card, hass } = await mountSick("thu-1000", {
       today: day({}),
       commands: commands({
-        "aula_connect/message/reply": outcomes(["unknown"]),
+        "aula_connect/thread/reply": outcomes(["unknown"]),
         "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await choose(card, "Ida");
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(1);
+    expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
     expect(windowText(card)).toContain("Beskeden er sendt i Sygdom 3.B");
     expect(windowText(card)).toContain(after("beskeden er sendt"));
     expect(texts(card, "dialog .alert")).toEqual([]);
@@ -1276,7 +1292,7 @@ describe("a report or a message Aula answered with an error", () => {
 describe("its own change on its way, as Aula Connect lists it", () => {
   const OWN_CHANGES = [
     { change: "the report", command: "sick/report", writes: false, undoes: false },
-    { change: "the message", command: "message/reply", writes: true, undoes: false },
+    { change: "the message", command: "thread/reply", writes: true, undoes: false },
     { change: "the report's taking back", command: "sick/undo", writes: false, undoes: true },
   ] as const;
 
@@ -1317,7 +1333,7 @@ describe("its own change on its way, as Aula Connect lists it", () => {
       expect(windowText(card)).not.toContain("På vej til Aula");
       expect(windowText(card)).not.toContain("Det kan ikke ses");
       expect(windowText(card)).not.toContain("Tjek igen");
-      answer({ route: "aula" });
+      answer(writes ? { read: true } : { route: "aula" });
       await settled(card);
     },
   );

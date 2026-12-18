@@ -21,7 +21,7 @@ import {
   rememberLanguage,
   rememberThreads,
 } from "../../src/core/memory.ts";
-import { SECOND_ENTRY, THREADS } from "../fixtures/family.ts";
+import { READ_THREADS, SECOND_ENTRY } from "../fixtures/family.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 afterEach(() => {
@@ -184,8 +184,8 @@ describe("the family's cards' configuration", () => {
 describe("the dashboard's editor, for the family's cards", () => {
   it("offers each child's threads that can be replied in, a shared one once", () => {
     rememberChildren(CHILDREN);
-    const [open, closed] = THREADS.threads as [Thread, Thread];
-    rememberThreads(1001, THREADS.threads);
+    const [open, closed] = READ_THREADS.threads as [Thread, Thread];
+    rememberThreads(1001, READ_THREADS.threads);
     rememberThreads(1002, [
       open,
       closed,

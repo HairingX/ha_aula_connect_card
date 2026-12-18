@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import type { Child, HassEntity } from "../../src/core/types.ts";
+import type { Child, HassEntity, ThreadList } from "../../src/core/types.ts";
 import { CHILDREN, EVENT_DETAILS } from "./week.ts";
 
 const [IDA_CHILD] = CHILDREN as [Child, Child];
@@ -83,8 +83,49 @@ export function goneHomeOf(child: Child): Record<string, unknown> {
   };
 }
 
+/** A thread as Aula Connect sends it, every key told: what `fields` gives, else nothing. */
+export function threadOf(fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: 0,
+    subject: "",
+    time: "2026-10-01T08:00:00+00:00",
+    text: null,
+    read: true,
+    sensitive: false,
+    child_ids: [],
+    started_by: null,
+    can_reply: true,
+    participants: [],
+    ...fields,
+  };
+}
+
 /** The threads a family can write to Ida's teachers in, the newest first. */
 export const THREADS = {
+  threads: [
+    threadOf({
+      id: 501,
+      subject: "Sygdom 3.B",
+      time: "2026-10-20T07:30:00+00:00",
+      child_ids: [1001],
+      started_by: "Karen Lund",
+      participants: ["Karen Lund"],
+    }),
+    threadOf({
+      id: 502,
+      subject: "Ugebrev",
+      time: "2026-10-16T12:00:00+00:00",
+      child_ids: [1001],
+      started_by: "Karen Lund",
+      can_reply: false,
+      participants: ["Karen Lund", "Bo Holm"],
+    }),
+  ],
+  remembered: { thread_id: 501, stale: false },
+};
+
+/** `THREADS` as the cards read it. */
+export const READ_THREADS: ThreadList = {
   threads: [
     {
       thread_id: 501,
@@ -94,7 +135,7 @@ export const THREADS = {
       can_reply: true,
     },
     {
-      thread_id: "502",
+      thread_id: 502,
       subject: "Ugebrev",
       last_activity: "2026-10-16T12:00:00+00:00",
       employees: ["Karen Lund", "Bo Holm"],
@@ -162,7 +203,6 @@ export const REQUESTS = {
  * with files for Ida, one for Oskar.
  */
 export const POSTS = {
-  last_seen: "2026-10-27T12:00:00+01:00",
   posts: [
     {
       id: 9001,
@@ -171,14 +211,14 @@ export const POSTS = {
       time: "2026-10-28T09:15:00+01:00",
       unread: true,
       important: true,
-      important_from: "2026-10-28",
-      important_to: "2026-10-30",
+      important_start: "2026-10-28",
+      important_end: "2026-10-31",
       author: "Kontoret",
       institution: "Bakkedal Skole",
       groups: ["Hele skolen"],
-      comments: 0,
+      comment_count: 0,
       attachments: [],
-      children: [1001, 1002],
+      child_ids: [1001, 1002],
     },
     {
       id: 9002,
@@ -187,12 +227,12 @@ export const POSTS = {
       time: "2026-10-27T14:02:00+01:00",
       unread: true,
       important: false,
-      important_from: null,
-      important_to: null,
+      important_start: null,
+      important_end: null,
       author: "Mette Juhl",
       institution: "Bakkedal Skole",
       groups: ["3.B", "4.A", "5.A"],
-      comments: 2,
+      comment_count: 2,
       attachments: [
         {
           name: "tilmelding.pdf",
@@ -201,7 +241,7 @@ export const POSTS = {
           media: false,
         },
       ],
-      children: [1001],
+      child_ids: [1001],
     },
     {
       id: 9003,
@@ -210,14 +250,14 @@ export const POSTS = {
       time: "2026-10-20T08:00:00+02:00",
       unread: false,
       important: false,
-      important_from: null,
-      important_to: null,
+      important_start: null,
+      important_end: null,
       author: "Karen Lund",
       institution: "Bakkedal Skole",
       groups: ["3.B"],
-      comments: 0,
+      comment_count: 0,
       attachments: [],
-      children: [1002],
+      child_ids: [1002],
     },
   ],
 };
@@ -280,7 +320,7 @@ export const ALBUMS = {
       time: "2026-10-28T13:00:00+01:00",
       creator: "Karen Lund",
       thumbnails: [picture(120, "hills")],
-      unread: 2,
+      unseen_count: 2,
     },
     {
       id: 702,
@@ -289,7 +329,7 @@ export const ALBUMS = {
       time: "2026-10-16T12:00:00+02:00",
       creator: "Bo Holm",
       thumbnails: [picture(30)],
-      unread: 0,
+      unseen_count: 0,
     },
     {
       id: 703,
@@ -298,16 +338,34 @@ export const ALBUMS = {
       time: null,
       creator: null,
       thumbnails: [],
-      unread: 0,
+      unseen_count: 0,
     },
   ],
 };
 
+/** A picture as `aula_connect/album/get` answers it, with every key the fields leave out empty. */
+export function mediaOf(fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    video: false,
+    title: null,
+    description: null,
+    time: null,
+    thumbnail: null,
+    large: null,
+    url: null,
+    by: null,
+    tagged: [],
+    child_ids: [],
+    unseen: false,
+    ...fields,
+  };
+}
+
 /** The first album's pictures and a video, two of them unseen, Ida tagged in the first. */
 export const ALBUM = {
   album: ALBUMS.albums[0],
-  total: 5,
-  index: 0,
+  media_count: 5,
+  more: false,
   media: [
     { hue: 120, shape: "hills", video: false, isUnread: true, tags: [1001] },
     { hue: 200, shape: "circle", video: false, isUnread: true, tags: [] },
@@ -326,87 +384,96 @@ export const ALBUM = {
     url: video ? "https://media.example/video.mp4" : picture(hue, shape, [2400, 1800]),
     by: index === 0 ? "Karen Lund" : null,
     tagged: index === 3 ? ["Ida Testesen", "Oskar Testesen", "Bo Sample"] : [],
-    children: tags,
-    unread: isUnread,
+    child_ids: tags,
+    unseen: isUnread,
   })),
 };
 
 /** Three made-up threads: one unread about Ida, one read about both, one marked sensitive. */
 export const MESSAGE_THREADS = {
   threads: [
-    {
+    threadOf({
       id: 601,
       subject: "Tur til skoven fredag",
       time: "2026-10-29T08:15:00+01:00",
       text: "<p>Husk gummistøvler og madpakke.</p>",
       read: false,
-      sensitive: false,
-      children: [1001],
-      from: "Karen Lund",
-    },
-    {
+      child_ids: [1001],
+      started_by: "Karen Lund",
+      participants: ["Karen Lund"],
+    }),
+    threadOf({
       id: 602,
       subject: "Forældremøde 3.B",
       time: "2026-10-27T16:00:00+01:00",
       text: "<p>Tak for i aftes.</p>",
-      read: true,
-      sensitive: false,
-      children: [1001, 1002],
-      from: null,
-    },
-    {
+      child_ids: [1001, 1002],
+      participants: ["Karen Lund"],
+    }),
+    threadOf({
       id: 603,
       subject: "Samtale",
       time: "2026-10-20T10:00:00+02:00",
-      text: null,
-      read: true,
       sensitive: true,
-      children: [1002],
-      from: "Bo Holm",
-    },
+      child_ids: [1002],
+      started_by: "Bo Holm",
+      participants: ["Bo Holm"],
+    }),
   ],
+  more: false,
 };
 
 /** The first thread's messages, the newest first: the teacher, the guardian, another guardian. */
 export const THREAD_MESSAGES = {
-  thread: { id: 601, subject: "Tur til skoven fredag", read: false },
+  thread: {
+    id: 601,
+    subject: "Tur til skoven fredag",
+    read: false,
+    // Marked unread in Aula after it was read to its newest message: no line of where unread starts.
+    last_read: "m4",
+    child_ids: [1001],
+  },
   messages: [
     {
       id: "m4",
-      kind: "Message",
+      kind: "message",
       time: "2026-10-29T08:15:00+01:00",
       html: "<p>Husk gummistøvler og madpakke.</p>",
       from: { name: "Karen Lund", role: "employee", own: false },
+      attachments: [],
     },
     {
       id: "m3",
-      kind: "Message",
+      kind: "message",
       time: "2026-10-28T19:30:00+01:00",
       html: "<p>Skal de have regntøj med?</p>",
       from: { name: "Mette Jensen", role: "guardian", own: false },
+      attachments: [],
     },
     {
       id: "m2",
-      kind: "RecipientsAdded",
+      kind: "recipients_added",
       time: "2026-10-28T12:00:00+01:00",
       html: "",
       from: { name: null, role: "", own: false },
+      attachments: [],
     },
     {
       id: "m1",
-      kind: "Message",
+      kind: "message",
       time: "2026-10-28T11:00:00+01:00",
       html: "<p>Vi glæder os.</p>",
       from: { name: "Lise Testesen", role: "guardian", own: true },
+      attachments: [],
     },
   ],
 };
 
 /** Two made-up groups: Ida's class, and the after-school club both children are in. */
 export const CONTACT_GROUPS = {
-  groups: [
-    { id: 61, name: "3.B", default: true, children: [1001] },
-    { id: 62, name: "SFO Myretuen", default: false, children: [1001, 1002] },
+  contact_groups: [
+    { id: 61, name: "3.B", default: true, child_ids: [1001] },
+    { id: 62, name: "SFO Myretuen", default: false, child_ids: [1001, 1002] },
   ],
 };
 
@@ -436,7 +503,7 @@ const SAM = {
  * child with a guardian Aula tells no relation of and one who shows no way to reach them.
  */
 export const CONTACTS = {
-  group: { id: 61, name: "3.B" },
+  contact_group: { id: 61, name: "3.B" },
   children: [
     {
       id: 53,
@@ -472,11 +539,11 @@ export const CONTACTS = {
 
 /** An item of what is unread, about nothing unless told. */
 export function unreadItem(
-  id: string,
+  key: string,
   about: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
-    id,
+    key,
     event_type: null,
     child_id: null,
     event_id: null,
@@ -491,6 +558,26 @@ export function unreadItem(
   };
 }
 
+/** What `aula_connect/unread/subscribe` sends where only the kinds of `kinds` have anything unread. */
+export function unreadWith(kinds: Record<string, unknown[]>): {
+  unread: Record<string, unknown[]>;
+} {
+  return {
+    unread: {
+      calendar: [],
+      schedule: [],
+      presence: [],
+      messages: [],
+      posts: [],
+      pictures: [],
+      documents: [],
+      administration: [],
+      file_scanning: [],
+      ...kinds,
+    },
+  };
+}
+
 /**
  * What is unread as the posts, albums and threads above have it: two posts, the first album's
  * two pictures, and the first thread.
@@ -502,9 +589,9 @@ export const UNREAD = {
     presence: [],
     messages: [unreadItem("601", { thread_id: 601 })],
     posts: [
-      unreadItem("1:9001", { event_type: "new_post", post_id: 9001 }),
-      unreadItem("1:9002", { event_type: "new_post", post_id: 9002 }),
-      unreadItem("2:9002", { event_type: "new_post", post_id: 9002 }),
+      unreadItem("1:9001", { event_type: "post_shared_with_me", post_id: 9001 }),
+      unreadItem("1:9002", { event_type: "post_shared_with_me", post_id: 9002 }),
+      unreadItem("2:9002", { event_type: "post_shared_with_me", post_id: 9002 }),
     ],
     pictures: [
       unreadItem("3:801", { event_type: "new_media", album_id: 701, media_ids: [801, 802] }),
@@ -538,101 +625,115 @@ export const EVERY_UNREAD = {
         child_id: 1002,
       }),
     ],
-    documents: [unreadItem("8:31", { event_type: "new_secure_document", document_id: 31 })],
+    documents: [
+      unreadItem("8:31", { event_type: "new_or_updated_secure_document", document_id: 31 }),
+    ],
   },
 };
 
 /** How many notifications of messages are unread, as the overview's items of them tell it. */
 export const MESSAGE_NOTIFICATIONS = 2;
 
-/** What `aula_connect/notifications/items` answers of each kind of `EVERY_UNREAD`. */
+/** A notification as `aula_connect/notification/list` lists it, every key told. */
+export function notificationOf(
+  item: Record<string, unknown>,
+  told: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    ...item,
+    time: null,
+    title: null,
+    event: null,
+    occurrence: null,
+    unseen_count: null,
+    vacation_request: null,
+    thread: null,
+    ...told,
+  };
+}
+
+/** What `aula_connect/notification/list` answers of each kind of `EVERY_UNREAD`. */
 export function notificationItems(message: Record<string, unknown>): unknown {
   const kind = String(message.kind);
   const at = (time: string): string => `2026-10-${time}+01:00`;
   const items: Record<string, unknown[]> = {
     calendar: [
-      {
-        ...unreadItem("5:4711", {
+      notificationOf(
+        unreadItem("5:4711", {
           event_type: "invited_to_school_home_meeting",
           event_id: 4711,
           child_id: 1001,
         }),
-        time: at("19T08:12:00"),
-        title: "Skole-hjem-samtaler 3.B",
-        event: EVENT_DETAILS[4711],
-      },
+        {
+          time: at("19T08:12:00"),
+          title: "Skole-hjem-samtaler 3.B",
+          event: EVENT_DETAILS[4711],
+        },
+      ),
     ],
     schedule: [
-      {
-        ...unreadItem("6:1", { event_type: "substitute_added", child_id: 1001 }),
+      notificationOf(unreadItem("6:1", { event_type: "substitute_added", child_id: 1001 }), {
         time: at("29T07:40:00"),
-        title: null,
-      },
+      }),
     ],
     presence: [
-      {
-        ...unreadItem("7:91", {
+      notificationOf(
+        unreadItem("7:91", {
           event_type: "vacation_response_required",
           response_id: 91,
           child_id: 1002,
         }),
-        time: at("26T12:00:00"),
-        title: null,
-        request: {
-          id: 91,
-          child_id: 1002,
-          title: "Juleferie",
-          start: "2026-12-21",
-          end: "2026-12-23",
-          deadline: "2026-11-20",
-          missing_answer: true,
+        {
+          time: at("26T12:00:00"),
+          vacation_request: {
+            id: 91,
+            child_id: 1002,
+            title: "Juleferie",
+            start: "2026-12-21",
+            end: "2026-12-24",
+            deadline: "2026-11-20",
+            missing_answer: true,
+          },
         },
-      },
+      ),
     ],
     messages: [
-      {
-        ...unreadItem("601", { thread_id: 601 }),
+      notificationOf(unreadItem("601", { thread_id: 601 }), {
         time: at("28T15:02:00"),
-        title: null,
         thread: MESSAGE_THREADS.threads[0],
-      },
+      }),
     ],
     posts: [
-      {
-        ...unreadItem("1:9001", { event_type: "new_post", post_id: 9001 }),
+      notificationOf(unreadItem("1:9001", { event_type: "post_shared_with_me", post_id: 9001 }), {
         time: at("28T09:00:00"),
         title: "Juleklip for hele skolen fredag",
-      },
-      {
-        ...unreadItem("1:9002", { event_type: "new_post", post_id: 9002 }),
+      }),
+      notificationOf(unreadItem("1:9002", { event_type: "post_shared_with_me", post_id: 9002 }), {
         time: at("27T13:30:00"),
         title: "Kor for 3.-5. klasse",
-      },
+      }),
     ],
     pictures: [
-      {
-        ...unreadItem("3:801", {
+      notificationOf(
+        unreadItem("3:801", {
           event_type: "new_media",
           album_id: 701,
           media_ids: [801, 802],
         }),
-        time: at("28T13:00:00"),
-        title: "Udflugt til skoven",
-        unseen: 2,
-      },
+        { time: at("28T13:00:00"), title: "Udflugt til skoven", unseen_count: 2 },
+      ),
     ],
     documents: [
-      {
-        ...unreadItem("8:31", { event_type: "new_secure_document", document_id: 31 }),
-        time: at("22T10:00:00"),
-        title: null,
-      },
+      notificationOf(
+        unreadItem("8:31", { event_type: "new_or_updated_secure_document", document_id: 31 }),
+        { time: at("22T10:00:00") },
+      ),
     ],
   };
   return {
     kind,
     clearable: kind !== "schedule" && kind !== "administration",
-    ...(kind === "messages" ? { notifications: MESSAGE_NOTIFICATIONS } : {}),
-    items: items[kind] ?? [],
+    notifications: items[kind] ?? [],
+    message_notification_count: kind === "messages" ? MESSAGE_NOTIFICATIONS : null,
   };
 }

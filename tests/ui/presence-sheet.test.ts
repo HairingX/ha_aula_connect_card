@@ -196,14 +196,14 @@ describe("who collects", () => {
     const { card, hass } = await presence({
       children: READING_CONTACTS,
       commands: commands({
-        "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
-        "aula_connect/contacts": () => CONTACTS,
+        "aula_connect/contact_group/subscribe": () => CONTACT_GROUPS,
+        "aula_connect/contact_group/get": () => CONTACTS,
       }),
     });
     await tap(card, row(1001, TODAY));
     expect(texts(card, "#kg-who-help")[0]).toContain("kontaktlister");
     await search(card, "s");
-    expect(sent(hass, "contacts")).toEqual([]);
+    expect(sent(hass, "contact_group/get")).toEqual([]);
     await search(card, "sam");
     expect(options(card)).toEqual(["Sam Sample", "Sam Sample", "Tilføj ”sam” som henteansvarlig"]);
     expect(texts(card, "dialog .kg-option-hint")[0]).toBe("Far til Bo Sample");
@@ -232,8 +232,8 @@ describe("who collects", () => {
     const { card, hass } = await presence({
       children: READING_CONTACTS,
       commands: commands({
-        "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
-        "aula_connect/contacts": () => {
+        "aula_connect/contact_group/subscribe": () => CONTACT_GROUPS,
+        "aula_connect/contact_group/get": () => {
           if (fail) throw wsError("home_assistant_error", "Down");
           return CONTACTS;
         },
@@ -245,7 +245,7 @@ describe("who collects", () => {
     fail = false;
     await tap(card, "dialog .kg-option", "Prøv igen at hente kontaktlisterne");
     await settled(card);
-    expect(sent(hass, "contacts").length).toBeGreaterThan(2);
+    expect(sent(hass, "contact_group/get").length).toBeGreaterThan(2);
     expect(texts(card, "dialog .kg-status")[0]).toContain("Ingen henteansvarlige hedder ”ulla”.");
     await key(card, "Enter");
     expect(who(card).value).toBe("ulla");

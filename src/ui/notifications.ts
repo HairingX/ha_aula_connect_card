@@ -338,7 +338,7 @@ export function openClear(
       ctx,
     );
     const listed = concerning(state.waiting.list(), {
-      commands: ["notifications/clear"],
+      commands: ["notification/clear"],
       entryId: entry.entry_id,
       about: (about) => kind === undefined || !about.kind || about.kind === kind,
     });

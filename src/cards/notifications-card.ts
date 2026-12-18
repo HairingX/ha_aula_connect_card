@@ -101,7 +101,7 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
             },
           );
         },
-        refresh: this.refresher("notifications", [entry.entry_id], "unread", () => {
+        refresh: this.refresher("notification", [entry.entry_id], "unread", () => {
           this.#items.refresh();
         }),
       },

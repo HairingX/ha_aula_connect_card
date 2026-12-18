@@ -63,8 +63,8 @@ const ABSENCE: Commands = {
     message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
   "aula_connect/sick/report": () => ({ route: "aula" }),
   "aula_connect/sick/undo": () => ({ route: "aula" }),
-  "aula_connect/threads": () => THREADS,
-  "aula_connect/message/reply": () => null,
+  "aula_connect/child/thread/list": () => THREADS,
+  "aula_connect/thread/reply": () => null,
 };
 
 // An answer that cannot tell whether a child's change went, naming the change Aula Connect lists.
@@ -296,8 +296,8 @@ const WINDOWS: readonly Opened[] = [
         mount("aula-connect-messages-card", "thu-1000", {
           children: EVERY,
           commands: {
-            "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
-            "aula_connect/thread": () => THREAD_MESSAGES,
+            "aula_connect/thread/subscribe": () => MESSAGE_THREADS,
+            "aula_connect/thread/get": () => THREAD_MESSAGES,
           },
         }),
         ['[data-detail="thread|601"]'],
@@ -310,7 +310,7 @@ const WINDOWS: readonly Opened[] = [
       opened(
         mount("aula-connect-news-card", "thu-1000", {
           children: EVERY,
-          commands: { "aula_connect/posts/subscribe": () => POSTS },
+          commands: { "aula_connect/post/subscribe": () => POSTS },
         }),
         ['[data-detail="post|9001"]'],
       ),
@@ -323,8 +323,8 @@ const WINDOWS: readonly Opened[] = [
         mount("aula-connect-gallery-card", "thu-1000", {
           children: EVERY,
           commands: {
-            "aula_connect/albums/subscribe": () => ALBUMS,
-            "aula_connect/album": () => ALBUM,
+            "aula_connect/album/subscribe": () => ALBUMS,
+            "aula_connect/album/get": () => ALBUM,
           },
         }),
         ['[data-detail="album|701"]'],
@@ -340,7 +340,7 @@ const WINDOWS: readonly Opened[] = [
           children: EVERY,
           commands: {
             "aula_connect/unread/subscribe": () => EVERY_UNREAD,
-            "aula_connect/notifications/items": notificationItems,
+            "aula_connect/notification/list": notificationItems,
           },
         }),
         [".notif-clear button"],
@@ -390,7 +390,7 @@ const WINDOWS: readonly Opened[] = [
           today: todayOf,
           commands: {
             ...ABSENCE,
-            "aula_connect/message/reply": outcomes(["lost"]),
+            "aula_connect/thread/reply": outcomes(["lost"]),
             "aula_connect/unsettled/check": checks(["not_done"]),
           },
         }),

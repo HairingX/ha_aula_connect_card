@@ -106,7 +106,7 @@ describe("the listed changes that concern a window", () => {
   });
   const read = listed({
     id: "read",
-    command: "thread/read",
+    command: "thread/mark_read",
     entry_id: "entry-b",
     about: { from: null, to: null, thread_id: 7 },
   });
@@ -116,14 +116,14 @@ describe("the listed changes that concern a window", () => {
     about: { from: null, to: null, thread_id: 7 },
   });
   const plan = listed({ id: "plan", command: "plan/save", children: [IDA.child_id] });
-  const odd = listed({ id: "odd", command: "album/opened" });
+  const odd = listed({ id: "odd", command: "album/mark_opened" });
   const list = [sick, read, reply, plan, odd];
 
   it("are those whose command can clash with one of its own", () => {
     expect(concerning(list, { commands: ["sick/undo"] })).toEqual([sick]);
-    expect(concerning(list, { commands: ["thread/unread"] })).toEqual([read, reply]);
-    expect(concerning(list, { commands: ["message/reply"] })).toEqual([read, reply]);
-    expect(concerning(list, { commands: ["album/opened"] })).toEqual([]);
+    expect(concerning(list, { commands: ["thread/mark_unread"] })).toEqual([read, reply]);
+    expect(concerning(list, { commands: ["thread/reply"] })).toEqual([read, reply]);
+    expect(concerning(list, { commands: ["album/mark_opened"] })).toEqual([]);
   });
 
   it("are those of the same group under the API's names of the change", () => {
@@ -133,10 +133,10 @@ describe("the listed changes that concern a window", () => {
     const cleared = listed({ id: "cleared", command: "notification/clear" });
     const unmarked = listed({ id: "unmarked", command: "thread/mark_unread" });
     const named = [marked, seen, pictures, cleared, unmarked];
-    expect(concerning(named, { commands: ["thread/read"] })).toEqual([marked, unmarked]);
-    expect(concerning(named, { commands: ["post/seen"] })).toEqual([seen]);
-    expect(concerning(named, { commands: ["album/seen"] })).toEqual([pictures]);
-    expect(concerning(named, { commands: ["notifications/clear"] })).toEqual([cleared]);
+    expect(concerning(named, { commands: ["thread/mark_read"] })).toEqual([marked, unmarked]);
+    expect(concerning(named, { commands: ["post/mark_seen"] })).toEqual([seen]);
+    expect(concerning(named, { commands: ["album/mark_seen"] })).toEqual([pictures]);
+    expect(concerning(named, { commands: ["notification/clear"] })).toEqual([cleared]);
   });
 
   it("of one of its children, or its login for a login's own", () => {
@@ -144,13 +144,15 @@ describe("the listed changes that concern a window", () => {
     expect(concerning(list, { commands: ["sick/report"], children: [IDA.child_id] })).toEqual([
       sick,
     ]);
-    expect(concerning(list, { commands: ["thread/read"], entryId: "entry-a" })).toEqual([reply]);
+    expect(concerning(list, { commands: ["thread/mark_read"], entryId: "entry-a" })).toEqual([
+      reply,
+    ]);
   });
 
   it("about what it is about", () => {
     const thread = (id: number) => (about: ListedAbout) => about.thread_id === id;
-    expect(concerning(list, { commands: ["thread/read"], about: thread(8) })).toEqual([]);
-    expect(concerning(list, { commands: ["thread/read"], about: thread(7) })).toEqual([
+    expect(concerning(list, { commands: ["thread/mark_read"], about: thread(8) })).toEqual([]);
+    expect(concerning(list, { commands: ["thread/mark_read"], about: thread(7) })).toEqual([
       read,
       reply,
     ]);
@@ -245,31 +247,31 @@ describe("a listed change's words", () => {
     expect(say({ id: "a", command: "meeting/decline", ...of })).toContain(
       "En samtale afslået for Ida",
     );
-    expect(say({ id: "a", command: "post/seen" })).toContain("Et opslag markeret som set");
-    expect(say({ id: "a", command: "album/seen", title: "Tur" })).toContain(
+    expect(say({ id: "a", command: "post/mark_seen" })).toContain("Et opslag markeret som set");
+    expect(say({ id: "a", command: "album/mark_seen", title: "Tur" })).toContain(
       "“Tur” markeret som set",
     );
-    expect(say({ id: "a", command: "album/seen" })).toContain("Et album markeret som set");
+    expect(say({ id: "a", command: "album/mark_seen" })).toContain("Et album markeret som set");
   });
 
   it("say a thread's subject and a reply's text only where they are told", () => {
     expect(say({ id: "a", command: "thread/reply", title: "Tur", text: "Fint" })).toContain(
       "Svar i “Tur”: “Fint”",
     );
-    expect(say({ id: "a", command: "message/reply", text: "Fint" })).toContain(
+    expect(say({ id: "a", command: "thread/reply", text: "Fint" })).toContain(
       "Svar i en tråd: “Fint”",
     );
     expect(say({ id: "a", command: "thread/reply", untold: ["title", "text"] })).toContain(
       "Svar i en tråd",
     );
-    expect(say({ id: "a", command: "thread/read", title: "Tur" })).toContain(
+    expect(say({ id: "a", command: "thread/mark_read", title: "Tur" })).toContain(
       "“Tur” markeret som læst",
     );
-    expect(say({ id: "a", command: "thread/unread", title: "Tur" })).toContain(
+    expect(say({ id: "a", command: "thread/mark_unread", title: "Tur" })).toContain(
       "“Tur” markeret som ulæst",
     );
-    expect(say({ id: "a", command: "thread/read" })).toContain("En tråd markeret som læst");
-    expect(say({ id: "a", command: "thread/unread" })).toContain("En tråd markeret som ulæst");
+    expect(say({ id: "a", command: "thread/mark_read" })).toContain("En tråd markeret som læst");
+    expect(say({ id: "a", command: "thread/mark_unread" })).toContain("En tråd markeret som ulæst");
     expect(say({ id: "a", command: "thread/mark_read", title: "Tur" })).toContain(
       "“Tur” markeret som læst",
     );
@@ -285,11 +287,11 @@ describe("a listed change's words", () => {
     expect(
       say({
         id: "a",
-        command: "notifications/clear",
+        command: "notification/clear",
         about: { from: null, to: null, kind: "posts" },
       }),
     ).toBe("Rydning af notifikationerne fra Overblik, sendt som Lise Testesen");
-    expect(say({ id: "a", command: "notifications/clear", entry_id: "entry-b" })).toBe(
+    expect(say({ id: "a", command: "notification/clear", entry_id: "entry-b" })).toBe(
       "Rydning af alle notifikationer",
     );
   });
@@ -304,7 +306,7 @@ describe("a listed change's words", () => {
   });
 
   it("are none for a change the cards have no words for", () => {
-    expect(say({ id: "a", command: "album/opened" })).toBeUndefined();
+    expect(say({ id: "a", command: "album/mark_opened" })).toBeUndefined();
   });
 });
 
@@ -314,7 +316,10 @@ describe("where a listed change's window is opened", () => {
 
   it("is its page, and its window where it has one", () => {
     expect(at("sick/report")).toEqual({ page: "absence", address: { kind: "sick", ids: [] } });
-    expect(at("message/reply")?.address?.kind).toBe("sick");
+    expect(at("thread/reply", { thread_id: 501 })?.address).toEqual({
+      kind: "thread",
+      ids: ["501"],
+    });
     expect(at("sick/undo")).toEqual({ page: "absence" });
     expect(at("vacation/delete")).toEqual({ page: "absence" });
     expect(at("vacation/create")?.address?.kind).toBe("vacation");
@@ -331,15 +336,15 @@ describe("where a listed change's window is opened", () => {
     expect(at("meeting/move")?.page).toBe("week");
     expect(at("meeting/decline")?.page).toBe("week");
     expect(at("thread/reply", { thread_id: 7 })?.address).toEqual({ kind: "thread", ids: ["7"] });
-    expect(at("thread/read")?.page).toBe("messages");
-    expect(at("thread/unread")?.page).toBe("messages");
-    expect(at("post/seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
-    expect(at("album/seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
-    expect(at("notifications/clear", { kind: "pictures" })).toEqual({
+    expect(at("thread/mark_read")?.page).toBe("messages");
+    expect(at("thread/mark_unread")?.page).toBe("messages");
+    expect(at("post/mark_seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
+    expect(at("album/mark_seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
+    expect(at("notification/clear", { kind: "pictures" })).toEqual({
       page: "notifications",
       query: "area=pictures",
     });
-    expect(at("notifications/clear")).toEqual({ page: "notifications" });
+    expect(at("notification/clear")).toEqual({ page: "notifications" });
     expect(at("thread/mark_read", { thread_id: 7 })?.address).toEqual({
       kind: "thread",
       ids: ["7"],

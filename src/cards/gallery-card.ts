@@ -56,7 +56,7 @@ export class AulaConnectGalleryCard extends AulaCard<CommonConfig, FamilyView> {
         this.requestUpdate();
       },
       this.refresher(
-        "albums",
+        "album",
         loads.map(({ entry }) => entry.entry_id),
         "albums",
       ),

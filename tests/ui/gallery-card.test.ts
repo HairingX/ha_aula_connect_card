@@ -9,8 +9,8 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { galleryView } from "../../src/model/gallery.ts";
 import { saveFile } from "../../src/ui/gallery.ts";
-import { present, wsError } from "../fake-hass.ts";
-import { ALBUM, ALBUMS, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
+import { ALBUM, ALBUMS, mediaOf, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -26,9 +26,9 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/albums/subscribe": () => ALBUMS,
-    "aula_connect/album": () => ALBUM,
-    "aula_connect/album/seen": () => ({ marked: 2 }),
+    "aula_connect/album/subscribe": () => ALBUMS,
+    "aula_connect/album/get": () => ALBUM,
+    "aula_connect/album/mark_seen": () => ({ notifications_deleted: 2 }),
     ...overrides,
   };
 }
@@ -196,7 +196,7 @@ describe("the gallery", () => {
 
   it("says while the albums come, why they could not be read, and when there are none", async () => {
     const { card: waiting } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/albums/subscribe": () => undefined }),
+      commands: commands({ "aula_connect/album/subscribe": () => undefined }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
     // Grey album tiles hold the place of those coming, hidden from a screen reader, which is told.
@@ -208,7 +208,7 @@ describe("the gallery", () => {
     unmountAll();
     const { card: broken } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/albums/subscribe": () => {
+        "aula_connect/album/subscribe": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -217,7 +217,7 @@ describe("the gallery", () => {
     expect(all(broken, ".alert")).toHaveLength(1);
     unmountAll();
     const { card: none } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/albums/subscribe": () => ({ albums: [] }) }),
+      commands: commands({ "aula_connect/album/subscribe": () => ({ albums: [] }) }),
     });
     expect(texts(none, ".empty")).toEqual(["Ingen albummer"]);
   });
@@ -228,7 +228,7 @@ describe("the gallery", () => {
       config: { tabs: false },
       children: seeingUnread(CHILDREN),
       commands: commands({
-        "aula_connect/albums/subscribe": albums,
+        "aula_connect/album/subscribe": albums,
         "aula_connect/unread/subscribe": () => UNREAD,
       }),
     });
@@ -240,22 +240,21 @@ describe("the gallery", () => {
 describe("an album's window", () => {
   it("shows its pictures as tiles, the new marked, and reads more as their foot nears the screen", async () => {
     const album = vi.fn((message: Record<string, unknown>) =>
-      message.index === 0
-        ? { ...ALBUM, total: 7 }
+      message.page === 0
+        ? { ...ALBUM, media_count: 7, more: true }
         : {
             ...ALBUM,
-            total: 7,
-            index: 5,
+            media_count: 7,
             media: ALBUM.media.slice(0, 2).map((item) => ({ ...item, id: item.id + 10 })),
           },
     );
     const { card, hass } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": album }),
+      commands: commands({ "aula_connect/album/get": album }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album")).toEqual([
-      { type: "aula_connect/album", entry_id: IDA.entry_id, album_id: 701, index: 0 },
+    expect(asked(hass.callWS.mock.calls, "album/get")).toEqual([
+      { type: "aula_connect/album/get", entry_id: IDA.entry_id, album_id: 701, page: 0 },
     ]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["onsdag 28. oktober, Karen Lund"]);
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["7 billeder"]);
@@ -279,17 +278,19 @@ describe("an album's window", () => {
     };
     // The browser tells of the foot both when it nears the screen and when it leaves it.
     near(false);
-    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(1);
     await nearFoot(card);
-    expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([0, 5]);
+    expect(asked(hass.callWS.mock.calls, "album/get").map((message) => message.page)).toEqual([
+      0, 1,
+    ]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(7);
     // What the browser told before the page came reads nothing more.
     near(true);
-    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(2);
     // All read, nothing more is watched for.
     expect(all(card, "dialog .gallery-foot")).toEqual([]);
     await nearFoot(card);
-    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(2);
   });
 
   it("opens at once with what the list tells and plain grey tiles for a page of pictures, saying only to a screen reader that they come", async () => {
@@ -301,7 +302,7 @@ describe("an album's window", () => {
         }),
     );
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": album }),
+      commands: commands({ "aula_connect/album/get": album }),
     });
     await tap(card, ALBUM_ONE);
     expect(texts(card, "dialog .detail-title")).toEqual(["Udflugt til skoven"]);
@@ -319,7 +320,7 @@ describe("an album's window", () => {
     // Which pictures the list's thumbnails are is not known, so no tile shows one.
     expect(slots.flatMap((slot) => [...slot.querySelectorAll("img")])).toEqual([]);
     // The rest fill in as Aula answers, in the same window.
-    answer({ ...ALBUM, total: 70 });
+    answer({ ...ALBUM, media_count: 70, more: true });
     await settled(card);
     expect(root(card).querySelector("dialog .gallery-grid")).toBe(grid);
     expect(grid.getAttribute("aria-busy")).toBe("false");
@@ -340,12 +341,12 @@ describe("an album's window", () => {
     );
     expect(album).toHaveBeenCalledTimes(2);
     const [first] = ALBUM.media;
-    answer({ ...ALBUM, total: 8, index: 5, media: [{ ...first, id: 900 }] });
+    answer({ ...ALBUM, media_count: 8, more: true, media: [{ ...first, id: 900 }] });
     await settled(card);
     await nearFoot(card);
     expect(all(card, "dialog .gallery-slot")).toHaveLength(2);
     // A page with nothing ends the album there, rather than asking Aula again and again.
-    answer({ ...ALBUM, total: 8, index: 6, media: [] });
+    answer({ ...ALBUM, media_count: 8, more: true, media: [] });
     await settled(card);
     expect(all(card, "dialog .gallery-foot")).toEqual([]);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(6);
@@ -353,46 +354,45 @@ describe("an album's window", () => {
 
   it("shows an album opened again from its pictures read, asking Aula nothing, for 45 minutes after", async () => {
     const page = (message: Record<string, unknown>): unknown =>
-      message.index === 0
-        ? { ...ALBUM, total: 7 }
+      message.page === 0
+        ? { ...ALBUM, media_count: 7, more: true }
         : {
             ...ALBUM,
-            total: 7,
-            index: 5,
+            media_count: 7,
             media: ALBUM.media.slice(0, 2).map((item) => ({ ...item, id: item.id + 10 })),
           };
     let listed: unknown = ALBUMS;
     const answers = commands({
-      "aula_connect/albums/subscribe": () => listed,
-      "aula_connect/album": page,
-      "aula_connect/album/opened": () => ({ marked: 1 }),
-      "aula_connect/media/shown": () => ({ marked: 1 }),
+      "aula_connect/album/subscribe": () => listed,
+      "aula_connect/album/get": page,
+      "aula_connect/album/mark_opened": () => ({ notifications_deleted: 1 }),
+      "aula_connect/media/mark_seen": () => ({ notifications_deleted: 1 }),
     });
     const first = await mount(GALLERY, "thu-1000", { commands: answers });
     await tap(first.card, ALBUM_ONE);
     await settled(first.card);
     await tap(first.card, "dialog .gallery-thumb");
     await settled(first.card);
-    expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
-    expect(asked(first.hass.callWS.mock.calls, "media/shown")).toHaveLength(1);
+    expect(asked(first.hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(1);
+    expect(asked(first.hass.callWS.mock.calls, "media/mark_seen")).toHaveLength(1);
     const shown = root(first.card).querySelector("dialog .viewer-media")?.getAttribute("src");
     // Home Assistant makes the card anew; the album now lists one picture fewer unseen.
     first.card.remove();
     listed = {
-      albums: [{ ...ALBUMS.albums[0], unread: 1 }, ...ALBUMS.albums.slice(1)],
+      albums: [{ ...ALBUMS.albums[0], unseen_count: 1 }, ...ALBUMS.albums.slice(1)],
     };
     // The new card opens the picture its address names.
     const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
-    expect(asked(hass.callWS.mock.calls, "album")).toEqual([]);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toEqual([]);
     expect(root(card).querySelector("dialog .viewer-media")?.getAttribute("src")).toBe(shown);
     // A picture told seen is not told again.
-    expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "media/mark_seen")).toEqual([]);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
     expect(all(card, "dialog .gallery-thumb.is-unread")).toHaveLength(1);
     await nearFoot(card);
-    expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5]);
+    expect(asked(hass.callWS.mock.calls, "album/get").map((message) => message.page)).toEqual([1]);
     vi.advanceTimersByTime(30 * 60 * 1000);
     // The album is read again 45 minutes after its first page was, the later page with it.
     vi.advanceTimersByTime(15 * 60 * 1000);
@@ -401,21 +401,23 @@ describe("an album's window", () => {
     await settled(card);
     await tap(card, ALBUM_ONE);
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album").map((message) => message.index)).toEqual([5, 0]);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "album/get").map((message) => message.page)).toEqual([
+      1, 0,
+    ]);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(1);
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
   });
 
   it("tells Aula an album was opened when the user opens it, not when its card is made anew", async () => {
     let listed: unknown = ALBUMS;
     const answers = commands({
-      "aula_connect/albums/subscribe": () => listed,
-      "aula_connect/album/opened": () => ({ marked: 1 }),
+      "aula_connect/album/subscribe": () => listed,
+      "aula_connect/album/mark_opened": () => ({ notifications_deleted: 1 }),
     });
     const first = await mount(GALLERY, "thu-1000", { commands: answers });
     await tap(first.card, ALBUM_ONE);
     await settled(first.card);
-    expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    expect(asked(first.hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(1);
     // Made anew with the window open, the album listed otherwise: it is read again, untold.
     first.card.remove();
     listed = {
@@ -426,21 +428,23 @@ describe("an album's window", () => {
     };
     const { card, hass } = await mount(GALLERY, "thu-1000", { commands: answers });
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(1);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toEqual([]);
     await tap(card, "dialog .detail-close");
     await tap(card, ALBUM_ONE);
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(1);
   });
 
   it("tells Aula an album was opened again after its card left the page with the window open", async () => {
-    const answers = commands({ "aula_connect/album/opened": () => ({ marked: 1 }) });
+    const answers = commands({
+      "aula_connect/album/mark_opened": () => ({ notifications_deleted: 1 }),
+    });
     const page = location.pathname;
     const first = await mount(GALLERY, "thu-1000", { commands: answers });
     await tap(first.card, ALBUM_ONE);
     await settled(first.card);
-    expect(asked(first.hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    expect(asked(first.hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(1);
     // Another panel is chosen, and the card is made anew when the dashboard is come back to.
     history.replaceState(null, "", "/config");
     first.card.remove();
@@ -449,28 +453,28 @@ describe("an album's window", () => {
     expect(all(card, "dialog")).toEqual([]);
     await tap(card, ALBUM_ONE);
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(1);
   });
 
   it("reads an album again where it is listed otherwise, was marked seen, or its login ended", async () => {
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album/opened": () => ({ marked: 1 }),
-        "aula_connect/media/shown": () => ({ marked: 1 }),
+        "aula_connect/album/mark_opened": () => ({ notifications_deleted: 1 }),
+        "aula_connect/media/mark_seen": () => ({ notifications_deleted: 1 }),
       }),
     });
-    const reads = (): number => asked(hass.callWS.mock.calls, "album").length;
+    const reads = (): number => asked(hass.callWS.mock.calls, "album/get").length;
     const reopen = async (): Promise<void> => {
       await tap(card, "dialog .detail-close");
       await tap(card, ALBUM_ONE);
       await settled(card);
     };
     const list = (album: Record<string, unknown>): void => {
-      hass.connection.last("aula_connect/albums/subscribe").callback({
+      hass.connection.last("aula_connect/album/subscribe").callback({
         albums: [{ ...ALBUMS.albums[0], ...album }, ...ALBUMS.albums.slice(1)],
       });
     };
-    const told = (): number => asked(hass.callWS.mock.calls, "media/shown").length;
+    const told = (): number => asked(hass.callWS.mock.calls, "media/mark_seen").length;
     await tap(card, ALBUM_ONE);
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
@@ -479,12 +483,12 @@ describe("an album's window", () => {
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     // Listed as before, or already counting the picture told seen, it is not read again.
     await reopen();
-    list({ unread: 1 });
+    list({ unseen_count: 1 });
     await settled(card);
     await reopen();
     expect(reads()).toBe(1);
     // Pictures added: it is read again, and a picture told seen is not told again.
-    list({ unread: 3 });
+    list({ unseen_count: 3 });
     await settled(card);
     await reopen();
     expect(reads()).toBe(2);
@@ -493,7 +497,7 @@ describe("an album's window", () => {
     expect(told()).toBe(1);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     // Pictures seen elsewhere.
-    list({ unread: 0 });
+    list({ unseen_count: 0 });
     await settled(card);
     await reopen();
     expect(reads()).toBe(3);
@@ -502,7 +506,7 @@ describe("an album's window", () => {
     await reopen();
     expect(reads()).toBe(4);
     // Each time the user opened it.
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toHaveLength(6);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toHaveLength(6);
     await tap(card, "dialog .gallery-seen .text-button");
     await settled(card);
     // A picture of the album marked seen is not told seen again.
@@ -596,14 +600,14 @@ describe("an album's window", () => {
   it("steps by a swipe and the arrow keys, closes on Escape, and reads the next page at the end", async () => {
     let answer: (page: unknown) => void = () => undefined;
     const album = vi.fn((message: Record<string, unknown>) =>
-      message.index === 0
-        ? { ...ALBUM, total: 6 }
+      message.page === 0
+        ? { ...ALBUM, media_count: 6, more: true }
         : new Promise((resolve) => {
             answer = resolve;
           }),
     );
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": album }),
+      commands: commands({ "aula_connect/album/get": album }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -642,9 +646,9 @@ describe("an album's window", () => {
     await settled(card);
     next.click();
     await settled(card);
-    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5]);
+    expect(album.mock.calls.map(([message]) => message.page)).toEqual([0, 1]);
     expect(count()).toEqual(["Billede 5 af 6"]);
-    answer({ ...ALBUM, total: 6, index: 5, media: [{ ...ALBUM.media[1], id: 900 }] });
+    answer({ ...ALBUM, media_count: 6, media: [{ ...ALBUM.media[1], id: 900 }] });
     await settled(card);
     expect(count()).toEqual(["Billede 6 af 6"]);
     viewer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
@@ -658,15 +662,19 @@ describe("an album's window", () => {
   it("zooms a picture from its file on a double tap, and shows it as large as it fits on the next", async () => {
     const zoomable = {
       ...ALBUM,
-      total: 3,
+      media_count: 3,
       media: [
-        { id: 1, large: "https://media.example/1l.jpg", url: "https://media.example/1.jpg" },
-        { id: 2, url: "https://media.example/2.jpg", description: "Kun tekst" },
-        { id: 3, large: "https://media.example/3l.jpg" },
+        mediaOf({
+          id: 1,
+          large: "https://media.example/1l.jpg",
+          url: "https://media.example/1.jpg",
+        }),
+        mediaOf({ id: 2, url: "https://media.example/2.jpg", description: "Kun tekst" }),
+        mediaOf({ id: 3, large: "https://media.example/3l.jpg" }),
       ],
     };
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": () => zoomable }),
+      commands: commands({ "aula_connect/album/get": () => zoomable }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -961,10 +969,10 @@ describe("an album's window", () => {
   it("turns a wheel over the picture while it comes, zoomed into its file too, with no button for the file", async () => {
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album": () => ({
+        "aula_connect/album/get": () => ({
           ...ALBUM,
-          total: 1,
-          media: [{ id: 1, large: "l1.jpg", url: "f1.jpg", thumbnail: "t1.jpg" }],
+          media_count: 1,
+          media: [mediaOf({ id: 1, large: "l1.jpg", url: "f1.jpg", thumbnail: "t1.jpg" })],
         }),
       }),
     });
@@ -996,12 +1004,12 @@ describe("an album's window", () => {
   it("shows the large picture again where its file could not be loaded, and stops the wheel where neither could", async () => {
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album": () => ({
+        "aula_connect/album/get": () => ({
           ...ALBUM,
-          total: 2,
+          media_count: 2,
           media: [
-            { id: 1, large: "l1.jpg", url: "f1.jpg" },
-            { id: 2, large: "l2.jpg", url: "f2.jpg" },
+            mediaOf({ id: 1, large: "l1.jpg", url: "f1.jpg" }),
+            mediaOf({ id: 2, large: "l2.jpg", url: "f2.jpg" }),
           ],
         }),
       }),
@@ -1137,10 +1145,10 @@ describe("an album's window", () => {
   it("moves the picture with the finger, and lets it go back when the finger lifts", async () => {
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album": () => ({
+        "aula_connect/album/get": () => ({
           ...ALBUM,
-          total: 2,
-          media: [ALBUM.media[0], { id: 2, large: null, url: null, thumbnail: null }],
+          media_count: 2,
+          media: [ALBUM.media[0], mediaOf({ id: 2, large: null, url: null, thumbnail: null })],
         }),
       }),
     });
@@ -1192,13 +1200,13 @@ describe("an album's window", () => {
     });
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album": () => ({
+        "aula_connect/album/get": () => ({
           ...ALBUM,
-          total: 3,
+          media_count: 3,
           media: [
-            { id: 1, large: "l1.jpg", thumbnail: "t1.jpg" },
-            { id: 2, large: "l2.jpg", thumbnail: "t2.jpg" },
-            { id: 3, thumbnail: "t3.jpg" },
+            mediaOf({ id: 1, large: "l1.jpg", thumbnail: "t1.jpg" }),
+            mediaOf({ id: 2, large: "l2.jpg", thumbnail: "t2.jpg" }),
+            mediaOf({ id: 3, thumbnail: "t3.jpg" }),
           ],
         }),
       }),
@@ -1272,20 +1280,20 @@ describe("an album's window", () => {
   it("shows what Aula gives of a picture without its pictures", async () => {
     const bare = {
       ...ALBUM,
-      total: 3,
+      media_count: 3,
       media: [
-        { id: 1, video: true, url: "https://media.example/1.mp4", children: [] },
-        { id: 3, thumbnail: "https://media.example/3s.jpg", children: [] },
-        {
+        mediaOf({ id: 1, video: true, url: "https://media.example/1.mp4" }),
+        mediaOf({ id: 3, thumbnail: "https://media.example/3s.jpg" }),
+        mediaOf({
           id: 4,
           video: true,
           url: "https://media.example/4.mp4",
           thumbnail: "https://media.example/4s.jpg",
-        },
+        }),
       ],
     };
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": () => bare }),
+      commands: commands({ "aula_connect/album/get": () => bare }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -1308,10 +1316,14 @@ describe("an album's window", () => {
   it("saves a picture's file, or opens it where Aula's storage does not let it be read", async () => {
     const files = {
       ...ALBUM,
-      total: 2,
+      media_count: 2,
       media: [
-        { id: 1, large: "https://media.example/1l.jpg", url: "https://media.example/a/sø.jpg?x=1" },
-        { id: 2, video: true, url: "https://media.example/v?id=2" },
+        mediaOf({
+          id: 1,
+          large: "https://media.example/1l.jpg",
+          url: "https://media.example/a/sø.jpg?x=1",
+        }),
+        mediaOf({ id: 2, video: true, url: "https://media.example/v?id=2" }),
       ],
     };
     const saved: string[] = [];
@@ -1332,7 +1344,7 @@ describe("an album's window", () => {
       ),
     );
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": () => files }),
+      commands: commands({ "aula_connect/album/get": () => files }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -1378,14 +1390,14 @@ describe("an album's window", () => {
     );
     const named = {
       ...ALBUM,
-      total: 2,
+      media_count: 2,
       media: [
-        { id: 7, url: "https://media.example/file" },
-        { id: 8, video: true, url: "https://media.example/clip" },
+        mediaOf({ id: 7, url: "https://media.example/file" }),
+        mediaOf({ id: 8, video: true, url: "https://media.example/clip" }),
       ],
     };
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": () => named }),
+      commands: commands({ "aula_connect/album/get": () => named }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -1438,9 +1450,9 @@ describe("an album's window", () => {
   });
 
   it("says when Aula shows nothing of a picture, and counts one picture alone", async () => {
-    const one = { ...ALBUM, total: 1, media: [{ id: 1, video: true, children: [] }] };
+    const one = { ...ALBUM, media_count: 1, media: [mediaOf({ id: 1, video: true })] };
     const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": () => one }),
+      commands: commands({ "aula_connect/album/get": () => one }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -1453,7 +1465,7 @@ describe("an album's window", () => {
   it("says why the pictures could not be read, offering to read them again, and when the album has none", async () => {
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album": () => {
+        "aula_connect/album/get": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -1468,11 +1480,13 @@ describe("an album's window", () => {
     expect(texts(card, "dialog .refresh-button")).toEqual(["Opdater"]);
     await tap(card, "dialog .refresh-button");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(2);
     expect(all(card, "dialog .alert")).toHaveLength(1);
     unmountAll();
     const { card: empty } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album": () => ({ album: null, total: 0, media: [] }) }),
+      commands: commands({
+        "aula_connect/album/get": () => ({ album: null, media_count: 0, more: false, media: [] }),
+      }),
     });
     await tap(empty, '[data-detail="album|703"]');
     await settled(empty);
@@ -1486,12 +1500,12 @@ describe("an album's window", () => {
 describe("marking an album seen", () => {
   it("tells Aula once, on a tap, through the login the pictures come through", async () => {
     const albums = vi.fn(() => ALBUMS);
-    const seen = vi.fn(() => ({ marked: 2 }));
+    const seen = vi.fn(() => ({ notifications_deleted: 2 }));
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
-        "aula_connect/albums/subscribe": albums,
-        "aula_connect/album/seen": seen,
+        "aula_connect/album/subscribe": albums,
+        "aula_connect/album/mark_seen": seen,
       }),
     });
     await tap(card, ALBUM_ONE);
@@ -1504,8 +1518,8 @@ describe("marking an album seen", () => {
     expect(all(card, "dialog .filled-button")).toEqual([]);
     await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album/seen")).toEqual([
-      { type: "aula_connect/album/seen", entry_id: "entry-a", album_id: 701 },
+    expect(asked(hass.callWS.mock.calls, "album/mark_seen")).toEqual([
+      { type: "aula_connect/album/mark_seen", entry_id: "entry-a", album_id: 701 },
     ]);
     expect(texts(card, "dialog .gallery-seen")).toEqual(["Markeret som set"]);
     expect(all(card, "dialog .gallery-seen button")).toEqual([]);
@@ -1527,7 +1541,7 @@ describe("marking an album seen", () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/media/shown": () =>
+        "aula_connect/media/mark_seen": () =>
           new Promise((resolve) => {
             answer = resolve;
           }),
@@ -1540,24 +1554,24 @@ describe("marking an album seen", () => {
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
-    answer({ marked: 1 });
+    answer({ notifications_deleted: 1 });
     await settled(card);
     expect(windowText(card)).toContain("Markeret som set");
     expect(all(card, ".gallery-thumb.is-unread")).toEqual([]);
   });
 
   it("tells Aula an album was opened, and each unseen picture opened was seen, once", async () => {
-    const opened = vi.fn(() => ({ marked: 1 }));
-    const shown = vi.fn(() => ({ marked: 1 }));
+    const opened = vi.fn(() => ({ notifications_deleted: 1 }));
+    const shown = vi.fn(() => ({ notifications_deleted: 1 }));
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album/opened": opened,
-        "aula_connect/media/shown": shown,
+        "aula_connect/album/mark_opened": opened,
+        "aula_connect/media/mark_seen": shown,
       }),
     });
     await tap(card, ALBUM_ONE);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([
-      { type: "aula_connect/album/opened", entry_id: "entry-a", album_id: 701 },
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toEqual([
+      { type: "aula_connect/album/mark_opened", entry_id: "entry-a", album_id: 701 },
     ]);
     expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(2);
     await tap(card, ".gallery-thumb");
@@ -1566,8 +1580,8 @@ describe("marking an album seen", () => {
     await tap(card, ".gallery-thumb");
     await settled(card);
     await tap(card, '.viewer-button[aria-label="Alle billeder"]');
-    expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([
-      { type: "aula_connect/media/shown", entry_id: "entry-a", media_id: 801 },
+    expect(asked(hass.callWS.mock.calls, "media/mark_seen")).toEqual([
+      { type: "aula_connect/media/mark_seen", entry_id: "entry-a", media_id: 801 },
     ]);
     expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(1);
     const read = all(card, ".gallery-thumb")[2] as HTMLButtonElement;
@@ -1587,8 +1601,8 @@ describe("marking an album seen", () => {
     await tap(card, ALBUM_ONE);
     await tap(card, ".gallery-thumb");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album/opened")).toEqual([]);
-    expect(asked(hass.callWS.mock.calls, "media/shown")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "album/mark_opened")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "media/mark_seen")).toEqual([]);
   });
 
   it("says where the options turn it off, and why it failed", async () => {
@@ -1617,7 +1631,7 @@ describe("marking an album seen", () => {
     unmountAll();
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album/seen": () => {
+        "aula_connect/album/mark_seen": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -1635,7 +1649,9 @@ describe("marking an album seen where Aula answered with an error", () => {
   it("reads it back, and tells Aula again on a tap where it was not done", async () => {
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({
-        "aula_connect/album/seen": outcomes(["unknown", "after"], { marked: 2 }),
+        "aula_connect/album/mark_seen": outcomes(["unknown", "after"], {
+          notifications_deleted: 2,
+        }),
         "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
@@ -1651,7 +1667,7 @@ describe("marking an album seen where Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .gallery-seen .text-button", "Markér som set");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "album/seen")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "album/mark_seen")).toHaveLength(2);
     expect(windowText(card)).toContain("Markeret som set");
     expect(texts(card, "dialog .after-error")).toEqual([after("billederne er markeret som set")]);
   });
@@ -1716,9 +1732,13 @@ describe("the gallery as the card reads it", () => {
   });
 
   it("takes an album and a picture only with an id, and their fields only with their types", async () => {
+    sendingOffContract();
     expect(
       albumsOf({
-        albums: [{ id: 1, title: 7, thumbnails: ["a.jpg", "", 3], unread: -1 }, { title: "x" }],
+        albums: [
+          { id: 1, title: 7, thumbnails: ["a.jpg", "", 3], unseen_count: -1 },
+          { title: "x" },
+        ],
       }),
     ).toEqual([
       {
@@ -1736,14 +1756,14 @@ describe("the gallery as the card reads it", () => {
       () =>
         Promise.resolve({
           album: { title: "No id" },
-          total: 2,
-          index: 0,
+          media_count: 2,
+          more: "yes",
           media: [
             {
               id: 5,
               video: "yes",
-              children: [1001, "1002", 1.5],
-              unread: 1,
+              child_ids: [1001, "1002", 1.5],
+              unseen: 1,
               tagged: ["Bo", "", 3],
             },
             { video: true },
@@ -1755,7 +1775,7 @@ describe("the gallery as the card reads it", () => {
     expect(page).toEqual({
       album: null,
       total: 2,
-      index: 0,
+      more: false,
       media: [
         {
           id: 5,
@@ -1776,11 +1796,15 @@ describe("the gallery as the card reads it", () => {
     await expect(fetchAlbum(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
       album: null,
       total: 0,
-      index: 0,
+      more: false,
       media: [],
     });
     await expect(
-      markAlbumSeen(() => Promise.resolve({ marked: 2, after_error: true }), "entry-a", 1),
+      markAlbumSeen(
+        () => Promise.resolve({ notifications_deleted: 2, after_error: true }),
+        "entry-a",
+        1,
+      ),
     ).resolves.toEqual({ marked: 2, afterError: true });
     await expect(markAlbumSeen(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
       marked: 0,

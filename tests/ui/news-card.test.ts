@@ -7,7 +7,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Post } from "../../src/core/types.ts";
 import { newsView } from "../../src/model/news.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import { POSTS, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
@@ -18,6 +18,7 @@ const NEWS = "aula-connect-news-card";
 const OVERVIEW = "aula-connect-overview-card";
 const IDA = present(CHILDREN[0]);
 const OSKAR = present(CHILDREN[1]);
+const READ_POSTS = postsOf(POSTS);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -43,7 +44,7 @@ describe("the news feed", () => {
     };
     const { card } = await mount(NEWS, "thu-1000", {
       commands: {
-        "aula_connect/posts/subscribe": () => ({ ...POSTS, posts: [today, ...POSTS.posts] }),
+        "aula_connect/post/subscribe": () => ({ ...POSTS, posts: [today, ...POSTS.posts] }),
       },
     });
     expect(card).toBeInstanceOf(AulaConnectNewsCard);
@@ -75,7 +76,7 @@ describe("the news feed", () => {
 
   it("opens a post whole, with when it is important until, its files and its groups", async () => {
     const { card } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/posts/subscribe": () => POSTS },
+      commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     await tap(card, '[data-detail="post|9001"]');
     expect(windowText(card)).toContain("Juleklip for hele skolen fredag");
@@ -95,7 +96,7 @@ describe("the news feed", () => {
   });
 
   it("shows a post with its paragraphs, bold, italic, underline, lists and links, and no other markup", async () => {
-    const formatted: Post = {
+    const formatted = {
       ...present(POSTS.posts[0]),
       id: 2,
       html:
@@ -107,7 +108,7 @@ describe("the news feed", () => {
       const { card } = await mount(NEWS, "thu-1000", {
         children: [IDA],
         language,
-        commands: { "aula_connect/posts/subscribe": () => ({ posts: [formatted] }) },
+        commands: { "aula_connect/post/subscribe": () => ({ posts: [formatted] }) },
       });
       await tap(card, '[data-detail="post|2"]');
       const text = find(card, "dialog .news-text", undefined, HTMLDivElement);
@@ -139,14 +140,14 @@ describe("the news feed", () => {
   });
 
   it("shows a file without a link, and a post without an author or groups", async () => {
-    const bare: Post = {
+    const bare = {
       ...present(POSTS.posts[0]),
       id: 1,
       author: null,
       institution: null,
       groups: [],
       important: true,
-      important_to: null,
+      important_end: null,
       attachments: [
         { name: "billede.jpg", url: null, thumbnail: null, media: true },
         { name: "skript", url: "javascript:alert(1)", thumbnail: null, media: false },
@@ -155,7 +156,7 @@ describe("the news feed", () => {
     };
     const { card } = await mount(NEWS, "thu-1000", {
       children: [IDA],
-      commands: { "aula_connect/posts/subscribe": () => ({ posts: [bare] }) },
+      commands: { "aula_connect/post/subscribe": () => ({ posts: [bare] }) },
     });
     expect(all(card, ".news-by")).toEqual([]);
     await tap(card, '[data-detail="post|1"]');
@@ -169,31 +170,31 @@ describe("the news feed", () => {
     const other = { ...IDA, entry_id: "entry-b" };
     const { card, hass } = await mount(NEWS, "thu-1000", {
       children: [IDA, OSKAR, other],
-      commands: { "aula_connect/posts/subscribe": () => POSTS },
+      commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     expect(texts(card, ".news-title")).toHaveLength(3);
     expect(
       hass.connection.subscriptions
         .map(({ message }) => message)
-        .filter((message) => message.type === "aula_connect/posts/subscribe")
+        .filter((message) => message.type === "aula_connect/post/subscribe")
         .map((message) => message.entry_id),
     ).toEqual(["entry-a"]);
   });
 
   it("says when there are no posts, while they come, and why they could not be read", async () => {
     const { card: none } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/posts/subscribe": () => ({ posts: [] }) },
+      commands: { "aula_connect/post/subscribe": () => ({ posts: [] }) },
     });
     expect(texts(none, ".empty")).toEqual(["Ingen opslag"]);
     unmountAll();
     const { card: waiting } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/posts/subscribe": () => undefined },
+      commands: { "aula_connect/post/subscribe": () => undefined },
     });
     expect(all(waiting, ".status")).toHaveLength(1);
     unmountAll();
     const { card: broken } = await mount(NEWS, "thu-1000", {
       commands: {
-        "aula_connect/posts/subscribe": () => {
+        "aula_connect/post/subscribe": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       },
@@ -209,7 +210,7 @@ describe("the news feed", () => {
       config: { tabs: false },
       children: seeingUnread(CHILDREN),
       commands: {
-        "aula_connect/posts/subscribe": posts,
+        "aula_connect/post/subscribe": posts,
         "aula_connect/unread/subscribe": () => UNREAD,
       },
     });
@@ -220,7 +221,7 @@ describe("the news feed", () => {
   it("shows only the posts for the children shown, and then says no names", async () => {
     const { card } = await mount(NEWS, "thu-1000", {
       config: { children: [OSKAR.child_id] },
-      commands: { "aula_connect/posts/subscribe": () => POSTS },
+      commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     expect(texts(card, ".news-title")).toEqual([
       "Juleklip for hele skolen fredag Ulæst Vigtigt",
@@ -235,9 +236,9 @@ describe("the news feed", () => {
 describe("marking a post read", () => {
   it("tells Aula once, on a tap, through the login the post is unread to", async () => {
     const posts = vi.fn(() => POSTS);
-    const seen = vi.fn(() => ({ marked: 1 }));
+    const seen = vi.fn(() => ({ notifications_deleted: 1 }));
     const { card, hass } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/posts/subscribe": posts, "aula_connect/post/seen": seen },
+      commands: { "aula_connect/post/subscribe": posts, "aula_connect/post/mark_seen": seen },
     });
     await tap(card, '[data-detail="post|9001"]');
     expect(windowText(card)).not.toContain("Aula får besked");
@@ -246,8 +247,8 @@ describe("marking a post read", () => {
     await settled(card);
     expect(seen).toHaveBeenCalledTimes(1);
     expect(
-      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/post/seen"),
-    ).toEqual([[{ type: "aula_connect/post/seen", entry_id: IDA.entry_id, post_id: 9001 }]]);
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/post/mark_seen"),
+    ).toEqual([[{ type: "aula_connect/post/mark_seen", entry_id: IDA.entry_id, post_id: 9001 }]]);
     expect(windowText(card)).toContain("Markeret som læst");
     expect(all(card, "dialog .window-actions .done-action")).toHaveLength(1);
     expect(texts(card, "dialog .label")).toEqual(["Vigtigt til 30. okt."]);
@@ -256,7 +257,7 @@ describe("marking a post read", () => {
 
   it("offers nothing for a post that is not new, and says where the options turn it off", async () => {
     const { card } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/posts/subscribe": () => POSTS },
+      commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     await tap(card, '[data-detail="post|9003"]');
     expect(windowText(card)).not.toContain("Markér som læst");
@@ -267,7 +268,7 @@ describe("marking a post read", () => {
         { ...IDA, allowed: [] },
         { ...OSKAR, allowed: [] },
       ],
-      commands: { "aula_connect/posts/subscribe": () => POSTS },
+      commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     await tap(off, '[data-detail="post|9001"]');
     expect(windowText(off)).not.toContain("indstillinger");
@@ -278,7 +279,7 @@ describe("marking a post read", () => {
         { ...IDA, allowed: ["gallery_seen"] },
         { ...OSKAR, allowed: ["gallery_seen"] },
       ],
-      commands: { "aula_connect/posts/subscribe": () => POSTS },
+      commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     await tap(pictures, '[data-detail="post|9001"]');
     expect(all(pictures, "dialog .filled-button")).toEqual([]);
@@ -289,7 +290,7 @@ describe("marking a post read", () => {
       throw wsError("home_assistant_error", "Aula could not be reached");
     });
     const { card } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/posts/subscribe": () => POSTS, "aula_connect/post/seen": seen },
+      commands: { "aula_connect/post/subscribe": () => POSTS, "aula_connect/post/mark_seen": seen },
     });
     await tap(card, '[data-detail="post|9001"]');
     await tap(card, "dialog .window-actions .filled-button");
@@ -300,9 +301,9 @@ describe("marking a post read", () => {
   });
 
   it("reads how many were marked as a count", async () => {
-    await expect(markPostSeen(() => Promise.resolve({ marked: 2 }), "entry-a", 1)).resolves.toEqual(
-      { marked: 2, afterError: false },
-    );
+    await expect(
+      markPostSeen(() => Promise.resolve({ notifications_deleted: 2 }), "entry-a", 1),
+    ).resolves.toEqual({ marked: 2, afterError: false });
     await expect(markPostSeen(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
       marked: 0,
       afterError: false,
@@ -312,13 +313,14 @@ describe("marking a post read", () => {
 
 describe("reading the posts", () => {
   it("takes a post only with an id and a time, and its fields only with their types", () => {
+    sendingOffContract();
     const posts = postsOf({
       posts: [
         {
           id: 1,
           time: "2026-10-29T08:00:00+01:00",
           groups: ["3.B", 7],
-          children: [1001, "1002", 1.5],
+          child_ids: [1001, "1002", 1.5],
           attachments: [
             { name: "a.pdf" },
             { url: "x" },
@@ -353,7 +355,7 @@ describe("reading the posts", () => {
   });
 
   it("keeps each login's posts in Aula's order, and weaves two logins' together by time", () => {
-    const post = present(POSTS.posts[0]);
+    const post = present(READ_POSTS[0]);
     const at = (id: number, time: string): Post => ({ ...post, id, time, children: [] });
     const view = newsView(
       [
@@ -378,7 +380,7 @@ describe("reading the posts", () => {
   });
 
   it("leaves out a post whose time is no time", () => {
-    const post = { ...POSTS.posts[0], time: "soon" } as Post;
+    const post: Post = { ...present(READ_POSTS[0]), time: "soon" };
     expect(
       newsView(
         [{ entry: IDA, data: [post], error: undefined, loading: false }],
@@ -390,7 +392,7 @@ describe("reading the posts", () => {
   });
 
   it("takes a post that names no child as for every child", () => {
-    const post: Post = { ...present(POSTS.posts[2]), children: [] };
+    const post: Post = { ...present(READ_POSTS[2]), children: [] };
     const [item] = newsView(
       [{ entry: IDA, data: [post], error: undefined, loading: false }],
       "Europe/Copenhagen",
@@ -401,7 +403,7 @@ describe("reading the posts", () => {
   });
 
   it("marks a post important only from its first day important to its last, as Aula does", () => {
-    const post = present(POSTS.posts[0]);
+    const post = present(READ_POSTS[0]);
     const important = (
       today: string,
       from: string | null,
@@ -440,8 +442,8 @@ describe("marking a post read where Aula answered with an error", () => {
     const seen = vi.fn(outcomes(["unknown"]));
     const { card, hass } = await mount(NEWS, "thu-1000", {
       commands: {
-        "aula_connect/posts/subscribe": () => POSTS,
-        "aula_connect/post/seen": seen,
+        "aula_connect/post/subscribe": () => POSTS,
+        "aula_connect/post/mark_seen": seen,
         "aula_connect/unsettled/check": checks(["unknown", "done"]),
       },
     });
@@ -469,8 +471,8 @@ describe("marking a post read where Aula answered with an error", () => {
   it("says a post was marked seen though Aula answered with an error", async () => {
     const { card } = await mount(NEWS, "thu-1000", {
       commands: {
-        "aula_connect/posts/subscribe": () => POSTS,
-        "aula_connect/post/seen": outcomes(["after"], { marked: 1 }),
+        "aula_connect/post/subscribe": () => POSTS,
+        "aula_connect/post/mark_seen": outcomes(["after"], { notifications_deleted: 1 }),
       },
     });
     await tap(card, '[data-detail="post|9001"]');

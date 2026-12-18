@@ -106,30 +106,24 @@ function listedWhat(change: ListedChange, ctx: ViewContext, naming: Naming): str
         ? t(MEETING_GENERAL[kind], { name: names })
         : t(MEETING_WORDS[kind], { name: names, title: quoted(title) });
     }
-    case "message/reply":
     case "thread/reply":
       if (title !== null && text !== null)
         return t("kgChangeReply", { subject: quoted(title), text: quoted(text) });
       return text === null
         ? t("changeReplyThread")
         : t("changeReplyThreadText", { text: quoted(text) });
-    case "thread/read":
     case "thread/mark_read":
-    case "thread/unread":
     case "thread/mark_unread": {
-      const read = change.command === "thread/read" || change.command === "thread/mark_read";
+      const read = change.command === "thread/mark_read";
       return title === null
         ? t(read ? "changeReadThread" : "changeUnreadThread")
         : t(read ? "kgChangeRead" : "kgChangeUnread", { subject: quoted(title) });
     }
-    case "post/seen":
     case "post/mark_seen":
-    case "album/seen":
     case "album/mark_seen":
       return title === null
         ? t(change.command.startsWith("post/") ? "changeSeenPost" : "changeSeenAlbum")
         : t("kgChangeSeen", { title: quoted(title) });
-    case "notifications/clear":
     case "notification/clear": {
       const kind = UNREAD_KINDS.find((each) => each === about.kind);
       return kind === undefined
@@ -197,7 +191,6 @@ export function listedOpens(change: ListedChange): Opens | undefined {
     value === null || value === undefined ? [] : [String(value)];
   switch (change.command) {
     case "sick/report":
-    case "message/reply":
       return { page: "absence", address: { kind: "sick", ids: [] } };
     case "sick/undo":
     case "vacation/delete":
@@ -222,18 +215,13 @@ export function listedOpens(change: ListedChange): Opens | undefined {
         },
       };
     case "thread/reply":
-    case "thread/read":
     case "thread/mark_read":
-    case "thread/unread":
     case "thread/mark_unread":
       return { page: "messages", address: { kind: "thread", ids: id(about.thread_id) } };
-    case "post/seen":
     case "post/mark_seen":
       return { page: "news", address: { kind: "post", ids: id(about.post_id) } };
-    case "album/seen":
     case "album/mark_seen":
       return { page: "gallery", address: { kind: "album", ids: id(about.album_id) } };
-    case "notifications/clear":
     case "notification/clear": {
       const kind = UNREAD_KINDS.find((each) => each === about.kind);
       return {

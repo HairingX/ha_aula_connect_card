@@ -1069,8 +1069,9 @@ who may not read the messages, is never said; a change it tells too little of is
 words ("Answer to an invitation"). A sick report, and taking it back, is said for its day: "today",
 "yesterday", or the date.
 
-A tap on one opens its window on its page. A change whose page the dashboard leaves out is listed
-without opening. Coming and going - Times, Absence's plans and Pickup people - says the changes of times
+A tap on one opens its window on its page. A message opens its thread in **Messages**, whether it
+was written there or with a sick report, as Aula Connect lists a reply alike wherever it was
+written. A change whose page the dashboard leaves out is listed without opening. Coming and going - Times, Absence's plans and Pickup people - says the changes of times
 and of names on its own pages too: Times on their days, Pickup people in its list.
 
 A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
@@ -1182,8 +1183,9 @@ describes it. Every period's `end` is the day after its last, and the dashboard 
   opens at its report step, and again for another sender; it sends nothing to Aula.
 - `aula_connect/sick/report` and `aula_connect/sick/undo`, with a child's `entry_id` and
   `child_id`, on a tap.
-- `aula_connect/threads`, with a child's `entry_id` and `child_id`, when the message about the
-  illness is written; `aula_connect/message/reply` with a `thread_id` and the `text`, on a tap.
+- `aula_connect/child/thread/list`, with a child's `entry_id` and `child_id`, when the message
+  about the illness is written; `aula_connect/thread/reply` with a `thread_id`, the `text` and the
+  `child_id`, on a tap.
 - `aula_connect/vacation/list` with a child's `entry_id` and `child_id`;
   `aula_connect/vacation/create` with an `entry_id`, `child_ids`, `start`, `end` and a `comment`, and
   `aula_connect/vacation/delete` with an `entry_id` and a `vacation_id`, on a tap.
@@ -1193,32 +1195,32 @@ describes it. Every period's `end` is the day after its last, and the dashboard 
 - `config_entries/subscribe`, Home Assistant's own, which every user may use: the cards subscribe
   again once an Aula Connect entry is loaded anew, as after a reload or at a start. After a lost
   connection they subscribe again once it is ready.
-- `aula_connect/posts/subscribe`, `aula_connect/albums/subscribe`,
-  `aula_connect/messages/subscribe`, `aula_connect/contact_groups/subscribe` and
+- `aula_connect/post/subscribe`, `aula_connect/album/subscribe`,
+  `aula_connect/thread/subscribe`, `aula_connect/contact_group/subscribe` and
   `aula_connect/unread/subscribe`, each with an `entry_id`, by the cards that show them: one
   subscription for each entry and kind, shared by every card on the screen. Aula Connect sends the
   data at once and again at each change, and `{"ended": true}` when the entry is unloaded.
   `aula_connect/refresh` with an `entry_id` and a `kind`, on a tap of **Refresh**;
-  `aula_connect/threads/page` with an `entry_id` and a `page`, as the end of the messages is
+  `aula_connect/thread/list` with an `entry_id` and a `page`, as the end of the messages is
   scrolled near, or on a tap of **Try again**. The counts of
   what is unread come from `aula_connect/unread/subscribe` alone.
-- `aula_connect/post/seen` with an `entry_id` and a `post_id`, on a tap;
-  `aula_connect/album` with an `entry_id`, an `album_id` and an `index` when an album is opened
-  and for its next pictures; `aula_connect/album/opened` with an `entry_id` and an `album_id` when
-  an album is opened, and `aula_connect/media/shown` with an `entry_id` and a `media_id` when an
-  unseen picture is opened, where the options allow marking pictures seen;
-  `aula_connect/album/seen` with an `entry_id` and an `album_id`, on a tap.
-- `aula_connect/thread` with an `entry_id` and a `thread_id` when a thread is opened, and again
-  after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the `text`, and
-  `aula_connect/thread/read` and `aula_connect/thread/unread` with an `entry_id` and a
-  `thread_id`, each on a tap; for a thread read further back than the newest, each also with the
-  `page` it was read on, where Aula Connect looks for it first.
-- `aula_connect/contacts` with an `entry_id` and a `group_id`, by **Contacts**, when a group
-  is shown or chosen, and on a tap of **Refresh**.
-- `aula_connect/notifications/items` with an `entry_id` and a `kind`, by **Notifications**,
+- `aula_connect/post/mark_seen` with an `entry_id` and a `post_id`, on a tap;
+  `aula_connect/album/get` with an `entry_id`, an `album_id` and a `page`, 0 the first, when an
+  album is opened and for its next pictures; `aula_connect/album/mark_opened` with an `entry_id`
+  and an `album_id` when an album is opened, and `aula_connect/media/mark_seen` with an
+  `entry_id` and a `media_id` when an unseen picture is opened, where the options allow marking
+  pictures seen; `aula_connect/album/mark_seen` with an `entry_id` and an `album_id`, on a tap.
+- `aula_connect/thread/get` with an `entry_id` and a `thread_id` when a thread is opened, and
+  again after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the
+  `text`, and `aula_connect/thread/mark_read` and `aula_connect/thread/mark_unread` with an
+  `entry_id` and a `thread_id`, each on a tap; for a thread read further back than the newest,
+  each also with the `page` it was read on, where Aula Connect looks for it first.
+- `aula_connect/contact_group/get` with an `entry_id` and a `contact_group_id`, by **Contacts**,
+  when a group is shown or chosen, and on a tap of **Refresh**.
+- `aula_connect/notification/list` with an `entry_id` and a `kind`, by **Notifications**,
   when an area is shown and again when what is unread of it changes; an item naming a time of a
   repeating event has its day as `occurrence`, which its window opens;
-  `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
+  `aula_connect/notification/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
 - `aula_connect/unsettled/check` with `unsettled_id`, the id of a change Aula Connect lists, on a
   tap of **Check again**: it reads back whether the change was done, and sends nothing to Aula; it
   answers `result` and `found`, what was found of each child. A change answers

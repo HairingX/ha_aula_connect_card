@@ -154,13 +154,20 @@ function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | 
   open.found = true;
 }
 
+// The messages written by someone; any other is a note of what happened in the thread.
+const WRITTEN: ReadonlySet<ThreadMessage["kind"]> = new Set([
+  "message",
+  "message_edited",
+  "auto_reply",
+]);
+
 function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
   const at = instant(message.time);
   const time = at
     ? `${agoText(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
     : "";
-  if (!["Message", "MessageEdited", "AutoReply"].includes(message.kind)) {
-    const key = message.kind === "MessageDeleted" ? "messageDeleted" : "messageRecipients";
+  if (!WRITTEN.has(message.kind)) {
+    const key = message.kind === "message_deleted" ? "messageDeleted" : "messageRecipients";
     return html`<li class="msg-note">${[ctx.t(key), time].filter(Boolean).join(" · ")}</li>`;
   }
   return html`<li class="msg ${message.from.own ? "is-own" : ""}">
@@ -215,8 +222,8 @@ function done(text: string): TemplateResult {
   </p>`;
 }
 
-const REPLIES = ["thread/reply", "message/reply"];
-const READ_MARKS = ["thread/read", "thread/unread"];
+const REPLIES = ["thread/reply"];
+const READ_MARKS = ["thread/mark_read", "thread/mark_unread"];
 
 // The listed changes of `commands` in the thread through the login it is read through, each said
 // once: a reply by the reply, a read mark by the read mark.

@@ -10,8 +10,15 @@ import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { areaNamed, areaOf, clearedCount, itemPath } from "../../src/model/notifications.ts";
 import { UNREAD_KINDS, type NotificationItem, type Read } from "../../src/core/types.ts";
 import { unreadOf } from "../../src/core/api.ts";
-import { present, wsError } from "../fake-hass.ts";
-import { EVERY_UNREAD, notificationItems, UNREAD } from "../fixtures/family.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
+import {
+  EVERY_UNREAD,
+  notificationItems,
+  notificationOf,
+  UNREAD,
+  unreadItem,
+  unreadWith,
+} from "../fixtures/family.ts";
 import { listing } from "../fixtures/listed.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE, EVENT_DETAILS } from "../fixtures/week.ts";
@@ -31,8 +38,8 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 function commands(overrides: Commands = {}): Commands {
   return {
     "aula_connect/unread/subscribe": () => EVERY_UNREAD,
-    "aula_connect/notifications/items": notificationItems,
-    "aula_connect/notifications/clear": () => ({ cleared: { pictures: 2 } }),
+    "aula_connect/notification/list": notificationItems,
+    "aula_connect/notification/clear": () => ({ cleared: [{ kind: "pictures", count: 2 }] }),
     "aula_connect/refresh": () => ({}),
     ...overrides,
   };
@@ -40,7 +47,7 @@ function commands(overrides: Commands = {}): Commands {
 
 function notificationItemOf(ids: Partial<NotificationItem>): NotificationItem {
   return {
-    ...present(unreadOf({ unread: { posts: [{ id: "1" }] } }).posts[0]),
+    ...present(unreadOf(unreadWith({ posts: [unreadItem("1")] })).posts[0]),
     time: null,
     title: null,
     event: null,
@@ -98,7 +105,7 @@ describe("the overview of what is unread", () => {
       "Dokumenter 1",
     ]);
     expect(texts(card, ".notif-clear button")).toEqual(["Ryd alle notifikationer"]);
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toEqual([]);
   });
 
   it("says nothing is unread, while it comes, and why it could not be read", async () => {
@@ -138,8 +145,8 @@ describe("the overview of what is unread", () => {
     await tap(card, ".notif-area", "Kalender");
     expect(location.search).toBe("?area=calendar");
     expect(history.length).toBe(before);
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toEqual([
-      { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "calendar" },
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toEqual([
+      { type: "aula_connect/notification/list", entry_id: "entry-a", kind: "calendar" },
     ]);
     expect(texts(card, ".notif-head")).toEqual(["Kalender"]);
     expect(texts(card, ".notif-item .news-title")).toEqual(["Skole-hjem-samtaler 3.B"]);
@@ -168,11 +175,16 @@ describe("the overview of what is unread", () => {
   it("opens a repeating event's window for the occurrence its notification names", async () => {
     const { card } = await mountOn("/lovelace/notifications?area=calendar", {
       commands: commands({
-        "aula_connect/notifications/items": (message) => {
-          const answer = notificationItems(message) as { items: Record<string, unknown>[] };
+        "aula_connect/notification/list": (message) => {
+          const answer = notificationItems(message) as {
+            notifications: Record<string, unknown>[];
+          };
           return {
             ...answer,
-            items: answer.items.map((item) => ({ ...item, occurrence: "2026-11-05" })),
+            notifications: answer.notifications.map((item) => ({
+              ...item,
+              occurrence: "2026-11-05",
+            })),
           };
         },
       }),
@@ -215,7 +227,7 @@ describe("the overview of what is unread", () => {
     const unread = hass.connection.last("aula_connect/unread/subscribe");
     unread.callback({ unread: { ...EVERY_UNREAD.unread, posts: [] } });
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toHaveLength(1);
     unread.callback({
       unread: {
         ...EVERY_UNREAD.unread,
@@ -223,7 +235,7 @@ describe("the overview of what is unread", () => {
       },
     });
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toHaveLength(2);
   });
 
   it("says when an area has nothing unread any more, while its items come, and why they could not be read", async () => {
@@ -232,14 +244,14 @@ describe("the overview of what is unread", () => {
     unmountAll();
     const { card: slow } = await mountOn("/aula/notifications?area=calendar", {
       commands: commands({
-        "aula_connect/notifications/items": () => new Promise(() => undefined),
+        "aula_connect/notification/list": () => new Promise(() => undefined),
       }),
     });
     expect(all(slow, ".status")).toHaveLength(1);
     unmountAll();
     const { card: broken } = await mountOn("/aula/notifications?area=calendar", {
       commands: commands({
-        "aula_connect/notifications/items": () => {
+        "aula_connect/notification/list": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -265,9 +277,9 @@ describe("the overview of what is unread", () => {
 
 describe("clearing notifications", () => {
   it("clears an area's part of Aula once, in a window that says what it clears, with no count", async () => {
-    const clear = vi.fn(() => ({ cleared: { pictures: 2 } }));
+    const clear = vi.fn(() => ({ cleared: [{ kind: "pictures", count: 2 }] }));
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      commands: commands({ "aula_connect/notifications/clear": clear }),
+      commands: commands({ "aula_connect/notification/clear": clear }),
     });
     expect(texts(card, ".notif-clear button")).toEqual(["Ryd notifikationer for Galleri"]);
     await tap(card, ".notif-clear button");
@@ -279,8 +291,8 @@ describe("clearing notifications", () => {
     expect(text).not.toContain("Tråde");
     expect(clear).not.toHaveBeenCalled();
     await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
-    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
-      { type: "aula_connect/notifications/clear", entry_id: "entry-a", kind: "pictures" },
+    expect(asked(hass.callWS.mock.calls, "notification/clear")).toEqual([
+      { type: "aula_connect/notification/clear", entry_id: "entry-a", kind: "pictures" },
     ]);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(all(card, "dialog .filled-button")).toEqual([]);
@@ -289,8 +301,8 @@ describe("clearing notifications", () => {
   it("says that threads marked unread in Aula stay unread where the messages are cleared", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=messages", {
       commands: commands({
-        "aula_connect/notifications/clear": () => ({
-          cleared: { messages: 2 },
+        "aula_connect/notification/clear": () => ({
+          cleared: [{ kind: "messages", count: 2 }],
           threads_unread: 1,
         }),
       }),
@@ -303,26 +315,31 @@ describe("clearing notifications", () => {
     expect(windowText(card)).toContain(
       "1 tråd er stadig ulæst, da den er markeret som ulæst i Aula.",
     );
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toHaveLength(2);
   });
 
   it("clears every part with something unread, counting the messages' notifications", async () => {
     const { card, hass } = await mountOn("/aula/notifications", {
       commands: commands({
-        "aula_connect/notifications/clear": () => ({ cleared: { posts: 3, pictures: 2 } }),
+        "aula_connect/notification/clear": () => ({
+          cleared: [
+            { kind: "posts", count: 3 },
+            { kind: "pictures", count: 2 },
+          ],
+        }),
       }),
     });
     await tap(card, ".notif-clear button", "Ryd alle notifikationer");
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toEqual([
-      { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "messages" },
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toEqual([
+      { type: "aula_connect/notification/list", entry_id: "entry-a", kind: "messages" },
     ]);
     expect(windowText(card)).toContain(
       "Rydder notifikationerne for Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter, i Aula og her.",
     );
     expect(windowText(card)).toContain("Tråde, der er markeret som ulæste i Aula");
     await tap(card, "dialog .filled-button", "Ryd alle notifikationer");
-    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toEqual([
-      { type: "aula_connect/notifications/clear", entry_id: "entry-a" },
+    expect(asked(hass.callWS.mock.calls, "notification/clear")).toEqual([
+      { type: "aula_connect/notification/clear", entry_id: "entry-a" },
     ]);
     expect(windowText(card)).toContain(
       "Notifikationerne for Kalender, Komme/gå, Beskeder, Overblik, Galleri og Dokumenter er ryddet.",
@@ -332,9 +349,9 @@ describe("clearing notifications", () => {
   it("says nothing of threads marked unread where no notification of a message is cleared", async () => {
     const { card } = await mountOn("/aula/notifications", {
       commands: commands({
-        "aula_connect/notifications/items": (message) =>
+        "aula_connect/notification/list": (message) =>
           message.kind === "messages"
-            ? { ...(notificationItems(message) as object), notifications: 0 }
+            ? { ...(notificationItems(message) as object), message_notification_count: 0 }
             : notificationItems(message),
       }),
     });
@@ -360,7 +377,7 @@ describe("clearing notifications", () => {
   it("says clearing Aula did not take was not done, and offers it again", async () => {
     const { card } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
-        "aula_connect/notifications/clear": () => {
+        "aula_connect/notification/clear": () => {
           throw wsError("home_assistant_error", "Timeout");
         },
       }),
@@ -377,7 +394,7 @@ describe("clearing notifications", () => {
   it("says clearing was refused before it was sent, offering it again and no reading back", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
-        "aula_connect/notifications/clear": () => {
+        "aula_connect/notification/clear": () => {
           throw wsError("not_allowed", "Not allowed");
         },
       }),
@@ -390,7 +407,7 @@ describe("clearing notifications", () => {
     expect(all(card, "dialog .check-again")).toEqual([]);
     expect(find(card, "dialog .filled-button").disabled).toBe(false);
     await tap(card, "dialog .filled-button");
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(2);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(2);
     expect(sentOf(hass, "unsettled/check")).toEqual([]);
   });
 
@@ -402,15 +419,15 @@ describe("clearing notifications", () => {
       listing(
         {
           id: "u-1",
-          command: "notifications/clear",
+          command: "notification/clear",
           about: { from: null, to: null, kind: "pictures" },
         },
         {
           id: "u-2",
-          command: "notifications/clear",
+          command: "notification/clear",
           about: { from: null, to: null, kind: "messages" },
         },
-        { id: "u-3", command: "notifications/clear" },
+        { id: "u-3", command: "notification/clear" },
       ),
     );
     await settled(card);
@@ -421,8 +438,8 @@ describe("clearing notifications", () => {
   it("reads clearing back where it cannot be seen whether it was done, and clears again on a tap", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
-        "aula_connect/notifications/clear": outcomes(["unknown", "after"], {
-          cleared: { pictures: 2 },
+        "aula_connect/notification/clear": outcomes(["unknown", "after"], {
+          cleared: [{ kind: "pictures", count: 2 }],
         }),
         "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
@@ -438,7 +455,7 @@ describe("clearing notifications", () => {
     expect(asked(hass.callWS.mock.calls, "unsettled/check")).toEqual([check, check]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .filled-button");
-    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "notification/clear")).toHaveLength(2);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
   });
@@ -446,14 +463,14 @@ describe("clearing notifications", () => {
   it("takes notifications found cleared on reading back as cleared", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
-        "aula_connect/notifications/clear": outcomes(["unknown"]),
+        "aula_connect/notification/clear": outcomes(["unknown"]),
         "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".notif-clear button");
     await tap(card, "dialog .filled-button", "Ryd notifikationer for Galleri");
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "notification/clear")).toHaveLength(1);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
     expect(texts(card, "dialog .after-error")).toEqual([after("notifikationerne er ryddet")]);
     expect(all(card, "dialog .filled-button")).toEqual([]);
@@ -478,7 +495,7 @@ describe("clearing notifications", () => {
   it("speaks of the clearing it sent while it is held, and takes it found done as that many", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
-        "aula_connect/notifications/clear": outcomes(["unknown"]),
+        "aula_connect/notification/clear": outcomes(["unknown"]),
         "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
@@ -498,7 +515,7 @@ describe("clearing notifications", () => {
     let answer: (value: unknown) => void = () => undefined;
     const { card } = await mountOn("/aula/notifications", {
       commands: commands({
-        "aula_connect/notifications/items": () =>
+        "aula_connect/notification/list": () =>
           new Promise((resolve) => {
             answer = resolve;
           }),
@@ -524,11 +541,16 @@ describe("clearing notifications", () => {
     unmountAll();
     const { card: every, hass: other } = await mountOn("/aula/notifications", {
       commands: commands({
-        "aula_connect/notifications/items": () => ({ items: [] }),
+        "aula_connect/notification/list": (message) => ({
+          kind: message.kind,
+          clearable: false,
+          notifications: [],
+          message_notification_count: 0,
+        }),
       }),
     });
     await tap(every, ".notif-clear button");
-    other.connection.last("aula_connect/unread/subscribe").callback({ unread: {} });
+    other.connection.last("aula_connect/unread/subscribe").callback(unreadWith({}));
     await settled(every);
     expect(windowText(every)).not.toContain("Rydder");
     expect((all(every, "dialog .filled-button")[0] as HTMLButtonElement).disabled).toBe(true);
@@ -537,19 +559,24 @@ describe("clearing notifications", () => {
   it("asks how many notifications of messages there are where their items have not come", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=messages", {
       commands: commands({
-        "aula_connect/notifications/items": () => new Promise(() => undefined),
+        "aula_connect/notification/list": () => new Promise(() => undefined),
       }),
     });
     await tap(card, ".notif-clear button");
-    expect(asked(hass.callWS.mock.calls, "notifications/items")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "notification/list")).toHaveLength(2);
     expect(all(card, "dialog .status")).toHaveLength(1);
   });
 
   it("names an item with no time Aula told by its title alone", async () => {
     const { card } = await mountOn("/aula/notifications?area=documents", {
       commands: commands({
-        "aula_connect/notifications/items": () => ({
-          items: [{ id: "8:31", document_id: 31, time: null, title: "Samtykke" }],
+        "aula_connect/notification/list": () => ({
+          kind: "documents",
+          clearable: false,
+          notifications: [
+            notificationOf(unreadItem("8:31", { document_id: 31 }), { title: "Samtykke" }),
+          ],
+          message_notification_count: 0,
         }),
       }),
     });
@@ -578,21 +605,22 @@ describe("the overview card", () => {
 
 describe("what is unread as the card reads it", () => {
   it("takes an item and its parts only with their types", async () => {
+    sendingOffContract();
     const answer = await fetchNotificationItems(
       () =>
         Promise.resolve({
           clearable: true,
-          notifications: -3,
-          items: [
+          message_notification_count: -3,
+          notifications: [
             {
-              id: "1",
+              key: "1",
               event_id: 4711,
               event: EVENT_DETAILS[4711],
               thread: { id: "x" },
-              request: { id: 1 },
+              vacation_request: { id: 1 },
             },
             {
-              id: "2",
+              key: "2",
               event: EVENT_DETAILS[4711],
               thread: { id: 3, time: "2026-10-28T08:00:00+01:00" },
             },
@@ -621,6 +649,19 @@ describe("what is unread as the card reads it", () => {
       threads_unread: null,
       afterError: false,
     });
+    await expect(
+      clearNotifications(
+        () =>
+          Promise.resolve({
+            cleared: [
+              { kind: "pictures", count: 2 },
+              { kind: "later", count: 5 },
+            ],
+            threads_unread: 1,
+          }),
+        "entry-a",
+      ),
+    ).resolves.toEqual({ cleared: 2, threads_unread: 1, afterError: false });
   });
 
   it("opens an item only where it names what its window shows, and the user may read it", () => {

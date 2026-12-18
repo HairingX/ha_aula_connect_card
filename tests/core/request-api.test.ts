@@ -279,7 +279,7 @@ describe("the user's listed changes", () => {
       changes: [
         {
           ...change,
-          command: "thread/read",
+          command: "thread/mark_read",
           status: "done",
           about: {
             ...change.about,
@@ -311,7 +311,7 @@ describe("the user's listed changes", () => {
     sendingOffContract();
     const [bare, odd] = listedOf({
       changes: [
-        { id: "u2", command: "post/seen", status: "sending", sent: "2026-11-02T09:00:00Z" },
+        { id: "u2", command: "post/mark_seen", status: "sending", sent: "2026-11-02T09:00:00Z" },
         {
           ...change,
           child_ids: [1001, "x"],
@@ -326,7 +326,7 @@ describe("the user's listed changes", () => {
     });
     expect(bare).toEqual({
       id: "u2",
-      command: "post/seen",
+      command: "post/mark_seen",
       groups: [],
       entry_id: "",
       status: "sending",

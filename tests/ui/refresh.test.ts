@@ -12,6 +12,7 @@ import {
   EVERY_UNREAD,
   MESSAGE_THREADS,
   POSTS,
+  unreadWith,
 } from "../fixtures/family.ts";
 import { mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -25,11 +26,11 @@ const READING_ALL: Child[] = CHILDREN.map((child) => ({
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 const COMMANDS: Commands = {
-  "aula_connect/posts/subscribe": () => POSTS,
-  "aula_connect/albums/subscribe": () => ALBUMS,
-  "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
-  "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
-  "aula_connect/contacts": () => CONTACTS,
+  "aula_connect/post/subscribe": () => POSTS,
+  "aula_connect/album/subscribe": () => ALBUMS,
+  "aula_connect/thread/subscribe": () => MESSAGE_THREADS,
+  "aula_connect/contact_group/subscribe": () => CONTACT_GROUPS,
+  "aula_connect/contact_group/get": () => CONTACTS,
   "aula_connect/unread/subscribe": () => EVERY_UNREAD,
   "aula_connect/refresh": () => ({}),
 };
@@ -54,17 +55,32 @@ afterEach(() => {
 });
 
 const CARDS = [
-  { tag: "aula-connect-news-card", feed: "posts", list: "posts" },
-  { tag: "aula-connect-gallery-card", feed: "albums", list: "albums" },
-  { tag: "aula-connect-messages-card", feed: "threads", list: "messages" },
-  { tag: "aula-connect-contacts-card", feed: "contacts", list: "contact_groups" },
-  { tag: "aula-connect-notifications-card", feed: "notifications", list: "unread" },
+  { tag: "aula-connect-news-card", feed: "post", list: "post", none: { posts: [] } },
+  { tag: "aula-connect-gallery-card", feed: "album", list: "album", none: { albums: [] } },
+  {
+    tag: "aula-connect-messages-card",
+    feed: "thread",
+    list: "thread",
+    none: { threads: [], more: false },
+  },
+  {
+    tag: "aula-connect-contacts-card",
+    feed: "contact_group",
+    list: "contact_group",
+    none: { contact_groups: [] },
+  },
+  {
+    tag: "aula-connect-notifications-card",
+    feed: "notification",
+    list: "unread",
+    none: unreadWith({}),
+  },
 ] as const;
 
 describe("what Aula Connect keeps of an entry", () => {
   it.each(CARDS)(
     "$tag subscribes to it, shows each change, and lets it go once off the page",
-    async ({ tag, list }) => {
+    async ({ tag, list, none }) => {
       const { card, hass } = await mount(tag, "thu-1000", {
         children: READING_ALL,
         commands: COMMANDS,
@@ -76,7 +92,7 @@ describe("what Aula Connect keeps of an entry", () => {
       });
       expect(subscription.options).toEqual({ resubscribe: false });
       const before = present(card.shadowRoot).innerHTML;
-      subscription.callback({ posts: [], albums: [], threads: [], groups: [] });
+      subscription.callback(none);
       await settled(card);
       expect(present(card.shadowRoot).innerHTML).not.toBe(before);
       card.remove();
@@ -143,12 +159,12 @@ describe("what Aula Connect keeps of an entry", () => {
       children: READING_ALL,
       commands: COMMANDS,
     });
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(1);
     await tap(card, ".refresh-button", "Opdater");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(2);
-    hass.connection.last("aula_connect/contact_groups/subscribe").callback(CONTACT_GROUPS);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(2);
+    hass.connection.last("aula_connect/contact_group/subscribe").callback(CONTACT_GROUPS);
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(2);
   });
 });
