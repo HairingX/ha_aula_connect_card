@@ -1171,8 +1171,8 @@ describes it. Every period's `end` is the day after its last, and the dashboard 
   time's `occurrence`: the one the week's event names, or the notification, or the window's
   address (`?aula=event-<id>-<day>`), and asked again, the one first read.
 - `aula_connect/event/answer` with an `entry_id`, an `event_id`, the `answer` (`accepted` or
-  `declined`), the `occurrence` (the date of the time answered alone, or null) and the `adults`
-  and `children` who come (null where Aula does not ask); `aula_connect/meeting/book`,
+  `declined`), the `occurrence` (the date of the time answered alone, or null) and the
+  `adult_count` and `child_count` who come (null where Aula does not ask); `aula_connect/meeting/book`,
   `aula_connect/meeting/move` and `aula_connect/meeting/decline` with an `entry_id`, an
   `event_id`, a `child_id` and the time's `slot_id` and `index` (for a decline, the time booked);
   each on a tap, where the options allow answering events.
@@ -1236,7 +1236,7 @@ describes it. Every period's `end` is the day after its last, and the dashboard 
   just settled, each with its `id`, `command`, `entry_id`, `status`, `sent`, `about` (its days,
   and what it is about), `same`, `child_ids`, `found`, `title`, `comment`, `text`, and `untold`,
   the fields it does not tell, such as a message's `text` to a user who may not read the
-  messages; and `groups`, the commands whose changes can clash.
+  messages; and `groups`, what the change alters in Aula; two changes clash where their groups meet.
 - `aula_connect/opening_hours/get` with a child's `entry_id`, `child_id`, and the `start` and `end`
   of the days asked, by the overview and **Week** once a day, and by **Times** and its sheet 62
   days at a time from today, once a day and again after Aula refused a save for the institution's

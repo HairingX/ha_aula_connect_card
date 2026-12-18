@@ -76,6 +76,7 @@ import {
   type PlanOverlap,
   type PlanRequest,
   type PlanOften,
+  type PlanUsed,
   type PlansData,
   type SpareTime,
   type Post,
@@ -1422,7 +1423,7 @@ const STATUSES: readonly ListedStatus[] = ["sending", "unknown", "checking", "do
 
 /**
  * Asks Aula Connect what became of `tap`, telling how long ago it was made, reading nothing;
- * `unknown` where the answer cannot be read.
+ * `forgotten` where the answer cannot be read, as it then cannot be told whether the change went.
  *
  * @throws The websocket error, as where the connection is lost again.
  */
@@ -1451,9 +1452,9 @@ export async function askRequest(callWS: CallWS, tap: Tap): Promise<RequestAnswe
             held: { id: answer.unsettled_id, same: answer.same !== false },
             change: STATUSES.find((each) => each === answer.change) ?? null,
           }
-        : { status: "unknown" };
+        : { status: "forgotten" };
     default:
-      return { status: "unknown" };
+      return { status: "forgotten" };
   }
 }
 
@@ -2372,16 +2373,26 @@ export function plansOf(message: unknown, range: DayRange): PlansData {
 }
 
 // The values Aula Connect counted, most used first, as it sends them.
-function values(found: unknown): string[] {
-  return items(found, (item) => (text(item.value) ? item.value : undefined));
+function used(found: unknown, valid: (value: string) => boolean): PlanUsed[] {
+  return items(found, (item) =>
+    text(item.value)
+      ? {
+          value: item.value,
+          count: typeof item.count === "number" ? item.count : 1,
+          last_used: or(item.last_used, ""),
+        }
+      : undefined,
+  ).filter((each) => valid(each.value));
 }
+
+const isClock = (clock: string): boolean => /^\d{2}:\d{2}$/.test(clock);
 
 function often(value: unknown): PlanOften {
   const item = fields(value) ?? {};
   return {
-    entry: values(item.entry).filter((clock) => /^\d{2}:\d{2}$/.test(clock)),
-    exit: values(item.exit).filter((clock) => /^\d{2}:\d{2}$/.test(clock)),
-    picked_up_by: values(item.picked_up_by).filter((name) => name.trim() !== ""),
+    entry: used(item.entry, isClock),
+    exit: used(item.exit, isClock),
+    picked_up_by: used(item.picked_up_by, (name) => name.trim() !== ""),
   };
 }
 

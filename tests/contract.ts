@@ -226,5 +226,5 @@ export function checkError(type: string, error: unknown): void {
     throw new Error(`${type} is never refused with ${JSON.stringify(code)} ${JSON.stringify(key)}`);
 }
 
-/** The commands the card sent in this file, by the name it sent them under. */
+/** The commands the card sent in this file that core took, by the name it sent them under. */
 export const SENT = new Set<string>();

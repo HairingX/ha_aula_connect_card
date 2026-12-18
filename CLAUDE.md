@@ -73,11 +73,12 @@ set up: the README.
   [`docs/websocket-api.md`](https://github.com/HairingX/ha_aula_connect/blob/main/docs/websocket-api.md),
   and nowhere here. `contract/` holds a copy of the integration's contract and golden transcripts,
   from the tag or commit that `contract/source.json` names with the contract's hash;
-  `node scripts/contract.ts <tag or sha>` copies them anew. The tests hold every message the cards
+  `npm run contract -- <tag or sha>` copies them anew. The tests hold every message the cards
   send, and every answer and event the fake `hass` gives, to that copy, refusing a key it does not
   have, replay its transcripts, and fail where a command of it is never sent; a command not yet
   moved to API 1 is listed as pending in the tests until it is. How the cards use it:
-  - Every connection asks `aula_connect/info` first, again after every reconnect. Where Aula
+  - Every connection asks `aula_connect/info`, again after every reconnect, and the children are
+    listed - by the cards and by the dashboard - only once it has answered. Where Aula
     Connect answers `unknown_command` - not set up, or older than API 1 - the cards wait while Home
     Assistant starts, then say that Aula Connect is not loaded or too old; where it speaks
     another API, or an older revision than the cards need, they say which to update, Aula Connect
@@ -109,8 +110,9 @@ set up: the README.
     item a retry sends again. Where its answer was lost, `aula_connect/request/get` with that key
     and `age`, the seconds since the tap by the wall clock, is asked once connected, and where the
     window's own listed change is listed no more: `preparing` is asked again after a second,
-    `not_sent` offers the change again, `forgotten` says that it cannot be told whether it went and
-    to look in Aula before sending it again, and offers it again.
+    `not_sent` offers the change again, `forgotten` - and any answer the cards cannot read - says
+    that it cannot be told whether it went and to look in Aula before sending it again, and offers
+    it again.
   - `aula_connect/unsettled/subscribe` is subscribed once per connection. A window shows the
     listed changes that concern it - of a change group its own command is in, then of one of its
     children, or of its login for a change of a login's own, then about what it is about - each in

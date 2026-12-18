@@ -126,6 +126,19 @@ describe("the listed changes that concern a window", () => {
     expect(concerning(list, { commands: ["album/opened"] })).toEqual([]);
   });
 
+  it("are those of the same group under the API's names of the change", () => {
+    const marked = listed({ id: "marked", command: "thread/mark_read" });
+    const seen = listed({ id: "seen", command: "post/mark_seen" });
+    const pictures = listed({ id: "pictures", command: "album/mark_seen" });
+    const cleared = listed({ id: "cleared", command: "notification/clear" });
+    const unmarked = listed({ id: "unmarked", command: "thread/mark_unread" });
+    const named = [marked, seen, pictures, cleared, unmarked];
+    expect(concerning(named, { commands: ["thread/read"] })).toEqual([marked, unmarked]);
+    expect(concerning(named, { commands: ["post/seen"] })).toEqual([seen]);
+    expect(concerning(named, { commands: ["album/seen"] })).toEqual([pictures]);
+    expect(concerning(named, { commands: ["notifications/clear"] })).toEqual([cleared]);
+  });
+
   it("of one of its children, or its login for a login's own", () => {
     expect(concerning(list, { commands: ["sick/report"], children: [OSKAR.child_id] })).toEqual([]);
     expect(concerning(list, { commands: ["sick/report"], children: [IDA.child_id] })).toEqual([
@@ -257,6 +270,15 @@ describe("a listed change's words", () => {
     );
     expect(say({ id: "a", command: "thread/read" })).toContain("En tråd markeret som læst");
     expect(say({ id: "a", command: "thread/unread" })).toContain("En tråd markeret som ulæst");
+    expect(say({ id: "a", command: "thread/mark_read", title: "Tur" })).toContain(
+      "“Tur” markeret som læst",
+    );
+    expect(say({ id: "a", command: "thread/mark_unread" })).toContain("En tråd markeret som ulæst");
+    expect(say({ id: "a", command: "post/mark_seen" })).toContain("Et opslag markeret som set");
+    expect(say({ id: "a", command: "album/mark_seen" })).toContain("Et album markeret som set");
+    expect(say({ id: "a", command: "notification/clear", entry_id: "entry-b" })).toBe(
+      "Rydning af alle notifikationer",
+    );
   });
 
   it("say the part of Aula notifications are cleared from, and leave the guardian unsaid where none", () => {
@@ -318,6 +340,17 @@ describe("where a listed change's window is opened", () => {
       query: "area=pictures",
     });
     expect(at("notifications/clear")).toEqual({ page: "notifications" });
+    expect(at("thread/mark_read", { thread_id: 7 })?.address).toEqual({
+      kind: "thread",
+      ids: ["7"],
+    });
+    expect(at("thread/mark_unread")?.page).toBe("messages");
+    expect(at("post/mark_seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
+    expect(at("album/mark_seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
+    expect(at("notification/clear", { kind: "pictures" })).toEqual({
+      page: "notifications",
+      query: "area=pictures",
+    });
     expect(at("plan/save")).toEqual({ page: "absence" });
     expect(at("pickup/delete")).toEqual({ page: "absence" });
   });

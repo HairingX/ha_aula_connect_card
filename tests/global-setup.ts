@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import type { TestProject } from "vitest/node";
 
+import { REQUIRED_REVISION } from "../src/core/api.ts";
 import { CONTRACT, PENDING, RETIRING, UNSENT, isPending } from "./contract.ts";
 
 declare module "vitest" {
@@ -21,12 +22,21 @@ declare module "vitest" {
   }
 }
 
-/** Returns what is wrong with the commands a whole run sent; empty where nothing is. */
-export function coverageProblems(sent: ReadonlySet<string>): string[] {
+/**
+ * Returns what is wrong with the commands a whole run sent, by a card that needs `revision` of
+ * the API; empty where nothing is.
+ */
+export function coverageProblems(
+  sent: ReadonlySet<string>,
+  revision: number = REQUIRED_REVISION,
+): string[] {
   const problems: string[] = [];
-  for (const type of sent)
-    if (type.startsWith("aula_connect/") && !(type in CONTRACT.commands) && !isPending(type))
-      problems.push(`${type} is not in the contract`);
+  for (const type of sent) {
+    if (!type.startsWith("aula_connect/") || isPending(type)) continue;
+    const since = CONTRACT.commands[type]?.since;
+    if (since === undefined) problems.push(`${type} is not in the contract`);
+    else if (since > revision) problems.push(`${type} needs revision ${String(since)}`);
+  }
   for (const type of Object.keys(CONTRACT.commands)) {
     const now = type in PENDING ? PENDING[type] : type;
     if (now === null || UNSENT.has(type) || (now !== undefined && sent.has(now))) continue;

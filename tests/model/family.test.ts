@@ -187,6 +187,16 @@ describe("a child's presence", () => {
       { kind: "here", key: "presenceHere" },
     ],
     [
+      "nothing for a status it does not know, before it came",
+      { presence: { status: "other" } },
+      undefined,
+    ],
+    [
+      "here since it came, for a status it does not know",
+      { presence: { status: "other", check_in: "07:10" } },
+      { kind: "here", key: "presenceArrived", time: "07:10" },
+    ],
+    [
       "gone home by its status",
       { presence: { status: "checked_out", check_out: "15:00" } },
       { kind: "home", key: "presenceGone", time: "15:00" },

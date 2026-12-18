@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { fetchChildren } from "./core/api.ts";
+import { checkApi, fetchChildren, sendThrough } from "./core/api.ts";
 import { translator } from "./core/i18n.ts";
 import type { HomeAssistant, Read } from "./core/types.ts";
 import {
@@ -214,14 +214,16 @@ export class AulaConnectStrategy extends HTMLElement {
 
   /**
    * Builds the dashboard, with the pages of what the user may read through Aula Connect; every page
-   * where the children cannot be listed, or are listed as none, as Aula Connect lists them until
-   * its entries have loaded.
+   * where Aula Connect speaks another API, or the children cannot be listed, or are listed as none,
+   * as Aula Connect lists them until its entries have loaded.
    */
   static async generate(
     config: DashboardOptions,
-    hass: Pick<HomeAssistant, "language" | "connection">,
+    hass: Pick<HomeAssistant, "language" | "connection" | "callWS">,
   ): Promise<{ title: string; views: ViewConfig[] }> {
-    const children = await fetchChildren(hass.connection).catch(() => undefined);
+    const children = await checkApi(sendThrough(hass))
+      .then(() => fetchChildren(hass.connection))
+      .catch(() => undefined);
     return dashboard(
       config,
       hass.language,

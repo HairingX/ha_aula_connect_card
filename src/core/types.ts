@@ -1171,14 +1171,24 @@ export interface PlansData {
   readonly often: PlanOften;
 }
 
+/** A time or a name a child's days were planned with, how often and when last. */
+export interface PlanUsed {
+  /** The time, "HH:MM", or the name. */
+  readonly value: string;
+  /** How many days it was planned with. */
+  readonly count: number;
+  /** The last day it was planned with; empty where Aula Connect does not tell. */
+  readonly last_used: Day;
+}
+
 /** What a child's days were planned with most, as Aula Connect remembers them. */
 export interface PlanOften {
-  /** The times it came, "HH:MM", the most used first. */
-  readonly entry: readonly string[];
-  /** The times it went, "HH:MM", the most used first. */
-  readonly exit: readonly string[];
+  /** The times it came, the most used first. */
+  readonly entry: readonly PlanUsed[];
+  /** The times it went, the most used first. */
+  readonly exit: readonly PlanUsed[];
   /** The names who collected it, the most used first. */
-  readonly picked_up_by: readonly string[];
+  readonly picked_up_by: readonly PlanUsed[];
 }
 
 /** A plan as the cards save it for a day. */

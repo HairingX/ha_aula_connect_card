@@ -241,6 +241,9 @@ export function presenceOf(
       return view("away", "presenceActivity");
     case "checked_out":
       return view("home", "presenceGone", presence.check_out);
+    // A status the cards cannot read tells only that the child came, where it did.
+    case "other":
+      return presence.check_in ? view("here", "presenceArrived", presence.check_in) : undefined;
     default:
       return presence.check_in
         ? view("here", "presenceArrived", presence.check_in)

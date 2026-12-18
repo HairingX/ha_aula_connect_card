@@ -14,6 +14,7 @@ import {
   type Plan,
   type PlanDay,
   type PlansData,
+  type PlanUsed,
 } from "../core/types.ts";
 
 /** How many weeks ahead of this week a child's coming and going can be planned: a year. */
@@ -27,6 +28,24 @@ export const PICKUP_NAME_MIN = 2;
 
 /** The most characters a name that may collect a child has. */
 export const PICKUP_NAME_MAX = 100;
+
+/**
+ * Returns the values several children's days were planned with, each once, the most used across
+ * them all first, then the one used last, then in the order the lists give them.
+ */
+export function mostUsed(lists: readonly (readonly PlanUsed[])[]): string[] {
+  const merged = new Map<string, { count: number; last: string }>();
+  for (const each of lists.flat()) {
+    const known = merged.get(each.value);
+    merged.set(each.value, {
+      count: (known?.count ?? 0) + each.count,
+      last: known && known.last > each.last_used ? known.last : each.last_used,
+    });
+  }
+  return [...merged]
+    .sort(([, a], [, b]) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+    .map(([value]) => value);
+}
 
 /** Returns a child's coming and going as the store holds it: for `days`, else this week and next. */
 export function plansFor(

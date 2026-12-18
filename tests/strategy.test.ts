@@ -5,7 +5,7 @@ import { AulaConnectStrategy, dashboard, registerStrategy } from "../src/strateg
 import type { Read } from "../src/core/types.ts";
 import { AulaConnectDashboardEditor } from "../src/ui/dashboard-editor.ts";
 import { CHILDREN } from "./fixtures/week.ts";
-import { fakeHass } from "./fake-hass.ts";
+import { fakeHass, infoAnswer } from "./fake-hass.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -70,6 +70,16 @@ describe("the dashboard", () => {
       "contacts",
       "notifications",
     ]);
+  });
+
+  it("asks which API Aula Connect speaks first, and has every page where it speaks another", async () => {
+    const info = vi.fn(() => ({ ...infoAnswer(), api: 2 }));
+    const hass = fakeHass({ children: CHILDREN, info });
+    const subscribe = vi.spyOn(hass.connection, "subscribeMessage");
+    const generated = await AulaConnectStrategy.generate({}, hass);
+    expect(generated.views).toHaveLength(9);
+    expect(info).toHaveBeenCalledOnce();
+    expect(subscribe).not.toHaveBeenCalled();
   });
 
   it("has the overview's view and its pages, each under the children's bar", async () => {

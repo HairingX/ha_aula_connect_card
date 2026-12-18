@@ -1,13 +1,15 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contractHash, validRef, type Source } from "../../scripts/contract.ts";
 import { API, REQUIRED_REVISION, askRequest, sendThrough } from "../../src/core/api.ts";
+import type { Child } from "../../src/core/types.ts";
 import {
   CONTRACT,
   PENDING,
   RETIRING,
+  SENT,
   UNSENT,
   checkAnswer,
   checkError,
@@ -16,7 +18,32 @@ import {
   refusalOf,
   transcript,
 } from "../contract.ts";
-import { fakeHass, replaying, REFUSALS, VIOLATIONS, wsError } from "../fake-hass.ts";
+import {
+  fakeHass,
+  lostCommand,
+  wirePlans,
+  wireToday,
+  wireWeek,
+  rejectedWith,
+  replaying,
+  REFUSALS,
+  VIOLATIONS,
+  wsError,
+} from "../fake-hass.ts";
+import {
+  EVENT_DETAILS,
+  CHILDREN,
+  holidayFortnight,
+  weekData,
+} from "../fixtures/week.ts";
+import {
+  goneHomeOf,
+  OPENING_HOURS,
+  REQUESTS,
+  todayOf,
+  VACATIONS,
+} from "../fixtures/family.ts";
+import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
 import { coverageProblems } from "../global-setup.ts";
 
 interface Examples {
@@ -130,6 +157,7 @@ describe("the fake", () => {
       code: "unknown_command",
     });
     expect(REFUSALS.map((each) => each.code)).toEqual(["invalid_format", "unknown_command"]);
+    expect(SENT.has("aula_connect/children")).toBe(false);
     REFUSALS.length = 0;
   });
 
@@ -157,6 +185,58 @@ describe("the fake", () => {
     ).rejects.toThrow(/not in/);
   });
 
+  it("answers request/get with what became of each tap, as Aula Connect keeps it", async () => {
+    const hass = fakeHass({
+      commands: {
+        "aula_connect/vacation/delete": (message) =>
+          message.vacation_id === 1
+            ? {}
+            : rejectedWith(wsError("not_found", "No vacation", "vacation_not_found")),
+        "aula_connect/sick/undo": () => rejectedWith(lostCommand()),
+      },
+    });
+    const ask = (key: string) => askRequest(sendThrough(hass), { key, at: Date.now() });
+    const remove = (vacation: number, key: string) =>
+      hass.callWS({
+        type: "aula_connect/vacation/delete",
+        entry_id: "entry-a",
+        vacation_id: vacation,
+        request_key: key,
+      });
+    await remove(1, "done");
+    await expect(ask("done")).resolves.toEqual({ status: "done", result: { after_error: false } });
+    await expect(remove(2, "failed")).rejects.toMatchObject({ code: "not_found" });
+    await expect(ask("failed")).resolves.toEqual({
+      status: "failed",
+      error: {
+        code: "not_found",
+        message: "No vacation",
+        translation_key: "vacation_not_found",
+        translation_placeholders: null,
+      },
+    });
+    await expect(
+      hass.callWS({ type: "aula_connect/vacation/delete", entry_id: "entry-a", request_key: "bad" }),
+    ).rejects.toMatchObject({ code: "invalid_format" });
+    REFUSALS.length = 0;
+    await expect(ask("bad")).resolves.toEqual({ status: "unknown" });
+    await expect(
+      hass.callWS({
+        type: "aula_connect/sick/undo",
+        entry_id: "entry-a",
+        child_id: 1001,
+        request_key: "lost",
+      }),
+    ).rejects.toBeDefined();
+    hass.outcomes.set("lost", { status: "done", result: { after_error: false, route: "aula" } });
+    await expect(ask("lost")).resolves.toEqual({
+      status: "done",
+      result: { after_error: false, route: "aula" },
+    });
+    hass.outcomes.set("ready", { status: "preparing" });
+    await expect(ask("ready")).resolves.toEqual({ status: "preparing" });
+  });
+
   it("replays a recorded refusal", async () => {
     const hass = fakeHass({
       commands: { "aula_connect/request/get": replaying("aula_connect/request/get", "nothing") },
@@ -167,10 +247,73 @@ describe("the fake", () => {
   });
 });
 
+describe("the fixtures", () => {
+  const week = { start: "2026-10-26", end: "2026-11-09" };
+  // What the cards read, as plain fields for the encoders.
+  const plain = (data: object): Record<string, unknown> => ({ ...data });
+
+  it("are what Aula Connect can send, as each command they answer sends it", () => {
+    const answers: [string, "result" | "event", unknown][] = [
+      ["aula_connect/week/subscribe", "event", wireWeek(plain(weekData(week.start)), week)],
+      [
+        "aula_connect/week/subscribe",
+        "event",
+        wireWeek(plain(holidayFortnight("2026-10-05")), { start: "2026-10-05", end: "2026-10-19" }),
+      ],
+      ...CHILDREN.flatMap((child): [string, "event", unknown][] => [
+        ["aula_connect/today/subscribe", "event", wireToday(todayOf(child))],
+        ["aula_connect/today/subscribe", "event", wireToday(goneHomeOf(child))],
+        [
+          "aula_connect/plan/subscribe",
+          "event",
+          wirePlans(plansOf({ child_id: child.child_id, ...week }), week),
+        ],
+      ]),
+      ["aula_connect/vacation/list", "result", VACATIONS],
+      ["aula_connect/vacation_request/list", "result", REQUESTS],
+      ["aula_connect/opening_hours/get", "result", OPENING_HOURS],
+      ["aula_connect/go_home_with/list", "result", GO_HOME_WITH],
+      ...Object.values(EVENT_DETAILS).map((event): [string, "result", unknown] => [
+        "aula_connect/event/get",
+        "result",
+        { event },
+      ]),
+    ];
+    for (const [type, part, payload] of answers) {
+      expect(isFinal(type)).toBe(true);
+      expect(() => {
+        checkAnswer(type, part, payload);
+      }).not.toThrow();
+    }
+  });
+
+  it("are not mended where they hold what Aula Connect never sends", () => {
+    const [ida] = CHILDREN as [Child];
+    const day = todayOf(ida);
+    const odd = { ...day, presence: { ...(day.presence as object), status: 3 } };
+    expect(() => {
+      checkAnswer("aula_connect/today/subscribe", "event", wireToday(odd));
+    }).toThrow(/outside the contract/);
+    const lessons = weekData(week.start).lessons.map((lesson) => ({
+      ...lesson,
+      status: "cancelled",
+    }));
+    expect(() => {
+      checkAnswer(
+        "aula_connect/week/subscribe",
+        "event",
+        wireWeek({ ...plain(weekData(week.start)), lessons }, week),
+      );
+    }).toThrow(/outside the contract/);
+  });
+});
+
 describe("the transcripts", () => {
   it("are of commands of the contract, their requests and answers within it", () => {
-    for (const file of ["request.get", "pack.change.create"]) {
-      const type = `aula_connect/${file.replaceAll(".", "/")}`;
+    const files = readdirSync("contract/transcripts");
+    expect(files).not.toEqual([]);
+    for (const file of files) {
+      const type = `aula_connect/${file.replace(/\.json$/, "").replaceAll(".", "/")}`;
       expect(CONTRACT.commands).toHaveProperty([type]);
       for (const exchanges of Object.values(transcript(type)))
         for (const { request, answers } of exchanges) {
@@ -202,5 +345,15 @@ describe("the check of a whole run", () => {
     ]);
     sent.delete("aula_connect/message/reply");
     expect(coverageProblems(sent)).toContain("aula_connect/message/reply is never sent");
+  });
+
+  it("names a command sent that needs a later revision than the card requires", () => {
+    const sent = new Set([...everything, ...RETIRING]);
+    expect(coverageProblems(sent, REQUIRED_REVISION)).toEqual([]);
+    const later = coverageProblems(sent, 0);
+    expect(later).toContain("aula_connect/info needs revision 1");
+    expect(later).toHaveLength(
+      [...sent].filter((type) => type in CONTRACT.commands && !isPending(type)).length,
+    );
   });
 });

@@ -5,6 +5,7 @@ import { plansKey, type StoreSnapshot } from "../../src/core/store.ts";
 import { childKey, type PlanDay, type PlansData } from "../../src/core/types.ts";
 import {
   inSeries,
+  mostUsed,
   parentValue,
   pickupGroups,
   plannedDays,
@@ -125,5 +126,27 @@ describe("who may collect the children", () => {
   it("names a parent as Aula's list does", () => {
     expect(parentValue({ name: "Lise Testesen", relation: "Mor" })).toBe("Lise Testesen (Mor)");
     expect(parentValue({ name: "Lise Testesen", relation: "" })).toBe("Lise Testesen");
+  });
+});
+
+describe("what several children were planned with most", () => {
+  const use = (value: string, count: number, last_used: string) => ({ value, count, last_used });
+
+  it("sums each value's uses across the children, the most used first", () => {
+    expect(
+      mostUsed([
+        [use("Mormor", 5, "2026-10-20"), use("Nabo", 4, "2026-10-21")],
+        [use("Nabo", 3, "2026-10-27"), use("Farmor", 6, "2026-10-01"), use("Mormor", 0, "")],
+      ]),
+    ).toEqual(["Nabo", "Farmor", "Mormor"]);
+  });
+
+  it("puts the one used last first among those used as often, else keeps their order", () => {
+    expect(
+      mostUsed([
+        [use("08:00", 2, "2026-10-01"), use("07:45", 2, "2026-10-20"), use("07:30", 2, "")],
+        [use("07:15", 2, "2026-10-20"), use("08:00", 0, "2026-10-28")],
+      ]),
+    ).toEqual(["08:00", "07:45", "07:15", "07:30"]);
   });
 });

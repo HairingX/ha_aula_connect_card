@@ -1,7 +1,7 @@
 /**
- * Copies Aula Connect's API contract into `contract/`, fetched with git from GitHub: `aula_connect.api.json`, the golden
- * transcripts in `transcripts/`, and `source.json`, naming the integration's tag or commit they
- * came from and their hash. Run `npm run contract -- <tag or commit sha>`; the tests then hold the
+ * Copies Aula Connect's API contract into `contract/`, fetched with git from GitHub:
+ * `aula_connect.api.json`, the golden transcripts in `transcripts/`, and `source.json`, naming the
+ * integration's tag or commit they came from and their hash. Run `npm run contract -- <tag or commit sha>`; the tests then hold the
  * card to that copy, and check that it was not edited by hand.
  *
  * @packageDocumentation

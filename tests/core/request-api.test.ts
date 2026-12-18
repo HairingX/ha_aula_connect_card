@@ -163,7 +163,7 @@ describe("what became of a tap", () => {
     ).resolves.toEqual({ status: "unsettled", held: { id: "u3", same: true }, change: null });
     await expect(
       askRequest(answering({ status: "unsettled", same: true, change: "done" }), TAP),
-    ).resolves.toEqual({ status: "unknown" });
+    ).resolves.toEqual({ status: "forgotten" });
   });
 
   it("tells how long ago the tap was made by the wall clock, never less than nothing", async () => {
@@ -194,15 +194,22 @@ describe("what became of a tap", () => {
     });
   });
 
-  it("is never seen where nothing is kept of it, and fails as the connection does", async () => {
-    await expect(askRequest(() => Promise.resolve({ status: "unknown" }), TAP)).resolves.toEqual({
-      status: "unknown",
-    });
-    await expect(askRequest(() => Promise.resolve(null), TAP)).resolves.toEqual({
+  it("is never seen where nothing was sent, and fails as the connection does", async () => {
+    await expect(askRequest(() => Promise.resolve({ status: "not_sent" }), TAP)).resolves.toEqual({
       status: "unknown",
     });
     const lost = wsError("3", "Connection lost");
     await expect(askRequest(() => Promise.reject(lost), TAP)).rejects.toBe(lost);
+  });
+});
+
+describe("what became of a tap, told in a way the cards cannot read", () => {
+  it("cannot be told, so that the change is looked for in Aula before it is sent again", async () => {
+    sendingOffContract();
+    for (const answer of [{ status: "queued" }, { status: "unknown" }, {}, null])
+      await expect(askRequest(() => Promise.resolve(answer), TAP)).resolves.toEqual({
+        status: "forgotten",
+      });
   });
 });
 

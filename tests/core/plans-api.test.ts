@@ -82,9 +82,9 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
         others: [{ id: 501, name: "Mormor Grethe" }],
       },
       often: {
-        entry: ["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"],
-        exit: ["15:30"],
-        picked_up_by: ["Mormor Grethe"],
+        entry: used(["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"]),
+        exit: used(["15:30"]),
+        picked_up_by: used(["Mormor Grethe"]),
       },
     });
   });

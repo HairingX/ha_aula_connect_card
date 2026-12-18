@@ -75,7 +75,7 @@ import {
   type PlanType,
 } from "../core/types.ts";
 import type { FamilyChild } from "../model/family.ts";
-import { inSeries, parentValue, PLAN_COMMENT_MAX } from "../model/plans.ts";
+import { inSeries, mostUsed, parentValue, PLAN_COMMENT_MAX } from "../model/plans.ts";
 import {
   common,
   effective,
@@ -1737,7 +1737,7 @@ class Sheet {
     ctx: ViewContext,
   ): { readonly button: unknown; readonly list: unknown } {
     const limits = this.#limits(having);
-    const times = [...new Set(having.flatMap((kid) => kid.on.data.often[field]))]
+    const times = mostUsed(having.map((kid) => kid.on.data.often[field]))
       .filter(
         (time) =>
           time !== value && (limits === undefined || (time >= limits.open && time <= limits.close)),
@@ -1825,7 +1825,7 @@ class Sheet {
           ),
         )
       : undefined;
-    const often = [...new Set(chosen.flatMap((kid) => kid.on.data.often.picked_up_by))]
+    const often = mostUsed(chosen.map((kid) => kid.on.data.often.picked_up_by))
       .filter((name) => name !== value)
       .slice(0, NAMES);
     const suggest = this.#suggest(

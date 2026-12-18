@@ -369,6 +369,30 @@ describe("who collects", () => {
     expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(names);
   });
 
+  it("offers the times used most across the children chosen, by how often each was used", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          return {
+            ...plans,
+            often: {
+              ...(plans.often as object),
+              entry:
+                message.child_id === 1001
+                  ? used(["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"])
+                  : [{ value: "08:15", count: 30, last_used: "2026-10-28" }],
+            },
+          };
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await tap(card, ".face-choice", "Oskar");
+    await tap(card, '.kg-suggest-open[data-suggest="entry"]');
+    expect(texts(card, "#kg-suggest-entry .kg-suggest-item")[0]).toBe("08.15");
+  });
+
   it("takes a name used most on a tap that would move the focus, as Safari moves it", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));

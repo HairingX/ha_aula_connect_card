@@ -171,7 +171,7 @@ export function wirePackChange(change: Wire): Wire {
 
 /**
  * Returns a week as `aula_connect/week/subscribe` sends it, from one as the cards read it: a
- * lesson's status Aula Connect knows, a task's id as text, the changes' ranges by their ends.
+ * lesson told nothing of as `normal`, a task's id as text, the changes' ranges by their ends.
  */
 export function wireWeek(data: Wire, message: Wire = {}): Wire {
   if (data.ended === true) return data;
@@ -192,15 +192,10 @@ export function wireWeek(data: Wire, message: Wire = {}): Wire {
   const pack = filled.pack as Record<string, Wire[]> | null;
   return {
     ...filled,
+    // The cards hold a lesson told nothing of as null, which Aula Connect sends as `normal`.
     lessons: wireList(filled.lessons, (lesson) => ({
       ...lesson,
-      status:
-        lesson.status === null
-          ? "normal"
-          : typeof lesson.status === "string" &&
-              ["normal", "substitute", "other"].includes(lesson.status)
-            ? lesson.status
-            : "other",
+      status: lesson.status ?? "normal",
     })),
     events: wireList(filled.events, (event) => ({ occurrence: null, ...event })),
     tasks: wireList(filled.tasks, (task) => ({
@@ -235,13 +230,6 @@ export function wirePlan(plan: Wire): Wire {
 /** Returns a child's plans as `aula_connect/plan/subscribe` sends them, from what the cards read. */
 export function wirePlans(data: Wire, message: Wire = {}): Wire {
   if (data.ended === true) return data;
-  const often = data.often as Record<string, unknown[]> | undefined;
-  const counted = (values: unknown[] | undefined): unknown =>
-    values?.map((value, index) =>
-      typeof value === "string"
-        ? { value, count: values.length - index, last_used: "2026-10-28" }
-        : value,
-    );
   return {
     ...{
       start: message.start,
@@ -260,15 +248,6 @@ export function wirePlans(data: Wire, message: Wire = {}): Wire {
       ...day,
       plan: day.plan === null ? null : wirePlan(day.plan as Wire),
     })),
-    ...(often === undefined
-      ? {}
-      : {
-          often: {
-            entry: counted(often.entry),
-            exit: counted(often.exit),
-            picked_up_by: counted(often.picked_up_by),
-          },
-        }),
   };
 }
 
@@ -293,19 +272,6 @@ function encoded(type: string, event: unknown, message: Wire): unknown {
     : event;
 }
 
-// Aula's own numbers of a presence status, in order.
-const STATUSES = [
-  "not_present",
-  "sick",
-  "reported_absent",
-  "present",
-  "field_trip",
-  "sleeping",
-  "spare_time_activity",
-  "physical_placement",
-  "checked_out",
-];
-
 /** Returns a child's day as `aula_connect/today/subscribe` sends it, every key told. */
 export function wireToday(data: Wire): Wire {
   if (data.ended === true) return data;
@@ -323,10 +289,6 @@ export function wireToday(data: Wire): Wire {
             planned_exit: null,
             exit_with: null,
             ...presence,
-            status:
-              typeof presence.status === "number"
-                ? (STATUSES[presence.status] ?? "other")
-                : presence.status,
           },
     sick: {
       route: "aula",
@@ -412,9 +374,9 @@ export class FakeConnection {
     options?: { resubscribe?: boolean },
   ): Promise<Unsubscribe> {
     const type = String(message.type);
-    if (type !== "config_entries/subscribe") SENT.add(type);
     const refusal = refusalFor(message);
     if (refusal) return rejectedWith(wsError(refusal.code, refusal.message));
+    if (type !== "config_entries/subscribe") SENT.add(type);
     const toChildren = type === "aula_connect/child/subscribe";
     if (this.refuse !== undefined && mayRefuse(type, this.refuse))
       return rejectedWith(translated(type, this.refuse));
@@ -568,12 +530,24 @@ export interface FakeHassOptions {
   states?: HomeAssistant["states"];
 }
 
+/** What became of a tap's change, as Aula Connect keeps it by the tap's key. */
+export type RequestOutcome =
+  | { readonly status: "preparing" }
+  | { readonly status: "done"; readonly result: unknown }
+  | { readonly status: "failed"; readonly error: Readonly<Record<string, unknown>> };
+
 /** A fake `hass`, its connection and its `callWS`. */
 export type FakeHass = HomeAssistant & {
   connection: FakeConnection;
   callWS: ReturnType<typeof vi.fn<(message: Record<string, unknown>) => Promise<unknown>>>;
   /** The key of the tap each change was sent with, which `callWS` records without, in order. */
   requests: { readonly type: unknown; readonly request: unknown }[];
+  /**
+   * What became of each tap, by its key, as `aula_connect/request/get` answers it: each change
+   * answered keeps what it answered or the error Aula Connect refused it with; a test may set
+   * one, as a change made ready, or one done whose answer the connection lost.
+   */
+  outcomes: Map<unknown, RequestOutcome>;
 };
 
 // Tells whether a request matches one a transcript recorded, whose `<...>` values stand for any.
@@ -681,12 +655,13 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
   // mock records, and answers, the message as it was handed.
   let commandId = 0;
   const requests: FakeHass["requests"] = [];
+  const outcomes: FakeHass["outcomes"] = new Map();
   const callWS = new Proxy(answer, {
     apply(target, self, [message]: [Record<string, unknown>]) {
       const type = String(message.type);
-      SENT.add(type);
       const refusal = refusalFor(message);
       if (refusal) return rejectedWith(wsError(refusal.code, refusal.message));
+      SENT.add(type);
       const { request_key: request, ...rest } = message;
       const keyed = request !== undefined && type !== "aula_connect/request/get";
       if (keyed) requests.push({ type, request });
@@ -706,16 +681,20 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
       if (type === "aula_connect/request/get" && !asks)
         return checkedAnswer(
           type,
-          Promise.resolve(asked(connection, requests, message.request_key, Number(message.age))),
+          Promise.resolve(
+            asked(connection, requests, outcomes, message.request_key, Number(message.age)),
+          ),
         );
       keyedBy = keyed ? { request, listsLost: !asks } : undefined;
       try {
-        return checkedAnswer(
+        const answered = checkedAnswer(
           type,
           Reflect.apply<unknown, [Record<string, unknown>], Promise<unknown>>(target, self, [
             handed,
           ]),
         );
+        if (keyed) keepOutcome(outcomes, request, answered);
+        return answered;
       } finally {
         keyedBy = undefined;
       }
@@ -733,6 +712,7 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
     connection,
     callWS,
     requests,
+    outcomes,
     ...(options.states === undefined ? {} : { states: options.states }),
   } as FakeHass;
 }
@@ -895,20 +875,57 @@ function checkedListed(
   connection.listUnsettled();
 }
 
+// Keeps what became of the tap `key`'s change, as Aula Connect does once it has answered: what it
+// answered, or the error it refused it with. A change it holds as listed is told by the listing, and
+// one whose answer the connection lost tells nothing of what Aula Connect did.
+function keepOutcome(
+  outcomes: FakeHass["outcomes"],
+  key: unknown,
+  answered: Promise<unknown>,
+): void {
+  answered.then(
+    (result) => {
+      outcomes.set(key, { status: "done", result });
+    },
+    (error: unknown) => {
+      const fields = (typeof error === "object" && error !== null ? error : {}) as Record<
+        string,
+        unknown
+      >;
+      const code = fields.code;
+      if (typeof code !== "string" || CORE_CODES.has(code) || namedHeld(error) !== undefined)
+        return;
+      outcomes.set(key, {
+        status: "failed",
+        error: {
+          code,
+          message: String(fields.message),
+          translation_key: fields.translation_key,
+          translation_placeholders: fields.translation_placeholders ?? null,
+        },
+      });
+    },
+  );
+}
+
 /** How long Aula Connect keeps what became of a tap, in seconds. */
 export const KEPT_SECONDS = 24 * 60 * 60;
 
-// What Aula Connect answers of the tap `request`, made `age` seconds ago: the listed change it
-// made, else that it never had it, or, older than it keeps a tap, that it cannot tell.
+// What Aula Connect answers of the tap `request`, made `age` seconds ago: what it kept of it, else
+// the listed change it made, else that it never had it, or, older than it keeps a tap, that it
+// cannot tell.
 function asked(
   connection: FakeConnection,
   requests: FakeHass["requests"],
+  outcomes: FakeHass["outcomes"],
   request: unknown,
   age: number,
 ): Record<string, unknown> {
+  const none = { result: null, error: null, unsettled_id: null, same: null, change: null };
+  const kept = outcomes.get(request);
+  if (kept !== undefined) return { ...none, ...kept };
   const known = requests.some((each) => each.request === request);
   const listedAs = connection.unsettled.find((each) => each.same === String(request));
-  const none = { result: null, error: null, unsettled_id: null, same: null, change: null };
   if (!known || listedAs === undefined)
     return { ...none, status: age > KEPT_SECONDS ? "forgotten" : "not_sent" };
   return {
