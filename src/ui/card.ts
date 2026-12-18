@@ -484,9 +484,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return this.#followWaiting();
   }
 
-  // Follows the connection's list of what is not settled, drawing the card again at its changes.
+  // Follows the connection's list of what is not settled, drawing the card again at its changes,
+  // with the change groups Aula Connect last told the store.
   #followWaiting(): Waiting {
     const waiting = waitingFor(this.connection);
+    const groups = this.aula.snapshot?.changeGroups;
+    if (groups) waiting.know(groups);
     if (this.#listened?.waiting !== waiting) {
       this.#listened?.unlisten();
       this.#listened = {

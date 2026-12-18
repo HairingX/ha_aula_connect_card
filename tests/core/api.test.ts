@@ -15,10 +15,12 @@ import {
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CalendarEvent, Child, Day, EventDetails } from "../../src/core/types.ts";
+import { CONTRACT } from "../contract.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING, weekData } from "../fixtures/week.ts";
 import {
   fakeHass,
   FakeConnection,
+  infoAnswer,
   lostCommand,
   present,
   sendingOffContract,
@@ -109,6 +111,15 @@ describe("reading what the API sends", () => {
 });
 
 describe("checkApi", () => {
+  it("returns the change groups Aula Connect tells, none where it tells none", async () => {
+    await expect(checkApi(() => Promise.resolve(infoAnswer()))).resolves.toEqual({
+      changeGroups: CONTRACT.groups,
+    });
+    await expect(
+      checkApi(() => Promise.resolve({ ...infoAnswer(), change_groups: null })),
+    ).resolves.toEqual({ changeGroups: {} });
+  });
+
   it("asks for the integration to be updated where Aula Connect answers no API at all", async () => {
     await expect(checkApi(() => Promise.resolve(null))).rejects.toMatchObject({
       outdated: "integration",

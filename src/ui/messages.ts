@@ -51,7 +51,6 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
-import { concerning } from "./waiting.ts";
 import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
@@ -233,11 +232,13 @@ function listedIn(
   item: MessagesItem,
   commands: readonly string[],
 ): readonly ListedChange[] {
-  return concerning(state.waiting.list(), {
-    commands,
-    entryId: item.entry.entry_id,
-    about: (about) => about.thread_id === item.thread.id,
-  }).filter((change) => commands.includes(change.command));
+  return state.waiting
+    .concerning({
+      commands,
+      entryId: item.entry.entry_id,
+      about: (about) => about.thread_id === item.thread.id,
+    })
+    .filter((change) => commands.includes(change.command));
 }
 
 function replyPart(

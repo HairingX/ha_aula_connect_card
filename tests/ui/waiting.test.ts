@@ -11,12 +11,14 @@ import {
   waitingFor,
 } from "../../src/ui/waiting.ts";
 import { FakeConnection, settle, wsError } from "../fake-hass.ts";
+import { CONTRACT } from "../contract.ts";
 import { listed, listing } from "../fixtures/listed.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
+const GROUPS = CONTRACT.groups;
 const SUBSCRIBE = "aula_connect/unsettled/subscribe";
 
 describe("the user's list of changes not settled", () => {
@@ -119,11 +121,11 @@ describe("the listed changes that concern a window", () => {
   const odd = listed({ id: "odd", command: "album/mark_opened" });
   const list = [sick, read, reply, plan, odd];
 
-  it("are those whose command can clash with one of its own", () => {
-    expect(concerning(list, { commands: ["sick/undo"] })).toEqual([sick]);
-    expect(concerning(list, { commands: ["thread/mark_unread"] })).toEqual([read, reply]);
-    expect(concerning(list, { commands: ["thread/reply"] })).toEqual([read, reply]);
-    expect(concerning(list, { commands: ["album/mark_opened"] })).toEqual([]);
+  it("are those of a group Aula Connect puts one of its commands in", () => {
+    expect(concerning(list, { commands: ["sick/undo"] }, GROUPS)).toEqual([sick]);
+    expect(concerning(list, { commands: ["thread/mark_unread"] }, GROUPS)).toEqual([read, reply]);
+    expect(concerning(list, { commands: ["thread/reply"] }, GROUPS)).toEqual([read, reply]);
+    expect(concerning(list, { commands: ["album/mark_opened"] }, GROUPS)).toEqual([]);
   });
 
   it("are those of the same group under the API's names of the change", () => {
@@ -133,26 +135,56 @@ describe("the listed changes that concern a window", () => {
     const cleared = listed({ id: "cleared", command: "notification/clear" });
     const unmarked = listed({ id: "unmarked", command: "thread/mark_unread" });
     const named = [marked, seen, pictures, cleared, unmarked];
-    expect(concerning(named, { commands: ["thread/mark_read"] })).toEqual([marked, unmarked]);
-    expect(concerning(named, { commands: ["post/mark_seen"] })).toEqual([seen]);
-    expect(concerning(named, { commands: ["album/mark_seen"] })).toEqual([pictures]);
-    expect(concerning(named, { commands: ["notification/clear"] })).toEqual([cleared]);
+    expect(concerning(named, { commands: ["thread/mark_read"] }, GROUPS)).toEqual([
+      marked,
+      unmarked,
+    ]);
+    expect(concerning(named, { commands: ["post/mark_seen"] }, GROUPS)).toEqual([seen]);
+    expect(concerning(named, { commands: ["album/mark_seen"] }, GROUPS)).toEqual([pictures]);
+    expect(concerning(named, { commands: ["notification/clear"] }, GROUPS)).toEqual([cleared]);
+  });
+
+  it("follow the groups Aula Connect tells, not the names of the commands", () => {
+    const odd = listed({ id: "odd", command: "sick/report", groups: ["read"] });
+    expect(concerning([odd], { commands: ["thread/mark_read"] }, GROUPS)).toEqual([odd]);
+    expect(concerning([odd], { commands: ["sick/undo"] }, GROUPS)).toEqual([]);
+    expect(concerning([odd], { commands: ["sick/undo"] }, { "sick/undo": ["read"] })).toEqual([
+      odd,
+    ]);
+  });
+
+  it("are none before Aula Connect has told the groups of the window's commands", () => {
+    expect(concerning(list, { commands: ["sick/undo"] }, {})).toEqual([]);
+  });
+
+  it("are told by the connection's list with the groups it was told", () => {
+    const waiting = new Waiting();
+    waiting.take(list);
+    expect(waiting.concerning({ commands: ["sick/undo"] })).toEqual([]);
+    const before = waiting.version;
+    waiting.know(GROUPS);
+    expect(waiting.version).toBe(before);
+    expect(waiting.concerning({ commands: ["sick/undo"] })).toEqual([sick]);
   });
 
   it("of one of its children, or its login for a login's own", () => {
-    expect(concerning(list, { commands: ["sick/report"], children: [OSKAR.child_id] })).toEqual([]);
-    expect(concerning(list, { commands: ["sick/report"], children: [IDA.child_id] })).toEqual([
-      sick,
-    ]);
-    expect(concerning(list, { commands: ["thread/mark_read"], entryId: "entry-a" })).toEqual([
-      reply,
-    ]);
+    expect(
+      concerning(list, { commands: ["sick/report"], children: [OSKAR.child_id] }, GROUPS),
+    ).toEqual([]);
+    expect(
+      concerning(list, { commands: ["sick/report"], children: [IDA.child_id] }, GROUPS),
+    ).toEqual([sick]);
+    expect(
+      concerning(list, { commands: ["thread/mark_read"], entryId: "entry-a" }, GROUPS),
+    ).toEqual([reply]);
   });
 
   it("about what it is about", () => {
     const thread = (id: number) => (about: ListedAbout) => about.thread_id === id;
-    expect(concerning(list, { commands: ["thread/mark_read"], about: thread(8) })).toEqual([]);
-    expect(concerning(list, { commands: ["thread/mark_read"], about: thread(7) })).toEqual([
+    expect(concerning(list, { commands: ["thread/mark_read"], about: thread(8) }, GROUPS)).toEqual(
+      [],
+    );
+    expect(concerning(list, { commands: ["thread/mark_read"], about: thread(7) }, GROUPS)).toEqual([
       read,
       reply,
     ]);
@@ -314,15 +346,11 @@ describe("where a listed change's window is opened", () => {
   const at = (command: string, about: Partial<ListedAbout> = {}) =>
     listedOpens(listed({ id: "a", command, about: { from: null, to: null, ...about } }));
 
-  it("is its page, and its window where it has one", () => {
-    expect(at("sick/report")).toEqual({ page: "absence", address: { kind: "sick", ids: [] } });
+  it("is its page, and its window where what it is about has one", () => {
     expect(at("thread/reply", { thread_id: 501 })?.address).toEqual({
       kind: "thread",
       ids: ["501"],
     });
-    expect(at("sick/undo")).toEqual({ page: "absence" });
-    expect(at("vacation/delete")).toEqual({ page: "absence" });
-    expect(at("vacation/create")?.address?.kind).toBe("vacation");
     expect(at("vacation_request/answer", { request_id: 5 })?.address).toEqual({
       kind: "request",
       ids: ["5"],
@@ -335,9 +363,12 @@ describe("where a listed change's window is opened", () => {
     expect(at("meeting/book", { event_id: 3 })?.address?.ids).toEqual(["3"]);
     expect(at("meeting/move")?.page).toBe("week");
     expect(at("meeting/decline")?.page).toBe("week");
-    expect(at("thread/reply", { thread_id: 7 })?.address).toEqual({ kind: "thread", ids: ["7"] });
     expect(at("thread/mark_read")?.page).toBe("messages");
     expect(at("thread/mark_unread")?.page).toBe("messages");
+    expect(at("thread/mark_read", { thread_id: 7 })?.address).toEqual({
+      kind: "thread",
+      ids: ["7"],
+    });
     expect(at("post/mark_seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
     expect(at("album/mark_seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
     expect(at("notification/clear", { kind: "pictures" })).toEqual({
@@ -345,18 +376,39 @@ describe("where a listed change's window is opened", () => {
       query: "area=pictures",
     });
     expect(at("notification/clear")).toEqual({ page: "notifications" });
-    expect(at("thread/mark_read", { thread_id: 7 })?.address).toEqual({
-      kind: "thread",
-      ids: ["7"],
+  });
+
+  it("is Coming and going for a change of a child's day, which names no window of its own", () => {
+    for (const command of [
+      "sick/report",
+      "sick/undo",
+      "vacation/create",
+      "vacation/delete",
+      "plan/save",
+      "plan/repeat/delete",
+      "pickup/create",
+      "pickup/delete",
+    ])
+      expect(at(command)).toEqual({ page: "absence" });
+  });
+
+  it("follows the groups Aula Connect tells, not the name of the command", () => {
+    const opens = (groups: readonly string[], about: Partial<ListedAbout> = {}) =>
+      listedOpens(
+        listed({
+          id: "a",
+          command: "new/command",
+          groups,
+          about: { from: null, to: null, ...about },
+        }),
+      );
+    expect(opens(["reply"], { thread_id: 7 })).toEqual({
+      page: "messages",
+      address: { kind: "thread", ids: ["7"] },
     });
-    expect(at("thread/mark_unread")?.page).toBe("messages");
-    expect(at("post/mark_seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
-    expect(at("album/mark_seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
-    expect(at("notification/clear", { kind: "pictures" })).toEqual({
-      page: "notifications",
-      query: "area=pictures",
-    });
-    expect(at("plan/save")).toEqual({ page: "absence" });
-    expect(at("pickup/delete")).toEqual({ page: "absence" });
+    expect(opens(["unknown", "post"], { post_id: 2 })?.page).toBe("news");
+    expect(opens(["unknown"])).toBeUndefined();
+    expect(opens([])).toBeUndefined();
+    expect(at("sick/report")).toEqual({ page: "absence" });
   });
 });

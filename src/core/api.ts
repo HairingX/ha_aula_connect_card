@@ -16,6 +16,7 @@ import {
   type Birthday,
   type CalendarEvent,
   type CallWS,
+  type ChangeGroups,
   type Change,
   type HomeAssistant,
   type ContactChild,
@@ -352,18 +353,33 @@ export class ApiMismatch extends Error {
   }
 }
 
+/** What Aula Connect tells of the API it speaks, beyond its version. */
+export interface ApiInfo {
+  /** The change groups of each command that changes Aula. */
+  readonly changeGroups: ChangeGroups;
+}
+
 /**
- * Asks Aula Connect which API it speaks, as the first command of a connection.
+ * Asks Aula Connect which API it speaks, as the first command of a connection, and returns what it
+ * tells of it.
  *
  * @throws ApiMismatch where it speaks another `API`, or an older revision than the cards need;
  * the websocket error otherwise, `unknown_command` where Aula Connect is not set up or is older.
  */
-export async function checkApi(callWS: CallWS): Promise<void> {
+export async function checkApi(callWS: CallWS): Promise<ApiInfo> {
   const answer = fields(await callWS({ type: "aula_connect/info" })) ?? {};
   const api = typeof answer.api === "number" ? answer.api : 0;
   const revision = typeof answer.revision === "number" ? answer.revision : 0;
   if (api > API) throw new ApiMismatch("dashboard");
   if (api < API || revision < REQUIRED_REVISION) throw new ApiMismatch("integration");
+  const told = fields(answer.change_groups) ?? {};
+  return {
+    changeGroups: Object.fromEntries(
+      Object.entries(told).flatMap(([command, groups]) =>
+        Array.isArray(groups) ? [[command, groups.filter(text)]] : [],
+      ),
+    ),
+  };
 }
 
 /** Returns the children of an event of `aula_connect/child/subscribe`. */

@@ -40,7 +40,6 @@ import {
   type Step,
 } from "./outcome.ts";
 import { hasName } from "./records.ts";
-import { concerning } from "./waiting.ts";
 import { focusDone, head, modal } from "./window.ts";
 
 /** A child whose pickup people have come. */
@@ -85,9 +84,11 @@ function nameChanges(
   ids: readonly number[],
   name: string,
 ): readonly ListedChange[] {
-  return concerning(state.waiting.list(), { commands: ["pickup/create"], children: ids }).filter(
-    (change) => name === "" || change.title === null || hasName([{ name: change.title }], name),
-  );
+  return state.waiting
+    .concerning({ commands: ["pickup/create"], children: ids })
+    .filter(
+      (change) => name === "" || change.title === null || hasName([{ name: change.title }], name),
+    );
 }
 
 /**
@@ -470,10 +471,12 @@ const NAME_COMMANDS: ReadonlySet<string> = new Set(["pickup/create", "pickup/del
  * found, or not confirmed with its **Check again**, where it stays until it is settled.
  */
 function listedNames(every: readonly Child[], ctx: ViewContext, state: CardState): unknown {
-  const listed = concerning(state.waiting.list(), {
-    commands: ["pickup/create"],
-    children: every.map((child) => child.child_id),
-  }).filter((change) => NAME_COMMANDS.has(change.command));
+  const listed = state.waiting
+    .concerning({
+      commands: ["pickup/create"],
+      children: every.map((child) => child.child_id),
+    })
+    .filter((change) => NAME_COMMANDS.has(change.command));
   if (listed.length === 0) return nothing;
   return html`<div class="kg-result kg-held pickup-held">
     ${listed.map((change) => listedNote(state, change, ctx))}

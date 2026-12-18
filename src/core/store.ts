@@ -27,6 +27,7 @@ import { rememberChildren, rememberSubjects } from "./memory.ts";
 import {
   childKey,
   type CallWS,
+  type ChangeGroups,
   type Child,
   type ChildKey,
   type Day,
@@ -143,6 +144,8 @@ export interface StoreSnapshot {
   readonly plans: ReadonlyMap<PlansKey, PlansState>;
   /** Whether the connection to Home Assistant is up, as far as the store has been told. */
   readonly online: boolean;
+  /** The change groups of each command, as Aula Connect last told them; none before it has. */
+  readonly changeGroups: ChangeGroups;
 }
 
 /** A child's coming and going in a range. */
@@ -260,6 +263,7 @@ export class AulaStore {
   #notifying = false;
   #listQueued = false;
   #online = true;
+  #changeGroups: ChangeGroups = {};
 
   /** Makes the store of `connection`, sending commands with `callWS` and keeping days in `zone`. */
   constructor(connection: HassConnection, callWS: CallWS, zone: string) {
@@ -278,6 +282,7 @@ export class AulaStore {
       today: new Map(this.#today),
       plans: new Map(this.#plans),
       online: this.#online,
+      changeGroups: this.#changeGroups,
     };
     return this.#snapshotCache;
   }
@@ -650,17 +655,18 @@ export class AulaStore {
     }
     this.#listing++;
     const subscription: Promise<Unsubscribe | undefined> = checkApi(this.#callWS)
-      .then(() =>
+      .then(({ changeGroups }) => {
         // A listing a newer one replaced while the API was asked subscribes to nothing.
-        this.#childSubscription === subscription
-          ? subscribeChildren(this.#connection, (children) => {
-              if (this.#childSubscription !== subscription) return;
-              this.#latest = children;
-              this.#listing++;
-              this.#onListed(children);
-            })
-          : undefined,
-      )
+        if (this.#childSubscription !== subscription) return undefined;
+        // Told before the children are listed, so that every window has them once it shows.
+        this.#changeGroups = changeGroups;
+        return subscribeChildren(this.#connection, (children) => {
+          if (this.#childSubscription !== subscription) return;
+          this.#latest = children;
+          this.#listing++;
+          this.#onListed(children);
+        });
+      })
       .catch((error: unknown) => {
         // Only the subscription that holds says the children could not be listed: one dropped
         // meanwhile was replaced, or let go with the connection.

@@ -43,7 +43,6 @@ import {
 } from "../model/invitation.ts";
 import type { CardState } from "./card.ts";
 import { choice, field } from "./pack.ts";
-import { concerning } from "./waiting.ts";
 import {
   held,
   follow,
@@ -171,7 +170,7 @@ export interface EventActs {
 
 // The listed changes of the guardian's answer to the event, through the login it is read through.
 function listedAnswers(state: CardState, target: EventActTarget): readonly ListedChange[] {
-  return concerning(state.waiting.list(), {
+  return state.waiting.concerning({
     commands: ["event/answer"],
     entryId: target.entry.entry_id,
     about: (about) => about.event_id === target.id,
@@ -495,7 +494,7 @@ function listedTimes(
   state: CardState,
   target: EventActTarget & { readonly child: Child },
 ): readonly ListedChange[] {
-  return concerning(state.waiting.list(), {
+  return state.waiting.concerning({
     commands: ["meeting/book", "meeting/move", "meeting/decline"],
     children: [target.child.child_id],
     about: (about) => about.event_id === target.id,

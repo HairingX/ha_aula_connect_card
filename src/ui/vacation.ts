@@ -24,7 +24,7 @@ import {
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
-import { concerning, meetsDays } from "./waiting.ts";
+import { meetsDays } from "./waiting.ts";
 import {
   closeText,
   held,
@@ -291,7 +291,7 @@ function addWindow(
     ${stepFailure(state, draft, ctx)}
     ${listedNotes(
       state,
-      concerning(state.waiting.list(), {
+      state.waiting.concerning({
         commands: ["vacation/create"],
         children: chosen.map((item) => item.family.child.child_id),
         about: (about) => !valid || meetsDays(about, draft.start, draft.end),
@@ -361,7 +361,7 @@ export function openDeleteVacation(
   };
   state.openModal(key, (ctx, close) => {
     follow(state, step);
-    const listed = concerning(state.waiting.list(), {
+    const listed = state.waiting.concerning({
       commands: ["vacation/delete"],
       children: items.map((item) => item.child.child_id),
       about: (about) => meetsDays(about, group.start, group.end),

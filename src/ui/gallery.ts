@@ -43,7 +43,6 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { concerning } from "./waiting.ts";
 import {
   held,
   follow,
@@ -314,7 +313,7 @@ function seenPart(
   };
   follow(state, step);
   const listed = logins.flatMap((entry) =>
-    concerning(state.waiting.list(), {
+    state.waiting.concerning({
       commands: ["album/mark_seen"],
       entryId: entry.entry_id,
       about: (about) => about.album_id === item.album.id,

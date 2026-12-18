@@ -53,6 +53,8 @@ export interface MountOptions {
   readonly events?: FakeHassOptions["events"];
   /** The tab of Coming and going to show, by its id's end: `absence` or `pickup`. */
   readonly tab?: string;
+  /** What `aula_connect/info` answers, when not the contract's API. */
+  readonly info?: FakeHassOptions["info"];
 }
 
 /** Mounts a card in a scenario, its data answered at once; timers must be fake. */
@@ -83,6 +85,7 @@ export async function mount(
     timeZone: item.zone,
     events: { ...EVENT_DETAILS, ...options.events },
     ...(options.language === undefined ? {} : { language: options.language }),
+    ...(options.info === undefined ? {} : { info: options.info }),
   });
   options.setup?.(hass);
   const card = document.createElement(tag) as Card;

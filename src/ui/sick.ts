@@ -61,7 +61,7 @@ import {
   closeText,
   type Step,
 } from "./outcome.ts";
-import { concerning, meetsDays } from "./waiting.ts";
+import { meetsDays } from "./waiting.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -589,15 +589,14 @@ function part(
 // The listed changes the child's part of the window could clash with: a report of its day or
 // taking it back, through any login, and a message in a thread it would go in.
 function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChange[] {
-  const list = state.waiting.list();
   const threads = current.threads();
   return [
-    ...concerning(list, {
+    ...state.waiting.concerning({
       commands: ["sick/report", "sick/undo"],
       children: [current.target.family.child.child_id],
       about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
     }),
-    ...concerning(list, {
+    ...state.waiting.concerning({
       commands: ["thread/reply"],
       entryId: current.entryFor("messages").entry_id,
       about: (about) => threads.some((id) => id === about.thread_id),

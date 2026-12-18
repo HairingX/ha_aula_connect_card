@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
-import type { FakeHass } from "../fake-hass.ts";
+import { infoAnswer, present, type FakeHass } from "../fake-hass.ts";
 import {
   ALBUM,
   ALBUMS,
@@ -17,9 +17,10 @@ import {
   todayOf,
   VACATIONS,
 } from "../fixtures/family.ts";
-import { all, mount, type Card } from "../fixtures/mount.ts";
+import { all, mount as mountCard, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { CONTRACT } from "../contract.ts";
 import { listing, type ListedFields } from "../fixtures/listed.ts";
 import { checks, outcomes, sentOf, type Outcome } from "./outcome-helpers.ts";
 import { type Commands, usePresenceTests } from "./presence-helpers.ts";
@@ -60,6 +61,14 @@ const ABSENCE: Commands = {
   "aula_connect/thread/reply": () => null,
   "aula_connect/unsettled/check": checks(["unknown"]),
 };
+
+/** What `aula_connect/info` answers where a test tells it; the contract's API otherwise. */
+let told: (() => unknown) | undefined;
+
+/** Mounts a card as the fixtures do, `aula_connect/info` answered as `told` says. */
+function mount(tag: string, scenario: string, options: MountOptions = {}) {
+  return mountCard(tag, scenario, { ...options, ...(told === undefined ? {} : { info: told }) });
+}
 
 /** What Aula Connect answers of a tap whose answer was lost; a test that changes it sets it back. */
 let request: Record<string, unknown> = { status: "preparing" };
@@ -373,6 +382,32 @@ async function sentAs(window: Held, outcome: Outcome) {
   }
 }
 
+/** Mounts `window`'s card, Aula Connect telling the group `group` of its command and its listed change's. */
+async function mountTold(window: Held, group: string) {
+  const groups = { [window.command]: [group], [present(window.listed).command]: [group] };
+  told = () => ({ ...infoAnswer(), change_groups: groups });
+  try {
+    return await window.mount("unknown");
+  } finally {
+    told = undefined;
+  }
+}
+
+/** Returns a change group the API does not put `window`'s command in. */
+function otherGroup(window: Held): string {
+  const own = [window.command, present(window.listed).command].flatMap(
+    (command) => CONTRACT.groups[command] ?? [],
+  );
+  return own.includes("post") ? "album" : "post";
+}
+
+/** Opens `window` on its mounted card, as a tap does, and chooses in it. */
+async function openOn(card: Card, window: Held): Promise<void> {
+  for (const [selector, text] of window.open) await tap(card, selector, text);
+  await window.fill?.(card);
+  for (const [selector, text] of window.choose ?? []) await tap(card, selector, text);
+}
+
 /** Sends what Aula Connect lists as not settled to the user's subscription. */
 async function list(card: Card, hass: FakeHass, ...changes: ListedFields[]): Promise<void> {
   hass.connection.last("aula_connect/unsettled/subscribe").callback(listing(...changes));
@@ -642,6 +677,31 @@ describe("every window that sends a change in Aula, a change concerning it liste
       expect(sentOf(hass, "unsettled/check")).toEqual([
         { type: "aula_connect/unsettled/check", unsettled_id: OTHER },
       ]);
+    },
+  );
+});
+
+describe("every window that sends a change in Aula, by the change groups Aula Connect tells", () => {
+  const LISTED = EACH.filter(([, window]) => window.listed !== undefined);
+
+  it.each(LISTED)(
+    "%s: shows a listed change of a group Aula Connect puts its command in, whatever groups the API had",
+    async (_name, window) => {
+      const told = otherGroup(window);
+      const { card, hass } = await mountTold(window, told);
+      await list(card, hass, { id: OTHER, ...present(window.listed), groups: [told] });
+      await openOn(card, window);
+      expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
+    },
+  );
+
+  it.each(LISTED)(
+    "%s: shows no listed change of a group Aula Connect puts none of its commands in",
+    async (_name, window) => {
+      const { card, hass } = await mountTold(window, otherGroup(window));
+      await list(card, hass, { id: OTHER, ...present(window.listed) });
+      await openOn(card, window);
+      expect(texts(card, CHECK)).toEqual([]);
     },
   );
 });

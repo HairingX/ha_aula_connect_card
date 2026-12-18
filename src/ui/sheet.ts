@@ -55,7 +55,7 @@ import {
   anyGone,
   type Step,
 } from "./outcome.ts";
-import { concerning, covers, settled } from "./waiting.ts";
+import { covers, settled } from "./waiting.ts";
 import {
   PLAN_REPEATS,
   PLAN_TYPES,
@@ -2391,7 +2391,7 @@ class Sheet {
       ...this.#adds.map(({ step }) => step),
       ...(this.#deleting ? [this.#deleting.step] : []),
     ];
-    const listed = concerning(this.#host.state.waiting.list(), {
+    const listed = this.#host.state.waiting.concerning({
       commands: ["plan/save", "pickup/create"],
       children: kids.map((kid) => kid.child.child_id),
       about: (about) => covers(about, this.#day),
@@ -3028,7 +3028,7 @@ class Sheet {
       this.#focusLater(".kg-scope .check-again button", ".kg-delete-open", ".kg-scope-open");
     };
     const note = !online ? t("kgWaitDelete") : undefined;
-    const listed = concerning(state.waiting.list(), {
+    const listed = state.waiting.concerning({
       commands: ["plan/repeat/delete"],
       children: [kid.child.child_id],
       about: (about) => covers(about, this.#day),

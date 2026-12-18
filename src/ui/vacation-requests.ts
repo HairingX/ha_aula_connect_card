@@ -27,7 +27,6 @@ import {
   deadlinePassed,
 } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
-import { concerning } from "./waiting.ts";
 import {
   sendStep,
   doneAfterError,
@@ -505,7 +504,7 @@ function requestWindow(
     ${listedNotes(
       state,
       items.flatMap((item) =>
-        concerning(state.waiting.list(), {
+        state.waiting.concerning({
           commands: ["vacation_request/answer"],
           children: [item.child.child_id],
           about: (about) => about.request_id === item.request.id,
