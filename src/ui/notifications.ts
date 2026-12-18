@@ -41,7 +41,6 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { concerning } from "./waiting.ts";
 import {
   held,
   follow,
@@ -337,7 +336,7 @@ export function openClear(
       (shown?.parts ?? []).map((part) => t(PARTS[part])),
       ctx,
     );
-    const listed = concerning(state.waiting.list(), {
+    const listed = state.waiting.concerning({
       commands: ["notification/clear"],
       entryId: entry.entry_id,
       about: (about) => kind === undefined || !about.kind || about.kind === kind,

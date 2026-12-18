@@ -8,7 +8,7 @@
 
 import { ERR_CONNECTION_LOST, isConnectionLost } from "home-assistant-js-websocket";
 
-import type { Translate } from "./i18n.ts";
+import type { TextKey, Translate } from "./i18n.ts";
 import {
   CHANGES,
   READS,
@@ -16,6 +16,7 @@ import {
   type Birthday,
   type CalendarEvent,
   type CallWS,
+  type ChangeGroups,
   type Change,
   type HomeAssistant,
   type ContactChild,
@@ -352,18 +353,33 @@ export class ApiMismatch extends Error {
   }
 }
 
+/** What Aula Connect tells of the API it speaks, beyond its version. */
+export interface ApiInfo {
+  /** The change groups of each command that changes Aula. */
+  readonly changeGroups: ChangeGroups;
+}
+
 /**
- * Asks Aula Connect which API it speaks, as the first command of a connection.
+ * Asks Aula Connect which API it speaks, as the first command of a connection, and returns what it
+ * tells of it.
  *
  * @throws ApiMismatch where it speaks another `API`, or an older revision than the cards need;
  * the websocket error otherwise, `unknown_command` where Aula Connect is not set up or is older.
  */
-export async function checkApi(callWS: CallWS): Promise<void> {
+export async function checkApi(callWS: CallWS): Promise<ApiInfo> {
   const answer = fields(await callWS({ type: "aula_connect/info" })) ?? {};
   const api = typeof answer.api === "number" ? answer.api : 0;
   const revision = typeof answer.revision === "number" ? answer.revision : 0;
   if (api > API) throw new ApiMismatch("dashboard");
   if (api < API || revision < REQUIRED_REVISION) throw new ApiMismatch("integration");
+  const told = fields(answer.change_groups) ?? {};
+  return {
+    changeGroups: Object.fromEntries(
+      Object.entries(told).flatMap(([command, groups]) =>
+        Array.isArray(groups) ? [[command, groups.filter(text)]] : [],
+      ),
+    ),
+  };
 }
 
 /** Returns the children of an event of `aula_connect/child/subscribe`. */
@@ -1269,6 +1285,8 @@ export class ChangeFailed extends Error {
   readonly answered: boolean;
   /** The key of Aula Connect's own words for the error, such as `not_written`; undefined for none. */
   readonly key: string | undefined;
+  /** The values the error's words name, as Aula Connect sent them. */
+  readonly placeholders: Readonly<Record<string, unknown>>;
   /** The listed change the error names, where it names one. */
   readonly held: HeldBy | undefined;
 
@@ -1285,6 +1303,7 @@ export class ChangeFailed extends Error {
     this.answered = answered ?? (!this.unsent && !this.lost);
     this.key = errorField(error, "translation_key");
     const named = placeholders(error);
+    this.placeholders = named;
     const id = named.unsettled_id;
     this.held =
       (this.code === "outcome_unknown" || this.code === "unsettled") && text(id)
@@ -1298,7 +1317,12 @@ export class ChangeFailed extends Error {
    */
   withCode(code: string): ChangeFailed {
     return new ChangeFailed(
-      { code, message: this.message, translation_key: this.key },
+      {
+        code,
+        message: this.message,
+        translation_key: this.key,
+        translation_placeholders: this.placeholders,
+      },
       this.sent,
       this.answered,
     );
@@ -1566,13 +1590,119 @@ export function errorKey(error: unknown): string | undefined {
   return error instanceof ChangeFailed ? error.key : errorField(error, "translation_key");
 }
 
-/** Returns the text to show for an error from the API. */
+/**
+ * The cards' words for each of Aula Connect's error keys they tell apart; an error of another key,
+ * or of none, is worded by its code.
+ */
+export const ERROR_WORDS: Readonly<Record<string, TextKey>> = {
+  entry_not_loaded: "errorEntryNotLoaded",
+  child_not_found: "errorChildNotFound",
+  event_not_found: "eventNotFound",
+  thread_not_found: "errorThreadNotFound",
+  vacation_not_found: "errorVacationNotFound",
+  vacation_request_not_found: "errorRequestNotFound",
+  pickup_not_found: "errorPickupNotFound",
+  thing_not_found: "errorThingNotFound",
+  unsettled_not_found: "errorUnsettledNotFound",
+  contact_group_not_found: "errorGroupNotFound",
+  login_expired: "errorLoginExpired",
+  right_missing: "errorRightMissing",
+  in_progress: "errorInProgress",
+  request_conflict: "errorRequestConflict",
+  not_sent: "changeNotSent",
+  thread_sensitive: "errorThreadSensitive",
+  not_cleared: "errorNotCleared",
+  no_sick_route: "errorNoSickRoute",
+  sick_report_final: "errorSickReportFinal",
+  sick_report_unprepared: "errorSickReportUnprepared",
+  no_custody: "errorNoCustody",
+  event_not_answerable: "errorEventNotAnswerable",
+  invalid_request: "errorInvalidRequest",
+  meeting_time_not_booked: "errorMeetingTimeNotBooked",
+  message_too_long: "errorMessageTooLong",
+  plan_day_closed: "errorPlanDayClosed",
+  plan_day_past: "errorPlanDayPast",
+  plan_day_too_far: "errorPlanDayTooFar",
+  plan_day_unsupported: "errorPlanDayUnsupported",
+  plan_day_vacation: "errorPlanDayVacation",
+  plan_day_weekend: "errorPlanDayWeekend",
+  plan_outside_hours: "errorPlanOutsideHours",
+};
+
+// The placeholders the cards' words take from an error: none of them is Aula Connect's English.
+const WORDED_PLACEHOLDERS = ["right", "open", "close"] as const;
+
+// What each right lets a user do, in the cards' words.
+const RIGHT_WORDS: Readonly<Partial<Record<string, TextKey>>> = {
+  unread: "rightUnread",
+  news_read: "rightNewsRead",
+  news_seen: "rightNewsSeen",
+  gallery_read: "rightGalleryRead",
+  gallery_seen: "rightGallerySeen",
+  messages_read: "rightMessagesRead",
+  messages_mark_read: "rightMessagesMarkRead",
+  messages_reply: "rightMessagesReply",
+  contacts: "rightContacts",
+  sick_reports: "rightSickReports",
+  vacations: "rightVacations",
+  vacation_requests: "rightVacationRequests",
+  presence_plans: "rightPresencePlans",
+  event_answers: "rightEventAnswers",
+  clear_notifications: "rightClearNotifications",
+  pack_changes: "rightPackChanges",
+} satisfies Record<Right, TextKey>;
+
+// A placeholder's value in the cards' words: a right by what it lets do, none for a right they
+// do not know, and a time as it is.
+function wordedValue(name: string, value: string, t: Translate): string | undefined {
+  if (name !== "right") return value;
+  const words = Object.hasOwn(RIGHT_WORDS, value) ? RIGHT_WORDS[value] : undefined;
+  return words === undefined ? undefined : t(words);
+}
+
+/**
+ * Returns the cards' words for an error by its translation key; undefined for a key they lack, or
+ * whose words name a value the error does not carry.
+ */
+export function keyedText(error: unknown, t: Translate): string | undefined {
+  const key = errorKey(error);
+  const words =
+    key === undefined || !Object.hasOwn(ERROR_WORDS, key) ? undefined : ERROR_WORDS[key];
+  if (words === undefined) return undefined;
+  const named = error instanceof ChangeFailed ? error.placeholders : placeholders(error);
+  const text = t(
+    words,
+    Object.fromEntries(
+      WORDED_PLACEHOLDERS.flatMap((name) => {
+        const value = named[name];
+        const worded = typeof value === "string" ? wordedValue(name, value, t) : undefined;
+        return worded === undefined ? [] : [[name, worded]];
+      }),
+    ),
+  );
+  return WORDED_PLACEHOLDERS.some((name) => text.includes(`{${name}}`)) ? undefined : text;
+}
+
+/**
+ * Tells whether an error says that what was asked for is not there: not found, but for the login
+ * not loaded, which says nothing of it.
+ */
+export function gone(error: unknown): boolean {
+  return errorCode(error) === "not_found" && errorKey(error) !== "entry_not_loaded";
+}
+
+/** Returns the text to show for an error from the API, by its key, else by its code. */
 export function errorText(error: unknown, t: Translate): string {
   if (isConnectionLost(error)) return t("errorConnection");
   if (error instanceof ApiMismatch)
     return t(error.outdated === "dashboard" ? "updateDashboard" : "updateIntegration");
-  const message = errorField(error, "message") ?? String(error);
-  switch (errorCode(error)) {
+  const keyed = keyedText(error, t);
+  if (keyed !== undefined) return keyed;
+  const code = errorCode(error);
+  switch (code) {
+    case undefined:
+      // Not Aula Connect's error, but one of the cards' own: its message is the cards' too.
+      return t("errorGeneric", { message: errorField(error, "message") ?? String(error) });
     case "unknown_command":
       return t("notLoaded");
     case "not_found":
@@ -1583,9 +1713,9 @@ export function errorText(error: unknown, t: Translate): string {
       return t("actionNotSupported");
     case "invalid_format":
     case "service_validation_error":
-      return t("errorInvalidFormat", { message });
+      return t("errorInvalidFormat");
     default:
-      return t("errorGeneric", { message });
+      return t("errorUnreadable");
   }
 }
 
@@ -1599,6 +1729,8 @@ export function actionErrorText(error: unknown, t: Translate): string {
   if (error instanceof ChangeFailed && error.lost) return t("changeLost");
   const refusal = refusalOf(error);
   if (refusal) return refusalText(refusal, t);
+  const keyed = keyedText(error, t);
+  if (keyed !== undefined) return keyed;
   switch (errorCode(error)) {
     case "not_supported":
       return t("actionNotSupported");
@@ -1607,11 +1739,9 @@ export function actionErrorText(error: unknown, t: Translate): string {
     case "not_found":
       return t("actionNotFound");
     case "service_validation_error":
-      return errorKey(error) === "no_sick_route"
-        ? t("actionNotSupported")
-        : t("actionInvalid", { message: errorField(error, "message") ?? "" });
+      return t("actionRefused");
     case "invalid_format":
-      return t("actionInvalid", { message: errorField(error, "message") ?? "" });
+      return t("actionInvalid");
     case "not_done":
       // A change that had no answer, read back as not done, was not refused by Aula either.
       return t(
@@ -1681,7 +1811,8 @@ export async function tickPacked(
 /** Returns the text to show for a tick that was not kept. */
 export function tickErrorText(error: unknown, t: Translate): string {
   if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
-  return t(errorCode(error) === "not_found" ? "tickGone" : "tickFailed");
+  // A task or a thing no longer there has no words of its key: it is gone from what is shown.
+  return keyedText(error, t) ?? t(errorCode(error) === "not_found" ? "tickGone" : "tickFailed");
 }
 
 /**
@@ -1698,13 +1829,15 @@ export function packErrorText(error: unknown, t: Translate): string {
         ? "packNoAnswerDelete"
         : "packNoAnswerSave",
     );
+  const keyed = keyedText(error, t);
+  if (keyed !== undefined) return keyed;
   switch (errorCode(error)) {
     case "not_allowed":
       return t("actionNotAllowed");
     case "not_found":
       return t("packNotFound");
     case "invalid_format":
-      return t("actionInvalid", { message: errorField(error, "message") ?? "" });
+      return t("actionInvalid");
     default:
       return t(
         error instanceof ChangeFailed && error.sent.type === "aula_connect/pack/change/delete"
@@ -1725,7 +1858,10 @@ export function eventChangeErrorText(error: unknown, t: Translate): string {
 
 /** Returns the text to show for an error fetching an event: short, as it stands beside it. */
 export function eventErrorText(error: unknown, t: Translate): string {
-  return t(errorCode(error) === "not_found" ? "eventNotFound" : "eventUnavailable");
+  return (
+    keyedText(error, t) ??
+    t(errorCode(error) === "not_found" ? "eventNotFound" : "eventUnavailable")
+  );
 }
 
 function attachment(item: Fields): PostAttachment | undefined {

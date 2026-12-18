@@ -288,10 +288,8 @@ describe("the changes to a child's coming and going", () => {
     expect(plan(wsError("not_supported", "x"), t)).toBe(t("actionNotSupported"));
     expect(plan(wsError("not_allowed", "x"), t)).toBe(t("actionNotAllowed"));
     expect(plan(wsError("not_found", "x"), t)).toBe(t("actionNotFound"));
-    expect(plan(wsError("invalid_format", "Too long"), t)).toBe(
-      t("actionInvalid", { message: "Too long" }),
-    );
-    expect(plan({ code: "invalid_format" }, t)).toBe(t("actionInvalid", { message: "" }));
+    expect(plan(wsError("invalid_format", "Too long"), t)).toBe(t("actionInvalid"));
+    expect(plan({ code: "invalid_format" }, t)).toBe(t("actionInvalid"));
     expect(plan(wsError("home_assistant_error", "Timeout"), t)).toBe(
       "It could not be done in Aula just now. Try again later.",
     );

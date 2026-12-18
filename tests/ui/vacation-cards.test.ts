@@ -127,7 +127,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
         },
       }),
     });
-    expect(texts(card, ".alert")).toEqual(["Kunne ikke hente fra Aula: Aula is down"]);
+    expect(texts(card, ".alert")).toEqual(["Aula kunne ikke læses lige nu. Prøv igen senere."]);
     expect(texts(card, ".family-head")).toEqual(["Meldt"]);
   });
 
@@ -344,14 +344,14 @@ describe("the vacation requests in the Ferie/fri card", () => {
       today: todayOf,
       commands: commands({
         "aula_connect/vacation_request/answer": () => {
-          throw wsError("not_found", "Gone");
+          throw wsError("not_found", "Gone", "vacation_request_not_found");
         },
       }),
     });
     await tap(card, ".family-fold summary");
     await tap(card, ".family-row", "Ferien");
     await tap(card, "dialog .filled-button", "Send svar");
-    expect(windowText(card)).toContain("Oskar: Aula kender det ikke længere.");
+    expect(windowText(card)).toContain("Oskar: Aula har ikke længere denne ferieanmodning.");
   });
 
   it("asks again when the number awaiting an answer changes", async () => {
@@ -996,7 +996,8 @@ describe("the vacation card", () => {
       find(card, "dialog .date-field:nth-child(2) input", undefined, HTMLInputElement).value,
     ).toBe("2026-11-05");
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(windowText(card)).toContain("Aula Connect kunne ikke læse det: The comment is too long");
+    expect(windowText(card)).toContain("Aula Connect kunne ikke læse det.");
+    expect(windowText(card)).not.toContain("The comment is too long");
   });
 
   it("says nothing of the days while they can be sent, and where they cannot, why", async () => {

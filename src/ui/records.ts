@@ -91,6 +91,8 @@ export interface PlanRecord {
   readonly touch?: DayTouch;
   /** How its save is followed, for a day `unsure`; else undefined. */
   readonly followed?: FollowedSave | undefined;
+  /** The error its save surely failed with, where it failed with one; else undefined. */
+  readonly error?: unknown;
 }
 
 /** A day the rows light up briefly for, and the snackbar's line saying it was saved. */

@@ -9,6 +9,7 @@ import { localTime } from "../../src/core/dates.ts";
 import { rangeFor, type StoreSnapshot } from "../../src/core/store.ts";
 import { childKey, type Child } from "../../src/core/types.ts";
 import type { Focus } from "../../src/model/focus.ts";
+import { CONTRACT } from "../contract.ts";
 import { fakeHass } from "../fake-hass.ts";
 import type { Scenario } from "./scenarios.ts";
 
@@ -30,6 +31,7 @@ export function snapshotOf(
     today: new Map(),
     plans: new Map(),
     online: true,
+    changeGroups: CONTRACT.groups,
   };
 }
 

@@ -9,13 +9,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import {
-  errorCode,
-  fetchAlbum,
-  markAlbumOpened,
-  markAlbumSeen,
-  markMediaShown,
-} from "../core/api.ts";
+import { fetchAlbum, gone, markAlbumOpened, markAlbumSeen, markMediaShown } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { onEntryForgotten } from "../core/feeds.ts";
 import {
@@ -43,7 +37,6 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { concerning } from "./waiting.ts";
 import {
   held,
   follow,
@@ -223,7 +216,7 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       state.requestUpdate();
     },
     (error: unknown) => {
-      open.gone = !open.found && errorCode(error) === "not_found";
+      open.gone = !open.found && gone(error);
       open.error = error;
       open.busy = false;
       state.requestUpdate();
@@ -314,7 +307,7 @@ function seenPart(
   };
   follow(state, step);
   const listed = logins.flatMap((entry) =>
-    concerning(state.waiting.list(), {
+    state.waiting.concerning({
       commands: ["album/mark_seen"],
       entryId: entry.entry_id,
       about: (about) => about.album_id === item.album.id,

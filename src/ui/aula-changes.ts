@@ -8,7 +8,7 @@
 import type { MeetingChange } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays, formatDayMonth, formatDayRange } from "../core/dates.ts";
-import type { Child, Day, ListedChange } from "../core/types.ts";
+import type { Child, Day, ListedAbout, ListedChange } from "../core/types.ts";
 import { UNREAD_KINDS } from "../core/types.ts";
 import { areaOf } from "../model/notifications.ts";
 import { oneLine } from "../model/notes.ts";
@@ -184,52 +184,56 @@ export function listedWords(
   return sentAs(ctx, what, { entry_id: change.entry_id, guardian });
 }
 
-/** Returns where a listed change's window is opened, from what it is about; undefined for none. */
+// A listed change's id of what it is about, as an address carries it.
+function idOf(value: number | null | undefined): string[] {
+  return value === null || value === undefined ? [] : [String(value)];
+}
+
+// Where a change of each group is shown: a change of a child's day names no window of its own, and
+// is shown on Coming and going, where the child's day is.
+const GROUP_OPENS: Readonly<Record<string, (about: ListedAbout) => Opens>> = {
+  sick: () => ABSENCE,
+  vacation: () => ABSENCE,
+  plan: () => ABSENCE,
+  pickup: () => ABSENCE,
+  request: (about) => ({
+    page: "absence",
+    address: { kind: "request", ids: idOf(about.request_id) },
+  }),
+  answer: eventOpens,
+  meeting: eventOpens,
+  reply: threadOpens,
+  read: threadOpens,
+  post: (about) => ({ page: "news", address: { kind: "post", ids: idOf(about.post_id) } }),
+  album: (about) => ({ page: "gallery", address: { kind: "album", ids: idOf(about.album_id) } }),
+  notifications: (about) => {
+    const kind = UNREAD_KINDS.find((each) => each === about.kind);
+    return {
+      page: "notifications",
+      ...(kind === undefined ? {} : { query: `area=${areaOf(kind).slug}` }),
+    };
+  },
+};
+
+function eventOpens(about: ListedAbout): Opens {
+  return {
+    page: "week",
+    address: {
+      kind: "event",
+      ids: [...idOf(about.event_id), ...(about.occurrence ? [about.occurrence] : [])],
+    },
+  };
+}
+
+function threadOpens(about: ListedAbout): Opens {
+  return { page: "messages", address: { kind: "thread", ids: idOf(about.thread_id) } };
+}
+
+/**
+ * Returns where a listed change's window is opened, by the first of its groups the cards show and
+ * what it is about; undefined where none of its groups is one they show.
+ */
 export function listedOpens(change: ListedChange): Opens | undefined {
-  const { about } = change;
-  const id = (value: number | null | undefined): string[] =>
-    value === null || value === undefined ? [] : [String(value)];
-  switch (change.command) {
-    case "sick/report":
-      return { page: "absence", address: { kind: "sick", ids: [] } };
-    case "sick/undo":
-    case "vacation/delete":
-    case "plan/save":
-    case "plan/repeat/delete":
-    case "pickup/create":
-    case "pickup/delete":
-      return ABSENCE;
-    case "vacation/create":
-      return { page: "absence", address: { kind: "vacation", ids: [] } };
-    case "vacation_request/answer":
-      return { page: "absence", address: { kind: "request", ids: id(about.request_id) } };
-    case "event/answer":
-    case "meeting/book":
-    case "meeting/move":
-    case "meeting/decline":
-      return {
-        page: "week",
-        address: {
-          kind: "event",
-          ids: [...id(about.event_id), ...(about.occurrence ? [about.occurrence] : [])],
-        },
-      };
-    case "thread/reply":
-    case "thread/mark_read":
-    case "thread/mark_unread":
-      return { page: "messages", address: { kind: "thread", ids: id(about.thread_id) } };
-    case "post/mark_seen":
-      return { page: "news", address: { kind: "post", ids: id(about.post_id) } };
-    case "album/mark_seen":
-      return { page: "gallery", address: { kind: "album", ids: id(about.album_id) } };
-    case "notification/clear": {
-      const kind = UNREAD_KINDS.find((each) => each === about.kind);
-      return {
-        page: "notifications",
-        ...(kind === undefined ? {} : { query: `area=${areaOf(kind).slug}` }),
-      };
-    }
-    default:
-      return undefined;
-  }
+  const group = change.groups.find((each) => Object.hasOwn(GROUP_OPENS, each));
+  return group === undefined ? undefined : GROUP_OPENS[group]?.(change.about);
 }

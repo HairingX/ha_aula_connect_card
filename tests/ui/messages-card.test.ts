@@ -551,6 +551,24 @@ describe("a thread's window", () => {
     expect(find(card, "dialog .window-actions button", "Markér som læst").disabled).toBe(false);
   });
 
+  it("says a thread Aula no longer has, where it is marked read, without advice to reply", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({
+        "aula_connect/thread/mark_read": () => {
+          throw wsError("not_found", "No such thread", "thread_not_found");
+        },
+      }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    await settled(card);
+    expect(texts(card, "dialog .alert")).toEqual([
+      "Aula har ikke længere denne tråd for barnet. Siden viser det, der gælder nu.",
+    ]);
+  });
+
   it("replies to everyone in the thread once, only with something written, and offers another", async () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,

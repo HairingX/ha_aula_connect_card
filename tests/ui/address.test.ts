@@ -451,12 +451,12 @@ describe("a window opened from an address", () => {
     expect(location.search).toBe("?aula=album-705");
   });
 
-  it("opens an album not among the newest by its id, and says so where Aula has none", async () => {
+  it("opens an album not among the newest by its id, and says so where Aula has none, or the login is not loaded", async () => {
     const older = { ...ALBUM, album: { ...ALBUMS.albums[0], id: 705, title: "Høstfest" } };
     const albums = (message: Record<string, unknown>): unknown => {
       if (message.album_id === 705) return older;
       if (message.album_id === 708) return { ...ALBUM, album: { ...ALBUMS.albums[1], id: 708 } };
-      if (message.album_id === 706) throw wsError("not_found", "No such album");
+      if (message.album_id === 706) throw wsError("not_found", "Not loaded", "entry_not_loaded");
       if (message.album_id === 707) throw wsError("home_assistant_error", "Aula is down");
       return { album: null, media_count: 0, more: false, media: [] };
     };
@@ -471,8 +471,8 @@ describe("a window opened from an address", () => {
     for (const [id, text] of [
       ["708", "Motionsdag"],
       ["704", "Ikke fundet"],
-      ["706", "Ikke fundet"],
-      ["707", "Aula is down"],
+      ["706", "Aula Connects login er ikke indlæst lige nu"],
+      ["707", "Aula kunne ikke læses lige nu"],
     ] as const) {
       unmountAll();
       at(`/aula/pictures?aula=album-${id}`);
@@ -492,7 +492,7 @@ describe("a window opened from an address", () => {
     expect(coming.shadowRoot?.querySelectorAll("dialog .status")).toHaveLength(0);
   });
 
-  it("opens a thread not among the newest by its id, and says so where Aula has none", async () => {
+  it("opens a thread not among the newest by its id, and says so where Aula has none, or the login is not loaded", async () => {
     const thread = (message: Record<string, unknown>): unknown => {
       if (message.thread_id === 607)
         return {
@@ -508,7 +508,8 @@ describe("a window opened from an address", () => {
       if (message.thread_id === 608) return { messages: [] };
       if (message.thread_id === 609) throw wsError("not_supported", "Sensitive");
       if (message.thread_id === 610) throw wsError("home_assistant_error", "Aula is down");
-      throw wsError("not_found", "No such thread");
+      if (message.thread_id === 612) throw wsError("not_found", "Not loaded", "entry_not_loaded");
+      throw wsError("not_found", "No such thread", "thread_not_found");
     };
     const commands = { ...COMMANDS, "aula_connect/thread/get": thread };
     at("/aula/messages?aula=thread-607");
@@ -518,8 +519,9 @@ describe("a window opened from an address", () => {
     expect(texts(card, "dialog .window-actions button")).toContain("Markér som læst");
     for (const [id, text] of [
       ["609", "Følsom"],
-      ["610", "Aula is down"],
+      ["610", "Aula kunne ikke læses lige nu"],
       ["611", "Ikke fundet"],
+      ["612", "Aula Connects login er ikke indlæst lige nu"],
       ["x", "Ikke fundet"],
       ["608", "Markér"],
     ] as const) {

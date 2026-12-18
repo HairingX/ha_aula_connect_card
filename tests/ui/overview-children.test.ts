@@ -216,7 +216,7 @@ describe("the overview in rows", () => {
 
   it.each([
     [
-      wsError("not_found", "No such thing"),
+      wsError("not_found", "No such thing", "thing_not_brought"),
       "Det kan ikke længere få et flueben. Siden viser det, der gælder nu.",
     ],
     [wsError("unknown_error", "Boom"), "Fluebenet blev ikke gemt. Prøv igen."],

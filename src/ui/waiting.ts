@@ -13,37 +13,12 @@ import { daysBetween } from "../core/dates.ts";
 import { unsettledCollection } from "../core/feeds.ts";
 import type {
   CallWS,
+  ChangeGroups,
   HassConnection,
   ListedAbout,
   ListedChange,
   PlanRepeat,
 } from "../core/types.ts";
-
-/**
- * The kinds of thing each change in Aula touches there, as Aula Connect groups them: two changes
- * can clash only where they share one.
- */
-const KINDS: Readonly<Record<string, readonly string[]>> = {
-  "sick/report": ["sick"],
-  "sick/undo": ["sick"],
-  "vacation/create": ["vacation"],
-  "vacation/delete": ["vacation"],
-  "vacation_request/answer": ["request"],
-  "event/answer": ["answer"],
-  "meeting/book": ["meeting"],
-  "meeting/move": ["meeting"],
-  "meeting/decline": ["meeting"],
-  "thread/reply": ["reply", "read"],
-  "thread/mark_read": ["read"],
-  "thread/mark_unread": ["read"],
-  "post/mark_seen": ["post"],
-  "album/mark_seen": ["album"],
-  "notification/clear": ["notifications"],
-  "plan/save": ["plan", "pickup"],
-  "plan/repeat/delete": ["plan"],
-  "pickup/create": ["pickup"],
-  "pickup/delete": ["pickup"],
-};
 
 /** Tells whether a listed change has its outcome: found done or not done, for the minute it stays. */
 export function settled(change: Pick<ListedChange, "status">): boolean {
@@ -63,18 +38,19 @@ export interface Concern {
 }
 
 /**
- * Returns the listed changes of `list` that concern a window: of a command that can clash with one
- * of its own, then of one of its children, or of its login for a change of a login's own, then
- * about what it is about.
+ * Returns the listed changes of `list` that concern a window: of a change group Aula Connect puts
+ * one of its commands in, by `groups`, then of one of its children, or of its login for a change of
+ * a login's own, then about what it is about. None before the groups are told.
  */
 export function concerning(
   list: readonly ListedChange[],
   concern: Concern,
+  groups: ChangeGroups,
 ): readonly ListedChange[] {
-  const kinds = new Set(concern.commands.flatMap((command) => KINDS[command] ?? []));
+  const own = new Set(concern.commands.flatMap((command) => groups[command] ?? []));
   return list.filter(
     (change) =>
-      (KINDS[change.command] ?? []).some((kind) => kinds.has(kind)) &&
+      change.groups.some((group) => own.has(group)) &&
       (change.children.length > 0
         ? concern.children === undefined ||
           change.children.some((child) => concern.children?.includes(child))
@@ -114,6 +90,7 @@ export function meetsDays(about: ListedAbout, from: string, to: string): boolean
  */
 export class Waiting {
   #list: readonly ListedChange[] = [];
+  #groups: ChangeGroups = {};
   readonly #checking = new Set<string>();
   #version = 0;
   readonly #listeners = new Set<() => void>();
@@ -127,6 +104,19 @@ export class Waiting {
   take(list: readonly ListedChange[]): void {
     this.#list = list;
     this.#changed();
+  }
+
+  /**
+   * Takes the change groups of each command as Aula Connect tells them, telling no listener: what
+   * tells them is a change of its own.
+   */
+  know(groups: ChangeGroups): void {
+    this.#groups = groups;
+  }
+
+  /** Returns the listed changes that concern a window, by the change groups last told. */
+  concerning(concern: Concern): readonly ListedChange[] {
+    return concerning(this.#list, concern, this.#groups);
   }
 
   /** Returns the listed changes, the oldest first. */

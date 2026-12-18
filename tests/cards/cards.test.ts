@@ -165,7 +165,7 @@ describe("before there is anything to show", () => {
         throw wsError("unknown_error", "Timeout");
       };
     });
-    expect(text(card, '[role="alert"]')).toBe("Kunne ikke hente fra Aula: Timeout");
+    expect(text(card, '[role="alert"]')).toBe("Aula kunne ikke læses lige nu. Prøv igen senere.");
   });
 
   it("loads while Home Assistant starts, and only then says the integration is not loaded", async () => {
@@ -236,7 +236,7 @@ describe("before there is anything to show", () => {
     hass.connection.emit("ready");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
     await card.updateComplete;
-    expect(text(card, '[role="alert"]')).toBe("Kunne ikke hente fra Aula: Timeout");
+    expect(text(card, '[role="alert"]')).toBe("Aula kunne ikke læses lige nu. Prøv igen senere.");
     expect(text(card, ".focus-day")).toContain("I morgen");
   });
 

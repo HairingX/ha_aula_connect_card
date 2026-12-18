@@ -1249,6 +1249,12 @@ export interface GoHomeWith {
 }
 
 /**
+ * The change groups of each command that changes Aula, by the command without `aula_connect/`, as
+ * Aula Connect tells them: two changes clash where their groups meet.
+ */
+export type ChangeGroups = Readonly<Record<string, readonly string[]>>;
+
+/**
  * Where a change Aula Connect lists stands: out, sent without telling whether it was done, read
  * back now, or settled - found done or not done, for the minute it stays listed after.
  */

@@ -20,15 +20,7 @@
 
 import { getCollection, isConnectionLost, type Connection } from "home-assistant-js-websocket";
 
-import {
-  albumsOf,
-  errorCode,
-  groupsOf,
-  postsOf,
-  threadsPageOf,
-  listedOf,
-  unreadOf,
-} from "./api.ts";
+import { albumsOf, errorKey, groupsOf, postsOf, threadsPageOf, listedOf, unreadOf } from "./api.ts";
 import type {
   Album,
   ContactGroup,
@@ -301,7 +293,7 @@ function feedKey(entryId: string, kind: FeedKind): string {
 
 // Refused for want of its entry, a subscription waits for the entry to load.
 function refusedStatus(error: unknown): FeedStatus {
-  return errorCode(error) === "not_found" ? "unavailable" : "error";
+  return errorKey(error) === "entry_not_loaded" ? "unavailable" : "error";
 }
 
 /**

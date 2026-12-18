@@ -15,10 +15,12 @@ import {
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CalendarEvent, Child, Day, EventDetails } from "../../src/core/types.ts";
+import { CONTRACT } from "../contract.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING, weekData } from "../fixtures/week.ts";
 import {
   fakeHass,
   FakeConnection,
+  infoAnswer,
   lostCommand,
   present,
   sendingOffContract,
@@ -109,6 +111,15 @@ describe("reading what the API sends", () => {
 });
 
 describe("checkApi", () => {
+  it("returns the change groups Aula Connect tells, none where it tells none", async () => {
+    await expect(checkApi(() => Promise.resolve(infoAnswer()))).resolves.toEqual({
+      changeGroups: CONTRACT.groups,
+    });
+    await expect(
+      checkApi(() => Promise.resolve({ ...infoAnswer(), change_groups: null })),
+    ).resolves.toEqual({ changeGroups: {} });
+  });
+
   it("asks for the integration to be updated where Aula Connect answers no API at all", async () => {
     await expect(checkApi(() => Promise.resolve(null))).rejects.toMatchObject({
       outdated: "integration",
@@ -278,9 +289,12 @@ describe("errors", () => {
     [{ code: "not_supported", message: "Not supported" }, t("actionNotSupported")],
     [
       { code: "invalid_format", message: "end before start" },
-      "Aula Connect could not read the request: end before start",
+      "Aula Connect could not read the request.",
     ],
-    [{ code: "home_assistant_error", message: "Timeout" }, "Could not load from Aula: Timeout"],
+    [
+      { code: "home_assistant_error", message: "Timeout" },
+      "Aula could not be read just now. Try again later.",
+    ],
     [{ code: 500, message: 42 }, "Could not load from Aula: [object Object]"],
     ["Connection lost", "Could not load from Aula: Connection lost"],
     [lostCommand(), "Could not load from Aula: the connection to Home Assistant is down."],

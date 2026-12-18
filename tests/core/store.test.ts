@@ -892,6 +892,18 @@ describe("the API Aula Connect speaks", () => {
     expect(store.snapshot.children.error).toMatchObject({ outdated });
   });
 
+  it("keeps the change groups it tells, from before the children are listed", async () => {
+    const { store, holdInfo } = setup();
+    expect(store.snapshot.changeGroups).toEqual({});
+    const held = holdInfo();
+    const groups = { "sick/report": ["sick", "read"] };
+    store.watch({ children: [], onChange: vi.fn() });
+    held.answer({ ...infoAnswer(), change_groups: { ...groups, odd: "sick", none: [1] } });
+    await settle();
+    expect(store.snapshot.changeGroups).toEqual({ ...groups, none: [] });
+    expect(store.snapshot.children.list).toEqual(CHILDREN);
+  });
+
   it("drops what it listed where the API is found another after a reconnect", async () => {
     const { connection, store, holdInfo } = setup();
     store.watch({ children: [], onChange: vi.fn() });

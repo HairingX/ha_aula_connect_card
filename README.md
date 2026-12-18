@@ -1044,9 +1044,11 @@ connection is back, telling it how many seconds ago the tap was, by the device's
 made ready, it is offered again; done, the window says so; listed, the window follows that listed
 change. A tap older than Aula Connect keeps what became of one, 24 hours, and of which it keeps
 nothing, cannot be told: the window does not say that nothing was sent, but "It was too long ago, so we can no longer see whether it went through. Look in Aula before you send it again.",
-and offers it again, for the user to send once they have looked. A window shows every listed change that concerns it - of the
-same part of Aula, then of one of its children, or of its login for a change of a login's own, then
-about the same thing - in that change's own words, made from what Aula Connect tells of it.
+and offers it again, for the user to send once they have looked. A window shows every listed change that concerns it - of a
+change group Aula Connect puts one of the window's own changes in, as it tells the groups of each
+change (`aula_connect/info`) and of each listed change, then of one of its children, or of its login
+for a change of a login's own, then about the same thing - in that change's own words, made from
+what Aula Connect tells of it.
 
 - **Its own change:** on its way, or that it cannot be seen whether it went, with its **Check again**;
   found done, the window says what it did, and found not done, it offers it again.
@@ -1071,9 +1073,12 @@ who may not read the messages, is never said; a change it tells too little of is
 words ("Answer to an invitation"). A sick report, and taking it back, is said for its day: "today",
 "yesterday", or the date.
 
-A tap on one opens its window on its page. A message opens its thread in **Messages**, whether it
-was written there or with a sick report, as Aula Connect lists a reply alike wherever it was
-written. A change whose page the dashboard leaves out is listed without opening. Coming and going - Times, Absence's plans and Pickup people - says the changes of times
+A tap on one opens its window on its page, by the change groups Aula Connect tells of it and what it
+is about. A message opens its thread in **Messages**, whether it was written there or with a sick
+report, as Aula Connect lists a reply alike wherever it was written. A change of a child's day - a
+sick report or taking it back, a vacation, the times, a name who fetches - opens Coming and going,
+where the child's day is. A change whose page the dashboard leaves out, or of a group the dashboard
+does not know, is listed without opening. Coming and going - Times, Absence's plans and Pickup people - says the changes of times
 and of names on its own pages too: Times on their days, Pickup people in its list.
 
 A change of what is brought is not held: it goes to Aula Connect, not to Aula, and is safe to send
@@ -1086,7 +1091,15 @@ every **Check again** is turned off, the sheet's **Change times** included, and 
 change waits for the connection, or, where reading back is all it offers, that it can be checked
 then.
 
-Where Aula Connect refuses a change, as one its options do not allow, the window says why instead.
+Where Aula Connect refuses a change, as one its options do not allow, the window says why instead,
+in the dashboard's own words for the reason Aula Connect gives (its translation key), in Danish or
+English, and never in Aula Connect's English message: such as the right the login does not give,
+named by what it lets do ("This login does not let you register vacations. …"), a login to Aula
+that has expired, or
+what was not found - Aula Connect's login not loaded yet, the child, the event, the thread, the
+vacation, the vacation request, the name who fetches, the thing to bring, or the listed change. A
+reason the dashboard has no words for is said by its kind, such as "Aula Connect refused it, so
+nothing was sent."
 What could not be read as the connection to Home Assistant was down says so ("Could not load from Aula: the connection to Home Assistant is down."), and is read again once it is back; the
 children are listed again then, with no error shown meanwhile.
 

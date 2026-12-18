@@ -37,7 +37,6 @@ describe("a change of Komme/gå's times that failed", () => {
     expect(failureOf(failed("outcome_unknown"))).toEqual({
       code: "outcome_unknown",
       key: undefined,
-      message: "No",
       unsure: true,
       lost: false,
       notWritten: false,
@@ -46,12 +45,17 @@ describe("a change of Komme/gå's times that failed", () => {
     expect(failureOf(wsError("home_assistant_error", "Down"))).toEqual({
       code: "home_assistant_error",
       key: undefined,
-      message: "Down",
       unsure: false,
       lost: false,
       notWritten: false,
     });
-    expect(failureOf("Down")).toMatchObject({ code: undefined, message: "Down", unsure: false });
+    expect(failureOf("Down")).toEqual({
+      code: undefined,
+      key: undefined,
+      unsure: false,
+      lost: false,
+      notWritten: false,
+    });
     expect(failedStatus(failureOf(failed("home_assistant_error")))).toBe("notSent");
     expect(failedStatus(failureOf(failed("not_done")))).toBe("notSent");
     expect(failedStatus(failureOf(failed("unsettled")))).toBe("notSent");

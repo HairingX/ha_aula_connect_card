@@ -168,7 +168,7 @@ describe("a save Aula Connect refused", () => {
     expect(sent(hass, "opening_hours/get").length).toBe(before);
   });
 
-  it("says a time outside the hours, or a refusal it cannot tell", async () => {
+  it("says a time outside the hours, or another refusal by its key", async () => {
     let key = "plan_outside_hours";
     const { card } = await presence({
       config: { children: [1001] },
@@ -185,7 +185,9 @@ describe("a save Aula Connect refused", () => {
     key = "invalid_request";
     await write(card, "#kg-exit", "15:20");
     await save(card);
-    expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
+    expect(result(card)).toBe(
+      "Ikke gemt for Ida. Intet blev sendt: Aula ville ikke tage imod ændringen, som den er.",
+    );
   });
 
   it("says a time outside the hours as a refusal where the hours are not known", async () => {
@@ -214,6 +216,73 @@ describe("a save Aula Connect refused", () => {
     await tap(card, row(1001, TODAY));
     expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
   });
+});
+
+describe("a save refused with a key Aula Connect words", () => {
+  for (const [language, code, refusal, said] of [
+    [
+      "da",
+      "service_validation_error",
+      "no_custody",
+      "Ikke gemt for Ida. Kun en forælder med forældremyndighed over barnet kan ændre dette i Aula.",
+    ],
+    [
+      "en",
+      "service_validation_error",
+      "no_custody",
+      "Not saved for Ida. Only a guardian with custody of the child can change this in Aula.",
+    ],
+    [
+      "da",
+      "not_allowed",
+      "right_missing",
+      "Ikke gemt for Ida. Dette login lader dig ikke planlægge, hvornår børnene kommer og går. Spørg den, det tilhører, eller ændr det, det deler.",
+    ],
+    [
+      "en",
+      "not_allowed",
+      "right_missing",
+      "Not saved for Ida. This login does not let you plan when the children come and go. Ask the person it belongs to, or change what it shares.",
+    ],
+    [
+      "da",
+      "home_assistant_error",
+      "login_expired",
+      "Ikke gemt for Ida. Login til Aula er udløbet. Log ind igen med MitID i Aula Connect.",
+    ],
+    [
+      "en",
+      "home_assistant_error",
+      "login_expired",
+      "Not saved for Ida. The login to Aula has expired. Log in again with MitID in Aula Connect.",
+    ],
+    [
+      "en",
+      "not_found",
+      "child_not_found",
+      "Not saved for Ida. Aula Connect no longer has this child through this login. Reload the page.",
+    ],
+  ] as const)
+    it(`says ${refusal} in its own words, in ${language}`, async () => {
+      const { card } = await presence({
+        config: { children: [1001] },
+        language,
+        commands: commands({
+          "aula_connect/plan/save": () => {
+            throw wsError(
+              code,
+              "Not sent",
+              refusal,
+              refusal === "right_missing" ? { right: "presence_plans" } : undefined,
+            );
+          },
+        }),
+      });
+      await tap(card, row(1001, TODAY));
+      await write(card, "#kg-exit", "15:10");
+      await save(card);
+      expect(result(card)).toBe(said);
+    });
 });
 
 describe("a name who collects", () => {

@@ -91,6 +91,9 @@ set up: the README.
     dashboard, and a page whose whole purpose no entry allows, as where the children could not be
     listed when the dashboard was made, says it is turned off. Without `unread`, nothing is unread
     through a login; a login without `own` is not the user's own.
+  - An error is worded by its `translation_key`, with its placeholders, and by its code where the
+    cards have no words for the key, never by its English `message`; `not_found` says by its key
+    what was not found - the login not loaded, the child, the event, the thread, and so on.
   - A value of a set the API names is read with its `other` where it is none the cards know; ids
     are integers; every key is there, null where it could not be read. Every period's `end` is
     excluded - the weeks, the vacations, the requests, the closures, the overlap of a repeat - and
@@ -114,22 +117,23 @@ set up: the README.
     `not_sent` offers the change again, `forgotten` - and any answer the cards cannot read - says
     that it cannot be told whether it went and to look in Aula before sending it again, and offers
     it again.
-  - `aula_connect/unsettled/subscribe` is subscribed once per connection. A window shows the
-    listed changes that concern it - of a change group its own command is in, then of one of its
-    children, or of its login for a change of a login's own, then about what it is about - each in
-    words made from the listing's own fields, saying nothing of what it does not tell. A window's
-    own change refused or unsure is followed by the listed change it names: found done, the
-    window's change is done; found not done, it is offered again; a change it clashed with offers
-    it again once that one is settled or listed no more, or each of the window's children it has is
-    found `done` or `not_done`. **Check again** is `aula_connect/unsettled/check`, which sends
-    nothing to Aula; what it found is said in the change's own words. A change refused as
-    `unsettled` with the same change is held as that change is, never shown as a failure nor
-    offered again; one refused as `not_sent` sent nothing, and is offered again. "Waiting for Aula"
-    on the overview lists every listed change the cards have words for but one being sent, each
-    opening its page and window, with **Check again** until it is settled. Coming and going keeps
-    in memory only a child's day surely not saved, or whose save's answer was lost until Aula
-    Connect answers its key, with what was written for it; Times shows each listed change of the
-    times on each day it covers, and Pickup people each listed change of a name.
+  - `aula_connect/unsettled/subscribe` is subscribed once per connection. A window shows the listed
+    changes that concern it - of a change group its own command is in, as `info`'s `change_groups`
+    and the listed change's `groups` say, never a table of the cards', then of one of its children,
+    or of its login for a change of a login's own, then about what it is about - each in words made
+    from the listing's own fields, saying nothing of what it does not tell. A window's own change
+    refused or unsure is followed by the listed change it names: found done, the window's change is
+    done; found not done, it is offered again; a change it clashed with offers it again once that
+    one is settled or listed no more, or each of the window's children it has is found `done` or
+    `not_done`. **Check again** is `aula_connect/unsettled/check`, which sends nothing to Aula; what
+    it found is said in the change's own words. A change refused as `unsettled` with the same change
+    is held as that change is, never shown as a failure nor offered again; one refused as `not_sent`
+    sent nothing, and is offered again. "Waiting for Aula" on the overview lists every listed change
+    the cards have words for but one being sent, each opening its page and window by its `groups`
+    and `about`, with **Check again** until it is settled. Coming and going keeps in memory only a
+    child's day surely not saved, or whose save's answer was lost until Aula Connect answers its
+    key, with what was written for it; Times shows each listed change of the times on each day it
+    covers, and Pickup people each listed change of a name.
   - `aula_connect/event/get` is asked when an event's window opens, again after a change made in
     it, and for a meeting asked without a child, again with the first of the entry's children
     shown that it invites; with `occurrence` where it is known - the week's event's, the
@@ -143,8 +147,8 @@ set up: the README.
     the series' own, the button waiting for it; `aula_connect/go_home_with/list` when **Goes home
     with** is chosen, kept only while the window is open.
   - A tick of a task or a thing packed shows at once, is taken back where it fails, and waits for
-    the connection while it is down, by a note under its list; `not_found` says the task or the
-    thing is no longer there.
+    the connection while it is down, by a note under its list; `not_found` of the task or the
+    thing says it is no longer there.
   - The window that changes what is brought saves the day shown or the days to a date as dated
     changes, `aula_connect/pack/change/create`, and **Always** as changes of the family's standard,
     `aula_connect/pack/standard/update`; a thing's icon is set by `aula_connect/pack/thing/update`,

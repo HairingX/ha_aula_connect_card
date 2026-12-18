@@ -154,7 +154,7 @@ for (const flow of ["add", "delete"] as const) {
     for (const [code, said] of [
       ["home_assistant_error", "Det kunne ikke gøres i Aula lige nu. Prøv igen senere."],
       ["not_allowed", "Aula Connects indstillinger tillader ikke dette."],
-      ["not_found", "Aula kender det ikke længere."],
+      ["not_found", "Aula Connects login er ikke indlæst lige nu."],
       ["not_done", "Aula svarede med en fejl, og det blev ikke gjort."],
     ] as const)
       it(`offers it again where it is refused with ${code}`, async () => {

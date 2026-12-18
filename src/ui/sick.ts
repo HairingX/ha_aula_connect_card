@@ -12,6 +12,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import {
   actionErrorText,
   checkSick,
+  errorKey,
   fetchThreads,
   replyMessage,
   reportSick,
@@ -61,7 +62,7 @@ import {
   closeText,
   type Step,
 } from "./outcome.ts";
-import { concerning, meetsDays } from "./waiting.ts";
+import { meetsDays } from "./waiting.ts";
 import { head, modal } from "./window.ts";
 
 /** How a child is reported sick and written about. */
@@ -589,15 +590,14 @@ function part(
 // The listed changes the child's part of the window could clash with: a report of its day or
 // taking it back, through any login, and a message in a thread it would go in.
 function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChange[] {
-  const list = state.waiting.list();
   const threads = current.threads();
   return [
-    ...concerning(list, {
+    ...state.waiting.concerning({
       commands: ["sick/report", "sick/undo"],
       children: [current.target.family.child.child_id],
       about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
     }),
-    ...concerning(list, {
+    ...state.waiting.concerning({
       commands: ["thread/reply"],
       entryId: current.entryFor("messages").entry_id,
       about: (about) => threads.some((id) => id === about.thread_id),
@@ -606,15 +606,18 @@ function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChan
 }
 
 // Why the message failed; where it cannot be seen whether it went, it is not said that it did not.
+// A thread Aula no longer has is one to choose another for, as this window chooses the thread.
 function messageFailure(state: CardState, message: Step, ctx: ViewContext): unknown {
   const { t } = ctx;
+  const why =
+    errorKey(message.error) === "thread_not_found"
+      ? t("sickThreadNotFound")
+      : actionErrorText(message.error, t);
   return stepFailure(
     state,
     message,
     ctx,
-    unsure(message.error)
-      ? undefined
-      : `${t("messageFailed")} ${actionErrorText(message.error, t)}`,
+    unsure(message.error) ? undefined : `${t("messageFailed")} ${why}`,
   );
 }
 

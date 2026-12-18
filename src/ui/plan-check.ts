@@ -10,11 +10,13 @@ import {
   errorCode,
   errorKey,
   FORGOTTEN,
+  keyedText,
   mayHaveGone,
   NOT_READY,
   notWritten,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
+import type { Translate } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import {
   PLAN_LOCKS,
@@ -44,8 +46,6 @@ export interface Failure {
   readonly code: string | undefined;
   /** The key of Aula Connect's words for the error; undefined for none. */
   readonly key: string | undefined;
-  /** The error's message, as Aula Connect wrote it. */
-  readonly message: string;
   /** Whether no answer told whether it was done, so that it may have been. */
   readonly unsure: boolean;
   /** Whether the connection to Home Assistant was down before it was sent, or lost after. */
@@ -56,12 +56,10 @@ export interface Failure {
 
 /** Returns how a change failed with `error`. */
 export function failureOf(error: unknown): Failure {
-  const message = error instanceof Error ? error.message : String(error);
   const failed = error instanceof ChangeFailed;
   return {
     code: errorCode(error),
     key: errorKey(error),
-    message,
     unsure: mayHaveGone(error),
     lost: failed && (error.lost || error.unsent),
     notWritten: notWritten(error),
@@ -120,10 +118,21 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
       owner,
       day: formatWeekdayShortDate(record.day, ctx.language),
     });
+  const keyed = record.reason === undefined && !record.lost ? keyedFor(record, name, t) : undefined;
+  if (keyed !== undefined) return keyed;
   return t(
     record.reason === "waits" ? "kgWaitsFor" : record.lost ? "kgNotSentOffline" : "kgNotSentFor",
     { name, owner },
   );
+}
+
+/**
+ * Says why a child's day was not saved in the cards' words for its error's key, `name` the child
+ * as it is shown; undefined where they have none for it.
+ */
+export function keyedFor(record: PlanRecord, name: string, t: Translate): string | undefined {
+  const keyed = keyedText(record.error, t);
+  return keyed === undefined ? undefined : joinSentences([t("kgNotSavedShort", { name }), keyed]);
 }
 
 /**
@@ -164,10 +173,18 @@ export function deletedSeries(
 export function failedRecord(record: PlanRecord, error: unknown): PlanRecord {
   const kept = { ...record, followed: undefined, progress: undefined };
   if (error === undefined)
-    return { ...kept, status: "notSent", reason: "stopped", lost: false, lock: undefined };
+    return {
+      ...kept,
+      status: "notSent",
+      reason: "stopped",
+      lost: false,
+      lock: undefined,
+      error: undefined,
+    };
   const failure = failureOf(error);
   return {
     ...kept,
+    error,
     status: failedStatus(failure),
     reason: reasonOf(failure),
     lost: failure.lost,

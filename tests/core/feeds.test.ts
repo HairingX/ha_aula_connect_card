@@ -164,7 +164,7 @@ describe("a collection of what an entry keeps", () => {
     let code = "not_found";
     connection.feeds = {
       "aula_connect/post/subscribe": () => {
-        throw wsError(code, "No");
+        throw wsError(code, "No", code === "not_found" ? "entry_not_loaded" : undefined);
       },
     };
     const { states } = posts();
@@ -181,6 +181,18 @@ describe("a collection of what an entry keeps", () => {
     await settle();
     expect(states.at(-1)).toMatchObject({ status: "error" });
     expect(loadOf(states.at(-1))).toMatchObject({ loading: false, data: undefined });
+  });
+
+  it("takes a refusal of another not_found key as an error, not as an entry not loaded", async () => {
+    sendingOffContract();
+    connection.feeds = {
+      "aula_connect/post/subscribe": () => {
+        throw wsError("not_found", "No", "post_not_found");
+      },
+    };
+    const { states } = posts();
+    await settle();
+    expect(states.at(-1)?.status).toBe("error");
   });
 
   it("is made again after a lost connection, and not for the loss itself", async () => {

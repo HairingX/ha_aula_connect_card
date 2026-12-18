@@ -42,8 +42,12 @@ const TEXTS = {
     "Aula Connect kender ikke længere dette barn. Genindlæs integrationen.",
   ],
   errorInvalidFormat: [
-    "Aula Connect could not read the request: {message}",
-    "Aula Connect kunne ikke læse forespørgslen: {message}",
+    "Aula Connect could not read the request.",
+    "Aula Connect kunne ikke læse forespørgslen.",
+  ],
+  errorUnreadable: [
+    "Aula could not be read just now. Try again later.",
+    "Aula kunne ikke læses lige nu. Prøv igen senere.",
   ],
   errorGeneric: ["Could not load from Aula: {message}", "Kunne ikke hente fra Aula: {message}"],
   errorConnection: [
@@ -416,6 +420,10 @@ const TEXTS = {
   changeThread: ["Change", "Skift"],
   sentIn: ["The message is sent in {thread}", "Beskeden er sendt i {thread}"],
   messageFailed: ["The message was not sent.", "Beskeden blev ikke sendt."],
+  sickThreadNotFound: [
+    "Aula no longer has this thread about the child to reply in. Choose another of the child's threads.",
+    "Aula har ikke længere denne tråd om barnet at svare i. Vælg en anden af barnets tråde.",
+  ],
   sendAgain: ["Send again", "Send igen"],
   undoReport: ["Take the report back", "Fortryd sygemeldingen"],
   undoShort: ["Take back", "Fortryd"],
@@ -567,9 +575,155 @@ const TEXTS = {
     "Aula no longer knows it. Reload, and try again.",
     "Aula kender det ikke længere. Genindlæs, og prøv igen.",
   ],
-  actionInvalid: [
-    "Aula Connect could not read it: {message}",
-    "Aula Connect kunne ikke læse det: {message}",
+  actionInvalid: ["Aula Connect could not read it.", "Aula Connect kunne ikke læse det."],
+  actionRefused: [
+    "Aula Connect refused it, so nothing was sent.",
+    "Aula Connect afviste det, så intet blev sendt.",
+  ],
+  // What Aula Connect's errors say, by their translation key
+  errorEntryNotLoaded: [
+    "Aula Connect's login is not loaded just now. Try again once Aula Connect has started.",
+    "Aula Connects login er ikke indlæst lige nu. Prøv igen, når Aula Connect er startet.",
+  ],
+  errorChildNotFound: [
+    "Aula Connect no longer has this child through this login. Reload the page.",
+    "Aula Connect har ikke længere dette barn gennem dette login. Genindlæs siden.",
+  ],
+  errorThreadNotFound: [
+    "Aula no longer has this thread for the child. The page shows what holds now.",
+    "Aula har ikke længere denne tråd for barnet. Siden viser det, der gælder nu.",
+  ],
+  errorVacationNotFound: [
+    "Aula no longer has this vacation. The page shows what holds now.",
+    "Aula har ikke længere denne ferie. Siden viser det, der gælder nu.",
+  ],
+  errorRequestNotFound: [
+    "Aula no longer has this vacation request. The page shows what holds now.",
+    "Aula har ikke længere denne ferieanmodning. Siden viser det, der gælder nu.",
+  ],
+  errorPickupNotFound: [
+    "This name is no longer saved to fetch the children. The page shows what holds now.",
+    "Dette navn er ikke længere gemt til at hente børnene. Siden viser det, der gælder nu.",
+  ],
+  errorThingNotFound: [
+    "Aula Connect no longer has this thing to bring. The window shows what holds now.",
+    "Aula Connect har ikke længere denne ting at tage med. Vinduet viser det, der gælder nu.",
+  ],
+  errorUnsettledNotFound: [
+    "Aula Connect no longer lists this change. Look in Aula to see whether it went through.",
+    "Aula Connect viser ikke længere denne ændring. Se efter i Aula, om den gik igennem.",
+  ],
+  errorGroupNotFound: [
+    "None of the children is in this group any more.",
+    "Ingen af børnene er længere i denne gruppe.",
+  ],
+  errorLoginExpired: [
+    "The login to Aula has expired. Log in again with MitID in Aula Connect.",
+    "Login til Aula er udløbet. Log ind igen med MitID i Aula Connect.",
+  ],
+  errorRightMissing: [
+    "This login does not let you {right}. Ask the person it belongs to, or change what it shares.",
+    "Dette login lader dig ikke {right}. Spørg den, det tilhører, eller ændr det, det deler.",
+  ],
+  // What each right of Aula Connect lets a user do, as a missing right is named
+  rightUnread: ["see what is unread", "se, hvad der er ulæst"],
+  rightNewsRead: ["read the news", "læse nyhederne"],
+  rightNewsSeen: ["mark the news seen", "markere nyhederne som set"],
+  rightGalleryRead: ["see the pictures", "se billederne"],
+  rightGallerySeen: ["mark the pictures seen", "markere billederne som set"],
+  rightMessagesRead: ["read the messages", "læse beskederne"],
+  rightMessagesMarkRead: ["mark threads read", "markere tråde som læst"],
+  rightMessagesReply: ["reply to messages", "svare på beskeder"],
+  rightContacts: ["see the contact lists", "se kontaktlisterne"],
+  rightSickReports: ["report the children sick", "sygemelde børnene"],
+  rightVacations: ["register vacations", "registrere ferie"],
+  rightVacationRequests: ["answer vacation requests", "besvare ferieanmodninger"],
+  rightPresencePlans: [
+    "plan when the children come and go",
+    "planlægge, hvornår børnene kommer og går",
+  ],
+  rightEventAnswers: [
+    "answer invitations and book meetings",
+    "besvare invitationer og booke møder",
+  ],
+  rightClearNotifications: ["clear notifications", "rydde notifikationer"],
+  rightPackChanges: ["change what is brought", "ændre, hvad der skal med"],
+  errorInProgress: [
+    "This change is already being sent. Wait a moment.",
+    "Denne ændring er allerede ved at blive sendt. Vent et øjeblik.",
+  ],
+  errorRequestConflict: [
+    "This change's key was sent before with another change, so nothing was sent. Try again.",
+    "Denne ændrings nøgle blev sendt før med en anden ændring, så intet blev sendt. Prøv igen.",
+  ],
+  changeNotSent: [
+    "Aula could not be reached, or refused it, so it was not done. Try again.",
+    "Aula kunne ikke nås eller afviste det, så det blev ikke gjort. Prøv igen.",
+  ],
+  errorThreadSensitive: [
+    "The thread is marked sensitive. Read it in Aula.",
+    "Tråden er markeret følsom. Læs den i Aula.",
+  ],
+  errorNotCleared: [
+    "Aula does not clear these notifications at once.",
+    "Aula rydder ikke disse notifikationer samlet.",
+  ],
+  errorNoSickRoute: [
+    "Aula offers no way to report this child sick. Tell the institution another way.",
+    "Aula giver ingen måde at sygemelde dette barn. Giv institutionen besked på anden vis.",
+  ],
+  errorSickReportFinal: [
+    "This sick report cannot be taken back from here.",
+    "Sygemeldingen kan ikke trækkes tilbage herfra.",
+  ],
+  errorSickReportUnprepared: [
+    "The child cannot be reported sick from here. Report sick in Aula.",
+    "Barnet kan ikke meldes syg herfra. Meld syg i Aula.",
+  ],
+  errorNoCustody: [
+    "Only a guardian with custody of the child can change this in Aula.",
+    "Kun en forælder med forældremyndighed over barnet kan ændre dette i Aula.",
+  ],
+  errorEventNotAnswerable: [
+    "Nothing was sent: the invitation cannot be answered so.",
+    "Intet blev sendt: invitationen kan ikke besvares sådan.",
+  ],
+  errorInvalidRequest: [
+    "Nothing was sent: Aula would not take the change as it is.",
+    "Intet blev sendt: Aula ville ikke tage imod ændringen, som den er.",
+  ],
+  errorMeetingTimeNotBooked: [
+    "Nothing was sent: the time is not the one booked for the child.",
+    "Intet blev sendt: tiden er ikke den, der er booket til barnet.",
+  ],
+  errorMessageTooLong: [
+    "Nothing was sent: the message is longer than Aula takes.",
+    "Intet blev sendt: beskeden er længere, end Aula tager imod.",
+  ],
+  errorPlanDayClosed: [
+    "Nothing was sent: the institution is closed that day.",
+    "Intet blev sendt: institutionen har lukket den dag.",
+  ],
+  errorPlanDayPast: ["Nothing was sent: the day has passed.", "Intet blev sendt: dagen er gået."],
+  errorPlanDayTooFar: [
+    "Nothing was sent: the day is more than a year ahead.",
+    "Intet blev sendt: dagen er mere end et år frem.",
+  ],
+  errorPlanDayUnsupported: [
+    "Nothing was sent: the day is planned with a way home a save would overwrite. Change it in Aula.",
+    "Intet blev sendt: dagen er planlagt med en måde at komme hjem på, som en gemning ville overskrive. Ret den i Aula.",
+  ],
+  errorPlanDayVacation: [
+    "Nothing was sent: the child is on vacation that day.",
+    "Intet blev sendt: barnet holder ferie den dag.",
+  ],
+  errorPlanDayWeekend: [
+    "Nothing was sent: the day is in a weekend.",
+    "Intet blev sendt: dagen er i en weekend.",
+  ],
+  errorPlanOutsideHours: [
+    "Nothing was sent: a time is outside the institution's hours that day, {open} to {close}.",
+    "Intet blev sendt: en tid er uden for institutionens åbningstid den dag, {open} til {close}.",
   ],
   // The icons a thing to bring can be given
   iconBag: ["Bag", "Taske"],
@@ -1535,6 +1689,7 @@ const TEXTS = {
     "Not saved for {name}: {owner} institution is now open {open}–{close} {day}.",
     "Ikke gemt for {name}: {owner} institution har nu åbent {open}–{close} {day}.",
   ],
+  kgNotSavedShort: ["Not saved for {name}.", "Ikke gemt for {name}."],
   kgRefusedFor: [
     "Aula refused {name} times. Change them, or try in Aula.",
     "Aula afviste {name} tider. Ret dem, eller prøv i Aula.",
@@ -1591,6 +1746,10 @@ const TEXTS = {
   kgPickupNotSent: [
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
+  ],
+  kgPickupNotAddedShort: [
+    "{who} could not be added for {names}, so no times are sent.",
+    "{who} kunne ikke tilføjes for {names}, så ingen tider er sendt.",
   ],
   kgPickupRefused: [
     "Aula refused {who} for {names}, so no times are sent. Change the name, or try in Aula.",
@@ -1660,6 +1819,7 @@ const TEXTS = {
     "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
     "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
   ],
+  kgDeleteNotDeletedShort: ["The repeat was not deleted.", "Gentagelsen blev ikke slettet."],
   kgDeleteRefused: [
     "The repeat was not deleted: Aula refused it. Try in Aula.",
     "Gentagelsen blev ikke slettet: Aula afviste det. Prøv i Aula.",

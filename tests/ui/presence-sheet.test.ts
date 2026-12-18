@@ -290,7 +290,7 @@ describe("who collects", () => {
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Faster Ruth" });
   });
 
-  for (const code of ["not_found", "not_allowed", "invalid_format", "service_validation_error"])
+  for (const code of ["not_allowed", "invalid_format"])
     it(`says the name's add refused as ${code} as refused, not as Aula out of reach`, async () => {
       const { card, hass } = await presence({
         commands: commands({
@@ -307,6 +307,70 @@ describe("who collects", () => {
         "Aula afviste Faster Ruth for Ida, så ingen tider er sendt. Ret navnet, eller prøv i Aula.",
       ]);
       expect(sent(hass, "plan/save")).toEqual([]);
+    });
+});
+
+describe("a name's add or a series' delete refused with a key Aula Connect words", () => {
+  for (const [code, refusal, said] of [
+    [
+      "home_assistant_error",
+      "login_expired",
+      "Faster Ruth kunne ikke tilføjes for Ida, så ingen tider er sendt. Login til Aula er udløbet. Log ind igen med MitID i Aula Connect.",
+    ],
+    [
+      "service_validation_error",
+      "no_custody",
+      "Faster Ruth kunne ikke tilføjes for Ida, så ingen tider er sendt. Kun en forælder med forældremyndighed over barnet kan ændre dette i Aula.",
+    ],
+    [
+      "not_found",
+      "entry_not_loaded",
+      "Faster Ruth kunne ikke tilføjes for Ida, så ingen tider er sendt. Aula Connects login er ikke indlæst lige nu. Prøv igen, når Aula Connect er startet.",
+    ],
+  ] as const)
+    it(`says the name's add refused as ${refusal} in the key's words`, async () => {
+      const { card, hass } = await presence({
+        commands: commands({
+          "aula_connect/pickup/create": () => {
+            throw wsError(code, "Refused", refusal);
+          },
+        }),
+      });
+      await tap(card, row(1001, TODAY));
+      await search(card, "Faster Ruth");
+      await key(card, "Enter");
+      await save(card);
+      expect(texts(card, "dialog .kg-result .alert")).toEqual([said]);
+      expect(sent(hass, "plan/save")).toEqual([]);
+    });
+
+  for (const [code, refusal, said] of [
+    [
+      "home_assistant_error",
+      "login_expired",
+      "Gentagelsen blev ikke slettet. Login til Aula er udløbet. Log ind igen med MitID i Aula Connect.",
+    ],
+    [
+      "not_found",
+      "child_not_found",
+      "Gentagelsen blev ikke slettet. Aula Connect har ikke længere dette barn gennem dette login. Genindlæs siden.",
+    ],
+  ] as const)
+    it(`says a delete refused as ${refusal} in the key's words`, async () => {
+      const { card } = await presence({
+        commands: commands({
+          "aula_connect/plan/repeat/delete": () => {
+            throw wsError(code, "Refused", refusal);
+          },
+        }),
+      });
+      await tap(card, row(1001, TODAY));
+      await tap(card, "dialog .kg-scope-toggle");
+      await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+      await tap(card, "dialog .kg-delete-open");
+      await tap(card, "dialog .kg-delete");
+      await settled(card);
+      expect(texts(card, "dialog .alert")).toEqual([said]);
     });
 });
 
@@ -745,7 +809,7 @@ describe("a repeat", () => {
       expect(texts(card, "dialog .alert")).toEqual([said]);
     });
 
-  for (const code of ["not_found", "not_allowed", "invalid_format", "service_validation_error"])
+  for (const code of ["not_allowed", "invalid_format"])
     it(`says a delete refused as ${code} as refused, not as Aula out of reach`, async () => {
       const { card } = await presence({
         commands: commands({

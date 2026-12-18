@@ -92,7 +92,9 @@ describe("the Important page", () => {
     hass.connection.refuse = wsError("not_found", "Child not found", "child_not_found");
     await tap(card, '.nav-step[aria-label="Forrige uge"]');
     await settled(card);
-    expect(text(card)).toContain("Aula Connect kender ikke længere dette barn.");
+    expect(text(card)).toContain(
+      "Aula Connect har ikke længere dette barn gennem dette login. Genindlæs siden.",
+    );
   });
 
   it("says the size of what it shows, and stays on this week when left alone", async () => {

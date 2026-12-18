@@ -34,7 +34,7 @@ import {
 import { openAddVacation, vacationRow, type VacationCardParts } from "./vacation.ts";
 import type { ChildVacations } from "./vacation.ts";
 import { requestRow } from "./vacation-requests.ts";
-import { concerning, meetsDays } from "./waiting.ts";
+import { meetsDays } from "./waiting.ts";
 import { focusDone, head, modal } from "./window.ts";
 
 /**
@@ -53,7 +53,7 @@ export function openUndoSick(
     const { t } = ctx;
     const name = state.face(family.child).name;
     follow(state, step);
-    const listed = concerning(state.waiting.list(), {
+    const listed = state.waiting.concerning({
       commands: ["sick/undo"],
       children: [family.child.child_id],
       about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),

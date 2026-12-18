@@ -27,7 +27,6 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import { concerning } from "./waiting.ts";
 import {
   held,
   follow,
@@ -105,7 +104,7 @@ function seenPart(
   if (logins.length === 0) return nothing;
   follow(state, step);
   const listed = logins.flatMap((entry) =>
-    concerning(state.waiting.list(), {
+    state.waiting.concerning({
       commands: ["post/mark_seen"],
       entryId: entry.entry_id,
       about: (about) => about.post_id === item.post.id,
