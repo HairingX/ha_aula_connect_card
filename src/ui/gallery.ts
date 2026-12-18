@@ -9,13 +9,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import {
-  errorCode,
-  fetchAlbum,
-  markAlbumOpened,
-  markAlbumSeen,
-  markMediaShown,
-} from "../core/api.ts";
+import { fetchAlbum, gone, markAlbumOpened, markAlbumSeen, markMediaShown } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { onEntryForgotten } from "../core/feeds.ts";
 import {
@@ -222,7 +216,7 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       state.requestUpdate();
     },
     (error: unknown) => {
-      open.gone = !open.found && errorCode(error) === "not_found";
+      open.gone = !open.found && gone(error);
       open.error = error;
       open.busy = false;
       state.requestUpdate();

@@ -373,9 +373,9 @@ describe("the commands that change what is packed", () => {
       "Aula Connect's options don't allow this. Turn it on there, and try again.",
     );
     expect(packErrorText(wsError("invalid_format", "ends before"), t)).toBe(
-      "Aula Connect could not read it: ends before",
+      "Aula Connect could not read it.",
     );
-    expect(packErrorText({ code: "invalid_format" }, t)).toBe("Aula Connect could not read it: ");
+    expect(packErrorText({ code: "invalid_format" }, t)).toBe("Aula Connect could not read it.");
     expect(packErrorText(wsError("not_found", "x"), t)).toBe(
       "Aula Connect does not know this login or child just now. Reload the page, and try again.",
     );

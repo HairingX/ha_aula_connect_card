@@ -379,17 +379,17 @@ describe("actionErrorText", () => {
       "Aula Connect's options don't allow this. Turn it on there, and try again.",
     ],
     [wsError("not_found", "Gone"), "Aula no longer knows it. Reload, and try again."],
-    [wsError("invalid_format", "bad day"), "Aula Connect could not read it: bad day"],
-    [{ code: "invalid_format" }, "Aula Connect could not read it: "],
+    [wsError("invalid_format", "bad day"), "Aula Connect could not read it."],
+    [{ code: "invalid_format" }, "Aula Connect could not read it."],
     [
       wsError("service_validation_error", "No sick route", "no_sick_route"),
-      "Aula Connect can't do this for this child yet.",
+      "Aula offers no way to report this child sick. Tell the institution another way.",
     ],
     [
       wsError("service_validation_error", "too long", "text_too_long"),
-      "Aula Connect could not read it: too long",
+      "Aula Connect refused it, so nothing was sent.",
     ],
-    [{ code: "service_validation_error" }, "Aula Connect could not read it: "],
+    [{ code: "service_validation_error" }, "Aula Connect refused it, so nothing was sent."],
     [
       wsError("home_assistant_error", "Aula is down"),
       "It could not be done in Aula just now. Try again later.",

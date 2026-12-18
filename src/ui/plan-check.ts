@@ -44,8 +44,6 @@ export interface Failure {
   readonly code: string | undefined;
   /** The key of Aula Connect's words for the error; undefined for none. */
   readonly key: string | undefined;
-  /** The error's message, as Aula Connect wrote it. */
-  readonly message: string;
   /** Whether no answer told whether it was done, so that it may have been. */
   readonly unsure: boolean;
   /** Whether the connection to Home Assistant was down before it was sent, or lost after. */
@@ -56,12 +54,10 @@ export interface Failure {
 
 /** Returns how a change failed with `error`. */
 export function failureOf(error: unknown): Failure {
-  const message = error instanceof Error ? error.message : String(error);
   const failed = error instanceof ChangeFailed;
   return {
     code: errorCode(error),
     key: errorKey(error),
-    message,
     unsure: mayHaveGone(error),
     lost: failed && (error.lost || error.unsent),
     notWritten: notWritten(error),

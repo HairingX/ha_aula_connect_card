@@ -289,9 +289,12 @@ describe("errors", () => {
     [{ code: "not_supported", message: "Not supported" }, t("actionNotSupported")],
     [
       { code: "invalid_format", message: "end before start" },
-      "Aula Connect could not read the request: end before start",
+      "Aula Connect could not read the request.",
     ],
-    [{ code: "home_assistant_error", message: "Timeout" }, "Could not load from Aula: Timeout"],
+    [
+      { code: "home_assistant_error", message: "Timeout" },
+      "Aula could not be read just now. Try again later.",
+    ],
     [{ code: 500, message: 42 }, "Could not load from Aula: [object Object]"],
     ["Connection lost", "Could not load from Aula: Connection lost"],
     [lostCommand(), "Could not load from Aula: the connection to Home Assistant is down."],

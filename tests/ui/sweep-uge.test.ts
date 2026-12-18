@@ -179,10 +179,10 @@ describe("Gem of a change of what is brought, while it runs", () => {
   it.each([
     ["unknown_error", "Aula Connect kunne ikke gemme"],
     ["not_allowed", "Aula Connects indstillinger tillader ikke dette"],
-    ["not_found", "Aula Connect kender ikke"],
-    ["invalid_format", "bad field"],
-    ["request_conflict", "Aula Connect kunne ikke gemme"],
-    ["in_progress", "Aula Connect kunne ikke gemme"],
+    ["not_found", "Aula Connects login er ikke indlæst"],
+    ["invalid_format", "Aula Connect kunne ikke læse det."],
+    ["request_conflict", "Denne ændrings nøgle blev sendt før med en anden ændring"],
+    ["in_progress", "Denne ændring er allerede ved at blive sendt."],
   ])("refused slowly with %s, says why and offers Gem again", async (code, words) => {
     const slow = held();
     let refuse = true;
@@ -341,8 +341,8 @@ describe("Slet of a change of what is brought, while it runs", () => {
   it.each([
     ["unknown_error", "kunne ikke slette"],
     ["not_allowed", "tillader ikke"],
-    ["not_found", "kender ikke"],
-    ["invalid_format", "bad"],
+    ["not_found", "login er ikke indlæst"],
+    ["invalid_format", "kunne ikke læse det."],
   ])("refused slowly with %s, says why beside it and offers Slet again", async (code, words) => {
     const slow = held();
     let refuse = true;

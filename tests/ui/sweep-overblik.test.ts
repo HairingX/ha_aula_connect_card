@@ -355,7 +355,11 @@ describe("the overview's ticks, through every answer", () => {
   });
 
   it.each([
-    [wsError("not_found", "Task gone"), "Det kan ikke længere få et flueben."],
+    [wsError("not_found", "Task gone", "task_not_found"), "Det kan ikke længere få et flueben."],
+    [
+      wsError("not_found", "Not loaded", "entry_not_loaded"),
+      "Aula Connects login er ikke indlæst lige nu.",
+    ],
     [wsError("home_assistant_error", "Boom"), "Fluebenet blev ikke gemt. Prøv igen."],
     [lostCommand(), "Fluebenet blev ikke gemt. Prøv igen."],
   ])("takes a task's failing tick back and says why: %s", async (error, said) => {

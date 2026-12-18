@@ -418,7 +418,9 @@ describe("the sick card", () => {
     });
     await choose(card, "Ida");
     await tap(card, PRIMARY, "Meld syg i dag og send besked");
-    expect(windowText(card)).toContain("Aula Connect kan ikke gøre det for dette barn endnu.");
+    expect(windowText(card)).toContain(
+      "Aula giver ingen måde at sygemelde dette barn. Giv institutionen besked på anden vis.",
+    );
     expect(all(card, "dialog .sick-summary")).toHaveLength(1);
     unmountAll();
     const { card: none, hass } = await mountSick("thu-1000", { today: day({ route: "none" }) });
@@ -540,9 +542,11 @@ describe("the sick card", () => {
       }),
     });
     expect(texts(failing, ".family-sub")).toEqual([]);
-    expect(texts(failing, ".alert.error")).toEqual(["Kunne ikke hente fra Aula: Aula is down"]);
+    expect(texts(failing, ".alert.error")).toEqual([
+      "Aula kunne ikke læses lige nu. Prøv igen senere.",
+    ]);
     await choose(failing, "Ida");
-    expect(windowText(failing)).toContain("Kunne ikke hente fra Aula: Aula is down");
+    expect(windowText(failing)).toContain("Aula kunne ikke læses lige nu. Prøv igen senere.");
   });
 
   for (const [kind, config] of [
@@ -587,7 +591,7 @@ describe("the sick card", () => {
       }),
     });
     await choose(card, "Ida");
-    expect(windowText(card)).toContain("Kunne ikke hente fra Aula: Aula is down");
+    expect(windowText(card)).toContain("Aula kunne ikke læses lige nu. Prøv igen senere.");
     expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
     failing = false;
     hass.connection.emit("ready");

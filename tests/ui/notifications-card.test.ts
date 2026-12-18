@@ -527,7 +527,9 @@ describe("clearing notifications", () => {
     answer(Promise.reject(wsError("home_assistant_error", "Timeout")));
     await settled(card);
     expect(all(card, "dialog .filled-button")).toEqual([]);
-    expect(texts(card, "dialog .alert.error")).toEqual(["Kunne ikke hente fra Aula: Timeout"]);
+    expect(texts(card, "dialog .alert.error")).toEqual([
+      "Aula kunne ikke læses lige nu. Prøv igen senere.",
+    ]);
   });
 
   it("cannot be sent where nothing is left to clear", async () => {

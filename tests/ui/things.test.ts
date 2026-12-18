@@ -155,7 +155,7 @@ describe("a thing's window", () => {
     expect(texts(card, "dialog .pack-change-title")).toEqual(["Også Idrætstaske til Idræt"]);
   });
 
-  it("says a delete answered not found does not know the login or the child, and offers it again", async () => {
+  it("says a delete answered not found that the login is not loaded, and offers it again", async () => {
     let fails = true;
     const remove = vi.fn(() => {
       if (fails) throw wsError("not_found", "gone");
@@ -169,7 +169,7 @@ describe("a thing's window", () => {
     await tap(card, ".nx-pack .nx-chip-more");
     await tap(card, "dialog .pack-delete");
     expect(texts(card, "dialog .pack-change .alert")).toEqual([
-      "Aula Connect kender ikke dette login eller barn lige nu. Genindlæs siden, og prøv igen.",
+      "Aula Connects login er ikke indlæst lige nu. Prøv igen, når Aula Connect er startet.",
     ]);
     fails = false;
     await tap(card, "dialog .pack-delete");

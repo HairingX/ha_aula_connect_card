@@ -189,20 +189,34 @@ describe("an event's window", () => {
   });
 
   it.each([
-    ["not_found", "Begivenheden findes ikke længere i Aula."],
-    ["home_assistant_error", "Resten kunne ikke hentes fra Aula lige nu. Prøv igen senere."],
-  ])("says kindly when Aula answers %s, still showing what the week gave", async (code, says) => {
-    const { card, hass } = await mount(WEEK, "thu-1930-meeting", { config: { children: [1001] } });
-    await unfold(card);
-    const answer = held(hass);
-    await tap(card, "|4711");
-    answer.reject(wsError(code, "No"));
-    await settle();
-    await card.updateComplete;
-    expect(text(card, "dialog .alert")).toBe(says);
-    expect(text(card, "#detail-title")).toBe("Skole-hjem-samtaler 3.B");
-    expect(shown(card)).not.toContain("Henter fra Aula…");
-  });
+    ["not_found", "event_not_found", "Begivenheden findes ikke længere i Aula."],
+    [
+      "not_found",
+      "entry_not_loaded",
+      "Aula Connects login er ikke indlæst lige nu. Prøv igen, når Aula Connect er startet.",
+    ],
+    [
+      "home_assistant_error",
+      "cannot_connect",
+      "Resten kunne ikke hentes fra Aula lige nu. Prøv igen senere.",
+    ],
+  ])(
+    "says kindly when Aula answers %s %s, still showing what the week gave",
+    async (code, key, says) => {
+      const { card, hass } = await mount(WEEK, "thu-1930-meeting", {
+        config: { children: [1001] },
+      });
+      await unfold(card);
+      const answer = held(hass);
+      await tap(card, "|4711");
+      answer.reject(wsError(code, "No", key));
+      await settle();
+      await card.updateComplete;
+      expect(text(card, "dialog .alert")).toBe(says);
+      expect(text(card, "#detail-title")).toBe("Skole-hjem-samtaler 3.B");
+      expect(shown(card)).not.toContain("Henter fra Aula…");
+    },
+  );
 
   it("asks nothing for an event whose id Aula would not know", async () => {
     sendingOffContract();

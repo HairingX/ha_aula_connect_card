@@ -8,7 +8,14 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { errorCode, fetchThread, markThreadRead, markThreadUnread, replyAll } from "../core/api.ts";
+import {
+  errorCode,
+  fetchThread,
+  gone,
+  markThreadRead,
+  markThreadUnread,
+  replyAll,
+} from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
@@ -126,7 +133,7 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
         open.item = { ...open.item, thread: { ...open.item.thread, sensitive: true } };
         open.found = true;
       } else if (!open.found) {
-        open.gone = code === "not_found";
+        open.gone = gone(error);
       }
       // Reading again after a change only refreshes: the messages shown stay where it fails.
       if (open.messages === undefined) open.error = error;
