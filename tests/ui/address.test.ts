@@ -27,7 +27,7 @@ import {
   todayOf,
   VACATIONS,
 } from "../fixtures/family.ts";
-import { wsError } from "../fake-hass.ts";
+import { sendingOffContract, wsError } from "../fake-hass.ts";
 import { mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import {
   CHILDREN,
@@ -49,20 +49,20 @@ const DAYS_ONLY: Child[] = CHILDREN.map((child) => ({ ...child, reads: ["day"], 
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 const COMMANDS: Commands = {
-  "aula_connect/posts/subscribe": () => POSTS,
-  "aula_connect/post/seen": () => ({ marked: 1 }),
-  "aula_connect/albums/subscribe": () => ALBUMS,
-  "aula_connect/album": () => ALBUM,
-  "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
-  "aula_connect/thread": () => THREAD_MESSAGES,
-  "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
-  "aula_connect/contacts": () => CONTACTS,
+  "aula_connect/post/subscribe": () => POSTS,
+  "aula_connect/post/mark_seen": () => ({ notifications_deleted: 1 }),
+  "aula_connect/album/subscribe": () => ALBUMS,
+  "aula_connect/album/get": () => ALBUM,
+  "aula_connect/thread/subscribe": () => MESSAGE_THREADS,
+  "aula_connect/thread/get": () => THREAD_MESSAGES,
+  "aula_connect/contact_group/subscribe": () => CONTACT_GROUPS,
+  "aula_connect/contact_group/get": () => CONTACTS,
   "aula_connect/vacation_request/list": (message) =>
     message.child_id === 1002 ? REQUESTS : { vacation_requests: [] },
   "aula_connect/vacation/list": (message) =>
     message.child_id === 1002 ? VACATIONS : { vacations: [] },
   "aula_connect/opening_hours/get": () => OPENING_HOURS,
-  "aula_connect/threads": () => ({ threads: [] }),
+  "aula_connect/child/thread/list": () => ({ threads: [] }),
 };
 
 /** Opens the page at `address` before the card is mounted on it. */
@@ -180,16 +180,17 @@ describe("a window opened by a tap", () => {
 
   it("stays closed by its X until the browser goes back, and asks Aula for nothing again", async () => {
     at("/aula/pictures");
-    const opened = vi.fn(() => ({ marked: 1 }));
+    const opened = vi.fn(() => ({ notifications_deleted: 1 }));
     const { card, hass } = await mount("aula-connect-gallery-card", "thu-1000", {
       children: READING,
-      commands: { ...COMMANDS, "aula_connect/album/opened": opened },
+      commands: { ...COMMANDS, "aula_connect/album/mark_opened": opened },
       today: todayOf,
     });
     await settled(card);
     await tap(card, '[data-detail="album|701"]');
     const reads = (): number =>
-      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/album").length;
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/album/get")
+        .length;
     const read = reads();
     expect(opened).toHaveBeenCalledTimes(1);
     // A browser fires popstate only after the task that called back(), unlike happy-dom.
@@ -376,27 +377,27 @@ describe("a window opened from an address", () => {
   it("reads an album's pages until the picture its address names, and no further", async () => {
     const album = vi.fn((message: Record<string, unknown>) => ({
       ...ALBUM,
-      total: 15,
-      index: Number(message.index),
-      media: ALBUM.media.map((media) => ({ ...media, id: media.id + Number(message.index) })),
+      media_count: 15,
+      more: Number(message.page) < 2,
+      media: ALBUM.media.map((media) => ({ ...media, id: media.id + 5 * Number(message.page) })),
     }));
     at("/aula/pictures?aula=picture-701-812");
     const card = await mountOn("gallery", {
-      commands: { ...COMMANDS, "aula_connect/album": album },
+      commands: { ...COMMANDS, "aula_connect/album/get": album },
     });
     await settled(card);
-    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5, 10]);
+    expect(album.mock.calls.map(([message]) => message.page)).toEqual([0, 1, 2]);
     expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
     expect(location.search).toBe("?aula=picture-701-812");
     unmountAll();
     album.mockClear();
     at("/aula/pictures?aula=picture-701-999");
     const missing = await mountOn("gallery", {
-      commands: { ...COMMANDS, "aula_connect/album": album },
+      commands: { ...COMMANDS, "aula_connect/album/get": album },
     });
     await settled(missing);
     // Not in the album at all: every page is read once, then its pictures are shown.
-    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5, 10]);
+    expect(album.mock.calls.map(([message]) => message.page)).toEqual([0, 1, 2]);
     expect(missing.shadowRoot?.querySelector(".viewer")).toBeNull();
     expect(location.search).toBe("?aula=album-701");
   });
@@ -405,20 +406,20 @@ describe("a window opened from an address", () => {
     const album = vi.fn((message: Record<string, unknown>) => ({
       ...ALBUM,
       album: { ...ALBUMS.albums[0], id: 706 },
-      total: 10,
-      index: Number(message.index),
-      media: ALBUM.media.map((media) => ({ ...media, id: media.id + Number(message.index) })),
+      media_count: 10,
+      more: Number(message.page) < 1,
+      media: ALBUM.media.map((media) => ({ ...media, id: media.id + 5 * Number(message.page) })),
     }));
-    const commands = { ...COMMANDS, "aula_connect/album": album };
+    const commands = { ...COMMANDS, "aula_connect/album/get": album };
     at("/aula/pictures?aula=picture-706-802");
     const first = await mountOn("gallery", { commands });
     await settled(first);
-    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0]);
+    expect(album.mock.calls.map(([message]) => message.page)).toEqual([0]);
     first.remove();
     at("/aula/pictures?aula=picture-706-808");
     const again = await mountOn("gallery", { commands });
     await settled(again);
-    expect(album.mock.calls.map(([message]) => message.index)).toEqual([0, 5]);
+    expect(album.mock.calls.map(([message]) => message.page)).toEqual([0, 1]);
     expect(again.shadowRoot?.querySelector(".viewer")).not.toBeNull();
     expect(location.search).toBe("?aula=picture-706-808");
   });
@@ -428,7 +429,7 @@ describe("a window opened from an address", () => {
       ...ALBUM,
       album: { ...ALBUMS.albums[0], id: 705, title: "Høstfest" },
     }));
-    const commands = { ...COMMANDS, "aula_connect/album": album };
+    const commands = { ...COMMANDS, "aula_connect/album/get": album };
     at("/aula/pictures?aula=picture-705-802");
     const first = await mountOn("gallery", { commands });
     expect(album).toHaveBeenCalledTimes(1);
@@ -457,11 +458,11 @@ describe("a window opened from an address", () => {
       if (message.album_id === 708) return { ...ALBUM, album: { ...ALBUMS.albums[1], id: 708 } };
       if (message.album_id === 706) throw wsError("not_found", "No such album");
       if (message.album_id === 707) throw wsError("home_assistant_error", "Aula is down");
-      return { album: null, total: 0, index: 0, media: [] };
+      return { album: null, media_count: 0, more: false, media: [] };
     };
     at("/aula/pictures?aula=picture-705-802");
     const card = await mountOn("gallery", {
-      commands: { ...COMMANDS, "aula_connect/album": albums },
+      commands: { ...COMMANDS, "aula_connect/album/get": albums },
     });
     expect(card.shadowRoot?.querySelector(".viewer")).not.toBeNull();
     await tap(card, '.viewer-button[aria-label="Alle billeder"]');
@@ -476,7 +477,7 @@ describe("a window opened from an address", () => {
       unmountAll();
       at(`/aula/pictures?aula=album-${id}`);
       const missing = await mountOn("gallery", {
-        commands: { ...COMMANDS, "aula_connect/album": albums },
+        commands: { ...COMMANDS, "aula_connect/album/get": albums },
       });
       expect(windowText(missing)).toContain(text);
     }
@@ -484,7 +485,7 @@ describe("a window opened from an address", () => {
     unmountAll();
     at("/aula/pictures?aula=album-709");
     const coming = await mountOn("gallery", {
-      commands: { ...COMMANDS, "aula_connect/album": () => new Promise(() => undefined) },
+      commands: { ...COMMANDS, "aula_connect/album/get": () => new Promise(() => undefined) },
     });
     expect(texts(coming, "dialog .detail-title")).toEqual(["Billeder"]);
     expect(coming.shadowRoot?.querySelectorAll("dialog .gallery-slot").length).toBeGreaterThan(0);
@@ -495,7 +496,13 @@ describe("a window opened from an address", () => {
     const thread = (message: Record<string, unknown>): unknown => {
       if (message.thread_id === 607)
         return {
-          thread: { id: 607, subject: "Gammel tråd", read: false, children: [1002] },
+          thread: {
+            id: 607,
+            subject: "Gammel tråd",
+            read: false,
+            last_read: null,
+            child_ids: [1002],
+          },
           messages: THREAD_MESSAGES.messages,
         };
       if (message.thread_id === 608) return { messages: [] };
@@ -503,20 +510,22 @@ describe("a window opened from an address", () => {
       if (message.thread_id === 610) throw wsError("home_assistant_error", "Aula is down");
       throw wsError("not_found", "No such thread");
     };
-    const commands = { ...COMMANDS, "aula_connect/thread": thread };
+    const commands = { ...COMMANDS, "aula_connect/thread/get": thread };
     at("/aula/messages?aula=thread-607");
     const card = await mountOn("messages", { commands });
     expect(texts(card, "dialog .detail-title")).toEqual(["Gammel tråd"]);
     expect(windowText(card)).toContain("Oskar");
     expect(texts(card, "dialog .window-actions button")).toContain("Markér som læst");
     for (const [id, text] of [
-      ["608", "Markér"],
       ["609", "Følsom"],
       ["610", "Aula is down"],
       ["611", "Ikke fundet"],
       ["x", "Ikke fundet"],
+      ["608", "Markér"],
     ] as const) {
       unmountAll();
+      // A thread Aula Connect sends without itself is outside its API, and read as none.
+      if (id === "608") sendingOffContract();
       at(`/aula/messages?aula=thread-${id}`);
       const other = await mountOn("messages", { commands });
       if (id === "608") expect(windowText(other)).not.toContain(text);
@@ -768,7 +777,7 @@ describe("a window opened from an address", () => {
     const card = await mountOn("contacts", {
       commands: {
         ...COMMANDS,
-        "aula_connect/contacts": contacts,
+        "aula_connect/contact_group/get": contacts,
         "aula_connect/refresh": () => ({}),
       },
     });
@@ -787,7 +796,7 @@ describe("a window opened from an address", () => {
     const gone = await mountOn("contacts", {
       commands: {
         ...COMMANDS,
-        "aula_connect/contacts": contacts,
+        "aula_connect/contact_group/get": contacts,
         "aula_connect/refresh": () => ({}),
       },
     });
@@ -799,7 +808,7 @@ describe("a window opened from an address", () => {
     up = false;
     at("/aula/contacts?aula=contact-61-x");
     const named = await mountOn("contacts", {
-      commands: { ...COMMANDS, "aula_connect/contacts": contacts },
+      commands: { ...COMMANDS, "aula_connect/contact_group/get": contacts },
     });
     expect(windowText(named)).toContain("ikke længere");
   });
@@ -810,11 +819,11 @@ describe("a window opened from an address, once what it shows has come", () => {
     at("/aula/news?aula=post-9001");
     const news = await mount("aula-connect-news-card", "thu-1000", {
       children: READING,
-      commands: { ...COMMANDS, "aula_connect/posts/subscribe": () => undefined },
+      commands: { ...COMMANDS, "aula_connect/post/subscribe": () => undefined },
     });
     await settled(news.card);
     expect(open(news.card)).toBe(false);
-    news.hass.connection.last("aula_connect/posts/subscribe").callback(POSTS);
+    news.hass.connection.last("aula_connect/post/subscribe").callback(POSTS);
     await settled(news.card);
     await tap(news.card, "dialog .window-actions .filled-button", "Markér som læst");
     expect(windowText(news.card)).toContain("Markeret som læst");
@@ -824,13 +833,13 @@ describe("a window opened from an address, once what it shows has come", () => {
       children: READING,
       commands: {
         ...COMMANDS,
-        "aula_connect/messages/subscribe": () => undefined,
-        "aula_connect/thread/read": () => ({ marked: true }),
+        "aula_connect/thread/subscribe": () => undefined,
+        "aula_connect/thread/mark_read": () => ({ changed: true }),
       },
     });
     await settled(messages.card);
     expect(open(messages.card)).toBe(false);
-    messages.hass.connection.last("aula_connect/messages/subscribe").callback(MESSAGE_THREADS);
+    messages.hass.connection.last("aula_connect/thread/subscribe").callback(MESSAGE_THREADS);
     await settled(messages.card);
     await tap(messages.card, "dialog .window-actions .filled-button", "Markér som læst");
     expect(windowText(messages.card)).toContain("Markeret som læst");
@@ -840,13 +849,13 @@ describe("a window opened from an address, once what it shows has come", () => {
       children: READING,
       commands: {
         ...COMMANDS,
-        "aula_connect/albums/subscribe": () => undefined,
-        "aula_connect/album/seen": () => ({ marked: 2 }),
+        "aula_connect/album/subscribe": () => undefined,
+        "aula_connect/album/mark_seen": () => ({ notifications_deleted: 2 }),
       },
     });
     await settled(gallery.card);
     expect(open(gallery.card)).toBe(false);
-    gallery.hass.connection.last("aula_connect/albums/subscribe").callback(ALBUMS);
+    gallery.hass.connection.last("aula_connect/album/subscribe").callback(ALBUMS);
     await settled(gallery.card);
     expect(location.search).toBe("?aula=album-701");
     await tap(gallery.card, "dialog .gallery-seen .text-button", "Markér som set");
@@ -860,7 +869,7 @@ describe("a window opened from an address, once what it shows has come", () => {
       children: READING,
       commands: {
         ...COMMANDS,
-        "aula_connect/album": () =>
+        "aula_connect/album/get": () =>
           new Promise((resolve) => {
             answer = resolve;
           }),

@@ -51,6 +51,8 @@ import {
   type VacationDay,
   type Album,
   type AlbumPage,
+  ATTACHMENT_KINDS,
+  MESSAGE_KINDS,
   type ClosedDays,
   type Media,
   type MessageAttachment,
@@ -534,7 +536,7 @@ export function subscribeToday(
 }
 
 /** What an entry of Aula Connect reads again on a tap of **Refresh**. */
-export type RefreshKind = "posts" | "albums" | "threads" | "contacts" | "notifications";
+export type RefreshKind = "post" | "album" | "thread" | "contact_group" | "notification";
 
 /**
  * Asks the integration to read a kind of what an entry keeps again now; the subscriptions send
@@ -552,6 +554,10 @@ export async function refreshKind(
 
 const anId = (value: unknown): value is string | number =>
   text(value) || (typeof value === "number" && Number.isFinite(value));
+
+// Aula's ids are whole numbers from 1.
+const isId = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1;
 
 // A command about one of an entry's children.
 function about(child: Child, type: string): ChangeMessage {
@@ -602,13 +608,14 @@ export async function undoSick(callWS: CallWS, child: Child): Promise<Sent> {
   return sent(await sendChange(callWS, sickMessage("sick/undo", child)));
 }
 
+// A thread a family can write in, as the thread object tells it: its staff are its participants.
 function thread(item: Fields): Thread | undefined {
-  if (!anId(item.thread_id) || !text(item.subject)) return undefined;
+  if (!isId(item.id) || !text(item.subject)) return undefined;
   return {
-    thread_id: item.thread_id,
+    thread_id: item.id,
     subject: item.subject,
-    last_activity: or(item.last_activity, ""),
-    employees: list(item.employees).filter(text),
+    last_activity: or(item.time, ""),
+    employees: list(item.participants).filter(text),
     can_reply: item.can_reply !== false,
   };
 }
@@ -624,14 +631,15 @@ export async function fetchThreads(
   child: Child,
   threadIds: readonly number[] = [],
 ): Promise<ThreadList> {
-  // The threads named are found further back than the newest page too.
   const asked = threadIds.length > 0 ? { thread_ids: threadIds } : {};
-  const item = fields(await callWS({ ...about(child, "threads"), ...asked })) ?? {};
-  return loosely(() => ({
+  const item = fields(await callWS({ ...about(child, "child/thread/list"), ...asked })) ?? {};
+  const remembered = fields(item.remembered);
+  const id = remembered?.thread_id;
+  return {
     threads: items(item.threads, thread),
-    remembered: anId(item.remembered) ? item.remembered : null,
-    remembered_stale: item.remembered_stale === true,
-  }));
+    remembered: isId(id) ? id : null,
+    remembered_stale: isId(id) && remembered?.stale === true,
+  };
 }
 
 /**
@@ -642,7 +650,7 @@ export async function fetchThreads(
 export async function replyMessage(
   callWS: CallWS,
   child: Child,
-  threadId: string | number,
+  threadId: number,
   message: string,
 ): Promise<Sent> {
   return sent(await sendChange(callWS, sickReplyMessage(child, threadId, message)));
@@ -651,11 +659,11 @@ export async function replyMessage(
 /** Returns a message written in a thread about a child, as it is sent. */
 export function sickReplyMessage(
   child: Pick<Child, "entry_id" | "child_id">,
-  threadId: string | number,
+  threadId: number,
   message: string,
 ): ChangeMessage {
   return {
-    type: "aula_connect/message/reply",
+    type: "aula_connect/thread/reply",
     entry_id: child.entry_id,
     child_id: child.child_id,
     thread_id: threadId,
@@ -832,7 +840,7 @@ export async function markPostSeen(
 
 /** Returns telling Aula a post was seen, as it is sent. */
 export function postSeenMessage(entryId: string, postId: number): ChangeMessage {
-  return { type: "aula_connect/post/seen", entry_id: entryId, post_id: postId };
+  return { type: "aula_connect/post/mark_seen", entry_id: entryId, post_id: postId };
 }
 
 /**
@@ -1347,7 +1355,7 @@ function sent({ afterError }: { readonly afterError: boolean }): Sent {
 }
 
 function marked({ answer, afterError }: { answer: Fields; afterError: boolean }): Marked {
-  return { marked: count(answer.marked), afterError };
+  return { marked: count(answer.notifications_deleted), afterError };
 }
 
 /** What reading back a change found: done, not done, or nothing to tell by. */
@@ -1720,8 +1728,7 @@ function attachment(item: Fields): PostAttachment | undefined {
 }
 
 function post(item: Fields): Post | undefined {
-  if (typeof item.id !== "number" || !text(item.time)) return undefined;
-  const day = (value: unknown): string | null => (text(value) ? value : null);
+  if (!isId(item.id) || !text(item.time)) return undefined;
   return {
     id: item.id,
     title: or(item.title, ""),
@@ -1729,22 +1736,20 @@ function post(item: Fields): Post | undefined {
     time: item.time,
     unread: item.unread === true,
     important: item.important === true,
-    important_from: day(item.important_from),
-    important_to: day(item.important_to),
-    author: text(item.author) ? item.author : null,
-    institution: text(item.institution) ? item.institution : null,
+    important_from: dayOrNull(item.important_start),
+    important_to: lastDay(item.important_end),
+    author: or(item.author, null),
+    institution: or(item.institution, null),
     groups: list(item.groups).filter(text),
-    comments: count(item.comments),
+    comments: count(item.comment_count),
     attachments: items(item.attachments, attachment),
-    children: list(item.children).filter(
-      (value): value is number => typeof value === "number" && Number.isInteger(value),
-    ),
+    children: ids(item.child_ids),
   };
 }
 
-/** Returns the posts of what `aula_connect/posts/subscribe` sends, the newest first. */
+/** Returns the posts of what `aula_connect/post/subscribe` sends, the newest first. */
 export function postsOf(message: unknown): Post[] {
-  return loosely(() => items(fields(message)?.posts, post));
+  return items(fields(message)?.posts, post);
 }
 
 const ids = (value: unknown): number[] =>
@@ -1752,7 +1757,7 @@ const ids = (value: unknown): number[] =>
 const link = (value: unknown): string | null => (text(value) && value !== "" ? value : null);
 
 function album(item: Fields): Album | undefined {
-  if (typeof item.id !== "number") return undefined;
+  if (!isId(item.id)) return undefined;
   return {
     id: item.id,
     title: or(item.title, ""),
@@ -1760,12 +1765,12 @@ function album(item: Fields): Album | undefined {
     time: link(item.time),
     creator: link(item.creator),
     thumbnails: list(item.thumbnails).filter((url): url is string => text(url) && url !== ""),
-    unread: count(item.unread),
+    unread: count(item.unseen_count),
   };
 }
 
 function media(item: Fields): Media | undefined {
-  if (typeof item.id !== "number") return undefined;
+  if (!isId(item.id)) return undefined;
   return {
     id: item.id,
     video: item.video === true,
@@ -1777,18 +1782,19 @@ function media(item: Fields): Media | undefined {
     url: link(item.url),
     by: link(item.by),
     tagged: list(item.tagged).filter((name): name is string => text(name) && name !== ""),
-    children: ids(item.children),
-    unread: item.unread === true,
+    children: ids(item.child_ids),
+    unread: item.unseen === true,
   };
 }
 
-/** Returns the albums of what `aula_connect/albums/subscribe` sends, the newest first. */
+/** Returns the albums of what `aula_connect/album/subscribe` sends, the newest first. */
 export function albumsOf(message: unknown): Album[] {
-  return loosely(() => items(fields(message)?.albums, album));
+  return items(fields(message)?.albums, album);
 }
 
 /**
- * Tells an album of an entry's gallery, and its pictures and videos from the `index`th on.
+ * Tells an album of an entry's gallery, and its `page`th page of pictures and videos, 0 the
+ * first; Aula Connect sets how many a page holds.
  *
  * @throws The websocket error.
  */
@@ -1796,18 +1802,21 @@ export async function fetchAlbum(
   callWS: CallWS,
   entryId: string,
   albumId: number,
-  index = 0,
+  page = 0,
 ): Promise<AlbumPage> {
-  const answer = fields(
-    await callWS({ type: "aula_connect/album", entry_id: entryId, album_id: albumId, index }),
-  );
-  const shown = fields(answer?.album);
-  return loosely(() => ({
-    album: shown ? (album(shown) ?? null) : null,
-    total: count(answer?.total),
-    index: count(answer?.index),
-    media: items(answer?.media, media),
-  }));
+  const answer =
+    fields(
+      await callWS({ type: "aula_connect/album/get", entry_id: entryId, album_id: albumId, page }),
+    ) ?? {};
+  const shown = fields(answer.album);
+  const found = shown ? album(shown) : undefined;
+  if (shown && !found) mend("an album it cannot have");
+  return {
+    album: found ?? null,
+    total: count(answer.media_count),
+    more: answer.more === true,
+    media: items(answer.media, media),
+  };
 }
 
 /**
@@ -1826,12 +1835,13 @@ export async function markAlbumSeen(
 
 /** Returns telling Aula an album's unseen pictures were seen, as it is sent. */
 export function albumSeenMessage(entryId: string, albumId: number): ChangeMessage {
-  return { type: "aula_connect/album/seen", entry_id: entryId, album_id: albumId };
+  return { type: "aula_connect/album/mark_seen", entry_id: entryId, album_id: albumId };
 }
 
 /**
  * Tells Aula an album was opened, through an entry, as opening it in Aula does: its own
- * notifications, that it was shared or had pictures added, go; answers how many went.
+ * notifications, that it was shared or had pictures added, go; answers how many went. It is safe
+ * to send again, and Aula Connect does not list it.
  *
  * @throws The websocket error.
  */
@@ -1839,19 +1849,19 @@ export async function markAlbumOpened(
   callWS: CallWS,
   entryId: string,
   albumId: number,
-): Promise<Marked> {
-  return marked(
-    await sendChange(callWS, {
-      type: "aula_connect/album/opened",
-      entry_id: entryId,
-      album_id: albumId,
-    }),
-  );
+): Promise<number> {
+  const answer = await callWS({
+    type: "aula_connect/album/mark_opened",
+    entry_id: entryId,
+    album_id: albumId,
+  });
+  return count(fields(answer)?.notifications_deleted);
 }
 
 /**
  * Tells Aula a picture or video was shown, through an entry, as showing it in Aula does: its
- * badges that it is new or that the guardian is tagged in it go; answers how many went.
+ * badges that it is new or that the guardian is tagged in it go; answers how many went. It is safe
+ * to send again, and Aula Connect does not list it.
  *
  * @throws The websocket error.
  */
@@ -1859,18 +1869,17 @@ export async function markMediaShown(
   callWS: CallWS,
   entryId: string,
   mediaId: number,
-): Promise<Marked> {
-  return marked(
-    await sendChange(callWS, {
-      type: "aula_connect/media/shown",
-      entry_id: entryId,
-      media_id: mediaId,
-    }),
-  );
+): Promise<number> {
+  const answer = await callWS({
+    type: "aula_connect/media/mark_seen",
+    entry_id: entryId,
+    media_id: mediaId,
+  });
+  return count(fields(answer)?.notifications_deleted);
 }
 
 function messageThread(item: Fields): MessageThread | undefined {
-  if (typeof item.id !== "number" || !text(item.time)) return undefined;
+  if (!isId(item.id) || !text(item.time)) return undefined;
   return {
     id: item.id,
     subject: or(item.subject, ""),
@@ -1878,14 +1887,19 @@ function messageThread(item: Fields): MessageThread | undefined {
     text: link(item.text),
     read: item.read !== false,
     sensitive: item.sensitive === true,
-    children: ids(item.children),
-    from: link(item.from),
+    children: ids(item.child_ids),
+    from: link(item.started_by),
   };
 }
 
+// A kind Aula Connect may add is one the cards do not know, as `other`.
 function messageAttachment(item: Fields): MessageAttachment | undefined {
   if (!text(item.name)) return undefined;
-  return { name: item.name, kind: or(item.kind, "file"), url: link(item.url) };
+  return {
+    name: item.name,
+    kind: ATTACHMENT_KINDS.find((known) => known === item.kind) ?? "other",
+    url: link(item.url),
+  };
 }
 
 function threadMessage(item: Fields): ThreadMessage | undefined {
@@ -1893,7 +1907,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
   const from = fields(item.from);
   return {
     id: item.id,
-    kind: or(item.kind, ""),
+    kind: MESSAGE_KINDS.find((known) => known === item.kind) ?? "other",
     time: item.time,
     html: or(item.html, ""),
     from: {
@@ -1906,24 +1920,25 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
 }
 
 /**
- * Returns the threads of what `aula_connect/messages/subscribe` sends, the one with the newest
+ * Returns the threads of what `aula_connect/thread/subscribe` sends, the one with the newest
  * message first.
  */
 export function threadsOf(message: unknown): MessageThread[] {
-  return loosely(() => items(fields(message)?.threads, messageThread));
+  return items(fields(message)?.threads, messageThread);
 }
 
 /**
- * Returns the threads of what `aula_connect/messages/subscribe` or `aula_connect/threads/page`
+ * Returns the threads of what `aula_connect/thread/subscribe` or `aula_connect/thread/list`
  * sends, and whether Aula has more further back.
  */
 export function threadsPageOf(message: unknown): ThreadsPage {
   const more = fields(message)?.more;
+  if (typeof more !== "boolean") mend("threads without whether more follow");
   return { threads: threadsOf(message), more: typeof more === "boolean" ? more : undefined };
 }
 
 /**
- * Reads a page of the threads further back than the newest, the first being the one after them.
+ * Reads a page of the threads, 0 the newest, the one the subscription sends.
  *
  * @throws The websocket error.
  */
@@ -1932,9 +1947,7 @@ export async function fetchThreadPage(
   entryId: string,
   page: number,
 ): Promise<ThreadsPage> {
-  return threadsPageOf(
-    await callWS({ type: "aula_connect/threads/page", entry_id: entryId, page }),
-  );
+  return threadsPageOf(await callWS({ type: "aula_connect/thread/list", entry_id: entryId, page }));
 }
 
 // A thread further back than the newest is looked for first on the page it was listed on.
@@ -1953,33 +1966,35 @@ export async function fetchThread(
   threadId: number,
   page?: number,
 ): Promise<ThreadPage> {
-  const answer = fields(
-    await callWS({
-      type: "aula_connect/thread",
-      entry_id: entryId,
-      thread_id: threadId,
-      ...listedOn(page),
-    }),
-  );
-  const thread = fields(answer?.thread);
-  return loosely(() => ({
+  const answer =
+    fields(
+      await callWS({
+        type: "aula_connect/thread/get",
+        entry_id: entryId,
+        thread_id: threadId,
+        ...listedOn(page),
+      }),
+    ) ?? {};
+  const thread = fields(answer.thread);
+  if (!thread || !isId(thread.id)) mend("a thread it cannot have");
+  return {
     thread:
-      thread && typeof thread.id === "number"
+      thread && isId(thread.id)
         ? {
             id: thread.id,
             subject: or(thread.subject, ""),
             read: thread.read !== false,
-            children: ids(thread.children),
+            children: ids(thread.child_ids),
           }
         : null,
-    messages: items(answer?.messages, threadMessage),
+    messages: items(answer.messages, threadMessage),
     lastRead:
       typeof thread?.last_read === "string"
         ? thread.last_read
         : thread?.last_read === null
           ? null
           : undefined,
-  }));
+  };
 }
 
 /**
@@ -1996,9 +2011,9 @@ export async function markThreadRead(
 ): Promise<Sent & { readonly marked: boolean }> {
   const { answer, afterError } = await sendChange(
     callWS,
-    threadMarkMessage("thread/read", entryId, threadId, page),
+    threadMarkMessage("thread/mark_read", entryId, threadId, page),
   );
-  return { marked: answer.marked === true, afterError };
+  return { marked: answer.changed === true, afterError };
 }
 
 /**
@@ -2014,14 +2029,14 @@ export async function markThreadUnread(
 ): Promise<Sent & { readonly marked: boolean }> {
   const { answer, afterError } = await sendChange(
     callWS,
-    threadMarkMessage("thread/unread", entryId, threadId, page),
+    threadMarkMessage("thread/mark_unread", entryId, threadId, page),
   );
-  return { marked: answer.marked === true, afterError };
+  return { marked: answer.changed === true, afterError };
 }
 
 /** Returns telling Aula a thread was read, or not, as it is sent. */
 export function threadMarkMessage(
-  action: "thread/read" | "thread/unread",
+  action: "thread/mark_read" | "thread/mark_unread",
   entryId: string,
   threadId: number,
   page?: number,
@@ -2110,17 +2125,17 @@ export async function fetchOpeningHours(
 }
 
 function contactGroup(item: Fields): ContactGroup | undefined {
-  if (typeof item.id !== "number") return undefined;
+  if (!isId(item.id)) return undefined;
   return {
     id: item.id,
     name: or(item.name, ""),
     default: item.default === true,
-    children: ids(item.children),
+    children: ids(item.child_ids),
   };
 }
 
 function guardian(item: Fields): ContactGuardian | undefined {
-  if (typeof item.id !== "number") return undefined;
+  if (!isId(item.id)) return undefined;
   return {
     id: item.id,
     name: or(item.name, ""),
@@ -2135,7 +2150,7 @@ function guardian(item: Fields): ContactGuardian | undefined {
 }
 
 function contactChild(item: Fields): ContactChild | undefined {
-  if (typeof item.id !== "number") return undefined;
+  if (!isId(item.id)) return undefined;
   return {
     id: item.id,
     own: item.own === true,
@@ -2145,9 +2160,9 @@ function contactChild(item: Fields): ContactChild | undefined {
   };
 }
 
-/** Returns the groups of what `aula_connect/contact_groups/subscribe` sends. */
+/** Returns the groups of what `aula_connect/contact_group/subscribe` sends. */
 export function groupsOf(message: unknown): ContactGroup[] {
-  return loosely(() => items(fields(message)?.groups, contactGroup));
+  return items(fields(message)?.contact_groups, contactGroup);
 }
 
 /**
@@ -2161,18 +2176,21 @@ export async function fetchContacts(
   groupId: number,
 ): Promise<ContactChild[]> {
   const answer = fields(
-    await callWS({ type: "aula_connect/contacts", entry_id: entryId, group_id: groupId }),
+    await callWS({
+      type: "aula_connect/contact_group/get",
+      entry_id: entryId,
+      contact_group_id: groupId,
+    }),
   );
-  return loosely(() => items(answer?.children, contactChild));
+  return items(answer?.children, contactChild);
 }
 
-const nullableId = (value: unknown): number | null =>
-  typeof value === "number" && Number.isInteger(value) ? value : null;
+const nullableId = (value: unknown): number | null => (isId(value) ? value : null);
 
 function unreadItem(item: Fields): UnreadItem | undefined {
-  if (!anId(item.id)) return undefined;
+  if (!text(item.key)) return undefined;
   return {
-    id: String(item.id),
+    key: item.key,
     event_type: link(item.event_type),
     child_id: nullableId(item.child_id),
     event_id: nullableId(item.event_id),
@@ -2192,7 +2210,8 @@ function unreadItem(item: Fields): UnreadItem | undefined {
  */
 export function unreadOf(message: unknown): Unread {
   const kinds = fields(fields(message)?.unread);
-  const of = (kind: UnreadKind): UnreadItem[] => loosely(() => items(kinds?.[kind], unreadItem));
+  if (!kinds) mend("nothing of what is unread");
+  const of = (kind: UnreadKind): UnreadItem[] => (kinds ? items(kinds[kind], unreadItem) : []);
   return {
     calendar: of("calendar"),
     schedule: of("schedule"),
@@ -2208,13 +2227,14 @@ export function unreadOf(message: unknown): Unread {
 
 function request(value: unknown): NotificationRequest | null {
   const item = fields(value);
-  if (!item || !anId(item.id) || !text(item.start) || !text(item.end)) return null;
+  const end = lastDay(item?.end);
+  if (!item || !isId(item.id) || !text(item.start) || end === null) return null;
   return {
     id: item.id,
     child_id: nullableId(item.child_id),
     title: or(item.title, ""),
     start: item.start,
-    end: item.end,
+    end,
     deadline: or(item.deadline, null),
     missing_answer: item.missing_answer === true,
   };
@@ -2231,8 +2251,8 @@ function notificationItem(item: Fields): NotificationItem | undefined {
     title: link(item.title),
     event: event && unread.event_id !== null ? eventById(event, unread.event_id) : null,
     occurrence: dayOrNull(item.occurrence),
-    unseen: count(item.unseen),
-    request: request(item.request),
+    unseen: count(item.unseen_count),
+    request: request(item.vacation_request),
     thread: (thread && messageThread(thread)) ?? null,
   };
 }
@@ -2249,13 +2269,12 @@ export async function fetchNotificationItems(
   kind: UnreadKind,
 ): Promise<NotificationItems> {
   const answer =
-    fields(await callWS({ type: "aula_connect/notifications/items", entry_id: entryId, kind })) ??
-    {};
-  return loosely(() => ({
+    fields(await callWS({ type: "aula_connect/notification/list", entry_id: entryId, kind })) ?? {};
+  return {
     clearable: answer.clearable === true,
-    notifications: count(answer.notifications),
-    items: items(answer.items, notificationItem),
-  }));
+    notifications: count(answer.message_notification_count),
+    items: items(answer.notifications, notificationItem),
+  };
 }
 
 /**
@@ -2271,9 +2290,11 @@ export async function clearNotifications(
   kind?: UnreadKind,
 ): Promise<Cleared & Sent> {
   const { answer, afterError } = await sendChange(callWS, clearMessage(entryId, kind));
-  const cleared = fields(answer.cleared) ?? {};
+  const cleared = items(answer.cleared, (each) =>
+    UNREAD_KINDS.includes(each.kind as UnreadKind) ? count(each.count) : undefined,
+  );
   return {
-    cleared: UNREAD_KINDS.reduce((sum, each) => sum + count(cleared[each]), 0),
+    cleared: cleared.reduce((sum, each) => sum + each, 0),
     threads_unread: typeof answer.threads_unread === "number" ? count(answer.threads_unread) : null,
     afterError,
   };
@@ -2282,7 +2303,7 @@ export async function clearNotifications(
 /** Returns clearing the guardian's notifications of a kind's part of Aula, or of every part, as it is sent. */
 export function clearMessage(entryId: string, kind?: UnreadKind): ChangeMessage {
   return {
-    type: "aula_connect/notifications/clear",
+    type: "aula_connect/notification/clear",
     entry_id: entryId,
     ...(kind === undefined ? {} : { kind }),
   };

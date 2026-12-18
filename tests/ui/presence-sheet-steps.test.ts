@@ -752,11 +752,11 @@ describe("the sheets of other pages", () => {
       tag: "aula-connect-overview-card",
       children: CHILDREN.map((child) => ({ ...child, reads: [...child.reads, "contacts"] })),
       commands: commands({
-        "aula_connect/contact_groups/subscribe": () => {
+        "aula_connect/contact_group/subscribe": () => {
           if (fail) throw wsError("home_assistant_error", "Down");
           return CONTACT_GROUPS;
         },
-        "aula_connect/contacts": () => CONTACTS,
+        "aula_connect/contact_group/get": () => CONTACTS,
       }),
     });
     await tap(card, '[data-detail="big|1001"]');
@@ -769,7 +769,7 @@ describe("the sheets of other pages", () => {
     fail = false;
     await tap(card, "dialog .kg-option", "Prøv igen");
     await settled(card);
-    expect(sent(hass, "contacts").length).toBeGreaterThan(0);
+    expect(sent(hass, "contact_group/get").length).toBeGreaterThan(0);
     await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");

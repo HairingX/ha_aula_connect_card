@@ -82,7 +82,7 @@ describe("a clear of notifications", () => {
       (caught: unknown) => caught,
     );
     expect((error as ChangeFailed).sent).toEqual({
-      type: "aula_connect/notifications/clear",
+      type: "aula_connect/notification/clear",
       entry_id: "entry-a",
     });
   });

@@ -27,8 +27,8 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 function commands(overrides: Commands = {}): Commands {
   return {
     "aula_connect/unread/subscribe": () => EVERY_UNREAD,
-    "aula_connect/notifications/items": notificationItems,
-    "aula_connect/notifications/clear": () => ({ cleared: { pictures: 2 } }),
+    "aula_connect/notification/list": notificationItems,
+    "aula_connect/notification/clear": () => ({ cleared: [{ kind: "pictures", count: 2 }] }),
     "aula_connect/refresh": () => ({}),
     ...overrides,
   };
@@ -94,14 +94,14 @@ describe("clearing an area's notifications, through every answer", () => {
     const views = frames.stop();
     expect(views.length).toBeGreaterThan(1);
     clean(views);
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(1);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("says it sends while slow, sends once for a second tap, then says it was cleared", async () => {
     const answer = held<unknown>();
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": () => answer.promise,
+      "aula_connect/notification/clear": () => answer.promise,
     });
     await openGallery(card);
     const frames = recordFrames(card);
@@ -112,8 +112,8 @@ describe("clearing an area's notifications, through every answer", () => {
     expect(button.textContent).toContain("Sender");
     button.click();
     await settled(card);
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
-    answer.resolve({ cleared: { pictures: 2 } });
+    expect(sentOf(hass, "notification/clear")).toHaveLength(1);
+    answer.resolve({ cleared: [{ kind: "pictures", count: 2 }] });
     await settled(card);
     const views = frames.stop();
     clean(views);
@@ -129,7 +129,7 @@ describe("clearing an area's notifications, through every answer", () => {
     ],
   ])("offers it again after a refusal before it went: %s", async (code, said) => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": () => {
+      "aula_connect/notification/clear": () => {
         throw wsError(code, "No");
       },
     });
@@ -146,7 +146,7 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("says a refusal of not_supported in words, never its code", async () => {
     const { card } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": () => {
+      "aula_connect/notification/clear": () => {
         throw wsError("not_supported", "Not supported");
       },
     });
@@ -160,7 +160,9 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("says it was cleared though Aula answered with an error", async () => {
     const { card } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": outcomes(["after"], { cleared: { pictures: 2 } }),
+      "aula_connect/notification/clear": outcomes(["after"], {
+        cleared: [{ kind: "pictures", count: 2 }],
+      }),
     });
     await openGallery(card);
     const frames = recordFrames(card);
@@ -172,8 +174,8 @@ describe("clearing an area's notifications, through every answer", () => {
 
   it("says not done and offers it again, sent once per tap", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": outcomes(["not_done", "ok"], {
-        cleared: { pictures: 2 },
+      "aula_connect/notification/clear": outcomes(["not_done", "ok"], {
+        cleared: [{ kind: "pictures", count: 2 }],
       }),
     });
     await openGallery(card);
@@ -183,13 +185,13 @@ describe("clearing an area's notifications, through every answer", () => {
     expect(find(card, "dialog .filled-button").disabled).toBe(false);
     await tap(card, "dialog .filled-button");
     clean(frames.stop());
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(2);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(2);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("holds the change where it cannot be seen, and Tjek igen reads it back without sending", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": outcomes(["unknown"]),
+      "aula_connect/notification/clear": outcomes(["unknown"]),
       "aula_connect/unsettled/check": checks(["unknown", "done"]),
     });
     await openGallery(card);
@@ -201,14 +203,14 @@ describe("clearing an area's notifications, through every answer", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
     clean(frames.stop());
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(1);
     expect(sentOf(hass, "unsettled/check")).toHaveLength(2);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
   it("asks what became of the tap after the connection was lost, and holds it", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": () => {
+      "aula_connect/notification/clear": () => {
         throw lostCommand();
       },
     });
@@ -222,7 +224,7 @@ describe("clearing an area's notifications, through every answer", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await settled(card);
     clean(frames.stop());
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(1);
     expect(find(card, "dialog .filled-button").disabled).toBe(true);
     expect(all(card, "dialog .check-again")).toHaveLength(1);
   });
@@ -230,12 +232,12 @@ describe("clearing an area's notifications, through every answer", () => {
   it("holds a change refused as the same one not settled, never as a failure", async () => {
     const box: { hass?: FakeHass } = {};
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": () => {
+      "aula_connect/notification/clear": () => {
         const connection = present(box.hass).connection;
         connection.unsettled = [
           listed({
             id: "u-own",
-            command: "notifications/clear",
+            command: "notification/clear",
             about: { from: null, to: null, kind: "pictures" },
           }),
         ];
@@ -250,29 +252,36 @@ describe("clearing an area's notifications, through every answer", () => {
     clean(frames.stop());
     expect(texts(card, "dialog .alert.error")).toEqual([]);
     expect(find(card, "dialog .filled-button").disabled).toBe(true);
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(1);
   });
 
   it("shows the window fresh when it is opened again after one cleared", async () => {
     const answer = held<unknown>();
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
-      "aula_connect/notifications/clear": () => answer.promise,
+      "aula_connect/notification/clear": () => answer.promise,
     });
     await openGallery(card);
     find(card, "dialog .filled-button").click();
     await settled(card);
     await tap(card, "dialog .detail-close");
     expect(windowText(card)).toBe("");
-    answer.resolve({ cleared: { pictures: 2 } });
+    answer.resolve({ cleared: [{ kind: "pictures", count: 2 }] });
     await settled(card);
-    expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
+    expect(sentOf(hass, "notification/clear")).toHaveLength(1);
     expect(windowText(card)).toBe("");
   });
 
   it("clears every part in English with English words alone", async () => {
     const { card } = await mountOn(
       "/aula/notifications",
-      { "aula_connect/notifications/clear": () => ({ cleared: { posts: 3, pictures: 2 } }) },
+      {
+        "aula_connect/notification/clear": () => ({
+          cleared: [
+            { kind: "posts", count: 3 },
+            { kind: "pictures", count: 2 },
+          ],
+        }),
+      },
       "en",
     );
     await tap(card, ".notif-clear button");
@@ -288,7 +297,7 @@ describe("the overview of what is unread while its items come", () => {
   it("shows an area's items after a slow answer with no blank or flash", async () => {
     const answer = held<unknown>();
     const { card } = await mountOn("/aula/notifications", {
-      "aula_connect/notifications/items": () => answer.promise,
+      "aula_connect/notification/list": () => answer.promise,
     });
     const frames = recordFrames(card, (each) => texts(each, ".body, ha-card").join(" "));
     await tap(card, ".notif-area", "Kalender");
@@ -409,7 +418,7 @@ describe("Venter på Aula while it reads back", () => {
     hass.connection.last("aula_connect/unsettled/subscribe").callback(
       listing({
         id: "u-clear",
-        command: "notifications/clear",
+        command: "notification/clear",
         about: { from: null, to: null, kind: "pictures" },
       }),
     );

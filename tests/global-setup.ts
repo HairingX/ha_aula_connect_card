@@ -24,11 +24,12 @@ declare module "vitest" {
 
 /**
  * Returns what is wrong with the commands a whole run sent, by a card that needs `revision` of
- * the API; empty where nothing is.
+ * the API and still sends the commands `retiring` beside the contract's; empty where nothing is.
  */
 export function coverageProblems(
   sent: ReadonlySet<string>,
   revision: number = REQUIRED_REVISION,
+  retiring: ReadonlySet<string> = RETIRING,
 ): string[] {
   const problems: string[] = [];
   for (const type of sent) {
@@ -42,7 +43,7 @@ export function coverageProblems(
     if (now === null || UNSENT.has(type) || (now !== undefined && sent.has(now))) continue;
     problems.push(`${type} is never sent`);
   }
-  for (const type of RETIRING) if (!sent.has(type)) problems.push(`${type} is never sent`);
+  for (const type of retiring) if (!sent.has(type)) problems.push(`${type} is never sent`);
   return problems;
 }
 

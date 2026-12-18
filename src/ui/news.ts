@@ -106,7 +106,7 @@ function seenPart(
   follow(state, step);
   const listed = logins.flatMap((entry) =>
     concerning(state.waiting.list(), {
-      commands: ["post/seen"],
+      commands: ["post/mark_seen"],
       entryId: entry.entry_id,
       about: (about) => about.post_id === item.post.id,
     }),

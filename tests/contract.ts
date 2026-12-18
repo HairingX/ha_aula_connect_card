@@ -64,26 +64,6 @@ export function transcript(command: string): Transcript {
  * not held to the contract until they leave this.
  */
 export const PENDING: Readonly<Record<string, string | null>> = {
-  "aula_connect/thread/subscribe": "aula_connect/messages/subscribe",
-  "aula_connect/thread/list": "aula_connect/threads/page",
-  "aula_connect/child/thread/list": "aula_connect/threads",
-  "aula_connect/thread/get": "aula_connect/thread",
-  "aula_connect/thread/reply": "aula_connect/thread/reply",
-  "aula_connect/thread/mark_read": "aula_connect/thread/read",
-  "aula_connect/thread/mark_unread": "aula_connect/thread/unread",
-  "aula_connect/post/subscribe": "aula_connect/posts/subscribe",
-  "aula_connect/post/mark_seen": "aula_connect/post/seen",
-  "aula_connect/album/subscribe": "aula_connect/albums/subscribe",
-  "aula_connect/album/get": "aula_connect/album",
-  "aula_connect/album/mark_seen": "aula_connect/album/seen",
-  "aula_connect/album/mark_opened": "aula_connect/album/opened",
-  "aula_connect/media/mark_seen": "aula_connect/media/shown",
-  "aula_connect/contact_group/subscribe": "aula_connect/contact_groups/subscribe",
-  "aula_connect/contact_group/get": "aula_connect/contacts",
-  "aula_connect/unread/subscribe": "aula_connect/unread/subscribe",
-  "aula_connect/notification/list": "aula_connect/notifications/items",
-  "aula_connect/notification/clear": "aula_connect/notifications/clear",
-  "aula_connect/refresh": "aula_connect/refresh",
   "aula_connect/pack/change/create": "aula_connect/pack/changes/add",
   "aula_connect/pack/standard/update": null,
   "aula_connect/pack/thing/update": "aula_connect/pack/change/icon",
@@ -91,7 +71,7 @@ export const PENDING: Readonly<Record<string, string | null>> = {
 };
 
 /** The commands the card sends now that the contract no longer has, beside those of `PENDING`. */
-export const RETIRING: ReadonlySet<string> = new Set(["aula_connect/message/reply"]);
+export const RETIRING: ReadonlySet<string> = new Set<string>();
 
 /**
  * The commands of the contract the card never sends, out of `PENDING`: each a choice, as the

@@ -18,7 +18,7 @@ import {
 import { addDays } from "../../src/core/dates.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CallWS } from "../../src/core/types.ts";
-import { REQUESTS, THREADS, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { READ_THREADS, REQUESTS, THREADS, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { FakeConnection, present, sendingOffContract, wireChild, wsError } from "../fake-hass.ts";
 
@@ -177,21 +177,42 @@ describe("the commands that act", () => {
     await expect(checkSick(callWS, IDA)).rejects.toMatchObject({ code: "not_allowed" });
   });
 
-  it("lists the threads, leaving out what is not one", async () => {
-    const callWS = answering({
-      ...THREADS,
-      threads: [...THREADS.threads, { thread_id: 3 }, { subject: "x" }, "x"],
-    });
+  it("lists the threads about a child, and the one remembered for it", async () => {
+    const callWS = answering(THREADS);
     const threads = await fetchThreads(callWS, IDA);
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/threads",
+      type: "aula_connect/child/thread/list",
       entry_id: "entry-a",
       child_id: 1001,
     });
-    expect(threads).toEqual(THREADS);
+    expect(threads).toEqual(READ_THREADS);
+    await fetchThreads(callWS, IDA, [502, 77]);
+    expect(callWS).toHaveBeenLastCalledWith({
+      type: "aula_connect/child/thread/list",
+      entry_id: "entry-a",
+      child_id: 1001,
+      thread_ids: [502, 77],
+    });
+  });
+
+  it("tells a remembered thread to choose again, and none remembered", async () => {
+    await expect(
+      fetchThreads(answering({ ...THREADS, remembered: { thread_id: 77, stale: true } }), IDA),
+    ).resolves.toMatchObject({ remembered: 77, remembered_stale: true });
+    await expect(
+      fetchThreads(answering({ ...THREADS, remembered: null }), IDA),
+    ).resolves.toMatchObject({ remembered: null, remembered_stale: false });
+  });
+
+  it("refuses threads outside the API where it reads strictly", async () => {
+    await expect(fetchThreads(answering(null), IDA)).rejects.toThrow(/outside its API/);
+    await expect(
+      fetchThreads(answering({ ...THREADS, threads: [{ id: 3 }] }), IDA),
+    ).rejects.toThrow(/outside its API/);
   });
 
   it("takes threads it cannot read as none, and one without its fields as open", async () => {
+    sendingOffContract();
     await expect(fetchThreads(answering(null), IDA)).resolves.toEqual({
       threads: [],
       remembered: null,
@@ -200,8 +221,13 @@ describe("the commands that act", () => {
     await expect(
       fetchThreads(
         answering({
-          threads: [{ thread_id: 7, subject: "Hej", employees: [1, "Bo"] }],
-          remembered: Number.NaN,
+          threads: [
+            { id: 7, subject: "Hej", participants: [1, "Bo"] },
+            { id: "8", subject: "x" },
+            { subject: "x" },
+            "x",
+          ],
+          remembered: { thread_id: "7" },
         }),
         IDA,
       ),
@@ -214,11 +240,11 @@ describe("the commands that act", () => {
     });
   });
 
-  it("writes in a thread", async () => {
+  it("writes in a thread about a child", async () => {
     const callWS = answering(null);
     await replyMessage(callWS, IDA, 501, "Ida er syg.");
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/message/reply",
+      type: "aula_connect/thread/reply",
       entry_id: "entry-a",
       child_id: 1001,
       thread_id: 501,

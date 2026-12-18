@@ -593,7 +593,7 @@ export interface TodayData {
 /** A message thread a family can write about a child in. */
 export interface Thread {
   /** Aula's id of the thread. */
-  thread_id: string | number;
+  thread_id: number;
   /** Its subject. */
   subject: string;
   /** When something last happened in it, ISO 8601. */
@@ -604,12 +604,12 @@ export interface Thread {
   can_reply: boolean;
 }
 
-/** The threads of `aula_connect/threads`: the newest first, and the one remembered. */
+/** The threads of `aula_connect/child/thread/list`: the newest first, and the one remembered. */
 export interface ThreadList {
   /** The threads. */
   threads: Thread[];
   /** The thread last written in for the child; null for none. */
-  remembered: string | number | null;
+  remembered: number | null;
   /** Whether the remembered thread should be chosen again: from before the school year, left,
    * or closed to replies. */
   remembered_stale: boolean;
@@ -737,12 +737,15 @@ export interface MessageSender {
   own: boolean;
 }
 
+/** What can be attached to a message: a picture or a video is `media`; one not known is `other`. */
+export const ATTACHMENT_KINDS = ["file", "media", "link", "document", "other"] as const;
+
 /** What is attached to a message. */
 export interface MessageAttachment {
   /** Its name. */
   name: string;
-  /** What it is: "file", "media" (a picture or a video), "link" or "document"; another is a file. */
-  kind: string;
+  /** What it is. */
+  kind: (typeof ATTACHMENT_KINDS)[number];
   /**
    * Where it opens, for a while, as Aula's links to files expire; null where it does not open
    * here: a document, which opens in Aula alone, or one Aula does not have available.
@@ -750,12 +753,26 @@ export interface MessageAttachment {
   url: string | null;
 }
 
+/**
+ * What a message of a thread is: one written, edited or an automatic reply, one deleted, or a note
+ * that people were added or removed; one not known is `other`.
+ */
+export const MESSAGE_KINDS = [
+  "message",
+  "message_edited",
+  "message_deleted",
+  "auto_reply",
+  "recipients_added",
+  "recipients_removed",
+  "other",
+] as const;
+
 /** A message of a thread. */
 export interface ThreadMessage {
   /** Aula's id of it. */
   id: string;
-  /** What it is: "Message", or one of Aula's own, such as "RecipientsAdded". */
-  kind: string;
+  /** What it is. */
+  kind: (typeof MESSAGE_KINDS)[number];
   /** When it was sent, an ISO date-time with offset. */
   time: string;
   /** Its text, as Aula's HTML; shown as plain text. */
@@ -770,11 +787,11 @@ export interface ThreadMessage {
 export interface ThreadsPage {
   /** The threads. */
   threads: MessageThread[];
-  /** Whether Aula has threads further back than these; undefined where Aula Connect does not say. */
+  /** Whether Aula has threads further back than these; undefined where it could not be read. */
   more: boolean | undefined;
 }
 
-/** A thread as `aula_connect/thread` tells it, and its newest messages, the newest first. */
+/** A thread as `aula_connect/thread/get` tells it, and its newest messages, the newest first. */
 export interface ThreadPage {
   /** The thread: its id, subject, whether it is read, and the children it is about. */
   thread: Pick<MessageThread, "id" | "subject" | "read" | "children"> | null;
@@ -839,8 +856,8 @@ export interface AlbumPage {
   album: Album | null;
   /** How many pictures and videos it has in all. */
   total: number;
-  /** Where the page begins among them. */
-  index: number;
+  /** Whether pages follow this one. */
+  more: boolean;
   /** The page's pictures and videos. */
   media: Media[];
 }
@@ -944,8 +961,8 @@ export type UnreadKind = (typeof UNREAD_KINDS)[number];
  * where they tell none.
  */
 export interface UnreadItem {
-  /** What its notifications share of their ids. */
-  id: string;
+  /** An opaque key: what its notifications share. */
+  key: string;
   /** Aula's type of it, in snake case; null for a thread unread by its own read mark. */
   event_type: string | null;
   /** The child it is about. */
@@ -974,7 +991,7 @@ export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>>;
 /** A vacation request as the overview of what is unread tells it. */
 export interface NotificationRequest {
   /** Aula's id of the answer it awaits. */
-  id: string | number;
+  id: number;
   /** The child it is for. */
   child_id: number | null;
   /** The holiday's title. */

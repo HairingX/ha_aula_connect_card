@@ -101,6 +101,15 @@ interface Store<State> {
   setState(state: State, overwrite: true): void;
 }
 
+// The noun of each kind's subscription, `aula_connect/<noun>/subscribe`.
+const NOUNS: Readonly<Record<FeedKind, string>> = {
+  posts: "post",
+  albums: "album",
+  messages: "thread",
+  contact_groups: "contact_group",
+  unread: "unread",
+};
+
 const PARSE: { readonly [K in FeedKind]: (message: unknown) => FeedData[K] } = {
   posts: postsOf,
   albums: albumsOf,
@@ -347,7 +356,7 @@ export function feedCollection<K extends FeedKind>(
               at: Date.now(),
             });
           },
-          { type: `aula_connect/${kind}/subscribe`, entry_id: entryId },
+          { type: `aula_connect/${NOUNS[kind]}/subscribe`, entry_id: entryId },
           { resubscribe: false },
         )
         .catch((error: unknown) => {

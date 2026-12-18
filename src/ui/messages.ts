@@ -154,14 +154,22 @@ function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | 
   open.found = true;
 }
 
+// The notes of what happened in a thread; any other message, one of a kind not known included, is
+// shown as written, with its text and sender.
+const NOTES: Partial<Record<ThreadMessage["kind"], "messageDeleted" | "messageRecipients">> = {
+  message_deleted: "messageDeleted",
+  recipients_added: "messageRecipients",
+  recipients_removed: "messageRecipients",
+};
+
 function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
   const at = instant(message.time);
   const time = at
     ? `${agoText(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
     : "";
-  if (!["Message", "MessageEdited", "AutoReply"].includes(message.kind)) {
-    const key = message.kind === "MessageDeleted" ? "messageDeleted" : "messageRecipients";
-    return html`<li class="msg-note">${[ctx.t(key), time].filter(Boolean).join(" · ")}</li>`;
+  const note = NOTES[message.kind];
+  if (note) {
+    return html`<li class="msg-note">${[ctx.t(note), time].filter(Boolean).join(" · ")}</li>`;
   }
   return html`<li class="msg ${message.from.own ? "is-own" : ""}">
     <span class="msg-head"
@@ -215,8 +223,8 @@ function done(text: string): TemplateResult {
   </p>`;
 }
 
-const REPLIES = ["thread/reply", "message/reply"];
-const READ_MARKS = ["thread/read", "thread/unread"];
+const REPLIES = ["thread/reply"];
+const READ_MARKS = ["thread/mark_read", "thread/mark_unread"];
 
 // The listed changes of `commands` in the thread through the login it is read through, each said
 // once: a reply by the reply, a read mark by the read mark.

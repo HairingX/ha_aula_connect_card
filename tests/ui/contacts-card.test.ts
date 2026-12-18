@@ -7,7 +7,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { findContacts, groupSections, groupsView } from "../../src/model/contacts.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import { CONTACT_GROUPS, CONTACTS, SECOND_ENTRY } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
@@ -28,9 +28,11 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
-    "aula_connect/contacts": (message) =>
-      message.group_id === 61 ? CONTACTS : { children: [CONTACTS.children[1]] },
+    "aula_connect/contact_group/subscribe": () => CONTACT_GROUPS,
+    "aula_connect/contact_group/get": (message) =>
+      message.contact_group_id === 61
+        ? CONTACTS
+        : { contact_group: { id: 62, name: "SFO Myretuen" }, children: [CONTACTS.children[1]] },
     ...overrides,
   };
 }
@@ -93,8 +95,8 @@ describe("the contact lists", () => {
       "Mor Lene Testesen",
       "Far Sam Sample",
     ]);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toEqual([
-      { type: "aula_connect/contacts", entry_id: "entry-a", group_id: 61 },
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toEqual([
+      { type: "aula_connect/contact_group/get", entry_id: "entry-a", contact_group_id: 61 },
     ]);
     await pick(card, "SFO");
     expect(texts(card, ".news-title")).toEqual(["Bo Sample"]);
@@ -104,8 +106,11 @@ describe("the contact lists", () => {
     const { card } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands({
-        "aula_connect/contact_groups/subscribe": () => ({
-          groups: [CONTACT_GROUPS.groups[0], { ...CONTACT_GROUPS.groups[1], children: [1001] }],
+        "aula_connect/contact_group/subscribe": () => ({
+          contact_groups: [
+            CONTACT_GROUPS.contact_groups[0],
+            { ...CONTACT_GROUPS.contact_groups[1], child_ids: [1001] },
+          ],
         }),
       }),
     });
@@ -128,7 +133,7 @@ describe("the contact lists", () => {
     select.value = "99";
     select.dispatchEvent(new Event("change"));
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(1);
     expect(texts(card, ".news-title")).toHaveLength(5);
   });
 
@@ -137,18 +142,18 @@ describe("the contact lists", () => {
       children: ALLOWING,
       commands: commands({ "aula_connect/refresh": () => ({}) }),
     });
-    const groups = hass.connection.last("aula_connect/contact_groups/subscribe");
-    groups.callback({ groups: [...CONTACT_GROUPS.groups] });
+    const groups = hass.connection.last("aula_connect/contact_group/subscribe");
+    groups.callback({ contact_groups: [...CONTACT_GROUPS.contact_groups] });
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(1);
     await pick(card, "SFO");
     await pick(card, "3.B");
-    expect(asked(hass.callWS.mock.calls, "contacts").map((message) => message.group_id)).toEqual([
-      61, 62, 61,
-    ]);
+    expect(
+      asked(hass.callWS.mock.calls, "contact_group/get").map((message) => message.contact_group_id),
+    ).toEqual([61, 62, 61]);
     await tap(card, ".refresh-button", "Opdater");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(4);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(4);
   });
 
   it("finds a child by its name or a guardian's, saying when no one matches", async () => {
@@ -245,14 +250,14 @@ describe("the contact lists", () => {
     expect(texts(card, ".off")).toEqual([
       "Aula Connects indstillinger giver dig ikke lov at læse kontaktlisterne.",
     ]);
-    expect(asked(hass.callWS.mock.calls, "contact_groups")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "contact_group/subscribe")).toEqual([]);
   });
 
   it("says while the groups and the guardians come, why they could not be read, and when there are none", async () => {
     const { card: waiting } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands({
-        "aula_connect/contact_groups/subscribe": () => undefined,
+        "aula_connect/contact_group/subscribe": () => undefined,
       }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
@@ -262,26 +267,28 @@ describe("the contact lists", () => {
     };
     const { card: broken } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contact_groups/subscribe": down }),
+      commands: commands({ "aula_connect/contact_group/subscribe": down }),
     });
     await settled(broken);
     expect(all(broken, ".alert")).toHaveLength(1);
     unmountAll();
     const { card: none } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contact_groups/subscribe": () => ({ groups: [] }) }),
+      commands: commands({
+        "aula_connect/contact_group/subscribe": () => ({ contact_groups: [] }),
+      }),
     });
     expect(texts(none, ".empty")).toEqual(["Børnene er ikke i nogen gruppe"]);
     unmountAll();
     const { card: slow } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contacts": () => new Promise(() => undefined) }),
+      commands: commands({ "aula_connect/contact_group/get": () => new Promise(() => undefined) }),
     });
     expect(all(slow, ".status")).toHaveLength(1);
     unmountAll();
     const { card: refused } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
-      commands: commands({ "aula_connect/contacts": down }),
+      commands: commands({ "aula_connect/contact_group/get": down }),
     });
     await settled(refused);
     expect(all(refused, ".alert")).toHaveLength(1);
@@ -289,8 +296,10 @@ describe("the contact lists", () => {
     const { card: empty } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands({
-        "aula_connect/contact_groups/subscribe": () => ({ groups: [CONTACT_GROUPS.groups[0]] }),
-        "aula_connect/contacts": () => ({ children: [] }),
+        "aula_connect/contact_group/subscribe": () => ({
+          contact_groups: [CONTACT_GROUPS.contact_groups[0]],
+        }),
+        "aula_connect/contact_group/get": () => ({ ...CONTACTS, children: [] }),
       }),
     });
     expect(all(empty, ".contact-group")).toEqual([]);
@@ -302,7 +311,7 @@ describe("the contact lists", () => {
     const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,
       commands: commands({
-        "aula_connect/contacts": () => {
+        "aula_connect/contact_group/get": () => {
           if (failing) throw wsError("home_assistant_error", "Aula could not be reached");
           return CONTACTS;
         },
@@ -313,7 +322,7 @@ describe("the contact lists", () => {
     failing = false;
     hass.connection.emit("ready");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "contacts")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(2);
     expect(all(card, ".alert")).toEqual([]);
   });
 
@@ -393,9 +402,10 @@ describe("the contact lists as the card reads them", () => {
   });
 
   it("takes a group and a contact only with an id, and their fields only with their types", async () => {
+    sendingOffContract();
     expect(
       groupsOf({
-        groups: [{ id: 1, name: 7, default: "yes", children: [1001, "x"] }, { name: "x" }],
+        contact_groups: [{ id: 1, name: 7, default: "yes", child_ids: [1001, "x"] }, { name: "x" }],
       }),
     ).toEqual([{ id: 1, name: "", default: false, children: [1001] }]);
     expect(groupsOf(null)).toEqual([]);

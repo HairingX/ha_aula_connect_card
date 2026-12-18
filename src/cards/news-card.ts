@@ -64,7 +64,7 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
         this.requestUpdate();
       },
       this.refresher(
-        "posts",
+        "post",
         loads.map(({ entry }) => entry.entry_id),
         "posts",
       ),

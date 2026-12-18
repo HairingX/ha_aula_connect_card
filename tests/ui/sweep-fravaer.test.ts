@@ -37,8 +37,8 @@ function base(overrides: Commands = {}): Commands {
     "aula_connect/vacation/delete": () => null,
     "aula_connect/sick/report": () => ({ route: "aula" }),
     "aula_connect/sick/undo": () => ({ route: "aula" }),
-    "aula_connect/threads": () => THREADS,
-    "aula_connect/message/reply": () => null,
+    "aula_connect/child/thread/list": () => THREADS,
+    "aula_connect/thread/reply": () => null,
     ...overrides,
   };
 }
@@ -389,7 +389,7 @@ describe("a sick report with its message", () => {
       config: { vacation: false },
       commands: base({
         "aula_connect/sick/report": report.fn,
-        "aula_connect/message/reply": reply.fn,
+        "aula_connect/thread/reply": reply.fn,
       }),
     });
     await tap(card, '[data-detail="sick"]');
@@ -399,7 +399,7 @@ describe("a sick report with its message", () => {
     await settled(card);
     report.resolve({ route: "aula" });
     await settled(card);
-    expect(sentOf(hass, "message/reply")).toHaveLength(1);
+    expect(sentOf(hass, "thread/reply")).toHaveLength(1);
     reply.resolve(null);
     await settled(card);
     clean(frames.stop());
@@ -415,7 +415,7 @@ describe("a sick report with its message", () => {
         today: sickDay(false),
         config: { vacation: false },
         commands: base({
-          "aula_connect/message/reply": outcomes([outcome]),
+          "aula_connect/thread/reply": outcomes([outcome]),
           "aula_connect/unsettled/check": checks(["done"]),
         }),
       });
@@ -428,7 +428,7 @@ describe("a sick report with its message", () => {
         await tap(card, "dialog .check-again button", "Tjek igen");
       clean(frames.stop());
       expect(sentOf(hass, "sick/report")).toHaveLength(1);
-      expect(sentOf(hass, "message/reply")).toHaveLength(1);
+      expect(sentOf(hass, "thread/reply")).toHaveLength(1);
     },
   );
 });

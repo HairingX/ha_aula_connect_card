@@ -84,27 +84,27 @@ const FLOWS: readonly Flow[] = [
     name: "a post marked read",
     tag: NEWS,
     open: POST,
-    command: "post/seen",
+    command: "post/mark_seen",
     label: { da: "Markér som læst", en: "Mark as read" },
     button: BUTTON,
     done: { da: "Markeret som læst", en: "Marked as read" },
-    commands: { "aula_connect/posts/subscribe": () => POSTS },
-    answer: { marked: 1 },
+    commands: { "aula_connect/post/subscribe": () => POSTS },
+    answer: { notifications_deleted: 1 },
   },
   {
     name: "an album marked seen",
     tag: GALLERY,
     open: ALBUM_ONE,
-    command: "album/seen",
+    command: "album/mark_seen",
     label: { da: "Markér som set", en: "Mark as seen" },
     button: "dialog .gallery-seen .text-button",
     done: { da: "Markeret som set", en: "Marked as seen" },
     commands: {
-      "aula_connect/albums/subscribe": () => ALBUMS,
-      "aula_connect/album": () => ALBUM,
-      "aula_connect/album/opened": () => ({ marked: 0 }),
+      "aula_connect/album/subscribe": () => ALBUMS,
+      "aula_connect/album/get": () => ALBUM,
+      "aula_connect/album/mark_opened": () => ({ notifications_deleted: 0 }),
     },
-    answer: { marked: 2 },
+    answer: { notifications_deleted: 2 },
   },
 ];
 
@@ -155,24 +155,27 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
     expect(sentOf(hass, flow.command)).toHaveLength(1);
   });
 
-  it.each(["home_assistant_error", "not_allowed", "not_found", "invalid_format", "not_supported"])(
-    "refused with %s: says so, sends once, and offers it again",
-    async (code) => {
-      const { card, hass } = await start(flow, () => {
-        throw wsError(code, "Refused");
-      });
-      const frames = recordFrames(card);
-      await tap(card, flow.button, flow.label.da);
-      await flush(card);
-      const views = frames.stop();
-      clean(views);
-      expect(sentOf(hass, flow.command)).toHaveLength(1);
-      expect(all(card, "dialog .alert")).toHaveLength(1);
-      expect(windowText(card)).not.toContain(flow.done.da);
-      expect(busy(card, flow)).toBe(false);
-      expect(find(card, flow.button).textContent).toContain(flow.label.da);
-    },
-  );
+  it.each([
+    "home_assistant_error",
+    "not_allowed",
+    "not_found",
+    "invalid_format",
+    "service_validation_error",
+  ])("refused with %s: says so, sends once, and offers it again", async (code) => {
+    const { card, hass } = await start(flow, () => {
+      throw wsError(code, "Refused");
+    });
+    const frames = recordFrames(card);
+    await tap(card, flow.button, flow.label.da);
+    await flush(card);
+    const views = frames.stop();
+    clean(views);
+    expect(sentOf(hass, flow.command)).toHaveLength(1);
+    expect(all(card, "dialog .alert")).toHaveLength(1);
+    expect(windowText(card)).not.toContain(flow.done.da);
+    expect(busy(card, flow)).toBe(false);
+    expect(find(card, flow.button).textContent).toContain(flow.label.da);
+  });
 
   it("done though Aula answered with an error: says both", async () => {
     const { card, hass } = await start(flow, outcomes(["after"], flow.answer));
@@ -275,7 +278,7 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
         id: "u-own",
         command: flow.command,
         about:
-          flow.command === "post/seen"
+          flow.command === "post/mark_seen"
             ? { from: null, to: null, post_id: 9001 }
             : { from: null, to: null, album_id: 701 },
       }),
@@ -344,20 +347,20 @@ describe("an album's window while its pages come", () => {
     const list: Held[] = [];
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: {
-        "aula_connect/albums/subscribe": () => ALBUMS,
-        "aula_connect/album": holding(list),
+        "aula_connect/album/subscribe": () => ALBUMS,
+        "aula_connect/album/get": holding(list),
       },
     });
     const frames = recordFrames(card);
     await tap(card, ALBUM_ONE);
     await flush(card);
     expect(windowText(card)).toContain("Udflugt til skoven");
-    present(list[0]).resolve({ ...ALBUM, total: 7 });
+    present(list[0]).resolve({ ...ALBUM, media_count: 7, more: true });
     await flush(card);
     clean(frames.stop());
     expect(all(card, ".gallery-thumb")).toHaveLength(5);
-    expect(sentOf(hass, "album")).toEqual([
-      { type: "aula_connect/album", entry_id: "entry-a", album_id: 701, index: 0 },
+    expect(sentOf(hass, "album/get")).toEqual([
+      { type: "aula_connect/album/get", entry_id: "entry-a", album_id: 701, page: 0 },
     ]);
   });
 
@@ -365,8 +368,8 @@ describe("an album's window while its pages come", () => {
     let fail = true;
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: {
-        "aula_connect/albums/subscribe": () => ALBUMS,
-        "aula_connect/album": () => {
+        "aula_connect/album/subscribe": () => ALBUMS,
+        "aula_connect/album/get": () => {
           if (fail) throw wsError("home_assistant_error", "Aula could not be reached");
           return ALBUM;
         },
@@ -382,13 +385,13 @@ describe("an album's window while its pages come", () => {
     clean(frames.stop());
     expect(all(card, "dialog .alert")).toEqual([]);
     expect(all(card, ".gallery-thumb")).toHaveLength(5);
-    expect(sentOf(hass, "album")).toHaveLength(2);
+    expect(sentOf(hass, "album/get")).toHaveLength(2);
   });
 });
 
 describe("pictures opened and an album opened, as Aula marks them", () => {
   it.each([
-    ["answered", (): unknown => ({ marked: 1 })],
+    ["answered", (): unknown => ({ notifications_deleted: 1 })],
     [
       "refused",
       (): unknown => {
@@ -401,20 +404,25 @@ describe("pictures opened and an album opened, as Aula marks them", () => {
         throw lostCommand();
       },
     ],
-    ["unknown", outcomes(["unknown"])],
+    [
+      "not loaded",
+      (): unknown => {
+        throw wsError("not_found", "Not loaded");
+      },
+    ],
   ] as const)("an album opened %s is told once, and its window stands", async (_, answer) => {
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: {
-        "aula_connect/albums/subscribe": () => ALBUMS,
-        "aula_connect/album": () => ALBUM,
-        "aula_connect/album/opened": answer,
+        "aula_connect/album/subscribe": () => ALBUMS,
+        "aula_connect/album/get": () => ALBUM,
+        "aula_connect/album/mark_opened": answer,
       },
     });
     const frames = recordFrames(card);
     await tap(card, ALBUM_ONE);
     await flush(card);
     clean(frames.stop());
-    expect(sentOf(hass, "album/opened")).toHaveLength(1);
+    expect(sentOf(hass, "album/mark_opened")).toHaveLength(1);
     expect(all(card, "dialog .alert")).toEqual([]);
     expect(all(card, ".gallery-thumb")).toHaveLength(5);
     await tap(card, 'dialog [aria-label="Luk"]');
@@ -426,9 +434,9 @@ describe("pictures opened and an album opened, as Aula marks them", () => {
     });
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: {
-        "aula_connect/albums/subscribe": () => ALBUMS,
-        "aula_connect/album": () => ALBUM,
-        "aula_connect/media/shown": shown,
+        "aula_connect/album/subscribe": () => ALBUMS,
+        "aula_connect/album/get": () => ALBUM,
+        "aula_connect/media/mark_seen": shown,
       },
     });
     await tap(card, ALBUM_ONE);
@@ -437,7 +445,7 @@ describe("pictures opened and an album opened, as Aula marks them", () => {
     await flush(card);
     await tap(card, '.viewer-button[aria-label="Alle billeder"]');
     await flush(card);
-    expect(sentOf(hass, "media/shown")).toHaveLength(1);
+    expect(sentOf(hass, "media/mark_seen")).toHaveLength(1);
     expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(2);
     expect(all(card, "dialog .alert")).toEqual([]);
   });
@@ -446,9 +454,9 @@ describe("pictures opened and an album opened, as Aula marks them", () => {
     const list: Held[] = [];
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: {
-        "aula_connect/albums/subscribe": () => ALBUMS,
-        "aula_connect/album": () => ALBUM,
-        "aula_connect/media/shown": holding(list),
+        "aula_connect/album/subscribe": () => ALBUMS,
+        "aula_connect/album/get": () => ALBUM,
+        "aula_connect/media/mark_seen": holding(list),
       },
     });
     await tap(card, ALBUM_ONE);
@@ -457,8 +465,8 @@ describe("pictures opened and an album opened, as Aula marks them", () => {
     await tap(card, '.viewer-button[aria-label="Alle billeder"]');
     await tap(card, ".gallery-thumb");
     await tap(card, '.viewer-button[aria-label="Alle billeder"]');
-    expect(sentOf(hass, "media/shown")).toHaveLength(1);
-    present(list[0]).resolve({ marked: 1 });
+    expect(sentOf(hass, "media/mark_seen")).toHaveLength(1);
+    present(list[0]).resolve({ notifications_deleted: 1 });
     await flush(card);
     expect(all(card, ".gallery-thumb.is-unread")).toHaveLength(1);
   });
@@ -466,11 +474,11 @@ describe("pictures opened and an album opened, as Aula marks them", () => {
 
 describe("Opdater on Nyheder and Billeder", () => {
   it.each([
-    { tag: NEWS, kind: "posts", feed: { "aula_connect/posts/subscribe": () => POSTS } },
+    { tag: NEWS, kind: "post", feed: { "aula_connect/post/subscribe": () => POSTS } },
     {
       tag: GALLERY,
-      kind: "albums",
-      feed: { "aula_connect/albums/subscribe": () => ALBUMS },
+      kind: "album",
+      feed: { "aula_connect/album/subscribe": () => ALBUMS },
     },
   ])(
     "$kind: one read per tap while it runs, and a refusal said without losing the list",

@@ -56,6 +56,8 @@ import {
   EVERY_UNREAD,
   unreadItem,
   notificationItems,
+  notificationOf,
+  threadOf,
   UNREAD,
   VACATIONS,
 } from "../tests/fixtures/family.ts";
@@ -403,7 +405,15 @@ const NO_ORIGINAL = {
 
 // A thread longer than the screen: its window opens at the newest message.
 function olderThread(id: number, subject: string, time: string, text: string, children: number[]) {
-  return { id, subject, time, text, read: true, sensitive: false, children, from: "Karen Lund" };
+  return threadOf({
+    id,
+    subject,
+    time,
+    text,
+    child_ids: children,
+    started_by: "Karen Lund",
+    participants: ["Karen Lund"],
+  });
 }
 
 // The threads further back than the newest, as a page of them answers: the last there is.
@@ -422,10 +432,11 @@ const LONG_THREAD = {
     ...THREAD_MESSAGES.messages,
     ...Array.from({ length: 8 }, (_, index) => ({
       id: `long${String(8 - index)}`,
-      kind: "Message",
+      kind: "message",
       time: `2026-10-1${String(8 - index)}T12:00:00+02:00`,
       html: `<p>Besked ${String(8 - index)}. Husk at se i ugeplanen, der kan stå vigtig information.</p>`,
       from: { name: "Karen Lund", role: "employee", own: false },
+      attachments: [],
     })),
   ],
 };
@@ -494,18 +505,18 @@ function phone(): Shot[] {
     shot("gallery", "thu-1000", tall, { ...upright, tag: "album" }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
-      delays: { "aula_connect/album": 60_000 },
+      delays: { "aula_connect/album/get": 60_000 },
       tag: "album-coming",
     }),
     shot("gallery", "thu-1000", wide, {
       ...side,
-      delays: { "aula_connect/album": 60_000 },
+      delays: { "aula_connect/album/get": 60_000 },
       tag: "album-coming",
     }),
     shot("gallery", "thu-1000", wide, { ...side, tag: "album" }),
     shot("gallery", "thu-1000", tall, {
       ...upright,
-      answers: { "aula_connect/album": NO_ORIGINAL },
+      answers: { "aula_connect/album/get": NO_ORIGINAL },
       then: picture,
       touches: DOUBLE_TAP,
       wait: 400,
@@ -649,10 +660,10 @@ function phone(): Shot[] {
       phone: "portrait",
       allow: ["read_messages"],
       answers: {
-        "aula_connect/messages/subscribe": { ...MESSAGE_THREADS, more: true },
-        "aula_connect/threads/page": OLDER_THREADS,
+        "aula_connect/thread/subscribe": { ...MESSAGE_THREADS, more: true },
+        "aula_connect/thread/list": OLDER_THREADS,
       },
-      delays: { "aula_connect/threads/page": 60_000 },
+      delays: { "aula_connect/thread/list": 60_000 },
       wait: 200,
       tag: "more-coming",
     }),
@@ -661,7 +672,7 @@ function phone(): Shot[] {
       children: 2,
       phone: "portrait",
       allow: ["read_messages"],
-      answers: { "aula_connect/messages/subscribe": { ...MESSAGE_THREADS, more: true } },
+      answers: { "aula_connect/thread/subscribe": { ...MESSAGE_THREADS, more: true } },
       wait: 200,
       tag: "more-failed",
     }),
@@ -670,8 +681,8 @@ function phone(): Shot[] {
       phone: "portrait",
       allow: ["read_messages"],
       answers: {
-        "aula_connect/messages/subscribe": { ...MESSAGE_THREADS, more: true },
-        "aula_connect/threads/page": OLDER_THREADS,
+        "aula_connect/thread/subscribe": { ...MESSAGE_THREADS, more: true },
+        "aula_connect/thread/list": OLDER_THREADS,
       },
       wait: 200,
       tag: "no-more",
@@ -687,7 +698,7 @@ function phone(): Shot[] {
       children: 2,
       phone: "portrait",
       allow: ["read_messages"],
-      answers: { "aula_connect/thread": LONG_THREAD },
+      answers: { "aula_connect/thread/get": LONG_THREAD },
       dialog: '[data-detail="thread|601"]',
       tag: "thread-long",
     }),
@@ -696,7 +707,7 @@ function phone(): Shot[] {
       phone: "portrait",
       allow: ["read_messages"],
       answers: {
-        "aula_connect/thread": {
+        "aula_connect/thread/get": {
           ...LONG_THREAD,
           thread: { ...LONG_THREAD.thread, last_read: "long5" },
         },
@@ -708,7 +719,7 @@ function phone(): Shot[] {
       children: 2,
       phone: "portrait",
       allow: ["read_messages"],
-      answers: { "aula_connect/thread": ATTACHED_THREAD },
+      answers: { "aula_connect/thread/get": ATTACHED_THREAD },
       dialog: '[data-detail="thread|601"]',
       tag: "thread-attachments",
     }),
@@ -730,7 +741,7 @@ function phone(): Shot[] {
     shot("news", "thu-1000", tall, {
       children: 2,
       phone: "portrait",
-      answers: { "aula_connect/posts/subscribe": FORMATTED_POSTS },
+      answers: { "aula_connect/post/subscribe": FORMATTED_POSTS },
       dialog: '[data-detail="post|9001"]',
       tag: "post-formatted",
     }),
@@ -1113,7 +1124,7 @@ function comingShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
   return [
     shot("gallery", "thu-1000", tall, {
       ...look,
-      delays: { "aula_connect/albums/subscribe": 60_000 },
+      delays: { "aula_connect/album/subscribe": 60_000 },
       coming: true,
       tag: "albums-coming",
     }),
@@ -1164,11 +1175,11 @@ const SHARED = {
   ...WAITING,
   shared: ["day", "news", "gallery"] as const,
   answers: {
-    "aula_connect/posts/subscribe": {
+    "aula_connect/post/subscribe": {
       posts: POSTS.posts.map((post) => ({ ...post, unread: false })),
     },
-    "aula_connect/albums/subscribe": {
-      albums: ALBUMS.albums.map((album) => ({ ...album, unread: 0 })),
+    "aula_connect/album/subscribe": {
+      albums: ALBUMS.albums.map((album) => ({ ...album, unseen_count: 0 })),
     },
   },
 };
@@ -1181,7 +1192,10 @@ const INVITED = {
       unread: {
         ...UNREAD.unread,
         calendar: [
-          unreadItem("5:4712", { event_type: "invited_to_event", event_id: 4712 }),
+          unreadItem("5:4712", {
+            event_type: "invited_to_event_response_required",
+            event_id: 4712,
+          }),
           unreadItem("5:4711", {
             event_type: "invited_to_school_home_meeting",
             event_id: 4711,
@@ -1190,30 +1204,38 @@ const INVITED = {
         ],
       },
     },
-    "aula_connect/notifications/items:calendar": {
+    "aula_connect/notification/list:calendar": {
       kind: "calendar",
       clearable: true,
-      items: [
-        {
-          ...unreadItem("5:4712", { event_type: "invited_to_event", event_id: 4712 }),
-          time: "2026-10-26T09:00:00+01:00",
-          title: "Halloween-fest i SFO",
-          event: EVENT_DETAILS[4712],
-        },
-        {
-          ...unreadItem("5:4711", {
+      notifications: [
+        notificationOf(
+          unreadItem("5:4712", {
+            event_type: "invited_to_event_response_required",
+            event_id: 4712,
+          }),
+          {
+            time: "2026-10-26T09:00:00+01:00",
+            title: "Halloween-fest i SFO",
+            event: EVENT_DETAILS[4712],
+          },
+        ),
+        notificationOf(
+          unreadItem("5:4711", {
             event_type: "invited_to_school_home_meeting",
             event_id: 4711,
             child_id: 1001,
           }),
-          time: "2026-10-19T08:12:00+01:00",
-          title: "Skole-hjem-samtaler 3.B",
-          event: {
-            ...UNBOOKED_MEETING[4711],
-            deadline: local("2026-11-05", "23:00"),
+          {
+            time: "2026-10-19T08:12:00+01:00",
+            title: "Skole-hjem-samtaler 3.B",
+            event: {
+              ...UNBOOKED_MEETING[4711],
+              deadline: local("2026-11-05", "23:00"),
+            },
           },
-        },
+        ),
       ],
+      message_notification_count: null,
     },
   },
 };
@@ -2273,8 +2295,7 @@ for (const item of shots) {
     ),
     events: { ...EVENT_DETAILS, ...item.events },
     answers: {
-      "aula_connect/threads": THREADS,
-      "aula_connect/message/reply": null,
+      "aula_connect/child/thread/list": THREADS,
       "aula_connect/sick/check": {
         route: "aula",
         child_found: true,
@@ -2290,26 +2311,29 @@ for (const item of shots) {
       "aula_connect/vacation/create": null,
       "aula_connect/vacation/delete": null,
       "aula_connect/vacation_request/list": REQUESTS,
-      "aula_connect/posts/subscribe": POSTS,
-      "aula_connect/albums/subscribe": ALBUMS,
+      "aula_connect/post/subscribe": POSTS,
+      "aula_connect/album/subscribe": ALBUMS,
       "aula_connect/unread/subscribe": item.card === "notifications" ? EVERY_UNREAD : UNREAD,
       ...Object.fromEntries(
         UNREAD_KINDS.map((kind) => [
-          `aula_connect/notifications/items:${kind}`,
+          `aula_connect/notification/list:${kind}`,
           notificationItems({ kind }),
         ]),
       ),
-      "aula_connect/notifications/clear": { cleared: { pictures: 2 } },
-      "aula_connect/album": ALBUM,
-      "aula_connect/album/seen": { marked: 2 },
-      "aula_connect/messages/subscribe": MESSAGE_THREADS,
-      "aula_connect/thread": THREAD_MESSAGES,
-      "aula_connect/thread/read": { marked: true },
+      "aula_connect/notification/clear": {
+        cleared: [{ kind: "pictures", count: 2 }],
+        threads_unread: null,
+      },
+      "aula_connect/album/get": ALBUM,
+      "aula_connect/album/mark_seen": { notifications_deleted: 2 },
+      "aula_connect/thread/subscribe": MESSAGE_THREADS,
+      "aula_connect/thread/get": THREAD_MESSAGES,
+      "aula_connect/thread/mark_read": { changed: true },
       "aula_connect/thread/reply": { read: true },
-      "aula_connect/contact_groups/subscribe": CONTACT_GROUPS,
-      "aula_connect/contacts": CONTACTS,
+      "aula_connect/contact_group/subscribe": CONTACT_GROUPS,
+      "aula_connect/contact_group/get": CONTACTS,
       "aula_connect/opening_hours/get": OPENING_HOURS,
-      "aula_connect/post/seen": { marked: 1 },
+      "aula_connect/post/mark_seen": { notifications_deleted: 1 },
       "aula_connect/vacation_request/answer": null,
       "aula_connect/plan/overlap/get": { overlap: null },
       "aula_connect/plan/save": null,

@@ -97,7 +97,7 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       this,
       this.#changed,
       this.refresher(
-        "threads",
+        "thread",
         logins.map((entry) => entry.entry_id),
         "messages",
       ),

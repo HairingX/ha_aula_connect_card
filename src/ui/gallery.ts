@@ -73,6 +73,8 @@ interface AlbumWindow {
   media: Media[];
   /** How many it has in all. */
   total: number;
+  /** How many of its pages were read. */
+  pages: number;
   /** Whether a page is on its way. */
   busy: boolean;
   /** Why the last page could not be read. */
@@ -175,7 +177,7 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
   open.busy = true;
   open.error = undefined;
   state.requestUpdate();
-  fetchAlbum(state.callWS, item.entry.entry_id, item.album.id, open.media.length).then(
+  fetchAlbum(state.callWS, item.entry.entry_id, item.album.id, open.pages).then(
     (page) => {
       if (!open.found) {
         if (page.album === null) {
@@ -190,9 +192,11 @@ function readPage(item: GalleryItem, open: AlbumWindow, state: CardState): void 
       }
       const before = open.media.length;
       open.media = [...open.media, ...page.media];
-      // A later page with nothing, as of an album changed meanwhile, ends it at what was read, so
-      // that its foot does not ask Aula again and again.
-      open.total = before > 0 && page.media.length === 0 ? open.media.length : page.total;
+      open.pages += 1;
+      // The last page, or a later one with nothing, as of an album changed meanwhile, ends it at
+      // what was read, so that its foot does not ask Aula again and again.
+      open.total =
+        !page.more || (before > 0 && page.media.length === 0) ? open.media.length : page.total;
       open.busy = false;
       const now = Date.now();
       const kept = readNow(now).get(readKey(item));
@@ -311,7 +315,7 @@ function seenPart(
   follow(state, step);
   const listed = logins.flatMap((entry) =>
     concerning(state.waiting.list(), {
-      commands: ["album/seen"],
+      commands: ["album/mark_seen"],
       entryId: entry.entry_id,
       about: (about) => about.album_id === item.album.id,
     }),
@@ -828,6 +832,7 @@ export function openAlbum(
     told: new Set(),
     media: [],
     total: 0,
+    pages: 0,
     busy: false,
     error: undefined,
     shown: undefined,
@@ -867,6 +872,7 @@ export function openAlbum(
     const was = kept.open;
     open.media = was.media;
     open.total = was.total;
+    open.pages = was.pages;
     open.originals = was.originals;
     if (!found) open.item = was.item;
     open.found = true;

@@ -11,10 +11,10 @@ import {
 } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
-import type { Child } from "../../src/core/types.ts";
+import type { Child, MessageThread } from "../../src/core/types.ts";
 import { messagesView } from "../../src/model/messages.ts";
 import { firstUnread } from "../../src/ui/messages.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import {
   MESSAGE_THREADS,
   SECOND_ENTRY,
@@ -37,15 +37,16 @@ const READING: Child[] = CHILDREN.map((child) => ({
 const UNREAD: Child[] = CHILDREN.map((child) => ({ ...child, reads: ["day"] }));
 const IDA = present(READING[0]);
 const OSKAR = present(READING[1]);
+const LISTED = threadsOf(MESSAGE_THREADS);
 
 type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
-    "aula_connect/thread": () => THREAD_MESSAGES,
-    "aula_connect/thread/read": () => ({ marked: true }),
-    "aula_connect/thread/unread": () => ({ marked: true }),
+    "aula_connect/thread/subscribe": () => MESSAGE_THREADS,
+    "aula_connect/thread/get": () => THREAD_MESSAGES,
+    "aula_connect/thread/mark_read": () => ({ changed: true }),
+    "aula_connect/thread/mark_unread": () => ({ changed: true }),
     "aula_connect/thread/reply": () => ({ read: true }),
     ...overrides,
   };
@@ -107,8 +108,9 @@ describe("the messages", () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: [IDA],
       commands: commands({
-        "aula_connect/messages/subscribe": () => ({
-          threads: [{ ...MESSAGE_THREADS.threads[1], children: [] }, MESSAGE_THREADS.threads[0]],
+        "aula_connect/thread/subscribe": () => ({
+          threads: [{ ...MESSAGE_THREADS.threads[1], child_ids: [] }, MESSAGE_THREADS.threads[0]],
+          more: false,
         }),
       }),
     });
@@ -119,7 +121,9 @@ describe("the messages", () => {
     unmountAll();
     const { card: none } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/messages/subscribe": () => ({ threads: [] }) }),
+      commands: commands({
+        "aula_connect/thread/subscribe": () => ({ threads: [], more: false }),
+      }),
     });
     expect(texts(none, ".empty")).toEqual(["Ingen beskeder"]);
   });
@@ -127,14 +131,14 @@ describe("the messages", () => {
   it("says while the threads come, and why they could not be read", async () => {
     const { card: waiting } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/messages/subscribe": () => undefined }),
+      commands: commands({ "aula_connect/thread/subscribe": () => undefined }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
     unmountAll();
     const { card: broken } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/messages/subscribe": () => {
+        "aula_connect/thread/subscribe": () => {
           throw wsError("home_assistant_error", "Aula could not be reached");
         },
       }),
@@ -166,7 +170,7 @@ describe("the messages", () => {
     expect(texts(left, ".ov-tile").join()).not.toContain("Beskeder");
     expect(
       hass.connection.subscriptions.filter(
-        ({ message }) => message.type === "aula_connect/messages/subscribe",
+        ({ message }) => message.type === "aula_connect/thread/subscribe",
       ),
     ).toEqual([]);
   });
@@ -177,12 +181,12 @@ describe("a thread's window", () => {
     const threads = vi.fn(() => MESSAGE_THREADS);
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: [...READING, ...SECOND_ENTRY.map((child) => ({ ...child, allowed: [] }))],
-      commands: commands({ "aula_connect/messages/subscribe": threads }),
+      commands: commands({ "aula_connect/thread/subscribe": threads }),
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "thread")).toEqual([
-      { type: "aula_connect/thread", entry_id: IDA.entry_id, thread_id: 601 },
+    expect(asked(hass.callWS.mock.calls, "thread/get")).toEqual([
+      { type: "aula_connect/thread/get", entry_id: IDA.entry_id, thread_id: 601 },
     ]);
     expect(texts(card, "dialog .msg-from")).toEqual(["Dig", "Mette Jensen", "Karen Lund"]);
     expect(texts(card, "dialog .msg-text")).toEqual([
@@ -192,11 +196,11 @@ describe("a thread's window", () => {
     ]);
     expect(texts(card, "dialog .msg-note")).toEqual(["Modtagerne blev ændret · I går 12.00"]);
     expect(all(card, "dialog .msg.is-own")).toHaveLength(1);
-    expect(asked(hass.callWS.mock.calls, "thread/read")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread/mark_read")).toEqual([]);
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "thread/read")).toEqual([
-      { type: "aula_connect/thread/read", entry_id: IDA.entry_id, thread_id: 601 },
+    expect(asked(hass.callWS.mock.calls, "thread/mark_read")).toEqual([
+      { type: "aula_connect/thread/mark_read", entry_id: IDA.entry_id, thread_id: 601 },
     ]);
     expect(windowText(card)).toContain("Markeret som læst");
   });
@@ -222,15 +226,16 @@ describe("a thread's window", () => {
     });
     const reply = {
       id: "m5",
-      kind: "Message",
+      kind: "message",
       time: "2026-10-29T10:00:00+01:00",
       html: "<p>Ja.</p>",
       from: { name: "Ida Hansen", role: "guardian", own: true },
+      attachments: [],
     };
     let replied = false;
     const answers = {
       ...commands(),
-      "aula_connect/thread": () =>
+      "aula_connect/thread/get": () =>
         replied
           ? { ...THREAD_MESSAGES, messages: [reply, ...THREAD_MESSAGES.messages] }
           : THREAD_MESSAGES,
@@ -273,7 +278,7 @@ describe("a thread's window", () => {
     const answer = { ...THREAD_MESSAGES, thread: { ...THREAD_MESSAGES.thread, last_read: "m2" } };
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": () => answer }),
+      commands: commands({ "aula_connect/thread/get": () => answer }),
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
@@ -296,7 +301,7 @@ describe("a thread's window", () => {
     const page = { thread: { id: 1, subject: "", read: false, children: [] }, messages: [] };
     const messages = [{ id: "m3" }, { id: "m2" }, { id: "m1" }].map((message) => ({
       ...message,
-      kind: "Message",
+      kind: "message" as const,
       time: "",
       html: "",
       from: { name: null, role: "", own: false },
@@ -340,7 +345,7 @@ describe("a thread's window", () => {
     };
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": () => answer }),
+      commands: commands({ "aula_connect/thread/get": () => answer }),
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
@@ -380,7 +385,7 @@ describe("a thread's window", () => {
     const answer = { ...THREAD_MESSAGES, messages: [{ ...newest, html }, ...older] };
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": () => answer }),
+      commands: commands({ "aula_connect/thread/get": () => answer }),
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
@@ -401,11 +406,11 @@ describe("a thread's window", () => {
     });
     await tap(card, '[data-detail="thread|602"]');
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "thread/unread")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread/mark_unread")).toEqual([]);
     await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "thread/unread")).toEqual([
-      { type: "aula_connect/thread/unread", entry_id: IDA.entry_id, thread_id: 602 },
+    expect(asked(hass.callWS.mock.calls, "thread/mark_unread")).toEqual([
+      { type: "aula_connect/thread/mark_unread", entry_id: IDA.entry_id, thread_id: 602 },
     ]);
     expect(windowText(card)).toContain("Markeret som ulæst");
     expect(texts(card, "dialog .window-actions button")).toEqual(["Send svar til alle"]);
@@ -416,16 +421,17 @@ describe("a thread's window", () => {
   });
 
   it("names whoever wrote by their role where Aula Connect gives no name", async () => {
+    sendingOffContract();
     const roles = ["child", "employee", "", "other"].map((role, index) => ({
       id: `r${String(index)}`,
-      kind: index === 3 ? "MessageDeleted" : "Message",
+      kind: index === 3 ? "message_deleted" : "message",
       time: index === 2 ? "soon" : "2026-10-28T11:00:00+01:00",
       html: "<p>Hej</p>",
       from: { name: null, role, own: false },
     }));
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": () => ({ messages: roles }) }),
+      commands: commands({ "aula_connect/thread/get": () => ({ messages: roles }) }),
     });
     await tap(card, '[data-detail="thread|602"]');
     await settled(card);
@@ -438,6 +444,23 @@ describe("a thread's window", () => {
     ]);
   });
 
+  it("shows a message of a kind it does not know as written, with its text and sender, never as a change of recipients", async () => {
+    const [newest, ...rest] = THREAD_MESSAGES.messages;
+    const answer = {
+      ...THREAD_MESSAGES,
+      messages: [{ ...newest, kind: "other" }, ...rest],
+    };
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread/get": () => answer }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(texts(card, "dialog .msg-text")).toContain("Husk gummistøvler og madpakke.");
+    expect(texts(card, "dialog .msg-from")).toContain("Karen Lund");
+    expect(texts(card, "dialog .msg-note")).toEqual(["Modtagerne blev ændret · I går 12.00"]);
+  });
+
   it("reads nothing of a thread marked sensitive, saying to read it in Aula", async () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
@@ -447,7 +470,7 @@ describe("a thread's window", () => {
     await settled(card);
     expect(windowText(card)).toContain("Beskeden er markeret følsom. Læs den i Aula.");
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["Følsom"]);
-    expect(asked(hass.callWS.mock.calls, "thread")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread/get")).toEqual([]);
     expect(all(card, "dialog .window-actions")).toEqual([]);
   });
 
@@ -455,7 +478,7 @@ describe("a thread's window", () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/thread": () => {
+        "aula_connect/thread/get": () => {
           throw wsError("not_supported", "Sensitive");
         },
       }),
@@ -467,7 +490,7 @@ describe("a thread's window", () => {
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["Følsom"]);
     expect(all(card, "dialog textarea")).toEqual([]);
     expect(all(card, "dialog .window-actions")).toEqual([]);
-    expect(asked(hass.callWS.mock.calls, "thread")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "thread/get")).toHaveLength(1);
   });
 
   it("keeps the messages shown where reading the thread again after a reply fails", async () => {
@@ -475,7 +498,7 @@ describe("a thread's window", () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/thread": () => {
+        "aula_connect/thread/get": () => {
           reads += 1;
           if (reads > 1) throw wsError("home_assistant_error", "Aula could not be reached");
           return THREAD_MESSAGES;
@@ -487,7 +510,7 @@ describe("a thread's window", () => {
     await type(card, "dialog textarea", "Ja.");
     await tap(card, "dialog .window-actions button", "Send svar til alle");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "thread")).toHaveLength(2);
+    expect(asked(hass.callWS.mock.calls, "thread/get")).toHaveLength(2);
     expect(windowText(card)).toContain("Svaret er sendt til alle i tråden");
     expect(all(card, "dialog .alert")).toEqual([]);
     expect(texts(card, "dialog .msg-text")).toEqual([
@@ -500,7 +523,7 @@ describe("a thread's window", () => {
   it("says while the messages come, why they could not be read, and why marking failed", async () => {
     const { card: waiting } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": () => new Promise(() => undefined) }),
+      commands: commands({ "aula_connect/thread/get": () => new Promise(() => undefined) }),
     });
     await tap(waiting, '[data-detail="thread|601"]');
     expect(all(waiting, "dialog .status")).toHaveLength(1);
@@ -510,7 +533,7 @@ describe("a thread's window", () => {
     };
     const { card: broken } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread": down }),
+      commands: commands({ "aula_connect/thread/get": down }),
     });
     await tap(broken, '[data-detail="thread|601"]');
     await settled(broken);
@@ -518,7 +541,7 @@ describe("a thread's window", () => {
     unmountAll();
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread/read": down }),
+      commands: commands({ "aula_connect/thread/mark_read": down }),
     });
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
@@ -548,7 +571,7 @@ describe("a thread's window", () => {
     expect(send().disabled).toBe(true);
     await type(card, "dialog textarea", " Ja, regntøj. ");
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
-    const reads = asked(hass.callWS.mock.calls, "thread").length;
+    const reads = asked(hass.callWS.mock.calls, "thread/get").length;
     await tap(card, "dialog .window-actions button", "Send svar til alle");
     await settled(card);
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toEqual([
@@ -565,7 +588,7 @@ describe("a thread's window", () => {
       "Skriv et svar mere",
     ]);
     expect(all(card, "dialog textarea")).toEqual([]);
-    expect(asked(hass.callWS.mock.calls, "thread").length).toBeGreaterThan(reads);
+    expect(asked(hass.callWS.mock.calls, "thread/get").length).toBeGreaterThan(reads);
     await tap(card, "dialog .text-button", "Skriv et svar mere");
     expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe("");
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
@@ -630,7 +653,7 @@ describe("a thread's window", () => {
 
 describe("the messages as the card reads them", () => {
   it("shows a thread two logins share once, unread where either has not read it", () => {
-    const [first] = MESSAGE_THREADS.threads as [(typeof MESSAGE_THREADS.threads)[number]];
+    const [first] = LISTED as [MessageThread];
     const view = messagesView(
       [
         { entry: IDA, data: [{ ...first, read: true }], error: undefined, loading: false },
@@ -653,7 +676,7 @@ describe("the messages as the card reads them", () => {
   });
 
   it("keeps each login's threads in Aula's order, and weaves two logins' together by time", () => {
-    const [first] = MESSAGE_THREADS.threads as [(typeof MESSAGE_THREADS.threads)[number]];
+    const [first] = LISTED as [MessageThread];
     const at = (id: number, time: string) => ({ ...first, id, time, children: [] });
     const view = messagesView(
       [
@@ -677,10 +700,11 @@ describe("the messages as the card reads them", () => {
   });
 
   it("takes a thread and a message only with an id and a time, and their fields only with their types", async () => {
+    sendingOffContract();
     expect(
       threadsOf({
         threads: [
-          { id: 1, time: "2026-10-29T08:00:00+01:00", subject: 7, children: [1001, "x"] },
+          { id: 1, time: "2026-10-29T08:00:00+01:00", subject: 7, child_ids: [1001, "x"] },
           { id: 2 },
         ],
       }),
@@ -723,12 +747,12 @@ describe("the messages as the card reads them", () => {
       messages: [
         {
           id: "a",
-          kind: "",
+          kind: "other",
           time: "2026-10-29T08:00:00+01:00",
           html: "",
           from: { name: null, role: "", own: false },
           attachments: [
-            { name: "Brev.pdf", kind: "file", url: null },
+            { name: "Brev.pdf", kind: "other", url: null },
             { name: "Plan", kind: "link", url: "https://drive.example/plan" },
           ],
         },
@@ -738,7 +762,7 @@ describe("the messages as the card reads them", () => {
       fetchThread(
         () =>
           Promise.resolve({
-            thread: { id: 7, read: false, last_read: "m2", children: [1001, "x"] },
+            thread: { id: 7, read: false, last_read: "m2", child_ids: [1001, "x"] },
           }),
         "entry-a",
         7,
@@ -754,8 +778,13 @@ describe("the messages as the card reads them", () => {
     await expect(
       fetchThread(() => Promise.resolve({ thread: { id: "7" } }), "entry-a", 7),
     ).resolves.toMatchObject({ thread: null });
+    await expect(fetchThread(() => Promise.resolve(null), "entry-a", 7)).resolves.toEqual({
+      thread: null,
+      messages: [],
+      lastRead: undefined,
+    });
     await expect(
-      markThreadRead(() => Promise.resolve({ marked: true }), "entry-a", 1),
+      markThreadRead(() => Promise.resolve({ changed: true }), "entry-a", 1),
     ).resolves.toEqual({ marked: true, afterError: false });
     await expect(markThreadRead(() => Promise.resolve(null), "entry-a", 1)).resolves.toEqual({
       marked: false,
@@ -793,8 +822,8 @@ describe("a reply or a read mark Aula answered with an error", () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/messages/subscribe": () => readThreads,
-        "aula_connect/thread": () => ({
+        "aula_connect/thread/subscribe": () => readThreads,
+        "aula_connect/thread/get": () => ({
           ...THREAD_MESSAGES,
           thread: { ...THREAD_MESSAGES.thread, read: true },
         }),
@@ -812,7 +841,7 @@ describe("a reply or a read mark Aula answered with an error", () => {
       )
         button.click();
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "thread/unread")).toEqual([]);
+    expect(asked(hass.callWS.mock.calls, "thread/mark_unread")).toEqual([]);
     expect(asked(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
   });
 
@@ -855,7 +884,7 @@ describe("a reply or a read mark Aula answered with an error", () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands({
-        "aula_connect/thread/read": outcomes(["unknown"]),
+        "aula_connect/thread/mark_read": outcomes(["unknown"]),
         "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
@@ -870,13 +899,15 @@ describe("a reply or a read mark Aula answered with an error", () => {
     ]);
     expect(windowText(card)).toContain("Markeret som læst");
     expect(texts(card, "dialog .after-error")).toEqual([after("tråden er markeret som læst")]);
-    expect(asked(hass.callWS.mock.calls, "thread/read")).toHaveLength(1);
+    expect(asked(hass.callWS.mock.calls, "thread/mark_read")).toHaveLength(1);
   });
 
   it("says a thread was marked unread though Aula answered with an error", async () => {
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread/unread": outcomes(["after"], { marked: true }) }),
+      commands: commands({
+        "aula_connect/thread/mark_unread": outcomes(["after"], { changed: true }),
+      }),
     });
     await tap(card, '[data-detail="thread|602"]');
     await settled(card);

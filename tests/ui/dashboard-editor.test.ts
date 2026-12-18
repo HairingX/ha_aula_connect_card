@@ -5,7 +5,7 @@ import { assertDashboardConfig, dashboardForm, sharedWith } from "../../src/conf
 import { forget, knownThreads } from "../../src/core/memory.ts";
 import { AulaConnectDashboardEditor } from "../../src/ui/dashboard-editor.ts";
 import { fakeHass, present, settle } from "../fake-hass.ts";
-import { THREADS } from "../fixtures/family.ts";
+import { READ_THREADS, THREADS } from "../fixtures/family.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 interface Form extends HTMLElement {
@@ -67,13 +67,13 @@ describe("the dashboard's editor", () => {
     });
     const hass = fakeHass({
       children: [...CHILDREN, { ...present(CHILDREN[0]), entry_id: "entry-b" }],
-      commands: { "aula_connect/threads": threads },
+      commands: { "aula_connect/child/thread/list": threads },
     });
     element.hass = hass;
     element.setConfig({ type: "custom:aula-connect" });
     await settle();
     expect(threads).toHaveBeenCalledTimes(2);
-    expect(knownThreads().get(1001)).toEqual(THREADS.threads);
+    expect(knownThreads().get(1001)).toEqual(READ_THREADS.threads);
     expect(knownThreads().has(1002)).toBe(false);
   });
 

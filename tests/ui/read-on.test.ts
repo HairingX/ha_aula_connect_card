@@ -5,8 +5,8 @@ import { fetchThreadPage, threadsPageOf } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
-import { present, wsError } from "../fake-hass.ts";
-import { MESSAGE_THREADS, THREAD_MESSAGES } from "../fixtures/family.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
+import { MESSAGE_THREADS, THREAD_MESSAGES, threadOf } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { settled, tap, texts, type } from "./family-helpers.ts";
@@ -68,17 +68,16 @@ class Observer {
 }
 
 function older(id: number, fields: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
+  return threadOf({
     id,
     subject: `Ældre tråd ${String(id)}`,
     time: `2026-09-${String(30 - (id % 20)).padStart(2, "0")}T08:00:00+02:00`,
     text: "<p>Før</p>",
-    read: true,
-    sensitive: false,
-    children: [1001],
-    from: "Karen Lund",
+    child_ids: [1001],
+    started_by: "Karen Lund",
+    participants: ["Karen Lund"],
     ...fields,
-  };
+  });
 }
 
 type Pages = ((page: number) => unknown)[];
@@ -88,15 +87,15 @@ function commands(
   pages: Pages = [],
 ): Record<string, (message: Record<string, unknown>) => unknown> {
   return {
-    "aula_connect/messages/subscribe": () => ({ ...MESSAGE_THREADS, more }),
-    "aula_connect/threads/page": (message) => {
+    "aula_connect/thread/subscribe": () => ({ ...MESSAGE_THREADS, more }),
+    "aula_connect/thread/list": (message) => {
       const page = Number(message.page);
       const answer = pages[page - 1];
       return answer ? answer(page) : new Promise(() => undefined);
     },
-    "aula_connect/thread": () => THREAD_MESSAGES,
-    "aula_connect/thread/read": () => ({ marked: true }),
-    "aula_connect/thread/unread": () => ({ marked: true }),
+    "aula_connect/thread/get": () => THREAD_MESSAGES,
+    "aula_connect/thread/mark_read": () => ({ changed: true }),
+    "aula_connect/thread/mark_unread": () => ({ changed: true }),
     "aula_connect/thread/reply": () => ({ read: true }),
   };
 }
@@ -104,7 +103,7 @@ function commands(
 function asked(calls: readonly (readonly unknown[])[]): unknown[] {
   return calls
     .map(([message]) => message as Record<string, unknown>)
-    .filter((message) => message.type === "aula_connect/threads/page")
+    .filter((message) => message.type === "aula_connect/thread/list")
     .map((message) => [message.entry_id, message.page]);
 }
 
@@ -202,6 +201,7 @@ describe("reading on in the messages", () => {
     expect(texts(card, ".read-on-end")).toEqual(["Ikke flere tråde"]);
     expect(asked(hass.callWS.mock.calls)).toEqual([]);
     unmountAll();
+    sendingOffContract();
     const { card: unsaid } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands(undefined),
@@ -210,7 +210,7 @@ describe("reading on in the messages", () => {
     unmountAll();
     const { card: none } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: { "aula_connect/messages/subscribe": () => ({ threads: [], more: false }) },
+      commands: { "aula_connect/thread/subscribe": () => ({ threads: [], more: false }) },
     });
     expect(texts(none, ".empty")).toEqual(["Ingen beskeder"]);
     expect(all(none, ".read-on-end")).toEqual([]);
@@ -357,8 +357,8 @@ describe("reading on in the messages", () => {
     expect(all(card, '[data-detail="thread|604"].is-unread')).toHaveLength(1);
     await tap(card, '[data-detail="thread|604"]');
     await settled(card);
-    expect(sent(hass.callWS.mock.calls, "thread")).toEqual([
-      { type: "aula_connect/thread", entry_id: ENTRY, thread_id: 604, page: 1 },
+    expect(sent(hass.callWS.mock.calls, "thread/get")).toEqual([
+      { type: "aula_connect/thread/get", entry_id: ENTRY, thread_id: 604, page: 1 },
     ]);
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
     await settled(card);
@@ -399,28 +399,30 @@ describe("reading on in the messages", () => {
     await settled(card);
     await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
     await settled(card);
-    const asks = ["thread", "thread/read", "thread/unread", "thread/reply"].flatMap((kind) =>
-      sent(hass.callWS.mock.calls, kind).map((message) => [
-        message.type,
-        message.thread_id,
-        message.page,
-      ]),
+    const asks = ["thread/get", "thread/mark_read", "thread/mark_unread", "thread/reply"].flatMap(
+      (kind) =>
+        sent(hass.callWS.mock.calls, kind).map((message) => [
+          message.type,
+          message.thread_id,
+          message.page,
+        ]),
     );
     expect(asks).toEqual([
-      ["aula_connect/thread", 604, 1],
-      ["aula_connect/thread", 605, 1],
-      ["aula_connect/thread", 606, 2],
-      ["aula_connect/thread", 606, 2],
-      ["aula_connect/thread", 602, undefined],
-      ["aula_connect/thread/read", 604, 1],
-      ["aula_connect/thread/unread", 605, 1],
-      ["aula_connect/thread/unread", 602, undefined],
+      ["aula_connect/thread/get", 604, 1],
+      ["aula_connect/thread/get", 605, 1],
+      ["aula_connect/thread/get", 606, 2],
+      ["aula_connect/thread/get", 606, 2],
+      ["aula_connect/thread/get", 602, undefined],
+      ["aula_connect/thread/mark_read", 604, 1],
+      ["aula_connect/thread/mark_unread", 605, 1],
+      ["aula_connect/thread/mark_unread", 602, undefined],
       ["aula_connect/thread/reply", 606, 2],
     ]);
-    expect(sent(hass.callWS.mock.calls, "thread").at(-1)).not.toHaveProperty("page");
+    expect(sent(hass.callWS.mock.calls, "thread/get").at(-1)).not.toHaveProperty("page");
   });
 
   it("takes a page's threads and whether more follow only with their types", async () => {
+    sendingOffContract();
     expect(
       threadsPageOf({ threads: [{ id: 1, time: "2026-10-29T08:00:00+01:00" }], more: "yes" }),
     ).toEqual({

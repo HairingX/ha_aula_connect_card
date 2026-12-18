@@ -38,7 +38,7 @@ const REPLY: ListedFields = {
 };
 const CLEAR: ListedFields = {
   id: "u-clear",
-  command: "notifications/clear",
+  command: "notification/clear",
   about: { from: null, to: null, kind: "pictures" },
 };
 
@@ -81,9 +81,11 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
       contacts: null,
       notifications: null,
     };
-    expect(addressOf(listed({ id: "u-opened", command: "album/opened" }), paths)).toBeUndefined();
     expect(
-      addressOf(listed({ id: "u-clear", command: "notifications/clear" }), {
+      addressOf(listed({ id: "u-opened", command: "album/mark_opened" }), paths),
+    ).toBeUndefined();
+    expect(
+      addressOf(listed({ id: "u-clear", command: "notification/clear" }), {
         ...paths,
         notifications: "/aula/notifications",
       }),
@@ -127,7 +129,7 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
       card,
       hass,
       { ...SICK, status: "sending" },
-      { id: "u-opened", command: "album/opened" },
+      { id: "u-opened", command: "album/mark_opened" },
     );
     expect(all(card, ".aula-pending")).toEqual([]);
   });
