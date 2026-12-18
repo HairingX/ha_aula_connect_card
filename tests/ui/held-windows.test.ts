@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
+import { AulaConnectPresenceCard } from "../../src/cards/presence-card.ts";
 import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { infoAnswer, present, type FakeHass } from "../fake-hass.ts";
@@ -704,6 +705,12 @@ describe("every window that sends a change in Aula, by the change groups Aula Co
       expect(texts(card, CHECK)).toEqual([]);
     },
   );
+
+  it("finds no listed change concerning a window of a card not yet connected", () => {
+    const bare = document.createElement(PRESENCE);
+    if (!(bare instanceof AulaConnectPresenceCard)) throw new Error("not the presence card");
+    expect(bare.waiting.concerning({ commands: ["sick/report"] })).toEqual([]);
+  });
 });
 
 describe("every window that sends a change in Aula, its close button", () => {
