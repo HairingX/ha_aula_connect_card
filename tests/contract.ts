@@ -63,12 +63,7 @@ export function transcript(command: string): Transcript {
  * each with the name it sends now, null where it sends none: what they send and are answered is
  * not held to the contract until they leave this.
  */
-export const PENDING: Readonly<Record<string, string | null>> = {
-  "aula_connect/pack/change/create": "aula_connect/pack/changes/add",
-  "aula_connect/pack/standard/update": null,
-  "aula_connect/pack/thing/update": "aula_connect/pack/change/icon",
-  "aula_connect/pack/preview": "aula_connect/pack/preview",
-};
+export const PENDING: Readonly<Record<string, string | null>> = {};
 
 /** The commands the card sends now that the contract no longer has, beside those of `PENDING`. */
 export const RETIRING: ReadonlySet<string> = new Set<string>();

@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
-import { lostCommand, present, sendingOffContract, wsError, type FakeHass } from "../fake-hass.ts";
+import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -14,7 +14,7 @@ import { blanks, flashes, recordFrames } from "./frames.ts";
 const OVERVIEW = "aula-connect-overview-card";
 const WEEK = "aula-connect-week-card";
 const THURSDAY = "2026-10-29";
-const ADD = "aula_connect/pack/changes/add";
+const ADD = "aula_connect/pack/change/create";
 const DELETE = "aula_connect/pack/change/delete";
 
 const PACK: readonly PackItem[] = [
@@ -177,12 +177,12 @@ describe("Gem of a change of what is brought, while it runs", () => {
   });
 
   it.each([
-    ["home_assistant_error", "Aula Connect kunne ikke gemme"],
+    ["unknown_error", "Aula Connect kunne ikke gemme"],
     ["not_allowed", "Aula Connects indstillinger tillader ikke dette"],
     ["not_found", "Aula Connect kender ikke"],
     ["invalid_format", "bad field"],
-    ["not_supported", "Aula Connect kunne ikke gemme"],
-    ["not_done", "Aula Connect kunne ikke gemme"],
+    ["request_conflict", "Aula Connect kunne ikke gemme"],
+    ["in_progress", "Aula Connect kunne ikke gemme"],
   ])("refused slowly with %s, says why and offers Gem again", async (code, words) => {
     const slow = held();
     let refuse = true;
@@ -209,32 +209,6 @@ describe("Gem of a change of what is brought, while it runs", () => {
     refuse = false;
     await tap(card, "dialog .filled-button");
     expect(sent(hass, ADD)).toHaveLength(2);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
-  });
-
-  it("answered unknown, says it may be saved, and sends the very same change again on a tap", async () => {
-    let first = true;
-    const { card, hass } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({
-        [ADD]: () => {
-          if (!first) return { changes: [] };
-          first = false;
-          throw Object.assign(wsError("outcome_unknown", "x"), {
-            translation_placeholders: { unsettled_id: "u1" },
-          });
-        },
-      }),
-    );
-    await replaceBadetoj(card);
-    const frames = recordFrames(card);
-    await tap(card, "dialog .filled-button");
-    expect(texts(card, "dialog .alert")[0]).toContain("Svaret kom ikke tilbage");
-    await tap(card, "dialog .filled-button");
-    clean(frames.stop());
-    const [a, b] = sent(hass, ADD);
-    expect(b).toEqual(a);
     expect(windowText(card)).toContain("Ændringen er gemt.");
   });
 
@@ -282,7 +256,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
     const frames = recordFrames(card);
     await tap(card, "dialog .filled-button");
     expect(find(card, "dialog .filled-button").disabled).toBe(true);
-    slow.reject(wsError("home_assistant_error", "x"));
+    slow.reject(wsError("unknown_error", "x"));
     await settled(card);
     expect(texts(card, "dialog .info-line")).toContain("Gemt for Ida.");
     refuse = false;
@@ -321,7 +295,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
     const frames = recordFrames(card);
     await tap(card, "dialog .filled-button");
     expect(find(card, "dialog .filled-button").textContent.trim()).toBe("Saving…");
-    slow.reject(wsError("home_assistant_error", "x"));
+    slow.reject(wsError("unknown_error", "x"));
     await settled(card);
     const views = frames.stop();
     expect(broken(views)).toEqual([]);
@@ -365,12 +339,11 @@ describe("Slet of a change of what is brought, while it runs", () => {
   });
 
   it.each([
-    ["home_assistant_error", "kunne ikke slette"],
+    ["unknown_error", "kunne ikke slette"],
     ["not_allowed", "tillader ikke"],
     ["not_found", "kender ikke"],
     ["invalid_format", "bad"],
   ])("refused slowly with %s, says why beside it and offers Slet again", async (code, words) => {
-    sendingOffContract();
     const slow = held();
     let refuse = true;
     const { card, hass } = await mount(
@@ -549,22 +522,7 @@ describe("a window of what is brought, typed into", () => {
   });
 });
 describe("more answers", () => {
-  it("an add answered after_error, is said saved", async () => {
-    const { card, hass } = await mount(
-      OVERVIEW,
-      "thu-1000",
-      options({ [ADD]: () => ({ changes: [], after_error: true }) }),
-    );
-    await replaceBadetoj(card);
-    const frames = recordFrames(card);
-    await tap(card, "dialog .filled-button");
-    clean(frames.stop());
-    expect(sent(hass, ADD)).toHaveLength(1);
-    expect(windowText(card)).toContain("Ændringen er gemt.");
-  });
-
-  it("a delete answered unknown says it may delete again, and deletes again on a tap", async () => {
-    sendingOffContract();
+  it("a delete whose answer was lost says it may delete again, and deletes again on a tap", async () => {
     let first = true;
     const { card, hass } = await mount(
       OVERVIEW,
@@ -573,7 +531,7 @@ describe("more answers", () => {
         [DELETE]: () => {
           if (!first) return null;
           first = false;
-          throw wsError("outcome_unknown", "x");
+          throw lostCommand();
         },
       }),
     );
@@ -586,14 +544,13 @@ describe("more answers", () => {
   });
 
   it("a delete refused in English is said in English", async () => {
-    sendingOffContract();
     const { card } = await mount(
       OVERVIEW,
       "thu-1000",
       options(
         {
           [DELETE]: () => {
-            throw wsError("home_assistant_error", "x");
+            throw wsError("unknown_error", "x");
           },
         },
         { language: "en" },

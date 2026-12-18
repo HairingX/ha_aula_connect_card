@@ -121,17 +121,6 @@ function mend(what: string): void {
   if (strict) throw new Error(`Aula Connect sent ${what} outside its API`);
 }
 
-// What a command not yet moved to the API's contract answers is read as it comes, strictly or not.
-function loosely<T>(read: () => T): T {
-  const was = strict;
-  strict = false;
-  try {
-    return read();
-  } finally {
-    strict = was;
-  }
-}
-
 function list(value: unknown): unknown[] {
   if (Array.isArray(value)) return value as unknown[];
   mend("a list");
@@ -232,7 +221,6 @@ function packItem(item: Fields): PackItem | undefined {
   return {
     name: item.name,
     icon: or(item.icon, null),
-    text: or(item.text, null),
     subject: or(item.subject, null),
     contents: items(item.contents, packContent),
     changed: item.changed === true,
@@ -727,8 +715,9 @@ export function vacationAddMessage(
 }
 
 /**
- * Asks what children of one entry would bring on a day were `changes` kept for them that day, and
- * which would change nothing for each; it only reads.
+ * Asks what children of one entry would bring on a day were `changes` kept for them - as changes of
+ * that day, or applied to the family's standard where `standard` - and which would change nothing
+ * for each; it only reads.
  *
  * @throws The websocket error.
  */
@@ -738,6 +727,7 @@ export async function previewPack(
   childIds: readonly number[],
   date: Day,
   changes: readonly PackChangeItem[],
+  standard: boolean,
 ): Promise<PackPreview[]> {
   const answer = fields(
     await callWS({
@@ -746,25 +736,24 @@ export async function previewPack(
       child_ids: childIds,
       date,
       changes,
+      standard,
     }),
   );
-  return loosely(() =>
-    items(answer?.children, (child) =>
-      typeof child.child_id === "number"
-        ? {
-            child_id: child.child_id,
-            pack: items(child.pack, packItem),
-            idle: list(child.idle).filter((index): index is number => Number.isInteger(index)),
-          }
-        : undefined,
-    ),
+  return items(answer?.children, (child) =>
+    typeof child.child_id === "number"
+      ? {
+          child_id: child.child_id,
+          pack: items(child.pack, packItem),
+          idle: list(child.idle).filter((index): index is number => Number.isInteger(index)),
+        }
+      : undefined,
   );
 }
 
 /**
- * Keeps changes to what children of one entry bring, all or none, from `from` to `to` (null until
- * further notice), as the connection's user, sent once. `request` names the decision: sent again
- * with the same one, the changes are kept only once.
+ * Keeps changes to what children of one entry bring, all or none, from `from` to `to`, both
+ * included, as the connection's user. Sent again with the same `requestKey`, the key of the tap,
+ * they are kept only once.
  *
  * @throws ChangeFailed for any error, with the changes as they were sent.
  */
@@ -772,37 +761,59 @@ export async function addPackChanges(
   callWS: CallWS,
   entryId: string,
   childIds: readonly number[],
-  period: { readonly from: Day; readonly to: Day | null },
+  period: { readonly from: Day; readonly to: Day },
   changes: readonly PackChangeItem[],
-  request: string,
+  requestKey: string,
 ): Promise<void> {
   await sendChange(callWS, {
-    type: "aula_connect/pack/changes/add",
+    type: "aula_connect/pack/change/create",
     entry_id: entryId,
     child_ids: childIds,
-    from: period.from,
-    to: period.to,
+    start: period.from,
+    end: addDays(period.to, 1),
     changes,
-    request,
+    request_key: requestKey,
   });
 }
 
 /**
- * Sets the icon of the thing a change to what is packed brings, or takes it away with null. Sent
- * again, it changes nothing more.
+ * Applies changes to the family's standard of what children of one entry always bring, all or
+ * none. Sent again with the same `requestKey`, the key of the tap, they are applied only once.
+ *
+ * @throws ChangeFailed for any error, with the changes as they were sent.
+ */
+export async function updatePackStandard(
+  callWS: CallWS,
+  entryId: string,
+  childIds: readonly number[],
+  changes: readonly PackChangeItem[],
+  requestKey: string,
+): Promise<void> {
+  await sendChange(callWS, {
+    type: "aula_connect/pack/standard/update",
+    entry_id: entryId,
+    child_ids: childIds,
+    changes,
+    request_key: requestKey,
+  });
+}
+
+/**
+ * Sets the icon of a thing an entry's family brings, by its name, wherever it is brought, or takes
+ * it away with null. Sent again, it sets nothing more.
  *
  * @throws ChangeFailed for any error, with the change as it was sent.
  */
-export async function setPackChangeIcon(
+export async function setThingIcon(
   callWS: CallWS,
   entryId: string,
-  changeId: string,
+  thing: string,
   icon: string | null,
 ): Promise<void> {
   await sendChange(callWS, {
-    type: "aula_connect/pack/change/icon",
+    type: "aula_connect/pack/thing/update",
     entry_id: entryId,
-    change_id: changeId,
+    thing,
     icon,
   });
 }
@@ -1681,7 +1692,7 @@ export function packErrorText(error: unknown, t: Translate): string {
   if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
   // Aula Connect keeps a change once per request, and a change it no longer keeps is deleted all
   // the same: one whose answer did not come is safe to send again from its window.
-  if (error instanceof ChangeFailed && (error.lost || error.code === "outcome_unknown"))
+  if (error instanceof ChangeFailed && error.lost)
     return t(
       error.sent.type === "aula_connect/pack/change/delete"
         ? "packNoAnswerDelete"

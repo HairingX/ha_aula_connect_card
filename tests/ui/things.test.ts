@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
-import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -16,7 +16,6 @@ const THURSDAY = "2026-10-29";
 
 const BAG = packItem("Idrætstaske", {
   icon: "mdi:bag-personal",
-  text: "Pakkes aftenen før.",
   subject: "IDR",
   contents: [
     { name: "Håndklæde", icon: "mdi:shower-head" },
@@ -27,7 +26,7 @@ const BAG = packItem("Idrætstaske", {
 const PACK: readonly PackItem[] = [
   BAG,
   packItem("Badetøj", { subject: "IDR" }),
-  packItem("Madpakke", { text: "Uden nødder." }),
+  packItem("Madpakke"),
 ];
 const CHANGES: readonly PackChange[] = [
   packChange("c1", { from: THURSDAY, to: THURSDAY }),
@@ -98,22 +97,14 @@ describe("a thing to bring", () => {
     expect(day?.getAttribute("style")).toBe("");
   });
 
-  it("opens a window only where it holds something, has a text or a change touches it", async () => {
-    // A thing's text is the pack window's, not moved to the API's contract yet.
-    sendingOffContract();
+  it("opens a window only where it holds something or a change touches it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([]) }));
-    expect(texts(card, ".nx-chip-more .sr")).toEqual([
-      "Vis Idrætstaske",
-      "(ændret)",
-      "Vis Madpakke",
-    ]);
+    expect(texts(card, ".nx-chip-more .sr")).toEqual(["Vis Idrætstaske", "(ændret)"]);
   });
 });
 
 describe("a thing's window", () => {
-  it("lists what it holds for the child, with icons, its text, and the changes that touched it", async () => {
-    // A thing's text is the pack window's, not moved to the API's contract yet.
-    sendingOffContract();
+  it("lists what it holds for the child, with icons, and the changes that touched it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".nx-pack .nx-chip-more");
     expect(texts(card, "dialog .detail-title")).toEqual(["Idrætstaske"]);
@@ -125,7 +116,6 @@ describe("a thing's window", () => {
       "mdi:shower-head",
       "mdi:shoe-sneaker",
     ]);
-    expect(texts(card, "dialog .thing-text")).toEqual(["Pakkes aftenen før."]);
     expect(texts(card, "dialog .pack-change-title")).toEqual([
       "Indesko i stedet for Sko i Idrætstaske",
       "Også Idrætstaske til Idræt",
@@ -145,16 +135,6 @@ describe("a thing's window", () => {
     expect(texts(card, "dialog .pack-change-sub")).toEqual([
       "Fra 1. okt. til 30. nov. · Lise Testesen",
     ]);
-  });
-
-  it("with only a text shows the text", async () => {
-    // A thing's text is the pack window's, not moved to the API's contract yet.
-    sendingOffContract();
-    const { card } = await mount(OVERVIEW, "thu-1000", options());
-    await tap(card, ".nx-pack .nx-chip-more", "Madpakke");
-    expect(all(card, "dialog .thing-contents")).toEqual([]);
-    expect(texts(card, "dialog .thing-text")).toEqual(["Uden nødder."]);
-    expect(texts(card, "dialog .detail-heading")).toEqual([]);
   });
 
   it("deletes a change on a tap, once, and leaves it out from then on", async () => {
@@ -229,8 +209,6 @@ describe("a thing's window", () => {
   });
 
   it("shows what Aula Connect sends now while it is open", async () => {
-    // A thing's text is the pack window's, not moved to the API's contract yet.
-    sendingOffContract();
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".nx-pack .nx-chip-more");
     const week = hass.connection.subscriptions.find(
@@ -240,10 +218,10 @@ describe("a thing's window", () => {
     const data = packed([])(present(CHILDREN[0]));
     week?.callback({
       ...data,
-      pack: { [THURSDAY]: [{ ...BAG, contents: [], text: "Ny tekst." }] },
+      pack: { [THURSDAY]: [{ ...BAG, contents: [{ name: "Voks", icon: null }] }] },
     });
     await settled(card);
-    expect(texts(card, "dialog .thing-text")).toEqual(["Ny tekst."]);
+    expect(texts(card, "dialog .thing-contents li")).toEqual(["Voks"]);
     expect(all(card, "dialog .pack-change")).toEqual([]);
   });
 
@@ -284,18 +262,13 @@ describe("a thing on the board", () => {
 
 describe("a thing in the week", () => {
   it("opens its window from Husk, for the day's child", async () => {
-    // A thing's text is the pack window's, not moved to the API's contract yet.
-    sendingOffContract();
     const { card } = await mount(WEEK, "thu-1010", options());
     expect(texts(card, '[data-block="task"] .nx-chip-name')).toEqual([
       "Idrætstaske",
       "Badetøj",
       "Madpakke",
     ]);
-    expect(texts(card, '[data-block="task"] .nx-chip-more')).toEqual([
-      "Vis Idrætstaske (ændret)",
-      "Vis Madpakke",
-    ]);
+    expect(texts(card, '[data-block="task"] .nx-chip-more')).toEqual(["Vis Idrætstaske (ændret)"]);
     await tap(card, '[data-block="task"] .nx-chip-more');
     expect(texts(card, "dialog .detail-meta")).toEqual(["Til Ida"]);
     expect(texts(card, "dialog .thing-contents li")).toEqual(["Håndklæde", "Indesko"]);
@@ -415,7 +388,14 @@ describe("the icon of a thing a change brings, in its window", () => {
     const { card, hass } = await mount(
       OVERVIEW,
       "thu-1000",
-      options({ week: brought(), commands: { "aula_connect/pack/change/icon": () => ({}) } }),
+      options({
+        week: brought(),
+        commands: {
+          "aula_connect/pack/thing/update": () => ({
+            thing: { name: "Kastanjer", icon: "mdi:leaf" },
+          }),
+        },
+      }),
     );
     await tap(card, ".nx-pack .nx-chip-more", "Kastanjer");
     expect(all(card, "dialog .icon-choice")).toEqual([]);
@@ -424,9 +404,9 @@ describe("the icon of a thing a change brings, in its window", () => {
     await tap(card, 'dialog [aria-labelledby="line-icon"] .icon-choice[aria-label="Blade"]');
     await tap(card, "dialog .pack-save");
     expect(hass.callWS).toHaveBeenCalledWith({
-      type: "aula_connect/pack/change/icon",
+      type: "aula_connect/pack/thing/update",
       entry_id: "entry-a",
-      change_id: "c4",
+      thing: "Kastanjer",
       icon: "mdi:leaf",
     });
   });

@@ -62,6 +62,7 @@ import {
   VACATIONS,
 } from "../tests/fixtures/family.ts";
 import { GO_HOME_WITH, plansOf } from "../tests/fixtures/plans.ts";
+import { type Wire, wireChild, wirePlans, wireToday, wireWeek } from "../tests/fixtures/wire.ts";
 import {
   EVENT_DETAILS,
   local,
@@ -371,16 +372,16 @@ const PLANNING = { children: 2, allow: ["presence_plans"] } as const;
 
 // Ida's institution closes early today, and Oskar's is closed for a planning day.
 const HOURS_ANSWERS = {
-  "aula_connect/opening_hours#1001": {
+  "aula_connect/opening_hours/get#1001": {
     ...OPENING_HOURS,
     days: OPENING_HOURS.days.map((day) =>
       day.date === "2026-10-29" ? { ...day, close: "14:00" } : day,
     ),
   },
-  "aula_connect/opening_hours#1002": {
+  "aula_connect/opening_hours/get#1002": {
     closed_days: [
       ...OPENING_HOURS.closed_days,
-      { name: "Planlægningsdag", start: "2026-10-29", end: "2026-10-29" },
+      { name: "Planlægningsdag", start: "2026-10-29", end: "2026-10-30" },
     ],
     days: OPENING_HOURS.days.map((day) =>
       day.date === "2026-10-29" ? { ...day, closed: true, open: null, close: null } : day,
@@ -831,7 +832,7 @@ function phone(): Shot[] {
   ];
 }
 
-// The standard's things: the bag holds what each child takes, and the packed lunch says what.
+// The standard's things: the bag holds what each child takes.
 const THINGS: readonly PackContent[] = [
   { name: "Idrætstaske", icon: "mdi:bag-personal" },
   { name: "Drikkedunk", icon: null },
@@ -852,9 +853,7 @@ function bag(child: Child, shoes = "Indendørssko"): PackContent[] {
   ];
 }
 
-const LUNCH = packItem("Madpakke", {
-  text: "Uden nødder: der er en klassekammerat med allergi.",
-});
+const LUNCH = packItem("Madpakke");
 
 /** Returns the standard's things for a subject and a child, the bag holding `shoes`. */
 function bagged(child: Child, subject: string, shoes?: string): PackItem[] {
@@ -862,7 +861,6 @@ function bagged(child: Child, subject: string, shoes?: string): PackItem[] {
     return [
       packItem("Idrætstaske", {
         icon: "mdi:bag-personal",
-        text: "Pakkes aftenen før, og tømmes når den kommer hjem.",
         contents: bag(child, shoes),
         changed: shoes !== undefined,
       }),
@@ -1068,7 +1066,7 @@ function iconShots(theme: "light" | "dark", locale: "da" | "en-US"): Shot[] {
       locale,
       phone: "portrait",
       dialog: ".nx-pack .nx-pack-head .nx-action >> nth=0",
-      then: [...PACK_EDITS, 'dialog .pack-until option[value="open"]'],
+      then: [...PACK_EDITS, 'dialog .pack-until option[value="always"]'],
       answers: PACK_PREVIEW,
       scroll: "dialog .pack-save",
       tag: "pack-change-save",
@@ -1813,6 +1811,12 @@ function iconPath(icon: string): string {
 }
 
 const bundle = readFileSync("dist/aula-connect-card.js", "utf8");
+// The API the copy of Aula Connect's contract states, as `aula_connect/info` answers it.
+const CONTRACT = JSON.parse(readFileSync("contract/aula_connect.api.json", "utf8")) as {
+  readonly api: number;
+  readonly revision: number;
+  readonly groups: Readonly<Record<string, readonly string[]>>;
+};
 // The bundle's icons, and those the shots' configurations set, as for a thing.
 const named = bundle + readFileSync("scripts/screenshot.ts", "utf8");
 const icons = Object.fromEntries(
@@ -1855,11 +1859,13 @@ body { margin: 0; padding: 16px; background: var(--primary-background-color);
 interface Mount {
   tag: string;
   config: Record<string, unknown>;
-  children: readonly Child[];
-  data: Record<string, WeekData>;
+  /** The children as \`aula_connect/child/subscribe\` lists them. */
+  children: readonly Wire[];
+  /** Each child's week as the API sends it, by its key. */
+  data: Record<string, Wire>;
   range: DayRange;
   /** The data of the days beyond the range a browsed card asks for, by `extraKey`. */
-  extra: Record<string, WeekData>;
+  extra: Record<string, Wire>;
   /** What `aula_connect/event` answers, by the event's id. */
   events: Readonly<Record<number, unknown>>;
   /** What the other commands answer, by their type, or by their type and `#` a child's id. */
@@ -1909,17 +1915,15 @@ function mount(arg: Mount): void {
       const answer: Promise<unknown> =
         kind in arg.answers
           ? Promise.resolve(arg.answers[kind])
-          : message.type === "aula_connect/child/subscribe"
-            ? Promise.resolve({ children: arg.children })
-            : message.type === "aula_connect/event/get" && arg.events[Number(message.event_id)]
-              ? Promise.resolve(arg.events[Number(message.event_id)])
-              : login in arg.answers
-                ? Promise.resolve(arg.answers[login])
-                : own in arg.answers
-                  ? Promise.resolve(arg.answers[own])
-                  : message.type in arg.answers
-                    ? Promise.resolve(arg.answers[message.type])
-                    : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
+          : message.type === "aula_connect/event/get" && arg.events[Number(message.event_id)]
+            ? Promise.resolve(arg.events[Number(message.event_id)])
+            : login in arg.answers
+              ? Promise.resolve(arg.answers[login])
+              : own in arg.answers
+                ? Promise.resolve(arg.answers[own])
+                : message.type in arg.answers
+                  ? Promise.resolve(arg.answers[message.type])
+                  : Promise.reject(new Error(`unexpected ${JSON.stringify(message)}`));
       return delay === undefined
         ? answer
         : answer.then(
@@ -1945,6 +1949,12 @@ function mount(arg: Mount): void {
           return Promise.resolve(() => Promise.resolve());
         }
         const type = String(message.type);
+        if (type === "aula_connect/child/subscribe") {
+          setTimeout(() => {
+            callback({ children: arg.children });
+          }, 0);
+          return Promise.resolve(() => Promise.resolve());
+        }
         if (message.child_id === undefined && type.endsWith("/subscribe")) {
           const login = `${type}@${String(message.entry_id)}`;
           const sent = login in arg.answers ? arg.answers[login] : arg.answers[type];
@@ -2252,27 +2262,32 @@ for (const item of shots) {
       ...item.config,
     },
     children: scenario.children.map((child) =>
-      item.shared
-        ? { ...child, own: false, reads: item.shared, allowed: [] }
-        : {
-            ...child,
-            reads: [
-              ...child.reads,
-              "unread" as const,
-              ...(item.allow?.includes("read_messages") ? (["messages"] as const) : []),
-              ...(item.allow?.includes("contacts") ? (["contacts"] as const) : []),
-            ],
-            allowed: [
-              ...child.allowed,
-              ...(item.allow ?? []).filter((change): change is Change => change !== "contacts"),
-            ],
-          },
+      wireChild(
+        item.shared
+          ? { ...child, own: false, reads: item.shared, allowed: [] }
+          : {
+              ...child,
+              reads: [
+                ...child.reads,
+                "unread" as const,
+                ...(item.allow?.includes("read_messages") ? (["messages"] as const) : []),
+                ...(item.allow?.includes("contacts") ? (["contacts"] as const) : []),
+              ],
+              allowed: [
+                ...child.allowed,
+                ...(item.allow ?? []).filter((change): change is Change => change !== "contacts"),
+              ],
+            },
+      ),
     ),
     data: Object.fromEntries(
       children.map((child) => {
         const data = scenario.data(child);
         const brought = { ...data, ...(item.pack ?? STANDARD)(child, data) };
-        return [childKey(child), { ...brought, ...item.ticked?.(child, brought) }];
+        return [
+          childKey(child),
+          wireWeek({ ...brought, ...item.ticked?.(child, brought) }, { ...range }),
+        ];
       }),
     ),
     range,
@@ -2283,11 +2298,14 @@ for (const item of shots) {
           ? [
               [
                 extraKey(childKey(child), days),
-                {
-                  ...weekData(days.start),
-                  ...(item.pack ?? STANDARD)(child, weekData(days.start)),
-                  ...days,
-                },
+                wireWeek(
+                  {
+                    ...weekData(days.start),
+                    ...(item.pack ?? STANDARD)(child, weekData(days.start)),
+                    ...days,
+                  },
+                  { ...days },
+                ),
               ],
             ]
           : [];
@@ -2295,6 +2313,13 @@ for (const item of shots) {
     ),
     events: { ...EVENT_DETAILS, ...item.events },
     answers: {
+      "aula_connect/info": {
+        api: CONTRACT.api,
+        revision: CONTRACT.revision,
+        version: "0.0.0",
+        change_groups: CONTRACT.groups,
+        deprecated: [],
+      },
       "aula_connect/child/thread/list": THREADS,
       "aula_connect/sick/check": {
         route: "aula",
@@ -2307,7 +2332,7 @@ for (const item of shots) {
       "aula_connect/sick/undo": { route: "aula" },
       "aula_connect/vacation/list": VACATIONS,
       // Ida has no vacation: she is at school while Oskar is on his.
-      "aula_connect/vacations#1001": { vacations: [] },
+      "aula_connect/vacation/list#1001": { vacations: [] },
       "aula_connect/vacation/create": null,
       "aula_connect/vacation/delete": null,
       "aula_connect/vacation_request/list": REQUESTS,
@@ -2349,16 +2374,21 @@ for (const item of shots) {
     },
     delays: item.delays ?? {},
     today: Object.fromEntries(
-      scenario.children.map((child) => [childKey(child), (item.today ?? familyToday)(child)]),
+      scenario.children.map((child) => [
+        childKey(child),
+        wireToday((item.today ?? familyToday)(child)),
+      ]),
     ),
     plans: Object.fromEntries(
       scenario.children.map((child) => [
         String(child.child_id),
-        plansOf({
-          child_id: child.child_id,
-          start: scenario.monday,
-          end: addDays(scenario.monday, 7 * 54),
-        }) as { days: { date: string }[] },
+        wirePlans(
+          plansOf({
+            child_id: child.child_id,
+            start: scenario.monday,
+            end: addDays(scenario.monday, 7 * 54),
+          }),
+        ) as { days: { date: string }[] },
       ]),
     ),
     states: STATES,

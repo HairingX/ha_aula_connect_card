@@ -92,17 +92,22 @@ export function presentAt(
     .map((item) => ({ name: item.name, icon: item.icon }));
 }
 
-/** How long the changes of a save last: the day shown alone, until further notice, or to a date. */
-export type PackUntil = "day" | "open" | "date";
+/** How long the changes of a save last: the day shown alone, always, or to a date. */
+export type PackUntil = "day" | "always" | "date";
+
+/** What a save keeps: changes of the days from `from` to `to`, both included, or of the standard. */
+export type PackPeriod =
+  { readonly always: false; readonly from: Day; readonly to: Day } | { readonly always: true };
 
 /**
- * Returns the last day changes made from `from` last: `from` itself, null until further notice, or
- * the date given; undefined while the date is missing or before `from`.
+ * Returns what changes made from `from` are saved as: changes of `from` itself, changes of the
+ * family's standard, always, or changes to the date given; undefined while the date is missing or
+ * before `from`.
  */
-export function packTo(until: PackUntil, date: string, from: Day): Day | null | undefined {
-  if (until === "day") return from;
-  if (until === "open") return null;
-  return date === "" || date < from ? undefined : date;
+export function packPeriod(until: PackUntil, date: string, from: Day): PackPeriod | undefined {
+  if (until === "always") return { always: true };
+  if (until === "day") return { always: false, from, to: from };
+  return date === "" || date < from ? undefined : { always: false, from, to: date };
 }
 
 /**

@@ -107,7 +107,8 @@ set up: the README.
     nothing.
   - Every change is sent once, on a tap, through the entry the child's day, the plans or the
     event were read through, with `request_key`, a key of its own, new for every tap and for every
-    item a retry sends again. Where its answer was lost, `aula_connect/request/get` with that key
+    item a retry sends again; the saves of what is brought, which keep theirs and are never asked
+    after, are below. Where its answer was lost, `aula_connect/request/get` with that key
     and `age`, the seconds since the tap by the wall clock, is asked once connected, and where the
     window's own listed change is listed no more: `preparing` is asked again after a second,
     `not_sent` offers the change again, `forgotten` - and any answer the cards cannot read - says
@@ -144,12 +145,18 @@ set up: the README.
   - A tick of a task or a thing packed shows at once, is taken back where it fails, and waits for
     the connection while it is down, by a note under its list; `not_found` says the task or the
     thing is no longer there.
-  - The window that changes what is brought asks its preview after each change made in it, never
-    when it opens: for the child opened, with the changes that bring a thing, for what a thing
-    holds; for the other children chosen, through the entry each is read through, noting the
-    changes idle for each. While it is asked the list stays as it was, only the newest answer
-    counts, and one that failed is said with **Try again**, never keeping the save back. Its saves
-    are safe to send again, so one whose answer was lost is offered again in its window, not held.
+  - The window that changes what is brought saves the day shown or the days to a date as dated
+    changes, `aula_connect/pack/change/create`, and **Always** as changes of the family's standard,
+    `aula_connect/pack/standard/update`; a thing's icon is set by `aula_connect/pack/thing/update`,
+    and a thing has no text. It asks its preview after each change made in it, never when it
+    opens, with `standard` where the changes are always: for the child opened, with the changes
+    that bring a thing, for what a thing holds; for the other children chosen, through the entry
+    each is read through, noting the changes idle for each. While it is asked the list stays as it
+    was, only the newest answer counts, and one that failed is said with **Try again**, never
+    keeping the save back. Each tap's save has a `request_key` of its own for each entry, as a key
+    is known across Aula Connect's logins. Its saves are safe to send again, so one whose answer
+    was lost is offered again in its window, not held, and sent again under the same keys, so
+    that Aula Connect keeps it only once.
   - The news are read through the subscription and **Refresh** alone. The pictures are marked seen
     as Aula marks them: an album opened, a picture opened, and "Mark as seen". Messages asks the
     threads further back a page at a time as the foot of its list nears the screen, never again by
