@@ -292,7 +292,7 @@ function addWindow(
     ${listedNotes(
       state,
       concerning(state.waiting.list(), {
-        commands: ["vacation/add"],
+        commands: ["vacation/create"],
         children: chosen.map((item) => item.family.child.child_id),
         about: (about) => !valid || meetsDays(about, draft.start, draft.end),
       }),

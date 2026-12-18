@@ -24,13 +24,13 @@ export type Commands = Record<string, (message: Record<string, unknown>) => unkn
 
 export function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/plans/subscribe": plansOf,
-    "aula_connect/opening_hours": () => OPENING_HOURS,
-    "aula_connect/go_home_with": () => GO_HOME_WITH,
-    "aula_connect/plan/save": () => ({ saved: true }),
-    "aula_connect/plan/overlap": () => ({ overlap: null }),
-    "aula_connect/plan/delete_repeat": () => ({ deleted: true }),
-    "aula_connect/pickup/add": () => ({ added: true }),
+    "aula_connect/plan/subscribe": plansOf,
+    "aula_connect/opening_hours/get": () => OPENING_HOURS,
+    "aula_connect/go_home_with/list": () => GO_HOME_WITH,
+    "aula_connect/plan/save": () => ({ after_error: false }),
+    "aula_connect/plan/overlap/get": () => ({ overlap: null }),
+    "aula_connect/plan/repeat/delete": () => ({ after_error: false }),
+    "aula_connect/pickup/create": () => ({ after_error: false }),
     ...overrides,
   };
 }

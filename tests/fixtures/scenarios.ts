@@ -14,6 +14,7 @@ import {
   events,
   EVERY_CHANGE,
   holidayFortnight,
+  idOf,
   local,
   MEETING,
   PARTY,
@@ -270,18 +271,6 @@ export const SCENARIOS: readonly Scenario[] = [
     fortnight("2026-10-26", saturdayLesson),
   ),
   scenario(
-    "thu-1930-allcancelled",
-    "Thursday 19:30: every one of Ida's lessons on Friday is cancelled",
-    "2026-10-29",
-    "19:30",
-    fortnight("2026-10-26", (data) => ({
-      ...data,
-      lessons: data.lessons.map((lesson) =>
-        lesson.start.startsWith("2026-10-30") ? { ...lesson, status: "Aflyst" } : lesson,
-      ),
-    })),
-  ),
-  scenario(
     "thu-1930-reminders",
     "Thursday 19:30: the week plan's reminders, one of them long",
     "2026-10-29",
@@ -333,7 +322,7 @@ export const SCENARIOS: readonly Scenario[] = [
       ...data,
       lessons: data.lessons.flatMap((lesson) =>
         lesson.start.startsWith("2026-10-30") && lesson.start < "2026-10-30T10:00"
-          ? [lesson, { ...lesson, id: `${String(lesson.id)}-2`, title: "2Lær", teachers: [] }]
+          ? [lesson, { ...lesson, id: Number(lesson.id) * 100 + 2, title: "2Lær", teachers: [] }]
           : [lesson],
       ),
     })),
@@ -429,7 +418,7 @@ export const SCENARIOS: readonly Scenario[] = [
         events: [
           ...away.events,
           {
-            id: "camp",
+            id: 801,
             start: local("2026-11-03", "08:00"),
             end: local("2026-11-05", "14:00"),
             all_day: false,
@@ -467,7 +456,7 @@ function saturdayLesson(data: WeekData): WeekData {
     lessons: [
       ...data.lessons,
       {
-        id: "sat",
+        id: 802,
         start: local("2026-10-31", "09:00"),
         end: local("2026-10-31", "12:00"),
         title: "IDR",
@@ -544,19 +533,20 @@ function crowded(data: WeekData, count: number, names: readonly string[]): WeekD
 
 function timed(id: string, title: string, start: string, end: string, type: string) {
   return {
-    id,
+    id: idOf(id),
     start: local("2026-10-30", start),
     end: local("2026-10-30", end),
     all_day: false,
     title,
     type,
     location: null,
+    occurrence: null,
   };
 }
 
 function note(date: string, id: number, type: string, subject: string, content: string): Task {
   return {
-    id,
+    id: String(id),
     date,
     type,
     title: null,
@@ -582,7 +572,7 @@ function stress(data: WeekData): WeekData {
       .filter((lesson) => !lesson.start.startsWith(fri))
       .concat([
         {
-          id: "s1",
+          id: 803,
           start: local(fri, "08:00"),
           end: local(fri, "09:30"),
           title: "UUV",
@@ -591,16 +581,16 @@ function stress(data: WeekData): WeekData {
           status: "substitute",
         },
         {
-          id: "s2",
+          id: 804,
           start: local(fri, "10:05"),
           end: local(fri, "11:35"),
           title: "HÅN",
           teachers: ["Lars Krogh"],
           location: "Sløjd",
-          status: "Flyttet til lokale 117 pga. vandskade",
+          status: null,
         },
         {
-          id: "s3",
+          id: 805,
           start: local(fri, "12:10"),
           end: local(fri, "13:40"),
           title: "3.B Kristendomskundskab og filosofi",
@@ -658,7 +648,7 @@ function stress(data: WeekData): WeekData {
       ]),
     events: data.events.concat([
       {
-        id: "x1",
+        id: 806,
         start: fri,
         end: "2026-10-31",
         all_day: true,

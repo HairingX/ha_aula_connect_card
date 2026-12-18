@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
-import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
+import { lostCommand, present, sendingOffContract, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -221,7 +221,7 @@ describe("Gem of a change of what is brought, while it runs", () => {
         [ADD]: () => {
           if (!first) return { changes: [] };
           first = false;
-          throw Object.assign(wsError("unknown", "x"), {
+          throw Object.assign(wsError("outcome_unknown", "x"), {
             translation_placeholders: { unsettled_id: "u1" },
           });
         },
@@ -370,6 +370,7 @@ describe("Slet of a change of what is brought, while it runs", () => {
     ["not_found", "kender ikke"],
     ["invalid_format", "bad"],
   ])("refused slowly with %s, says why beside it and offers Slet again", async (code, words) => {
+    sendingOffContract();
     const slow = held();
     let refuse = true;
     const { card, hass } = await mount(
@@ -563,6 +564,7 @@ describe("more answers", () => {
   });
 
   it("a delete answered unknown says it may delete again, and deletes again on a tap", async () => {
+    sendingOffContract();
     let first = true;
     const { card, hass } = await mount(
       OVERVIEW,
@@ -571,7 +573,7 @@ describe("more answers", () => {
         [DELETE]: () => {
           if (!first) return null;
           first = false;
-          throw wsError("unknown", "x");
+          throw wsError("outcome_unknown", "x");
         },
       }),
     );
@@ -584,6 +586,7 @@ describe("more answers", () => {
   });
 
   it("a delete refused in English is said in English", async () => {
+    sendingOffContract();
     const { card } = await mount(
       OVERVIEW,
       "thu-1000",

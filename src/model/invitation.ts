@@ -43,8 +43,8 @@ export type AnswerProblem = "answer" | "scope" | "none" | "room";
 export function answerDraft(details: EventDetails): AnswerDraft {
   return {
     answer: null,
-    adults: details.participants?.adults ?? 0,
-    children: details.participants?.children ?? 0,
+    adults: details.participants?.adult_count ?? 0,
+    children: details.participants?.child_count ?? 0,
     scope: null,
   };
 }
@@ -66,7 +66,7 @@ export function asksScope(details: EventDetails): boolean {
 export function roomFor(details: EventDetails): number | undefined {
   const { participants } = details;
   if (participants?.free == null) return undefined;
-  return participants.free + (participants.adults ?? 0) + (participants.children ?? 0);
+  return participants.free + (participants.adult_count ?? 0) + (participants.child_count ?? 0);
 }
 
 /** Returns what keeps an answer from being sent; undefined where it can be. */
@@ -96,8 +96,8 @@ export function answerRequest(details: EventDetails, draft: AnswerDraft): EventA
       series === null || (series.can_answer_series && draft.scope === "series")
         ? null
         : series.occurrence,
-    adults: numbers ? draft.adults : null,
-    children: numbers ? draft.children : null,
+    adult_count: numbers ? draft.adults : null,
+    child_count: numbers ? draft.children : null,
   };
 }
 
@@ -155,7 +155,9 @@ export function waitingEvents(
     if (event === null || found.has(id)) continue;
     const { details } = event;
     const unbooked = children.filter((child) =>
-      event.invited.some((invited) => invited.id === child.child_id && invited.booked === null),
+      event.invited.some(
+        (invited) => invited.child_id === child.child_id && invited.booked === null,
+      ),
     );
     const book = details.meeting !== null && !details.deadline_passed && unbooked.length > 0;
     if (!book && !awaitsAnswer(details)) continue;
@@ -165,7 +167,7 @@ export function waitingEvents(
       event,
       kind: book ? "book" : "answer",
       children: book ? unbooked : [],
-      deadline: details.response_deadline,
+      deadline: details.deadline,
     });
   }
   // One without a deadline comes after those with one.

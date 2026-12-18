@@ -9,7 +9,7 @@ import {
   newTap,
   withRequest,
 } from "../../src/core/api.ts";
-import { wsError } from "../fake-hass.ts";
+import { sendingOffContract, wsError } from "../fake-hass.ts";
 
 // An error as Home Assistant's websocket sends one with Aula Connect's placeholders.
 function named(code: string, placeholders: Record<string, unknown>): Error {
@@ -26,7 +26,7 @@ describe("a tap's request key", () => {
     expect(callWS).toHaveBeenCalledWith({
       type: "aula_connect/sick/report",
       child_id: 1001,
-      request: "tap-1",
+      request_key: "tap-1",
     });
     const keys = new Set([newRequest(), newRequest(), newRequest()]);
     expect(keys.size).toBe(3);
@@ -37,7 +37,7 @@ describe("a tap's request key", () => {
 describe("the listed change a failed change names", () => {
   it("is its own where it went without telling, and the one that held it back where refused", () => {
     const sent = { type: "aula_connect/sick/report" };
-    expect(new ChangeFailed(named("unknown", { unsettled_id: "u1" }), sent).held).toEqual({
+    expect(new ChangeFailed(named("outcome_unknown", { unsettled_id: "u1" }), sent).held).toEqual({
       id: "u1",
       same: true,
     });
@@ -47,9 +47,9 @@ describe("the listed change a failed change names", () => {
     expect(
       new ChangeFailed(named("unsettled", { unsettled_id: "u3", same: "true" }), sent).held,
     ).toEqual({ id: "u3", same: true });
-    expect(new ChangeFailed(named("unknown", {}), sent).held).toBeUndefined();
+    expect(new ChangeFailed(named("outcome_unknown", {}), sent).held).toBeUndefined();
     expect(new ChangeFailed(named("not_done", { unsettled_id: "u4" }), sent).held).toBeUndefined();
-    expect(new ChangeFailed(wsError("unknown", "No"), sent).held).toBeUndefined();
+    expect(new ChangeFailed(wsError("outcome_unknown", "No"), sent).held).toBeUndefined();
     expect(new ChangeFailed(null, sent).held).toBeUndefined();
   });
 });
@@ -57,16 +57,39 @@ describe("the listed change a failed change names", () => {
 describe("reading back a listed change", () => {
   it("asks by its id alone, and answers what was found of each of the user's children", async () => {
     const callWS = vi.fn(() =>
-      Promise.resolve({ result: "unknown", found: { "1001": "done", "1002": "maybe", x: 3 } }),
+      Promise.resolve({ result: "unknown", found: [{ child_id: 1001, status: "done" }] }),
     );
     await expect(checkListed(callWS, "u1")).resolves.toEqual({
       result: "unknown",
       found: { "1001": "done" },
     });
-    expect(callWS).toHaveBeenCalledWith({ type: "aula_connect/check", unsettled_id: "u1" });
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/unsettled/check",
+      unsettled_id: "u1",
+    });
     await expect(
-      checkListed(() => Promise.resolve({ result: "not_done", found: { "7": "not_done" } }), "u1"),
+      checkListed(
+        () => Promise.resolve({ result: "not_done", found: [{ child_id: 7, status: "not_done" }] }),
+        "u1",
+      ),
     ).resolves.toEqual({ result: "not_done", found: { "7": "not_done" } });
+    await expect(
+      checkListed(() => Promise.resolve({ result: "done", found: [] }), "u1"),
+    ).resolves.toEqual({ result: "done", found: {} });
+  });
+
+  it("leaves out what it cannot read of what was found", async () => {
+    sendingOffContract();
+    await expect(
+      checkListed(
+        () =>
+          Promise.resolve({
+            result: "unknown",
+            found: [{ child_id: 1001, status: "done" }, { child_id: 1002, status: "maybe" }, 3],
+          }),
+        "u1",
+      ),
+    ).resolves.toEqual({ result: "unknown", found: { "1001": "done" } });
     await expect(checkListed(() => Promise.resolve({ result: "done" }), "u1")).resolves.toEqual({
       result: "done",
       found: {},
@@ -75,10 +98,11 @@ describe("reading back a listed change", () => {
 
   it("tells nothing where the change is still on its way, is listed no more, or the read fails", async () => {
     await expect(
-      checkListed(() => Promise.resolve({ result: "sending", found: {} }), "u1"),
-    ).resolves.toEqual({ result: "unknown", found: {} });
-    await expect(
       checkListed(() => Promise.reject(wsError("not_found", "No")), "u1"),
+    ).resolves.toEqual({ result: "unknown", found: {} });
+    sendingOffContract();
+    await expect(
+      checkListed(() => Promise.resolve({ result: "sending", found: [] }), "u1"),
     ).resolves.toEqual({ result: "unknown", found: {} });
     await expect(checkListed(() => Promise.resolve(null), "u1")).resolves.toEqual({
       result: "unknown",
@@ -97,8 +121,8 @@ describe("what became of a tap", () => {
       status: "preparing",
     });
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/request",
-      request: "tap-1",
+      type: "aula_connect/request/get",
+      request_key: "tap-1",
       age: expect.any(Number) as unknown,
     });
     const answering = (answer: unknown) => () => Promise.resolve(answer);
@@ -139,7 +163,7 @@ describe("what became of a tap", () => {
     ).resolves.toEqual({ status: "unsettled", held: { id: "u3", same: true }, change: null });
     await expect(
       askRequest(answering({ status: "unsettled", same: true, change: "done" }), TAP),
-    ).resolves.toEqual({ status: "unknown" });
+    ).resolves.toEqual({ status: "forgotten" });
   });
 
   it("tells how long ago the tap was made by the wall clock, never less than nothing", async () => {
@@ -156,8 +180,8 @@ describe("what became of a tap", () => {
       vi.setSystemTime(tap.at - 5_000);
       await askRequest(callWS, tap);
       expect(asked).toEqual([
-        { type: "aula_connect/request", request: tap.key, age: 90.5 },
-        { type: "aula_connect/request", request: tap.key, age: 0 },
+        { type: "aula_connect/request/get", request_key: tap.key, age: 90.5 },
+        { type: "aula_connect/request/get", request_key: tap.key, age: 0 },
       ]);
     } finally {
       vi.useRealTimers();
@@ -170,11 +194,8 @@ describe("what became of a tap", () => {
     });
   });
 
-  it("is never seen where nothing is kept of it, and fails as the connection does", async () => {
-    await expect(askRequest(() => Promise.resolve({ status: "unknown" }), TAP)).resolves.toEqual({
-      status: "unknown",
-    });
-    await expect(askRequest(() => Promise.resolve(null), TAP)).resolves.toEqual({
+  it("is never seen where nothing was sent, and fails as the connection does", async () => {
+    await expect(askRequest(() => Promise.resolve({ status: "not_sent" }), TAP)).resolves.toEqual({
       status: "unknown",
     });
     const lost = wsError("3", "Connection lost");
@@ -182,28 +203,51 @@ describe("what became of a tap", () => {
   });
 });
 
+describe("what became of a tap, told in a way the cards cannot read", () => {
+  it("cannot be told, so that the change is looked for in Aula before it is sent again", async () => {
+    sendingOffContract();
+    for (const answer of [{ status: "queued" }, { status: "unknown" }, {}, null])
+      await expect(askRequest(() => Promise.resolve(answer), TAP)).resolves.toEqual({
+        status: "forgotten",
+      });
+  });
+});
+
 describe("the user's listed changes", () => {
   const change = {
     id: "u1",
-    command: "vacation/add",
+    command: "vacation/create",
+    groups: ["vacations"],
     entry_id: "entry-a",
     status: "unknown",
     sent: "2026-11-02T08:00:00+01:00",
-    about: { from: "2026-11-09", to: "2026-11-13" },
+    about: {
+      start: "2026-11-09",
+      end: "2026-11-14",
+      repeat: null,
+      event_id: null,
+      occurrence: null,
+      thread_id: null,
+      post_id: null,
+      album_id: null,
+      vacation_request_id: null,
+      kind: null,
+    },
     same: "abc",
-    children: [1001, "x", 1002],
-    found: { "1001": "done" },
+    child_ids: [1001, 1002],
+    found: [{ child_id: 1001, status: "done" }],
     title: null,
     comment: "Til bedsteforældre",
     text: null,
-    untold: ["text", 3],
+    untold: ["text"],
   };
 
-  it("are taken with the fields the cards read, the oldest first", () => {
+  it("are taken with the fields the cards read, its days by the last, the oldest first", () => {
     expect(listedOf({ changes: [change] })).toEqual([
       {
         id: "u1",
-        command: "vacation/add",
+        command: "vacation/create",
+        groups: ["vacations"],
         entry_id: "entry-a",
         status: "unknown",
         sent: "2026-11-02T08:00:00+01:00",
@@ -215,7 +259,6 @@ describe("the user's listed changes", () => {
           thread_id: null,
           post_id: null,
           album_id: null,
-          media_id: null,
           request_id: null,
           kind: null,
           repeat: null,
@@ -231,27 +274,28 @@ describe("the user's listed changes", () => {
     ]);
   });
 
-  it("tell what they are about, and leave out one that cannot be shown", () => {
-    const [thread, bare] = listedOf({
+  it("tell what they are about, and how a change of a child's plans repeats", () => {
+    const [thread, weekly] = listedOf({
       changes: [
         {
           ...change,
           command: "thread/read",
           status: "done",
           about: {
-            from: null,
-            to: null,
+            ...change.about,
+            start: null,
+            end: null,
             thread_id: 42,
             kind: "messages",
             occurrence: "2026-11-03",
           },
           title: "Tur i skoven",
         },
-        { id: "u2", command: "post/seen", status: "sending", sent: "2026-11-02T09:00:00Z" },
-        { ...change, id: 7 },
-        { ...change, status: "settled" },
-        { ...change, command: null },
-        { ...change, sent: null },
+        {
+          ...change,
+          command: "plan/save",
+          about: { ...change.about, start: "2026-11-02", end: null, repeat: "weekly" },
+        },
       ],
     });
     expect(thread?.about).toMatchObject({
@@ -260,13 +304,37 @@ describe("the user's listed changes", () => {
       occurrence: "2026-11-03",
     });
     expect([thread?.status, thread?.title]).toEqual(["done", "Tur i skoven"]);
+    expect(weekly?.about).toMatchObject({ from: "2026-11-02", to: null, repeat: "weekly" });
+  });
+
+  it("leave out one that cannot be shown, and what they cannot read of one", () => {
+    sendingOffContract();
+    const [bare, odd] = listedOf({
+      changes: [
+        { id: "u2", command: "post/seen", status: "sending", sent: "2026-11-02T09:00:00Z" },
+        {
+          ...change,
+          child_ids: [1001, "x"],
+          untold: ["text", 3],
+          about: { start: "2026-11-02", repeat: "daily" },
+        },
+        { ...change, id: 7 },
+        { ...change, status: "settled" },
+        { ...change, command: null },
+        { ...change, sent: null },
+      ],
+    });
     expect(bare).toEqual({
       id: "u2",
       command: "post/seen",
+      groups: [],
       entry_id: "",
       status: "sending",
       sent: "2026-11-02T09:00:00Z",
-      about: { from: null, to: null },
+      about: {
+        from: null,
+        to: null,
+      },
       same: "u2",
       children: [],
       found: {},
@@ -275,25 +343,7 @@ describe("the user's listed changes", () => {
       text: null,
       untold: [],
     });
+    expect([odd?.children, odd?.untold, odd?.about.repeat]).toEqual([[1001], ["text"], null]);
     expect(listedOf(null)).toEqual([]);
-  });
-
-  it("tell how a change of a child's plans repeats, and nothing of a repeat they do not know", () => {
-    const [weekly, odd] = listedOf({
-      changes: [
-        {
-          ...change,
-          command: "plan/save",
-          about: { from: "2026-11-02", to: null, repeat: "weekly" },
-        },
-        {
-          ...change,
-          command: "plan/save",
-          about: { from: "2026-11-02", to: null, repeat: "daily" },
-        },
-      ],
-    });
-    expect(weekly?.about.repeat).toBe("weekly");
-    expect(odd?.about.repeat).toBeNull();
   });
 });

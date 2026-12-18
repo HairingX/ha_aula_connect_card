@@ -44,11 +44,11 @@ export function todayOf(child: Child): Record<string, unknown> {
   return child.child_id === IDA_CHILD.child_id
     ? {
         presence: {
-          status: 3,
+          status: "present",
           check_in: "07:05",
           check_out: null,
-          planned_in: "07:00",
-          planned_out: "15:30",
+          planned_entry: "07:00",
+          planned_exit: "15:30",
           exit_with: "Mor",
         },
         sick: { route: "aula", today: false, since: null, wrote_yesterday: false },
@@ -56,11 +56,11 @@ export function todayOf(child: Child): Record<string, unknown> {
       }
     : {
         presence: {
-          status: 0,
+          status: "not_present",
           check_in: null,
           check_out: null,
-          planned_in: "07:45",
-          planned_out: "14:30",
+          planned_entry: "07:45",
+          planned_exit: "14:30",
           exit_with: null,
         },
         sick: { route: "aula", today: false, since: null, wrote_yesterday: false },
@@ -76,7 +76,7 @@ export function goneHomeOf(child: Child): Record<string, unknown> {
     ...day,
     presence: {
       ...(day.presence as Record<string, unknown>),
-      status: 8,
+      status: "checked_out",
       check_in: ida ? "07:05" : "07:50",
       check_out: ida ? "15:10" : "14:35",
     },
@@ -111,45 +111,47 @@ export const VACATIONS = {
     {
       id: 71,
       start: "2026-12-21",
-      end: "2026-12-23",
+      end: "2026-12-24",
       comment: "Til bedsteforældre",
       editable: true,
     },
-    { id: 72, start: "2026-10-01", end: "2026-10-02", comment: "", editable: true },
-    { id: 73, start: "2026-10-29", end: "2026-10-30", comment: "", editable: false },
+    { id: 72, start: "2026-10-01", end: "2026-10-03", comment: "", editable: true },
+    { id: 73, start: "2026-10-29", end: "2026-10-31", comment: "", editable: false },
   ],
 };
 
 /** The vacation requests to Oskar: the Christmas holiday awaiting an answer, and the winter one answered. */
 export const REQUESTS = {
-  requests: [
+  vacation_requests: [
     {
       id: 91,
       title: "Juleferie",
       start: "2026-12-21",
-      end: "2026-12-23",
+      end: "2026-12-24",
       deadline: "2026-11-20",
+      deadline_passed: false,
       missing_answer: true,
       note: "Giv besked om, hvilke dage jeres barn kommer i SFO.",
       times_required: true,
       days: [
-        { date: "2026-12-21", is_coming: null, entry_time: null, exit_time: null },
-        { date: "2026-12-22", is_coming: null, entry_time: null, exit_time: null },
-        { date: "2026-12-23", is_coming: null, entry_time: null, exit_time: null },
+        { date: "2026-12-21", is_coming: null, entry: null, exit: null },
+        { date: "2026-12-22", is_coming: null, entry: null, exit: null },
+        { date: "2026-12-23", is_coming: null, entry: null, exit: null },
       ],
     },
     {
       id: 92,
       title: "",
       start: "2027-02-15",
-      end: "2027-02-16",
+      end: "2027-02-17",
       deadline: null,
+      deadline_passed: false,
       missing_answer: false,
       note: "",
       times_required: false,
       days: [
-        { date: "2027-02-15", is_coming: true, entry_time: null, exit_time: null },
-        { date: "2027-02-16", is_coming: false, entry_time: null, exit_time: null },
+        { date: "2027-02-15", is_coming: true, entry: null, exit: null },
+        { date: "2027-02-16", is_coming: false, entry: null, exit: null },
       ],
     },
   ],
@@ -234,12 +236,12 @@ const HOURS_WEEK = [
  */
 export const OPENING_HOURS = {
   closed_days: [
-    { name: "Efterårsferie", start: "2026-10-12", end: "2026-10-16" },
-    { name: "Juleferie", start: "2026-12-21", end: "2027-01-03" },
-    { name: "Planlægningsdag", start: "2026-11-06", end: "2026-11-06" },
-    { name: "Vinterferie", start: "2027-02-15", end: "2027-02-19" },
-    { name: "Påskeferie", start: "2027-03-25", end: "2027-03-29" },
-    { name: "Grundlovsdag", start: "2027-06-05", end: "2027-06-05" },
+    { name: "Efterårsferie", start: "2026-10-12", end: "2026-10-17" },
+    { name: "Juleferie", start: "2026-12-21", end: "2027-01-04" },
+    { name: "Planlægningsdag", start: "2026-11-06", end: "2026-11-07" },
+    { name: "Vinterferie", start: "2027-02-15", end: "2027-02-20" },
+    { name: "Påskeferie", start: "2027-03-25", end: "2027-03-30" },
+    { name: "Grundlovsdag", start: "2027-06-05", end: "2027-06-06" },
   ],
   days: Array.from({ length: 14 }, (_, n) => {
     const date = new Date(Date.UTC(2026, 9, 26 + n)).toISOString().slice(0, 10);

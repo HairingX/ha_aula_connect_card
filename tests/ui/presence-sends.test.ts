@@ -100,7 +100,7 @@ describe("a save Aula Connect found not done", () => {
       commands: commands({
         "aula_connect/plan/save": () => {
           if (code !== undefined) throw wsError(code, "Not done");
-          return { saved: true };
+          return { after_error: false };
         },
       }),
     });
@@ -121,16 +121,16 @@ describe("a save Aula Connect refused", () => {
       config: { children: [1001] },
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError("invalid_format", "Not sent: 2026-10-29 cannot be planned (closed)");
+          throw wsError("service_validation_error", "Not sent", "plan_day_closed");
         },
       }),
     });
     await tap(card, row(1001, TODAY));
     await write(card, "#kg-exit", "15:10");
-    const before = sent(hass, "opening_hours").length;
+    const before = sent(hass, "opening_hours/get").length;
     await save(card);
     expect(result(card)).toBe("Ikke gemt for Ida: Idas institution holder lukket torsdag 29. okt.");
-    expect(sent(hass, "opening_hours").length).toBeGreaterThan(before);
+    expect(sent(hass, "opening_hours/get").length).toBeGreaterThan(before);
     expect(texts(card, "#kg-save-note")).toEqual(["Ret Idas tider for at gemme igen."]);
   });
 
@@ -140,13 +140,13 @@ describe("a save Aula Connect refused", () => {
       config: { children: [1001] },
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError("invalid_format", `Not sent: 2026-10-29 cannot be planned (${reason})`);
+          throw wsError("service_validation_error", "Not sent", `plan_day_${reason}`);
         },
       }),
     });
     await tap(card, row(1001, TODAY));
     await write(card, "#kg-exit", "15:10");
-    const before = sent(hass, "opening_hours").length;
+    const before = sent(hass, "opening_hours/get").length;
     await save(card);
     expect(result(card)).toBe(
       "Ikke gemt for Ida: Ida holder ferie eller fri torsdag 29. okt. i Aula.",
@@ -165,16 +165,16 @@ describe("a save Aula Connect refused", () => {
       await save(card);
       expect(result(card)).toBe(text);
     }
-    expect(sent(hass, "opening_hours").length).toBe(before);
+    expect(sent(hass, "opening_hours/get").length).toBe(before);
   });
 
   it("says a time outside the hours, or a refusal it cannot tell", async () => {
-    let message = "Not sent: a time is outside the institution's hours, 07:00 to 17:00";
+    let key = "plan_outside_hours";
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError("invalid_format", message);
+          throw wsError("service_validation_error", "Not sent", key);
         },
       }),
     });
@@ -182,7 +182,7 @@ describe("a save Aula Connect refused", () => {
     await write(card, "#kg-exit", "15:10");
     await save(card);
     expect(result(card)).toContain("institution har nu åbent");
-    message = "Not sent: Aula tells nothing of how the child comes and goes";
+    key = "invalid_request";
     await write(card, "#kg-exit", "15:20");
     await save(card);
     expect(result(card)).toBe("Aula afviste Idas tider. Ret dem, eller prøv i Aula.");
@@ -192,12 +192,9 @@ describe("a save Aula Connect refused", () => {
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/opening_hours": () => new Promise(() => undefined),
+        "aula_connect/opening_hours/get": () => new Promise(() => undefined),
         "aula_connect/plan/save": () => {
-          throw wsError(
-            "invalid_format",
-            "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
-          );
+          throw wsError("service_validation_error", "Not sent", "plan_outside_hours");
         },
       }),
     });
@@ -226,13 +223,13 @@ describe("a name who collects", () => {
     const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           if (addFails) throw wsError("home_assistant_error", "Down");
-          return { added: true };
+          return { after_error: false };
         },
         "aula_connect/plan/save": () => {
           if (saveFails) throw wsError("home_assistant_error", "Down");
-          return { saved: true };
+          return { after_error: false };
         },
       }),
     });
@@ -247,7 +244,7 @@ describe("a name who collects", () => {
     await choose(card, "Hentes af");
     await pickName(card, "Faster Ruth");
     await save(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "pickup/create")).toHaveLength(2);
     expect(sent(hass, "plan/save").at(-1)).toMatchObject({ exit_with: "Faster Ruth" });
   });
 
@@ -257,9 +254,9 @@ describe("a name who collects", () => {
     const { card, hass } = await presence({
       children: [IDA, oskar],
       commands: commands({
-        "aula_connect/pickup/add": (message) => {
+        "aula_connect/pickup/create": (message) => {
           if (message.entry_id === failFor) throw wsError("home_assistant_error", "Down");
-          return { added: true };
+          return { after_error: false };
         },
       }),
     });
@@ -268,7 +265,7 @@ describe("a name who collects", () => {
     records.set(pickedUpBy(oskar, "Onkel Bo"));
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await save(card);
-    expect(sent(hass, "pickup/add")).toMatchObject([
+    expect(sent(hass, "pickup/create")).toMatchObject([
       { entry_id: "entry-a", child_ids: [1001], name: "Faster Ruth" },
       { entry_id: "entry-b", child_ids: [1002], name: "Onkel Bo" },
     ]);
@@ -276,7 +273,7 @@ describe("a name who collects", () => {
     expect(result(card)).toContain("Ikke gemt for Ida: Idas tider blev ikke sendt.");
     failFor = undefined;
     await save(card);
-    expect(sent(hass, "pickup/add").slice(2)).toMatchObject([
+    expect(sent(hass, "pickup/create").slice(2)).toMatchObject([
       { entry_id: "entry-b", child_ids: [1002], name: "Onkel Bo" },
     ]);
     expect(sent(hass, "plan/save")).toHaveLength(2);
@@ -290,9 +287,9 @@ describe("a name who collects as the connection drops", () => {
     const { card, hass } = await presence({
       children: [IDA, oskar],
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           present(link.hass).connection.emit("disconnected");
-          return { added: true };
+          return { after_error: false };
         },
       }),
     });
@@ -302,7 +299,7 @@ describe("a name who collects as the connection drops", () => {
     records.set(pickedUpBy(oskar, "Onkel Bo"));
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await save(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toEqual([]);
     expect(recordsFor(hass.connection).get(OSKAR, TODAY)).toMatchObject({
       status: "notSent",
@@ -320,10 +317,10 @@ describe("a name who collects as the connection drops", () => {
     const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw lostCommand();
         },
-        "aula_connect/check": () => ({ result: "not_done" }),
+        "aula_connect/unsettled/check": () => ({ result: "not_done" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -350,7 +347,7 @@ describe("a name who collects as the connection drops", () => {
     expect(result(card)).toBe(
       "Moster Ane blev ikke tilføjet for Ida: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
     );
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
   });
 });
 
@@ -359,10 +356,10 @@ describe("a name's add whose answer was lost, found done", () => {
     const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw lostCommand();
         },
-        "aula_connect/check": () => ({ result: "done" }),
+        "aula_connect/unsettled/check": () => ({ result: "done" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -370,7 +367,7 @@ describe("a name's add whose answer was lost, found done", () => {
     await save(card);
     await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(sent(hass, "check")).toHaveLength(1);
+    expect(sent(hass, "unsettled/check")).toHaveLength(1);
     expect(result(card).split("Faster Ruth er tilføjet")).toHaveLength(2);
   });
 });
@@ -380,11 +377,11 @@ describe("the times waiting for a name's add that may have gone", () => {
     const mounted = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": (message) => {
+        "aula_connect/pickup/create": (message) => {
           if (message.name === "Faster Ruth") throw lostCommand();
-          return { added: true };
+          return { after_error: false };
         },
-        "aula_connect/check": () => ({ result: found }),
+        "aula_connect/unsettled/check": () => ({ result: found }),
       }),
     });
     const { card } = mounted;
@@ -404,7 +401,7 @@ describe("the times waiting for a name's add that may have gone", () => {
     await pickName(card, "Moster Ane");
     await tap(card, "dialog .kg-save");
     await settled(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
   });
 
   it("are offered again with the add once it is found not done", async () => {
@@ -413,7 +410,7 @@ describe("the times waiting for a name's add that may have gone", () => {
     await settled(card);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
     await save(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "pickup/create")).toHaveLength(2);
   });
 
   it("go alone once the add is found done", async () => {
@@ -421,7 +418,7 @@ describe("the times waiting for a name's add that may have gone", () => {
     await tap(card, "dialog .check-again button");
     await settled(card);
     await save(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 });
@@ -442,7 +439,7 @@ describe("the sheet's sickness", () => {
     ]);
     const writes = await presence({
       children: allowing(["presence_plans", "messages"]),
-      today: sickToday("message"),
+      today: sickToday("tabulex"),
     });
     await tap(writes.card, row(1001, TODAY));
     expect(all(writes.card, "dialog .kg-sick-button")).toHaveLength(1);
@@ -462,9 +459,9 @@ describe("Fravær and Henteansvarlige while the connection is down", () => {
             }
           : todayOf(child),
       commands: commands({
-        "aula_connect/vacation_requests": (message) =>
-          message.child_id === 1002 ? REQUESTS : { requests: [] },
-        "aula_connect/vacations": (message) =>
+        "aula_connect/vacation_request/list": (message) =>
+          message.child_id === 1002 ? REQUESTS : { vacation_requests: [] },
+        "aula_connect/vacation/list": (message) =>
           message.child_id === 1002 ? VACATIONS : { vacations: [] },
       }),
     });
@@ -567,7 +564,7 @@ describe("the children's listing lost with the connection, as Home Assistant los
       setup: (hass) => {
         const answer = present(hass.callWS.getMockImplementation());
         hass.callWS.mockImplementation((message) => {
-          if (message.type !== "aula_connect/children" || !lose) return answer(message);
+          if (message.type !== "aula_connect/child/subscribe" || !lose) return answer(message);
           lose = false;
           hass.connection.connected = false;
           return rejectedWith(lostCommand());
@@ -591,8 +588,8 @@ describe("Fravær opened while the connection is down", () => {
     const { card, hass } = await presence({
       config: { sick: true, vacation: true },
       commands: commands({
-        "aula_connect/vacations": () => ({ vacations: [] }),
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
       }),
     });
     hass.connection.connected = false;

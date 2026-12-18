@@ -19,7 +19,7 @@ const IDA = 1001;
 // Ida's plan today, as Coming and going has it, with `fields` over her Thursdays'.
 function idaPlan(fields: Record<string, unknown> | null) {
   return commands({
-    "aula_connect/plans/subscribe": (message) => {
+    "aula_connect/plan/subscribe": (message) => {
       const plans = plansOf(message);
       if (message.child_id !== IDA) return plans;
       const days = plans.days as Record<string, unknown>[];
@@ -61,7 +61,7 @@ describe("a child's head on the overview", () => {
   it("waits for the child to come by its plan, and says how it goes home", async () => {
     const { card } = await presence({
       tag: OVERVIEW,
-      today: ida({ status: 0, check_in: null }),
+      today: ida({ status: "not_present", check_in: null }),
       commands: idaPlan({}),
     });
     expect(head(card)).toEqual([
@@ -74,7 +74,7 @@ describe("a child's head on the overview", () => {
   it("waits for the child to come by Aula's day without a plan, and says who collects it", async () => {
     const { card } = await presence({
       tag: OVERVIEW,
-      today: ida({ status: 0, check_in: null }),
+      today: ida({ status: "not_present", check_in: null }),
       commands: idaPlan(null),
     });
     expect(head(card)).toEqual([
@@ -89,7 +89,7 @@ describe("a child's head on the overview", () => {
       const { card } = await presence({
         tag: OVERVIEW,
         clock,
-        today: ida({ status: 0, check_in: null }),
+        today: ida({ status: "not_present", check_in: null }),
         config: { board: { clock: "analog" } },
         commands: idaPlan({}),
       });
@@ -109,21 +109,26 @@ describe("a child's head on the overview", () => {
     ["collected by someone its plan does not name", { exit_with: null }, "Hentes 15.30", "skole"],
     [
       "going home with another child",
-      { type: "go_home_with", exit_with: "Alma" },
+      { exit_type: "go_home_with", exit_with: "Alma" },
       "Går hjem 15.30",
       "med Alma · skole",
     ],
-    ["sent home", { type: "send_home", exit_with: null }, "Sendes hjem 15.30", "skole"],
+    ["sent home", { exit_type: "send_home", exit_with: null }, "Sendes hjem 15.30", "skole"],
     [
       "deciding itself",
-      { type: "self_decider", exit: null, self_decider_start: "14:00", self_decider_end: "15:00" },
+      {
+        exit_type: "self_decider",
+        exit: null,
+        self_decider_start: "14:00",
+        self_decider_end: "15:00",
+      },
       "Går selv 14.00–15.00",
       "skole",
     ],
-    ["going at a time", { type: null, exit_with: null }, "Går 15.30", "skole"],
+    ["going at a time", { exit_type: null, exit_with: null }, "Går 15.30", "skole"],
     [
       "deciding itself without its times",
-      { type: "self_decider", exit: null, exit_with: null },
+      { exit_type: "self_decider", exit: null, exit_with: null },
       "08.00–12.55",
       "selvbestemmer",
     ],
@@ -144,7 +149,7 @@ describe("a child's head on the overview", () => {
     expect(head(card)[0]).toBe("Går 15.30");
     const { card: unplanned } = await presence({
       tag: OVERVIEW,
-      today: ida({ exit_with: null, planned_out: null }),
+      today: ida({ exit_with: null, planned_exit: null }),
       commands: idaPlan(null),
     });
     expect(head(unplanned)[0]).toBe("08.00–12.55");
@@ -164,7 +169,7 @@ describe("a child's head on the overview", () => {
     const { card: short } = await presence({
       tag: OVERVIEW,
       clock: local(TODAY, "15:30"),
-      today: ida({ status: 8, check_in: "07:05", check_out: "07:50" }),
+      today: ida({ status: "checked_out", check_in: "07:05", check_out: "07:50" }),
     });
     expect(head(short)[0]).toBe("I skole 45 min");
   });
@@ -193,7 +198,7 @@ describe("a child's head on the overview", () => {
     const { card } = await presence({
       tag: OVERVIEW,
       clock: local(TODAY, "10:42"),
-      today: ida({ status: 3, check_in: "07:49", check_out: null }),
+      today: ida({ status: "present", check_in: "07:49", check_out: null }),
     });
     await tap(card, '[data-detail="presence|1001"]');
     expect(texts(card, "dialog .detail-ticket .detail-under")).toEqual(["I skole 2 t 53 min"]);
@@ -206,7 +211,7 @@ describe("a child's head on the overview", () => {
     const { card } = await presence({
       tag: OVERVIEW,
       clock: local(TODAY, "15:30"),
-      today: ida({ status: 8, check_in: null, check_out: "15:10" }),
+      today: ida({ status: "checked_out", check_in: null, check_out: "15:10" }),
     });
     expect(texts(card, ".presence")[0]).toBe("Gået 15.10");
     expect(head(card)).toEqual(["08.00–12.55", "åbent til 17.00"]);

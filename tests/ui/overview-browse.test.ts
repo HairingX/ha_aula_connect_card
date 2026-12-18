@@ -116,7 +116,7 @@ describe("browsing the overview's days", () => {
     const { card } = await presence({
       tag: OVERVIEW,
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const plans = plansOf(message);
           const days = plans.days as Record<string, unknown>[];
           return {
@@ -138,7 +138,7 @@ describe("browsing the overview's days", () => {
     const { card } = await presence({
       tag: OVERVIEW,
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const plans = plansOf(message);
           const days = plans.days as Record<string, unknown>[];
           return {

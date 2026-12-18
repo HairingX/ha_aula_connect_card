@@ -29,9 +29,9 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 /** Oskar's requests and vacations; Ida has none. */
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/vacation_requests": (message) =>
-      message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
-    "aula_connect/vacations": (message) =>
+    "aula_connect/vacation_request/list": (message) =>
+      message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
+    "aula_connect/vacation/list": (message) =>
       message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
     "aula_connect/sick/undo": () => ({ route: "aula" }),
     "aula_connect/vacation_request/answer": () => null,
@@ -195,7 +195,7 @@ describe("the Fravær card", () => {
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
     });
     await tap(card, ".family-row .text-button", "Fortryd");
@@ -205,9 +205,9 @@ describe("the Fravær card", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass.callWS.mock.calls, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     expect(all(card, "dialog .check-again")).toEqual([]);
@@ -223,7 +223,7 @@ describe("the Fravær card", () => {
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row .text-button", "Fortryd");
@@ -239,8 +239,8 @@ describe("the Fravær card", () => {
     const { card } = await mountAbsence("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
-        "aula_connect/vacations": () => ({ vacations: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
       }),
     });
     expect(texts(card, ".family-head")).toEqual(["I dag og frem"]);
@@ -249,7 +249,7 @@ describe("the Fravær card", () => {
     unmountAll();
     const { card: waiting } = await mountAbsence("thu-1000", {
       today: todayOf,
-      commands: commands({ "aula_connect/vacations": () => new Promise(() => undefined) }),
+      commands: commands({ "aula_connect/vacation/list": () => new Promise(() => undefined) }),
     });
     expect(all(waiting, ".status")).toHaveLength(1);
   });
@@ -261,8 +261,8 @@ describe("the Fravær card", () => {
     const { card } = await mountAbsence("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": down,
-        "aula_connect/vacations": down,
+        "aula_connect/vacation_request/list": down,
+        "aula_connect/vacation/list": down,
       }),
     });
     await settled(card);
@@ -292,14 +292,14 @@ describe("the Fravær card", () => {
       commands: commands(),
     });
     const asked = (kind: string) => sent(hass.callWS.mock.calls, kind).length;
-    const vacations = asked("vacations");
+    const vacations = asked("vacation/list");
     await tap(card, ".family-row .icon-button");
     await tap(card, "dialog .filled-button", "Slet");
     await settled(card);
     expect(sent(hass.callWS.mock.calls, "vacation/delete")).toHaveLength(1);
-    expect(asked("vacations")).toBeGreaterThan(vacations);
+    expect(asked("vacation/list")).toBeGreaterThan(vacations);
     await tap(card, "dialog .filled-button", "Færdig");
-    const requests = asked("vacation_requests");
+    const requests = asked("vacation_request/list");
     await tap(card, ".family-row", "Juleferie");
     for (const day of root(card).querySelectorAll<HTMLButtonElement>(
       "dialog .answer-day .choice:nth-child(2)",
@@ -309,7 +309,7 @@ describe("the Fravær card", () => {
     await tap(card, "dialog .filled-button", "Send svar");
     await settled(card);
     expect(sent(hass.callWS.mock.calls, "vacation_request/answer")).toHaveLength(1);
-    expect(asked("vacation_requests")).toBeGreaterThan(requests);
+    expect(asked("vacation_request/list")).toBeGreaterThan(requests);
   });
 });
 
@@ -359,7 +359,7 @@ describe("a sick report taken back, its answer lost with the connection", () => 
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": outcomes(["lost"]),
-        "aula_connect/check": checks(["unknown"]),
+        "aula_connect/unsettled/check": checks(["unknown"]),
       }),
     });
     await tap(card, ".family-row .text-button", "Fortryd");
@@ -376,7 +376,7 @@ describe("a sick report taken back, its answer lost with the connection", () => 
       today: sickOskar(),
       commands: commands({
         "aula_connect/sick/undo": outcomes(["lost"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row .text-button", "Fortryd");
@@ -392,7 +392,7 @@ describe("a sick report taken back, its answer lost with the connection", () => 
     check.click();
     await settled(card);
     expect(
-      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/check"),
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/unsettled/check"),
     ).toEqual([]);
   });
 });

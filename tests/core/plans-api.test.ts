@@ -13,9 +13,9 @@ import {
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CallWS, PlanRequest } from "../../src/core/types.ts";
-import { FRIDAY, THURSDAYS } from "../fixtures/plans.ts";
+import { FRIDAY, FRIDAY_PLAN, THURSDAYS, THURSDAYS_PLAN, used } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { FakeConnection, present, wsError } from "../fake-hass.ts";
+import { FakeConnection, present, sendingOffContract, wsError } from "../fake-hass.ts";
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
@@ -36,7 +36,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             {
               date: "2026-10-29",
               plan: THURSDAYS,
-              presence: { check_in: "7:32", check_out: null },
+              presence: { check_in: "07:32", check_out: null },
               locked: null,
             },
             {
@@ -45,26 +45,19 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
               presence: { check_in: null, check_out: null },
               locked: "vacation",
             },
-            {
-              date: "2026-10-31",
-              plan: { type: "teleport", repeat: "daily", spare_time: { start: "13:00" } },
-              presence: { check_in: "late", check_out: "15:47" },
-              locked: "moon",
-            },
-            { date: "29/10", plan: null },
-            { plan: null },
+            { date: "2026-10-31", plan: null, presence: null, locked: "weekend" },
           ],
-          types: ["send_home", "picked_up_by", "teleport"],
+          types: ["send_home", "picked_up_by"],
           fields: { entry: true, exit: false, spare_time: true },
           custody: true,
           pickup: {
-            parents: [{ name: "Lise Testesen", relation: "Mor" }, { name: "Uden relation" }, {}],
-            others: [{ id: 501, name: "Mormor Grethe" }, { id: "502", name: "Nabo" }, { id: 503 }],
+            parents: [{ name: "Lise Testesen", relation: "Mor" }],
+            others: [{ id: 501, name: "Mormor Grethe" }],
           },
           often: {
-            entry: ["08:00", "8.15", 745],
-            exit: ["15:30"],
-            picked_up_by: ["Mormor Grethe", "", 7],
+            entry: used(["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"]),
+            exit: used(["15:30"]),
+            picked_up_by: used(["Mormor Grethe"]),
           },
         },
         RANGE,
@@ -75,17 +68,63 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       days: [
         {
           date: "2026-10-29",
-          plan: THURSDAYS,
+          plan: THURSDAYS_PLAN,
           presence: { check_in: "07:32", check_out: null },
           locked: null,
         },
-        { date: "2026-10-30", plan: FRIDAY, presence: null, locked: "vacation" },
+        { date: "2026-10-30", plan: FRIDAY_PLAN, presence: null, locked: "vacation" },
+      ],
+      types: ["picked_up_by", "send_home"],
+      fields: { entry: true, exit: false, spare_time: true },
+      custody: true,
+      pickup: {
+        parents: [{ name: "Lise Testesen", relation: "Mor" }],
+        others: [{ id: 501, name: "Mormor Grethe" }],
+      },
+      often: {
+        entry: used(["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"]),
+        exit: used(["15:30"]),
+        picked_up_by: used(["Mormor Grethe"]),
+      },
+    });
+  });
+
+  it("reads what it does not know as nothing, or as a lock it cannot name", () => {
+    sendingOffContract();
+    expect(
+      plansOf(
+        {
+          days: [
+            {
+              date: "2026-10-31",
+              plan: { exit_type: "teleport", repeat: "daily", spare_time: { start: "13:00" } },
+              presence: { check_in: "late", check_out: "15:47" },
+              locked: "moon",
+            },
+            { date: "29/10", plan: null },
+            { plan: null },
+          ],
+          types: ["send_home", "teleport"],
+          pickup: {
+            parents: [{ name: "Uden relation" }, {}],
+            others: [{ id: "502", name: "Nabo" }, { id: 503 }],
+          },
+          often: {
+            entry: [{ value: "8.15" }, 745],
+            picked_up_by: [{ value: "" }, { value: 7 }, 7],
+          },
+        },
+        RANGE,
+      ),
+    ).toEqual({
+      ...RANGE,
+      days: [
         {
           date: "2026-10-31",
           presence: { check_in: null, check_out: "15:47" },
           plan: {
             id: null,
-            type: null,
+            exit_type: null,
             entry: null,
             exit: null,
             exit_with: null,
@@ -96,28 +135,23 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             repeat: "never",
             repeat_from: null,
             repeat_to: null,
-            default_entry: false,
-            default_exit: false,
+            entry_is_default: false,
+            exit_is_default: false,
             outside_opening_hours: false,
           },
-          locked: null,
+          locked: "unsupported",
         },
       ],
-      types: ["picked_up_by", "send_home"],
-      fields: { entry: true, exit: false, spare_time: true },
-      custody: true,
-      pickup: {
-        parents: [
-          { name: "Lise Testesen", relation: "Mor" },
-          { name: "Uden relation", relation: "" },
-        ],
-        others: [{ id: 501, name: "Mormor Grethe" }],
-      },
-      often: { entry: ["08:00"], exit: ["15:30"], picked_up_by: ["Mormor Grethe"] },
+      types: ["send_home"],
+      fields: { entry: false, exit: false, spare_time: false },
+      custody: false,
+      pickup: { parents: [{ name: "Uden relation", relation: "" }], others: [] },
+      often: { entry: [], exit: [], picked_up_by: [] },
     });
   });
 
   it("takes nothing it does not know: the range asked, no days, nothing offered, no custody", () => {
+    sendingOffContract();
     expect(plansOf(null, RANGE)).toEqual({
       ...RANGE,
       days: [],
@@ -136,7 +170,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
     await subscribePlans(connection, IDA, RANGE, onData, onEnded);
     const [subscription] = connection.subscriptions;
     expect(subscription?.message).toEqual({
-      type: "aula_connect/plans/subscribe",
+      type: "aula_connect/plan/subscribe",
       entry_id: "entry-a",
       child_id: 1001,
       ...RANGE,
@@ -165,23 +199,26 @@ describe("the changes to a child's coming and going", () => {
     repeat_to: null,
   };
 
-  it("asks the overlap of a repeat, and reads none where Aula tells none", async () => {
-    const callWS = answering({ overlap: { start: "2026-11-12", end: "2026-12-17" } });
+  const { repeat_to: repeatEnd, ...REQUEST_SENT_REST } = REQUEST;
+  const REQUEST_SENT = { ...REQUEST_SENT_REST, repeat_end: repeatEnd };
+
+  it("asks the overlap of a repeat by its last day, and reads none where Aula tells none", async () => {
+    const callWS = answering({ overlap: { start: "2026-11-12", end: "2026-12-18" } });
     expect(await fetchPlanOverlap(callWS, IDA, "2026-11-05", "weekly", null)).toEqual({
       start: "2026-11-12",
       end: "2026-12-17",
     });
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/plan/overlap",
+      type: "aula_connect/plan/overlap/get",
       entry_id: "entry-a",
       child_id: 1001,
       date: "2026-11-05",
       repeat: "weekly",
-      repeat_to: null,
+      repeat_end: null,
     });
     expect(
       await fetchPlanOverlap(
-        answering({ overlap: { start: "2026-11-12" } }),
+        answering({ overlap: { start: "2026-11-12", end: null } }),
         IDA,
         "2026-11-05",
         "weekly",
@@ -191,6 +228,7 @@ describe("the changes to a child's coming and going", () => {
     expect(
       await fetchPlanOverlap(answering({ overlap: null }), IDA, "2026-11-05", "weekly", null),
     ).toBeNull();
+    sendingOffContract();
     expect(
       await fetchPlanOverlap(answering({ overlap: {} }), IDA, "2026-11-05", "weekly", null),
     ).toBeNull();
@@ -198,22 +236,27 @@ describe("the changes to a child's coming and going", () => {
   });
 
   it("saves a plan, deletes a series from a day, and adds and deletes a name, each once", async () => {
-    const callWS = answering({ saved: true });
+    const callWS = answering({ after_error: false });
     await savePlan(callWS, IDA, REQUEST);
     await deletePlanRepeat(callWS, IDA, 11, "2026-11-05");
     await addPickup(callWS, "entry-a", [1001, 1002], "Mormor Grethe");
     await deletePickup(callWS, "entry-a", 501);
     expect(callWS.mock.calls.map(([message]) => message)).toEqual([
-      { type: "aula_connect/plan/save", entry_id: "entry-a", child_id: 1001, ...REQUEST },
       {
-        type: "aula_connect/plan/delete_repeat",
+        type: "aula_connect/plan/save",
+        entry_id: "entry-a",
+        child_id: 1001,
+        ...REQUEST_SENT,
+      },
+      {
+        type: "aula_connect/plan/repeat/delete",
         entry_id: "entry-a",
         child_id: 1001,
         plan_id: 11,
         date: "2026-11-05",
       },
       {
-        type: "aula_connect/pickup/add",
+        type: "aula_connect/pickup/create",
         entry_id: "entry-a",
         child_ids: [1001, 1002],
         name: "Mormor Grethe",
@@ -223,6 +266,7 @@ describe("the changes to a child's coming and going", () => {
   });
 
   it("lists the children a child may go home with, by name and group", async () => {
+    sendingOffContract();
     const callWS = answering({
       children: [{ name: "Alma Jensen", group: "3.B" }, { name: "Viggo Holm" }, { group: "3.B" }],
     });
@@ -231,7 +275,7 @@ describe("the changes to a child's coming and going", () => {
       { name: "Viggo Holm", group: null },
     ]);
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/go_home_with",
+      type: "aula_connect/go_home_with/list",
       entry_id: "entry-a",
       child_id: 1001,
     });

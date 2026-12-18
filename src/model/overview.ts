@@ -218,30 +218,32 @@ export function presenceOf(
   if (
     data.sick.since !== null &&
     !presence?.check_in &&
-    (presence?.status ?? 0) === 0 &&
+    (presence?.status ?? "not_present") === "not_present" &&
     !todayOver
   )
     return view("ask", "presenceSickYesterday");
-  const status = presence?.status ?? null;
-  if (presence === null || status === null) return undefined;
-  switch (status) {
-    case 0:
+  if (presence === null) return undefined;
+  switch (presence.status) {
+    case "not_present":
       if (presence.check_out) return view("home", "presenceGone", presence.check_out);
-      return presence.planned_in && !todayOver && ctx.minute >= minutes(presence.planned_in)
+      return presence.planned_entry && !todayOver && ctx.minute >= minutes(presence.planned_entry)
         ? view("late", "presenceNotIn")
         : undefined;
-    case 1:
+    case "sick":
       return view("sick", "presenceSick");
-    case 2:
+    case "reported_absent":
       return view("away", "presenceAbsent");
-    case 4:
+    case "field_trip":
       return view("away", "presenceTrip");
-    case 5:
+    case "sleeping":
       return view("here", "presenceSleeping");
-    case 6:
+    case "spare_time_activity":
       return view("away", "presenceActivity");
-    case 8:
+    case "checked_out":
       return view("home", "presenceGone", presence.check_out);
+    // A status the cards cannot read tells only that the child came, where it did.
+    case "other":
+      return presence.check_in ? view("here", "presenceArrived", presence.check_in) : undefined;
     default:
       return presence.check_in
         ? view("here", "presenceArrived", presence.check_in)
@@ -259,7 +261,7 @@ function keptPresence(tile: TileView): PresenceView | undefined {
 }
 
 // Away from the institution on a trip or at an activity, a child is still in its day.
-const THERE = new Set([3, 4, 5, 6]);
+const THERE = new Set<string | null>(["present", "field_trip", "sleeping", "spare_time_activity"]);
 
 /**
  * Returns where a child is in a day and when it comes and goes: today by Aula's day as it is now,
@@ -278,16 +280,16 @@ export function tileOf(
   const checkOut = (today ? now?.check_out : kept?.check_out) ?? undefined;
   const status = now?.status ?? null;
   const phase: TilePhase =
-    checkOut !== undefined || status === 8
+    checkOut !== undefined || status === "checked_out"
       ? "gone"
-      : checkIn !== undefined || THERE.has(status ?? -1)
+      : checkIn !== undefined || THERE.has(status)
         ? "here"
         : "coming";
   // A plan says the whole of the day's coming and going; Aula's day says it only without one.
   const plan = planned.day?.plan ?? null;
   const told = plan ?? {
-    entry: now?.planned_in ?? null,
-    exit: now?.planned_out ?? null,
+    entry: now?.planned_entry ?? null,
+    exit: now?.planned_exit ?? null,
     exit_with: null,
   };
   const entry = told.entry ?? undefined;

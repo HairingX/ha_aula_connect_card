@@ -57,9 +57,9 @@ function sickToday(child: Child): unknown {
 }
 
 const ABSENCE: Commands = {
-  "aula_connect/vacation_requests": (message) =>
-    message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
-  "aula_connect/vacations": (message) =>
+  "aula_connect/vacation_request/list": (message) =>
+    message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
+  "aula_connect/vacation/list": (message) =>
     message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
   "aula_connect/sick/report": () => ({ route: "aula" }),
   "aula_connect/sick/undo": () => ({ route: "aula" }),
@@ -69,7 +69,7 @@ const ABSENCE: Commands = {
 
 // An answer that cannot tell whether a child's change went, naming the change Aula Connect lists.
 function unknownListed(message: Record<string, unknown>): Error {
-  return Object.assign(wsError("unknown", "No answer"), {
+  return Object.assign(wsError("outcome_unknown", "No answer"), {
     translation_placeholders: { unsettled_id: `u-${String(message.child_id)}` },
   });
 }
@@ -82,7 +82,7 @@ const SHEET_SAVE: Opened = {
       commands: commands({
         "aula_connect/plan/save": (message) => {
           if (message.child_id === IDA.child_id) throw unknownListed(message);
-          return { saved: true };
+          return { after_error: false };
         },
       }),
     });
@@ -104,7 +104,7 @@ const SHEET_DELETE: Opened = {
     opened(
       presence({
         commands: commands({
-          "aula_connect/plan/delete_repeat": (message) => {
+          "aula_connect/plan/repeat/delete": (message) => {
             throw unknownListed(message);
           },
         }),
@@ -218,7 +218,7 @@ const WINDOWS: readonly Opened[] = [
       opened(
         presence({
           tab: "pickup",
-          commands: commands({ "aula_connect/pickup/delete": () => ({ deleted: true }) }),
+          commands: commands({ "aula_connect/pickup/delete": () => ({ after_error: false }) }),
         }),
         ['[data-detail="pickup|Mormor Grethe"]'],
       ),
@@ -391,7 +391,7 @@ const WINDOWS: readonly Opened[] = [
           commands: {
             ...ABSENCE,
             "aula_connect/message/reply": outcomes(["lost"]),
-            "aula_connect/check": checks(["not_done"]),
+            "aula_connect/unsettled/check": checks(["not_done"]),
           },
         }),
         ['[data-detail="sick"]'],
@@ -423,7 +423,7 @@ const WINDOWS: readonly Opened[] = [
       const mounted = await presence({
         tab: "pickup",
         config: { children: [IDA.child_id] },
-        commands: commands({ "aula_connect/pickup/add": outcomes(["lost"]) }),
+        commands: commands({ "aula_connect/pickup/create": outcomes(["lost"]) }),
       });
       await tap(mounted.card, '[data-detail="pickup-add"]');
       await type(mounted.card, "dialog .pickup-name", "Moster Ane");

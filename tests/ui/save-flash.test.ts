@@ -20,10 +20,10 @@ it("saving two children's times shows no view again after it left it", async () 
         message.child_id === 1002
           ? new Promise((resolve) => {
               release = () => {
-                resolve({ saved: true });
+                resolve({ after_error: false });
               };
             })
-          : { saved: true },
+          : { after_error: false },
     }),
   });
   await tap(card, ".kg-tider > .kg-edit .kg-edit-all");

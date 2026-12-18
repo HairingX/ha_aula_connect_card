@@ -32,7 +32,7 @@ import { subjectNamer } from "../../src/model/subjects.ts";
 
 const namer = subjectNamer([]);
 
-function lesson(title: string, status: string | null = null): Lesson {
+function lesson(title: string, status: Lesson["status"] = null): Lesson {
   return { id: title, start: "", end: "", title, teachers: [], location: null, status };
 }
 
@@ -90,13 +90,10 @@ describe("a day's things to bring", () => {
 });
 
 describe("a day's subjects", () => {
-  it("are those of its lessons held, each once, in the timetable's order", () => {
+  it("are those of its lessons, each once, in the timetable's order", () => {
     expect(
-      heldSubjects(
-        [lesson("DAN"), lesson("IDR"), lesson("3.B IDR"), lesson("MAT", "Aflyst")],
-        namer,
-      ),
-    ).toEqual([namer("DAN"), namer("IDR")]);
+      heldSubjects([lesson("DAN"), lesson("IDR"), lesson("3.B IDR"), lesson("MAT")], namer),
+    ).toEqual([namer("DAN"), namer("IDR"), namer("MAT")]);
   });
 });
 

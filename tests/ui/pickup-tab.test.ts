@@ -20,10 +20,10 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/plans/subscribe": plansOf,
-    "aula_connect/pickup/add": () => ({ added: true }),
-    "aula_connect/pickup/delete": () => ({ deleted: true }),
-    "aula_connect/go_home_with": () => GO_HOME_WITH,
+    "aula_connect/plan/subscribe": plansOf,
+    "aula_connect/pickup/create": () => ({ after_error: false }),
+    "aula_connect/pickup/delete": () => ({ after_error: false }),
+    "aula_connect/go_home_with/list": () => GO_HOME_WITH,
     ...overrides,
   };
 }
@@ -91,9 +91,9 @@ describe("Henteansvarlige", () => {
     const { card, hass } = await mountPickup("thu-1000", {
       children,
       commands: commands({
-        "aula_connect/pickup/add": (message) => {
+        "aula_connect/pickup/create": (message) => {
           if (fail && message.entry_id === "entry-b") throw wsError("home_assistant_error", "x");
-          return { added: true };
+          return { after_error: false };
         },
       }),
     });
@@ -120,21 +120,21 @@ describe("Henteansvarlige", () => {
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
     fail = false;
     await tap(card, SAVE);
-    expect(sent(hass, "pickup/add")).toEqual([
+    expect(sent(hass, "pickup/create")).toEqual([
       {
-        type: "aula_connect/pickup/add",
+        type: "aula_connect/pickup/create",
         entry_id: "entry-a",
         child_ids: [1001],
         name: "Moster Ane",
       },
       {
-        type: "aula_connect/pickup/add",
+        type: "aula_connect/pickup/create",
         entry_id: "entry-b",
         child_ids: [1002],
         name: "Moster Ane",
       },
       {
-        type: "aula_connect/pickup/add",
+        type: "aula_connect/pickup/create",
         entry_id: "entry-b",
         child_ids: [1002],
         name: "Moster Ane",
@@ -153,7 +153,7 @@ describe("Henteansvarlige", () => {
     expect(all(card, "dialog .face-choice")).toHaveLength(0);
     await type(card, "dialog .pickup-name", "Moster Ane");
     await tap(card, SAVE);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
   });
 
   it("deletes a name for the children chosen, each of its ids once, offering the rest again, closed by Luk once deleted for some", async () => {
@@ -162,7 +162,7 @@ describe("Henteansvarlige", () => {
       commands: commands({
         "aula_connect/pickup/delete": (message) => {
           if (fail && message.pickup_id === 601) throw wsError("home_assistant_error", "x");
-          return { deleted: true };
+          return { after_error: false };
         },
       }),
     });
@@ -207,14 +207,14 @@ describe("Henteansvarlige", () => {
     unmountAll();
     forget();
     const { card: waiting } = await mountPickup("thu-1000", {
-      commands: commands({ "aula_connect/plans/subscribe": () => undefined }),
+      commands: commands({ "aula_connect/plan/subscribe": () => undefined }),
     });
     expect(all(waiting, '[role="status"]')).toHaveLength(1);
     unmountAll();
     forget();
     const { card: none } = await mountPickup("thu-1000", {
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => ({
+        "aula_connect/plan/subscribe": (message) => ({
           ...plansOf(message),
           custody: false,
           pickup: { parents: [], others: [] },
@@ -229,7 +229,7 @@ describe("Henteansvarlige", () => {
     const { card: refused } = await mountPickup("thu-1000", {
       setup: (hass) => {
         hass.connection.feeds = {
-          "aula_connect/plans/subscribe": () => {
+          "aula_connect/plan/subscribe": () => {
             throw wsError("not_found", "Child not found");
           },
         };
@@ -244,8 +244,8 @@ describe("a name whose answer a lost connection kept away", () => {
   it("reads a name added back, never adding it again on a tap, closed by Luk meanwhile", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
-        "aula_connect/pickup/add": outcomes(["lost"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/pickup/create": outcomes(["lost"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -255,7 +255,7 @@ describe("a name whose answer a lost connection kept away", () => {
     expect(texts(card, CLOSE)).toEqual(["Luk"]);
     expect(find(card, SAVE).disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(windowText(card)).toContain("Moster Ane er tilføjet.");
   });
 
@@ -263,7 +263,7 @@ describe("a name whose answer a lost connection kept away", () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
         "aula_connect/pickup/delete": outcomes(["lost"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row .icon-button");
@@ -285,8 +285,8 @@ describe("a name not confirmed added", () => {
     const { card, hass } = await mountPickup("thu-1000", {
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": outcomes(["unknown", "ok"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/pickup/create": outcomes(["unknown", "ok"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -300,17 +300,19 @@ describe("a name not confirmed added", () => {
     expect(windowText(card)).toContain("Moster Ane");
     await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
-    expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(sent(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+    ]);
     expect(all(card, "dialog .check-again button")).toHaveLength(0);
     await tap(card, SAVE);
-    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "pickup/create")).toHaveLength(2);
     expect(windowText(card)).toContain("moster ane er tilføjet.");
   });
 
   it("is shown in a day's sheet once its add from here could not be confirmed", async () => {
     const { card } = await mountPickup("thu-1000", {
       config: { children: [1001] },
-      commands: commands({ "aula_connect/pickup/add": outcomes(["lost"]) }),
+      commands: commands({ "aula_connect/pickup/create": outcomes(["lost"]) }),
     });
     await tap(card, ".window-actions .filled-button");
     await type(card, "dialog .pickup-name", "Moster Ane");
@@ -356,10 +358,10 @@ describe("a name's add", () => {
     const { card, hass } = await mountPickup("thu-1000", {
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/plans/subscribe": plans,
-        "aula_connect/pickup/add": () => {
+        "aula_connect/plan/subscribe": plans,
+        "aula_connect/pickup/create": () => {
           added = true;
-          return { added: true };
+          return { after_error: false };
         },
       }),
     });
@@ -368,7 +370,7 @@ describe("a name's add", () => {
     await tap(card, SAVE);
     await tap(card, "dialog .window-actions .filled-button");
     for (const subscription of hass.connection.subscriptions)
-      if (subscription.message.type === "aula_connect/plans/subscribe")
+      if (subscription.message.type === "aula_connect/plan/subscribe")
         subscription.callback(plans(subscription.message));
     await settled(card);
     await tap(card, "#kg-tab-times");
@@ -378,15 +380,15 @@ describe("a name's add", () => {
     await write(card, "#kg-exit", "15:00");
     await tap(card, "dialog .kg-save");
     await settled(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 
   it("not confirmed keeps the name and the children as sent, and reads back the name sent", async () => {
     const { card } = await mountPickup("thu-1000", {
       commands: commands({
-        "aula_connect/pickup/add": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/pickup/create": outcomes(["unknown"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -412,9 +414,9 @@ describe("a name Aula answered with an error", () => {
     const { card, hass } = await mountPickup("thu-1000", {
       children,
       commands: commands({
-        "aula_connect/pickup/add": (message) =>
-          message.entry_id === "entry-a" ? added() : { added: true, after_error: true },
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/pickup/create": (message) =>
+          message.entry_id === "entry-a" ? added() : { after_error: true },
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -425,7 +427,7 @@ describe("a name Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(windowText(card)).toContain("Tilføjet for Ida.");
     await tap(card, SAVE);
-    expect(sent(hass, "pickup/add").map((message) => message.entry_id)).toEqual([
+    expect(sent(hass, "pickup/create").map((message) => message.entry_id)).toEqual([
       "entry-a",
       "entry-b",
     ]);
@@ -435,7 +437,9 @@ describe("a name Aula answered with an error", () => {
 
   it("says a name was deleted though Aula answered with an error", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
-      commands: commands({ "aula_connect/pickup/delete": outcomes(["after"], { deleted: true }) }),
+      commands: commands({
+        "aula_connect/pickup/delete": outcomes(["after"], { after_error: false }),
+      }),
     });
     await tap(card, ".family-row .icon-button");
     await tap(card, "dialog .face-choice", "Oskar");
@@ -450,8 +454,8 @@ describe("a name Aula answered with an error", () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
         "aula_connect/pickup/delete": (message) =>
-          message.pickup_id === 601 ? outcomes(["unknown"])() : { deleted: true },
-        "aula_connect/check": checks(["not_done", "done"]),
+          message.pickup_id === 601 ? outcomes(["unknown"])() : { after_error: false },
+        "aula_connect/unsettled/check": checks(["not_done", "done"]),
       }),
     });
     await tap(card, ".family-row .icon-button");
@@ -466,9 +470,9 @@ describe("a name Aula answered with an error", () => {
     await tap(card, SAVE);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(sent(hass, "pickup/delete").map((message) => message.pickup_id)).toEqual([
       501, 601, 601,
@@ -484,8 +488,8 @@ describe("a name's change Aula Connect has forgotten", () => {
   it("is offered again in the window that adds it, saying to look in Aula first", async () => {
     const { card, hass } = await mountPickup("thu-1000", {
       commands: commands({
-        "aula_connect/pickup/add": outcomes(["lost", "ok"]),
-        "aula_connect/request": () => ({ status: "forgotten" }),
+        "aula_connect/pickup/create": outcomes(["lost", "ok"]),
+        "aula_connect/request/get": () => ({ status: "forgotten" }),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -496,7 +500,7 @@ describe("a name's change Aula Connect has forgotten", () => {
     expect(all(card, "dialog .check-again button")).toHaveLength(0);
     expect(find(card, SAVE).disabled).toBe(false);
     await tap(card, SAVE);
-    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "pickup/create")).toHaveLength(2);
     expect(windowText(card)).toContain("Moster Ane er tilføjet.");
   });
 
@@ -505,7 +509,7 @@ describe("a name's change Aula Connect has forgotten", () => {
       config: { children: [1001] },
       commands: commands({
         "aula_connect/pickup/delete": outcomes(["lost"]),
-        "aula_connect/request": () => ({ status: "forgotten" }),
+        "aula_connect/request/get": () => ({ status: "forgotten" }),
       }),
     });
     await tap(card, ".family-row .icon-button");
@@ -513,8 +517,11 @@ describe("a name's change Aula Connect has forgotten", () => {
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([FORGOTTEN]);
     expect(find(card, SAVE).disabled).toBe(false);
-    expect(sent(hass, "request")).toEqual([
-      expect.objectContaining({ type: "aula_connect/request", age: expect.any(Number) as unknown }),
+    expect(sent(hass, "request/get")).toEqual([
+      expect.objectContaining({
+        type: "aula_connect/request/get",
+        age: expect.any(Number) as unknown,
+      }),
     ]);
   });
 });
@@ -550,7 +557,7 @@ describe("a plan of a child's not settled, which may name who collects it", () =
     const { card, hass } = await mountPickup("thu-1000", {
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw Object.assign(wsError("unsettled", "Another change is not settled"), {
             translation_placeholders: { unsettled_id: "u-plan", same: "false" },
           });
@@ -568,6 +575,6 @@ describe("a plan of a child's not settled, which may name who collects it", () =
     hass.connection.listUnsettled();
     await settled(card);
     expect(find(card, SAVE).disabled).toBe(false);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
   });
 });

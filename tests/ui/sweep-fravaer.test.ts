@@ -28,12 +28,12 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function base(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/vacation_requests": (message) =>
-      message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
+    "aula_connect/vacation_request/list": (message) =>
+      message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
     "aula_connect/vacation_request/answer": () => null,
-    "aula_connect/vacations": (message) =>
+    "aula_connect/vacation/list": (message) =>
       message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
-    "aula_connect/vacation/add": () => null,
+    "aula_connect/vacation/create": () => null,
     "aula_connect/vacation/delete": () => null,
     "aula_connect/sick/report": () => ({ route: "aula" }),
     "aula_connect/sick/undo": () => ({ route: "aula" }),
@@ -130,7 +130,7 @@ const FLOWS: readonly Flow[] = [
   },
   {
     name: "a vacation registered",
-    command: "vacation/add",
+    command: "vacation/create",
     button: "Meld ferie/fri",
     done: "Ferien er meldt",
     afterWhat: "ferien er meldt",
@@ -257,7 +257,7 @@ describe.each(FLOWS)("$name", (flow) => {
           : outcomes([outcome], flow.command.startsWith("sick") ? { route: "aula" } : null);
     const { card, hass } = await mountFlow(flow, {
       [`aula_connect/${flow.command}`]: answer,
-      "aula_connect/check": checks(["done"]),
+      "aula_connect/unsettled/check": checks(["done"]),
     });
     await flow.open(card);
     const frames = recordFrames(card);
@@ -288,7 +288,7 @@ describe.each(FLOWS)("$name", (flow) => {
         hass.connection.listUnsettled();
         return outcomes(["unsettled"])();
       },
-      "aula_connect/check": checks(["done"]),
+      "aula_connect/unsettled/check": checks(["done"]),
     });
     await flow.open(card);
     const frames = recordFrames(card);
@@ -310,7 +310,7 @@ describe.each(FLOWS)("$name", (flow) => {
     const label: Record<string, string> = {
       "sick/report": "Report sick today",
       "sick/undo": "Take the report back",
-      "vacation/add": "vacation",
+      "vacation/create": "vacation",
       "vacation/delete": "Delete",
       "vacation_request/answer": "Send",
     };
@@ -322,7 +322,7 @@ describe.each(FLOWS)("$name", (flow) => {
       "sick/undo": async (each) => {
         await tap(each, ".family-row .text-button", "Take back");
       },
-      "vacation/add": async (each) => {
+      "vacation/create": async (each) => {
         await tap(each, ".window-actions .filled-button");
         await type(each, 'dialog input[type="date"]', "2026-11-02");
       },
@@ -362,7 +362,7 @@ describe("a vacation registered for two guardians' entries, one failing", () => 
       tab: "absence",
       config: { sick: false },
       commands: base({
-        "aula_connect/vacation/add": (message) => {
+        "aula_connect/vacation/create": (message) => {
           if (message.entry_id === "entry-b") throw wsError("home_assistant_error", "Down");
           return null;
         },
@@ -373,7 +373,7 @@ describe("a vacation registered for two guardians' entries, one failing", () => 
     const frames = recordFrames(card);
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
     clean(frames.stop());
-    expect(sentOf(hass, "vacation/add")).toHaveLength(2);
+    expect(sentOf(hass, "vacation/create")).toHaveLength(2);
     expect(windowText(card)).toContain("Meldt for Ida.");
     expect(primary(card, "Meld ferie/fri").disabled).toBe(false);
   });
@@ -416,7 +416,7 @@ describe("a sick report with its message", () => {
         config: { vacation: false },
         commands: base({
           "aula_connect/message/reply": outcomes([outcome]),
-          "aula_connect/check": checks(["done"]),
+          "aula_connect/unsettled/check": checks(["done"]),
         }),
       });
       await tap(card, '[data-detail="sick"]');

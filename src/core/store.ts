@@ -12,7 +12,9 @@ import { isConnectionLost } from "home-assistant-js-websocket";
 
 import {
   errorCode,
-  fetchChildren,
+  ApiMismatch,
+  checkApi,
+  subscribeChildren,
   sendThrough,
   subscribePlans,
   subscribeToday,
@@ -250,6 +252,10 @@ export class AulaStore {
   #loads = new Map<string, number>();
   /** Whether the last listing was made before the entries were known. */
   #loadsUnknown = false;
+  /** The subscription to the children, while one is made or holds. */
+  #childSubscription: Promise<Unsubscribe | undefined> | undefined;
+  /** The children it last sent; undefined until it has sent. */
+  #latest: Child[] | undefined;
   #snapshotCache: StoreSnapshot | undefined;
   #notifying = false;
   #listQueued = false;
@@ -370,6 +376,16 @@ export class AulaStore {
     this.#retryTimer = undefined;
     this.#stopRetrying();
     this.#listing++;
+    this.#dropChildren();
+  }
+
+  /** Ends the subscription to the children, as one that is lost or no longer needed. */
+  #dropChildren(): void {
+    const subscription = this.#childSubscription;
+    this.#childSubscription = undefined;
+    this.#latest = undefined;
+    // An unsubscribe that fails, or of a subscription that was never made, changes nothing.
+    void subscription?.then((unsubscribe) => unsubscribe?.()).catch(() => undefined);
   }
 
   // Home Assistant drops every subscription of a lost connection; they are made again once the
@@ -402,6 +418,9 @@ export class AulaStore {
       this.#markStale(key);
     }
     this.#subscriptions.clear();
+    // Home Assistant drops the subscription to the children with the connection.
+    this.#childSubscription = undefined;
+    this.#latest = undefined;
     this.#listed = false;
     if (this.#idle()) this.#detach();
   };
@@ -612,20 +631,46 @@ export class AulaStore {
   }
 
   #listChildren(): void {
-    const listing = ++this.#listing;
     const entries = entriesCollection(this.#connection).state;
     this.#loadsUnknown = entries === undefined;
     this.#loads = new Map([...(entries ?? [])].map(([id, entry]) => [id, entry.loads]));
     clearTimeout(this.#retryTimer);
     this.#retryTimer = undefined;
-    fetchChildren(this.#callWS).then(
-      (children) => {
-        if (listing === this.#listing) this.#onListed(children);
-      },
-      (error: unknown) => {
-        if (listing === this.#listing) this.#onListFailed(error);
-      },
-    );
+    // The subscription sends each change of the children by itself: a listing while it holds
+    // takes its last list again, so that what was refused is made again; one on its way answers
+    // for this listing too.
+    if (this.#childSubscription !== undefined) {
+      const latest = this.#latest;
+      if (latest === undefined) return;
+      const listing = ++this.#listing;
+      void Promise.resolve().then(() => {
+        if (listing === this.#listing) this.#onListed(latest);
+      });
+      return;
+    }
+    this.#listing++;
+    const subscription: Promise<Unsubscribe | undefined> = checkApi(this.#callWS)
+      .then(() =>
+        // A listing a newer one replaced while the API was asked subscribes to nothing.
+        this.#childSubscription === subscription
+          ? subscribeChildren(this.#connection, (children) => {
+              if (this.#childSubscription !== subscription) return;
+              this.#latest = children;
+              this.#listing++;
+              this.#onListed(children);
+            })
+          : undefined,
+      )
+      .catch((error: unknown) => {
+        // Only the subscription that holds says the children could not be listed: one dropped
+        // meanwhile was replaced, or let go with the connection.
+        if (this.#childSubscription === subscription) {
+          this.#childSubscription = undefined;
+          this.#onListFailed(error);
+        }
+        return undefined;
+      });
+    this.#childSubscription = subscription;
   }
 
   /** Tells whether a card wants a child id the list lacks, as an entry not loaded yet has. */
@@ -737,6 +782,8 @@ export class AulaStore {
     // Lost with the connection, the children are listed again once it is back.
     if (isConnectionLost(error)) return;
     this.#listFailed = true;
+    // Aula Connect speaks another API: nothing it lists can be shown, only which side to update.
+    if (error instanceof ApiMismatch) this.#list = undefined;
     const inWindow = this.#inWindow();
     if (this.#list === undefined) {
       const starting = errorCode(error) === "unknown_command" && this.#retrying() < STARTING_MS;

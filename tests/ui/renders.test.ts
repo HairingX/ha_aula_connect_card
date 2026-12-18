@@ -58,7 +58,7 @@ const SAVE_YESTERDAY = change("u-3", "plan/save", "2026-10-28", [IDA.child_id]);
 /** A vacation of Oskar's registered, not seen to go through. */
 const VACATION = listed({
   id: "u-4",
-  command: "vacation/add",
+  command: "vacation/create",
   children: [OSKAR.child_id],
   about: { from: "2026-12-21", to: "2026-12-23" },
 });
@@ -115,7 +115,7 @@ function mounted(tag: string, changes: readonly ListedChange[], more = {}) {
   return mount(tag, "thu-1000", {
     children: EVERY,
     today: todayOf,
-    commands: { "aula_connect/check": checks(["unknown", "unknown", "unknown"]) },
+    commands: { "aula_connect/unsettled/check": checks(["unknown", "unknown", "unknown"]) },
     setup: listing(changes),
     ...more,
   });
@@ -174,9 +174,9 @@ describe("a card holding what Aula Connect lists as not settled", () => {
       tab: "absence",
       config: { sick: false },
       commands: {
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
-        "aula_connect/vacations": () => ({ vacations: [] }),
-        "aula_connect/check": checks(["unknown", "unknown", "unknown"]),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
+        "aula_connect/unsettled/check": checks(["unknown", "unknown", "unknown"]),
       },
     });
     const inputs: (() => Promise<unknown>)[] = [

@@ -29,13 +29,14 @@ function record(changes: Partial<PlanRecord>): PlanRecord {
   };
 }
 
-const failed = (code: string, message = "No"): ChangeFailed =>
-  new ChangeFailed(wsError(code, message), SENT);
+const failed = (code: string, message = "No", key?: string): ChangeFailed =>
+  new ChangeFailed(wsError(code, message, key), SENT);
 
 describe("a change of Komme/gå's times that failed", () => {
   it("may have gone through where Aula did not answer, and says where the day stands else", () => {
-    expect(failureOf(failed("unknown"))).toEqual({
-      code: "unknown",
+    expect(failureOf(failed("outcome_unknown"))).toEqual({
+      code: "outcome_unknown",
+      key: undefined,
       message: "No",
       unsure: true,
       lost: false,
@@ -44,6 +45,7 @@ describe("a change of Komme/gå's times that failed", () => {
     expect(failureOf(failed("not_allowed"))).toMatchObject({ code: "not_allowed", unsure: false });
     expect(failureOf(wsError("home_assistant_error", "Down"))).toEqual({
       code: "home_assistant_error",
+      key: undefined,
       message: "Down",
       unsure: false,
       lost: false,
@@ -55,22 +57,19 @@ describe("a change of Komme/gå's times that failed", () => {
     expect(failedStatus(failureOf(failed("unsettled")))).toBe("notSent");
     expect(
       failedStatus(
-        failureOf(
-          failed(
-            "invalid_format",
-            "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
-          ),
-        ),
+        failureOf(failed("service_validation_error", "Outside the hours", "plan_outside_hours")),
       ),
     ).toBe("outside");
-    expect(failedStatus(failureOf(failed("invalid_format")))).toBe("refused");
+    expect(failedStatus(failureOf(failed("not_sent", "No", "not_sent")))).toBe("notSent");
+    expect(failedStatus(failureOf(failed("service_validation_error")))).toBe("refused");
     expect(failedStatus(failureOf(failed("not_allowed")))).toBe("refused");
-    const closed = failureOf(
-      failed("invalid_format", "Not sent: 2026-10-29 cannot be planned (closed)"),
-    );
+    const closed = failureOf(failed("service_validation_error", "Closed", "plan_day_closed"));
     expect(failedStatus(closed)).toBe("locked");
     expect(lockOf(closed)).toBe("closed");
-    expect(lockOf(failureOf(failed("not_allowed", "cannot be planned (closed)")))).toBeUndefined();
+    expect(lockOf(failureOf(failed("not_allowed", "No", "plan_day_closed")))).toBeUndefined();
+    expect(lockOf(failureOf(failed("service_validation_error", "No", "plan_day_other")))).toBe(
+      undefined,
+    );
   });
 
   it("was not sent where the connection was down, and may have gone where it was lost on its way", () => {

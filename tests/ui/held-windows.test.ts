@@ -50,22 +50,22 @@ function sickToday(ida = false) {
 }
 
 const ABSENCE: Commands = {
-  "aula_connect/vacation_requests": (message) =>
-    message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
-  "aula_connect/vacations": (message) =>
+  "aula_connect/vacation_request/list": (message) =>
+    message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
+  "aula_connect/vacation/list": (message) =>
     message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
   "aula_connect/sick/report": () => ({ route: "aula" }),
   "aula_connect/sick/undo": () => ({ route: "aula" }),
   "aula_connect/threads": () => THREADS,
   "aula_connect/message/reply": () => null,
-  "aula_connect/check": checks(["unknown"]),
+  "aula_connect/unsettled/check": checks(["unknown"]),
 };
 
 /** What Aula Connect answers of a tap whose answer was lost; a test that changes it sets it back. */
 let request: Record<string, unknown> = { status: "preparing" };
 
 /** Answers `aula_connect/request` with what `request` says now. */
-const REQUEST: Commands = { "aula_connect/request": () => request };
+const REQUEST: Commands = { "aula_connect/request/get": () => request };
 
 /** How the windows' changes are answered; a test that changes it sets it back. */
 let refused: Outcome = "lost";
@@ -109,7 +109,7 @@ function absence(change: string, config: Record<string, unknown> = {}, today = s
         ...ABSENCE,
         ...REQUEST,
         [`aula_connect/${change}`]: outcomes([refused]),
-        "aula_connect/check": checks([found]),
+        "aula_connect/unsettled/check": checks([found]),
       },
     });
 }
@@ -122,7 +122,7 @@ function week(change: string) {
       commands: {
         ...REQUEST,
         [`aula_connect/${change}`]: outcomes([refused]),
-        "aula_connect/check": checks([found]),
+        "aula_connect/unsettled/check": checks([found]),
       },
     });
 }
@@ -136,7 +136,7 @@ function messages(found: Found) {
       "aula_connect/thread": () => THREAD_MESSAGES,
       "aula_connect/thread/reply": outcomes([refused]),
       "aula_connect/thread/read": outcomes([refused]),
-      "aula_connect/check": checks([found]),
+      "aula_connect/unsettled/check": checks([found]),
     },
   });
 }
@@ -186,11 +186,11 @@ const WINDOWS: readonly Held[] = [
   },
   {
     name: "the window that registers a vacation",
-    mount: absence("vacation/add", { sick: false }),
+    mount: absence("vacation/create", { sick: false }),
     open: [['[data-detail="vacation-add"]']],
     fill: (card) => type(card, 'dialog input[type="date"]', "2026-11-02"),
     send: [PRIMARY, "Meld ferie/fri"],
-    command: "vacation/add",
+    command: "vacation/create",
     cancel: CANCEL,
     listed: {
       command: "vacation/delete",
@@ -205,7 +205,7 @@ const WINDOWS: readonly Held[] = [
     send: ["dialog .filled-button.danger"],
     command: "vacation/delete",
     cancel: CANCEL,
-    listed: { command: "vacation/add", children: [OSKAR.child_id] },
+    listed: { command: "vacation/create", children: [OSKAR.child_id] },
   },
   {
     name: "the window that answers a vacation request",
@@ -297,7 +297,7 @@ const WINDOWS: readonly Held[] = [
           ...REQUEST,
           "aula_connect/posts/subscribe": () => POSTS,
           "aula_connect/post/seen": outcomes([refused]),
-          "aula_connect/check": checks([found]),
+          "aula_connect/unsettled/check": checks([found]),
         },
       }),
     open: [['[data-detail="post|9001"]']],
@@ -315,7 +315,7 @@ const WINDOWS: readonly Held[] = [
           "aula_connect/albums/subscribe": () => ALBUMS,
           "aula_connect/album": () => ALBUM,
           "aula_connect/album/seen": outcomes([refused]),
-          "aula_connect/check": checks([found]),
+          "aula_connect/unsettled/check": checks([found]),
         },
       }),
     open: [['[data-detail="album|701"]']],
@@ -334,7 +334,7 @@ const WINDOWS: readonly Held[] = [
           "aula_connect/unread/subscribe": () => EVERY_UNREAD,
           "aula_connect/notifications/items": notificationItems,
           "aula_connect/notifications/clear": outcomes([refused]),
-          "aula_connect/check": checks([found]),
+          "aula_connect/unsettled/check": checks([found]),
         },
       });
     },
@@ -420,10 +420,10 @@ describe("every window that sends a change in Aula, its answer lost", () => {
       expect(hass.requests).toEqual([
         { type: `aula_connect/${window.command}`, request: expect.any(String) as unknown },
       ]);
-      expect(sentOf(hass, "request")).toEqual([
+      expect(sentOf(hass, "request/get")).toEqual([
         {
-          type: "aula_connect/request",
-          request: sent?.request,
+          type: "aula_connect/request/get",
+          request_key: sent?.request,
           age: expect.any(Number) as unknown,
         },
       ]);
@@ -448,7 +448,7 @@ describe("every window that sends a change in Aula, its answer lost", () => {
   it.each(EACH)(
     "%s: offers the change again where Aula Connect never had it, saying nothing was sent",
     async (_name, window) => {
-      request = { status: "unknown" };
+      request = { status: "not_sent" };
       try {
         const { card } = await sentAs(window, "lost");
         expect(texts(card, CHECK)).toEqual([]);
@@ -481,10 +481,10 @@ describe("every window that sends a change in Aula, its answer lost", () => {
     "%s: holds the change while Aula Connect still makes it ready, and asks again after a while, older",
     async (_name, window) => {
       const { card, hass } = await sentAs(window, "lost");
-      expect(sentOf(hass, "request")).toHaveLength(1);
+      expect(sentOf(hass, "request/get")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(1_000);
       await settled(card);
-      const ages = sentOf(hass, "request").map((message) => Number(message.age));
+      const ages = sentOf(hass, "request/get").map((message) => Number(message.age));
       expect(ages).toHaveLength(2);
       expect((ages[1] ?? 0) - (ages[0] ?? 0)).toBeGreaterThanOrEqual(1);
       expect(sendOn(card, window)).toBe(false);
@@ -501,7 +501,9 @@ describe("every window that sends a change in Aula, Aula Connect not seeing whet
       expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
       expect(sendOn(card, window)).toBe(false);
       await tap(card, CHECK);
-      expect(sentOf(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: OWN }]);
+      expect(sentOf(hass, "unsettled/check")).toEqual([
+        { type: "aula_connect/unsettled/check", unsettled_id: OWN },
+      ]);
       await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
       await settled(card);
       expect(windowText(card)).not.toBe("");
@@ -536,7 +538,7 @@ describe("every window that sends a change in Aula, Aula Connect not seeing whet
         const { card, hass } = await sentAs(window, "unknown");
         await list(card, hass, { id: OWN, command: window.command });
         await list(card, hass);
-        expect(sentOf(hass, "request")).toHaveLength(1);
+        expect(sentOf(hass, "request/get")).toHaveLength(1);
         expect(await sentAgain(card, hass, window)).toBe(false);
       } finally {
         request = { status: "preparing" };
@@ -637,7 +639,9 @@ describe("every window that sends a change in Aula, a change concerning it liste
       expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
       expect(sendOn(card, window)).toBe(true);
       await tap(card, CHECK);
-      expect(sentOf(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: OTHER }]);
+      expect(sentOf(hass, "unsettled/check")).toEqual([
+        { type: "aula_connect/unsettled/check", unsettled_id: OTHER },
+      ]);
     },
   );
 });
@@ -670,7 +674,7 @@ describe("every window that sends a change in Aula, its close button", () => {
     async (_name, window) => {
       const { card } = await sentAs(window, "lost");
       expect(texts(card, window.cancel ?? "")).toEqual(["Luk"]);
-      request = { status: "unknown" };
+      request = { status: "not_sent" };
       try {
         await vi.advanceTimersByTimeAsync(1_000);
         await settled(card);

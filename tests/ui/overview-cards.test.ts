@@ -291,7 +291,7 @@ describe("the overview", () => {
   it("keeps today while a child's day goes on, and moves on as the institution closes", async () => {
     const { card } = await mount(OVERVIEW, "thu-1530", {
       today: todayOf,
-      commands: { "aula_connect/opening_hours": () => OPENING_HOURS },
+      commands: { "aula_connect/opening_hours/get": () => OPENING_HOURS },
     });
     expect(texts(card, ".ov-title")).toEqual(["I dag torsdag 29. oktober"]);
     // Until 16:59 Ida is still in after-school care; it closes at 17:00.
@@ -461,7 +461,7 @@ describe("the overview", () => {
 
   it("lists each time of a repeating event coming, and opens each for its own time", async () => {
     const party = (day: string): CalendarEvent => ({
-      id: "4712",
+      id: 4712,
       start: local(day, "15:00"),
       end: local(day, "17:00"),
       all_day: false,
@@ -487,7 +487,7 @@ describe("the overview", () => {
       await settled(card);
       await tap(card, ".detail-close");
     }
-    expect(sentOf(hass, "event").map((message) => message.occurrence)).toEqual([
+    expect(sentOf(hass, "event/get").map((message) => message.occurrence)).toEqual([
       "2026-10-30",
       "2026-11-02",
     ]);
@@ -538,11 +538,11 @@ describe("the overview", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       config: { board: { clock: "analog" } },
       commands: {
-        "aula_connect/vacations": (message) =>
+        "aula_connect/vacation/list": (message) =>
           message.child_id === 1002
             ? {
                 vacations: [
-                  { id: 1, start: "2026-10-29", end: "2026-10-30", comment: "", editable: true },
+                  { id: 1, start: "2026-10-29", end: "2026-10-31", comment: "", editable: true },
                 ],
               }
             : { vacations: [] },
@@ -592,9 +592,7 @@ describe("the overview's other days", () => {
     ]);
   });
 
-  it("says when every lesson is cancelled, or a day has no timetable", async () => {
-    const { card } = await mount(OVERVIEW, "thu-1930-allcancelled");
-    expect(texts(card, ".ov-small")[0]).toBe("Alle timer aflyst");
+  it("says when a day has no timetable", async () => {
     const { card: none } = await mount(OVERVIEW, "thu-1000", {
       week: (_child, start) => bare(start, true, true),
     });
@@ -619,9 +617,9 @@ describe("the overview's other days", () => {
       week: (_child, start) => bare(start, false),
       today: todayOf,
       commands: {
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
-        "aula_connect/vacations": () => ({ vacations: [] }),
-        "aula_connect/opening_hours": () => ({ closed_days: [], days: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
+        "aula_connect/opening_hours/get": () => ({ closed_days: [], days: [] }),
       },
     });
     expect(texts(card, ".ov-coming .empty")).toEqual(["Intet i kalenderen"]);
@@ -639,13 +637,13 @@ describe("the overview's other days", () => {
       week: (_child, start) => bare(start, false),
       today: todayOf,
       commands: {
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
-        "aula_connect/vacations": refused({ vacations: [] }),
-        "aula_connect/opening_hours": () => ({ closed_days: [], days: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/vacation/list": refused({ vacations: [] }),
+        "aula_connect/opening_hours/get": () => ({ closed_days: [], days: [] }),
       },
     });
     const asked = (): number =>
-      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/vacations")
+      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/vacation/list")
         .length;
     expect(texts(card, ".ov-coming .ov-band-note")).toEqual([
       "Ferien eller lukkedagene kunne ikke hentes",
@@ -669,9 +667,9 @@ describe("the overview's other days", () => {
       week: (_child, start) => bare(start, false),
       today: todayOf,
       commands: {
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
-        "aula_connect/vacations": () => ({ vacations: [] }),
-        "aula_connect/opening_hours": () => {
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
+        "aula_connect/opening_hours/get": () => {
           if (failing) throw wsError("home_assistant_error", "Aula is down");
           return { closed_days: [], days: [] };
         },
@@ -744,10 +742,13 @@ describe("a child's presence window", () => {
       today: (child) =>
         child.child_id === 1001
           ? {
-              presence: { status: 8, check_out: "14:10", planned_out: "15:00" },
+              presence: { status: "checked_out", check_out: "14:10", planned_exit: "15:00" },
               sick: { route: "tabulex" },
             }
-          : { presence: { status: 0, planned_in: "07:45" }, sick: { route: "none" } },
+          : {
+              presence: { status: "not_present", planned_entry: "07:45" },
+              sick: { route: "none" },
+            },
     });
     await tap(card, ".presence", "Gået 14.10");
     expect(windowText(card)).toContain("Planlagt 15.00");
@@ -798,8 +799,8 @@ describe("Fravær on the overview", () => {
     vacation_requests_pending: 1,
   });
   const quiet = {
-    "aula_connect/vacations": () => ({ vacations: [] }),
-    "aula_connect/opening_hours": () => ({ closed_days: [], days: [] }),
+    "aula_connect/vacation/list": () => ({ vacations: [] }),
+    "aula_connect/opening_hours/get": () => ({ closed_days: [], days: [] }),
   };
 
   it("shows a request awaiting an answer once for both children, and answers it for both", async () => {
@@ -808,7 +809,7 @@ describe("Fravær on the overview", () => {
       today: pending,
       commands: {
         ...quiet,
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": () => null,
       },
     });
@@ -834,9 +835,9 @@ describe("Fravær on the overview", () => {
   });
 
   it("shows two requests, and a way to Fravær for the rest", async () => {
-    const request = present(REQUESTS.requests[0]);
+    const request = present(REQUESTS.vacation_requests[0]);
     const three = {
-      requests: ["Juleferie", "Vinterferie", "Påskeferie"].map((title, index) => ({
+      vacation_requests: ["Juleferie", "Vinterferie", "Påskeferie"].map((title, index) => ({
         ...request,
         id: 100 + index,
         title,
@@ -844,7 +845,7 @@ describe("Fravær on the overview", () => {
     };
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: pending,
-      commands: { ...quiet, "aula_connect/vacation_requests": () => three },
+      commands: { ...quiet, "aula_connect/vacation_request/list": () => three },
     });
     expect(texts(card, ".ov-band .family-title")).toEqual(["Juleferie", "Påskeferie"]);
     await tap(card, ".ov-band-more", "+ 1 mere");
@@ -856,7 +857,7 @@ describe("Fravær on the overview", () => {
       today: pending,
       commands: {
         ...quiet,
-        "aula_connect/vacation_requests": () => {
+        "aula_connect/vacation_request/list": () => {
           throw wsError("home_assistant_error", "Aula is down");
         },
       },
@@ -882,17 +883,17 @@ describe("Fravær on the overview", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: todayOf,
       commands: {
-        "aula_connect/vacations": (message) =>
+        "aula_connect/vacation/list": (message) =>
           message.child_id === 1002
             ? {
                 vacations: [
-                  vacation(1, "2026-10-28", "2026-10-29"),
-                  vacation(2, "2026-10-29", "2026-10-30"),
-                  vacation(3, "2026-11-02", "2026-11-04"),
-                  vacation(4, "2026-11-03", "2026-11-03"),
+                  vacation(1, "2026-10-28", "2026-10-30"),
+                  vacation(2, "2026-10-29", "2026-10-31"),
+                  vacation(3, "2026-11-02", "2026-11-05"),
+                  vacation(4, "2026-11-03", "2026-11-04"),
                 ],
               }
-            : { vacations: [vacation(5, "2026-10-29", "2026-10-29")] },
+            : { vacations: [vacation(5, "2026-10-29", "2026-10-30")] },
       },
     });
     expect(texts(card, ".presence")).toEqual(["Ferie/fri i dag", "Ferie/fri til fre. 30. okt."]);
@@ -925,13 +926,16 @@ describe("Fravær on the overview", () => {
 
   it("shows a child answered not to come today as on a vacation", async () => {
     const today = {
-      ...present(REQUESTS.requests[1]),
+      ...present(REQUESTS.vacation_requests[1]),
       title: "Efterårsferie",
-      days: [{ date: "2026-10-29", is_coming: false, entry_time: null, exit_time: null }],
+      days: [{ date: "2026-10-29", is_coming: false, entry: null, exit: null }],
     };
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: (child) => ({ ...todayOf(child), vacation_requests_pending: 0 }),
-      commands: { ...quiet, "aula_connect/vacation_requests": () => ({ requests: [today] }) },
+      commands: {
+        ...quiet,
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [today] }),
+      },
     });
     expect(texts(card, ".presence")).toEqual(["Ferie/fri i dag", "Ferie/fri i dag"]);
   });
@@ -940,9 +944,9 @@ describe("Fravær on the overview", () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: sickToday,
       commands: {
-        "aula_connect/vacations": () => ({
+        "aula_connect/vacation/list": () => ({
           vacations: [
-            { id: 1, start: "2026-10-29", end: "2026-10-30", comment: "", editable: true },
+            { id: 1, start: "2026-10-29", end: "2026-10-31", comment: "", editable: true },
           ],
         }),
       },

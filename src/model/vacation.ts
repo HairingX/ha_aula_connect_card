@@ -64,8 +64,8 @@ export function answerProblem(
   if (!timesRequired) return undefined;
   let problem: AnswerProblem | undefined;
   for (const day of open.filter((found) => found.is_coming === true)) {
-    const entry = minutes(day.entry_time);
-    const exit = minutes(day.exit_time);
+    const entry = minutes(day.entry);
+    const exit = minutes(day.exit);
     if (entry === undefined || exit === undefined) return "times";
     if (entry >= exit) problem = "order";
   }

@@ -74,7 +74,7 @@ function minuteOf(text: string, zone: string): number {
 }
 
 function alike(a: LessonRow, b: LessonRow): boolean {
-  return a.cancelled === b.cancelled && JSON.stringify(a.status) === JSON.stringify(b.status);
+  return a.status?.kind === b.status?.kind;
 }
 
 type Lesson = Extract<BarItem, { kind: "lesson" }>;

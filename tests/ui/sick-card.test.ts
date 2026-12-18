@@ -374,7 +374,7 @@ describe("the sick card", () => {
       }),
     });
     await choose(failing, "Ida");
-    expect(windowText(failing)).toContain("Aula Connect er ikke indlæst.");
+    expect(windowText(failing)).toContain("Aula Connect er ikke indlæst, eller for gammel");
   });
 
   it("says a read that failed in the words of a read, never that nothing was sent", async () => {
@@ -397,7 +397,7 @@ describe("the sick card", () => {
       today: day({}),
       commands: commands({
         "aula_connect/sick/report": () => {
-          throw wsError("not_supported", "No");
+          throw wsError("service_validation_error", "No", "no_sick_route");
         },
       }),
     });
@@ -538,8 +538,8 @@ describe("the sick card", () => {
         tab: "absence",
         config,
         commands: commands({
-          "aula_connect/vacation_requests": () => ({ requests: [] }),
-          "aula_connect/vacations": () => ({ vacations: [] }),
+          "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+          "aula_connect/vacation/list": () => ({ vacations: [] }),
         }),
       });
       await choose(card, "Ida");
@@ -655,8 +655,8 @@ describe("the sick card", () => {
     expect(
       hass.callWS.mock.calls
         .map(([message]) => message.type)
-        .filter((type) => type !== "aula_connect/opening_hours"),
-    ).toEqual(["aula_connect/children"]);
+        .filter((type) => type !== "aula_connect/opening_hours/get"),
+    ).toEqual([]);
   });
 
   it("shows a child reported sick as done where writing is turned off", async () => {
@@ -1075,7 +1075,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
       config: { sick_write: false },
       commands: commands({
         "aula_connect/sick/report": outcomes(["lost", "ok"]),
-        "aula_connect/check": checks(["unknown", "done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1085,7 +1085,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "check")).toHaveLength(2);
+    expect(sent(hass.callWS.mock.calls, "unsettled/check")).toHaveLength(2);
     expect(sent(hass.callWS.mock.calls, "sick/report")).toHaveLength(1);
     expect(windowText(card)).toContain("Ida er meldt syg i dag");
     expect(windowText(card)).not.toContain("Aula svarede med en fejl");
@@ -1096,7 +1096,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
       today: day({}),
       commands: commands({
         "aula_connect/message/reply": outcomes(["lost"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1117,7 +1117,7 @@ describe("a report or a message whose answer a lost connection kept away", () =>
       config: { sick_write: false },
       commands: commands({
         "aula_connect/sick/undo": outcomes(["lost"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1140,7 +1140,7 @@ describe("a report or a message Aula answered with an error", () => {
       config: { sick_write: false },
       commands: commands({
         "aula_connect/sick/report": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1148,8 +1148,8 @@ describe("a report or a message Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass.callWS.mock.calls, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
@@ -1167,7 +1167,7 @@ describe("a report or a message Aula answered with an error", () => {
       today: day({}),
       commands: commands({
         "aula_connect/sick/report": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1205,7 +1205,7 @@ describe("a report or a message Aula answered with an error", () => {
       config: { sick_write: false },
       commands: commands({
         "aula_connect/sick/undo": outcomes(["unknown"]),
-        "aula_connect/check": checks(["fail", "done"]),
+        "aula_connect/unsettled/check": checks(["fail", "done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1218,9 +1218,9 @@ describe("a report or a message Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass.callWS.mock.calls, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(sent(hass.callWS.mock.calls, "sick/undo")).toHaveLength(1);
     expect(windowText(card)).toContain("Sygemeldingen er taget tilbage");
@@ -1232,7 +1232,7 @@ describe("a report or a message Aula answered with an error", () => {
       today: day({}),
       commands: commands({
         "aula_connect/message/reply": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
     });
     await choose(card, "Ida");
@@ -1242,12 +1242,12 @@ describe("a report or a message Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     await vi.advanceTimersByTimeAsync(60_000);
     await settled(card);
-    const check = { type: "aula_connect/check", unsettled_id: "u-own" };
-    expect(sent(hass.callWS.mock.calls, "check")).toEqual([check]);
+    const check = { type: "aula_connect/unsettled/check", unsettled_id: "u-own" };
+    expect(sent(hass.callWS.mock.calls, "unsettled/check")).toEqual([check]);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, "dialog .check-again button", "Tjek igen").disabled).toBe(false);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock.calls, "check")).toEqual([check, check]);
+    expect(sent(hass.callWS.mock.calls, "unsettled/check")).toEqual([check, check]);
     expect(texts(card, "dialog .alert")).toEqual([`Beskeden blev ikke sendt. ${NOT_DONE}`]);
     await tap(card, PRIMARY, "Send igen");
     expect(sent(hass.callWS.mock.calls, "message/reply")).toHaveLength(2);
@@ -1260,7 +1260,7 @@ describe("a report or a message Aula answered with an error", () => {
       today: day({}),
       commands: commands({
         "aula_connect/message/reply": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await choose(card, "Ida");

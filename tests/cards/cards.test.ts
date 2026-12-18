@@ -6,7 +6,15 @@ import { forget } from "../../src/core/memory.ts";
 import { RETRY_WINDOW_MS, STARTING_MS } from "../../src/core/store.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { base, blocks, weekStyles } from "../../src/ui/styles.ts";
-import { FakeConnection, fakeHass, present, settle, wsError, type FakeHass } from "../fake-hass.ts";
+import {
+  FakeConnection,
+  fakeHass,
+  infoAnswer,
+  present,
+  settle,
+  wsError,
+  type FakeHass,
+} from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { local } from "../fixtures/week.ts";
 
@@ -144,7 +152,7 @@ describe("before there is anything to show", () => {
 
   it("says it is loading while the children are listed", async () => {
     const { card } = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
-      hass.callWS.mockReturnValue(new Promise(() => undefined));
+      hass.connection.children = () => undefined;
     });
     expect(card.shadowRoot?.querySelector('[aria-busy="true"]')?.textContent).toContain(
       "Henter fra Aula",
@@ -153,20 +161,43 @@ describe("before there is anything to show", () => {
 
   it("shows why the children cannot be listed", async () => {
     const { card } = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
-      hass.callWS.mockRejectedValue(wsError("home_assistant_error", "Timeout"));
+      hass.connection.children = () => {
+        throw wsError("unknown_error", "Timeout");
+      };
     });
     expect(text(card, '[role="alert"]')).toBe("Kunne ikke hente fra Aula: Timeout");
   });
 
   it("loads while Home Assistant starts, and only then says the integration is not loaded", async () => {
     const { card } = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
-      hass.callWS.mockRejectedValue(wsError("unknown_command", "Unknown command."));
+      hass.connection.children = () => {
+        throw wsError("unknown_command", "Unknown command.");
+      };
     });
     expect(card.shadowRoot?.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(card.shadowRoot?.querySelector('[role="alert"]')).toBeNull();
     await vi.advanceTimersByTimeAsync(STARTING_MS + 30_000);
     await card.updateComplete;
     expect(text(card, '[role="alert"]')).toContain("Aula Connect er ikke indlæst");
+  });
+
+  it.each([
+    [
+      2,
+      "Aula Connect er nyere, end dette dashboard forstår. Opdatér dashboardet Aula Connect i HACS.",
+    ],
+    [0, "Dette dashboard kræver en nyere Aula Connect. Opdatér integrationen Aula Connect i HACS."],
+  ])("says which side to update where Aula Connect speaks API %i", async (api, said) => {
+    const item = scenarioNamed("thu-1930");
+    vi.setSystemTime(new Date(item.clock));
+    const card = document.createElement("aula-connect-week-card") as Card;
+    card.setConfig({ type: "custom:aula-connect-week-card" });
+    card.hass = fakeHass({ children: [...item.children], info: () => ({ ...infoAnswer(), api }) });
+    document.body.append(card);
+    cards.push(card);
+    await settle();
+    expect(text(card, '[role="alert"]')).toBe(said);
+    expect(card.shadowRoot?.querySelector("section")).toBeNull();
   });
 
   it("says when there are no children, or names a missing child, once retries are over", async () => {
@@ -177,7 +208,7 @@ describe("before there is anything to show", () => {
     await card.updateComplete;
     expect(text(card, '[role="alert"]')).toBe("Aula Connect har intet barn med id 9.");
     const empty = await mount("aula-connect-week-card", "thu-1930", {}, (hass) => {
-      hass.callWS.mockResolvedValue({ children: [] });
+      hass.connection.children = () => ({ children: [] });
     });
     expect(empty.card.shadowRoot?.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(text(empty.card)).not.toContain("ingen børn");
@@ -198,7 +229,10 @@ describe("before there is anything to show", () => {
 
   it("shows a listing that fails after the window above what it has", async () => {
     const { card, hass } = await mount("aula-connect-week-card", "thu-1930", { children: [1001] });
-    hass.callWS.mockRejectedValue(wsError("home_assistant_error", "Timeout"));
+    hass.connection.children = () => {
+      throw wsError("unknown_error", "Timeout");
+    };
+    hass.connection.emit("disconnected");
     hass.connection.emit("ready");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 60_000);
     await card.updateComplete;

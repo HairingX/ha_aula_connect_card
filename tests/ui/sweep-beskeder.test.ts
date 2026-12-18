@@ -289,7 +289,7 @@ describe("a reply, through every answer", () => {
   it("unknown: holds it with Tjek igen, which only reads back, and is sent once found done", async () => {
     const { card, hass } = await writing({
       "aula_connect/thread/reply": outcomes(["unknown"]),
-      "aula_connect/check": checks(["unknown", "done"]),
+      "aula_connect/unsettled/check": checks(["unknown", "done"]),
     });
     const frames = recordFrames(card);
     await tap(card, "dialog .window-actions button", SEND);
@@ -303,7 +303,7 @@ describe("a reply, through every answer", () => {
     await settled(card);
     clean(frames.stop());
     expect(sentOf(hass, "thread/reply")).toHaveLength(1);
-    expect(sentOf(hass, "check")).toHaveLength(2);
+    expect(sentOf(hass, "unsettled/check")).toHaveLength(2);
     expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
   });
 
@@ -336,7 +336,7 @@ describe("a reply, through every answer", () => {
   it("lost with the connection: asks Aula Connect what became of it, and is sent once found done", async () => {
     const { card, hass } = await writing({
       "aula_connect/thread/reply": outcomes(["lost"]),
-      "aula_connect/request": () => ({ status: "done", result: { read: true } }),
+      "aula_connect/request/get": () => ({ status: "done", result: { read: true } }),
     });
     const frames = recordFrames(card);
     await tap(card, "dialog .window-actions button", SEND);
@@ -344,7 +344,7 @@ describe("a reply, through every answer", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     await settled(card);
     clean(frames.stop());
-    expect(sentOf(hass, "request").length).toBeGreaterThan(0);
+    expect(sentOf(hass, "request/get").length).toBeGreaterThan(0);
     expect(sentOf(hass, "thread/reply")).toHaveLength(1);
     expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
   });
@@ -501,7 +501,7 @@ describe("marking a thread read or unread, through every answer", () => {
       const { card, hass } = await opened(
         {
           [`aula_connect/${mark.command}`]: outcomes(["unknown"]),
-          "aula_connect/check": checks(["not_done"]),
+          "aula_connect/unsettled/check": checks(["not_done"]),
         },
         { thread: mark.thread },
       );
@@ -523,7 +523,7 @@ describe("marking a thread read or unread, through every answer", () => {
     const { card, hass } = await opened(
       {
         [`aula_connect/${mark.command}`]: outcomes(["lost"]),
-        "aula_connect/request": () => ({ status: "done", result: { marked: true } }),
+        "aula_connect/request/get": () => ({ status: "done", result: { marked: true } }),
       },
       { thread: mark.thread },
     );
@@ -531,7 +531,7 @@ describe("marking a thread read or unread, through every answer", () => {
     await settled(card);
     await vi.advanceTimersByTimeAsync(1_000);
     await settled(card);
-    expect(sentOf(hass, "request").length).toBeGreaterThan(0);
+    expect(sentOf(hass, "request/get").length).toBeGreaterThan(0);
     expect(windowText(card)).toContain(mark.done);
     expect(sentOf(hass, mark.command)).toHaveLength(1);
   });
@@ -693,7 +693,7 @@ describe("in between, deeper", () => {
   it("keeps what was written where a lost reply never reached Aula Connect, offering it again", async () => {
     const { card, hass } = await opened({
       "aula_connect/thread/reply": outcomes(["lost", "ok"], { read: true }),
-      "aula_connect/request": () => ({ status: "unknown" }),
+      "aula_connect/request/get": () => ({ status: "not_sent" }),
     });
     await type(card, "dialog textarea", "Ja, regntøj.");
     await tap(card, "dialog .window-actions button", SEND);
@@ -714,7 +714,7 @@ describe("in between, deeper", () => {
     const check = later();
     const { card, hass } = await opened({
       "aula_connect/thread/read": outcomes(["unknown"]),
-      "aula_connect/check": () => check.promise,
+      "aula_connect/unsettled/check": () => check.promise,
     });
     await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
     await settled(card);
@@ -724,7 +724,7 @@ describe("in between, deeper", () => {
     expect(again.disabled).toBe(true);
     again.click();
     await settled(card);
-    expect(sentOf(hass, "check")).toHaveLength(1);
+    expect(sentOf(hass, "unsettled/check")).toHaveLength(1);
     check.resolve({ result: "done" });
     hass.connection.unsettled = hass.connection.unsettled.map((each) => ({
       ...each,

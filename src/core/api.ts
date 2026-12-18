@@ -1,6 +1,7 @@
 /**
- * The Aula Connect websocket API: the commands the cards send and the errors they give. What the
- * API sends is normalised here, once, so that nothing after it needs to guard against it.
+ * The Aula Connect websocket API, api 1: the commands the cards send and the errors they give.
+ * What the API sends is normalised here, once, so that nothing after it needs to guard against it:
+ * Aula Connect's ranges, which end on the day after the last, are kept here as their last day.
  *
  * @packageDocumentation
  */
@@ -11,9 +12,11 @@ import type { Translate } from "./i18n.ts";
 import {
   CHANGES,
   READS,
+  RIGHTS,
   type Birthday,
   type CalendarEvent,
   type CallWS,
+  type Change,
   type HomeAssistant,
   type ContactChild,
   type ContactGuardian,
@@ -21,6 +24,7 @@ import {
   type Child,
   type Day,
   type DayRange,
+  type EventAnswerRead,
   type EventAnswerRequest,
   type EventById,
   type EventCreator,
@@ -33,6 +37,9 @@ import {
   type HassConnection,
   type Lesson,
   type Presence,
+  PRESENCE_STATUSES,
+  type Read,
+  type Right,
   type SickCheck,
   type SickRoute,
   type Task,
@@ -69,6 +76,7 @@ import {
   type PlanOverlap,
   type PlanRequest,
   type PlanOften,
+  type PlanUsed,
   type PlansData,
   type SpareTime,
   type Post,
@@ -88,10 +96,44 @@ import {
   type NotificationRequest,
   UNREAD_KINDS,
 } from "./types.ts";
-import { isDay } from "./dates.ts";
+import { addDays, isDay } from "./dates.ts";
+
+/** The major API of Aula Connect the cards speak. */
+export const API = 1;
+
+/** The revision of `API` the cards need: they send no command or field a lower one lacks. */
+export const REQUIRED_REVISION = 1;
+
+let strict = false;
+
+/**
+ * Makes the normalisers throw, `on`, where they would otherwise leave out or mend what the API
+ * sends against its contract; off, as in a browser, they read what they can.
+ */
+export function readStrictly(on: boolean): void {
+  strict = on;
+}
+
+// What the API sent against its contract: mended, or thrown where the reading is strict.
+function mend(what: string): void {
+  if (strict) throw new Error(`Aula Connect sent ${what} outside its API`);
+}
+
+// What a command not yet moved to the API's contract answers is read as it comes, strictly or not.
+function loosely<T>(read: () => T): T {
+  const was = strict;
+  strict = false;
+  try {
+    return read();
+  } finally {
+    strict = was;
+  }
+}
 
 function list(value: unknown): unknown[] {
-  return Array.isArray(value) ? (value as unknown[]) : [];
+  if (Array.isArray(value)) return value as unknown[];
+  mend("a list");
+  return [];
 }
 
 type Fields = Partial<Record<string, unknown>>;
@@ -104,12 +146,28 @@ const or = <T>(value: unknown, fallback: T): string | T => (text(value) ? value 
 function items<T>(value: unknown, make: (item: Fields) => T | undefined): T[] {
   return list(value).flatMap((item) => {
     const made = typeof item === "object" && item !== null ? make(item) : undefined;
+    if (made === undefined) mend("an item it cannot have");
     return made === undefined ? [] : [made];
   });
 }
 
+// A part of a snapshot Aula Connect could not read is null, which the cards show as none.
+function part<T>(value: unknown, make: (item: Fields) => T | undefined): T[] {
+  return value === null ? [] : items(value, make);
+}
+
 function id(item: Fields): string | number {
   return typeof item.id === "number" ? item.id : or(item.id, "");
+}
+
+// The day before an end Aula Connect sends, which is the day after the last; null stays null.
+function lastDay(end: unknown): Day | null {
+  return text(end) && isDay(end) ? addDays(end, -1) : null;
+}
+
+// The end Aula Connect is sent for a last day: the day after it; null stays null.
+function endAfter(last: Day | null): Day | null {
+  return last === null ? null : addDays(last, 1);
 }
 
 function lesson(item: Fields): Lesson | undefined {
@@ -121,7 +179,8 @@ function lesson(item: Fields): Lesson | undefined {
     title: item.title,
     teachers: list(item.teachers).filter(text),
     location: or(item.location, null),
-    status: or(item.status, null),
+    // A status Aula Connect does not know comes as `other`, which tells nothing to show.
+    status: item.status === "substitute" ? "substitute" : null,
   };
 }
 
@@ -135,7 +194,7 @@ function event(item: Fields): CalendarEvent | undefined {
     title: item.title,
     type: or(item.type, ""),
     location: or(item.location, null),
-    ...(item.occurrence === undefined ? {} : { occurrence: dayOrNull(item.occurrence) }),
+    occurrence: dayOrNull(item.occurrence),
   };
 }
 
@@ -195,13 +254,13 @@ function packChange(item: Fields): PackChange | undefined {
   const where = fields(item.where);
   const kind = PACK_KINDS.find((known) => known === item.kind);
   const at = WHERE_KINDS.find((known) => known === where?.kind);
-  if (!text(item.id) || !text(item.from) || kind === undefined || at === undefined)
+  if (!text(item.id) || !text(item.start) || kind === undefined || at === undefined)
     return undefined;
   return {
     id: item.id,
-    children: list(item.children).filter((id): id is number => typeof id === "number"),
-    from: item.from,
-    to: or(item.to, null),
+    children: ids(item.child_ids),
+    from: item.start,
+    to: lastDay(item.end),
     kind,
     where: { kind: at, name: or(where?.name, null) },
     thing: or(item.thing, null),
@@ -209,7 +268,7 @@ function packChange(item: Fields): PackChange | undefined {
     icon: or(item.icon, null),
     author: or(item.author, null),
     created: or(item.created, ""),
-    ends: or(item.ends, null),
+    ends: lastDay(item.ends),
   };
 }
 
@@ -230,6 +289,30 @@ function booked(value: unknown): EventDetails["booked"] {
     : null;
 }
 
+/** The right Aula Connect names for each part the cards read through a login; a day needs none. */
+export const READ_RIGHTS: Readonly<Record<Exclude<Read, "day">, Right>> = {
+  unread: "unread",
+  news: "news_read",
+  gallery: "gallery_read",
+  messages: "messages_read",
+  contacts: "contacts",
+};
+
+/** The right Aula Connect names for each change the cards make through a login. */
+export const CHANGE_RIGHTS: Readonly<Record<Change, Right>> = {
+  sick_reports: "sick_reports",
+  vacations: "vacations",
+  vacation_requests: "vacation_requests",
+  messages: "messages_reply",
+  read_messages: "messages_mark_read",
+  news_seen: "news_seen",
+  gallery_seen: "gallery_seen",
+  clear_notifications: "clear_notifications",
+  pack_changes: "pack_changes",
+  presence_plans: "presence_plans",
+  event_answers: "event_answers",
+};
+
 function child(value: unknown): Child | undefined {
   const item = fields(value);
   if (
@@ -237,21 +320,21 @@ function child(value: unknown): Child | undefined {
     !text(item.entry_id) ||
     typeof item.child_id !== "number" ||
     !text(item.first_name) ||
-    !text(item.name) ||
-    !text(item.institution_name)
+    !text(item.name)
   )
     return undefined;
+  const rights = RIGHTS.filter((right) => list(item.rights).includes(right));
   return {
     entry_id: item.entry_id,
     child_id: item.child_id,
     first_name: item.first_name,
     name: item.name,
-    institution_name: item.institution_name,
+    institution_name: or(item.institution_name, ""),
     picture_entity: or(item.picture_entity, null),
     guardian: or(item.guardian, ""),
     own: item.own === true,
-    reads: READS.filter((read) => list(item.reads).includes(read)),
-    allowed: CHANGES.filter((change) => list(item.allowed).includes(change)),
+    reads: READS.filter((read) => read === "day" || rights.includes(READ_RIGHTS[read])),
+    allowed: CHANGES.filter((change) => rights.includes(CHANGE_RIGHTS[change])),
   };
 }
 
@@ -264,20 +347,81 @@ export function sendThrough(hass: Pick<HomeAssistant, "callWS">): CallWS {
   return (message) => hass.callWS({ ...message });
 }
 
-/**
- * Lists the children of every Aula Connect entry, leaving out any the cards could not show. A
- * child two guardians' entries both have is listed once for each.
- */
-export async function fetchChildren(callWS: CallWS): Promise<Child[]> {
-  const result = await callWS({ type: "aula_connect/children" });
-  return items(fields(result)?.children, child);
+/** Which side of a mismatched pair is to be updated: Aula Connect, or the dashboard. */
+export type Outdated = "integration" | "dashboard";
+
+/** Aula Connect speaks another API than the cards: the side named is to be updated. */
+export class ApiMismatch extends Error {
+  /** The side to update. */
+  readonly outdated: Outdated;
+
+  /** Makes the error, naming the side to update. */
+  constructor(outdated: Outdated) {
+    super(`Update the ${outdated}`);
+    this.outdated = outdated;
+  }
 }
 
 /**
- * Subscribes to a child's lessons, events, notes and birthdays in a range. `onData` gets the
- * whole range on every change; `onEnded` is called instead when the integration ends the
- * subscription, as when its entry is reloaded, and nothing follows. The subscription is not
- * renewed after the connection is lost: the caller makes it again.
+ * Asks Aula Connect which API it speaks, as the first command of a connection.
+ *
+ * @throws ApiMismatch where it speaks another `API`, or an older revision than the cards need;
+ * the websocket error otherwise, `unknown_command` where Aula Connect is not set up or is older.
+ */
+export async function checkApi(callWS: CallWS): Promise<void> {
+  const answer = fields(await callWS({ type: "aula_connect/info" })) ?? {};
+  const api = typeof answer.api === "number" ? answer.api : 0;
+  const revision = typeof answer.revision === "number" ? answer.revision : 0;
+  if (api > API) throw new ApiMismatch("dashboard");
+  if (api < API || revision < REQUIRED_REVISION) throw new ApiMismatch("integration");
+}
+
+/** Returns the children of an event of `aula_connect/child/subscribe`. */
+export function childrenOf(message: unknown): Child[] {
+  return items(fields(message)?.children, child);
+}
+
+/**
+ * Subscribes to the children of every Aula Connect entry the user may see, leaving out any the
+ * cards could not show; a child two guardians' entries both have is listed once for each.
+ * `onData` gets the whole list at once and on every change; the subscription never ends by
+ * itself, and is not renewed after the connection is lost.
+ *
+ * @throws The websocket error when the subscription is refused.
+ */
+export function subscribeChildren(
+  connection: HassConnection,
+  onData: (children: Child[]) => void,
+): Promise<Unsubscribe> {
+  return connection.subscribeMessage(
+    (message) => {
+      onData(childrenOf(message));
+    },
+    { type: "aula_connect/child/subscribe" },
+    { resubscribe: false },
+  );
+}
+
+/**
+ * Lists the children once: subscribes, takes the first list, and ends the subscription.
+ *
+ * @throws The websocket error when the subscription is refused.
+ */
+export function fetchChildren(connection: HassConnection): Promise<Child[]> {
+  const first = new Promise<Child[]>((resolve, reject) => {
+    subscribeChildren(connection, resolve).then((unsubscribe) => {
+      // Ending it can only fail where the connection is gone, which ends it too.
+      void first.finally(() => unsubscribe().catch(() => undefined));
+    }, reject);
+  });
+  return first;
+}
+
+/**
+ * Subscribes to a child's lessons, events, notes and birthdays in a range, `range.end` the day
+ * after the last. `onData` gets the whole range on every change; `onEnded` is called instead when
+ * the integration ends the subscription, as when its entry is reloaded, and nothing follows. The
+ * subscription is not renewed after the connection is lost: the caller makes it again.
  *
  * @throws The websocket error when the subscription is refused.
  */
@@ -301,10 +445,10 @@ export function subscribeWeek(
         week_plan: data.week_plan !== false,
         start: or(data.start, range.start),
         end: or(data.end, range.end),
-        lessons: items(data.lessons, lesson),
-        events: items(data.events, event),
-        tasks: items(data.tasks, task),
-        birthdays: items(data.birthdays, birthday),
+        lessons: part(data.lessons, lesson),
+        events: part(data.events, event),
+        tasks: part(data.tasks, task),
+        birthdays: part(data.birthdays, birthday),
         pack: pack(data.pack),
         changes: items(data.changes, packChange),
         things: items(data.things, packContent),
@@ -322,7 +466,7 @@ export function subscribeWeek(
   );
 }
 
-const SICK_ROUTES: readonly SickRoute[] = ["aula", "tabulex", "none"];
+const SICK_ROUTES: readonly SickRoute[] = ["aula", "tabulex", "none", "other"];
 
 // Aula writes a time of day "7:05", "07:05" or "07:05:00"; the cards read "07:05".
 function time(value: unknown): string | null {
@@ -337,23 +481,27 @@ function presence(value: unknown): Presence | null {
   const item = fields(value);
   if (!item) return null;
   return {
-    status: typeof item.status === "number" && Number.isInteger(item.status) ? item.status : null,
+    status: PRESENCE_STATUSES.find((known) => known === item.status) ?? "other",
     check_in: time(item.check_in),
     check_out: time(item.check_out),
-    planned_in: time(item.planned_in),
-    planned_out: time(item.planned_out),
+    planned_entry: time(item.planned_entry),
+    planned_exit: time(item.planned_exit),
     exit_with: or(item.exit_with, null),
   };
+}
+
+// A route Aula Connect may add is one the cards do not know, as `other`.
+function route(value: unknown): SickRoute {
+  return SICK_ROUTES.find((known) => known === value) ?? "other";
 }
 
 function today(value: unknown): TodayData {
   const item = fields(value) ?? {};
   const sick = fields(item.sick) ?? {};
-  const route = SICK_ROUTES.find((known) => known === sick.route) ?? "none";
   return {
     presence: presence(item.presence),
     sick: {
-      route,
+      route: route(sick.route),
       today: sick.today === true,
       since: or(sick.since, null),
       wrote_yesterday: sick.wrote_yesterday === true,
@@ -421,18 +569,17 @@ const maybe = (value: unknown): boolean | null => (typeof value === "boolean" ? 
 export async function checkSick(callWS: CallWS, child: Child): Promise<SickCheck> {
   const item = fields(await callWS(about(child, "sick/check"))) ?? {};
   return {
-    route: SICK_ROUTES.find((known) => known === item.route) ?? "none",
+    route: route(item.route),
     child_found: item.child_found === true,
     same_institution: maybe(item.same_institution),
     sick_today: maybe(item.sick_today),
-    would_send: or(item.would_send, null),
   };
 }
 
 /**
  * Reports a child sick today, along the route the integration finds for it.
  *
- * @throws The websocket error: `not_supported` for a route not supported yet.
+ * @throws The websocket error: `service_validation_error` for a child with no route.
  */
 export async function reportSick(callWS: CallWS, child: Child): Promise<Sent> {
   return sent(await sendChange(callWS, sickMessage("sick/report", child)));
@@ -480,11 +627,11 @@ export async function fetchThreads(
   // The threads named are found further back than the newest page too.
   const asked = threadIds.length > 0 ? { thread_ids: threadIds } : {};
   const item = fields(await callWS({ ...about(child, "threads"), ...asked })) ?? {};
-  return {
+  return loosely(() => ({
     threads: items(item.threads, thread),
     remembered: anId(item.remembered) ? item.remembered : null,
     remembered_stale: item.remembered_stale === true,
-  };
+  }));
 }
 
 /**
@@ -517,11 +664,12 @@ export function sickReplyMessage(
 }
 
 function vacation(item: Fields): Vacation | undefined {
-  if (!anId(item.id) || !text(item.start) || !text(item.end)) return undefined;
+  const end = lastDay(item.end);
+  if (!anId(item.id) || !text(item.start) || end === null) return undefined;
   return {
     id: item.id,
     start: item.start,
-    end: item.end,
+    end,
     comment: or(item.comment, ""),
     editable: item.editable !== false,
   };
@@ -533,7 +681,7 @@ function vacation(item: Fields): Vacation | undefined {
  * @throws The websocket error.
  */
 export async function fetchVacations(callWS: CallWS, child: Child): Promise<Vacation[]> {
-  return items(fields(await callWS(about(child, "vacations")))?.vacations, vacation);
+  return items(fields(await callWS(about(child, "vacation/list")))?.vacations, vacation);
 }
 
 /**
@@ -561,11 +709,11 @@ export function vacationAddMessage(
   comment: string,
 ): ChangeMessage {
   return {
-    type: "aula_connect/vacation/add",
+    type: "aula_connect/vacation/create",
     entry_id: entryId,
     child_ids: childIds,
     start,
-    end,
+    end: addDays(end, 1),
     comment,
   };
 }
@@ -592,14 +740,16 @@ export async function previewPack(
       changes,
     }),
   );
-  return items(answer?.children, (child) =>
-    typeof child.child_id === "number"
-      ? {
-          child_id: child.child_id,
-          pack: items(child.pack, packItem),
-          idle: list(child.idle).filter((index): index is number => Number.isInteger(index)),
-        }
-      : undefined,
+  return loosely(() =>
+    items(answer?.children, (child) =>
+      typeof child.child_id === "number"
+        ? {
+            child_id: child.child_id,
+            pack: items(child.pack, packItem),
+            idle: list(child.idle).filter((index): index is number => Number.isInteger(index)),
+          }
+        : undefined,
+    ),
   );
 }
 
@@ -709,18 +859,19 @@ function vacationDay(item: Fields): VacationDay | undefined {
   return {
     date: item.date,
     is_coming: typeof item.is_coming === "boolean" ? item.is_coming : null,
-    entry_time: time(item.entry_time),
-    exit_time: time(item.exit_time),
+    entry: time(item.entry),
+    exit: time(item.exit),
   };
 }
 
 function vacationRequest(item: Fields): VacationRequest | undefined {
-  if (!anId(item.id) || !text(item.start) || !text(item.end)) return undefined;
+  const end = lastDay(item.end);
+  if (!anId(item.id) || !text(item.start) || end === null) return undefined;
   return {
     id: item.id,
     title: or(item.title, ""),
     start: item.start,
-    end: item.end,
+    end,
     deadline: or(item.deadline, null),
     missing_answer: item.missing_answer === true,
     note: or(item.note, ""),
@@ -738,7 +889,10 @@ export async function fetchVacationRequests(
   callWS: CallWS,
   child: Child,
 ): Promise<VacationRequest[]> {
-  return items(fields(await callWS(about(child, "vacation_requests")))?.requests, vacationRequest);
+  return items(
+    fields(await callWS(about(child, "vacation_request/list")))?.vacation_requests,
+    vacationRequest,
+  );
 }
 
 /**
@@ -768,12 +922,12 @@ export function requestAnswerMessage(
     type: "aula_connect/vacation_request/answer",
     entry_id: child.entry_id,
     child_id: child.child_id,
-    request_id: id,
+    vacation_request_id: id,
     days: days.map((day) => ({
       date: day.date,
       is_coming: day.is_coming === true,
-      ...(day.is_coming === true && day.entry_time ? { entry_time: day.entry_time } : {}),
-      ...(day.is_coming === true && day.exit_time ? { exit_time: day.exit_time } : {}),
+      ...(day.is_coming === true && day.entry ? { entry: day.entry } : {}),
+      ...(day.is_coming === true && day.exit ? { exit: day.exit } : {}),
     })),
     ...(comment.trim() === "" ? {} : { comment: comment.trim() }),
   };
@@ -793,7 +947,7 @@ export function eventId(event: CalendarEvent): number | undefined {
   return /^\d+$/.test(String(event.id)) && Number.isSafeInteger(id) ? id : undefined;
 }
 
-// What `aula_connect/event` answers; what it lacks is taken from `event`, or left empty.
+// What `aula_connect/event/get` answers of the event; what it lacks is taken from `event`, or left empty.
 function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
   return {
     title: or(item.title, event.title),
@@ -807,15 +961,15 @@ function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
     creator: creator(item.creator),
     co_organizers: list(item.co_organizers).filter(text),
     invited_groups: list(item.invited_groups).filter(text),
-    invited: count(item.invited),
-    answered: count(item.answered),
+    invited_count: count(item.invited_count),
+    answered_count: count(item.answered_count),
     response_required: item.response_required === true,
-    response_deadline: or(item.response_deadline, null),
+    deadline: or(item.deadline, null),
     deadline_passed: item.deadline_passed === true,
-    answer: or(item.answer, null),
+    answer: answerRead(item.answer),
     answered_at: or(item.answered_at, null),
     booked: booked(item.booked),
-    attachments: count(item.attachments),
+    attachment_count: count(item.attachment_count),
     private: item.private === true,
     deleted: item.deleted === true,
     can_answer: item.can_answer === true,
@@ -824,6 +978,21 @@ function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
     series: series(item.series),
     meeting: meeting(item.meeting),
   };
+}
+
+const ANSWERS_READ: readonly EventAnswerRead[] = [
+  "waiting",
+  "accepted",
+  "declined",
+  "tentative",
+  "other",
+];
+
+// An answer Aula Connect may add is one the cards do not know, as `other`.
+function answerRead(value: unknown): EventAnswerRead | null {
+  return value === null || value === undefined
+    ? null
+    : (ANSWERS_READ.find((known) => known === value) ?? "other");
 }
 
 // A number of people Aula cannot have, such as a negative one, is none told.
@@ -838,8 +1007,8 @@ function participants(value: unknown): EventParticipants | null {
         max: people(item.max),
         taken: people(item.taken),
         free: people(item.free),
-        adults: people(item.adults),
-        children: people(item.children),
+        adult_count: people(item.adult_count),
+        child_count: people(item.child_count),
       }
     : null;
 }
@@ -903,17 +1072,16 @@ export async function fetchEventById(
   occurrence?: Day | null,
   known?: CalendarEvent,
 ): Promise<EventById> {
-  const item =
-    fields(
-      await callWS({
-        type: "aula_connect/event",
-        entry_id: entryId,
-        ...(childId === undefined ? {} : { child_id: childId }),
-        event_id: id,
-        ...occurrenceOf(occurrence),
-      }),
-    ) ?? {};
-  return eventById(item, id, known);
+  const answer = fields(
+    await callWS({
+      type: "aula_connect/event/get",
+      entry_id: entryId,
+      ...(childId === undefined ? {} : { child_id: childId }),
+      event_id: id,
+      ...occurrenceOf(occurrence),
+    }),
+  );
+  return eventById(fields(answer?.event) ?? {}, id, known);
 }
 
 /**
@@ -942,8 +1110,8 @@ export function eventAnswerMessage(
     event_id: eventId,
     answer: request.answer,
     occurrence: request.occurrence,
-    adults: request.adults,
-    children: request.children,
+    adult_count: request.adult_count,
+    child_count: request.child_count,
   };
 }
 
@@ -983,23 +1151,24 @@ export function meetingMessage(
   };
 }
 
-// An event as `aula_connect/event` answers of it, or as the week gives it where known.
+// An event as `aula_connect/event/get` answers of it, or as the week gives it where known.
 function eventById(item: Fields, id: number, known?: CalendarEvent): EventById {
   const event: CalendarEvent = known ?? {
-    id: String(id),
+    id,
     start: or(item.start, ""),
     end: or(item.end, ""),
     all_day: item.all_day === true,
     title: or(item.title, ""),
     type: or(item.type, ""),
     location: or(item.location, null),
+    occurrence: null,
   };
   return {
     event,
     details: eventDetails(item, event),
     invited: items(item.children, (invited) =>
-      typeof invited.id === "number"
-        ? { id: invited.id, booked: booked(invited.booked) }
+      typeof invited.child_id === "number"
+        ? { child_id: invited.child_id, booked: booked(invited.booked) }
         : undefined,
     ),
   };
@@ -1020,7 +1189,7 @@ function placeholders(error: unknown): Readonly<Record<string, unknown>> {
   return fields((error as Record<string, unknown>).translation_placeholders) ?? {};
 }
 
-/** A change sent to Aula, as Aula Connect was asked it: what `aula_connect/check` asks again. */
+/** A change sent to Aula, as Aula Connect was asked it: what `aula_connect/unsettled/check` asks again. */
 export type ChangeMessage = Readonly<Record<string, unknown>> & { readonly type: string };
 
 /** How a change went that Aula answered: whether Aula answered with an error, though it was done. */
@@ -1057,7 +1226,7 @@ export const FORGOTTEN = "forgotten";
 
 /**
  * The listed change a failed change names: its own, where it went without telling whether it was
- * done (`unknown`); or the one that held it back unsent (`unsettled`), and whether that is the same
+ * done (`outcome_unknown`); or the one that held it back unsent (`unsettled`), and whether that is the same
  * change.
  */
 export interface HeldBy {
@@ -1069,7 +1238,7 @@ export interface HeldBy {
 
 /** A change that failed, with the change as it was sent. */
 export class ChangeFailed extends Error {
-  /** The error's code, such as `not_done` or `unknown`; undefined for one without. */
+  /** The error's code, such as `not_done` or `outcome_unknown`; undefined for one without. */
   readonly code: string | undefined;
   /** The change as it was asked. */
   readonly sent: ChangeMessage;
@@ -1099,8 +1268,8 @@ export class ChangeFailed extends Error {
     const named = placeholders(error);
     const id = named.unsettled_id;
     this.held =
-      (this.code === "unknown" || this.code === "unsettled") && text(id)
-        ? { id, same: this.code === "unknown" || named.same !== "false" }
+      (this.code === "outcome_unknown" || this.code === "unsettled") && text(id)
+        ? { id, same: this.code === "outcome_unknown" || named.same !== "false" }
         : undefined;
   }
 
@@ -1109,12 +1278,16 @@ export class ChangeFailed extends Error {
    * found, which keeps whether the change itself had an answer.
    */
   withCode(code: string): ChangeFailed {
-    return new ChangeFailed({ code, message: this.message }, this.sent, this.answered);
+    return new ChangeFailed(
+      { code, message: this.message, translation_key: this.key },
+      this.sent,
+      this.answered,
+    );
   }
 }
 
 /**
- * Sends a change to Aula once, with `request`, the key of the tap that sends it, where given, and
+ * Sends a change to Aula once, with `request_key`, the key of the tap that sends it, where given, and
  * returns its answer and whether Aula answered with an error though the change was found done.
  *
  * @throws ChangeFailed for any error, with the change as it was sent.
@@ -1134,11 +1307,11 @@ export async function sendChange(
 }
 
 /**
- * Returns `callWS` sending each command with `request`, the key of the tap that sends it, so that
- * Aula Connect sends the change once and can tell what became of it.
+ * Returns `callWS` sending each command with `request_key`, the key of the tap that sends it, so
+ * that Aula Connect sends the change once and can tell what became of it.
  */
-export function withRequest(callWS: CallWS, request: string): CallWS {
-  return (message) => callWS({ ...message, request });
+export function withRequest(callWS: CallWS, key: string): CallWS {
+  return (message) => callWS({ ...message, request_key: key });
 }
 
 let requests = 0;
@@ -1188,7 +1361,7 @@ export type CheckResult = "done" | "not_done" | "unknown";
 export function mayHaveGone(error: unknown): error is ChangeFailed {
   return (
     error instanceof ChangeFailed &&
-    (error.code === "unknown" || error.code === "unsettled" || error.lost)
+    (error.code === "outcome_unknown" || error.code === "unsettled" || error.lost)
   );
 }
 
@@ -1200,10 +1373,13 @@ export interface ListedCheck {
   readonly found: Readonly<Record<string, FoundPart>>;
 }
 
+// What reading back found of each child, by the child's id as text, from Aula Connect's list.
 function foundParts(value: unknown): Record<string, FoundPart> {
   return Object.fromEntries(
-    Object.entries(fields(value) ?? {}).filter(
-      (each): each is [string, FoundPart] => each[1] === "done" || each[1] === "not_done",
+    items(value, (item) =>
+      typeof item.child_id === "number" && (item.status === "done" || item.status === "not_done")
+        ? ([String(item.child_id), item.status] as const)
+        : undefined,
     ),
   );
 }
@@ -1214,7 +1390,9 @@ function foundParts(value: unknown): Record<string, FoundPart> {
  */
 export async function checkListed(callWS: CallWS, unsettledId: string): Promise<ListedCheck> {
   try {
-    const answer = fields(await callWS({ type: "aula_connect/check", unsettled_id: unsettledId }));
+    const answer = fields(
+      await callWS({ type: "aula_connect/unsettled/check", unsettled_id: unsettledId }),
+    );
     const result = answer?.result;
     return {
       result: result === "done" || result === "not_done" ? result : "unknown",
@@ -1245,7 +1423,7 @@ const STATUSES: readonly ListedStatus[] = ["sending", "unknown", "checking", "do
 
 /**
  * Asks Aula Connect what became of `tap`, telling how long ago it was made, reading nothing;
- * `unknown` where the answer cannot be read.
+ * `forgotten` where the answer cannot be read, as it then cannot be told whether the change went.
  *
  * @throws The websocket error, as where the connection is lost again.
  */
@@ -1253,10 +1431,12 @@ export async function askRequest(callWS: CallWS, tap: Tap): Promise<RequestAnswe
   // A wall clock set back since the tap would make its age negative, which Aula Connect refuses.
   const age = Math.max(0, (Date.now() - tap.at) / 1000);
   const answer =
-    fields(await callWS({ type: "aula_connect/request", request: tap.key, age })) ?? {};
+    fields(await callWS({ type: "aula_connect/request/get", request_key: tap.key, age })) ?? {};
   switch (answer.status) {
     case "preparing":
       return { status: "preparing" };
+    case "not_sent":
+      return { status: "unknown" };
     case "forgotten":
       return { status: "forgotten" };
     case "done":
@@ -1272,9 +1452,9 @@ export async function askRequest(callWS: CallWS, tap: Tap): Promise<RequestAnswe
             held: { id: answer.unsettled_id, same: answer.same !== false },
             change: STATUSES.find((each) => each === answer.change) ?? null,
           }
-        : { status: "unknown" };
+        : { status: "forgotten" };
     default:
-      return { status: "unknown" };
+      return { status: "forgotten" };
   }
 }
 
@@ -1289,15 +1469,14 @@ function aboutOf(value: unknown): ListedAbout {
   };
   const word = (name: string): string | null => or(item[name], null);
   return {
-    from: word("from"),
-    to: word("to"),
+    from: word("start"),
+    to: lastDay(item.end),
     event_id: id("event_id"),
     occurrence: word("occurrence"),
     thread_id: id("thread_id"),
     post_id: id("post_id"),
     album_id: id("album_id"),
-    media_id: id("media_id"),
-    request_id: id("request_id"),
+    request_id: id("vacation_request_id"),
     kind: word("kind"),
     repeat: PLAN_REPEATS.find((repeat) => repeat === item.repeat) ?? null,
   };
@@ -1310,12 +1489,13 @@ function listedChange(item: Fields): ListedChange | undefined {
   return {
     id: item.id,
     command: item.command,
+    groups: list(item.groups).filter(text),
     entry_id: or(item.entry_id, ""),
     status,
     sent: item.sent,
     about: aboutOf(item.about),
     same: or(item.same, item.id),
-    children: ids(item.children),
+    children: ids(item.child_ids),
     found: foundParts(item.found),
     title: or(item.title, null),
     comment: or(item.comment, null),
@@ -1332,10 +1512,9 @@ export function listedOf(message: unknown): ListedChange[] {
   return items(fields(message)?.changes, listedChange);
 }
 
-/** Tells whether Aula Connect refused a change as it could not write it down: nothing was sent. */
+/** Tells whether Aula Connect refused a change before anything was sent, as it could not note it. */
 export function notWritten(error: unknown): boolean {
-  const key = error instanceof ChangeFailed ? error.key : errorField(error, "translation_key");
-  return key === "not_written";
+  return errorKey(error) === "not_written";
 }
 
 /**
@@ -1363,9 +1542,16 @@ export function errorCode(error: unknown): string | undefined {
   return errorField(error, "code");
 }
 
+/** Returns the key of Aula Connect's own words for an error from the API, where it has one. */
+export function errorKey(error: unknown): string | undefined {
+  return error instanceof ChangeFailed ? error.key : errorField(error, "translation_key");
+}
+
 /** Returns the text to show for an error from the API. */
 export function errorText(error: unknown, t: Translate): string {
   if (isConnectionLost(error)) return t("errorConnection");
+  if (error instanceof ApiMismatch)
+    return t(error.outdated === "dashboard" ? "updateDashboard" : "updateIntegration");
   const message = errorField(error, "message") ?? String(error);
   switch (errorCode(error)) {
     case "unknown_command":
@@ -1377,6 +1563,7 @@ export function errorText(error: unknown, t: Translate): string {
     case "not_supported":
       return t("actionNotSupported");
     case "invalid_format":
+    case "service_validation_error":
       return t("errorInvalidFormat", { message });
     default:
       return t("errorGeneric", { message });
@@ -1400,6 +1587,10 @@ export function actionErrorText(error: unknown, t: Translate): string {
       return t("actionNotAllowed");
     case "not_found":
       return t("actionNotFound");
+    case "service_validation_error":
+      return errorKey(error) === "no_sick_route"
+        ? t("actionNotSupported")
+        : t("actionInvalid", { message: errorField(error, "message") ?? "" });
     case "invalid_format":
       return t("actionInvalid", { message: errorField(error, "message") ?? "" });
     case "not_done":
@@ -1409,7 +1600,7 @@ export function actionErrorText(error: unknown, t: Translate): string {
           ? "changeNotDoneUnanswered"
           : "changeNotDone",
       );
-    case "unknown":
+    case "outcome_unknown":
       return t("changeUnknown");
     case NOT_READY:
       return t("changeNotReady");
@@ -1482,7 +1673,7 @@ export function packErrorText(error: unknown, t: Translate): string {
   if (error instanceof ChangeFailed && error.unsent) return t("actionOffline");
   // Aula Connect keeps a change once per request, and a change it no longer keeps is deleted all
   // the same: one whose answer did not come is safe to send again from its window.
-  if (error instanceof ChangeFailed && (error.lost || error.code === "unknown"))
+  if (error instanceof ChangeFailed && (error.lost || error.code === "outcome_unknown"))
     return t(
       error.sent.type === "aula_connect/pack/change/delete"
         ? "packNoAnswerDelete"
@@ -1553,7 +1744,7 @@ function post(item: Fields): Post | undefined {
 
 /** Returns the posts of what `aula_connect/posts/subscribe` sends, the newest first. */
 export function postsOf(message: unknown): Post[] {
-  return items(fields(message)?.posts, post);
+  return loosely(() => items(fields(message)?.posts, post));
 }
 
 const ids = (value: unknown): number[] =>
@@ -1593,7 +1784,7 @@ function media(item: Fields): Media | undefined {
 
 /** Returns the albums of what `aula_connect/albums/subscribe` sends, the newest first. */
 export function albumsOf(message: unknown): Album[] {
-  return items(fields(message)?.albums, album);
+  return loosely(() => items(fields(message)?.albums, album));
 }
 
 /**
@@ -1611,12 +1802,12 @@ export async function fetchAlbum(
     await callWS({ type: "aula_connect/album", entry_id: entryId, album_id: albumId, index }),
   );
   const shown = fields(answer?.album);
-  return {
+  return loosely(() => ({
     album: shown ? (album(shown) ?? null) : null,
     total: count(answer?.total),
     index: count(answer?.index),
     media: items(answer?.media, media),
-  };
+  }));
 }
 
 /**
@@ -1719,7 +1910,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
  * message first.
  */
 export function threadsOf(message: unknown): MessageThread[] {
-  return items(fields(message)?.threads, messageThread);
+  return loosely(() => items(fields(message)?.threads, messageThread));
 }
 
 /**
@@ -1771,7 +1962,7 @@ export async function fetchThread(
     }),
   );
   const thread = fields(answer?.thread);
-  return {
+  return loosely(() => ({
     thread:
       thread && typeof thread.id === "number"
         ? {
@@ -1788,7 +1979,7 @@ export async function fetchThread(
         : thread?.last_read === null
           ? null
           : undefined,
-  };
+  }));
 }
 
 /**
@@ -1881,10 +2072,9 @@ export function threadReplyMessage(
 }
 
 function closedDays(item: Fields): ClosedDays | undefined {
-  if (!text(item.start) || !isDay(item.start) || !text(item.end) || !isDay(item.end)) {
-    return undefined;
-  }
-  return { name: or(item.name, ""), start: item.start, end: item.end };
+  const end = lastDay(item.end);
+  if (!text(item.start) || !isDay(item.start) || end === null) return undefined;
+  return { name: or(item.name, ""), start: item.start, end };
 }
 
 function openingDay(item: Fields): OpeningDay | undefined {
@@ -1910,7 +2100,9 @@ export async function fetchOpeningHours(
   start: string,
   end: string,
 ): Promise<OpeningHours> {
-  const answer = fields(await callWS({ ...about(child, "opening_hours"), start, end }));
+  const answer = fields(
+    await callWS({ ...about(child, "opening_hours/get"), start, end: addDays(end, 1) }),
+  );
   return {
     closed_days: items(answer?.closed_days, closedDays),
     days: items(answer?.days, openingDay),
@@ -1955,7 +2147,7 @@ function contactChild(item: Fields): ContactChild | undefined {
 
 /** Returns the groups of what `aula_connect/contact_groups/subscribe` sends. */
 export function groupsOf(message: unknown): ContactGroup[] {
-  return items(fields(message)?.groups, contactGroup);
+  return loosely(() => items(fields(message)?.groups, contactGroup));
 }
 
 /**
@@ -1968,11 +2160,10 @@ export async function fetchContacts(
   entryId: string,
   groupId: number,
 ): Promise<ContactChild[]> {
-  return items(
-    fields(await callWS({ type: "aula_connect/contacts", entry_id: entryId, group_id: groupId }))
-      ?.children,
-    contactChild,
+  const answer = fields(
+    await callWS({ type: "aula_connect/contacts", entry_id: entryId, group_id: groupId }),
   );
+  return loosely(() => items(answer?.children, contactChild));
 }
 
 const nullableId = (value: unknown): number | null =>
@@ -2001,7 +2192,7 @@ function unreadItem(item: Fields): UnreadItem | undefined {
  */
 export function unreadOf(message: unknown): Unread {
   const kinds = fields(fields(message)?.unread);
-  const of = (kind: UnreadKind): UnreadItem[] => items(kinds?.[kind], unreadItem);
+  const of = (kind: UnreadKind): UnreadItem[] => loosely(() => items(kinds?.[kind], unreadItem));
   return {
     calendar: of("calendar"),
     schedule: of("schedule"),
@@ -2060,11 +2251,11 @@ export async function fetchNotificationItems(
   const answer =
     fields(await callWS({ type: "aula_connect/notifications/items", entry_id: entryId, kind })) ??
     {};
-  return {
+  return loosely(() => ({
     clearable: answer.clearable === true,
     notifications: count(answer.notifications),
     items: items(answer.items, notificationItem),
-  };
+  }));
 }
 
 /**
@@ -2109,7 +2300,7 @@ function plan(value: unknown): Plan | null {
   if (!item) return null;
   return {
     id: nullableId(item.id),
-    type: PLAN_TYPES.find((known) => known === item.type) ?? null,
+    exit_type: PLAN_TYPES.find((known) => known === item.exit_type) ?? null,
     entry: time(item.entry),
     exit: time(item.exit),
     exit_with: or(item.exit_with, null),
@@ -2118,10 +2309,10 @@ function plan(value: unknown): Plan | null {
     comment: or(item.comment, null),
     spare_time: spareTime(item.spare_time),
     repeat: PLAN_REPEATS.find((known) => known === item.repeat) ?? "never",
-    repeat_from: or(item.repeat_from, null),
-    repeat_to: or(item.repeat_to, null),
-    default_entry: item.default_entry === true,
-    default_exit: item.default_exit === true,
+    repeat_from: or(item.repeat_start, null),
+    repeat_to: lastDay(item.repeat_end),
+    entry_is_default: item.entry_is_default === true,
+    exit_is_default: item.exit_is_default === true,
     outside_opening_hours: item.outside_opening_hours === true,
   };
 }
@@ -2132,7 +2323,10 @@ function planDay(item: Fields): PlanDay | undefined {
     date: item.date,
     plan: plan(item.plan),
     presence: planPresence(item.presence),
-    locked: PLAN_LOCKS.find((known) => known === item.locked) ?? null,
+    locked:
+      typeof item.locked === "string"
+        ? (PLAN_LOCKS.find((known) => known === item.locked) ?? "unsupported")
+        : null,
   };
 }
 
@@ -2157,14 +2351,15 @@ function pickup(value: unknown): Pickup {
   };
 }
 
-/** Returns a child's coming and going of what `aula_connect/plans/subscribe` sends. */
+/** Returns a child's coming and going of what `aula_connect/plan/subscribe` sends. */
 export function plansOf(message: unknown, range: DayRange): PlansData {
   const item = fields(message) ?? {};
   const shown = fields(item.fields) ?? {};
   return {
     start: or(item.start, range.start),
     end: or(item.end, range.end),
-    days: items(item.days, planDay),
+    // Aula plans no weekend: its days are sent locked, and the cards leave them out.
+    days: items(item.days, planDay).filter((day) => day.locked !== "weekend"),
     types: PLAN_TYPES.filter((type) => list(item.types).includes(type)),
     fields: {
       entry: shown.entry === true,
@@ -2177,16 +2372,27 @@ export function plansOf(message: unknown, range: DayRange): PlansData {
   };
 }
 
+// The values Aula Connect counted, most used first, as it sends them.
+function used(found: unknown, valid: (value: string) => boolean): PlanUsed[] {
+  return items(found, (item) =>
+    text(item.value)
+      ? {
+          value: item.value,
+          count: typeof item.count === "number" ? item.count : 1,
+          last_used: or(item.last_used, ""),
+        }
+      : undefined,
+  ).filter((each) => valid(each.value));
+}
+
+const isClock = (clock: string): boolean => /^\d{2}:\d{2}$/.test(clock);
+
 function often(value: unknown): PlanOften {
   const item = fields(value) ?? {};
-  const clocks = (found: unknown): string[] =>
-    list(found).filter((clock): clock is string => text(clock) && /^\d{2}:\d{2}$/.test(clock));
   return {
-    entry: clocks(item.entry),
-    exit: clocks(item.exit),
-    picked_up_by: list(item.picked_up_by).filter(
-      (name): name is string => text(name) && name.trim() !== "",
-    ),
+    entry: used(item.entry, isClock),
+    exit: used(item.exit, isClock),
+    picked_up_by: used(item.picked_up_by, (name) => name.trim() !== ""),
   };
 }
 
@@ -2209,7 +2415,7 @@ export function subscribePlans(
       if (fields(message)?.ended === true) onEnded();
       else onData(plansOf(message, range));
     },
-    { ...about(child, "plans/subscribe"), start: range.start, end: range.end },
+    { ...about(child, "plan/subscribe"), start: range.start, end: range.end },
     { resubscribe: false },
   );
 }
@@ -2228,11 +2434,16 @@ export async function fetchPlanOverlap(
   repeatTo: Day | null,
 ): Promise<PlanOverlap | null> {
   const answer = fields(
-    await callWS({ ...about(child, "plan/overlap"), date, repeat, repeat_to: repeatTo }),
+    await callWS({
+      ...about(child, "plan/overlap/get"),
+      date,
+      repeat,
+      repeat_end: endAfter(repeatTo),
+    }),
   );
   const overlap = fields(answer?.overlap);
   return overlap && text(overlap.start)
-    ? { start: overlap.start, end: or(overlap.end, null) }
+    ? { start: overlap.start, end: lastDay(overlap.end) }
     : null;
 }
 
@@ -2242,7 +2453,22 @@ export async function fetchPlanOverlap(
  * @throws The websocket error.
  */
 export async function savePlan(callWS: CallWS, child: Child, request: PlanRequest): Promise<Sent> {
-  return sent(await sendChange(callWS, { ...about(child, "plan/save"), ...request }));
+  return sent(await sendChange(callWS, planSaveMessage(child, request)));
+}
+
+/** Returns a child's plan for a day, or a series from it, as it is sent. */
+export function planSaveMessage(
+  child: Pick<Child, "entry_id" | "child_id">,
+  request: PlanRequest,
+): ChangeMessage {
+  const { repeat_to: repeatTo, ...rest } = request;
+  return {
+    type: "aula_connect/plan/save",
+    entry_id: child.entry_id,
+    child_id: child.child_id,
+    ...rest,
+    repeat_end: endAfter(repeatTo),
+  };
 }
 
 /**
@@ -2257,7 +2483,7 @@ export async function deletePlanRepeat(
   date: Day,
 ): Promise<Sent> {
   return sent(
-    await sendChange(callWS, { ...about(child, "plan/delete_repeat"), plan_id: planId, date }),
+    await sendChange(callWS, { ...about(child, "plan/repeat/delete"), plan_id: planId, date }),
   );
 }
 
@@ -2281,7 +2507,7 @@ export function pickupAddMessage(
   childIds: readonly number[],
   name: string,
 ): ChangeMessage {
-  return { type: "aula_connect/pickup/add", entry_id: entryId, child_ids: childIds, name };
+  return { type: "aula_connect/pickup/create", entry_id: entryId, child_ids: childIds, name };
 }
 
 /**
@@ -2309,7 +2535,7 @@ export async function deletePickup(
  * @throws The websocket error.
  */
 export async function fetchGoHomeWith(callWS: CallWS, child: Child): Promise<GoHomeWith[]> {
-  return items(fields(await callWS(about(child, "go_home_with")))?.children, (item) =>
+  return items(fields(await callWS(about(child, "go_home_with/list")))?.children, (item) =>
     text(item.name) ? { name: item.name, group: or(item.group, null) } : undefined,
   );
 }

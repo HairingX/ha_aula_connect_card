@@ -7,7 +7,7 @@
 
 import { dayOf, instant } from "../core/dates.ts";
 import { htmlToText } from "../core/text.ts";
-import type { CalendarEvent, Child, Day, EventDetails } from "../core/types.ts";
+import type { CalendarEvent, Child, Day, EventAnswerRead, EventDetails } from "../core/types.ts";
 import type { LessonRow, LessonStatus } from "./blocks.ts";
 import { holidaySpan } from "./days.ts";
 
@@ -105,8 +105,8 @@ export interface EventDetail {
   readonly groups: readonly string[];
   /** How many are invited, and how many have answered; undefined when Aula counts none. */
   readonly invited: { readonly invited: number; readonly answered: number } | undefined;
-  /** The guardian's answer, as Aula names it, and when it was given. */
-  readonly answer: { readonly value: string; readonly at: Moment | undefined } | undefined;
+  /** The guardian's answer, and when it was given. */
+  readonly answer: { readonly value: EventAnswerRead; readonly at: Moment | undefined } | undefined;
   /** When the answer is due, and whether it passed with no answer given. */
   readonly deadline: (Moment & { readonly passed: boolean }) | undefined;
   /** How many files are attached. */
@@ -217,20 +217,20 @@ export function eventDetail(event: CalendarEvent, load: EventLoad, zone: string)
         : undefined,
     coOrganizers: details?.co_organizers ?? [],
     groups: details?.invited_groups ?? [],
-    invited: details?.invited
-      ? { invited: details.invited, answered: details.answered }
+    invited: details?.invited_count
+      ? { invited: details.invited_count, answered: details.answered_count }
       : undefined,
     answer:
       answer === null
         ? undefined
         : { value: answer, at: answered ? moment(answered, zone) : undefined },
-    deadline: details?.response_deadline
+    deadline: details?.deadline
       ? {
-          ...moment(details.response_deadline, zone),
+          ...moment(details.deadline, zone),
           passed: details.deadline_passed && (answer === null || answer === "waiting"),
         }
       : undefined,
-    attachments: details?.attachments ?? 0,
+    attachments: details?.attachment_count ?? 0,
     private: details?.private ?? false,
     deleted: details?.deleted ?? false,
     loading: load.loading,

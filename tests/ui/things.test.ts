@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types.ts";
-import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -99,6 +99,8 @@ describe("a thing to bring", () => {
   });
 
   it("opens a window only where it holds something, has a text or a change touches it", async () => {
+    // A thing's text is the pack window's, not moved to the API's contract yet.
+    sendingOffContract();
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([]) }));
     expect(texts(card, ".nx-chip-more .sr")).toEqual([
       "Vis Idrætstaske",
@@ -110,6 +112,8 @@ describe("a thing to bring", () => {
 
 describe("a thing's window", () => {
   it("lists what it holds for the child, with icons, its text, and the changes that touched it", async () => {
+    // A thing's text is the pack window's, not moved to the API's contract yet.
+    sendingOffContract();
     const { card } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".nx-pack .nx-chip-more");
     expect(texts(card, "dialog .detail-title")).toEqual(["Idrætstaske"]);
@@ -144,6 +148,8 @@ describe("a thing's window", () => {
   });
 
   it("with only a text shows the text", async () => {
+    // A thing's text is the pack window's, not moved to the API's contract yet.
+    sendingOffContract();
     const { card } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".nx-pack .nx-chip-more", "Madpakke");
     expect(all(card, "dialog .thing-contents")).toEqual([]);
@@ -193,7 +199,7 @@ describe("a thing's window", () => {
 
   it("says a delete that failed could not be deleted", async () => {
     const remove = vi.fn(() => {
-      throw wsError("home_assistant_error", "x");
+      throw wsError("unknown_error", "x");
     });
     const { card } = await mount(
       OVERVIEW,
@@ -223,6 +229,8 @@ describe("a thing's window", () => {
   });
 
   it("shows what Aula Connect sends now while it is open", async () => {
+    // A thing's text is the pack window's, not moved to the API's contract yet.
+    sendingOffContract();
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, ".nx-pack .nx-chip-more");
     const week = hass.connection.subscriptions.find(
@@ -276,6 +284,8 @@ describe("a thing on the board", () => {
 
 describe("a thing in the week", () => {
   it("opens its window from Husk, for the day's child", async () => {
+    // A thing's text is the pack window's, not moved to the API's contract yet.
+    sendingOffContract();
     const { card } = await mount(WEEK, "thu-1010", options());
     expect(texts(card, '[data-block="task"] .nx-chip-name')).toEqual([
       "Idrætstaske",
@@ -328,9 +338,7 @@ const NO_ANSWER_DELETE =
 
 /** A delete whose first answer the lost connection keeps away, and which is done after that. */
 function lostOnce(): ReturnType<typeof vi.fn<() => unknown>> {
-  return vi
-    .fn<() => unknown>(() => ({ deleted: true }))
-    .mockImplementationOnce(() => rejectedWith(lostCommand()));
+  return vi.fn<() => unknown>(() => ({})).mockImplementationOnce(() => rejectedWith(lostCommand()));
 }
 
 describe("a delete of a change of what is brought, its answer lost with the connection", () => {

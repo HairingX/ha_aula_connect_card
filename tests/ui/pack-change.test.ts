@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
-import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
+import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
@@ -821,6 +821,8 @@ describe("the window opened from a thing's window", () => {
   });
 
   it("offers to add to a thing that holds nothing yet", async () => {
+    // A thing's text is the pack window's, not moved to the API's contract yet.
+    sendingOffContract();
     const lunch = (child: Child): WeekData => ({
       ...packed(child),
       pack: { [THURSDAY]: [packItem("Madpakke", { text: "Uden nødder." })] },

@@ -53,7 +53,7 @@ export class AulaConnectDashboardEditor extends HTMLElement {
     if (!this.#listing) {
       this.#listing = true;
       rememberLanguage(hass.language);
-      void fetchChildren(sendThrough(hass))
+      void fetchChildren(hass.connection)
         .then(
           async (children) => {
             rememberChildren(children);

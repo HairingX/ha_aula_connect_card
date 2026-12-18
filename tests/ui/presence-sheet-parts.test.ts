@@ -5,7 +5,7 @@ import "../../src/index.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import { OPENING_HOURS } from "../fixtures/family.ts";
 import { all, unmountAll } from "../fixtures/mount.ts";
-import { plansOf } from "../fixtures/plans.ts";
+import { plansOf, used } from "../fixtures/plans.ts";
 import {
   choose,
   commands,
@@ -191,7 +191,7 @@ describe("a time chosen", () => {
       const hours = { 1001: ida, 1002: oskar };
       const { card } = await presence({
         commands: commands({
-          "aula_connect/opening_hours": (message) => {
+          "aula_connect/opening_hours/get": (message) => {
             const [opens, closes] = hours[message.child_id === 1001 ? 1001 : 1002];
             return {
               ...OPENING_HOURS,
@@ -348,6 +348,51 @@ describe("who collects", () => {
     expect(all(card, "#kg-suggest-who")).toHaveLength(0);
   });
 
+  it("offers five of the names used most, however many Aula Connect tells", async () => {
+    const names = ["Mormor Grethe", "Farmor Inge", "Nabo Jens", "Moster Bodil", "Onkel Per"];
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          return {
+            ...plans,
+            often: {
+              ...(plans.often as object),
+              picked_up_by: used([...names, "Faster Ruth", "Kim Lund"]),
+            },
+          };
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await tap(card, '.kg-suggest-open[data-suggest="who"]');
+    expect(texts(card, "#kg-suggest-who .kg-suggest-item")).toEqual(names);
+  });
+
+  it("offers the times used most across the children chosen, by how often each was used", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          return {
+            ...plans,
+            often: {
+              ...(plans.often as object),
+              entry:
+                message.child_id === 1001
+                  ? used(["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"])
+                  : [{ value: "08:15", count: 30, last_used: "2026-10-28" }],
+            },
+          };
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await tap(card, ".face-choice", "Oskar");
+    await tap(card, '.kg-suggest-open[data-suggest="entry"]');
+    expect(texts(card, "#kg-suggest-entry .kg-suggest-item")[0]).toBe("08.15");
+  });
+
   it("takes a name used most on a tap that would move the focus, as Safari moves it", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
@@ -500,7 +545,7 @@ describe("the rows of the rarer choices", () => {
   it("leave only the remarks where the day neither repeats nor has an activity", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => ({
+        "aula_connect/plan/subscribe": (message) => ({
           ...plansOf(message),
           fields: { entry: true, exit: true, spare_time: false },
         }),
@@ -513,7 +558,7 @@ describe("the rows of the rarer choices", () => {
   it("say each their own where the children's series and activities differ", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const plans = plansOf({ ...message, child_id: 1001 });
           const oskar = message.child_id === 1002;
           const days = plans.days as Record<string, unknown>[];

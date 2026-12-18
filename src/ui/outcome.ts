@@ -171,7 +171,7 @@ export interface Outcomes {
  * then followed, never sent again by a tap.
  */
 export function unsure(error: unknown): boolean {
-  return mayHaveGone(error) || errorCode(error) === "unknown";
+  return mayHaveGone(error) || errorCode(error) === "outcome_unknown";
 }
 
 /**
@@ -588,7 +588,7 @@ function checkOf(state: CardState, step: Step, change: ListedChange, ctx: ViewCo
     run: () => {
       void checkListedChange(state, change, ctx).then(({ result }) => {
         if (result !== "unknown" || step.held?.id !== change.id) return;
-        step.error = failureWith(step, "unknown");
+        step.error = failureWith(step, "outcome_unknown");
         state.requestUpdate();
       });
     },

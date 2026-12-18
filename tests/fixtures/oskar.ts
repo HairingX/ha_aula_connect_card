@@ -61,15 +61,13 @@ function note(
   };
 }
 
-/** Returns Oskar's fortnight from Monday `monday`; his last lesson on the first Friday is cancelled. */
+/** Returns Oskar's fortnight from Monday `monday`. */
 export function oskarData(monday: string): WeekData {
   return {
     week_plan: true,
     start: monday,
     end: plusDays(monday, 14),
-    lessons: timetable(monday, 14, WEEK, SLOTS, SUBJECTS, (day, slot) =>
-      day === plusDays(monday, 4) && slot === 6 ? "Aflyst" : null,
-    ),
+    lessons: timetable(monday, 14, WEEK, SLOTS, SUBJECTS),
     events: events(monday).filter((event) => event.type !== "parental_meeting"),
     tasks: [
       note(monday, 1, 101, "task", "Matematik", "Regn opgave 1–8 på side 54."),

@@ -391,7 +391,7 @@ describe("clearing notifications", () => {
     expect(find(card, "dialog .filled-button").disabled).toBe(false);
     await tap(card, "dialog .filled-button");
     expect(sentOf(hass, "notifications/clear")).toHaveLength(2);
-    expect(sentOf(hass, "check")).toEqual([]);
+    expect(sentOf(hass, "unsettled/check")).toEqual([]);
   });
 
   it("shows a listed clearing of its own part, or of every part, and not one of another part", async () => {
@@ -424,7 +424,7 @@ describe("clearing notifications", () => {
         "aula_connect/notifications/clear": outcomes(["unknown", "after"], {
           cleared: { pictures: 2 },
         }),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
     });
     await tap(card, ".notif-clear button");
@@ -434,8 +434,8 @@ describe("clearing notifications", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    const check = { type: "aula_connect/check", unsettled_id: "u-own" };
-    expect(asked(hass.callWS.mock.calls, "check")).toEqual([check, check]);
+    const check = { type: "aula_connect/unsettled/check", unsettled_id: "u-own" };
+    expect(asked(hass.callWS.mock.calls, "unsettled/check")).toEqual([check, check]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .filled-button");
     expect(asked(hass.callWS.mock.calls, "notifications/clear")).toHaveLength(2);
@@ -447,7 +447,7 @@ describe("clearing notifications", () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
         "aula_connect/notifications/clear": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".notif-clear button");
@@ -479,7 +479,7 @@ describe("clearing notifications", () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
         "aula_connect/notifications/clear": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".notif-clear button");

@@ -1,5 +1,7 @@
+import { ERR_CONNECTION_LOST } from "home-assistant-js-websocket";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiMismatch } from "../../src/core/api.ts";
 import { knownChildren, forget } from "../../src/core/memory.ts";
 import {
   LINGER_MS,
@@ -18,11 +20,13 @@ import type { Child, Unsubscribe, WeekData } from "../../src/core/types.ts";
 import {
   FakeConnection,
   fakeHass,
+  infoAnswer,
   present,
   settle,
   wsError,
   type FakeHass,
   type FakeSubscription,
+  wireChild,
 } from "../fake-hass.ts";
 import { CHILDREN, weekData } from "../fixtures/week.ts";
 
@@ -38,23 +42,55 @@ interface Setup {
   connection: FakeConnection;
   hass: FakeHass;
   store: AulaStore;
-  /** What `aula_connect/children` answers next: the children, or an error to reject with. */
+  /**
+   * What `aula_connect/child/subscribe` sends: the children, sent at once to a subscription that
+   * holds, as Aula Connect sends them anew, or an error to refuse the next subscription with.
+   */
   answer: (reply: Child[] | Error) => void;
+  /** Holds the next `aula_connect/info` until the returned functions answer or refuse it. */
+  holdInfo: () => { answer: (value: unknown) => void; refuse: (error: unknown) => void };
 }
 
 function setup(children: Child[] = CHILDREN): Setup {
   const connection = new FakeConnection();
-  const hass = fakeHass({ connection, children });
   let reply: Child[] | Error = children;
-  hass.callWS.mockImplementation(() =>
-    reply instanceof Error ? Promise.reject(reply) : Promise.resolve({ children: reply }),
-  );
+  const held: Promise<unknown>[] = [];
+  const hass = fakeHass({
+    connection,
+    children,
+    info: () => {
+      const once = held.shift();
+      if (once) return once;
+      // Aula Connect not loaded yet answers no command of its own, its first `aula_connect/info`.
+      if (reply instanceof Error && (reply as { code?: unknown }).code === "unknown_command")
+        throw reply;
+      return infoAnswer();
+    },
+  });
+  connection.children = () => {
+    if (reply instanceof Error) throw reply;
+    return { children: reply.map(wireChild) };
+  };
   return {
     connection,
     hass,
     store: storeFor(hass),
     answer: (next) => {
       reply = next;
+      if (!(next instanceof Error)) connection.listChildren(next);
+    },
+    holdInfo: () => {
+      const hold: { answer: (value: unknown) => void; refuse: (error: unknown) => void } = {
+        answer: () => undefined,
+        refuse: () => undefined,
+      };
+      held.push(
+        new Promise((resolve, reject) => {
+          hold.answer = resolve;
+          hold.refuse = reject;
+        }),
+      );
+      return hold;
     },
   };
 }
@@ -63,8 +99,36 @@ function data(fields: Partial<WeekData> = {}): WeekData {
   return { ...weekData("2026-10-26"), ...fields };
 }
 
+// How many times the store subscribed to the children.
+function listings(connection: FakeConnection): number {
+  return connection.childFollowers.length;
+}
+
 function subscribedIds(connection: FakeConnection): unknown[] {
   return connection.active.map((item) => item.message.child_id);
+}
+
+/**
+ * Holds every subscription but the children's until `held` is given the function that refuses it;
+ * the children are listed as before.
+ */
+function holdSubscriptions(
+  connection: FakeConnection,
+  held: (refuse: (error: Error) => void) => void,
+): void {
+  const listed = connection.subscribeMessage.bind(connection);
+  connection.subscribeMessage = vi.fn(
+    (
+      callback: (message: unknown) => void,
+      message: Record<string, unknown>,
+      options?: { resubscribe?: boolean },
+    ) =>
+      message.type === "aula_connect/child/subscribe"
+        ? listed(callback, message, options)
+        : new Promise<Unsubscribe>((_resolve, reject) => {
+            held(reject);
+          }),
+  );
 }
 
 // The store's own listeners: the collection of the entries it follows listens for the connection
@@ -102,14 +166,14 @@ describe("the range", () => {
 
 describe("watching", () => {
   it("lists the children once and subscribes once per child for every card and preview", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     const onChange = vi.fn();
     store.watch({ children: [], onChange });
     store.watch({ children: [1001], onChange });
     store.watch({ children: [1002, 1001], onChange });
     store.watch({ children: [], onChange });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
+    expect(listings(connection)).toBe(1);
     expect(subscribedIds(connection)).toEqual([1001, 1002]);
     expect(connection.active[0]?.message).toEqual({
       type: "aula_connect/week/subscribe",
@@ -176,7 +240,7 @@ describe("watching", () => {
   });
 
   it("ends a subscription no card wants after LINGER_MS, and then holds nothing", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     const release = store.watch({ children: [], onChange: vi.fn() });
     await settle();
     release();
@@ -188,10 +252,11 @@ describe("watching", () => {
     expect(listeners(connection)).toBe(0);
     await letGo();
     expect(vi.getTimerCount()).toBe(0);
+    expect(connection.childFollowers[0]?.unsubscribe).toHaveBeenCalledOnce();
     // Woken again, it lists the children anew: the integration may have been reloaded meanwhile.
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
+    expect(listings(connection)).toBe(2);
     expect(connection.active).toHaveLength(2);
   });
 
@@ -316,7 +381,7 @@ describe("days beyond the range", () => {
 
 describe("the connection", () => {
   it("lists again and subscribes anew after a reconnect, never unsubscribing the lost", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     const week = data();
@@ -330,7 +395,8 @@ describe("the connection", () => {
     expect(store.snapshot.data.get(IDA_KEY)?.data).toEqual(week);
     connection.emit("ready");
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
+    expect(listings(connection)).toBe(2);
+    expect(connection.childFollowers[0]?.unsubscribe).not.toHaveBeenCalled();
     expect(connection.subscriptions).toHaveLength(4);
     expect(connection.subscriptions.every((item) => item.unsubscribe.mock.calls.length === 0)).toBe(
       true,
@@ -338,7 +404,7 @@ describe("the connection", () => {
   });
 
   it("lists the children again at once when subscriptions end, once for all that end together", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback(data());
@@ -348,7 +414,8 @@ describe("the connection", () => {
     expect(store.snapshot.children.refreshing).toBe(true);
     expect(store.snapshot.data.get(IDA_KEY)?.stale).toBe(true);
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
+    // The subscription to the children holds: its last list is taken again.
+    expect(listings(connection)).toBe(1);
     expect(subscribedIds(connection)).toEqual([1001, 1002]);
     expect(store.snapshot.children.refreshing).toBe(false);
   });
@@ -371,35 +438,35 @@ describe("the connection", () => {
   });
 
   it("keeps the children of an entry being reloaded until it is loaded anew", async () => {
-    const { connection, hass, store, answer } = setup();
+    const { connection, store, answer } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
-    answer([]);
     connection.entryChanged("entry-a", "not_loaded");
+    answer([]);
     connection.subscriptions[0]?.callback({ ended: true });
     connection.subscriptions[1]?.callback({ ended: true });
     await settle();
     expect(store.snapshot.children).toMatchObject({ list: CHILDREN, refreshing: true });
-    answer(CHILDREN);
     connection.entryChanged("entry-a", "loaded");
+    answer(CHILDREN);
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(3);
+    expect(listings(connection)).toBe(1);
     expect(subscribedIds(connection)).toEqual([1001, 1002]);
     expect(store.snapshot.children.refreshing).toBe(false);
   });
 
   it("lists again when a subscription ends where Home Assistant has not told the entries", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     connection.entries = undefined;
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback({ ended: true });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
+    expect(subscribedIds(connection)).toEqual([1002, 1001]);
   });
 
   it("lists nothing when a lingering subscription ends after its card has gone", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     const release = store.watch({ children: [], onChange: vi.fn() });
     await settle();
     release();
@@ -408,7 +475,8 @@ describe("the connection", () => {
     expect(listeners(connection)).toBe(2);
     connection.subscriptions[1]?.callback({ ended: true });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
+    expect(listings(connection)).toBe(1);
+    expect(connection.subscriptions).toHaveLength(2);
     expect(listeners(connection)).toBe(0);
   });
 
@@ -417,12 +485,16 @@ describe("the connection", () => {
     connection.entries = [{ entry_id: "entry-a" }];
     const hass = fakeHass({ connection, children: CHILDREN });
     const store = storeFor(hass);
-    store.watch({ children: [], onChange: vi.fn() });
+    const onChange = vi.fn();
+    store.watch({ children: [], onChange });
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
+    onChange.mockClear();
+    await settle();
+    expect(onChange).not.toHaveBeenCalled();
+    // Listed again, the subscription's last list is taken again.
     connection.reloaded("entry-a");
     await settle();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalled();
   });
 
   it("listens once when a card comes back after its child's lingering subscription ended", async () => {
@@ -483,24 +555,22 @@ describe("the connection", () => {
   });
 
   it("keeps listing while a card wants a child whose subscription was refused", async () => {
-    const { connection, hass, store } = setup();
+    const { connection, store } = setup();
     connection.refuse = wsError("not_found", "Child not found");
+    const subscribe = vi.spyOn(connection, "subscribeMessage");
     store.watch({ children: [1001], onChange: vi.fn() });
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_SLOW_MS);
-    const listings = hass.callWS.mock.calls.length;
+    const tries = subscribe.mock.calls.length;
     await vi.advanceTimersByTimeAsync(RETRY_SLOW_MS);
-    expect(hass.callWS).toHaveBeenCalledTimes(listings + 1);
+    expect(subscribe).toHaveBeenCalledTimes(tries + 1);
   });
 
   it("ignores a refusal that comes after the subscription was given up", async () => {
     const { connection, store } = setup();
     let refuse: (error: Error) => void = () => undefined;
-    connection.subscribeMessage = vi.fn(
-      () =>
-        new Promise<Unsubscribe>((_resolve, reject) => {
-          refuse = reject;
-        }),
-    );
+    holdSubscriptions(connection, (reject) => {
+      refuse = reject;
+    });
     const release = store.watch({ children: [1001], onChange: vi.fn() });
     await settle();
     release();
@@ -525,7 +595,7 @@ describe("the connection", () => {
 describe("listing the children again", () => {
   it("shows a failing first listing at once, and keeps trying", async () => {
     const { connection, store, answer } = setup();
-    const error = wsError("home_assistant_error", "Timeout");
+    const error = wsError("unknown_error", "Timeout");
     answer(error);
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
@@ -605,8 +675,8 @@ describe("listing the children again", () => {
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     const week = data();
-    answer([]);
     connection.entryChanged("entry-a", "not_loaded");
+    answer([]);
     connection.subscriptions[0]?.callback(week);
     connection.subscriptions[0]?.callback({ ended: true });
     connection.subscriptions[1]?.callback({ ended: true });
@@ -628,8 +698,8 @@ describe("listing the children again", () => {
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
     connection.subscriptions[0]?.callback(data());
-    answer([OSKAR]);
     connection.entryChanged("entry-a", "not_loaded");
+    answer([OSKAR]);
     connection.subscriptions[0]?.callback({ ended: true });
     await settle();
     expect(store.snapshot.children.list).toEqual(CHILDREN);
@@ -654,30 +724,34 @@ describe("listing the children again", () => {
   });
 
   it("keeps listing for a child a card names after the window, every few minutes", async () => {
-    const { hass, store } = setup([IDA]);
-    store.watch({ children: [1002], onChange: vi.fn() });
+    const { store } = setup([IDA]);
+    const onChange = vi.fn();
+    store.watch({ children: [1002], onChange });
     await settle();
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_MAX_MS);
     expect(store.snapshot.children.refreshing).toBe(false);
-    const listings = hass.callWS.mock.calls.length;
+    onChange.mockClear();
     await vi.advanceTimersByTimeAsync(RETRY_SLOW_MS);
-    expect(hass.callWS).toHaveBeenCalledTimes(listings + 1);
+    expect(onChange).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(RETRY_SLOW_MS);
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 
   it("recovers when the entry loads an hour after a restart", async () => {
-    const { connection, hass, store, answer } = setup();
-    store.watch({ children: [], onChange: vi.fn() });
+    const { connection, store, answer } = setup();
+    const onChange = vi.fn();
+    store.watch({ children: [], onChange });
     await settle();
     connection.emit("disconnected");
     answer([]);
     connection.emit("ready");
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(store.snapshot.children).toEqual({ list: [], error: undefined, refreshing: false });
-    const listings = hass.callWS.mock.calls.length;
+    onChange.mockClear();
     await vi.advanceTimersByTimeAsync(RETRY_SLOW_MS);
-    expect(hass.callWS).toHaveBeenCalledTimes(listings + 1);
+    expect(onChange).toHaveBeenCalledOnce();
     answer(CHILDREN);
-    await vi.advanceTimersByTimeAsync(RETRY_SLOW_MS);
+    await settle();
     expect(store.snapshot.children.list).toEqual(CHILDREN);
     // The subscriptions the restart dropped are not ended; new ones are made.
     expect(connection.subscriptions.slice(2).map((item) => item.message.child_id)).toEqual([
@@ -688,7 +762,7 @@ describe("listing the children again", () => {
 
   it("tries a refused subscription again while a card wants it", async () => {
     const { connection, store } = setup();
-    connection.refuse = wsError("home_assistant_error", "Not ready");
+    connection.refuse = wsError("not_found", "Not ready", "child_not_found");
     store.watch({ children: [1001], onChange: vi.fn() });
     await settle();
     expect(store.snapshot.data.get(IDA_KEY)?.error).toBe(connection.refuse);
@@ -704,46 +778,40 @@ describe("listing the children again", () => {
     const { connection, store, answer } = setup();
     store.watch({ children: [], onChange: vi.fn() });
     await settle();
-    answer([OSKAR]);
     connection.entryChanged("entry-a", "not_loaded");
+    answer([OSKAR]);
     connection.subscriptions[0]?.callback({ ended: true });
     await settle();
-    const error = wsError("home_assistant_error", "Timeout");
+    // Only a subscription made anew can be refused, as after the connection was lost.
+    const error = wsError("unknown_error", "Timeout");
     answer(error);
+    connection.emit("disconnected");
+    connection.emit("ready");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_MAX_MS);
     expect(store.snapshot.children).toEqual({ list: [OSKAR], error, refreshing: false });
   });
 
-  it("ignores the answer of a listing a newer one replaced", async () => {
-    const { connection, hass, store } = setup();
-    let first: (value: unknown) => void = () => undefined;
-    hass.callWS.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          first = resolve;
-        }),
-    );
+  it("subscribes to nothing for a listing a newer one replaced while it asked the API", async () => {
+    const { connection, store, holdInfo } = setup();
+    const first = holdInfo();
     store.watch({ children: [], onChange: vi.fn() });
+    connection.emit("disconnected");
     connection.emit("ready");
     await settle();
-    first({ children: [] });
+    first.answer(infoAnswer());
     await settle();
+    expect(listings(connection)).toBe(1);
     expect(store.snapshot.children.list).toEqual(CHILDREN);
   });
 
   it("ignores the failure of a listing a newer one replaced", async () => {
-    const { connection, hass, store } = setup();
-    let fail: (error: unknown) => void = () => undefined;
-    hass.callWS.mockImplementationOnce(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    const { connection, store, holdInfo } = setup();
+    const first = holdInfo();
     store.watch({ children: [], onChange: vi.fn() });
+    connection.emit("disconnected");
     connection.emit("ready");
     await settle();
-    fail(wsError("home_assistant_error", "Timeout"));
+    first.refuse(wsError("unknown_error", "Timeout"));
     await settle();
     expect(store.snapshot.children).toEqual({
       list: CHILDREN,
@@ -769,6 +837,31 @@ describe("listing the children again", () => {
     expect(subscribedIds(connection)).toEqual([1001]);
   });
 
+  it("waits for the connection where it was lost while the API was asked", async () => {
+    const { connection, store, holdInfo } = setup();
+    const info = holdInfo();
+    store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    info.refuse(ERR_CONNECTION_LOST);
+    await settle();
+    expect(store.snapshot.children.error).toBeUndefined();
+    expect(listings(connection)).toBe(0);
+    connection.emit("ready");
+    await settle();
+    expect(store.snapshot.children.list).toEqual(CHILDREN);
+  });
+
+  it("swallows an unsubscribe of the children that fails", async () => {
+    const { connection, store } = setup();
+    const release = store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    const [children] = connection.childFollowers;
+    present(children).unsubscribe.mockRejectedValue(new Error("gone"));
+    release();
+    await vi.advanceTimersByTimeAsync(LINGER_MS);
+    expect(children?.unsubscribe).toHaveBeenCalledOnce();
+  });
+
   it("stops listing and retrying when it is idle", async () => {
     const { connection, store, answer } = setup();
     answer(wsError("unknown_command", "Unknown command."));
@@ -778,6 +871,39 @@ describe("listing the children again", () => {
     expect(listeners(connection)).toBe(0);
     await letGo();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("the API Aula Connect speaks", () => {
+  it.each([
+    [{ ...infoAnswer(), api: 2 }, "dashboard"],
+    [{ ...infoAnswer(), api: 0 }, "integration"],
+    [{ ...infoAnswer(), revision: 0 }, "integration"],
+    [{}, "integration"],
+  ])("lists nothing where it answers %j, naming the %s to update", async (info, outdated) => {
+    const { connection, store, holdInfo } = setup();
+    const held = holdInfo();
+    store.watch({ children: [], onChange: vi.fn() });
+    held.answer(info);
+    await settle();
+    expect(listings(connection)).toBe(0);
+    expect(store.snapshot.children.list).toBeUndefined();
+    expect(store.snapshot.children.error).toBeInstanceOf(ApiMismatch);
+    expect(store.snapshot.children.error).toMatchObject({ outdated });
+  });
+
+  it("drops what it listed where the API is found another after a reconnect", async () => {
+    const { connection, store, holdInfo } = setup();
+    store.watch({ children: [], onChange: vi.fn() });
+    await settle();
+    expect(store.snapshot.children.list).toEqual(CHILDREN);
+    const held = holdInfo();
+    connection.emit("disconnected");
+    connection.emit("ready");
+    held.answer({ ...infoAnswer(), api: 2 });
+    await settle();
+    expect(store.snapshot.children).toMatchObject({ list: undefined, refreshing: false });
+    expect(store.snapshot.children.error).toBeInstanceOf(ApiMismatch);
   });
 });
 
@@ -829,12 +955,9 @@ describe("the children's day as it is now", () => {
     const release = store.watch({ children: [1001], onChange: vi.fn(), today: true });
     await settle();
     const [subscription] = todays(connection);
-    connection.subscribeMessage = vi.fn(
-      () =>
-        new Promise<Unsubscribe>((_resolve, reject) => {
-          refuse = reject;
-        }),
-    );
+    holdSubscriptions(connection, (reject) => {
+      refuse = reject;
+    });
     release();
     await vi.advanceTimersByTimeAsync(LINGER_MS);
     subscription?.callback(TODAY);
@@ -871,14 +994,14 @@ describe("the children's coming and going", () => {
   };
 
   function plans(connection: FakeConnection): FakeSubscription[] {
-    return connection.active.filter((item) => item.message.type === "aula_connect/plans/subscribe");
+    return connection.active.filter((item) => item.message.type === "aula_connect/plan/subscribe");
   }
 
   // Refuses the subscriptions of the coming and going with `error`, and no other.
   function refusePlans(connection: FakeConnection, error: Error): void {
     const subscribe = connection.subscribeMessage.bind(connection);
     connection.subscribeMessage = (callback, message, options) =>
-      message.type === "aula_connect/plans/subscribe"
+      message.type === "aula_connect/plan/subscribe"
         ? Promise.reject(error)
         : subscribe(callback, message, options);
   }
@@ -896,14 +1019,14 @@ describe("the children's coming and going", () => {
     await settle();
     expect(plans(connection).map((item) => item.message)).toEqual([
       {
-        type: "aula_connect/plans/subscribe",
+        type: "aula_connect/plan/subscribe",
         entry_id: "entry-a",
         child_id: 1001,
         start: "2026-10-26",
         end: "2026-11-09",
       },
       {
-        type: "aula_connect/plans/subscribe",
+        type: "aula_connect/plan/subscribe",
         entry_id: "entry-a",
         child_id: 1001,
         start: "2026-11-23",
@@ -979,12 +1102,9 @@ describe("the children's coming and going", () => {
     const release = store.watch({ children: [1001], onChange: vi.fn(), plans: true });
     await settle();
     const [subscription] = plans(connection);
-    connection.subscribeMessage = vi.fn(
-      () =>
-        new Promise<Unsubscribe>((_resolve, reject) => {
-          refuse = reject;
-        }),
-    );
+    holdSubscriptions(connection, (reject) => {
+      refuse = reject;
+    });
     release();
     await vi.advanceTimersByTimeAsync(LINGER_MS);
     subscription?.callback(PLANS);

@@ -262,13 +262,6 @@ describe("the week card", () => {
     ]);
   });
 
-  it("keeps a day whose every lesson is cancelled open for its school event, without hours", () => {
-    const [thisWeek] = weeks("thu-1930-allcancelled");
-    const friday = thisWeek?.rows[1];
-    expect(friday && shape(friday)).toBe("focus 30 tomorrow");
-    expect(friday?.kind === "focus" && friday.row.content.hours).toBeUndefined();
-  });
-
   it("shows a camp on its last day by when it ends", () => {
     const [thisWeek] = weeks("tue-1930-camp");
     const thursday = thisWeek?.rows.find(

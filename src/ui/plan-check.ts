@@ -8,6 +8,7 @@
 import {
   ChangeFailed,
   errorCode,
+  errorKey,
   FORGOTTEN,
   mayHaveGone,
   NOT_READY,
@@ -41,6 +42,8 @@ import {
 export interface Failure {
   /** The error's code; undefined for one without. */
   readonly code: string | undefined;
+  /** The key of Aula Connect's words for the error; undefined for none. */
+  readonly key: string | undefined;
   /** The error's message, as Aula Connect wrote it. */
   readonly message: string;
   /** Whether no answer told whether it was done, so that it may have been. */
@@ -57,6 +60,7 @@ export function failureOf(error: unknown): Failure {
   const failed = error instanceof ChangeFailed;
   return {
     code: errorCode(error),
+    key: errorKey(error),
     message,
     unsure: mayHaveGone(error),
     lost: failed && (error.lost || error.unsent),
@@ -72,16 +76,10 @@ export function reasonOf(failure: Failure): FailReason | undefined {
   return failure.code === "not_done" ? "notDone" : undefined;
 }
 
-// Aula Connect tells a day it keeps from being planned, and a time outside the institution's
-// hours, only by the message of its `invalid_format`.
-const LOCKED = /cannot be planned \((past|weekend|vacation|closed|too_far)\)/;
-const OUTSIDE = "outside the institution's hours";
-
 /** Returns why Aula Connect said a day cannot be planned, where it said so. */
 export function lockOf(failure: Failure): PlanLock | undefined {
-  if (failure.code !== "invalid_format") return undefined;
-  const found = LOCKED.exec(failure.message)?.[1];
-  return PLAN_LOCKS.find((lock) => lock === found);
+  if (failure.code !== "service_validation_error") return undefined;
+  return PLAN_LOCKS.find((lock) => failure.key === `plan_day_${lock}`);
 }
 
 /**
@@ -96,14 +94,13 @@ export function failedStatus(failure: Failure): RecordStatus {
     failure.notWritten ||
     failure.code === NOT_READY ||
     failure.code === "home_assistant_error" ||
+    failure.code === "not_sent" ||
     failure.code === "not_done" ||
     failure.code === "unsettled"
   )
     return "notSent";
   if (lockOf(failure)) return "locked";
-  return failure.code === "invalid_format" && failure.message.includes(OUTSIDE)
-    ? "outside"
-    : "refused";
+  return failure.key === "plan_outside_hours" ? "outside" : "refused";
 }
 
 /**

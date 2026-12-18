@@ -108,8 +108,7 @@ export class AulaConnectWeekCard
   }
 
   // A lesson the page's address names is found in the weeks shown, once they have come; an event is
-  // read by its id, also beyond them, and what else they give with an id Aula has no event by is
-  // found in them.
+  // read from Aula by its number, also beyond them, and anything else is found in them.
   #follow(view: WeekCardView): void {
     this.follow((address) => {
       const [id = "", occurrence = null] = address.ids;
@@ -130,8 +129,18 @@ export class AulaConnectWeekCard
       const asked = Number(id);
       const shown = choices(true);
       if (shown.length === 0 && first && /^\d+$/.test(id) && Number.isSafeInteger(asked)) {
+        // An event the weeks show is shown as they have it while Aula is asked for the rest of it.
+        const [inWeeks] = found.flatMap(({ child, target }) =>
+          typeof target === "object" && target.kind === "event"
+            ? [{ child, known: target.event }]
+            : [],
+        );
         return () => {
-          openEvent(this, first, asked, listed, key, { address, occurrence });
+          openEvent(this, inWeeks?.child ?? first, asked, listed, key, {
+            address,
+            occurrence,
+            ...inWeeks,
+          });
         };
       }
       if (shown.length === 0) shown.push(...choices(false));

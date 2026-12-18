@@ -158,8 +158,8 @@ function summary(
     row.plan.blocks.some((block) => block.id === id && block.empty === undefined);
   const facts: unknown[] = [...extra];
   if (extra.length === 0) {
-    if (shown("timetable"))
-      facts.push(content.hours ? hours(content.hours, ctx) : ctx.t("allCancelled"));
+    const span = shown("timetable") ? content.hours : undefined;
+    if (span) facts.push(hours(span, ctx));
     if (row.plan.important.length > 0)
       facts.push(
         html`<span class="count" aria-label=${ctx.t("blockTask")}

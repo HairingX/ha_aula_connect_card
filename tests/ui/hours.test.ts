@@ -6,7 +6,7 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { OpeningHours } from "../../src/core/types.ts";
 import { hoursPeriod, hoursView } from "../../src/model/hours.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import { OPENING_HOURS } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -40,7 +40,7 @@ afterEach(() => {
 describe("the week card's opening hours", () => {
   it("shows today's hours, each week with the days alike together, and the closed days ahead", async () => {
     const { card, hass } = await mount(WEEK, "thu-1000", {
-      commands: { "aula_connect/opening_hours": () => OPENING_HOURS },
+      commands: { "aula_connect/opening_hours/get": () => OPENING_HOURS },
     });
     expect(all(card, ".hours-section .hours-only")).toEqual([]);
     expect(all(card, ".hours-card")).toEqual([]);
@@ -73,18 +73,18 @@ describe("the week card's opening hours", () => {
     expect(texts(card, ".hours-section .family-fold summary")).toEqual(["Senere (1)"]);
     const asked = hass.callWS.mock.calls
       .map(([message]) => message)
-      .filter((message) => message.type === "aula_connect/opening_hours");
+      .filter((message) => message.type === "aula_connect/opening_hours/get");
     expect(asked).toEqual([
-      expect.objectContaining({ child_id: IDA.child_id, start: "2026-10-26", end: "2026-11-08" }),
-      expect.objectContaining({ child_id: OSKAR.child_id, start: "2026-10-26", end: "2026-11-08" }),
+      expect.objectContaining({ child_id: IDA.child_id, start: "2026-10-26", end: "2026-11-09" }),
+      expect.objectContaining({ child_id: OSKAR.child_id, start: "2026-10-26", end: "2026-11-09" }),
     ]);
   });
 
   it("says today is closed and why, and marks a closure that has begun", async () => {
     const hours: OpeningHours = {
       closed_days: [
-        { name: "Efterårsferie", start: "2026-10-26", end: "2026-10-30" },
-        { name: "", start: "2026-11-04", end: "2026-11-04" },
+        { name: "Efterårsferie", start: "2026-10-26", end: "2026-10-31" },
+        { name: "", start: "2026-11-04", end: "2026-11-05" },
       ],
       days: [
         ...["26", "27", "28", "29", "30"].map((day) => shut(`2026-10-${day}`)),
@@ -98,7 +98,7 @@ describe("the week card's opening hours", () => {
     };
     const { card } = await mount(WEEK, "thu-1000", {
       children: [IDA],
-      commands: { "aula_connect/opening_hours": () => hours },
+      commands: { "aula_connect/opening_hours/get": () => hours },
     });
     expect(texts(card, ".hours-section .hours-only")).toEqual(["Bakkedal Skole"]);
     expect(all(card, ".hours-section .hours-place-head")).toEqual([]);
@@ -126,7 +126,7 @@ describe("the week card's opening hours", () => {
   it("leaves out a day Aula tells nothing of, and says when a week has none", async () => {
     const hours: OpeningHours = { closed_days: [], days: [open("2026-10-26")] };
     const { card } = await mount(WEEK, "thu-1000", {
-      commands: { "aula_connect/opening_hours": () => hours },
+      commands: { "aula_connect/opening_hours/get": () => hours },
     });
     expect(all(card, ".hours-section .hours-today")).toEqual([]);
     expect(texts(card, ".hours-section .hours-when")).toEqual(["Man"]);
@@ -141,7 +141,7 @@ describe("the week card's opening hours", () => {
     const { card } = await mount(WEEK, "thu-1000", {
       children: [IDA, nursery],
       commands: {
-        "aula_connect/opening_hours": (message) =>
+        "aula_connect/opening_hours/get": (message) =>
           message.child_id === IDA.child_id
             ? OPENING_HOURS
             : { closed_days: [], days: [open("2026-10-29")] },
@@ -158,7 +158,7 @@ describe("the week card's opening hours", () => {
   it("leaves the hours out while they come, when they could not be read, and when Aula tells none", async () => {
     const shown = async (answer: () => unknown): Promise<number> => {
       const { card } = await mount(WEEK, "thu-1000", {
-        commands: { "aula_connect/opening_hours": answer },
+        commands: { "aula_connect/opening_hours/get": answer },
       });
       await settled(card);
       expect(all(card, ".week .child")).not.toEqual([]);
@@ -205,12 +205,13 @@ describe("the hours as the week card reads them", () => {
   });
 
   it("take a day only with a date, its times only when it is open", async () => {
+    sendingOffContract();
     const hours = await fetchOpeningHours(
       () =>
         Promise.resolve({
           closed_days: [
-            { name: "Juleferie", start: "2026-12-21", end: "2027-01-03" },
-            { name: 7, start: "2026-11-06", end: "2026-11-06" },
+            { name: "Juleferie", start: "2026-12-21", end: "2027-01-04" },
+            { name: 7, start: "2026-11-06", end: "2026-11-07" },
             { name: "Uden slut", start: "2026-11-06" },
             { name: "Forkert", start: "snart", end: "2026-11-06" },
             { name: "Forkert", start: "2026-11-06", end: "senere" },

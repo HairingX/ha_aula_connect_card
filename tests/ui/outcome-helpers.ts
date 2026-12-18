@@ -52,7 +52,9 @@ export function outcomes(
     at += 1;
     if (outcome === "not_done") throw wsError("not_done", "Aula answered with an error");
     if (outcome === "unknown")
-      throw held(wsError("unknown", "Aula could not be read back"), { unsettled_id: "u-own" });
+      throw held(wsError("outcome_unknown", "Aula could not be read back"), {
+        unsettled_id: "u-own",
+      });
     if (outcome === "lost") throw lostCommand();
     if (outcome === "unsettled")
       throw held(wsError("unsettled", "The same change is not settled"), {
@@ -65,9 +67,7 @@ export function outcomes(
         same: "false",
       });
     if (outcome === "not_written")
-      throw Object.assign(wsError("home_assistant_error", "Could not note the change"), {
-        translation_key: "not_written",
-      });
+      throw wsError("not_sent", "Could not note the change", "not_written");
     return outcome === "after" ? { ...answer, after_error: true } : answer;
   };
 }

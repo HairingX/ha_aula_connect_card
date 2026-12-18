@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   answerEvent,
@@ -8,10 +8,10 @@ import {
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CalendarEvent, CallWS, Child, Day, EventDetails } from "../../src/core/types.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING, PARTY } from "../fixtures/week.ts";
 
-/** What `aula_connect/event` answers of a child's event, as the week gives it. */
+/** What `aula_connect/event/get` answers of a child's event, as the week gives it. */
 async function fetchEvent(
   callWS: CallWS,
   child: Pick<Child, "entry_id" | "child_id">,
@@ -27,8 +27,10 @@ const t = translator("en");
 const IDA = present(CHILDREN[0]);
 
 function answering(reply: unknown): ReturnType<typeof vi.fn<CallWS>> {
-  return vi.fn<CallWS>(() => Promise.resolve(reply as never));
+  return vi.fn<CallWS>(() => Promise.resolve({ event: reply } as never));
 }
+
+beforeEach(sendingOffContract);
 
 describe("what Aula Connect tells of answering an event", () => {
   it("takes whether the guardian may answer, the answers, the numbers asked and the series", async () => {
@@ -36,7 +38,7 @@ describe("what Aula Connect tells of answering an event", () => {
       answering({
         ...EVENT_DETAILS[4712],
         answer_options: ["declined", "tentative", "accepted", 3],
-        participants: { max: 60, taken: 41.6, free: -2, adults: 2, children: "1" },
+        participants: { max: 60, taken: 41.6, free: -2, adult_count: 2, child_count: "1" },
         series: { occurrence: "2026-10-30", can_answer_series: true },
       }),
       IDA,
@@ -49,8 +51,8 @@ describe("what Aula Connect tells of answering an event", () => {
       max: 60,
       taken: 41,
       free: null,
-      adults: 2,
-      children: null,
+      adult_count: 2,
+      child_count: null,
     });
     expect(details.series).toEqual({ occurrence: "2026-10-30", can_answer_series: true });
   });
@@ -67,8 +69,8 @@ describe("what Aula Connect tells of answering an event", () => {
       max: null,
       taken: null,
       free: null,
-      adults: null,
-      children: null,
+      adult_count: null,
+      child_count: null,
     });
   });
 
@@ -121,7 +123,7 @@ describe("what Aula Connect tells of answering an event", () => {
     const callWS = answering(EVENT_DETAILS[4711]);
     const found = await fetchEventById(callWS, "entry-a", 4711, 1001);
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/event",
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       child_id: 1001,
       event_id: 4711,
@@ -137,14 +139,19 @@ describe("what Aula Connect tells of answering an event", () => {
     await fetchEventById(callWS, "entry-a", 4712, undefined, "2026-10-30");
     expect(callWS.mock.calls.map(([message]) => message)).toEqual([
       {
-        type: "aula_connect/event",
+        type: "aula_connect/event/get",
         entry_id: "entry-a",
         child_id: 1001,
         event_id: 4712,
         occurrence: "2026-10-30",
       },
-      { type: "aula_connect/event", entry_id: "entry-a", child_id: 1001, event_id: 4712 },
-      { type: "aula_connect/event", entry_id: "entry-a", event_id: 4712, occurrence: "2026-10-30" },
+      { type: "aula_connect/event/get", entry_id: "entry-a", child_id: 1001, event_id: 4712 },
+      {
+        type: "aula_connect/event/get",
+        entry_id: "entry-a",
+        event_id: 4712,
+        occurrence: "2026-10-30",
+      },
     ]);
   });
 });
@@ -155,8 +162,8 @@ describe("answering an event and changing a meeting's time", () => {
     await answerEvent(callWS, "entry-a", 4712, {
       answer: "accepted",
       occurrence: null,
-      adults: 2,
-      children: 1,
+      adult_count: 2,
+      child_count: 1,
     });
     expect(callWS).toHaveBeenCalledExactlyOnceWith({
       type: "aula_connect/event/answer",
@@ -164,8 +171,8 @@ describe("answering an event and changing a meeting's time", () => {
       event_id: 4712,
       answer: "accepted",
       occurrence: null,
-      adults: 2,
-      children: 1,
+      adult_count: 2,
+      child_count: 1,
     });
   });
 

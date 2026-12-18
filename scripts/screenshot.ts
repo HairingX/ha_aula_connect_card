@@ -35,7 +35,6 @@ import {
   type Read,
   type WeekData,
 } from "../src/core/types.ts";
-import { isCancelled } from "../src/model/lessons.ts";
 import { subjectNamer } from "../src/model/subjects.ts";
 import { extraWeeks } from "../src/model/week-view.ts";
 import { UNREAD_KINDS } from "../src/core/types.ts";
@@ -250,7 +249,6 @@ function packDays(
   const namer = subjectNamer([]);
   const days: Record<string, PackItem[]> = {};
   for (const lesson of data.lessons) {
-    if (isCancelled(lesson)) continue;
     const day = lesson.start.slice(0, 10);
     const items = (days[day] ??= []);
     for (const item of rule(namer(lesson.title).name, day)) {
@@ -1212,7 +1210,7 @@ const INVITED = {
           title: "Skole-hjem-samtaler 3.B",
           event: {
             ...UNBOOKED_MEETING[4711],
-            response_deadline: local("2026-11-05", "23:00"),
+            deadline: local("2026-11-05", "23:00"),
           },
         },
       ],
@@ -1296,8 +1294,8 @@ function family(width: number): Shot[] {
           status: 0,
           check_in: null,
           check_out: null,
-          planned_in: null,
-          planned_out: null,
+          planned_entry: null,
+          planned_exit: null,
           exit_with: null,
         },
         sick: { route: "aula", today: false, since: "2026-10-28", wrote_yesterday: false },
@@ -1579,7 +1577,7 @@ const SETS: Record<string, () => Shot[]> = {
         then: [PLAN_SCOPE, PLAN_REPEAT, PLAN_EVERY_2_WEEKS],
         scroll: "dialog .kg-foot",
         answers: {
-          "aula_connect/plan/overlap": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
+          "aula_connect/plan/overlap/get": { overlap: { start: "2026-11-12", end: "2026-12-17" } },
         },
         tag: "overlap",
       }),
@@ -1889,9 +1887,9 @@ function mount(arg: Mount): void {
       const answer: Promise<unknown> =
         kind in arg.answers
           ? Promise.resolve(arg.answers[kind])
-          : message.type === "aula_connect/children"
+          : message.type === "aula_connect/child/subscribe"
             ? Promise.resolve({ children: arg.children })
-            : message.type === "aula_connect/event" && arg.events[Number(message.event_id)]
+            : message.type === "aula_connect/event/get" && arg.events[Number(message.event_id)]
               ? Promise.resolve(arg.events[Number(message.event_id)])
               : login in arg.answers
                 ? Promise.resolve(arg.answers[login])
@@ -1935,7 +1933,7 @@ function mount(arg: Mount): void {
           }
           return Promise.resolve(() => Promise.resolve());
         }
-        if (message.type === "aula_connect/plans/subscribe") {
+        if (message.type === "aula_connect/plan/subscribe") {
           const start = String(message.start);
           const end = String(message.end);
           const year = arg.plans[String(message.child_id)];
@@ -2286,12 +2284,12 @@ for (const item of shots) {
       },
       "aula_connect/sick/report": { route: "aula" },
       "aula_connect/sick/undo": { route: "aula" },
-      "aula_connect/vacations": VACATIONS,
+      "aula_connect/vacation/list": VACATIONS,
       // Ida has no vacation: she is at school while Oskar is on his.
       "aula_connect/vacations#1001": { vacations: [] },
-      "aula_connect/vacation/add": null,
+      "aula_connect/vacation/create": null,
       "aula_connect/vacation/delete": null,
-      "aula_connect/vacation_requests": REQUESTS,
+      "aula_connect/vacation_request/list": REQUESTS,
       "aula_connect/posts/subscribe": POSTS,
       "aula_connect/albums/subscribe": ALBUMS,
       "aula_connect/unread/subscribe": item.card === "notifications" ? EVERY_UNREAD : UNREAD,
@@ -2310,15 +2308,15 @@ for (const item of shots) {
       "aula_connect/thread/reply": { read: true },
       "aula_connect/contact_groups/subscribe": CONTACT_GROUPS,
       "aula_connect/contacts": CONTACTS,
-      "aula_connect/opening_hours": OPENING_HOURS,
+      "aula_connect/opening_hours/get": OPENING_HOURS,
       "aula_connect/post/seen": { marked: 1 },
       "aula_connect/vacation_request/answer": null,
-      "aula_connect/plan/overlap": { overlap: null },
+      "aula_connect/plan/overlap/get": { overlap: null },
       "aula_connect/plan/save": null,
-      "aula_connect/plan/delete_repeat": null,
-      "aula_connect/pickup/add": null,
+      "aula_connect/plan/repeat/delete": null,
+      "aula_connect/pickup/create": null,
       "aula_connect/pickup/delete": null,
-      "aula_connect/go_home_with": GO_HOME_WITH,
+      "aula_connect/go_home_with/list": GO_HOME_WITH,
       "aula_connect/event/answer": { answered: true },
       "aula_connect/meeting/book": { booked: true },
       "aula_connect/meeting/move": { moved: true },

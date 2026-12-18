@@ -27,11 +27,12 @@ describe("a change sent to Aula", () => {
   });
 
   it("fails with its code and message, and the change as it was sent", async () => {
-    const failing = (): Promise<never> => Promise.reject(wsError("unknown", "Not read back"));
+    const failing = (): Promise<never> =>
+      Promise.reject(wsError("outcome_unknown", "Not read back"));
     const error: unknown = await reportSick(failing, IDA).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ChangeFailed);
     const failed = error as ChangeFailed;
-    expect([failed.code, failed.message]).toEqual(["unknown", "Not read back"]);
+    expect([failed.code, failed.message]).toEqual(["outcome_unknown", "Not read back"]);
     expect(failed.sent).toEqual({
       type: "aula_connect/sick/report",
       entry_id: IDA.entry_id,
@@ -51,11 +52,11 @@ describe("a change sent to Aula", () => {
     expect(actionErrorText(wsError("not_done", "x"), t)).toBe(
       "Aula svarede med en fejl, og det blev ikke gjort.",
     );
-    expect(actionErrorText(wsError("unknown", "x"), t)).toBe(
+    expect(actionErrorText(wsError("outcome_unknown", "x"), t)).toBe(
       "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem.",
     );
     const notWritten = {
-      code: "home_assistant_error",
+      code: "not_sent",
       message: "x",
       translation_key: "not_written",
     };
@@ -76,7 +77,7 @@ describe("a change sent to Aula", () => {
 
 describe("a clear of notifications", () => {
   it("asks a clear of every part without a kind", async () => {
-    const callWS = (): Promise<never> => Promise.reject(wsError("unknown", "x"));
+    const callWS = (): Promise<never> => Promise.reject(wsError("outcome_unknown", "x"));
     const error: unknown = await clearNotifications(callWS, "entry-a").catch(
       (caught: unknown) => caught,
     );

@@ -64,7 +64,7 @@ async function online(card: Card, hass: FakeHass): Promise<void> {
 
 // An answer that cannot tell whether the change went, naming the change Aula Connect lists.
 function unknownListed(): Error {
-  return Object.assign(wsError("unknown", "No answer"), {
+  return Object.assign(wsError("outcome_unknown", "No answer"), {
     translation_placeholders: { unsettled_id: "u-own" },
   });
 }
@@ -81,7 +81,7 @@ describe("deleting a repeat", () => {
     let release: (answer: unknown) => void = () => undefined;
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plan/delete_repeat": () =>
+        "aula_connect/plan/repeat/delete": () =>
           new Promise((resolve) => {
             release = resolve;
           }),
@@ -95,13 +95,13 @@ describe("deleting a repeat", () => {
     expect(texts(card, "#kg-delete-note")).toEqual(["Kan slettes, når forbindelsen er tilbage."]);
     expect(find(card, "dialog .kg-delete").getAttribute("aria-describedby")).toBe("kg-delete-note");
     await tap(card, "dialog .kg-delete");
-    expect(sent(hass, "plan/delete_repeat")).toHaveLength(0);
+    expect(sent(hass, "plan/repeat/delete")).toHaveLength(0);
     await online(card, hass);
     await tap(card, "dialog .kg-delete");
     expect(find(card, "dialog .kg-delete").disabled).toBe(true);
     expect(texts(card, "dialog .window-note")).toContain("Sletter Idas gentagelse …");
-    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
-    release({ deleted: true, after_error: true });
+    expect(sent(hass, "plan/repeat/delete")).toHaveLength(1);
+    release({ after_error: true });
     await settled(card);
     await settled(card);
     expect(snack(card)).toBe(
@@ -113,10 +113,10 @@ describe("deleting a repeat", () => {
   it("is read back only while connected, and stays unsure while Aula cannot tell", async () => {
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plan/delete_repeat": () => {
+        "aula_connect/plan/repeat/delete": () => {
           throw unknownListed();
         },
-        "aula_connect/check": () => ({ result: "unknown" }),
+        "aula_connect/unsettled/check": () => ({ result: "unknown" }),
       }),
     });
     await openDelete(card);
@@ -125,11 +125,13 @@ describe("deleting a repeat", () => {
     await offline(card, hass);
     expect(find(card, "dialog .check-again button").getAttribute("aria-disabled")).toBe("true");
     await tap(card, "dialog .check-again button");
-    expect(sent(hass, "check")).toHaveLength(0);
+    expect(sent(hass, "unsettled/check")).toHaveLength(0);
     await online(card, hass);
     await tap(card, "dialog .check-again button");
     await settled(card);
-    expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(sent(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+    ]);
     expect(texts(card, "dialog .alert")).toEqual([
       "Det kan ikke ses, om Idas gentagelse blev slettet. Aula svarede ikke.",
     ]);
@@ -140,7 +142,7 @@ describe("deleting a repeat", () => {
     let release: (answer: unknown) => void = () => undefined;
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plan/delete_repeat": () =>
+        "aula_connect/plan/repeat/delete": () =>
           new Promise((resolve) => {
             release = resolve;
           }),
@@ -151,12 +153,12 @@ describe("deleting a repeat", () => {
     find(card, "dialog.kg-sheet", undefined, HTMLElement).dispatchEvent(new Event("close"));
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
-    release({ deleted: true });
+    release({ after_error: false });
     await settled(card);
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
     expect(snack(card)).toBe("Idas gentagelse er slettet fra torsdag 29. okt.");
-    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+    expect(sent(hass, "plan/repeat/delete")).toHaveLength(1);
   });
 });
 
@@ -185,7 +187,7 @@ describe("the live region after a save that failed", () => {
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/save": (message) =>
-          answers[Number(message.child_id)]?.() ?? { saved: true },
+          answers[Number(message.child_id)]?.() ?? { after_error: false },
       }),
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
@@ -198,7 +200,7 @@ describe("the live region after a save that failed", () => {
   }
 
   const unknown = (): never => {
-    throw wsError("unknown", "No answer");
+    throw wsError("outcome_unknown", "No answer");
   };
   const notDone = (): never => {
     throw wsError("not_done", "Not done");
@@ -278,7 +280,7 @@ describe("closing the sheet", () => {
     find(card, "dialog.kg-sheet", undefined, HTMLElement).dispatchEvent(new Event("close"));
     await settled(card);
     expect(all(card, "dialog[open]")).toHaveLength(0);
-    release({ saved: true });
+    release({ after_error: false });
     await settled(card);
     await settled(card);
     expect(snack(card)).toBe("Gemt for Ida i dag.");
@@ -290,7 +292,7 @@ describe("closing the sheet", () => {
       commands: commands({
         "aula_connect/plan/save": (message) => {
           if (message.child_id === 1001) throw wsError("not_allowed", "No");
-          return { saved: true };
+          return { after_error: false };
         },
       }),
     });
@@ -332,7 +334,7 @@ describe("the sheet's checks", () => {
         "aula_connect/plan/save": (message) => {
           throw message.child_id === 1001 ? unknownListed() : wsError("not_allowed", "No");
         },
-        "aula_connect/check": () => ({ result: "done" }),
+        "aula_connect/unsettled/check": () => ({ result: "done" }),
       }),
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
@@ -343,7 +345,7 @@ describe("the sheet's checks", () => {
     await offline(card, hass);
     expect(find(card, "dialog .check-again button").getAttribute("aria-disabled")).toBe("true");
     await tap(card, "dialog .check-again button");
-    expect(sent(hass, "check")).toHaveLength(0);
+    expect(sent(hass, "unsettled/check")).toHaveLength(0);
     await online(card, hass);
     await tap(card, "dialog .check-again button");
     await settled(card);
@@ -355,7 +357,7 @@ describe("the sheet's checks", () => {
   it("says once, for every child, a name whose add may have gone", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw unknownListed();
         },
       }),
@@ -384,7 +386,7 @@ describe("the sheet's checks", () => {
         "aula_connect/plan/save": () => {
           throw unknownListed();
         },
-        "aula_connect/check": () => ({ result: results.shift() }),
+        "aula_connect/unsettled/check": () => ({ result: results.shift() }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -405,7 +407,7 @@ describe("the sheet's checks", () => {
   it("says a day refused where the hours are not known, and that Aula still cannot tell", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/opening_hours": () => {
+        "aula_connect/opening_hours/get": () => {
           throw wsError("home_assistant_error", "Down");
         },
         "aula_connect/plan/save": () => {
@@ -427,7 +429,7 @@ describe("the sheet's fields", () => {
   it("say where an institution sets a time itself, and a way home not in the child's list", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": oskar({
+        "aula_connect/plan/subscribe": oskar({
           fields: { entry: false, exit: true, spare_time: false },
           types: [],
         }),
@@ -452,7 +454,7 @@ describe("the sheet's fields", () => {
       };
     };
     const { card, hass } = await presence({
-      commands: commands({ "aula_connect/plans/subscribe": oskars }),
+      commands: commands({ "aula_connect/plan/subscribe": oskars }),
     });
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("");
@@ -490,7 +492,7 @@ describe("the sheet's fields", () => {
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/plan/overlap": () => ({ overlap: { start: FRIDAY, end: "2026-11-27" } }),
+        "aula_connect/plan/overlap/get": () => ({ overlap: { start: FRIDAY, end: "2026-11-28" } }),
       }),
     });
     await tap(card, ".kg-segment", "I morgen");
@@ -512,7 +514,7 @@ describe("the sheet's fields", () => {
       throw wsError("home_assistant_error", "Down");
     };
     const { card, hass } = await presence({
-      commands: commands({ "aula_connect/plan/overlap": () => answer() }),
+      commands: commands({ "aula_connect/plan/overlap/get": () => answer() }),
     });
     await tap(card, ".kg-segment", "I morgen");
     await tap(card, row(1001, FRIDAY));
@@ -530,7 +532,7 @@ describe("the sheet's fields", () => {
 describe("the sheet's children who may not be planned", () => {
   it("are offered with why: a vacation, no custody, plans not come", async () => {
     const { card } = await presence({
-      commands: commands({ "aula_connect/plans/subscribe": oskar({ custody: false }) }),
+      commands: commands({ "aula_connect/plan/subscribe": oskar({ custody: false }) }),
     });
     await tap(card, row(1001, TODAY));
     expect(texts(card, "dialog .face-choice")).toEqual([
@@ -542,7 +544,7 @@ describe("the sheet's children who may not be planned", () => {
   it("say a lock of the day", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const data = plansOf(message) as { days: { date: string; locked: unknown }[] };
           return message.child_id === 1002
             ? {
@@ -563,7 +565,7 @@ describe("the sheet's children who may not be planned", () => {
     const { card } = await presence({
       tag: "aula-connect-overview-card",
       commands: commands({
-        "aula_connect/plans/subscribe": (message) =>
+        "aula_connect/plan/subscribe": (message) =>
           message.child_id === 1002 ? undefined : plansOf(message),
       }),
     });
@@ -609,7 +611,7 @@ describe("the sheet's saves", () => {
     const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/plan/save": () => ({ saved: true, after_error: true }),
+        "aula_connect/plan/save": () => ({ after_error: true }),
       }),
     });
     const records = recordsFor(hass.connection);
@@ -631,7 +633,7 @@ describe("the sheet's saves", () => {
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => ({ added: true, after_error: true }),
+        "aula_connect/pickup/create": () => ({ after_error: true }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -653,7 +655,7 @@ describe("the sheet's saves", () => {
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => ({ added: true, after_error: true }),
+        "aula_connect/pickup/create": () => ({ after_error: true }),
         "aula_connect/plan/save": () => {
           throw wsError("home_assistant_error", "Down");
         },
@@ -690,14 +692,14 @@ describe("the sheet's saves", () => {
     await save(card);
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem igen i dag"]);
     await save(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toHaveLength(2);
   });
 
   it("offer a way home with another child not in the child's list as it is", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const data = plansOf(message) as { days: { date: string; plan: unknown }[] };
           return message.child_id === 1001
             ? {
@@ -708,7 +710,7 @@ describe("the sheet's saves", () => {
                         ...day,
                         plan: {
                           ...(day.plan as object),
-                          type: "go_home_with",
+                          exit_type: "go_home_with",
                           exit_with: "Kim Lund",
                         },
                       }

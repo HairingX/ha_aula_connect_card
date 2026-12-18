@@ -65,7 +65,7 @@ describe("Komme/gå's live region on the overview", () => {
   it("speaks after a child's window and an event window have closed", async () => {
     const { card, hass } = await overview();
     const records = recordsFor(hass.connection);
-    for (const opener of ['[data-detail="small|1001"]', '[data-detail="coming|e1"]']) {
+    for (const opener of ['[data-detail="small|1001"]', '[data-detail="coming|901"]']) {
       await tap(card, opener);
       expect(records.region.closest("dialog")).not.toBeNull();
       await tap(card, "dialog .detail-close");
@@ -113,7 +113,7 @@ describe("the overview's times", () => {
         "aula_connect/plan/save": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => answer,
+        "aula_connect/request/get": () => answer,
       }),
     });
     await tap(card, '[data-detail="big|1001"]');
@@ -122,19 +122,21 @@ describe("the overview's times", () => {
     await save(card);
     await tap(card, "dialog .kg-head .detail-close");
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
-    const asked = sent(hass, "opening_hours").length;
+    const asked = sent(hass, "opening_hours/get").length;
     answer = {
       status: "failed",
       error: {
-        code: "invalid_format",
+        code: "service_validation_error",
         message: "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
+        translation_key: "plan_outside_hours",
+        translation_placeholders: null,
       },
     };
     await vi.advanceTimersByTimeAsync(1_000);
     await settled(card);
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "outside" });
     await tap(card, ".ov-plan .pack-edit");
-    expect(sent(hass, "opening_hours").length).toBeGreaterThan(asked);
+    expect(sent(hass, "opening_hours/get").length).toBeGreaterThan(asked);
   });
 
   it("shows in its sheet a child's day as it is now, such as a sick report taken back", async () => {
@@ -190,7 +192,7 @@ describe("the overview's times", () => {
       const { card, hass } = await overview({
         config,
         commands: commands({
-          "aula_connect/plans/subscribe": (message) => {
+          "aula_connect/plan/subscribe": (message) => {
             const plans = plansOf(message);
             const days = plans.days as Record<string, unknown>[];
             return {

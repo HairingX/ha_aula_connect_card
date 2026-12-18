@@ -55,7 +55,7 @@ export async function type(card: Card, selector: string, value: string): Promise
 
 /** Lets the card's commands answer and the card render. */
 export async function settled(card: Card): Promise<void> {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 10; i++) {
     await Promise.resolve();
     await card.updateComplete;
   }

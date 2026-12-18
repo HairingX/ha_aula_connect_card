@@ -6,3 +6,4 @@ scripts/ha-tokens.css
 # Kept word for word as HairingX/workflows' template has them.
 .github/
 CLAUDE.md
+contract/

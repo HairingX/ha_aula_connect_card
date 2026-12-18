@@ -442,7 +442,7 @@ describe("marking a post read where Aula answered with an error", () => {
       commands: {
         "aula_connect/posts/subscribe": () => POSTS,
         "aula_connect/post/seen": seen,
-        "aula_connect/check": checks(["unknown", "done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "done"]),
       },
     });
     await tap(card, '[data-detail="post|9001"]');
@@ -455,11 +455,11 @@ describe("marking a post read where Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    const check = { type: "aula_connect/check", unsettled_id: "u-own" };
+    const check = { type: "aula_connect/unsettled/check", unsettled_id: "u-own" };
     expect(
       hass.callWS.mock.calls
         .map(([message]) => message)
-        .filter((message) => message.type === "aula_connect/check"),
+        .filter((message) => message.type === "aula_connect/unsettled/check"),
     ).toEqual([check, check]);
     expect(seen).toHaveBeenCalledTimes(1);
     expect(windowText(card)).toContain("Markeret som læst");

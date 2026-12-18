@@ -141,7 +141,7 @@ describe("clearing an area's notifications, through every answer", () => {
     const button = find(card, "dialog .filled-button");
     expect(button.disabled).toBe(false);
     expect(button.textContent).toContain("Ryd notifikationer for Galleri");
-    expect(sentOf(hass, "check")).toEqual([]);
+    expect(sentOf(hass, "unsettled/check")).toEqual([]);
   });
 
   it("says a refusal of not_supported in words, never its code", async () => {
@@ -190,7 +190,7 @@ describe("clearing an area's notifications, through every answer", () => {
   it("holds the change where it cannot be seen, and Tjek igen reads it back without sending", async () => {
     const { card, hass } = await mountOn("/aula/notifications?area=pictures", {
       "aula_connect/notifications/clear": outcomes(["unknown"]),
-      "aula_connect/check": checks(["unknown", "done"]),
+      "aula_connect/unsettled/check": checks(["unknown", "done"]),
     });
     await openGallery(card);
     const frames = recordFrames(card);
@@ -202,7 +202,7 @@ describe("clearing an area's notifications, through every answer", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     clean(frames.stop());
     expect(sentOf(hass, "notifications/clear")).toHaveLength(1);
-    expect(sentOf(hass, "check")).toHaveLength(2);
+    expect(sentOf(hass, "unsettled/check")).toHaveLength(2);
     expect(windowText(card)).toContain("Notifikationerne for Galleri er ryddet.");
   });
 
@@ -404,7 +404,7 @@ describe("Venter på Aula while it reads back", () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", {
       children: SEEING,
       today: todayOf,
-      commands: { "aula_connect/check": () => answer.promise },
+      commands: { "aula_connect/unsettled/check": () => answer.promise },
     });
     hass.connection.last("aula_connect/unsettled/subscribe").callback(
       listing({
@@ -417,7 +417,7 @@ describe("Venter på Aula while it reads back", () => {
     const frames = recordFrames(card, (each) => texts(each, ".aula-pending").join(" "));
     await tap(card, ".aula-pending-check");
     await tap(card, ".aula-pending-check");
-    expect(sentOf(hass, "check")).toHaveLength(1);
+    expect(sentOf(hass, "unsettled/check")).toHaveLength(1);
     answer.resolve({ result: "unknown" });
     await settled(card);
     const views = frames.stop();

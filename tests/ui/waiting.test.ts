@@ -75,9 +75,12 @@ describe("the user's list of changes not settled", () => {
         }),
     );
     const check = waiting.check(callWS, "u1");
-    expect(callWS).toHaveBeenCalledWith({ type: "aula_connect/check", unsettled_id: "u1" });
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/unsettled/check",
+      unsettled_id: "u1",
+    });
     expect(waiting.checking("u1")).toBe(true);
-    answer({ result: "done", found: { "1001": "done" } });
+    answer({ result: "done", found: [{ child_id: 1001, status: "done" }] });
     await expect(check).resolves.toEqual({ result: "done", found: { "1001": "done" } });
     expect(waiting.checking("u1")).toBe(false);
     expect(told).toHaveBeenCalledTimes(2);
@@ -121,6 +124,19 @@ describe("the listed changes that concern a window", () => {
     expect(concerning(list, { commands: ["thread/unread"] })).toEqual([read, reply]);
     expect(concerning(list, { commands: ["message/reply"] })).toEqual([read, reply]);
     expect(concerning(list, { commands: ["album/opened"] })).toEqual([]);
+  });
+
+  it("are those of the same group under the API's names of the change", () => {
+    const marked = listed({ id: "marked", command: "thread/mark_read" });
+    const seen = listed({ id: "seen", command: "post/mark_seen" });
+    const pictures = listed({ id: "pictures", command: "album/mark_seen" });
+    const cleared = listed({ id: "cleared", command: "notification/clear" });
+    const unmarked = listed({ id: "unmarked", command: "thread/mark_unread" });
+    const named = [marked, seen, pictures, cleared, unmarked];
+    expect(concerning(named, { commands: ["thread/read"] })).toEqual([marked, unmarked]);
+    expect(concerning(named, { commands: ["post/seen"] })).toEqual([seen]);
+    expect(concerning(named, { commands: ["album/seen"] })).toEqual([pictures]);
+    expect(concerning(named, { commands: ["notifications/clear"] })).toEqual([cleared]);
   });
 
   it("of one of its children, or its login for a login's own", () => {
@@ -195,7 +211,7 @@ describe("a listed change's words", () => {
     expect(
       say({
         id: "a",
-        command: "vacation/add",
+        command: "vacation/create",
         children: [IDA.child_id, OSKAR.child_id, 9999],
         about: days("2026-11-02", "2026-11-04"),
       }),
@@ -254,6 +270,15 @@ describe("a listed change's words", () => {
     );
     expect(say({ id: "a", command: "thread/read" })).toContain("En tråd markeret som læst");
     expect(say({ id: "a", command: "thread/unread" })).toContain("En tråd markeret som ulæst");
+    expect(say({ id: "a", command: "thread/mark_read", title: "Tur" })).toContain(
+      "“Tur” markeret som læst",
+    );
+    expect(say({ id: "a", command: "thread/mark_unread" })).toContain("En tråd markeret som ulæst");
+    expect(say({ id: "a", command: "post/mark_seen" })).toContain("Et opslag markeret som set");
+    expect(say({ id: "a", command: "album/mark_seen" })).toContain("Et album markeret som set");
+    expect(say({ id: "a", command: "notification/clear", entry_id: "entry-b" })).toBe(
+      "Rydning af alle notifikationer",
+    );
   });
 
   it("say the part of Aula notifications are cleared from, and leave the guardian unsaid where none", () => {
@@ -273,7 +298,7 @@ describe("a listed change's words", () => {
     expect(say({ id: "a", command: "sick/report", ...of, entry_id: "entry-z" })).toBe(
       "Sygemelding af Ida i dag",
     );
-    expect(say({ id: "a", command: "vacation/add", ...of, entry_id: "entry-z" })).toContain(
+    expect(say({ id: "a", command: "vacation/create", ...of, entry_id: "entry-z" })).toContain(
       "Ferie/fri for Ida,",
     );
   });
@@ -292,7 +317,7 @@ describe("where a listed change's window is opened", () => {
     expect(at("message/reply")?.address?.kind).toBe("sick");
     expect(at("sick/undo")).toEqual({ page: "absence" });
     expect(at("vacation/delete")).toEqual({ page: "absence" });
-    expect(at("vacation/add")?.address?.kind).toBe("vacation");
+    expect(at("vacation/create")?.address?.kind).toBe("vacation");
     expect(at("vacation_request/answer", { request_id: 5 })?.address).toEqual({
       kind: "request",
       ids: ["5"],
@@ -315,6 +340,17 @@ describe("where a listed change's window is opened", () => {
       query: "area=pictures",
     });
     expect(at("notifications/clear")).toEqual({ page: "notifications" });
+    expect(at("thread/mark_read", { thread_id: 7 })?.address).toEqual({
+      kind: "thread",
+      ids: ["7"],
+    });
+    expect(at("thread/mark_unread")?.page).toBe("messages");
+    expect(at("post/mark_seen", { post_id: 2 })?.address).toEqual({ kind: "post", ids: ["2"] });
+    expect(at("album/mark_seen", { album_id: 4 })?.address).toEqual({ kind: "album", ids: ["4"] });
+    expect(at("notification/clear", { kind: "pictures" })).toEqual({
+      page: "notifications",
+      query: "area=pictures",
+    });
     expect(at("plan/save")).toEqual({ page: "absence" });
     expect(at("pickup/delete")).toEqual({ page: "absence" });
   });

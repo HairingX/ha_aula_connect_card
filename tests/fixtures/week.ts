@@ -93,7 +93,7 @@ export function timetable(
   week: readonly (readonly string[])[],
   slots: readonly (readonly [string, string])[],
   subjects: Subjects,
-  status: (day: string, slot: number) => string | null = () => null,
+  status: (day: string, slot: number) => Lesson["status"] = () => null,
 ): Lesson[] {
   const result: Lesson[] = [];
   for (let offset = 0; offset < days; offset++) {
@@ -103,7 +103,7 @@ export function timetable(
       const [start, end] = slots[slot] ?? ["", ""];
       const [teachers, room] = subjects[title] ?? [[], ""];
       result.push({
-        id: `${day}-${String(slot)}`,
+        id: Number(day.replaceAll("-", "")) * 10 + slot,
         start: local(day, start),
         end: local(day, end),
         title,
@@ -170,7 +170,7 @@ function note(
   title: string | null = null,
 ): Task {
   return {
-    id,
+    id: String(id),
     date: plusDays(monday, offset),
     type,
     title,
@@ -251,31 +251,34 @@ export function events(monday: string): CalendarEvent[] {
   const day = (offset: number): string => plusDays(monday, offset);
   return [
     {
-      id: "e1",
+      id: 901,
       start: day(4),
       end: day(5),
       all_day: true,
       title: "Skolefoto",
       type: "event",
       location: null,
+      occurrence: null,
     },
     {
-      id: "e3",
+      id: 903,
       start: local(day(5), "10:00"),
       end: local(day(5), "13:00"),
       all_day: false,
       title: "Loppemarked i skolegården",
       type: "event",
       location: "Skolegården",
+      occurrence: null,
     },
     {
-      id: "e2",
+      id: 902,
       start: local(day(8), "17:00"),
       end: local(day(8), "18:30"),
       all_day: false,
       title: "Forældremøde 3.B",
       type: "parental_meeting",
       location: "Kantinen",
+      occurrence: null,
     },
   ];
 }
@@ -321,15 +324,34 @@ export function without(data: WeekData, first: string, last: string): WeekData {
   };
 }
 
-/** Returns an all-day event of a type from `first` to `last`, both included. */
+/** Returns a made-up event id for a word: Aula's ids are numbers. */
+export function idOf(word: string): number {
+  let sum = 7;
+  for (let index = 0; index < word.length; index++) sum = sum * 31 + word.charCodeAt(index);
+  return sum % 1_000_000;
+}
+
+/**
+ * Returns an all-day event of a type from `first` to `last`, both included, its id made from
+ * `id` where it is a word.
+ */
 export function allDay(
-  id: string,
+  id: string | number,
   title: string,
   type: string,
   first: string,
   last: string,
 ): CalendarEvent {
-  return { id, start: first, end: plusDays(last, 1), all_day: true, title, type, location: null };
+  return {
+    id: typeof id === "number" ? id : idOf(id),
+    start: first,
+    end: plusDays(last, 1),
+    all_day: true,
+    title,
+    type,
+    location: null,
+    occurrence: null,
+  };
 }
 
 /**
@@ -346,24 +368,26 @@ export function holidayFortnight(monday: string): WeekData {
 
 /** Ida's parent–teacher meetings on Friday 30 October 2026, as the week gives them. */
 export const MEETING: CalendarEvent = {
-  id: "4711",
+  id: 4711,
   start: local("2026-10-30", "14:00"),
   end: local("2026-10-30", "17:00"),
   all_day: false,
   title: "Skole-hjem-samtaler 3.B",
   type: "school_home_meeting",
   location: "B12",
+  occurrence: null,
 };
 
 /** The after-school club's Halloween party on Friday 30 October 2026, as the week gives it. */
 export const PARTY: CalendarEvent = {
-  id: "4712",
+  id: 4712,
   start: local("2026-10-30", "15:00"),
   end: local("2026-10-30", "17:00"),
   all_day: false,
   title: "Halloween-fest i SFO",
   type: "event",
   location: "SFO'en",
+  occurrence: null,
 };
 
 /**
@@ -394,10 +418,10 @@ export const MEETING_TIMES: readonly Readonly<Record<string, unknown>>[] = [
   };
 });
 
-/** What `aula_connect/event` gives of the events the fixtures have details of, by their id. */
+/** What `aula_connect/event/get` gives of the events the fixtures have details of, by their id. */
 export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unknown>>>> = {
   4711: {
-    id: "4711",
+    id: 4711,
     title: MEETING.title,
     type: MEETING.type,
     all_day: false,
@@ -410,10 +434,10 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     creator: { name: "Karen Lund", role: "teacher" },
     co_organizers: ["Mette Juhl"],
     invited_groups: ["3.B"],
-    invited: 24,
-    answered: 21,
+    invited_count: 24,
+    answered_count: 21,
     response_required: true,
-    response_deadline: local("2026-10-23", "23:00"),
+    deadline: local("2026-10-23", "23:00"),
     deadline_passed: true,
     answer: "accepted",
     answered_at: local("2026-10-19", "20:14"),
@@ -422,7 +446,7 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
       end: local("2026-10-30", "14:30"),
       location: "B12",
     },
-    attachments: 2,
+    attachment_count: 2,
     can_answer: false,
     answer_options: [],
     participants: null,
@@ -434,7 +458,7 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     },
     children: [
       {
-        id: 1001,
+        child_id: 1001,
         booked: {
           start: local("2026-10-30", "14:15"),
           end: local("2026-10-30", "14:30"),
@@ -446,7 +470,7 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     deleted: false,
   },
   4712: {
-    id: "4712",
+    id: 4712,
     title: PARTY.title,
     type: PARTY.type,
     all_day: false,
@@ -459,18 +483,18 @@ export const EVENT_DETAILS: Readonly<Record<number, Readonly<Record<string, unkn
     creator: { name: "Lone Bech", role: "pedagogue" },
     co_organizers: [],
     invited_groups: ["3.A", "3.B"],
-    invited: 48,
-    answered: 30,
+    invited_count: 48,
+    answered_count: 30,
     response_required: true,
-    response_deadline: local("2026-10-29", "23:59"),
+    deadline: local("2026-10-29", "23:59"),
     deadline_passed: false,
     answer: null,
     answered_at: null,
     booked: null,
-    attachments: 0,
+    attachment_count: 0,
     can_answer: true,
     answer_options: ["accepted", "declined"],
-    participants: { max: 60, taken: 41, free: 19, adults: null, children: null },
+    participants: { max: 60, taken: 41, free: 19, adult_count: null, child_count: null },
     series: null,
     meeting: null,
     children: [],

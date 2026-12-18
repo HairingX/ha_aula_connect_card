@@ -101,13 +101,13 @@ export function requestLine(group: RequestGroup, ctx: ViewContext): string {
 }
 
 const same = (a: VacationDay, b: VacationDay): boolean =>
-  a.is_coming === b.is_coming && a.entry_time === b.entry_time && a.exit_time === b.exit_time;
+  a.is_coming === b.is_coming && a.entry === b.entry && a.exit === b.exit;
 
 // A child whose request lacks one of the days starts it unanswered.
 function answerOf(items: readonly RequestFor[]): Answer {
   const [first] = items as readonly [RequestFor, ...RequestFor[]];
   const days = first.request.days.map((day): DayAnswer => {
-    const blank = { ...day, is_coming: null, entry_time: null, exit_time: null };
+    const blank = { ...day, is_coming: null, entry: null, exit: null };
     const own = items.map((item) => ({
       item,
       day: { ...(item.request.days.find((found) => found.date === day.date) ?? blank) },
@@ -204,10 +204,7 @@ export function openRequestGroup(
 }
 
 // The times typed in a day's fields while what is typed is not yet written as a time.
-const WRITTEN = new WeakMap<
-  VacationDay,
-  Partial<Record<"entry_time" | "exit_time", string | undefined>>
->();
+const WRITTEN = new WeakMap<VacationDay, Partial<Record<"entry" | "exit", string | undefined>>>();
 
 // Tells whether a time typed for a day the child comes cannot be read as one.
 function unreadable(answer: Answer, ctx: ViewContext): boolean {
@@ -235,7 +232,7 @@ function dayChoices(
     day.is_coming = coming;
     state.requestUpdate();
   };
-  const timeInput = (which: "entry_time" | "exit_time", text: string): TemplateResult => {
+  const timeInput = (which: "entry" | "exit", text: string): TemplateResult => {
     const written = WRITTEN.get(day)?.[which];
     return html`<label class="answer-time"
       ><span>${text}</span
@@ -290,7 +287,7 @@ function dayChoices(
     ${
       day.is_coming === true && times
         ? html`<span class="answer-times"
-            >${timeInput("entry_time", t("dayArrives"))}${timeInput("exit_time", t("dayLeaves"))}</span
+            >${timeInput("entry", t("dayArrives"))}${timeInput("exit", t("dayLeaves"))}</span
           >`
         : nothing
     }`;
