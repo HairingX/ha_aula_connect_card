@@ -383,6 +383,14 @@ describe("what is unread", () => {
     expect(unreadOf(null).messages).toEqual([]);
   });
 
+  it("takes an id below 1 as none, as Aula's ids start at 1", () => {
+    sendingOffContract();
+    const unread = unreadOf(
+      unreadWith({ posts: [unreadItem("1", { post_id: 0, thread_id: -3, child_id: 1001 })] }),
+    );
+    expect(unread.posts).toEqual([unreadItem("1", { child_id: 1001 })]);
+  });
+
   it("is counted each post, picture and thread once", () => {
     const unread = unreadOf(UNREAD);
     expect(unreadPosts(unread)).toBe(2);

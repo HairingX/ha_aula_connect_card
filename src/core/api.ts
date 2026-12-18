@@ -555,9 +555,9 @@ export async function refreshKind(
 const anId = (value: unknown): value is string | number =>
   text(value) || (typeof value === "number" && Number.isFinite(value));
 
-// Aula's ids are whole numbers.
+// Aula's ids are whole numbers from 1.
 const isId = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value);
+  typeof value === "number" && Number.isInteger(value) && value >= 1;
 
 // A command about one of an entry's children.
 function about(child: Child, type: string): ChangeMessage {
@@ -2185,8 +2185,7 @@ export async function fetchContacts(
   return items(answer?.children, contactChild);
 }
 
-const nullableId = (value: unknown): number | null =>
-  typeof value === "number" && Number.isInteger(value) ? value : null;
+const nullableId = (value: unknown): number | null => (isId(value) ? value : null);
 
 function unreadItem(item: Fields): UnreadItem | undefined {
   if (!text(item.key)) return undefined;

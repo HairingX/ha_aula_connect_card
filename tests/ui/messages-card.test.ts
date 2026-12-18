@@ -444,6 +444,23 @@ describe("a thread's window", () => {
     ]);
   });
 
+  it("shows a message of a kind it does not know as written, with its text and sender, never as a change of recipients", async () => {
+    const [newest, ...rest] = THREAD_MESSAGES.messages;
+    const answer = {
+      ...THREAD_MESSAGES,
+      messages: [{ ...newest, kind: "other" }, ...rest],
+    };
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands({ "aula_connect/thread/get": () => answer }),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(texts(card, "dialog .msg-text")).toContain("Husk gummistøvler og madpakke.");
+    expect(texts(card, "dialog .msg-from")).toContain("Karen Lund");
+    expect(texts(card, "dialog .msg-note")).toEqual(["Modtagerne blev ændret · I går 12.00"]);
+  });
+
   it("reads nothing of a thread marked sensitive, saying to read it in Aula", async () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,

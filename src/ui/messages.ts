@@ -154,21 +154,22 @@ function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | 
   open.found = true;
 }
 
-// The messages written by someone; any other is a note of what happened in the thread.
-const WRITTEN: ReadonlySet<ThreadMessage["kind"]> = new Set([
-  "message",
-  "message_edited",
-  "auto_reply",
-]);
+// The notes of what happened in a thread; any other message, one of a kind not known included, is
+// shown as written, with its text and sender.
+const NOTES: Partial<Record<ThreadMessage["kind"], "messageDeleted" | "messageRecipients">> = {
+  message_deleted: "messageDeleted",
+  recipients_added: "messageRecipients",
+  recipients_removed: "messageRecipients",
+};
 
 function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
   const at = instant(message.time);
   const time = at
     ? `${agoText(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
     : "";
-  if (!WRITTEN.has(message.kind)) {
-    const key = message.kind === "message_deleted" ? "messageDeleted" : "messageRecipients";
-    return html`<li class="msg-note">${[ctx.t(key), time].filter(Boolean).join(" · ")}</li>`;
+  const note = NOTES[message.kind];
+  if (note) {
+    return html`<li class="msg-note">${[ctx.t(note), time].filter(Boolean).join(" · ")}</li>`;
   }
   return html`<li class="msg ${message.from.own ? "is-own" : ""}">
     <span class="msg-head"

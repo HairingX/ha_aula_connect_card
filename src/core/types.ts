@@ -991,7 +991,7 @@ export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>>;
 /** A vacation request as the overview of what is unread tells it. */
 export interface NotificationRequest {
   /** Aula's id of the answer it awaits. */
-  id: string | number;
+  id: number;
   /** The child it is for. */
   child_id: number | null;
   /** The holiday's title. */

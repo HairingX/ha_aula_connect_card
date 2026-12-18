@@ -293,6 +293,20 @@ describe("an album's window", () => {
     expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(2);
   });
 
+  it("ends an album at the pictures read where Aula Connect answers that no more come, whatever its count says", async () => {
+    const album = vi.fn(() => ({ ...ALBUM, media_count: 9, more: false }));
+    const { card, hass } = await mount(GALLERY, "thu-1000", {
+      commands: commands({ "aula_connect/album/get": album }),
+    });
+    await tap(card, ALBUM_ONE);
+    await settled(card);
+    expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
+    expect(all(card, "dialog .gallery-foot")).toEqual([]);
+    expect(texts(card, "dialog .detail-labels .label")).toEqual(["5 billeder"]);
+    await nearFoot(card);
+    expect(asked(hass.callWS.mock.calls, "album/get")).toHaveLength(1);
+  });
+
   it("opens at once with what the list tells and plain grey tiles for a page of pictures, saying only to a screen reader that they come", async () => {
     let answer: (page: unknown) => void = () => undefined;
     const album = vi.fn(

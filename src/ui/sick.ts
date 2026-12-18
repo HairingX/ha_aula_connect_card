@@ -120,7 +120,7 @@ interface Flow {
   /** The entry the threads were last asked of. */
   threadsOf: Child | undefined;
   threadsError: unknown;
-  thread: string | number | undefined;
+  thread: number | undefined;
   /** Why the thread is to be chosen again: the one set is closed, or the one last used old. */
   threadNote: "gone" | "stale" | undefined;
   text: string;
@@ -169,7 +169,7 @@ interface Item {
   /** Sends the message in `thread`, keeping how it went. */
   readonly send: (thread: Thread) => Promise<void>;
   /** The threads the message would go in: the one chosen, and the one it was sent in last. */
-  readonly threads: () => readonly (string | number)[];
+  readonly threads: () => readonly number[];
 }
 
 // A step not taken yet, with no thread.
@@ -219,10 +219,8 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
         if (flow.threadsOf !== entry) return;
         flow.threads = threads;
         rememberThreads(family.child.child_id, threads.threads);
-        const open = (id: string | number | null): Thread | undefined =>
-          threads.threads.find(
-            (found) => String(found.thread_id) === String(id) && found.can_reply,
-          );
+        const open = (id: number | null): Thread | undefined =>
+          threads.threads.find((found) => found.thread_id === id && found.can_reply);
         if (set) {
           flow.thread = open(set.thread)?.thread_id;
           flow.threadNote = flow.thread === undefined ? "gone" : undefined;
@@ -269,7 +267,7 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
       },
     );
   };
-  const threads = (): (string | number)[] =>
+  const threads = (): number[] =>
     [...new Set([flow.thread, flow.message.thread?.thread_id])].filter((id) => id !== undefined);
   return { target, flow, loadThreads, check, entryFor, send, threads };
 }
@@ -592,7 +590,7 @@ function part(
 // taking it back, through any login, and a message in a thread it would go in.
 function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChange[] {
   const list = state.waiting.list();
-  const threads = current.threads().map(String);
+  const threads = current.threads();
   return [
     ...concerning(list, {
       commands: ["sick/report", "sick/undo"],
@@ -602,7 +600,7 @@ function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChan
     ...concerning(list, {
       commands: ["thread/reply"],
       entryId: current.entryFor("messages").entry_id,
-      about: (about) => threads.includes(String(about.thread_id)),
+      about: (about) => threads.some((id) => id === about.thread_id),
     }),
   ];
 }

@@ -1235,7 +1235,7 @@ const INVITED = {
           },
         ),
       ],
-      message_notification_count: 0,
+      message_notification_count: null,
     },
   },
 };
