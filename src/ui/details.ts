@@ -19,7 +19,7 @@ import {
   formatWeekdayShortDate,
 } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { Day } from "../core/types.ts";
+import type { Day, EventAnswerRead } from "../core/types.ts";
 import type { DetailView, EventDetail, LessonDetail, Moment } from "../model/details.ts";
 import {
   alert,
@@ -56,11 +56,12 @@ const ROLES: Readonly<Record<string, TextKey>> = {
 };
 
 // The answer's word, and its mark: a tick for yes, so that it is seen at a glance.
-const ANSWERS: Readonly<Record<string, readonly [TextKey, string]>> = {
+const ANSWERS: Readonly<Record<EventAnswerRead, readonly [TextKey, string]>> = {
   accepted: ["answerAccepted", "mdi:check"],
   declined: ["answerDeclined", "mdi:close-circle-outline"],
   waiting: ["answerWaiting", "mdi:help-circle-outline"],
   tentative: ["answerTentative", "mdi:help-circle-outline"],
+  other: ["answerOther", "mdi:reply-outline"],
 };
 
 function dayText(day: Day, ctx: ViewContext): string {
@@ -92,12 +93,7 @@ function lesson(
       ? [
           row(
             t("change"),
-            status.kind === "substitute"
-              ? label(html`${icon("mdi:account-switch-outline")}${t("substitute")}`, "warning")
-              : label(
-                  html`${icon("mdi:alert-circle-outline")}${aula(status.text, ctx)}`,
-                  "warning",
-                ),
+            label(html`${icon("mdi:account-switch-outline")}${t("substitute")}`, "warning"),
           ),
         ]
       : []),
@@ -190,24 +186,19 @@ function people(view: EventDetail, ctx: ViewContext): TemplateResult[] {
   ];
 }
 
+function answerRow(answer: NonNullable<EventDetail["answer"]>, ctx: ViewContext): TemplateResult {
+  const [word, mark] = ANSWERS[answer.value];
+  return row(
+    ctx.t("yourAnswer"),
+    html`${label(html`${icon(mark)}${ctx.t(word)}`, "detail-answer")}${answer.at ? html` <span class="detail-quiet">${moment(answer.at, ctx)}</span>` : nothing}`,
+  );
+}
+
 function reply(view: EventDetail, ctx: ViewContext): TemplateResult[] {
   const { t } = ctx;
   const { answer, deadline } = view;
-  const known = answer && ANSWERS[answer.value];
   return [
-    ...(answer
-      ? [
-          row(
-            t("yourAnswer"),
-            html`${label(
-              known
-                ? html`${icon(known[1])}${t(known[0])}`
-                : html`${icon("mdi:reply-outline")}${aula(answer.value, ctx)}`,
-              "detail-answer",
-            )}${answer.at ? html` <span class="detail-quiet">${moment(answer.at, ctx)}</span>` : nothing}`,
-          ),
-        ]
-      : []),
+    ...(answer ? [answerRow(answer, ctx)] : []),
     ...(deadline
       ? [
           row(

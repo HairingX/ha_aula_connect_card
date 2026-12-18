@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { fetchChildren, sendThrough } from "./core/api.ts";
+import { fetchChildren } from "./core/api.ts";
 import { translator } from "./core/i18n.ts";
 import type { HomeAssistant, Read } from "./core/types.ts";
 import {
@@ -219,9 +219,9 @@ export class AulaConnectStrategy extends HTMLElement {
    */
   static async generate(
     config: DashboardOptions,
-    hass: Pick<HomeAssistant, "language" | "callWS">,
+    hass: Pick<HomeAssistant, "language" | "connection">,
   ): Promise<{ title: string; views: ViewConfig[] }> {
-    const children = await fetchChildren(sendThrough(hass)).catch(() => undefined);
+    const children = await fetchChildren(hass.connection).catch(() => undefined);
     return dashboard(
       config,
       hass.language,

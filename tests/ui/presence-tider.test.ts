@@ -49,7 +49,7 @@ function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): P
 function deleting(day: string, fields: Partial<ListedChange> = {}): ListedFields {
   return {
     id: `u-delete-${day}`,
-    command: "plan/delete_repeat",
+    command: "plan/repeat/delete",
     children: [IDA.child_id],
     about: { from: day, to: null },
     ...fields,
@@ -103,7 +103,7 @@ describe("Tider's days not saved", () => {
     expect(texts(card, ".kg-week-head").some((head) => head.startsWith("Uge 46"))).toBe(false);
     expect(
       hass.connection.subscriptions
-        .filter((item) => item.message.type === "aula_connect/plans/subscribe")
+        .filter((item) => item.message.type === "aula_connect/plan/subscribe")
         .map((item) => item.message.start),
     ).not.toContain("2026-11-09");
   });
@@ -131,7 +131,7 @@ describe("Tider's days not saved", () => {
     ]);
     expect(
       hass.connection.subscriptions
-        .filter((item) => item.message.type === "aula_connect/plans/subscribe")
+        .filter((item) => item.message.type === "aula_connect/plan/subscribe")
         .map((item) => item.message.start),
     ).toContain("2026-11-16");
     expect(snack(card)).toBe("");
@@ -143,7 +143,7 @@ describe("Tider's days not saved", () => {
       hass,
       deleting("2026-10-22"),
       deleting("2026-10-15", { id: "u-ended", about: { from: "2026-10-15", to: "2026-10-28" } }),
-      { id: "u-other", command: "vacation/add", children: [IDA.child_id] },
+      { id: "u-other", command: "vacation/create", children: [IDA.child_id] },
     );
     await settled(card);
     expect(plain(all(card, ".kg-segment")[0]?.getAttribute("aria-label"))).toBe("I dag");
@@ -168,8 +168,8 @@ describe("Tider's days not saved", () => {
   it("read a listed change back by its id alone on a day that cannot be planned", async () => {
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/check": () => ({ result: "done" }),
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/unsettled/check": () => ({ result: "done" }),
+        "aula_connect/plan/subscribe": (message) => {
           const answer = plansOf(message);
           const days = answer.days as Record<string, unknown>[];
           return {
@@ -195,7 +195,7 @@ describe("Tider's days not saved", () => {
     await settled(card);
     await vi.advanceTimersByTimeAsync(0);
     expect(hass.callWS.mock.calls.map(([message]) => message).at(-1)).toEqual({
-      type: "aula_connect/check",
+      type: "aula_connect/unsettled/check",
       unsettled_id: "u1",
     });
     expect(texts(card, ".kg-tider > .kg-rows .kg-row-note")).toEqual([
@@ -345,7 +345,7 @@ describe("Vis on a week still to come", () => {
   it("waits for every child's times of the week, then focuses the row", async () => {
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) =>
+        "aula_connect/plan/subscribe": (message) =>
           message.start === "2026-11-16" ? undefined : plansOf(message),
       }),
     });
@@ -359,7 +359,7 @@ describe("Vis on a week still to come", () => {
       const week = present(
         hass.connection.active.find(
           (item) =>
-            item.message.type === "aula_connect/plans/subscribe" &&
+            item.message.type === "aula_connect/plan/subscribe" &&
             item.message.start === "2026-11-16" &&
             item.message.child_id === childId,
         ),
@@ -387,7 +387,7 @@ describe("the day that matters on Tider", () => {
     await tap(card, ".kg-more-weeks");
     await settled(card);
     const starts = hass.connection.subscriptions
-      .filter((item) => item.message.type === "aula_connect/plans/subscribe")
+      .filter((item) => item.message.type === "aula_connect/plan/subscribe")
       .map((item) => item.message.start);
     expect(starts).toContain("2026-11-09");
     expect(texts(card, ".kg-coming-day .window-note")).not.toContain("Henter tider fra Aula…");
@@ -420,7 +420,7 @@ describe("Tider without a connection", () => {
 
   it("says the connection went before any times came", async () => {
     const { card, hass } = await presence({
-      commands: commands({ "aula_connect/plans/subscribe": () => undefined }),
+      commands: commands({ "aula_connect/plan/subscribe": () => undefined }),
     });
     hass.connection.emit("disconnected");
     await settled(card);
@@ -483,7 +483,7 @@ describe("Tider's rows of a day that cannot be planned", () => {
   it("say a day not saved there, as they say a change listed", async () => {
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const answer = plansOf(message);
           const days = answer.days as Record<string, unknown>[];
           return {
@@ -501,7 +501,7 @@ describe("Tider's rows of a day that cannot be planned", () => {
   it("say a day not known to be saved there as not confirmed", async () => {
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const answer = plansOf(message);
           const days = answer.days as Record<string, unknown>[];
           return {

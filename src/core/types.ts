@@ -85,6 +85,29 @@ export interface HassEntity {
   readonly attributes: Readonly<Record<string, unknown>>;
 }
 
+/** What Aula Connect lets a user do through a login, by its own names; the days need none. */
+export const RIGHTS = [
+  "unread",
+  "news_read",
+  "news_seen",
+  "gallery_read",
+  "gallery_seen",
+  "messages_read",
+  "messages_mark_read",
+  "messages_reply",
+  "contacts",
+  "sick_reports",
+  "vacations",
+  "vacation_requests",
+  "presence_plans",
+  "event_answers",
+  "clear_notifications",
+  "pack_changes",
+] as const;
+
+/** A right Aula Connect names. */
+export type Right = (typeof RIGHTS)[number];
+
 /** The changes in Aula a user may be let make through an entry of Aula Connect. */
 export const CHANGES = [
   "sick_reports",
@@ -123,7 +146,7 @@ export const READS = ["day", "unread", "news", "gallery", "messages", "contacts"
  */
 export type Read = (typeof READS)[number];
 
-/** A child as `aula_connect/children` lists it. */
+/** A child as `aula_connect/child/subscribe` lists it, its rights as what the cards may do. */
 export interface Child {
   /** The Aula Connect entry the child is in. */
   entry_id: string;
@@ -147,12 +170,6 @@ export interface Child {
   allowed: readonly Change[];
 }
 
-/** The result of `aula_connect/children`. */
-export interface ChildrenResult {
-  /** The children. */
-  children: Child[];
-}
-
 /** A lesson in the timetable. */
 export interface Lesson {
   /** Aula's id of the lesson. */
@@ -167,8 +184,8 @@ export interface Lesson {
   teachers: string[];
   /** The room. */
   location: string | null;
-  /** Null or "normal" for a normal lesson, "substitute" for one with a substitute teacher, or another state as Aula names it. */
-  status: string | null;
+  /** "substitute" for a lesson with a substitute teacher; null for any other. */
+  status: "substitute" | null;
 }
 
 /** A calendar event other than a lesson. */
@@ -347,7 +364,7 @@ export interface BookedTime {
   location: string | null;
 }
 
-/** An event as `aula_connect/event` gives it: what the week gives, and the rest Aula has. */
+/** An event as `aula_connect/event/get` gives it: what the week gives, and the rest Aula has. */
 export interface EventDetails {
   /** The event's title. */
   title: string;
@@ -372,23 +389,23 @@ export interface EventDetails {
   /** The groups invited, by name. */
   invited_groups: string[];
   /** How many are invited. */
-  invited: number;
+  invited_count: number;
   /** How many of them have answered. */
-  answered: number;
+  answered_count: number;
   /** Whether Aula asks for an answer. */
   response_required: boolean;
   /** When the answer is due, ISO 8601. */
-  response_deadline: string | null;
+  deadline: string | null;
   /** Whether the answer is overdue. */
   deadline_passed: boolean;
-  /** The guardian's own answer: "accepted", "waiting", "declined" or another as Aula names it. */
-  answer: string | null;
+  /** The guardian's own answer; null where the guardian is not invited. */
+  answer: EventAnswerRead | null;
   /** When the guardian answered, ISO 8601. */
   answered_at: string | null;
   /** The time booked for the child in a parents' meeting. */
   booked: BookedTime | null;
   /** How many files are attached; the files are seen in Aula. */
-  attachments: number;
+  attachment_count: number;
   /** Whether the event is private. */
   private: boolean;
   /** Whether the event is deleted in Aula. */
@@ -405,8 +422,11 @@ export interface EventDetails {
   meeting: Meeting | null;
 }
 
-/** A guardian's answer to an invitation. */
+/** A guardian's answer to an invitation, as the card sends it. */
 export type EventAnswer = "accepted" | "declined";
+
+/** A guardian's answer to an invitation as Aula has it; `other` for one the cards do not know. */
+export type EventAnswerRead = "waiting" | "accepted" | "declined" | "tentative" | "other";
 
 /** The answers a guardian may give to an invitation. */
 export const EVENT_ANSWERS: readonly EventAnswer[] = ["accepted", "declined"];
@@ -420,9 +440,9 @@ export interface EventParticipants {
   /** How many places are left; null without a limit. */
   free: number | null;
   /** The adults the guardian said come; null before an answer. */
-  adults: number | null;
+  adult_count: number | null;
   /** The children the guardian said come; null before an answer. */
-  children: number | null;
+  child_count: number | null;
 }
 
 /** The occurrence of a repeating event an answer is for. */
@@ -470,20 +490,20 @@ export interface EventAnswerRequest {
   /** The occurrence answered for alone; null for the whole series or an event that does not repeat. */
   readonly occurrence: Day | null;
   /** The adults who come, where Aula asks; null otherwise. */
-  readonly adults: number | null;
+  readonly adult_count: number | null;
   /** The children who come, where Aula asks; null otherwise. */
-  readonly children: number | null;
+  readonly child_count: number | null;
 }
 
 /** A child of an entry Aula lists among an event's invited, and the time booked for it. */
 export interface InvitedChild {
   /** Aula's id of the child. */
-  id: number;
+  child_id: number;
   /** The time booked for the child in a parents' meeting; null without one. */
   booked: BookedTime | null;
 }
 
-/** An event as `aula_connect/event` tells it of its id alone. */
+/** An event as `aula_connect/event/get` tells it of its id alone. */
 export interface EventById {
   /** The event, as the week would give it. */
   event: CalendarEvent;
@@ -493,25 +513,48 @@ export interface EventById {
   invited: readonly InvitedChild[];
 }
 
+/**
+ * What Aula says of a child today: not arrived, sick, reported absent, present, on a field trip,
+ * sleeping, at a spare-time activity, placed somewhere else, gone home, or `other` for one the
+ * cards do not know.
+ */
+export const PRESENCE_STATUSES = [
+  "not_present",
+  "sick",
+  "reported_absent",
+  "present",
+  "field_trip",
+  "sleeping",
+  "spare_time_activity",
+  "physical_placement",
+  "checked_out",
+  "other",
+] as const;
+
+/** What Aula says of a child today. */
+export type PresenceStatus = (typeof PRESENCE_STATUSES)[number];
+
 /** A child's presence today, as the institution's check-in registers it. */
 export interface Presence {
-  /** Aula's presence status: 0 not arrived, 1 sick, 2 reported absent, 3 present, 4 on a field
-   * trip, 5 sleeping, 6 at a spare-time activity, 7 placed somewhere else, 8 gone home. */
-  status: number | null;
+  /** What Aula says of the child. */
+  status: PresenceStatus;
   /** When the child came, "HH:MM". */
   check_in: string | null;
   /** When the child went, "HH:MM". */
   check_out: string | null;
-  /** When the child is planned to come, "HH:MM". */
-  planned_in: string | null;
-  /** When the child is planned to go, "HH:MM". */
-  planned_out: string | null;
+  /** When the child is planned to come, "HH:MM", as the family planned it. */
+  planned_entry: string | null;
+  /** When the child is planned to go, "HH:MM", as the family planned it. */
+  planned_exit: string | null;
   /** Who collects the child, as the family wrote it in Aula. */
   exit_with: string | null;
 }
 
-/** How a child is reported sick: Aula's own presence module, IST Tabulex, or not at all. */
-export type SickRoute = "aula" | "tabulex" | "none";
+/**
+ * How a child is reported sick: Aula's own presence module, IST Tabulex, not at all, or a route
+ * the cards do not know.
+ */
+export type SickRoute = "aula" | "tabulex" | "none" | "other";
 
 /** What `aula_connect/sick/check` finds of reporting a child sick now, sending nothing. */
 export interface SickCheck {
@@ -523,8 +566,6 @@ export interface SickCheck {
   same_institution: boolean | null;
   /** Whether the child is reported sick today already; null where it cannot tell. */
   sick_today: boolean | null;
-  /** What a report would send, as the integration says it; null where it says nothing. */
-  would_send: string | null;
 }
 
 /** What is known of a child's sickness. */
@@ -595,9 +636,9 @@ export interface VacationDay {
   /** Whether the child comes; null while it is not answered. */
   is_coming: boolean | null;
   /** When the child comes, "HH:MM", where times are asked for. */
-  entry_time: string | null;
+  entry: string | null;
   /** When the child goes, "HH:MM", where times are asked for. */
-  exit_time: string | null;
+  exit: string | null;
 }
 
 /** A vacation request from the institution: which days of a holiday the child comes. */
@@ -826,7 +867,7 @@ export interface OpeningDay {
   close: string | null;
 }
 
-/** A child's institution's closed days and hours, from `aula_connect/opening_hours`. */
+/** A child's institution's closed days and hours, from `aula_connect/opening_hours/get`. */
 export interface OpeningHours {
   /** The periods it is closed. */
   closed_days: ClosedDays[];
@@ -996,8 +1037,18 @@ export const PLAN_REPEATS = ["never", "weekly", "every_2_weeks"] as const;
 /** How a plan repeats. */
 export type PlanRepeat = (typeof PLAN_REPEATS)[number];
 
-/** Why a day cannot be planned: it has passed, is a weekend, a vacation, closed, or too far ahead. */
-export const PLAN_LOCKS = ["past", "weekend", "vacation", "closed", "too_far"] as const;
+/**
+ * Why a day cannot be planned: it has passed, is a weekend, a vacation, closed, too far ahead, or
+ * its plan has a way home the cards cannot save.
+ */
+export const PLAN_LOCKS = [
+  "past",
+  "weekend",
+  "vacation",
+  "closed",
+  "too_far",
+  "unsupported",
+] as const;
 
 /** Why a day cannot be planned. */
 export type PlanLock = (typeof PLAN_LOCKS)[number];
@@ -1016,8 +1067,8 @@ export interface SpareTime {
 export interface Plan {
   /** Aula's id of it; null for none. */
   readonly id: number | null;
-  /** How the child goes home; null where none is chosen. */
-  readonly type: PlanType | null;
+  /** How the child goes home; null where none is chosen, or Aula's is one the cards do not know. */
+  readonly exit_type: PlanType | null;
   /** When the child comes. */
   readonly entry: string | null;
   /** When the child goes. */
@@ -1039,14 +1090,14 @@ export interface Plan {
   /** The last day of its series; null for none, or no end. */
   readonly repeat_to: Day | null;
   /** Whether the time the child comes is the institution's default. */
-  readonly default_entry: boolean;
+  readonly entry_is_default: boolean;
   /** Whether the time the child goes is the institution's default. */
-  readonly default_exit: boolean;
+  readonly exit_is_default: boolean;
   /** Whether a time is outside the institution's hours. */
   readonly outside_opening_hours: boolean;
 }
 
-/** A weekday of `aula_connect/plans/subscribe`: its plan, and why it cannot be planned. */
+/** A day of `aula_connect/plan/subscribe`: its plan, and why it cannot be planned. */
 export interface PlanDay {
   /** The day. */
   readonly date: Day;
@@ -1100,13 +1151,13 @@ export interface Pickup {
   readonly others: readonly PickupOther[];
 }
 
-/** An event of `aula_connect/plans/subscribe`: a child's coming and going in a range. */
+/** An event of `aula_connect/plan/subscribe`: a child's coming and going in a range. */
 export interface PlansData {
   /** The first day of the range. */
   readonly start: Day;
   /** The day after the last. */
   readonly end: Day;
-  /** The weekdays of the range, Monday to Friday. */
+  /** The days of the range, the weekends `locked` as such. */
   readonly days: readonly PlanDay[];
   /** How the child may go home, in Aula's order. */
   readonly types: readonly PlanType[];
@@ -1122,11 +1173,11 @@ export interface PlansData {
 
 /** What a child's days were planned with most, as Aula Connect remembers them. */
 export interface PlanOften {
-  /** The times it came, "HH:MM". */
+  /** The times it came, "HH:MM", the most used first. */
   readonly entry: readonly string[];
-  /** The times it went, "HH:MM". */
+  /** The times it went, "HH:MM", the most used first. */
   readonly exit: readonly string[];
-  /** The names who collected it. */
+  /** The names who collected it, the most used first. */
   readonly picked_up_by: readonly string[];
 }
 
@@ -1194,8 +1245,6 @@ export interface ListedAbout {
   readonly post_id?: number | null;
   /** The album it marks seen or opened. */
   readonly album_id?: number | null;
-  /** The picture it marks shown. */
-  readonly media_id?: number | null;
   /** The vacation request it answers. */
   readonly request_id?: number | null;
   /** The kind of notifications it clears; null for every kind. */
@@ -1216,6 +1265,8 @@ export interface ListedChange {
   readonly id: string;
   /** Its command, without `aula_connect/`. */
   readonly command: string;
+  /** What it alters in Aula, as Aula Connect groups it: two changes clash where these meet. */
+  readonly groups: readonly string[];
   /** The login it went through. */
   readonly entry_id: string;
   /** Where it stands. */

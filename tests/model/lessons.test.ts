@@ -60,10 +60,10 @@ describe("merging lessons", () => {
     ).toEqual(["dan", "eng", "none"]);
   });
 
-  it("takes no status and the normal status as the same", () => {
+  it("keeps a lesson with a substitute apart from one without", () => {
     expect(
-      mergeLessons([lesson("08:00", "08:45"), lesson("08:45", "09:30", { status: "normal" })]),
-    ).toHaveLength(1);
+      mergeLessons([lesson("08:00", "08:45"), lesson("08:45", "09:30", { status: "substitute" })]),
+    ).toHaveLength(2);
   });
 });
 

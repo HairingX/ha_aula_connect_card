@@ -460,8 +460,8 @@ function stayedText(minutes: number, ctx: ViewContext): string {
 function collector(tile: TileView): string | undefined {
   const { plan, plans } = tile;
   if (plan?.exit_with && plans)
-    return plan.type === "picked_up_by" ? whoText(plan.exit_with, plans) : undefined;
-  return plan?.type ? undefined : tile.exitWith;
+    return plan.exit_type === "picked_up_by" ? whoText(plan.exit_with, plans) : undefined;
+  return plan?.exit_type ? undefined : tile.exitWith;
 }
 
 function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
@@ -473,7 +473,7 @@ function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
       : { label: t("tileStayed"), value: stayedText(tile.stayed, ctx) };
   }
   if (tile.phase === "here") {
-    if (plan?.type === "self_decider" && plan.self_decider_start && plan.self_decider_end) {
+    if (plan?.exit_type === "self_decider" && plan.self_decider_start && plan.self_decider_end) {
       return {
         label: t("tileSelf"),
         value: `${clockText(plan.self_decider_start, ctx)}–${clockText(plan.self_decider_end, ctx)}`,
@@ -484,7 +484,7 @@ function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
     if (name !== undefined)
       return { label: t("tileCollectedBy", { name }), value: clockText(tile.exit, ctx) };
     return {
-      label: t(plan?.type ? GOES[plan.type] : "tileLeaves"),
+      label: t(plan?.exit_type ? GOES[plan.exit_type] : "tileLeaves"),
       value: clockText(tile.exit, ctx),
     };
   }
@@ -502,7 +502,7 @@ interface SmallPart {
 // Whom the child goes home with, where its plan names them.
 function whoPart(tile: TileView, ctx: ViewContext): string | undefined {
   const { plan, plans } = tile;
-  return plan?.type === "go_home_with" && plan.exit_with && plans
+  return plan?.exit_type === "go_home_with" && plan.exit_with && plans
     ? ctx.t("tileWith", { name: whoText(plan.exit_with, plans) })
     : undefined;
 }
@@ -565,8 +565,7 @@ function smallParts(
     parts.push(
       text(t("tileSchool", { span: `${timeText(span.start, ctx)}–${timeText(span.end, ctx)}` })),
     );
-  else if (!span && item.content)
-    parts.push(text(t(item.content.view.lessons.length > 0 ? "allCancelled" : "noTimetable")));
+  else if (!span && item.content) parts.push(text(t("noTimetable")));
   const data = options.hours.get(item.child.child_id);
   const told = data && day ? dayHours(data, day) : undefined;
   if (told?.closed)
@@ -758,7 +757,7 @@ export function childHead(
 export function firstLessons(timetable: readonly TimetableRow[]): LessonRow[] {
   const seen = new Set<string>();
   return timetable.filter((row): row is LessonRow => {
-    if (row.kind !== "lesson" || row.cancelled || seen.has(row.subject.key)) return false;
+    if (row.kind !== "lesson" || seen.has(row.subject.key)) return false;
     seen.add(row.subject.key);
     return true;
   });
@@ -1276,11 +1275,11 @@ function childWindow(
     : times !== undefined
       ? gone
       : [
-          ...(presence?.planned_in || presence?.planned_out
+          ...(presence?.planned_entry || presence?.planned_exit
             ? [
                 row(
                   t("presencePlanned"),
-                  [clock(presence.planned_in), clock(presence.planned_out)]
+                  [clock(presence.planned_entry), clock(presence.planned_exit)]
                     .filter(Boolean)
                     .join("–"),
                 ),

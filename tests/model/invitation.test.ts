@@ -19,7 +19,11 @@ import { CHILDREN, EVENT_DETAILS, local } from "../fixtures/week.ts";
 const [IDA, OSKAR] = CHILDREN as [(typeof CHILDREN)[0], (typeof CHILDREN)[0]];
 
 async function read(id: number, more: Record<string, unknown> = {}): Promise<EventById> {
-  return fetchEventById(() => Promise.resolve({ ...EVENT_DETAILS[id], ...more }), "entry-a", id);
+  return fetchEventById(
+    () => Promise.resolve({ event: { ...EVENT_DETAILS[id], ...more } }),
+    "entry-a",
+    id,
+  );
 }
 
 async function details(more: Record<string, unknown> = {}): Promise<EventDetails> {
@@ -35,7 +39,7 @@ describe("an answer to an invitation", () => {
       scope: null,
     });
     const before = await details({
-      participants: { max: 60, taken: 41, free: 19, adults: 2, children: 1 },
+      participants: { max: 60, taken: 41, free: 19, adult_count: 2, child_count: 1 },
     });
     expect(answerDraft(before)).toMatchObject({ adults: 2, children: 1 });
     expect(answerDraft(await details({ participants: null }))).toMatchObject({
@@ -55,7 +59,7 @@ describe("an answer to an invitation", () => {
   it("waits for an answer, the series' choice, someone to come and room for them", async () => {
     const asked = await details({
       series: { occurrence: "2026-10-30", can_answer_series: true },
-      participants: { max: 60, taken: 58, free: 2, adults: 1, children: null },
+      participants: { max: 60, taken: 58, free: 2, adult_count: 1, child_count: null },
     });
     const draft = answerDraft(asked);
     expect(answerProblem(asked, draft)).toBe("answer");
@@ -66,7 +70,7 @@ describe("an answer to an invitation", () => {
     expect(answerProblem(asked, { ...coming, adults: 2, children: 1 })).toBeUndefined();
     expect(answerProblem(asked, { ...coming, adults: 2, children: 2 })).toBe("room");
     const unlimited = await details({
-      participants: { max: null, taken: 3, free: null, adults: null, children: null },
+      participants: { max: null, taken: 3, free: null, adult_count: null, child_count: null },
     });
     expect(roomFor(unlimited)).toBeUndefined();
     expect(
@@ -82,8 +86,8 @@ describe("an answer to an invitation", () => {
     expect(answerRequest(series, { ...draft, scope: "once" })).toEqual({
       answer: "accepted",
       occurrence: "2026-10-30",
-      adults: 2,
-      children: 1,
+      adult_count: 2,
+      child_count: 1,
     });
     expect(answerRequest(series, { ...draft, scope: "series" })).toMatchObject({
       occurrence: null,
@@ -94,8 +98,8 @@ describe("an answer to an invitation", () => {
     expect(answerRequest(once, { ...draft, answer: "declined" })).toEqual({
       answer: "declined",
       occurrence: "2026-10-30",
-      adults: null,
-      children: null,
+      adult_count: null,
+      child_count: null,
     });
     expect(answerRequest(await details(), { ...draft, answer: null })).toMatchObject({
       answer: "declined",
@@ -139,20 +143,20 @@ describe("what waits for the family in the calendar", () => {
   }
 
   it("lists an invitation without an answer and a meeting without a child's time, the first due first", async () => {
-    const party = await read(4712, { response_deadline: local("2026-10-29", "23:59") });
+    const party = await read(4712, { deadline: local("2026-10-29", "23:59") });
     const meeting = await read(4711, {
       deadline_passed: false,
-      response_deadline: local("2026-10-23", "23:00"),
+      deadline: local("2026-10-23", "23:00"),
       children: [
-        { id: 1001, booked: null },
-        { id: 1002, booked: null },
-        { id: 1003, booked: null },
+        { child_id: 1001, booked: null },
+        { child_id: 1002, booked: null },
+        { child_id: 1003, booked: null },
       ],
     });
-    const open = await read(4712, { id: "4713", response_deadline: null, answer: "waiting" });
+    const open = await read(4712, { id: 4713, deadline: null, answer: "waiting" });
     const waiting = waitingEvents(
       [
-        item(4713, { ...open, event: { ...open.event, id: "4713" } }),
+        item(4713, { ...open, event: { ...open.event, id: 4713 } }),
         item(4712, party),
         item(4712, party),
         item(4711, meeting),
@@ -173,7 +177,7 @@ describe("what waits for the family in the calendar", () => {
     const answered = await read(4712, { answer: "accepted" });
     const closed = await read(4712, { can_answer: false });
     const booked = await read(4711, { deadline_passed: false });
-    const late = await read(4711, { children: [{ id: 1001, booked: null }] });
+    const late = await read(4711, { children: [{ child_id: 1001, booked: null }] });
     const quiet = await read(4712, { response_required: false });
     expect(
       waitingEvents(

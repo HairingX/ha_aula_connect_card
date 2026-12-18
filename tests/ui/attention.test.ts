@@ -29,8 +29,8 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/vacations": () => ({ vacations: [] }),
-    "aula_connect/vacation_requests": () => REQUESTS,
+    "aula_connect/vacation/list": () => ({ vacations: [] }),
+    "aula_connect/vacation_request/list": () => REQUESTS,
     "aula_connect/vacation_request/answer": () => null,
     "aula_connect/messages/subscribe": () => MESSAGE_THREADS,
     "aula_connect/thread": () => THREAD_MESSAGES,
@@ -248,17 +248,17 @@ describe("what waits for the family", () => {
       ).click();
       await settled(card);
     }
-    const requests = asked(hass.callWS.mock.calls, "vacation_requests");
+    const requests = asked(hass.callWS.mock.calls, "vacation_request/list");
     await tap(card, "dialog .filled-button", "Send svar");
     await settled(card);
-    expect(asked(hass.callWS.mock.calls, "vacation_requests")).toBeGreaterThan(requests);
+    expect(asked(hass.callWS.mock.calls, "vacation_request/list")).toBeGreaterThan(requests);
   });
 
   it("says that nothing waits, and shows no counts", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(MESSAGING),
       commands: commands({
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
         "aula_connect/unread/subscribe": () => ({ unread: {} }),
       }),
     });

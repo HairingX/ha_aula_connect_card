@@ -85,7 +85,7 @@ function nameChanges(
   ids: readonly number[],
   name: string,
 ): readonly ListedChange[] {
-  return concerning(state.waiting.list(), { commands: ["pickup/add"], children: ids }).filter(
+  return concerning(state.waiting.list(), { commands: ["pickup/create"], children: ids }).filter(
     (change) => name === "" || change.title === null || hasName([{ name: change.title }], name),
   );
 }
@@ -463,7 +463,7 @@ function pickupRow(
 }
 
 /** The commands that change a name, which the card lists: a plan naming one changes the times. */
-const NAME_COMMANDS: ReadonlySet<string> = new Set(["pickup/add", "pickup/delete"]);
+const NAME_COMMANDS: ReadonlySet<string> = new Set(["pickup/create", "pickup/delete"]);
 
 /**
  * Renders each change of a name of `every` child Aula Connect lists, in its own words: on its way,
@@ -471,7 +471,7 @@ const NAME_COMMANDS: ReadonlySet<string> = new Set(["pickup/add", "pickup/delete
  */
 function listedNames(every: readonly Child[], ctx: ViewContext, state: CardState): unknown {
   const listed = concerning(state.waiting.list(), {
-    commands: ["pickup/add"],
+    commands: ["pickup/create"],
     children: every.map((child) => child.child_id),
   }).filter((change) => NAME_COMMANDS.has(change.command));
   if (listed.length === 0) return nothing;

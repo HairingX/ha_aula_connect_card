@@ -20,11 +20,11 @@ function today(presence: Partial<Presence> | null, sick = false): TodayData {
       presence === null
         ? null
         : {
-            status: 3,
+            status: "present",
             check_in: "07:05",
             check_out: null,
-            planned_in: "07:00",
-            planned_out: "15:30",
+            planned_entry: "07:00",
+            planned_exit: "15:30",
             exit_with: "Mor",
             ...presence,
           },
@@ -43,7 +43,7 @@ function plan(locked: PlanDay["locked"], exit: string | null = null): PlanDay {
         ? null
         : {
             id: 1,
-            type: "picked_up_by",
+            exit_type: "picked_up_by",
             entry: "07:00",
             exit,
             exit_with: "Mor",
@@ -54,8 +54,8 @@ function plan(locked: PlanDay["locked"], exit: string | null = null): PlanDay {
             repeat: "never",
             repeat_from: null,
             repeat_to: null,
-            default_entry: false,
-            default_exit: false,
+            entry_is_default: false,
+            exit_is_default: false,
             outside_opening_hours: false,
           },
   };
@@ -74,13 +74,15 @@ const over = (more: Partial<DayFacts>, clock: string): boolean =>
 describe("a child's day", () => {
   it("is over once the child is checked out, by its time or its status", () => {
     expect(over({ today: today({ check_out: "14:10" }) }, "14:15")).toBe(true);
-    expect(over({ today: today({ status: 8, check_out: null }) }, "14:15")).toBe(true);
+    expect(over({ today: today({ status: "checked_out", check_out: null }) }, "14:15")).toBe(true);
   });
 
   it("is over when the child does not come: sick, absent, on vacation or with the institution closed", () => {
     expect(over({ today: today(null, true) }, "08:00")).toBe(true);
-    expect(over({ today: today({ status: 1, check_in: null }) }, "08:00")).toBe(true);
-    expect(over({ today: today({ status: 2, check_in: null }) }, "08:00")).toBe(true);
+    expect(over({ today: today({ status: "sick", check_in: null }) }, "08:00")).toBe(true);
+    expect(over({ today: today({ status: "reported_absent", check_in: null }) }, "08:00")).toBe(
+      true,
+    );
     expect(over({ plan: plan("vacation") }, "08:00")).toBe(true);
     expect(over({ plan: plan("closed") }, "08:00")).toBe(true);
     const closed = { closed: true, name: "", close: null, early: false };
@@ -91,7 +93,7 @@ describe("a child's day", () => {
     const hours = { closed: false, name: "", close: "17:00", early: false };
     expect(over({ today: today({}), hours }, "15:00")).toBe(false);
     expect(over({ today: today({}), hours }, "17:00")).toBe(true);
-    expect(over({ today: today({ status: 0, check_in: null }) }, "20:00")).toBe(false);
+    expect(over({ today: today({ status: "not_present", check_in: null }) }, "20:00")).toBe(false);
   });
 
   it("is over after the last lesson where the institution registers no presence", () => {

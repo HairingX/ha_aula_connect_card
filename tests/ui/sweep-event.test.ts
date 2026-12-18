@@ -32,14 +32,14 @@ function telling(told: Told): (hass: FakeHass) => void {
     const answer = hass.callWS.getMockImplementation();
     let reads = 0;
     hass.callWS.mockImplementation((message) => {
-      if (message.type !== "aula_connect/event") return answer?.(message) ?? Promise.resolve();
+      if (message.type !== "aula_connect/event/get") return answer?.(message) ?? Promise.resolve();
       reads += 1;
       const id = Number(message.event_id);
       const read = (): Promise<unknown> => {
         const event = told.events[id];
         return event === undefined
-          ? Promise.reject(wsError("not_found", "Event not found"))
-          : Promise.resolve({ ...EVENT_DETAILS[id], ...event });
+          ? Promise.reject(wsError("not_found", "Event not found", "event_not_found"))
+          : Promise.resolve({ event: { ...EVENT_DETAILS[id], ...event } });
       };
       if (reads > 1 && told.hold === true)
         return new Promise((resolve, reject) => {
@@ -142,7 +142,7 @@ describe("answering an invitation, while it is sent", () => {
   it("records more than one view while an answer is sent", async () => {
     const told: Told = { events: { 4712: { participants: null } } };
     const { card } = await openEvent(4712, told, {
-      commands: { "aula_connect/event/answer": () => ({ answered: true }) },
+      commands: { "aula_connect/event/answer": () => ({ after_error: false }) },
     });
     const frames = recordFrames(card);
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
@@ -166,7 +166,7 @@ describe("answering an invitation, while it is sent", () => {
     sendButton(card).click();
     await settled(card);
     told.events[4712] = { participants: null, answer: "accepted" };
-    answer.release({ answered: true });
+    answer.release({ after_error: false });
     await drain(card);
     const views = frames.stop();
     expect(calls(hass, "event/answer")).toHaveLength(1);
@@ -179,7 +179,7 @@ describe("answering an invitation, while it is sent", () => {
   it("shows no form again while the event is read again after the answer", async () => {
     const told: Told = { events: { 4712: { participants: null } } };
     const { card } = await openEvent(4712, told, {
-      commands: { "aula_connect/event/answer": () => ({ answered: true }) },
+      commands: { "aula_connect/event/answer": () => ({ after_error: false }) },
     });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager ikke");
     told.hold = true;
@@ -266,7 +266,7 @@ describe("answering an invitation, while it is sent", () => {
     sendButton(card).click();
     await settled(card);
     told.events[4712] = { participants: null, answer: "accepted" };
-    answer.release({ answered: true });
+    answer.release({ after_error: false });
     await drain(card);
     const views = frames.stop();
     clean(views);
@@ -289,7 +289,7 @@ describe("booking a meeting's time, while it is sent", () => {
     expect(sendButton(card).textContent.trim()).toBe("Sender til Aula…");
     sendButton(card).click();
     told.events[4711] = meeting(3);
-    book.release({ booked: true });
+    book.release({ after_error: false });
     await drain(card);
     const views = frames.stop();
     expect(calls(hass, "meeting/book")).toHaveLength(1);
@@ -337,7 +337,7 @@ describe("booking a meeting's time, while it is sent", () => {
     const { card, hass } = await openEvent(4711, told, {
       commands: {
         "aula_connect/meeting/book": outcomes(["unknown"]),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       },
     });
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "14.00");
@@ -374,7 +374,7 @@ describe("declining a meeting, while it is sent", () => {
     expect(sendButton(card).disabled).toBe(true);
     sendButton(card).click();
     told.events[4711] = { meeting: null, booked: null };
-    decline.release({ declined: true });
+    decline.release({ after_error: false });
     await drain(card);
     const views = frames.stop();
     expect(calls(hass, "meeting/decline")).toHaveLength(1);
@@ -417,7 +417,7 @@ describe("a meeting's time sent with its window closed", () => {
     dialog?.dispatchEvent(new Event("cancel"));
     await drain(card);
     told.events[4711] = meeting(3);
-    book.release({ booked: true });
+    book.release({ after_error: false });
     await drain(card);
     await tap(card, '.opens[data-detail$="|4711"]');
     await drain(card);

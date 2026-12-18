@@ -75,7 +75,7 @@ describe("the dashboard", () => {
   it("has the overview's view and its pages, each under the children's bar", async () => {
     const generated = await AulaConnectStrategy.generate(
       {},
-      { language: "da", callWS: () => Promise.reject(new Error("no Aula Connect")) },
+      fakeHass({ language: "da", childrenError: new Error("no Aula Connect") }),
     );
     expect(generated.title).toBe("Aula");
     expect(generated.views.map((view) => [view.path, view.title, view.subview ?? false])).toEqual([

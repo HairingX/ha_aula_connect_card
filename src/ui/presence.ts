@@ -148,7 +148,7 @@ export interface Mark extends DayOf {
 }
 
 /** The commands of Coming and going's times, as Aula Connect lists them. */
-const PLAN_COMMANDS: ReadonlySet<string> = new Set(["plan/save", "plan/delete_repeat"]);
+const PLAN_COMMANDS: ReadonlySet<string> = new Set(["plan/save", "plan/repeat/delete"]);
 
 // How many days on from a listed change's first day, or today, its first school day is looked
 // for: a series repeats at least every second week.

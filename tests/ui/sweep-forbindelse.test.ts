@@ -25,9 +25,9 @@ const EVERY: Child[] = CHILDREN.map((child) => ({
 }));
 
 const ABSENCE: Commands = {
-  "aula_connect/vacation_requests": (message) =>
-    message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
-  "aula_connect/vacations": (message) =>
+  "aula_connect/vacation_request/list": (message) =>
+    message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
+  "aula_connect/vacation/list": (message) =>
     message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
   "aula_connect/threads": () => THREADS,
 };
@@ -83,7 +83,7 @@ const WINDOWS: readonly Window[] = [
   },
   {
     name: "the window that registers a vacation",
-    command: "vacation/add",
+    command: "vacation/create",
     mount: (answer, language) =>
       mount(PRESENCE, "thu-1000", {
         tab: "absence",
@@ -195,17 +195,17 @@ describe("a change whose answer the connection lost", () => {
           hass.connection.emit("disconnected");
           throw lostCommand();
         },
-        "aula_connect/request": () => answers.shift() ?? { status: "done", result: {} },
+        "aula_connect/request/get": () => answers.shift() ?? { status: "done", result: {} },
       });
       const frames = framesOf(card, window);
       await tap(card, ...window.send);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(0);
+      expect(sentOf(hass, "request/get")).toHaveLength(0);
       expect(offered(card, window)).toBe(false);
       hass.connection.emit("ready");
       await settled(card);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(1);
+      expect(sentOf(hass, "request/get")).toHaveLength(1);
       const views = frames.stop();
       clean(views);
       expect(offeredAgain(views)).toEqual([]);
@@ -223,7 +223,7 @@ describe("a change whose answer the connection lost", () => {
         [`aula_connect/${window.command}`]: () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => answers.shift() ?? { status: "done", result: {} },
+        "aula_connect/request/get": () => answers.shift() ?? { status: "done", result: {} },
       });
       const frames = framesOf(card, window);
       await tap(card, ...window.send);
@@ -231,7 +231,7 @@ describe("a change whose answer the connection lost", () => {
         await vi.advanceTimersByTimeAsync(1_000);
         await settled(card);
       }
-      expect(sentOf(hass, "request")).toHaveLength(3);
+      expect(sentOf(hass, "request/get")).toHaveLength(3);
       const views = frames.stop();
       clean(views);
       expect(offeredAgain(views)).toEqual([]);
@@ -247,7 +247,7 @@ describe("a change whose answer the connection lost", () => {
         [`aula_connect/${window.command}`]: () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => ({
+        "aula_connect/request/get": () => ({
           status: "failed",
           error: { code: "not_done", message: "Aula answered with an error" },
         }),
@@ -269,13 +269,13 @@ describe("a change whose answer the connection lost", () => {
         [`aula_connect/${window.command}`]: () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => ({
+        "aula_connect/request/get": () => ({
           status: "unsettled",
           unsettled_id: "u-own",
           same: true,
           change: "unknown",
         }),
-        "aula_connect/check": checks(["unknown"]),
+        "aula_connect/unsettled/check": checks(["unknown"]),
       });
       const frames = framesOf(card, window);
       await tap(card, ...window.send);
@@ -285,8 +285,8 @@ describe("a change whose answer the connection lost", () => {
       await settled(card);
       expect(texts(card, CHECK)).toEqual(["Tjek igen"]);
       await tap(card, CHECK);
-      expect(sentOf(hass, "check")).toEqual([
-        { type: "aula_connect/check", unsettled_id: "u-own" },
+      expect(sentOf(hass, "unsettled/check")).toEqual([
+        { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
       ]);
       hass.connection
         .last("aula_connect/unsettled/subscribe")
@@ -310,7 +310,7 @@ describe("a change whose answer the connection lost", () => {
           [`aula_connect/${window.command}`]: () => {
             throw lostCommand();
           },
-          "aula_connect/request": () => ({ status: "forgotten" }),
+          "aula_connect/request/get": () => ({ status: "forgotten" }),
         },
         "en",
       );
@@ -333,11 +333,11 @@ describe("Tjek igen answered slowly", () => {
       const check = held();
       const { card, hass } = await opened(window, {
         [`aula_connect/${window.command}`]: () => {
-          throw Object.assign(wsError("unknown", "No answer"), {
+          throw Object.assign(wsError("outcome_unknown", "No answer"), {
             translation_placeholders: { unsettled_id: "u-own" },
           });
         },
-        "aula_connect/check": () => check.promise,
+        "aula_connect/unsettled/check": () => check.promise,
       });
       await tap(card, ...window.send);
       hass.connection
@@ -349,7 +349,7 @@ describe("Tjek igen answered slowly", () => {
       for (const button of all(card, CHECK))
         if (button instanceof HTMLButtonElement) button.click();
       await settled(card);
-      expect(sentOf(hass, "check")).toHaveLength(1);
+      expect(sentOf(hass, "unsettled/check")).toHaveLength(1);
       check.resolve({ result: "not_done" });
       hass.connection
         .last("aula_connect/unsettled/subscribe")
@@ -416,7 +416,7 @@ function lostAnswer(window: Window, request: () => unknown, more: Commands = {})
     [`aula_connect/${window.command}`]: () => {
       throw lostCommand();
     },
-    "aula_connect/request": request,
+    "aula_connect/request/get": request,
     ...more,
   };
 }
@@ -493,7 +493,7 @@ describe("what Aula Connect answers of a tap whose answer was lost", () => {
     async (_name, window) => {
       const answers: (() => unknown)[] = [
         () => {
-          throw wsError("home_assistant_error", "Timeout");
+          throw wsError("unknown_error", "Timeout");
         },
       ];
       const { card, hass } = await opened(
@@ -511,7 +511,7 @@ describe("what Aula Connect answers of a tap whose answer was lost", () => {
       const views = frames.stop();
       expect(badWords(views)).toEqual([]);
       expect(sentOf(hass, window.command)).toHaveLength(1);
-      expect(sentOf(hass, "request").length).toBeGreaterThan(0);
+      expect(sentOf(hass, "request/get").length).toBeGreaterThan(0);
     },
   );
 });
@@ -523,7 +523,7 @@ describe("a window closed while its answer is lost", () => {
       const { card, hass } = await opened(
         window,
         lostAnswer(window, () => ({ status: "preparing" }), {
-          "aula_connect/check": checks(["unknown"]),
+          "aula_connect/unsettled/check": checks(["unknown"]),
         }),
       );
       await tap(card, ...window.send);
@@ -531,7 +531,7 @@ describe("a window closed while its answer is lost", () => {
       expect(windowText(card)).toBe("");
       await vi.advanceTimersByTimeAsync(1_000);
       await settled(card);
-      const asked = sentOf(hass, "request").length;
+      const asked = sentOf(hass, "request/get").length;
       hass.connection.last("aula_connect/unsettled/subscribe").callback(
         listing({
           id: "u-own",
@@ -583,18 +583,18 @@ describe("the connection lost again while Aula Connect makes a change ready", ()
       const frames = framesOf(card, window);
       await tap(card, ...window.send);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(1);
+      expect(sentOf(hass, "request/get")).toHaveLength(1);
       hass.connection.emit("disconnected");
       await settled(card);
       await vi.advanceTimersByTimeAsync(60_000);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(1);
+      expect(sentOf(hass, "request/get")).toHaveLength(1);
       expect(offered(card, window)).toBe(false);
       hass.connection.emit("ready");
       await settled(card);
       await vi.advanceTimersByTimeAsync(1_000);
       await settled(card);
-      const asks = sentOf(hass, "request");
+      const asks = sentOf(hass, "request/get");
       expect(asks).toHaveLength(2);
       expect(Number(asks[1]?.age)).toBeGreaterThanOrEqual(60);
       const views = frames.stop();
@@ -610,7 +610,7 @@ describe("the connection lost again while Aula Connect makes a change ready", ()
       const answer = held();
       const { card, hass } = await opened(window, {
         [`aula_connect/${window.command}`]: () => answer.promise,
-        "aula_connect/request": () => ({ status: "done", result: {} }),
+        "aula_connect/request/get": () => ({ status: "done", result: {} }),
       });
       const frames = framesOf(card, window);
       await tap(card, ...window.send);
@@ -621,11 +621,11 @@ describe("the connection lost again while Aula Connect makes a change ready", ()
       await settled(card);
       await vi.advanceTimersByTimeAsync(30_000);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(0);
+      expect(sentOf(hass, "request/get")).toHaveLength(0);
       hass.connection.emit("ready");
       await settled(card);
       await settled(card);
-      expect(sentOf(hass, "request")).toHaveLength(1);
+      expect(sentOf(hass, "request/get")).toHaveLength(1);
       const views = frames.stop();
       clean(views);
       expect(offeredAgain(views)).toEqual([]);

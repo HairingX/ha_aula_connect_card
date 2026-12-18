@@ -13,7 +13,7 @@ import {
   whoText,
 } from "../../src/ui/plan-lines.ts";
 import { clockSpan, clockText, readClock } from "../../src/ui/primitives.ts";
-import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
+import { plansOf, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 
@@ -28,7 +28,7 @@ const DATA = plansOf({
 const TODAY = "2026-10-29";
 
 function plan(changes: Partial<Plan>): Plan {
-  return { ...(THURSDAYS as unknown as Plan), ...changes };
+  return { ...THURSDAYS_PLAN, ...changes };
 }
 
 describe("a plan in a line", () => {
@@ -49,15 +49,15 @@ describe("a plan in a line", () => {
     expect(leave({ exit: null })).toBe("Hentes af Mor");
     expect(leave({ exit_with: null })).toBe("Går 15.30");
     expect(leave({ exit_with: null, exit: null })).toBe("Hentes af");
-    expect(leave({ type: "self_decider", self_decider_start: null })).toBe("Selvbestemmer");
-    expect(leave({ type: "send_home", exit: null })).toBe("Send hjem");
-    expect(leave({ type: "send_home" })).toBe("Sendes hjem 15.30");
-    expect(leave({ type: "go_home_with", exit_with: null })).toBe("Gå hjem med");
-    expect(leave({ type: "go_home_with", exit_with: "Viggo Holm" })).toBe(
+    expect(leave({ exit_type: "self_decider", self_decider_start: null })).toBe("Selvbestemmer");
+    expect(leave({ exit_type: "send_home", exit: null })).toBe("Send hjem");
+    expect(leave({ exit_type: "send_home" })).toBe("Sendes hjem 15.30");
+    expect(leave({ exit_type: "go_home_with", exit_with: null })).toBe("Gå hjem med");
+    expect(leave({ exit_type: "go_home_with", exit_with: "Viggo Holm" })).toBe(
       "Går hjem med Viggo Holm 15.30",
     );
-    expect(leave({ type: null })).toBe("Går 15.30");
-    expect(leave({ type: null, exit: null })).toBeUndefined();
+    expect(leave({ exit_type: null })).toBe("Går 15.30");
+    expect(leave({ exit_type: null, exit: null })).toBeUndefined();
   });
 
   it("says how a plan repeats, by the week's number where every other", () => {
@@ -81,7 +81,7 @@ describe("a plan in a line", () => {
     );
     expect(dayLine(null, DATA, TODAY, DA)).toBe("Ingen tider");
     expect(
-      dayLine(plan({ entry: null, type: null, exit: null, repeat: "never" }), DATA, TODAY, DA),
+      dayLine(plan({ entry: null, exit_type: null, exit: null, repeat: "never" }), DATA, TODAY, DA),
     ).toBe("Ingen tider");
   });
 });

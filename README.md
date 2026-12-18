@@ -36,8 +36,9 @@ The screenshots show made-up data, in Danish as Aula is; no real child, school o
 
 ## Installation
 
-You need [Aula Connect](https://github.com/HairingX/ha_aula_connect) set up, with the commands
-[listed below](#the-api-it-uses); the cards work with no older Aula Connect. The dashboard needs Home Assistant 2026.11 or later.
+You need [Aula Connect](https://github.com/HairingX/ha_aula_connect) set up, speaking the websocket
+API [listed below](#the-api-it-uses); with an Aula Connect that speaks another, the dashboard says
+which to update. The dashboard needs Home Assistant 2026.11 or later.
 
 Through HACS:
 
@@ -249,7 +250,7 @@ the numbers; a dashboard with a colour written `"#e57373"` is edited in YAML.
 - `overlap`: into every lesson it overlaps, as "2 lærere" does unless you say otherwise.
 - `never`: it keeps a lane of its own.
 
-Only lessons alike go together: a substitute or a cancelled lesson never goes into one as
+Only lessons alike go together: a lesson with a substitute never goes into one as
 planned. Here Dansk is dark blue, Matematik grey, Skak has a colour of its own, and "2 lærere"
 goes only into a lesson at the very same time:
 
@@ -686,8 +687,8 @@ in memory alone, never in the browser's storage, and is gone at a reload.
 
 A save whose answer was lost is kept on its day too, with what was written, whether the sheet is
 closed or not: its row says it is not confirmed ("In Aula now: Collected 3:30 PM by Mum. Not confirmed: Sent home 3:00 PM"), and the day is not offered to be changed meanwhile. Wherever Coming and going's days
-are shown, its tap is asked of Aula Connect by its `request` key, with how long ago it was made,
-once connected, until it answers: done, the day is said saved and is gone; never had (`unknown`),
+are shown, its tap is asked of Aula Connect by its `request_key`, with how long ago it was made,
+once connected, until it answers: done, the day is said saved and is gone; never had (`not_sent`),
 nothing was sent, and the times are kept as not saved, offered again; too old for Aula Connect to
 tell (`forgotten`), the times are kept as not confirmed ("Not confirmed for Ida: it was too long ago to see whether Ida's times today were saved. Look in Aula before you save them again."), offered
 again; listed (`unsettled`), that listed change is followed. A save, a
@@ -1036,7 +1037,7 @@ dashboard once per connection (`aula_connect/unsettled/subscribe`): after a relo
 device, or sent by the other guardian, a change not yet seen to go through is held the same way.
 Aula Connect alone tells which changes are the same and which clash; the dashboard asks it, and
 tells nothing apart itself. Each tap sends its change with a key of its own, and where its answer
-was lost, the window asks Aula Connect what became of that tap (`aula_connect/request`) once the
+was lost, the window asks Aula Connect what became of that tap (`aula_connect/request/get`) once the
 connection is back, telling it how many seconds ago the tap was, by the device's own clock: never
 made ready, it is offered again; done, the window says so; listed, the window follows that listed
 change. A tap older than Aula Connect keeps what became of one, 24 hours, and of which it keeps
@@ -1142,12 +1143,19 @@ login it reads that kind through, your own first.
 
 ## The API it uses
 
-- `aula_connect/children`, to list the children, with what Aula Connect's options let the user
-  read through each entry (`reads`) and the changes in Aula they let the user make (`allowed`). A
-  command for what they do not allow is refused with `not_allowed`. Where no entry lets the user
-  do anything, the dashboard says that Aula Connect has no children set up, or shares none with them.
+The dashboard speaks Aula Connect's websocket API 1, as Aula Connect's
+[`docs/websocket-api.md`](https://github.com/HairingX/ha_aula_connect/blob/main/docs/websocket-api.md)
+describes it. Every period's `end` is the day after its last, and the dashboard shows the last.
+
+- `aula_connect/info`, first on every connection and again after every reconnect: where Aula
+  Connect speaks another API, or is older than the dashboard needs, the dashboard says which to
+  update, Aula Connect or the dashboard, in place of what it shows.
+- `aula_connect/child/subscribe`, for the children and what Aula Connect's options let the user
+  read and change through each entry (`rights`). A command for what they do not allow is refused
+  with `not_allowed`. Where no entry lets the user do anything, the dashboard says that Aula
+  Connect has no children set up, or shares none with them.
 - `aula_connect/week/subscribe`, with a child's `entry_id` and `child_id` and the days from the
-  Monday of this week to the Sunday of the next; browsed to other weeks, **Week** subscribes
+  Monday of this week to the end of the next; browsed to other weeks, **Week** subscribes
   for those days too, for as long as it shows them and a minute after. The integration sends the range again whenever
   it can have changed; the cards move to a new day and week by their own clock. A repeating event
   comes once for each of its times, all with its id and each with its own day as `occurrence`:
@@ -1155,20 +1163,19 @@ login it reads that kind through, your own first.
 - `aula_connect/task/tick` and `aula_connect/pack/tick`, on a tap of the new overview's circles,
   to tick a homework done or a thing packed, or take it back; the week's subscription sends the
   ticks, as `done` on its tasks and `packed` on what is brought.
-- `aula_connect/event`, with an `entry_id`, an event's `event_id` and, where the card knows it,
+- `aula_connect/event/get`, with an `entry_id`, an event's `event_id` and, where the card knows it,
   a `child_id`, when an event's window is opened, and again after an answer or a time booked,
   moved or declined; without a child, as from an address or the overview, its answer says which
   of the entry's children Aula lists among the invited, and for a meeting the window asks again
   with the first of them shown, for its times. For one time of a series it also sends that
   time's `occurrence`: the one the week's event names, or the notification, or the window's
-  address (`?aula=event-<id>-<day>`), and asked again, the one first read. An Aula Connect without it gives the window what the week has,
-  and the window says that an update shows more.
+  address (`?aula=event-<id>-<day>`), and asked again, the one first read.
 - `aula_connect/event/answer` with an `entry_id`, an `event_id`, the `answer` (`accepted` or
   `declined`), the `occurrence` (the date of the time answered alone, or null) and the `adults`
   and `children` who come (null where Aula does not ask); `aula_connect/meeting/book`,
   `aula_connect/meeting/move` and `aula_connect/meeting/decline` with an `entry_id`, an
   `event_id`, a `child_id` and the time's `slot_id` and `index` (for a decline, the time booked);
-  each on a tap, where the options allow `event_answers`.
+  each on a tap, where the options allow answering events.
 - `aula_connect/today/subscribe`, with a child's `entry_id` and `child_id`, for the presence, the
   sickness and the vacation requests awaiting an answer, by the cards that show them.
 - `aula_connect/sick/check`, with a child's `entry_id` and `child_id`, when the sick window
@@ -1177,12 +1184,15 @@ login it reads that kind through, your own first.
   `child_id`, on a tap.
 - `aula_connect/threads`, with a child's `entry_id` and `child_id`, when the message about the
   illness is written; `aula_connect/message/reply` with a `thread_id` and the `text`, on a tap.
-- `aula_connect/vacations` with a child's `entry_id` and `child_id`;
-  `aula_connect/vacation/add` with an `entry_id`, `child_ids`, `start`, `end` and a `comment`, and
+- `aula_connect/vacation/list` with a child's `entry_id` and `child_id`;
+  `aula_connect/vacation/create` with an `entry_id`, `child_ids`, `start`, `end` and a `comment`, and
   `aula_connect/vacation/delete` with an `entry_id` and a `vacation_id`, on a tap.
+- `aula_connect/vacation_request/list` with a child's `entry_id` and `child_id` - by the overview
+  only while some await an answer - and `aula_connect/vacation_request/answer` with a
+  `vacation_request_id`, the `days` and a `comment`, on a tap.
 - `config_entries/subscribe`, Home Assistant's own, which every user may use: the cards subscribe
-  again, and list the children again, once an Aula Connect entry is loaded anew, as after a reload
-  or at a start. After a lost connection they subscribe again once it is ready.
+  again once an Aula Connect entry is loaded anew, as after a reload or at a start. After a lost
+  connection they subscribe again once it is ready.
 - `aula_connect/posts/subscribe`, `aula_connect/albums/subscribe`,
   `aula_connect/messages/subscribe`, `aula_connect/contact_groups/subscribe` and
   `aula_connect/unread/subscribe`, each with an `entry_id`, by the cards that show them: one
@@ -1209,43 +1219,43 @@ login it reads that kind through, your own first.
   when an area is shown and again when what is unread of it changes; an item naming a time of a
   repeating event has its day as `occurrence`, which its window opens;
   `aula_connect/notifications/clear` with an `entry_id` and, for one area, its `kind`, on a tap.
-- `aula_connect/check` with `unsettled_id`, the id of a change Aula Connect lists, on a tap of
-  **Check again**: it reads back whether the change was done, and sends nothing to Aula; it answers
-  `result` and `found`, what was found of each child. A change answers
+- `aula_connect/unsettled/check` with `unsettled_id`, the id of a change Aula Connect lists, on a
+  tap of **Check again**: it reads back whether the change was done, and sends nothing to Aula; it
+  answers `result` and `found`, what was found of each child. A change answers
   `after_error: true` where Aula answered with an error and it was found done, and fails with
-  `not_done`, `unknown` with the listed change's `unsettled_id`, `unsettled` with the
-  `unsettled_id` and `same` of the listed change that holds it, or `home_assistant_error` with the
-  translation key `not_written` where nothing was sent; `not_found`, as where its login was
-  unloaded while it was made ready, sent nothing, and the change is offered again.
-- `aula_connect/request` with `request`, the key a window sent its change with,
+  `not_done`, `outcome_unknown` with the listed change's `unsettled_id`, `unsettled` with the
+  `unsettled_id` and `same` of the listed change that holds it, or `not_sent` where nothing was
+  sent; `not_found`, as where its login was unloaded while it was made ready, sent nothing, and
+  the change is offered again.
+- `aula_connect/request/get` with `request_key`, the key a window sent its change with,
   where the change's answer was lost, or its listed change is listed no more: `preparing`,
-  `unknown`, `done` with its `result`, `failed` with its `error`, or `unsettled` with the listed
-  change's `unsettled_id`, `same` and status. It sends nothing to Aula.
+  `not_sent`, `forgotten`, `done` with its `result`, `failed` with its `error`, or `unsettled` with
+  the listed change's `unsettled_id`, `same` and status. It sends nothing to Aula.
 - `aula_connect/unsettled/subscribe`, with no `entry_id`, once per connection, by every card: the
   changes of the user's logins Aula Connect cannot yet see went through, or is sending, or has
-  just settled, each with its `id`, `command`, `entry_id`, `status` (`sending`, `unknown`,
-  `checking`, `done` or `not_done`), `sent`, `about` (its days, and what it is about), `same`,
-  `children`, `found`, `title`, `comment`, `text`, and `untold`, the fields it does not tell, such
-  as a message's `text` to a user who may not read the messages.
-- `aula_connect/opening_hours` with a child's `entry_id`, `child_id`, and the `start` and `end` of
-  the days asked, both included, by the overview and **Week** once a day, and by **Times** and its
-  sheet 62 days at a time from today, once a day and again after Aula refused a save for the
-  institution's hours or a closed day.
-- `aula_connect/plans/subscribe`, with a child's `entry_id` and `child_id` and the days from the
+  just settled, each with its `id`, `command`, `entry_id`, `status`, `sent`, `about` (its days,
+  and what it is about), `same`, `child_ids`, `found`, `title`, `comment`, `text`, and `untold`,
+  the fields it does not tell, such as a message's `text` to a user who may not read the
+  messages; and `groups`, the commands whose changes can clash.
+- `aula_connect/opening_hours/get` with a child's `entry_id`, `child_id`, and the `start` and `end`
+  of the days asked, by the overview and **Week** once a day, and by **Times** and its sheet 62
+  days at a time from today, once a day and again after Aula refused a save for the institution's
+  hours or a closed day.
+- `aula_connect/plan/subscribe`, with a child's `entry_id` and `child_id` and the days from the
   Monday of this week to the end of the next, for the overview and **Times**; each week further on
   that **Coming days** unfolds, or that holds a day not saved, **Times** subscribes for apart,
   for as long as it shows it and a minute after.
-- `aula_connect/plan/overlap` with a child's `entry_id` and `child_id`, the `date`, the `repeat`
-  and its `repeat_to`, for each child a day's window would save with a repeat or an end other than
-  the day's own, the save button waiting for it; it only reads.
+- `aula_connect/plan/overlap/get` with a child's `entry_id` and `child_id`, the `date`, the
+  `repeat` and its `repeat_end`, for each child a day's window would save with a repeat or an end
+  other than the day's own, the save button waiting for it; it only reads.
 - `aula_connect/plan/save` with a child's `entry_id` and `child_id`, the `date`, `exit_type`,
   `entry`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `comment`,
-  `spare_time`, `repeat` and `repeat_to`, and `aula_connect/plan/delete_repeat` with a `plan_id`
+  `spare_time`, `repeat` and `repeat_end`, and `aula_connect/plan/repeat/delete` with a `plan_id`
   and the `date`, on a tap.
-- `aula_connect/pickup/add` with an `entry_id`, `child_ids` and the `name`, and
+- `aula_connect/pickup/create` with an `entry_id`, `child_ids` and the `name`, and
   `aula_connect/pickup/delete` with an `entry_id` and a `pickup_id`, on a tap;
-  `aula_connect/go_home_with` with a child's `entry_id` and `child_id`, when **Goes home with** is
-  chosen.
+  `aula_connect/go_home_with/list` with a child's `entry_id` and `child_id`, when **Goes home
+  with** is chosen.
 - `aula_connect/pack/changes/add` with an `entry_id`, `child_ids`, `from`, `to` and `changes`,
   each with its `kind`, `where`, `thing`, `replaces` and `icon`, `aula_connect/pack/change/icon`
   with an `entry_id`, a `change_id` and the `icon`, and `aula_connect/pack/change/delete` with an
@@ -1255,9 +1265,6 @@ login it reads that kind through, your own first.
   changes kept is answered with those changes and adds nothing, and any other save is kept. A delete of a
   change Aula Connect does not keep is done, and an icon set again sets nothing more. So one whose
   answer was lost is sent again safely.
-- `aula_connect/vacation_requests` with a child's `entry_id` and `child_id` - by the overview only
-  while some await an answer - and
-  `aula_connect/vacation_request/answer` with a `request_id`, the `days` and a `comment`, on a tap.
 
 ## Privacy
 

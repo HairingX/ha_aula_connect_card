@@ -9,7 +9,7 @@ import {
   type DayView,
 } from "../../src/model/days.ts";
 import { present } from "../fake-hass.ts";
-import { allDay, local, weekData, ZONE } from "../fixtures/week.ts";
+import { allDay, idOf, local, weekData, ZONE } from "../fixtures/week.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
@@ -75,7 +75,7 @@ describe("the days of the range", () => {
       allDay("h", "Fridag", "holiday", "2026-10-27", "2026-10-27"),
     ];
     const tuesday = buildDays({ ...data, events }, RANGE, ZONE)[1];
-    expect(tuesday?.events.map((item) => item.id)).toEqual(["h", "a", "s", "t"]);
+    expect(tuesday?.events.map((item) => item.id)).toEqual([idOf("h"), idOf("a"), "s", "t"]);
   });
 
   it("put an event that ends at midnight on its own day only, and leave out what cannot be read", () => {
@@ -139,15 +139,10 @@ describe("school days", () => {
     expect(isSchoolDay(day({}), true)).toBe(false);
   });
 
-  it("are not weekdays whose every lesson is cancelled, unless the school has an event", () => {
+  it("are every weekday with a lesson", () => {
     const [first] = weekData("2026-10-26").lessons;
     if (!first) throw new Error("no lesson");
-    const cancelled = { ...first, status: "Aflyst" };
-    expect(isSchoolDay(day({ lessons: [cancelled], notes: [note] }), true)).toBe(false);
-    expect(isSchoolDay(day({ lessons: [cancelled], events: [event("excursion")] }), true)).toBe(
-      true,
-    );
-    expect(isSchoolDay(day({ lessons: [cancelled, first] }), true)).toBe(true);
+    expect(isSchoolDay(day({ lessons: [first] }), true)).toBe(true);
   });
 
   it("are every weekday where the school keeps no timetable in Aula", () => {

@@ -132,9 +132,10 @@ function exists(year: number, month: number, date: number): boolean {
 
 /** Returns a plan of a day as the sheet holds it; a day without one has no values. */
 export function valuesOf(plan: Plan | null): PlanValues {
-  const exitWith = (type: PlanType): string => (plan?.type === type ? (plan.exit_with ?? "") : "");
+  const exitWith = (type: PlanType): string =>
+    plan?.exit_type === type ? (plan.exit_with ?? "") : "";
   return {
-    type: plan?.type ?? null,
+    type: plan?.exit_type ?? null,
     entry: plan?.entry ?? "",
     exit: plan?.exit ?? "",
     selfStart: plan?.self_decider_start ?? "",
@@ -242,7 +243,7 @@ export function requestOf(
 export function planOf(request: PlanRequest): Plan {
   return {
     id: null,
-    type: request.exit_type,
+    exit_type: request.exit_type,
     entry: request.entry,
     exit: request.exit,
     exit_with: request.exit_with,
@@ -253,8 +254,8 @@ export function planOf(request: PlanRequest): Plan {
     repeat: request.repeat,
     repeat_from: null,
     repeat_to: request.repeat_to,
-    default_entry: false,
-    default_exit: false,
+    entry_is_default: false,
+    exit_is_default: false,
     outside_opening_hours: false,
   };
 }

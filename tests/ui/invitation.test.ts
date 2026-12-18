@@ -23,7 +23,7 @@ const ANSWERING: Child[] = CHILDREN.map((child) => ({
 type Fields = Record<string, unknown>;
 type Commands = Record<string, (message: Fields) => unknown>;
 
-/** What `aula_connect/event` answers, which a test changes as Aula would. */
+/** What `aula_connect/event/get` answers, which a test changes as Aula would. */
 interface Told {
   /** The event's fields, by its id, over the fixtures'. */
   readonly events: Record<number, Fields>;
@@ -31,18 +31,18 @@ interface Told {
   held?: (() => void)[];
 }
 
-/** Answers `aula_connect/event` with what `told` says now, and the other commands as given. */
+/** Answers `aula_connect/event/get` with what `told` says now, and the other commands as given. */
 function telling(told: Told): (hass: FakeHass) => void {
   return (hass) => {
     const answer = hass.callWS.getMockImplementation();
     hass.callWS.mockImplementation((message) => {
-      if (message.type !== "aula_connect/event") return answer?.(message) ?? Promise.resolve();
+      if (message.type !== "aula_connect/event/get") return answer?.(message) ?? Promise.resolve();
       const id = Number(message.event_id);
       const read = (): Promise<unknown> => {
         const event = told.events[id];
         return event === undefined
-          ? Promise.reject(wsError("not_found", "Event not found"))
-          : Promise.resolve({ ...EVENT_DETAILS[id], ...event });
+          ? Promise.reject(wsError("not_found", "Event not found", "event_not_found"))
+          : Promise.resolve({ event: { ...EVENT_DETAILS[id], ...event } });
       };
       const { held } = told;
       if (held === undefined) return read();
@@ -138,7 +138,7 @@ function heldAnswer(): { command: () => Promise<unknown>; release: () => void } 
     command: () =>
       new Promise((resolve) => {
         held.release = () => {
-          resolve({ answered: true });
+          resolve({ after_error: false });
         };
       }),
     release: () => {
@@ -217,13 +217,13 @@ describe("answering an invitation", () => {
     told.events[4712] = {
       answer: "accepted",
       answered_at: local("2026-10-29", "19:31"),
-      participants: { max: 60, taken: 44, free: 16, adults: 2, children: 1 },
+      participants: { max: 60, taken: 44, free: 16, adult_count: 2, child_count: 1 },
     };
     sendButton(card).click();
     await settled(card);
     expect(sendButton(card).textContent.trim()).toBe("Sender til Aula…");
     expect(sendButton(card).disabled).toBe(true);
-    answered.release({ answered: true });
+    answered.release({ after_error: false });
     await settled(card);
     await settled(card);
     expect(calls(hass, "event/answer")).toEqual([
@@ -233,11 +233,11 @@ describe("answering an invitation", () => {
         event_id: 4712,
         answer: "accepted",
         occurrence: null,
-        adults: 2,
-        children: 1,
+        adult_count: 2,
+        child_count: 1,
       },
     ]);
-    expect(calls(hass, "event")).toHaveLength(2);
+    expect(calls(hass, "event/get")).toHaveLength(2);
     expect(windowText(card)).toContain("Svaret er sendt.");
     expect(windowText(card)).toContain("Dit svar Deltager");
     expect(texts(card, "dialog .event-act .window-actions button")).toEqual(["Skift svar"]);
@@ -248,7 +248,7 @@ describe("answering an invitation", () => {
       events: {
         4712: {
           answer: "declined",
-          participants: { max: null, taken: 4, free: null, adults: 20, children: 0 },
+          participants: { max: null, taken: 4, free: null, adult_count: 20, child_count: 0 },
         },
       },
     };
@@ -276,7 +276,7 @@ describe("answering an invitation", () => {
       },
     };
     const { card, hass } = await openEvent(4712, told, {
-      commands: { "aula_connect/event/answer": () => ({ answered: true }) },
+      commands: { "aula_connect/event/answer": () => ({ after_error: false }) },
     });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager ikke");
     expect(texts(card, '[aria-labelledby="answer-scope"] .choice')).toEqual([
@@ -295,13 +295,13 @@ describe("answering an invitation", () => {
     expect(calls(hass, "event/answer")[0]).toMatchObject({
       answer: "declined",
       occurrence: null,
-      adults: null,
-      children: null,
+      adult_count: null,
+      child_count: null,
     });
-    expect(calls(hass, "event")).toEqual([
-      { type: "aula_connect/event", entry_id: "entry-a", child_id: 1001, event_id: 4712 },
+    expect(calls(hass, "event/get")).toEqual([
+      { type: "aula_connect/event/get", entry_id: "entry-a", child_id: 1001, event_id: 4712 },
       {
-        type: "aula_connect/event",
+        type: "aula_connect/event/get",
         entry_id: "entry-a",
         child_id: 1001,
         event_id: 4712,
@@ -312,7 +312,9 @@ describe("answering an invitation", () => {
 
   it("says there is no room for as many as chosen", async () => {
     const told: Told = {
-      events: { 4712: { participants: { max: 60, taken: 60, free: 0, adults: 1, children: 0 } } },
+      events: {
+        4712: { participants: { max: 60, taken: 60, free: 0, adult_count: 1, child_count: 0 } },
+      },
     };
     const { card } = await openEvent(4712, told);
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
@@ -338,7 +340,7 @@ describe("answering an invitation", () => {
     expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(sendButton(card).disabled).toBe(false);
     expect(calls(hass, "event/answer")).toHaveLength(1);
-    expect(calls(hass, "event")).toHaveLength(1);
+    expect(calls(hass, "event/get")).toHaveLength(1);
   });
 
   it("offers no answer where the login does not allow it, or Aula takes none", async () => {
@@ -365,7 +367,7 @@ describe("booking a meeting's time", () => {
   it("books a free time for the child, chosen from the list, and shows it once Aula has it", async () => {
     const told: Told = { events: { 4711: meeting(undefined) } };
     const { card, hass } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/book": () => ({ booked: true }) },
+      commands: { "aula_connect/meeting/book": () => ({ after_error: false }) },
     });
     expect(texts(card, "dialog .event-act .field-label")).toEqual(["Vælg en tid til Ida"]);
     expect(texts(card, '[aria-labelledby="meeting-times"] .choice')).toEqual([
@@ -392,7 +394,7 @@ describe("booking a meeting's time", () => {
         index: 3,
       },
     ]);
-    expect(calls(hass, "event")).toHaveLength(2);
+    expect(calls(hass, "event/get")).toHaveLength(2);
     expect(windowText(card)).toContain("Tiden er booket.");
     expect(windowText(card)).toContain("Jeres tid 14.45–15.00");
     expect(texts(card, "dialog .event-act .window-actions button")).toEqual([
@@ -404,7 +406,7 @@ describe("booking a meeting's time", () => {
   it("moves the child's time from its button, and cancels the move", async () => {
     const told: Told = { events: { 4711: meeting(1) } };
     const { card, hass } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/move": () => ({ moved: true }) },
+      commands: { "aula_connect/meeting/move": () => ({ after_error: false }) },
     });
     await tap(card, "dialog .event-act button", "Skift tidspunkt");
     expect(sendButton(card).textContent.trim()).toBe("Skift tidspunkt");
@@ -425,7 +427,7 @@ describe("booking a meeting's time", () => {
   it("shows the time booked, not the times to choose, while the event is read again", async () => {
     const told: Told = { events: { 4711: meeting(undefined) } };
     const { card } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/book": () => ({ booked: true }) },
+      commands: { "aula_connect/meeting/book": () => ({ after_error: false }) },
     });
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "14.45");
     told.held = [];
@@ -448,7 +450,7 @@ describe("booking a meeting's time", () => {
   it("shows no time as the child's while the event is read again after it was moved", async () => {
     const told: Told = { events: { 4711: meeting(1) } };
     const { card } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/move": () => ({ moved: true }) },
+      commands: { "aula_connect/meeting/move": () => ({ after_error: false }) },
     });
     await tap(card, "dialog .event-act button", "Skift tidspunkt");
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
@@ -470,7 +472,7 @@ describe("booking a meeting's time", () => {
       commands: {
         "aula_connect/meeting/move": () => {
           delete told.events[4711];
-          return { moved: true };
+          return { after_error: false };
         },
       },
     });
@@ -488,7 +490,7 @@ describe("booking a meeting's time", () => {
   it("shows no time as the child's while the event is read again after it was declined", async () => {
     const told: Told = { events: { 4711: meeting(1) } };
     const { card } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/decline": () => ({ declined: true }) },
+      commands: { "aula_connect/meeting/decline": () => ({ after_error: false }) },
     });
     await tap(card, "dialog .event-act button", "Afslå samtalen");
     told.held = [];
@@ -518,7 +520,7 @@ describe("booking a meeting's time", () => {
     await settled(card);
     expect(windowText(card)).toContain("Tiden blev taget i mellemtiden. Vælg en anden.");
     expect(windowText(card)).not.toContain("Aula har måske gjort det");
-    expect(calls(hass, "event")).toHaveLength(2);
+    expect(calls(hass, "event/get")).toHaveLength(2);
     expect(texts(card, '[aria-labelledby="meeting-times"] .choice')).toEqual([
       "14.00–14.15",
       "15.15–15.30",
@@ -542,13 +544,13 @@ describe("booking a meeting's time", () => {
     await settled(card);
     expect(windowText(card)).toContain("Det kunne ikke gøres i Aula lige nu. Prøv igen senere.");
     expect(sendButton(card).textContent.trim()).toBe("Book 14.00 til Ida");
-    expect(calls(hass, "event")).toHaveLength(1);
+    expect(calls(hass, "event/get")).toHaveLength(1);
   });
 
   it("declines the meeting in a step of its own, with Aula's warning", async () => {
     const told: Told = { events: { 4711: meeting(1) } };
     const { card, hass } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/decline": () => ({ declined: true }) },
+      commands: { "aula_connect/meeting/decline": () => ({ after_error: false }) },
     });
     await tap(card, "dialog .event-act button", "Afslå samtalen");
     expect(windowText(card)).toContain(
@@ -639,7 +641,9 @@ describe("booking a meeting's time", () => {
   });
 
   it("offers nothing where Aula lets no time be booked", async () => {
-    const told: Told = { events: { 4711: meeting(1, { meeting: { can_book: false } }) } };
+    const told: Told = {
+      events: { 4711: meeting(1, { meeting: { can_book: false, per_time: 1, times: [] } }) },
+    };
     const { card } = await openEvent(4711, told);
     expect(windowText(card)).toContain("Jeres tid");
     expect(all(card, "dialog .event-act")).toEqual([]);
@@ -658,7 +662,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     const { card, hass } = await openEvent(4712, told, {
       commands: {
         "aula_connect/event/answer": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       },
     });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
@@ -668,9 +672,9 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(calls(hass, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(calls(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     expect(sendButton(card).disabled).toBe(false);
@@ -688,7 +692,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     const { card } = await openEvent(4712, told, {
       commands: {
         "aula_connect/event/answer": outcomes(["unknown"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       },
     });
     const close = (): string[] =>
@@ -709,7 +713,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     const { card, hass } = await openEvent(4712, told, {
       commands: {
         "aula_connect/event/answer": outcomes(["unknown"]),
-        "aula_connect/check": checks(["unknown"]),
+        "aula_connect/unsettled/check": checks(["unknown"]),
       },
     });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
@@ -718,7 +722,9 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     expect(all(card, '[aria-labelledby="answer-choice"]')).toEqual([]);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(calls(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(calls(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+    ]);
     await tap(card, "dialog .event-act button", "Skift svar");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(sendButton(card).disabled).toBe(true);
@@ -761,7 +767,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     const { card, hass } = await openEvent(4712, told, {
       commands: {
         "aula_connect/event/answer": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       },
     });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager ikke");
@@ -781,7 +787,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     const { card, hass } = await openEvent(4711, told, {
       commands: {
         "aula_connect/meeting/book": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       },
     });
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "14.45");
@@ -791,7 +797,9 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     told.events[4711] = meeting(3);
     await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
-    expect(calls(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(calls(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+    ]);
     expect(calls(hass, "meeting/book")).toHaveLength(1);
     expect(windowText(card)).toContain("Tiden er booket.");
     expect(texts(card, "dialog .after-error")).toEqual([after("tiden er booket")]);
@@ -801,7 +809,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
   it("says a time was moved though Aula answered with an error", async () => {
     const told: Told = { events: { 4711: meeting(1) } };
     const { card } = await openEvent(4711, told, {
-      commands: { "aula_connect/meeting/move": outcomes(["after"], { moved: true }) },
+      commands: { "aula_connect/meeting/move": outcomes(["after"], { after_error: false }) },
     });
     await tap(card, "dialog .event-act button", "Skift tidspunkt");
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.15");
@@ -816,7 +824,7 @@ describe("an answer or a meeting's time Aula answered with an error", () => {
     const { card, hass } = await openEvent(4711, told, {
       commands: {
         "aula_connect/meeting/decline": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       },
     });
     await tap(card, "dialog .event-act button", "Afslå samtalen");
@@ -842,21 +850,21 @@ describe("an event's window read by its id", () => {
       children: ANSWERING,
       today: todayOf,
       setup: telling(told),
-      commands: { "aula_connect/meeting/move": () => ({ moved: true }) },
+      commands: { "aula_connect/meeting/move": () => ({ after_error: false }) },
     });
     await settled(card);
     await settled(card);
-    expect(calls(hass, "event")).toEqual([
-      { type: "aula_connect/event", entry_id: "entry-a", event_id: 4711 },
-      { type: "aula_connect/event", entry_id: "entry-a", child_id: 1001, event_id: 4711 },
+    expect(calls(hass, "event/get")).toEqual([
+      { type: "aula_connect/event/get", entry_id: "entry-a", event_id: 4711 },
+      { type: "aula_connect/event/get", entry_id: "entry-a", child_id: 1001, event_id: 4711 },
     ]);
     await tap(card, "dialog .event-act button", "Skift tidspunkt");
     await tap(card, '[aria-labelledby="meeting-times"] .choice', "15.30");
     sendButton(card).click();
     await settled(card);
     await settled(card);
-    expect(calls(hass, "event")).toHaveLength(3);
-    expect(calls(hass, "event")[2]).toMatchObject({ child_id: 1001 });
+    expect(calls(hass, "event/get")).toHaveLength(3);
+    expect(calls(hass, "event/get")[2]).toMatchObject({ child_id: 1001 });
     expect(windowText(card)).toContain("Tiden er flyttet.");
   });
 
@@ -864,14 +872,14 @@ describe("an event's window read by its id", () => {
     history.replaceState(null, "", "/aula/week?aula=event-4711");
     const invited = (own: number): Fields => ({
       ...meeting(own),
-      children: [{ id: 1001, booked: meeting(own).booked }],
+      children: [{ child_id: 1001, booked: meeting(own).booked }],
     });
     const told: Told = { events: { 4711: invited(1) } };
     const { card } = await mount(WEEK, "thu-1000", {
       children: ANSWERING,
       today: todayOf,
       setup: telling(told),
-      commands: { "aula_connect/meeting/move": () => ({ moved: true }) },
+      commands: { "aula_connect/meeting/move": () => ({ after_error: false }) },
     });
     await settled(card);
     await settled(card);
@@ -902,7 +910,7 @@ describe("an event's window read by its id", () => {
       setup: telling(told),
     });
     await settled(card);
-    expect(calls(hass, "event")).toHaveLength(1);
+    expect(calls(hass, "event/get")).toHaveLength(1);
     expect(windowText(card)).toContain("Jeres tid");
   });
 
@@ -922,7 +930,7 @@ describe("an event's window read by its id", () => {
       commands: {
         "aula_connect/event/answer": () => {
           delete told.events[4712];
-          return { answered: true };
+          return { after_error: false };
         },
       },
     });
@@ -934,8 +942,8 @@ describe("an event's window read by its id", () => {
     expect(windowText(card)).toContain("Svaret er sendt.");
     expect(windowText(card)).toContain("Halloween-fest i SFO");
     expect(windowText(card)).toContain("Begivenheden findes ikke længere i Aula.");
-    expect(calls(hass, "event")[1]).toEqual({
-      type: "aula_connect/event",
+    expect(calls(hass, "event/get")[1]).toEqual({
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       event_id: 4712,
       occurrence: "2026-10-30",
@@ -981,16 +989,16 @@ describe("an event's window opened from a page", () => {
         4711: {
           ...meeting(1),
           children: [
-            { id: 1001, booked },
-            { id: 1002, booked: null },
+            { child_id: 1001, booked },
+            { child_id: 1002, booked: null },
           ],
         },
       },
     };
     const { card, hass } = await openEvent(4711, told);
     expect(texts(card, "dialog .window-note")).toEqual(["For Ida"]);
-    expect(calls(hass, "event")).toEqual([
-      { type: "aula_connect/event", entry_id: "entry-a", child_id: 1001, event_id: 4711 },
+    expect(calls(hass, "event/get")).toEqual([
+      { type: "aula_connect/event/get", entry_id: "entry-a", child_id: 1001, event_id: 4711 },
     ]);
     expect(windowText(card)).toContain("Jeres tid 14.15–14.30");
   });
@@ -999,15 +1007,17 @@ describe("an event's window opened from a page", () => {
 describe("a repeating event from the week", () => {
   const SHOWN = "2026-10-30";
 
-  /** Answers `aula_connect/event` for the occurrence asked, the series' first without one. */
+  /** Answers `aula_connect/event/get` for the occurrence asked, the series' first without one. */
   function byOccurrence(hass: FakeHass): void {
     const answer = hass.callWS.getMockImplementation();
     hass.callWS.mockImplementation((message) =>
-      message.type === "aula_connect/event"
+      message.type === "aula_connect/event/get"
         ? Promise.resolve({
-            ...EVENT_DETAILS[4712],
-            participants: null,
-            series: { occurrence: message.occurrence ?? "2026-10-23", can_answer_series: true },
+            event: {
+              ...EVENT_DETAILS[4712],
+              participants: null,
+              series: { occurrence: message.occurrence ?? "2026-10-23", can_answer_series: true },
+            },
           })
         : (answer?.(message) ?? Promise.resolve()),
     );
@@ -1018,7 +1028,7 @@ describe("a repeating event from the week", () => {
     return {
       ...data,
       events: data.events.map((event) =>
-        event.id === "4712" ? { ...event, occurrence: SHOWN } : event,
+        event.id === 4712 ? { ...event, occurrence: SHOWN } : event,
       ),
     };
   }
@@ -1030,13 +1040,13 @@ describe("a repeating event from the week", () => {
       config: { children: [1001] },
       week: repeating,
       setup: byOccurrence,
-      commands: { "aula_connect/event/answer": () => ({ answered: true }) },
+      commands: { "aula_connect/event/answer": () => ({ after_error: false }) },
     });
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, `.opens[data-detail$="|4712-${SHOWN}"]`);
     await settled(card);
     expect(location.search).toBe(`?aula=event-4712-${SHOWN}`);
-    expect(calls(hass, "event")[0]).toMatchObject({ event_id: 4712, occurrence: SHOWN });
+    expect(calls(hass, "event/get")[0]).toMatchObject({ event_id: 4712, occurrence: SHOWN });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     await tap(card, '[aria-labelledby="answer-scope"] .choice', "Kun denne gang");
     sendButton(card).click();
@@ -1052,7 +1062,7 @@ describe("a repeating event from the week", () => {
       config: { children: [1001] },
       week: (child) => {
         const data = repeating(child);
-        const party = present(data.events.find((event) => event.id === "4712"));
+        const party = present(data.events.find((event) => event.id === 4712));
         const next = {
           ...party,
           start: local(NEXT, "15:00"),
@@ -1082,7 +1092,7 @@ describe("a repeating event from the week", () => {
     await tap(card, `.opens[data-detail$="|4712-${NEXT}"]`);
     await settled(card);
     expect(location.search).toBe(`?aula=event-4712-${NEXT}`);
-    expect(calls(hass, "event").map((message) => message.occurrence)).toEqual([SHOWN, NEXT]);
+    expect(calls(hass, "event/get").map((message) => message.occurrence)).toEqual([SHOWN, NEXT]);
   });
 
   it("reads the occurrence the page's address names", async () => {
@@ -1093,8 +1103,8 @@ describe("a repeating event from the week", () => {
       setup: byOccurrence,
     });
     await settled(card);
-    expect(calls(hass, "event")[0]).toEqual({
-      type: "aula_connect/event",
+    expect(calls(hass, "event/get")[0]).toEqual({
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       event_id: 4712,
       occurrence: SHOWN,
@@ -1115,8 +1125,8 @@ describe("the overview", () => {
 
   function overviewCommands(items: () => unknown[], answer: () => unknown): Commands {
     return {
-      "aula_connect/vacations": () => ({ vacations: [] }),
-      "aula_connect/vacation_requests": () => ({ requests: [] }),
+      "aula_connect/vacation/list": () => ({ vacations: [] }),
+      "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
       "aula_connect/unread/subscribe": () => ({
         unread: { ...UNREAD.unread, calendar: CALENDAR },
       }),
@@ -1141,7 +1151,7 @@ describe("the overview", () => {
         event: {
           ...EVENT_DETAILS[4711],
           deadline_passed: false,
-          children: [{ id: 1001, booked: null }],
+          children: [{ child_id: 1001, booked: null }],
         },
       },
     ];
@@ -1151,7 +1161,7 @@ describe("the overview", () => {
       setup: telling(told),
       commands: overviewCommands(listed, () => {
         party.answer = "accepted";
-        return { answered: true };
+        return { after_error: false };
       }),
     });
     await settled(card);
@@ -1168,8 +1178,8 @@ describe("the overview", () => {
       { type: "aula_connect/notifications/items", entry_id: "entry-a", kind: "calendar" },
     ]);
     await tap(card, '.attn [data-detail="invite|4712"]');
-    expect(calls(hass, "event")).toEqual([
-      { type: "aula_connect/event", entry_id: "entry-a", event_id: 4712 },
+    expect(calls(hass, "event/get")).toEqual([
+      { type: "aula_connect/event/get", entry_id: "entry-a", event_id: 4712 },
     ]);
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     sendButton(card).click();
@@ -1195,8 +1205,8 @@ describe("the overview", () => {
       setup: (hass) => {
         const answer = hass.callWS.getMockImplementation();
         hass.callWS.mockImplementation((message) =>
-          message.type === "aula_connect/event"
-            ? Promise.resolve(series(message.occurrence))
+          message.type === "aula_connect/event/get"
+            ? Promise.resolve({ event: series(message.occurrence) })
             : (answer?.(message) ?? Promise.resolve()),
         );
       },
@@ -1204,13 +1214,13 @@ describe("the overview", () => {
         () => [
           { ...CALENDAR[0], time: null, title: null, event: series(null), occurrence: invited },
         ],
-        () => ({ answered: true }),
+        () => ({ after_error: false }),
       ),
     });
     await settled(card);
     await tap(card, '.attn [data-detail="invite|4712"]');
-    expect(calls(hass, "event")).toEqual([
-      { type: "aula_connect/event", entry_id: "entry-a", event_id: 4712, occurrence: invited },
+    expect(calls(hass, "event/get")).toEqual([
+      { type: "aula_connect/event/get", entry_id: "entry-a", event_id: 4712, occurrence: invited },
     ]);
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     await tap(card, '[aria-labelledby="answer-scope"] .choice', "Kun denne gang");
@@ -1223,7 +1233,7 @@ describe("the overview", () => {
   });
 
   it("says an invitation without a deadline awaits an answer", async () => {
-    const party = { ...EVENT_DETAILS[4712], response_deadline: null };
+    const party = { ...EVENT_DETAILS[4712], deadline: null };
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(ANSWERING),
       today: todayOf,

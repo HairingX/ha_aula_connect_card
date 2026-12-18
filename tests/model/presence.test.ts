@@ -23,7 +23,7 @@ import {
   type CheckOf,
   type PlanValues,
 } from "../../src/model/presence.ts";
-import { FRIDAY, plansOf as fixture, THURSDAYS } from "../fixtures/plans.ts";
+import { FRIDAY_PLAN, plansOf as fixture, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
@@ -108,7 +108,7 @@ describe("a time or a day as people write it", () => {
 
 describe("a day's values", () => {
   it("are a plan's, and none for a day without one", () => {
-    expect(valuesOf(THURSDAYS)).toEqual({
+    expect(valuesOf(THURSDAYS_PLAN)).toEqual({
       type: "picked_up_by",
       entry: "08:00",
       exit: "15:30",
@@ -124,7 +124,7 @@ describe("a day's values", () => {
       repeat: "weekly",
       repeatTo: "2026-12-17",
     });
-    expect(valuesOf(FRIDAY)).toMatchObject({
+    expect(valuesOf(FRIDAY_PLAN)).toMatchObject({
       type: "self_decider",
       exit: "",
       selfStart: "14:00",
@@ -132,13 +132,15 @@ describe("a day's values", () => {
       spareComment: "Fodbold",
     });
     expect(
-      valuesOf({ ...FRIDAY, spare_time: { start: "13:00", end: "14:00", comment: null } }),
+      valuesOf({ ...FRIDAY_PLAN, spare_time: { start: "13:00", end: "14:00", comment: null } }),
     ).toMatchObject({ spareComment: "" });
-    expect(valuesOf({ ...THURSDAYS, type: "go_home_with", exit_with: "Alma" })).toMatchObject({
+    expect(
+      valuesOf({ ...THURSDAYS_PLAN, exit_type: "go_home_with", exit_with: "Alma" }),
+    ).toMatchObject({
       who: "",
       with: "Alma",
     });
-    expect(valuesOf({ ...THURSDAYS, exit_with: null })).toMatchObject({ who: "" });
+    expect(valuesOf({ ...THURSDAYS_PLAN, exit_with: null })).toMatchObject({ who: "" });
     expect(NONE).toMatchObject({ type: null, repeat: "never", spare: false, repeatTo: "" });
   });
 
@@ -176,7 +178,7 @@ describe("a day's values", () => {
 
 describe("the plan a day saves", () => {
   it("sends the times the institution lets the family set, and none of the rest", () => {
-    expect(requestOf(valuesOf(FRIDAY), IDA, "2026-10-30", undefined, FRIDAY)).toEqual({
+    expect(requestOf(valuesOf(FRIDAY_PLAN), IDA, "2026-10-30", undefined, FRIDAY_PLAN)).toEqual({
       date: "2026-10-30",
       exit_type: "self_decider",
       entry: "08:15",
@@ -191,7 +193,7 @@ describe("the plan a day saves", () => {
     });
     expect(
       requestOf(
-        values({ ...valuesOf(FRIDAY), spareComment: " ", comment: " Hej " }),
+        values({ ...valuesOf(FRIDAY_PLAN), spareComment: " ", comment: " Hej " }),
         OSKAR,
         "2026-10-30",
         undefined,
@@ -210,7 +212,7 @@ describe("the plan a day saves", () => {
     ).toMatchObject({ entry: null, self_decider_start: null, self_decider_end: null });
     expect(
       requestOf(
-        values({ ...valuesOf(FRIDAY), spareComment: "" }),
+        values({ ...valuesOf(FRIDAY_PLAN), spareComment: "" }),
         IDA,
         "2026-10-30",
         undefined,
@@ -220,25 +222,25 @@ describe("the plan a day saves", () => {
   });
 
   it("repeats never for a day of a series changed alone, keeping the series' end", () => {
-    const thursday = valuesOf(THURSDAYS);
-    expect(requestOf(thursday, IDA, "2026-11-05", "day", THURSDAYS)).toMatchObject({
+    const thursday = valuesOf(THURSDAYS_PLAN);
+    expect(requestOf(thursday, IDA, "2026-11-05", "day", THURSDAYS_PLAN)).toMatchObject({
       repeat: "never",
       repeat_to: "2026-12-17",
     });
     expect(requestOf(thursday, IDA, "2026-11-05", "day", null)).toMatchObject({
       repeat_to: null,
     });
-    expect(requestOf(thursday, IDA, "2026-11-05", "series", THURSDAYS)).toMatchObject({
+    expect(requestOf(thursday, IDA, "2026-11-05", "series", THURSDAYS_PLAN)).toMatchObject({
       repeat: "weekly",
       repeat_to: "2026-12-17",
     });
     expect(
-      requestOf({ ...thursday, repeatTo: "" }, IDA, "2026-11-05", "series", THURSDAYS),
+      requestOf({ ...thursday, repeatTo: "" }, IDA, "2026-11-05", "series", THURSDAYS_PLAN),
     ).toMatchObject({ repeat_to: null });
     expect(
-      requestOf({ ...thursday, repeat: "never" }, IDA, "2026-11-05", undefined, THURSDAYS),
+      requestOf({ ...thursday, repeat: "never" }, IDA, "2026-11-05", undefined, THURSDAYS_PLAN),
     ).toMatchObject({ repeat_to: null });
-    const request = requestOf(thursday, IDA, "2026-11-05", "day", THURSDAYS);
+    const request = requestOf(thursday, IDA, "2026-11-05", "day", THURSDAYS_PLAN);
     expect(sameRequest(request, { ...request })).toBe(true);
     expect(sameRequest(request, { ...request, comment: null })).toBe(false);
   });
@@ -267,9 +269,9 @@ describe("the day that matters", () => {
   });
 
   it("knows when a child leaves by its plan", () => {
-    expect(leavesAt(THURSDAYS)).toBe("15:30");
-    expect(leavesAt(FRIDAY)).toBe("15:00");
-    expect(leavesAt({ ...FRIDAY, self_decider_end: null })).toBeUndefined();
+    expect(leavesAt(THURSDAYS_PLAN)).toBe("15:30");
+    expect(leavesAt(FRIDAY_PLAN)).toBe("15:00");
+    expect(leavesAt({ ...FRIDAY_PLAN, self_decider_end: null })).toBeUndefined();
     expect(leavesAt(null)).toBeUndefined();
     expect(lastPlanDay("2026-10-29")).toBe("2027-10-28");
   });

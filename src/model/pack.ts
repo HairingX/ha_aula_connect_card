@@ -14,7 +14,6 @@ import type {
   PackItem,
   PackWhere,
 } from "../core/types.ts";
-import { isCancelled } from "./lessons.ts";
 import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
 import { guessIcon, thingKey } from "./things.ts";
 
@@ -38,11 +37,10 @@ export function packRows(items: readonly PackItem[], namer: SubjectNamer): PackR
   return rows;
 }
 
-/** Returns the subjects of a day's lessons that are held, each once, in the timetable's order. */
+/** Returns the subjects of a day's lessons, each once, in the timetable's order. */
 export function heldSubjects(lessons: readonly Lesson[], namer: SubjectNamer): SubjectLabel[] {
   const subjects = new Map<string, SubjectLabel>();
   for (const lesson of lessons) {
-    if (isCancelled(lesson)) continue;
     const subject = namer(lesson.title);
     if (!subjects.has(subject.key)) subjects.set(subject.key, subject);
   }

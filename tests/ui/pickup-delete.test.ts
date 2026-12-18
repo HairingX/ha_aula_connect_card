@@ -16,7 +16,7 @@ const IDA: Child = { ...present(CHILDREN[0]), allowed: ["presence_plans"] };
 describe("the window that deletes a name, the child's plans no longer read", () => {
   it("deletes the name by the id it had when the window opened", async () => {
     const callWS = vi.fn<(message: Record<string, unknown>) => Promise<unknown>>(() =>
-      Promise.resolve({ deleted: true }),
+      Promise.resolve({ after_error: false }),
     );
     let shown: ModalRender | undefined;
     const state = {

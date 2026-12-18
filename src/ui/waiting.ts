@@ -26,7 +26,7 @@ import type {
 const KINDS: Readonly<Record<string, readonly string[]>> = {
   "sick/report": ["sick"],
   "sick/undo": ["sick"],
-  "vacation/add": ["vacation"],
+  "vacation/create": ["vacation"],
   "vacation/delete": ["vacation"],
   "vacation_request/answer": ["request"],
   "event/answer": ["answer"],
@@ -41,8 +41,8 @@ const KINDS: Readonly<Record<string, readonly string[]>> = {
   "album/seen": ["album"],
   "notifications/clear": ["notifications"],
   "plan/save": ["plan", "pickup"],
-  "plan/delete_repeat": ["plan"],
-  "pickup/add": ["pickup"],
+  "plan/repeat/delete": ["plan"],
+  "pickup/create": ["pickup"],
   "pickup/delete": ["pickup"],
 };
 

@@ -1,18 +1,19 @@
 /**
- * Made-up coming and going of Ida and Oskar, as `aula_connect/plans/subscribe` sends it: Ida
+ * Made-up coming and going of Ida and Oskar, as `aula_connect/plan/subscribe` sends it: Ida
  * collected by her mother on Thursdays every week, deciding herself on a Friday, a closed day, and
  * the names who may collect each child.
  *
  * @packageDocumentation
  */
 
+import { plansOf as parsePlans } from "../../src/core/api.ts";
 import { addDays, isWeekend } from "../../src/core/dates.ts";
-import type { Day } from "../../src/core/types.ts";
+import type { Day, Plan } from "../../src/core/types.ts";
 
 /** Ida's weekly Thursday: comes at 8:00, collected at 15:30 by her mother, until Christmas. */
 export const THURSDAYS = {
   id: 11,
-  type: "picked_up_by",
+  exit_type: "picked_up_by",
   entry: "08:00",
   exit: "15:30",
   exit_with: "Lise Testesen (Mor)",
@@ -21,17 +22,17 @@ export const THURSDAYS = {
   comment: "Tager cyklen med",
   spare_time: null,
   repeat: "weekly",
-  repeat_from: "2026-10-01",
-  repeat_to: "2026-12-17",
-  default_entry: false,
-  default_exit: false,
+  repeat_start: "2026-10-01",
+  repeat_end: "2026-12-18",
+  entry_is_default: false,
+  exit_is_default: false,
   outside_opening_hours: false,
 } as const;
 
 /** Ida's Friday 30 October: she decides herself from 14:00, after football. */
 export const FRIDAY = {
   id: 12,
-  type: "self_decider",
+  exit_type: "self_decider",
   entry: "08:15",
   exit: null,
   exit_with: null,
@@ -40,12 +41,28 @@ export const FRIDAY = {
   comment: null,
   spare_time: { start: "13:00", end: "14:00", comment: "Fodbold" },
   repeat: "never",
-  repeat_from: null,
-  repeat_to: null,
-  default_entry: false,
-  default_exit: false,
+  repeat_start: null,
+  repeat_end: null,
+  entry_is_default: false,
+  exit_is_default: false,
   outside_opening_hours: false,
 } as const;
+
+/** Returns a plan as the cards read it from what `aula_connect/plan/subscribe` sends. */
+export function planOf(sent: Readonly<Record<string, unknown>>): Plan {
+  const read = parsePlans(
+    { days: [{ date: "2026-10-29", plan: sent, presence: null, locked: null }] },
+    { start: "2026-10-29", end: "2026-10-30" },
+  ).days[0]?.plan;
+  if (!read) throw new Error("not a plan");
+  return read;
+}
+
+/** Ida's weekly Thursday, as the cards read it. */
+export const THURSDAYS_PLAN = planOf(THURSDAYS);
+
+/** Ida's Friday 30 October, as the cards read it. */
+export const FRIDAY_PLAN = planOf(FRIDAY);
 
 /** Who may collect Ida: her parents, and her grandmother. */
 export const IDA_PICKUP = {
@@ -58,10 +75,21 @@ export const IDA_PICKUP = {
 
 /** What Ida's days were planned with most. */
 export const IDA_OFTEN = {
-  entry: ["08:00", "07:45"],
-  exit: ["15:30", "14:00", "16:00"],
-  picked_up_by: ["Lise Testesen (Mor)", "Mormor Grethe"],
+  entry: used(["08:00", "07:45"]),
+  exit: used(["15:30", "14:00", "16:00"]),
+  picked_up_by: used(["Lise Testesen (Mor)", "Mormor Grethe"]),
 };
+
+/** Returns values as Aula Connect counts them, the first used most and last. */
+export function used(
+  values: readonly string[],
+): { value: string; count: number; last_used: Day }[] {
+  return values.map((value, index) => ({
+    value,
+    count: values.length - index,
+    last_used: addDays("2026-10-28", -index),
+  }));
+}
 
 /** Who may collect Oskar: his parents, his grandmother, and a neighbour. */
 export const OSKAR_PICKUP = {
@@ -82,8 +110,8 @@ function lockOf(day: Day): string | null {
 }
 
 /**
- * Returns Ida's (1001) or Oskar's coming and going from `start` to `end`, Monday to Friday, as
- * of Thursday 29 October 2026.
+ * Returns Ida's (1001) or Oskar's coming and going from `start` to `end`, the weekend's days
+ * locked, as of Thursday 29 October 2026.
  */
 export function plansOf(message: Record<string, unknown>): Record<string, unknown> {
   const start = String(message.start);
@@ -91,10 +119,13 @@ export function plansOf(message: Record<string, unknown>): Record<string, unknow
   const ida = message.child_id === 1001;
   const days: Record<string, unknown>[] = [];
   for (let day = start; day < end; day = addDays(day, 1)) {
-    if (isWeekend(day)) continue;
+    if (isWeekend(day)) {
+      days.push({ date: day, plan: null, presence: null, locked: "weekend" });
+      continue;
+    }
     const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
     const plan =
-      ida && weekday === 4 && day <= THURSDAYS.repeat_to
+      ida && weekday === 4 && day < THURSDAYS.repeat_end
         ? THURSDAYS
         : ida && day === "2026-10-30"
           ? FRIDAY

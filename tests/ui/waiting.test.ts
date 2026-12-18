@@ -75,9 +75,12 @@ describe("the user's list of changes not settled", () => {
         }),
     );
     const check = waiting.check(callWS, "u1");
-    expect(callWS).toHaveBeenCalledWith({ type: "aula_connect/check", unsettled_id: "u1" });
+    expect(callWS).toHaveBeenCalledWith({
+      type: "aula_connect/unsettled/check",
+      unsettled_id: "u1",
+    });
     expect(waiting.checking("u1")).toBe(true);
-    answer({ result: "done", found: { "1001": "done" } });
+    answer({ result: "done", found: [{ child_id: 1001, status: "done" }] });
     await expect(check).resolves.toEqual({ result: "done", found: { "1001": "done" } });
     expect(waiting.checking("u1")).toBe(false);
     expect(told).toHaveBeenCalledTimes(2);
@@ -195,7 +198,7 @@ describe("a listed change's words", () => {
     expect(
       say({
         id: "a",
-        command: "vacation/add",
+        command: "vacation/create",
         children: [IDA.child_id, OSKAR.child_id, 9999],
         about: days("2026-11-02", "2026-11-04"),
       }),
@@ -273,7 +276,7 @@ describe("a listed change's words", () => {
     expect(say({ id: "a", command: "sick/report", ...of, entry_id: "entry-z" })).toBe(
       "Sygemelding af Ida i dag",
     );
-    expect(say({ id: "a", command: "vacation/add", ...of, entry_id: "entry-z" })).toContain(
+    expect(say({ id: "a", command: "vacation/create", ...of, entry_id: "entry-z" })).toContain(
       "Ferie/fri for Ida,",
     );
   });
@@ -292,7 +295,7 @@ describe("where a listed change's window is opened", () => {
     expect(at("message/reply")?.address?.kind).toBe("sick");
     expect(at("sick/undo")).toEqual({ page: "absence" });
     expect(at("vacation/delete")).toEqual({ page: "absence" });
-    expect(at("vacation/add")?.address?.kind).toBe("vacation");
+    expect(at("vacation/create")?.address?.kind).toBe("vacation");
     expect(at("vacation_request/answer", { request_id: 5 })?.address).toEqual({
       kind: "request",
       ids: ["5"],

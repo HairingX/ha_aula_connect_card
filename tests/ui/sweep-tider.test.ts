@@ -114,7 +114,7 @@ describe("a day's save, between the tap and the answer", () => {
     expect(windowText(card)).toContain("Gemmer for Ida (1 af 1)");
     expect(all(card, "dialog .kg-save")).toHaveLength(0);
     expect(sent(hass, "plan/save")).toHaveLength(1);
-    present(holds[0]).resolve({ saved: true });
+    present(holds[0]).resolve({ after_error: false });
     await flush(card);
     const views = frames.stop();
     clean(views);
@@ -124,7 +124,7 @@ describe("a day's save, between the tap and the answer", () => {
   });
 
   it("says a save Aula answered with an error but did, in the window and the notice alike", async () => {
-    const { card, hass, views } = await saveWith(() => ({ saved: true, after_error: true }));
+    const { card, hass, views } = await saveWith(() => ({ after_error: true }));
     clean(views);
     expect(sent(hass, "plan/save")).toHaveLength(1);
     expect(windowText(card)).toContain("Aula svarede med en fejl, men tiderne er gemt.");
@@ -153,7 +153,7 @@ describe("a day's save, between the tap and the answer", () => {
 
   it("says a save Aula Connect could not note as nothing sent", async () => {
     const { card, views } = await saveWith(() => {
-      throw failing("home_assistant_error", undefined, "not_written");
+      throw failing("not_sent", undefined, "not_written");
     });
     clean(views);
     expect(windowText(card)).toContain(
@@ -169,9 +169,9 @@ describe("a day's save, between the tap and the answer", () => {
     it(`holds a save Aula did not answer with Tjek igen, which finds it ${result}`, async () => {
       const { card, hass, views } = await saveWith(
         () => {
-          throw failing("unknown", { unsettled_id: "u-own" });
+          throw failing("outcome_unknown", { unsettled_id: "u-own" });
         },
-        { extra: { "aula_connect/check": () => ({ result, found: {} }) } },
+        { extra: { "aula_connect/unsettled/check": () => ({ result, found: {} }) } },
       );
       clean(views);
       expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
@@ -181,15 +181,17 @@ describe("a day's save, between the tap and the answer", () => {
       clean([views[views.length - 1] ?? "", ...frames.stop()]);
       expect(windowText(card)).toContain(end);
       expect(sent(hass, "plan/save")).toHaveLength(1);
-      expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+      expect(sent(hass, "unsettled/check")).toEqual([
+        { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      ]);
     });
 
   it("never paints the form between Tjek igen finding the save done and the receipt", async () => {
     const { card } = await saveWith(
       () => {
-        throw failing("unknown", { unsettled_id: "u-own" });
+        throw failing("outcome_unknown", { unsettled_id: "u-own" });
       },
-      { extra: { "aula_connect/check": () => ({ result: "done", found: {} }) } },
+      { extra: { "aula_connect/unsettled/check": () => ({ result: "done", found: {} }) } },
     );
     find(card, "dialog .check-again button", "Tjek igen").click();
     for (let i = 0; i < 4; i++) {
@@ -256,7 +258,7 @@ describe("two children's save, one failing", () => {
     const { card, hass, views } = await saveWith(
       (message) => {
         if (message.child_id === 1002) throw failing("not_done");
-        return { saved: true };
+        return { after_error: false };
       },
       { both: true },
     );
@@ -270,8 +272,8 @@ describe("two children's save, one failing", () => {
   it("holds the one Aula did not answer, the other saved", async () => {
     const { card, hass, views } = await saveWith(
       (message) => {
-        if (message.child_id === 1002) throw failing("unknown", { unsettled_id: "u-own" });
-        return { saved: true };
+        if (message.child_id === 1002) throw failing("outcome_unknown", { unsettled_id: "u-own" });
+        return { after_error: false };
       },
       { both: true },
     );
@@ -283,8 +285,7 @@ describe("two children's save, one failing", () => {
 
   it("says both saved, the one answered with an error too", async () => {
     const { card, views } = await saveWith(
-      (message) =>
-        message.child_id === 1001 ? { saved: true, after_error: true } : { saved: true },
+      (message) => (message.child_id === 1001 ? { after_error: true } : { after_error: false }),
       { both: true },
     );
     clean(views);
@@ -303,7 +304,7 @@ describe("a repeat saved", () => {
       const overlaps: Held[] = [];
       const { card, hass } = await presence({
         config: { children: [1001] },
-        commands: commands({ "aula_connect/plan/overlap": held(overlaps) }),
+        commands: commands({ "aula_connect/plan/overlap/get": held(overlaps) }),
       });
       await tap(card, ".kg-segment", "I morgen");
       await tap(card, row(1001, FRIDAY));
@@ -334,7 +335,7 @@ describe("a repeat's delete", () => {
   it("disables its button while it goes, sends once, and ends on the receipt", async () => {
     const holds: Held[] = [];
     const { card, hass } = await presence({
-      commands: commands({ "aula_connect/plan/delete_repeat": held(holds) }),
+      commands: commands({ "aula_connect/plan/repeat/delete": held(holds) }),
     });
     await openDelete(card);
     const frames = recordFrames(card);
@@ -344,10 +345,10 @@ describe("a repeat's delete", () => {
     expect(windowText(card)).toContain("Sletter Idas gentagelse");
     find(card, "dialog .kg-delete").click();
     await flush(card);
-    present(holds[0]).resolve({ deleted: true });
+    present(holds[0]).resolve({ after_error: false });
     await flush(card);
     clean(frames.stop());
-    expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+    expect(sent(hass, "plan/repeat/delete")).toHaveLength(1);
     expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
   });
 
@@ -365,16 +366,16 @@ describe("a repeat's delete", () => {
       const link: { hass?: FakeHass } = {};
       const { card, hass } = await presence({
         commands: commands({
-          "aula_connect/plan/delete_repeat": () => {
-            if (mode === "after") return { deleted: true, after_error: true };
-            if (mode === "unknown") throw failing("unknown", { unsettled_id: "u-own" });
+          "aula_connect/plan/repeat/delete": () => {
+            if (mode === "after") return { after_error: true };
+            if (mode === "unknown") throw failing("outcome_unknown", { unsettled_id: "u-own" });
             if (mode === "lost") {
               present(link.hass).connection.emit("disconnected");
               throw lostCommand();
             }
             throw failing(mode);
           },
-          "aula_connect/check": () => ({ result: "done", found: {} }),
+          "aula_connect/unsettled/check": () => ({ result: "done", found: {} }),
         }),
       });
       link.hass = hass;
@@ -391,7 +392,7 @@ describe("a repeat's delete", () => {
         await flush(card);
       }
       clean(frames.stop());
-      expect(sent(hass, "plan/delete_repeat")).toHaveLength(1);
+      expect(sent(hass, "plan/repeat/delete")).toHaveLength(1);
       expect(windowText(card)).toContain(end);
     });
 });
@@ -410,7 +411,7 @@ describe("the sheet closed while it saves", () => {
     await flush(card);
     expect(all(card, "dialog")).toHaveLength(0);
     expect(snack(card)).toBe("Gemmer stadig for Ida (1 af 1)…");
-    present(holds[0]).resolve({ saved: true });
+    present(holds[0]).resolve({ after_error: false });
     await flush(card);
     expect(sent(hass, "plan/save")).toHaveLength(1);
     expect(snack(card)).toBe("Gemt for Ida i dag.");

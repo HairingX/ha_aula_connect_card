@@ -18,8 +18,16 @@ const TEXTS = {
   refresh: ["Refresh", "Opdater"],
   refreshingNow: ["Refreshing…", "Opdaterer…"],
   notLoaded: [
-    "Aula Connect is not loaded. Install the Aula Connect integration.",
-    "Aula Connect er ikke indlæst. Installér integrationen Aula Connect.",
+    "Aula Connect is not loaded, or too old for this dashboard. Install or update the Aula Connect integration.",
+    "Aula Connect er ikke indlæst, eller for gammel til dette dashboard. Installér eller opdatér integrationen Aula Connect.",
+  ],
+  updateIntegration: [
+    "This dashboard needs a newer Aula Connect. Update the Aula Connect integration in HACS.",
+    "Dette dashboard kræver en nyere Aula Connect. Opdatér integrationen Aula Connect i HACS.",
+  ],
+  updateDashboard: [
+    "Aula Connect is newer than this dashboard understands. Update the Aula Connect dashboard in HACS.",
+    "Aula Connect er nyere, end dette dashboard forstår. Opdatér dashboardet Aula Connect i HACS.",
   ],
   noChildren: [
     "Aula Connect has no children set up, or shares none with you.",
@@ -51,7 +59,6 @@ const TEXTS = {
   more: ["+{n}", "+{n}"],
   weekend: ["Weekend", "Weekend"],
   noTimetableInAula: ["No timetable in Aula", "Intet skema i Aula"],
-  allCancelled: ["All lessons cancelled", "Alle timer aflyst"],
   noSchoolDays: ["No school days", "Ingen skoledage"],
   // Blocks
   blockTask: ["Important", "Vigtigt"],
@@ -111,6 +118,7 @@ const TEXTS = {
   answerDeclined: ["Not attending", "Deltager ikke"],
   answerWaiting: ["Not answered yet", "Ikke besvaret endnu"],
   answerTentative: ["Maybe", "Måske"],
+  answerOther: ["Answered", "Besvaret"],
   deadline: ["Reply by", "Svarfrist"],
   deadlinePassed: ["Passed", "Overskredet"],
   attachments: ["Attachments", "Vedhæftede filer"],
@@ -716,6 +724,7 @@ const TEXTS = {
   planLockVacation: ["Vacation", "Ferie/fri"],
   planLockClosed: ["Closed", "Lukket"],
   planLockTooFar: ["More than a year ahead", "Mere end et år frem"],
+  planLockUnsupported: ["Planned in Aula", "Planlægges i Aula"],
   planNoCustody: [
     "Only a guardian with custody can plan the times.",
     "Kun en forælder med forældremyndighed kan planlægge tiderne.",
@@ -1574,6 +1583,10 @@ const TEXTS = {
   kgLockedTooFar: [
     "Not saved for {name}: {day} is more than a year ahead.",
     "Ikke gemt for {name}: {day} er mere end et år frem.",
+  ],
+  kgLockedUnsupported: [
+    "Not saved for {name}: {day} can only be planned in Aula.",
+    "Ikke gemt for {name}: {day} kan kun planlægges i Aula.",
   ],
   kgPickupNotSent: [
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",

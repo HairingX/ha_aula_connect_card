@@ -5,7 +5,14 @@
  */
 
 import { isWeekend, startOfWeek, weekNumber } from "../core/dates.ts";
-import type { Birthday, CalendarEvent, Day, PackChange, PackContent } from "../core/types.ts";
+import type {
+  Birthday,
+  CalendarEvent,
+  Day,
+  Lesson,
+  PackChange,
+  PackContent,
+} from "../core/types.ts";
 import {
   isHolidayEvent,
   isSchoolDay,
@@ -15,7 +22,6 @@ import {
   type EventSpan,
 } from "./days.ts";
 import {
-  isCancelled,
   lessonTime,
   mergeLessons,
   schoolHours,
@@ -44,18 +50,11 @@ function drawnBlocks(blocks: readonly BlockId[]): BlockId[] {
   return [...new Set(blocks.map((id) => (id === "pack" ? "task" : id)))];
 }
 
-/** A lesson's status as shown: a substitute, or another change in Aula's own words. */
-export type LessonStatus =
-  | {
-      /** A substitute teacher. */
-      readonly kind: "substitute";
-    }
-  | {
-      /** Another change. */
-      readonly kind: "other";
-      /** Aula's own words for it. */
-      readonly text: string;
-    };
+/** A lesson's status as shown: a substitute teacher. */
+export interface LessonStatus {
+  /** A substitute teacher. */
+  readonly kind: "substitute";
+}
 
 /** A row of a day's timetable with lessons: one, or back-to-back ones that are the same. */
 export interface LessonRow {
@@ -71,8 +70,6 @@ export interface LessonRow {
   readonly time: LessonTime | undefined;
   /** A change Aula reports, such as a substitute. */
   readonly status: LessonStatus | undefined;
-  /** Whether they are cancelled: they count for no school hours. */
-  readonly cancelled: boolean;
 }
 
 /** A row of a day's timetable: a block of lessons, or a break. */
@@ -184,9 +181,8 @@ function commentsOf(view: DayView, rules: ContentRules): NoteView[] {
   return view.notes.filter((note) => !isImportant(note)).map((note) => noteView(note, rules.namer));
 }
 
-function status(value: string | null): LessonStatus | undefined {
-  if (value === null || value.trim() === "" || value === "normal") return undefined;
-  return value === "substitute" ? { kind: "substitute" } : { kind: "other", text: value };
+function status(value: Lesson["status"]): LessonStatus | undefined {
+  return value === null ? undefined : { kind: value };
 }
 
 /**
@@ -210,7 +206,6 @@ export function dayContent(
           also: [],
           time: isToday ? lessonTime(entry.block, now) : undefined,
           status: status(entry.block.lesson.status),
-          cancelled: isCancelled(entry.block.lesson),
         },
   );
   const whole = view.events.filter((event) => isWholeDay(event, view.day, zone));

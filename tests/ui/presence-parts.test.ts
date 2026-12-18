@@ -17,7 +17,7 @@ import {
 } from "../../src/ui/presence.ts";
 import { PlanRecords, type PlanRecord } from "../../src/ui/records.ts";
 import { present } from "../fake-hass.ts";
-import { plansOf as fixture, THURSDAYS } from "../fixtures/plans.ts";
+import { plansOf as fixture, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -138,7 +138,7 @@ describe("the overview's times", () => {
       item,
       on: {
         data: on.data,
-        day: { ...on.day, plan: plan && { ...THURSDAYS, ...plan } },
+        day: { ...on.day, plan: plan && { ...THURSDAYS_PLAN, ...plan } },
       },
       record: undefined,
       listed: undefined,
@@ -148,13 +148,15 @@ describe("the overview's times", () => {
 
   it("says when a child comes where it says not how it goes, and nothing where it says neither", () => {
     expect(
-      plain(shown(overviewTimes(row({ type: null, exit: null }), TODAY, CTX, actions(true), show))),
+      plain(
+        shown(overviewTimes(row({ exit_type: null, exit: null }), TODAY, CTX, actions(true), show)),
+      ),
     ).toBe("Kommer 08.00 Ret");
     expect(
       plain(
         shown(
           overviewTimes(
-            row({ type: null, exit: null, entry: null }),
+            row({ exit_type: null, exit: null, entry: null }),
             TODAY,
             CTX,
             actions(true),

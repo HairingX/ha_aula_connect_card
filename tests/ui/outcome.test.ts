@@ -139,7 +139,7 @@ describe("a tap whose answer was lost, asked of Aula Connect", () => {
     const made = await lost(state);
     follow(state, made);
     made.lost = false;
-    answer({ status: "unknown" });
+    answer({ status: "not_sent" });
     await vi.advanceTimersByTimeAsync(0);
     expect(made.error).toBeInstanceOf(ChangeFailed);
     expect((made.error as ChangeFailed).lost).toBe(true);
@@ -236,7 +236,7 @@ describe("a step held by its own listed change read back in part", () => {
     list(waiting, { ...SICK, found: { "1001": "done" } });
     const made = step({
       error: new ChangeFailed(
-        { code: "unknown", message: "", translation_placeholders: { unsettled_id: "u1" } },
+        { code: "outcome_unknown", message: "", translation_placeholders: { unsettled_id: "u1" } },
         { type: "aula_connect/sick/report" },
       ),
       held: { id: "u1", same: true },
@@ -282,7 +282,7 @@ describe("the button that closes a window acting in Aula", () => {
     expect(closeText(CTX.t, [step(), step({ busy: true })])).toBe("Luk");
     expect(closeText(CTX.t, [step({ done: true })])).toBe("Luk");
     expect(closeText(CTX.t, [step()], true)).toBe("Luk");
-    expect(closeText(CTX.t, [step({ error: failed("unknown") })])).toBe("Luk");
+    expect(closeText(CTX.t, [step({ error: failed("outcome_unknown") })])).toBe("Luk");
     expect(
       closeText(CTX.t, [
         step({ error: new ChangeFailed(lostCommand(), { type: "aula_connect/sick/report" }) }),

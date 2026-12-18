@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { EventDetails } from "../../src/core/types.ts";
+import type { EventAnswerRead, EventDetails } from "../../src/core/types.ts";
 import type { LessonRow } from "../../src/model/blocks.ts";
 import { detailView, eventDetail, lessonDetail, type EventLoad } from "../../src/model/details.ts";
 import type { SubjectLabel } from "../../src/model/subjects.ts";
@@ -34,7 +34,6 @@ const ROW: LessonRow = {
   also: [],
   time: undefined,
   status: { kind: "substitute" },
-  cancelled: false,
 };
 
 const LOADING: EventLoad = { details: undefined, loading: true, error: undefined };
@@ -51,10 +50,10 @@ const DETAILS: EventDetails = {
   creator: { name: "Karen Lund", role: "teacher" },
   co_organizers: ["Mette Juhl"],
   invited_groups: ["3.B"],
-  invited: 24,
-  answered: 21,
+  invited_count: 24,
+  answered_count: 21,
   response_required: true,
-  response_deadline: local("2026-12-25", "23:00"),
+  deadline: local("2026-12-25", "23:00"),
   deadline_passed: true,
   answer: null,
   answered_at: null,
@@ -63,7 +62,7 @@ const DETAILS: EventDetails = {
     end: local("2026-12-30", "14:30"),
     location: "B12",
   },
-  attachments: 2,
+  attachment_count: 2,
   private: true,
   deleted: false,
   can_answer: false,
@@ -164,7 +163,7 @@ describe("an event's window", () => {
       coOrganizers: ["Mette Juhl"],
       groups: ["3.B"],
       invited: { invited: 24, answered: 21 },
-      deadline: { at: DETAILS.response_deadline, day: "2026-12-25", passed: true },
+      deadline: { at: DETAILS.deadline, day: "2026-12-25", passed: true },
       attachments: 2,
       private: true,
       loading: false,
@@ -192,7 +191,10 @@ describe("an event's window", () => {
   });
 
   it("says a deadline passed only where no answer was given by it", () => {
-    const passed = (answer: string | null, response_required = true): boolean | undefined =>
+    const passed = (
+      answer: EventAnswerRead | null,
+      response_required = true,
+    ): boolean | undefined =>
       eventDetail(MEETING, loaded({ answer, response_required }), ZONE).deadline?.passed;
     expect(passed(null)).toBe(true);
     expect(passed("waiting")).toBe(true);
@@ -216,7 +218,7 @@ describe("an event's window", () => {
   it("counts no one where Aula invites no one, and leaves out a deadline it has not", () => {
     const view = eventDetail(
       MEETING,
-      loaded({ invited: 0, response_deadline: null, booked: null }),
+      loaded({ invited_count: 0, deadline: null, booked: null }),
       ZONE,
     );
     expect(view.invited).toBeUndefined();

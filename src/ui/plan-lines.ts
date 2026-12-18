@@ -19,6 +19,7 @@ export const LOCKS: Readonly<Record<PlanLock, TextKey>> = {
   vacation: "planLockVacation",
   closed: "planLockClosed",
   too_far: "planLockTooFar",
+  unsupported: "planLockUnsupported",
 };
 
 /** Each way home, as Aula names it. */
@@ -40,7 +41,7 @@ export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string
   const { t } = ctx;
   const at = plan.exit === null ? "" : clockText(plan.exit, ctx);
   const name = plan.exit_with === null ? "" : whoText(plan.exit_with, data);
-  switch (plan.type) {
+  switch (plan.exit_type) {
     case "picked_up_by":
       if (name === "") return at === "" ? t("planTypePickedUpBy") : t("planLeaves", { time: at });
       return at === "" ? t("planPickedUp", { name }) : t("planPickedUpAt", { time: at, name });

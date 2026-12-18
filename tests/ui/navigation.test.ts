@@ -6,7 +6,7 @@ import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { OPENING_HOURS, todayOf } from "../fixtures/family.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { all, mount, type Card } from "../fixtures/mount.ts";
-import { allDay, EVERY_CHANGE, local, plusDays, weekData } from "../fixtures/week.ts";
+import { allDay, EVERY_CHANGE, idOf, local, plusDays, weekData } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
   allowing,
@@ -63,7 +63,7 @@ function focused(card: Card): Element | null {
 // Today locked for Ida, as Aula locks a day the institution is closed.
 function lockedToday(lock: string | null, custody = true) {
   return commands({
-    "aula_connect/plans/subscribe": (message) => {
+    "aula_connect/plan/subscribe": (message) => {
       const plans = plansOf(message);
       const days = plans.days as Record<string, unknown>[];
       return {
@@ -150,10 +150,10 @@ describe("the overview's child", () => {
   it("opens the child's window from its vacation, which it shows in place of the presence", async () => {
     const { card, hass } = await overview({
       commands: commands({
-        "aula_connect/vacations": (message) => ({
+        "aula_connect/vacation/list": (message) => ({
           vacations:
             message.child_id === 1001
-              ? [{ id: 1, start: TODAY, end: "2026-10-30", comment: "", editable: true }]
+              ? [{ id: 1, start: TODAY, end: "2026-10-31", comment: "", editable: true }]
               : [],
         }),
       }),
@@ -171,10 +171,10 @@ describe("the overview's child", () => {
     const { card } = await overview({
       today: (child) => ({ ...todayOf(child), presence: null }),
       commands: commands({
-        "aula_connect/vacations": (message) => ({
+        "aula_connect/vacation/list": (message) => ({
           vacations:
             message.child_id === 1001
-              ? [{ id: 1, start: TODAY, end: TODAY, comment: "", editable: true }]
+              ? [{ id: 1, start: TODAY, end: plusDays(TODAY, 1), comment: "", editable: true }]
               : [],
         }),
       }),
@@ -203,7 +203,7 @@ describe("the overview's child", () => {
   it("shows no times of the day where Aula Connect sends none", async () => {
     const { card } = await overview({
       commands: commands({
-        "aula_connect/plans/subscribe": () => {
+        "aula_connect/plan/subscribe": () => {
           throw wsError("unknown_command", "Unknown command.");
         },
       }),
@@ -292,7 +292,7 @@ describe("the overview's times", () => {
       today: (child) => {
         const day = todayOf(child);
         const shown = day.presence as Record<string, unknown>;
-        return { ...day, presence: { ...shown, planned_in: null, planned_out: null } };
+        return { ...day, presence: { ...shown, planned_entry: null, planned_exit: null } };
       },
     });
     expect(texts(card, ".presence")).toEqual(["Mødt 07.05"]);
@@ -316,7 +316,7 @@ describe("the overview's hours", () => {
     const { card } = await overview({
       today: (child) => ({ ...todayOf(child), presence: null }),
       commands: commands({
-        "aula_connect/plans/subscribe": () => {
+        "aula_connect/plan/subscribe": () => {
           throw wsError("unknown_command", "Unknown command.");
         },
       }),
@@ -337,7 +337,7 @@ describe("the overview's hours", () => {
       ),
     };
     const { card, hass } = await overview({
-      commands: commands({ "aula_connect/opening_hours": () => closures }),
+      commands: commands({ "aula_connect/opening_hours/get": () => closures }),
     });
     await tap(card, '.ov-coming-row [data-detail="closed|1001|2026-11-02"]');
     expect(titles(card)).toEqual(["Åbningstider"]);
@@ -350,7 +350,7 @@ describe("the overview's hours", () => {
   it("are plain text where the institution's hours could not be had", async () => {
     const { card } = await overview({
       commands: commands({
-        "aula_connect/opening_hours": (message) => {
+        "aula_connect/opening_hours/get": (message) => {
           if (message.child_id === 1001) throw new Error("down");
           return OPENING_HOURS;
         },
@@ -370,10 +370,10 @@ describe("the overview's events of the whole day", () => {
     // At 19:30 the institution has closed: Friday is the day shown.
     const { card } = await overview({ clock: local("2026-10-29", "19:30") });
     expect(texts(card, ".facts .fact-open")).toEqual(["Skolefoto", "Skolefoto"]);
-    await tap(card, '[data-detail="fact|1001|e1"]');
+    await tap(card, '[data-detail="fact|1001|901"]');
     expect(titles(card)).toEqual(["Skolefoto"]);
     await tap(card, "dialog .detail-close");
-    expect(focused(card)?.getAttribute("data-detail")).toBe("fact|1001|e1");
+    expect(focused(card)?.getAttribute("data-detail")).toBe("fact|1001|901");
   });
 });
 
@@ -382,10 +382,10 @@ describe("the week's holidays", () => {
     const { card } = await mount("aula-connect-week-card", "before-holiday", {
       config: { children: [1001] },
     });
-    await tap(card, '.holiday-row [data-detail="holiday|1001|h42"]');
+    await tap(card, `.holiday-row [data-detail="holiday|1001|${String(idOf("h42"))}"]`);
     expect(titles(card)).toEqual(["Efterårsferie"]);
     await tap(card, "dialog .detail-close");
-    expect(focused(card)?.getAttribute("data-detail")).toBe("holiday|1001|h42");
+    expect(focused(card)?.getAttribute("data-detail")).toBe(`holiday|1001|${String(idOf("h42"))}`);
   });
 });
 
@@ -472,7 +472,6 @@ describe("windows opened from the child's window", () => {
           child_found: true,
           same_institution: true,
           sick_today: false,
-          would_send: true,
         }),
         "aula_connect/threads": () => ({ threads: [] }),
       }),
@@ -506,11 +505,10 @@ describe("Coming and going's absence", () => {
           child_found: true,
           same_institution: true,
           sick_today: false,
-          would_send: true,
         }),
         "aula_connect/threads": () => ({ threads: [] }),
-        "aula_connect/vacations": () => ({ vacations: [] }),
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
       }),
     });
     await tap(card, '.absence-actions [data-detail="sick"]');

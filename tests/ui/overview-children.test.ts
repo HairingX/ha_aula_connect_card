@@ -368,7 +368,7 @@ describe("the overview in rows", () => {
       return {
         ...data,
         tasks: data.tasks
-          .map((task): Task => (task.id === 7 ? { ...task, date: "2026-11-05" } : task))
+          .map((task): Task => (task.id === "7" ? { ...task, date: "2026-11-05" } : task))
           .filter((task) => task.date === THURSDAY || task.date === "2026-11-05"),
       };
     };
@@ -422,8 +422,8 @@ describe("the overview's board, the children's own", () => {
           return {
             ...data,
             tasks: data.tasks.map((task) => {
-              if (task.id === 3) return { ...task, subject: "" };
-              if (task.id === 7) return { ...task, subject: "", title: null, content: "" };
+              if (task.id === "3") return { ...task, subject: "" };
+              if (task.id === "7") return { ...task, subject: "", title: null, content: "" };
               return task;
             }),
           };
@@ -469,11 +469,11 @@ describe("the overview's board, the children's own", () => {
       "thu-1000",
       options({
         commands: {
-          "aula_connect/vacations": (message) =>
+          "aula_connect/vacation/list": (message) =>
             message.child_id === 1002
               ? {
                   vacations: [
-                    { id: 1, start: THURSDAY, end: "2026-10-30", comment: "", editable: true },
+                    { id: 1, start: THURSDAY, end: "2026-10-31", comment: "", editable: true },
                   ],
                 }
               : { vacations: [] },
@@ -508,10 +508,10 @@ describe("the overview's heads and odd days", () => {
 
   // Oskar on a vacation today and tomorrow.
   const OSKAR_AWAY = {
-    "aula_connect/vacations": (message: Record<string, unknown>) =>
+    "aula_connect/vacation/list": (message: Record<string, unknown>) =>
       message.child_id === 1002
         ? {
-            vacations: [{ id: 1, start: THURSDAY, end: "2026-10-30", comment: "", editable: true }],
+            vacations: [{ id: 1, start: THURSDAY, end: "2026-10-31", comment: "", editable: true }],
           }
         : { vacations: [] },
   };
@@ -536,7 +536,7 @@ describe("the overview's heads and odd days", () => {
       options({
         commands: {
           ...options().commands,
-          "aula_connect/plans/subscribe": (message) => {
+          "aula_connect/plan/subscribe": (message) => {
             const plans = plansOf(message);
             const days = plans.days as Record<string, unknown>[];
             return {
@@ -551,7 +551,11 @@ describe("the overview's heads and odd days", () => {
         },
       });
     const heads: string[] = [];
-    for (const fields of [{}, { type: "go_home_with" }, { type: "send_home", exit_with: null }]) {
+    for (const fields of [
+      {},
+      { exit_type: "go_home_with" },
+      { exit_type: "send_home", exit_with: null },
+    ]) {
       const { card } = await mount(OVERVIEW, "thu-1000", plan(fields));
       heads.push(texts(card, ".nx-child .ov-big")[0] ?? "");
       unmountAll();
@@ -565,8 +569,8 @@ describe("the overview's heads and odd days", () => {
       return {
         ...data,
         tasks: data.tasks.map((task): Task => {
-          if (task.id === 3) return { ...task, subject: "", title: null };
-          if (task.id === 7) return { ...task, subject: "", title: "Glosetest", content: "" };
+          if (task.id === "3") return { ...task, subject: "", title: null };
+          if (task.id === "7") return { ...task, subject: "", title: "Glosetest", content: "" };
           return task;
         }),
       };
@@ -592,7 +596,7 @@ describe("the overview's heads and odd days", () => {
         setup: (hass) => {
           hass.connection.feeds = {
             "aula_connect/week/subscribe": (message) => {
-              if (message.child_id === IDA) throw wsError("home_assistant_error", "not reachable");
+              if (message.child_id === IDA) throw wsError("not_found", "Child not found");
               return undefined;
             },
           };

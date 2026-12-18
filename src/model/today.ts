@@ -8,7 +8,7 @@
 import { instant } from "../core/dates.ts";
 import type { Fact, TimedEvent } from "./blocks.ts";
 import { isWholeDay, spanOn, type DayView } from "./days.ts";
-import { isCancelled, lessonTime, mergeLessons, schoolHours, type LessonBlock } from "./lessons.ts";
+import { lessonTime, mergeLessons, schoolHours, type LessonBlock } from "./lessons.ts";
 
 /** What is left of today. */
 export interface TodayRest {
@@ -37,9 +37,7 @@ export function todayRest(
   zone: string,
   facts: readonly Fact[] = [],
 ): TodayRest | undefined {
-  const running = mergeLessons(view.lessons.filter((lesson) => !isCancelled(lesson))).find(
-    (block) => lessonTime(block, now) === "now",
-  );
+  const running = mergeLessons(view.lessons).find((block) => lessonTime(block, now) === "now");
   const hours = schoolHours(view.lessons);
   const ends = hours && !ended(hours.end, hours.start, now) ? hours.end : undefined;
   const events = view.events

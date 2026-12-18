@@ -79,7 +79,7 @@ async function openFlow(card: Card, flow: Flow): Promise<void> {
 
 const BUTTON = { add: ADD, delete: DELETE } as const;
 const NAMED = { add: "Tilføj henteansvarlig", delete: "Slet henteansvarlig" } as const;
-const COMMAND = { add: "pickup/add", delete: "pickup/delete" } as const;
+const COMMAND = { add: "pickup/create", delete: "pickup/delete" } as const;
 
 async function run(
   flow: Flow,
@@ -92,7 +92,7 @@ async function run(
     config: { children: [1001] },
     ...(language ? { language } : {}),
     commands: commands({
-      "aula_connect/pickup/delete": () => ({ deleted: true }),
+      "aula_connect/pickup/delete": () => ({ after_error: false }),
       [`aula_connect/${COMMAND[flow]}`]: answer,
       ...extra,
     }),
@@ -110,7 +110,7 @@ for (const flow of ["add", "delete"] as const) {
 
   describe(`Henteansvarlige's ${flow} window`, () => {
     it("says it is done, through one send, its one button naming what it does", async () => {
-      const { card, hass, views } = await run(flow, () => ({ added: true, deleted: true }));
+      const { card, hass, views } = await run(flow, () => ({ after_error: false }));
       clean(views);
       expect(views[0]).toContain(NAMED[flow]);
       expect(windowText(card)).toContain(done);
@@ -118,11 +118,7 @@ for (const flow of ["add", "delete"] as const) {
     });
 
     it("says it is done where Aula answered with an error", async () => {
-      const { card, views } = await run(flow, () => ({
-        added: true,
-        deleted: true,
-        after_error: true,
-      }));
+      const { card, views } = await run(flow, () => ({ after_error: true }));
       clean(views);
       expect(windowText(card)).toContain(
         `Aula svarede med en fejl, men ${done.replace(/\.$/, "")}.`,
@@ -135,7 +131,7 @@ for (const flow of ["add", "delete"] as const) {
         tab: "pickup",
         config: { children: [1001] },
         commands: commands({
-          "aula_connect/pickup/delete": () => ({ deleted: true }),
+          "aula_connect/pickup/delete": () => ({ after_error: false }),
           [`aula_connect/${COMMAND[flow]}`]: held(holds),
         }),
       });
@@ -148,7 +144,7 @@ for (const flow of ["add", "delete"] as const) {
       await tap(card, button);
       await flush(card);
       expect(sent(hass, COMMAND[flow])).toHaveLength(1);
-      present(holds[0]).resolve({ added: true, deleted: true });
+      present(holds[0]).resolve({ after_error: false });
       await flush(card);
       clean(frames.stop());
       expect(windowText(card)).toContain(done);
@@ -176,7 +172,7 @@ for (const flow of ["add", "delete"] as const) {
 
     it("offers it again where Aula Connect could not note it", async () => {
       const { card, views } = await run(flow, () => {
-        throw failing("home_assistant_error", undefined, "not_written");
+        throw failing("not_sent", undefined, "not_written");
       });
       clean(views);
       expect(windowText(card)).toContain(
@@ -193,9 +189,9 @@ for (const flow of ["add", "delete"] as const) {
         const { card, hass, views } = await run(
           flow,
           () => {
-            throw failing("unknown", { unsettled_id: "u-own" });
+            throw failing("outcome_unknown", { unsettled_id: "u-own" });
           },
-          { "aula_connect/check": () => ({ result, found: {} }) },
+          { "aula_connect/unsettled/check": () => ({ result, found: {} }) },
         );
         clean(views);
         expect(windowText(card)).toContain(
@@ -211,8 +207,8 @@ for (const flow of ["add", "delete"] as const) {
         await flush(card);
         clean([views[views.length - 1] ?? "", ...frames.stop()]);
         expect(windowText(card)).toContain(end);
-        expect(sent(hass, "check")).toEqual([
-          { type: "aula_connect/check", unsettled_id: "u-own" },
+        expect(sent(hass, "unsettled/check")).toEqual([
+          { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
         ]);
         expect(sent(hass, COMMAND[flow])).toHaveLength(1);
         if (result === "not_done") expect(disabled(card, button)).toBe(false);
@@ -224,7 +220,7 @@ for (const flow of ["add", "delete"] as const) {
         tab: "pickup",
         config: { children: [1001] },
         commands: commands({
-          "aula_connect/pickup/delete": () => ({ deleted: true }),
+          "aula_connect/pickup/delete": () => ({ after_error: false }),
           [`aula_connect/${COMMAND[flow]}`]: () => {
             throw failing("unsettled", { unsettled_id: "u-same", same: "true" });
           },
@@ -254,7 +250,7 @@ for (const flow of ["add", "delete"] as const) {
         tab: "pickup",
         config: { children: [1001] },
         commands: commands({
-          "aula_connect/pickup/delete": () => ({ deleted: true }),
+          "aula_connect/pickup/delete": () => ({ after_error: false }),
           [`aula_connect/${COMMAND[flow]}`]: () => {
             present(link.hass).connection.emit("disconnected");
             throw lostCommand();
@@ -284,7 +280,7 @@ for (const flow of ["add", "delete"] as const) {
         tab: "pickup",
         config: { children: [1001] },
         commands: commands({
-          "aula_connect/pickup/delete": () => ({ deleted: true }),
+          "aula_connect/pickup/delete": () => ({ after_error: false }),
           [`aula_connect/${COMMAND[flow]}`]: held(holds),
         }),
       });
@@ -293,7 +289,7 @@ for (const flow of ["add", "delete"] as const) {
       await flush(card);
       find(card, "dialog", undefined, HTMLElement).dispatchEvent(new Event("close"));
       await flush(card);
-      present(holds[0]).resolve({ added: true, deleted: true });
+      present(holds[0]).resolve({ after_error: false });
       await flush(card);
       if (flow === "add") await tap(card, ".window-actions .filled-button");
       else if (all(card, '[data-detail="pickup|Mormor Grethe"]').length > 0)
@@ -306,7 +302,7 @@ for (const flow of ["add", "delete"] as const) {
       const { card, views } = await run(
         flow,
         () => {
-          throw failing("unknown", { unsettled_id: "u-own" });
+          throw failing("outcome_unknown", { unsettled_id: "u-own" });
         },
         {},
         "en",
@@ -333,11 +329,12 @@ describe("two entries' add, one refused", () => {
       tab: "pickup",
       children,
       commands: commands({
-        "aula_connect/pickup/add": (message) => {
-          if (message.entry_id === "entry-b") throw failing("unknown", { unsettled_id: "u-b" });
-          return { added: true };
+        "aula_connect/pickup/create": (message) => {
+          if (message.entry_id === "entry-b")
+            throw failing("outcome_unknown", { unsettled_id: "u-b" });
+          return { after_error: false };
         },
-        "aula_connect/check": () => ({ result: "not_done", found: {} }),
+        "aula_connect/unsettled/check": () => ({ result: "not_done", found: {} }),
       }),
     });
     await tap(card, ".window-actions .filled-button");
@@ -347,7 +344,7 @@ describe("two entries' add, one refused", () => {
     await flush(card);
     const views = frames.stop();
     clean(views);
-    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "pickup/create")).toHaveLength(2);
     expect(windowText(card)).toContain("Tilføjet for Ida.");
     await tap(card, "dialog .check-again button", "Tjek igen");
     await flush(card);
@@ -379,7 +376,7 @@ describe("a day's plan naming a new name", () => {
   it("adds the name, then saves the times, each once", async () => {
     const { card, hass, views } = await planWithName({});
     clean(views);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toHaveLength(1);
     expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
     expect(snack(card)).toBe("Gemt for Ida i dag.");
@@ -389,7 +386,7 @@ describe("a day's plan naming a new name", () => {
     const holds: Held[] = [];
     const { card, hass } = await presence({
       config: { children: [1001] },
-      commands: commands({ "aula_connect/pickup/add": held(holds) }),
+      commands: commands({ "aula_connect/pickup/create": held(holds) }),
     });
     await tap(card, row(1001, TODAY));
     await choose(card, "Hentes af");
@@ -400,10 +397,10 @@ describe("a day's plan naming a new name", () => {
     await flush(card);
     expect(sent(hass, "plan/save")).toEqual([]);
     expect(all(card, "dialog .kg-save")).toHaveLength(0);
-    present(holds[0]).resolve({ added: true });
+    present(holds[0]).resolve({ after_error: false });
     await flush(card);
     clean(frames.stop());
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toHaveLength(1);
     expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
   });
@@ -417,7 +414,7 @@ describe("a day's plan naming a new name", () => {
   ] as const)
     it(`sends no times where the add is refused with ${code}, and offers both again`, async () => {
       const { card, hass, views } = await planWithName({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw failing(code);
         },
       });
@@ -431,17 +428,17 @@ describe("a day's plan naming a new name", () => {
 
   it("holds the times while the add is not known, until Tjek igen finds it not done", async () => {
     const { card, hass, views } = await planWithName({
-      "aula_connect/pickup/add": () => {
-        throw failing("unknown", { unsettled_id: "u-own" });
+      "aula_connect/pickup/create": () => {
+        throw failing("outcome_unknown", { unsettled_id: "u-own" });
       },
-      "aula_connect/check": () => ({ result: "not_done", found: {} }),
+      "aula_connect/unsettled/check": () => ({ result: "not_done", found: {} }),
     });
     clean(views);
     expect(windowText(card)).toContain("Det kan ikke ses, om Faster Ruth blev tilføjet for Ida.");
     expect(disabled(card, "dialog .kg-save")).toBe(true);
     await tap(card, "dialog .kg-save");
     await flush(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
     expect(sent(hass, "plan/save")).toEqual([]);
     expect(windowText(card)).toContain(
       "Kan gemmes, når det er tjekket, om Faster Ruth blev tilføjet.",
@@ -470,21 +467,21 @@ describe("a day's plan naming a new name", () => {
       expect(windowText(card)).toContain(said);
       await tap(card, "dialog .kg-save");
       await flush(card);
-      expect(sent(hass, "pickup/add")).toHaveLength(1);
+      expect(sent(hass, "pickup/create")).toHaveLength(1);
       expect(sent(hass, "plan/save")).toHaveLength(2);
     });
 
   it("says the name added and the times held where the save is not known", async () => {
     const { card, hass, views } = await planWithName({
       "aula_connect/plan/save": () => {
-        throw failing("unknown", { unsettled_id: "u-own" });
+        throw failing("outcome_unknown", { unsettled_id: "u-own" });
       },
     });
     clean(views);
     expect(windowText(card)).toContain("Faster Ruth er tilføjet som henteansvarlig for Ida.");
     expect(windowText(card)).toContain("så det kan ikke ses, om Idas tider i dag blev gemt.");
     expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
   });
 
   it("says it in English", async () => {
@@ -492,8 +489,8 @@ describe("a day's plan naming a new name", () => {
       language: "en",
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
-          throw failing("unknown", { unsettled_id: "u-own" });
+        "aula_connect/pickup/create": () => {
+          throw failing("outcome_unknown", { unsettled_id: "u-own" });
         },
       }),
     });

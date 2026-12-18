@@ -819,16 +819,16 @@ describe("a reply or a read mark Aula answered with an error", () => {
   it("reads a reply back where it cannot be seen whether it went, and sends it again on a tap", async () => {
     const { card, hass } = await reply({
       "aula_connect/thread/reply": outcomes(["unknown", "after"], { read: true }),
-      "aula_connect/check": checks(["unknown", "not_done"]),
+      "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
     });
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, "dialog .window-actions button", "Send svar til alle").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(asked(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(asked(hass.callWS.mock.calls, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .window-actions button", "Send svar til alle");
@@ -841,7 +841,7 @@ describe("a reply or a read mark Aula answered with an error", () => {
   it("takes a reply found sent on reading back as sent", async () => {
     const { card, hass } = await reply({
       "aula_connect/thread/reply": outcomes(["unknown"]),
-      "aula_connect/check": checks(["done"]),
+      "aula_connect/unsettled/check": checks(["done"]),
     });
     await tap(card, "dialog .check-again button", "Tjek igen");
     await settled(card);
@@ -856,7 +856,7 @@ describe("a reply or a read mark Aula answered with an error", () => {
       children: READING,
       commands: commands({
         "aula_connect/thread/read": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, '[data-detail="thread|601"]');
@@ -865,8 +865,8 @@ describe("a reply or a read mark Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, "dialog .window-actions button", "Markér som læst").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(asked(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(asked(hass.callWS.mock.calls, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(windowText(card)).toContain("Markeret som læst");
     expect(texts(card, "dialog .after-error")).toEqual([after("tråden er markeret som læst")]);

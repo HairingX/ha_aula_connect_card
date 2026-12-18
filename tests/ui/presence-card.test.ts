@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { addDays } from "../../src/core/dates.ts";
+
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { toggleChild } from "../../src/core/selection.ts";
@@ -126,7 +128,7 @@ describe("Tider", () => {
   it("unfolds the days coming a week at a time, reading the weeks beyond the next apart", async () => {
     const { card, hass } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) =>
+        "aula_connect/plan/subscribe": (message) =>
           message.start === "2026-11-16" ? undefined : plansOf(message),
       }),
     });
@@ -144,7 +146,7 @@ describe("Tider", () => {
     expect(texts(card, ".kg-coming-day .window-note")).toContain("Henter tider fra Aula…");
     expect(
       hass.connection.subscriptions
-        .filter((item) => item.message.type === "aula_connect/plans/subscribe")
+        .filter((item) => item.message.type === "aula_connect/plan/subscribe")
         .map((item) => item.message.start),
     ).toContain("2026-11-09");
   });
@@ -152,7 +154,7 @@ describe("Tider", () => {
   it("names a closed day by the institution's closed days, and the hours where children's differ", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const answer = plansOf(message);
           const days = answer.days as Record<string, unknown>[];
           return {
@@ -160,11 +162,11 @@ describe("Tider", () => {
             days: days.map((day) => (day.date === FRIDAY ? { ...day, locked: "closed" } : day)),
           };
         },
-        "aula_connect/opening_hours": (message) =>
+        "aula_connect/opening_hours/get": (message) =>
           message.child_id === 1001
             ? {
                 ...OPENING_HOURS,
-                closed_days: [{ name: "Planlægningsdag", start: FRIDAY, end: FRIDAY }],
+                closed_days: [{ name: "Planlægningsdag", start: FRIDAY, end: addDays(FRIDAY, 1) }],
               }
             : {
                 ...OPENING_HOURS,
@@ -183,25 +185,27 @@ describe("Tider", () => {
 
   it("waits for the times, and offers them again where Aula Connect would not give them", async () => {
     const { card } = await presence({
-      commands: commands({ "aula_connect/plans/subscribe": () => undefined }),
+      commands: commands({ "aula_connect/plan/subscribe": () => undefined }),
     });
     expect(texts(card, ".kg-tider .window-note")).toEqual(["Henter tider fra Aula…"]);
     expect(all(card, ".kg-coming")).toHaveLength(0);
     unmountAll();
     forget();
-    const { card: refused, hass } = await presence({
+    let asked = 0;
+    const { card: refused } = await presence({
       setup: (fake) => {
         fake.connection.feeds = {
-          "aula_connect/plans/subscribe": () => {
-            throw wsError("not_found", "Child not found");
+          "aula_connect/plan/subscribe": () => {
+            asked += 1;
+            throw wsError("not_found", "Child not found", "child_not_found");
           },
         };
       },
     });
     expect(texts(refused, ".kg-error")).toEqual(["Tiderne kunne ikke hentes fra Aula."]);
-    const before = sent(hass, "children").length;
+    const before = asked;
     await tap(refused, ".kg-retry");
-    expect(sent(hass, "children").length).toBe(before + 1);
+    expect(asked).toBeGreaterThan(before);
   });
 
   it("shows a day that may not be planned as a line, saying why", async () => {
@@ -212,7 +216,7 @@ describe("Tider", () => {
     forget();
     const { card: custody } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => ({ ...plansOf(message), custody: false }),
+        "aula_connect/plan/subscribe": (message) => ({ ...plansOf(message), custody: false }),
       }),
     });
     expect(texts(custody, ".kg-tider > .kg-rows .kg-row-note")).toEqual([
@@ -224,7 +228,7 @@ describe("Tider", () => {
     forget();
     const { card: away } = await presence({
       commands: commands({
-        "aula_connect/plans/subscribe": (message) => {
+        "aula_connect/plan/subscribe": (message) => {
           const answer = plansOf(message);
           const days = answer.days as Record<string, unknown>[];
           return message.child_id === 1001
@@ -290,7 +294,7 @@ describe("the sheet", () => {
         comment: "Tager cyklen med",
         spare_time: null,
         repeat: "never",
-        repeat_to: "2026-12-17",
+        repeat_end: "2026-12-18",
       },
     ]);
     expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
@@ -380,7 +384,7 @@ describe("a day not saved", () => {
       commands: commands({
         "aula_connect/plan/save": () => {
           if (fail) throw wsError("home_assistant_error", "Aula is down");
-          return { saved: true };
+          return { after_error: false };
         },
       }),
     });
@@ -459,12 +463,11 @@ describe("a day not saved", () => {
   });
 
   it("says where Aula refused it or the institution's hours changed", async () => {
-    let code = "not_allowed";
-    let message = "No";
+    const refusal: { code: string; key?: string } = { code: "not_allowed" };
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw wsError(code, message);
+          throw wsError(refusal.code, "No", refusal.key);
         },
       }),
     });
@@ -473,15 +476,15 @@ describe("a day not saved", () => {
       "Aula afviste Idas tider. Ret dem, eller prøv i Aula.",
     ]);
     expect(texts(card, "#kg-save-note")).toEqual(["Ret Idas tider for at gemme igen."]);
-    code = "invalid_format";
-    message = "Not sent: a time is outside the institution's hours, 06:30 to 17:00";
+    refusal.code = "service_validation_error";
+    refusal.key = "plan_outside_hours";
     await write(card, "#kg-exit", "14:00");
-    const asked = sent(hass, "opening_hours").length;
+    const asked = sent(hass, "opening_hours/get").length;
     await save(card);
     expect(texts(card, "dialog .kg-result")).toEqual([
       "Ikke gemt for Ida: Idas institution har nu åbent 06.30–17.00 torsdag 29. okt.",
     ]);
-    expect(sent(hass, "opening_hours").length).toBeGreaterThan(asked);
+    expect(sent(hass, "opening_hours/get").length).toBeGreaterThan(asked);
   });
 });
 
@@ -491,11 +494,11 @@ describe("a day not confirmed", () => {
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/save": () => {
-          throw Object.assign(wsError("unknown", "No answer"), {
+          throw Object.assign(wsError("outcome_unknown", "No answer"), {
             translation_placeholders: { unsettled_id: "u-own" },
           });
         },
-        "aula_connect/check": () => ({ result: results.shift() }),
+        "aula_connect/unsettled/check": () => ({ result: results.shift() }),
       }),
     });
     await sendIdaHome(card);
@@ -522,10 +525,10 @@ describe("a day not confirmed", () => {
     await tap(card, "dialog .check-again button");
     await settled(card);
     expect(all(card, "dialog .check-again button")).toHaveLength(0);
-    expect(sent(hass, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(sent(hass, "plan/save")).toHaveLength(2);
   });
@@ -571,7 +574,7 @@ describe("a save Aula Connect refused before sending it", () => {
   });
 
   it("says Aula Connect could not note it, and offers it again, where it was not written", async () => {
-    expect(await refused("home_assistant_error", "not_written")).toContain(
+    expect(await refused("not_sent", "not_written")).toContain(
       "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen.",
     );
   });

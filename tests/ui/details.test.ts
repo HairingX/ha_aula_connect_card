@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
-import type { CalendarEvent, EventDetails } from "../../src/core/types.ts";
+import type { CalendarEvent, EventAnswerRead, EventDetails } from "../../src/core/types.ts";
 import { eventDetail, type EventLoad, type LessonDetail } from "../../src/model/details.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { detailDialog } from "../../src/ui/details.ts";
-import { present, settle, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, settle, wsError } from "../fake-hass.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -120,7 +120,7 @@ describe("an event's window", () => {
     const answer = held(hass);
     await tap(card, "|4711");
     expect(hass.callWS).toHaveBeenLastCalledWith({
-      type: "aula_connect/event",
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       child_id: 1001,
       event_id: 4711,
@@ -132,7 +132,7 @@ describe("an event's window", () => {
     expect(text(card, ".detail-ticket")).toBe("fre 30 14.00–17.00 Fredag 30. oktober, B12");
     expect(shown(card)).toContain("Henter fra Aula…");
     expect(all(card, '[data-block="timetable"] .lessons')).toHaveLength(1);
-    answer.resolve(EVENT_DETAILS[4711]);
+    answer.resolve({ event: EVENT_DETAILS[4711] });
     await settle();
     await card.updateComplete;
     expect(text(card, ".detail-ticket")).toBe(
@@ -205,7 +205,18 @@ describe("an event's window", () => {
   });
 
   it("asks nothing for an event whose id Aula would not know", async () => {
-    const { card, hass } = await mount(WEEK, "thu-1930", { config: { children: [1001] } });
+    sendingOffContract();
+    const scenario = scenarioNamed("thu-1930");
+    const { card, hass } = await mount(WEEK, "thu-1930", {
+      config: { children: [1001] },
+      week: (child) => {
+        const week = scenario.data(child);
+        return {
+          ...week,
+          events: week.events.map((event) => (event.id === 901 ? { ...event, id: "e1" } : event)),
+        };
+      },
+    });
     await unfold(card);
     hass.callWS.mockClear();
     await tap(card, "|e1");
@@ -231,7 +242,7 @@ describe("an event's window", () => {
     await tap(card, "|4711");
     present(root(card).querySelector<HTMLButtonElement>(".detail-close")).click();
     await card.updateComplete;
-    answer.resolve(EVENT_DETAILS[4711]);
+    answer.resolve({ event: EVENT_DETAILS[4711] });
     await settle();
     await card.updateComplete;
     expect(dialog(card)).toBeNull();
@@ -352,15 +363,15 @@ describe("the window's content", () => {
         creator: null,
         co_organizers: [],
         invited_groups: [],
-        invited: 0,
-        answered: 0,
+        invited_count: 0,
+        answered_count: 0,
         response_required: false,
-        response_deadline: null,
+        deadline: null,
         deadline_passed: false,
         answer: null,
         answered_at: null,
         booked: null,
-        attachments: 0,
+        attachment_count: 0,
         private: false,
         deleted: false,
         can_answer: false,
@@ -404,14 +415,14 @@ describe("the window's content", () => {
     expect(container.querySelector(".detail-meta")).toBeNull();
   });
 
-  it("names a type and a role it does not know by nothing, and an answer by Aula's word", () => {
+  it("names a type and a role it does not know by nothing, and an answer it does not know as given", () => {
     const container = shownOf(
       detailDialog(
         view({
           type: "performance",
           institution_name: "Bakkedal Skole",
           creator: { name: "Lone Bech", role: "other" },
-          answer: "forsinket",
+          answer: "other",
           description: "Velkommen.",
         }),
         ctx,
@@ -421,7 +432,7 @@ describe("the window's content", () => {
     expect(said(container, ".detail-meta")).toEqual(["Bakkedal Skole"]);
     expect(said(container, ".detail-heading")).toEqual(["Om begivenheden", "Deltagere", "Svar"]);
     expect(said(container, ".detail-text")).toEqual(["Velkommen."]);
-    expect(said(container, ".detail-row")).toEqual(["Oprettet af Lone Bech", "Dit svar forsinket"]);
+    expect(said(container, ".detail-row")).toEqual(["Oprettet af Lone Bech", "Dit svar Besvaret"]);
     expect(container.querySelector(".detail-answer ha-icon")?.getAttribute("icon")).toBe(
       "mdi:reply-outline",
     );
@@ -430,7 +441,7 @@ describe("the window's content", () => {
   it("marks a deadline passed only where no answer was given by it", () => {
     const deadline = {
       response_required: true,
-      response_deadline: "2026-10-23T23:00:00+02:00",
+      deadline: "2026-10-23T23:00:00+02:00",
       deadline_passed: true,
     };
     const unanswered = shownOf(detailDialog(view(deadline), ctx, close));
@@ -462,7 +473,7 @@ describe("the window's content", () => {
     expect(said(container, ".detail-row")).toContain(`Oprettet af Lone Bech, ${word}`);
   });
 
-  it.each([
+  it.each<[EventAnswerRead, string, string]>([
     ["accepted", "Deltager", "mdi:check"],
     ["declined", "Deltager ikke", "mdi:close-circle-outline"],
     ["waiting", "Ikke besvaret endnu", "mdi:help-circle-outline"],
@@ -479,8 +490,8 @@ describe("the window's content", () => {
         view({
           deleted: true,
           private: true,
-          response_deadline: local("2026-11-05", "12:00"),
-          attachments: 1,
+          deadline: local("2026-11-05", "12:00"),
+          attachment_count: 1,
         }),
         ctx,
         close,
@@ -500,7 +511,7 @@ describe("the window's content", () => {
   it("names the groups invited without counts, and counts without groups", () => {
     const groups = shownOf(detailDialog(view({ invited_groups: ["3.A", "3.B"] }), ctx, close));
     expect(said(groups, ".detail-row")).toEqual(["Inviterede 3.A og 3.B"]);
-    const counted = shownOf(detailDialog(view({ invited: 1, answered: 1 }), en, close));
+    const counted = shownOf(detailDialog(view({ invited_count: 1, answered_count: 1 }), en, close));
     expect(said(counted, ".detail-row")).toEqual(["Invited 1 of 1 has answered"]);
   });
 
@@ -573,7 +584,7 @@ describe("the window's content", () => {
     ]);
   });
 
-  it("shows a lesson's other news in Aula's words, without a room, teachers or colour it has not", () => {
+  it("shows a lesson's substitute, without a room, teachers or colour it has not", () => {
     const lesson: LessonDetail = {
       kind: "lesson",
       title: "Dansk",
@@ -584,10 +595,10 @@ describe("the window's content", () => {
       end: local("2026-10-30", "11:35"),
       room: undefined,
       teachers: [],
-      status: { kind: "other", text: "Flyttet til lokale 117" },
+      status: { kind: "substitute" },
     };
     const container = shownOf(detailDialog(lesson, ctx, close));
-    expect(said(container, ".detail-row")).toEqual(["Ændring Flyttet til lokale 117"]);
+    expect(said(container, ".detail-row")).toEqual(["Ændring Vikar"]);
     expect(said(container, ".detail-meta")).toEqual(["Lektion"]);
     expect(container.querySelector(".detail-dot")).toBeNull();
     expect(container.querySelector("dialog")?.getAttribute("style")).toBe("");

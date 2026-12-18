@@ -1636,7 +1636,7 @@ describe("marking an album seen where Aula answered with an error", () => {
     const { card, hass } = await mount(GALLERY, "thu-1000", {
       commands: commands({
         "aula_connect/album/seen": outcomes(["unknown", "after"], { marked: 2 }),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
     await tap(card, ALBUM_ONE);
@@ -1645,8 +1645,8 @@ describe("marking an album seen where Aula answered with an error", () => {
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(asked(hass.callWS.mock.calls, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(asked(hass.callWS.mock.calls, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .gallery-seen .text-button", "Markér som set");

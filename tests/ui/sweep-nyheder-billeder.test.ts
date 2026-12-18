@@ -201,7 +201,7 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
 
   it("unknown, then Tjek igen finds it done: never offered again meanwhile", async () => {
     const { card, hass } = await start(flow, outcomes(["unknown"]), {
-      "aula_connect/check": checks(["done"]),
+      "aula_connect/unsettled/check": checks(["done"]),
     });
     const frames = recordFrames(card);
     await tap(card, flow.button, flow.label.da);
@@ -212,13 +212,13 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
     await flush(card);
     clean(frames.stop());
     expect(sentOf(hass, flow.command)).toHaveLength(1);
-    expect(sentOf(hass, "check")).toHaveLength(1);
+    expect(sentOf(hass, "unsettled/check")).toHaveLength(1);
     expect(windowText(card)).toContain(flow.done.da);
   });
 
   it("unknown, then Tjek igen finds it not done: offered again", async () => {
     const { card, hass } = await start(flow, outcomes(["unknown"]), {
-      "aula_connect/check": checks(["not_done"]),
+      "aula_connect/unsettled/check": checks(["not_done"]),
     });
     await tap(card, flow.button, flow.label.da);
     await flush(card);
@@ -268,7 +268,7 @@ describe.each(FLOWS)("$name, while it runs and for every answer", (flow) => {
 
   it("refused as the same change is unsettled: held as that change, never offered again", async () => {
     const { card, hass } = await start(flow, outcomes(["unsettled"]), {
-      "aula_connect/check": checks(["unknown"]),
+      "aula_connect/unsettled/check": checks(["unknown"]),
     });
     hass.connection.unsettled.push(
       listed({

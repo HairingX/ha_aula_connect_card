@@ -262,6 +262,9 @@ const FORMATS: ReadonlySet<TextKey> = new Set(["kgDateFormat", "kgTimeFormat"]);
 /** How many of the times used most a time's field offers. */
 const PICKS = 4;
 
+/** How many of the names who collected the child most the field of who collects offers. */
+const NAMES = 5;
+
 // The key of a child's undo-sick window, which is also its button's, so that closing it focuses it.
 const UNDO = "undo|";
 
@@ -1822,9 +1825,9 @@ class Sheet {
           ),
         )
       : undefined;
-    const often = [...new Set(chosen.flatMap((kid) => kid.on.data.often.picked_up_by))].filter(
-      (name) => name !== value,
-    );
+    const often = [...new Set(chosen.flatMap((kid) => kid.on.data.often.picked_up_by))]
+      .filter((name) => name !== value)
+      .slice(0, NAMES);
     const suggest = this.#suggest(
       "who",
       ctx.t("kgWho"),
@@ -2389,7 +2392,7 @@ class Sheet {
       ...(this.#deleting ? [this.#deleting.step] : []),
     ];
     const listed = concerning(this.#host.state.waiting.list(), {
-      commands: ["plan/save", "pickup/add"],
+      commands: ["plan/save", "pickup/create"],
       children: kids.map((kid) => kid.child.child_id),
       about: (about) => covers(about, this.#day),
     });
@@ -3026,7 +3029,7 @@ class Sheet {
     };
     const note = !online ? t("kgWaitDelete") : undefined;
     const listed = concerning(state.waiting.list(), {
-      commands: ["plan/delete_repeat"],
+      commands: ["plan/repeat/delete"],
       children: [kid.child.child_id],
       about: (about) => covers(about, this.#day),
     });
@@ -3147,6 +3150,7 @@ const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {
   vacation: "kgLockedVacation",
   closed: "kgLockedClosed",
   too_far: "kgLockedTooFar",
+  unsupported: "kgLockedUnsupported",
 };
 
 const REPEAT_CHOICES: Readonly<Record<PlanRepeat, TextKey>> = {

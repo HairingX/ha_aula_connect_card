@@ -97,8 +97,10 @@ describe("the bar's lessons", () => {
   });
 
   it("keeps a lesson at the same time apart when its status differs, and names a subject once", () => {
-    const cancelled = lines(4, (rows) => withSecond(rows, (row) => ({ ...row, cancelled: true })));
-    expect(cancelled.slice(0, 2)).toEqual(["Matematik 08:00–08:45", "2 lærere 08:00–09:30"]);
+    const substitute = lines(4, (rows) =>
+      withSecond(rows, (row) => ({ ...row, status: { kind: "substitute" } })),
+    );
+    expect(substitute.slice(0, 2)).toEqual(["Matematik 08:00–08:45", "2 lærere 08:00–09:30"]);
     const twice = lines(4, (rows) =>
       rows.flatMap((row): TimetableRow[] => (row.kind === "lesson" ? [row, row] : [row])),
     );
@@ -109,7 +111,6 @@ describe("the bar's lessons", () => {
     const news = (status: Partial<LessonRow>) =>
       joined((row) => (row.kind === "lesson" ? { ...row, ...status } : row));
     expect(news({ status: { kind: "substitute" } })).toHaveLength(5);
-    expect(news({ cancelled: true })).toHaveLength(5);
   });
 });
 

@@ -43,12 +43,11 @@ describe("the rest of today", () => {
     expect(todayRest(friday, at("2026-10-30", "14:00"), ZONE, [fact])?.facts).toEqual([fact]);
   });
 
-  it("ends school with the last lesson held, and never runs a cancelled one", () => {
+  it("ends school with the last lesson", () => {
     const oskar = present(buildDays(oskarData("2026-10-26"), RANGE, ZONE)[4]);
-    const rest = todayRest(oskar, at("2026-10-30", "13:50"), ZONE);
-    expect(rest).toBeUndefined();
-    expect(todayRest(oskar, at("2026-10-30", "13:00"), ZONE)?.ends).toBe(
-      local("2026-10-30", "13:30"),
+    expect(todayRest(oskar, at("2026-10-30", "14:35"), ZONE)).toBeUndefined();
+    expect(todayRest(oskar, at("2026-10-30", "13:50"), ZONE)?.ends).toBe(
+      local("2026-10-30", "14:30"),
     );
   });
 

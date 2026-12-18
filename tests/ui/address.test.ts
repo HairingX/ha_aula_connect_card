@@ -34,6 +34,7 @@ import {
   EVENT_DETAILS,
   EVERY_CHANGE,
   holidayFortnight,
+  idOf,
   weekData,
 } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -56,11 +57,11 @@ const COMMANDS: Commands = {
   "aula_connect/thread": () => THREAD_MESSAGES,
   "aula_connect/contact_groups/subscribe": () => CONTACT_GROUPS,
   "aula_connect/contacts": () => CONTACTS,
-  "aula_connect/vacation_requests": (message) =>
-    message.child_id === 1002 ? REQUESTS : { requests: [] },
-  "aula_connect/vacations": (message) =>
+  "aula_connect/vacation_request/list": (message) =>
+    message.child_id === 1002 ? REQUESTS : { vacation_requests: [] },
+  "aula_connect/vacation/list": (message) =>
     message.child_id === 1002 ? VACATIONS : { vacations: [] },
-  "aula_connect/opening_hours": () => OPENING_HOURS,
+  "aula_connect/opening_hours/get": () => OPENING_HOURS,
   "aula_connect/threads": () => ({ threads: [] }),
 };
 
@@ -325,19 +326,19 @@ describe("a window opened from an address", () => {
     const shared = await mountOn("messages", { children: DAYS_ONLY });
     expect(windowText(shared)).toContain("ikke delt med dig");
     unmountAll();
-    at("/aula/week?aula=event-ida");
+    at("/aula/week?aula=event-99001");
     const { card: other } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1002] },
       week: (child, start) => {
         const week = weekData(start);
         const [first] = week.events;
         return child.child_id === 1001 && first
-          ? { ...week, events: [...week.events, { ...first, id: "ida" }] }
+          ? { ...week, events: [...week.events, { ...first, id: 99001 }] }
           : week;
       },
     });
     await settled(other);
-    expect(windowText(other)).toContain("ikke længere blandt");
+    expect(windowText(other)).toContain("findes ikke");
     for (const [tag, address] of [
       ["news", "/aula/news?aula=post-9001"],
       ["gallery", "/aula/pictures?aula=album-701"],
@@ -524,17 +525,17 @@ describe("a window opened from an address", () => {
   });
 
   it("opens an event or a lesson of the week the address names", async () => {
-    at("/aula/week?aula=event-e3");
+    at(`/aula/week?aula=event-903`);
     const event = await mountOn("week", { config: { children: [1001] } });
     expect(windowText(event)).toContain("Loppemarked i skolegården");
     unmountAll();
-    at("/aula/week?aula=event-2026-10-29-0");
+    at("/aula/week?aula=event-202610290");
     const lesson = await mountOn("week", { config: { children: [1001] } });
     expect(texts(lesson, "dialog .detail-title")).toHaveLength(1);
     expect(windowText(lesson)).not.toContain("Hvem gælder det?");
     await tap(lesson, "dialog .detail-close");
     unmountAll();
-    at("/aula/week?week=2026-W46&aula=event-e3");
+    at(`/aula/week?week=2026-W46&aula=event-903`);
     const { card: later } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
@@ -548,7 +549,7 @@ describe("a window opened from an address", () => {
     const gone = await mountOn("week");
     expect(windowText(gone)).toContain("Ikke fundet");
     unmountAll();
-    at("/aula/week?aula=event-e3");
+    at(`/aula/week?aula=event-903`);
     const { card: waiting } = await mount("aula-connect-week-card", "thu-1000", {
       week: () => undefined,
     });
@@ -557,12 +558,12 @@ describe("a window opened from an address", () => {
   });
 
   it("lets the user choose whose lesson it is, where the address names several children's", async () => {
-    at("/aula/week?aula=event-2026-10-29-0");
+    at("/aula/week?aula=event-202610290");
     const card = await mountOn("week");
     expect(texts(card, "dialog .detail-title")).toEqual(["Hvem gælder det?"]);
     await tap(card, "dialog .news-item", "Oskar");
     expect(windowText(card)).toContain("For Oskar");
-    expect(location.search).toBe("?aula=event-2026-10-29-0");
+    expect(location.search).toBe("?aula=event-202610290");
   });
 
   it("reads an event by its id alone, for the child Aula lists among the invited", async () => {
@@ -573,7 +574,7 @@ describe("a window opened from an address", () => {
     });
     await settled(card);
     expect(hass.callWS).toHaveBeenCalledWith({
-      type: "aula_connect/event",
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       event_id: 4711,
     });
@@ -586,13 +587,13 @@ describe("a window opened from an address", () => {
     at("/aula/week?aula=event-5521");
     const meeting = {
       ...EVENT_DETAILS[4711],
-      id: "5521",
+      id: 5521,
       start: "2026-12-10T14:00:00+01:00",
       end: "2026-12-10T17:00:00+01:00",
       children: [
-        { id: 1001, booked: null },
+        { child_id: 1001, booked: null },
         {
-          id: 1002,
+          child_id: 1002,
           booked: {
             start: "2026-12-10T15:00:00+01:00",
             end: "2026-12-10T15:15:00+01:00",
@@ -651,7 +652,7 @@ describe("a window opened from an address", () => {
     const card = await mountOn("week", { config: { children: [1001] } });
     await tap(card, '.focus-day [data-block="timetable"] .more');
     await tap(card, '.opens[data-detail$="|2026-10-29T12:10:00+01:00"]');
-    expect(location.search).toMatch(/^\?aula=event-2026-10-29-\d$/);
+    expect(location.search).toMatch(/^\?aula=event-20261029\d$/);
     await tap(card, "dialog .detail-close");
     await tap(card, '.nav-step[data-step="1"]');
     expect(location.search).toBe("?week=2026-W45");
@@ -712,7 +713,7 @@ describe("a window opened from an address", () => {
     };
     at("/aula?aula=hours-1002");
     const hours = await mountOn("overview", {
-      commands: { ...COMMANDS, "aula_connect/opening_hours": refused },
+      commands: { ...COMMANDS, "aula_connect/opening_hours/get": refused },
     });
     expect(windowText(hours)).toContain("Det kunne ikke hentes fra Aula lige nu.");
     unmountAll();
@@ -916,7 +917,7 @@ describe("a window opened from an address, once what it shows has come", () => {
   });
 
   it("finds a holiday of a week the address names", async () => {
-    at("/aula/week?week=2026-W42&aula=event-h42");
+    at(`/aula/week?week=2026-W42&aula=event-${String(idOf("h42"))}`);
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => holidayFortnight(start),
@@ -976,7 +977,7 @@ describe("the week browsed", () => {
 
 describe("leaving a page", () => {
   it("takes its card's window and week out of the address Home Assistant carries along", async () => {
-    at("/aula/week?week=2026-W46&aula=event-e3");
+    at(`/aula/week?week=2026-W46&aula=event-903`);
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
@@ -984,7 +985,7 @@ describe("leaving a page", () => {
     await settled(card);
     expect(open(card)).toBe(true);
     const back = vi.spyOn(history, "back");
-    history.pushState({ [MARK]: true }, "", "/aula/important?week=2026-W46&aula=event-e3");
+    history.pushState({ [MARK]: true }, "", "/aula/important?week=2026-W46&aula=event-903");
     card.remove();
     expect(location.search).toBe("");
     expect(back).not.toHaveBeenCalled();
@@ -992,7 +993,7 @@ describe("leaving a page", () => {
   });
 
   it("leaves a new page's own window and week, which it did not write", async () => {
-    at("/aula/week?week=2026-W46&aula=event-e3");
+    at(`/aula/week?week=2026-W46&aula=event-903`);
     const { card } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),
@@ -1001,7 +1002,7 @@ describe("leaving a page", () => {
     history.pushState(null, "", "/aula/messages?week=2026-W47&aula=thread-601");
     card.remove();
     expect(location.search).toBe("?week=2026-W47&aula=thread-601");
-    history.pushState(null, "", "/aula/week?aula=event-e3");
+    history.pushState(null, "", `/aula/week?aula=event-903`);
     const { card: again } = await mount("aula-connect-week-card", "thu-1000", {
       config: { children: [1001] },
       week: (_child, start) => weekData(start),

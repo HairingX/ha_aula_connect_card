@@ -89,10 +89,10 @@ describe("the Important page", () => {
     await tap(card, '.nav-step[aria-label="Forrige uge"]');
     expect(text(card)).toContain("Henter");
     expect(all(card, ".note-none")).toEqual([]);
-    hass.connection.refuse = wsError("home_assistant_error", "Aula is down");
+    hass.connection.refuse = wsError("not_found", "Child not found", "child_not_found");
     await tap(card, '.nav-step[aria-label="Forrige uge"]');
     await settled(card);
-    expect(text(card)).toContain("Aula");
+    expect(text(card)).toContain("Aula Connect kender ikke længere dette barn.");
   });
 
   it("says the size of what it shows, and stays on this week when left alone", async () => {

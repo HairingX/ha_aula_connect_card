@@ -32,24 +32,24 @@ const IDA = present(CHILDREN[0]);
 
 // An answer that cannot tell whether the change went, naming the change Aula Connect lists.
 function unknownListed(): Error {
-  return Object.assign(wsError("unknown", "No answer"), {
+  return Object.assign(wsError("outcome_unknown", "No answer"), {
     translation_placeholders: { unsettled_id: "u-own" },
   });
 }
 
 // Both children with Ida's weekly series, so that each has one to delete.
 const BOTH_SERIES: Commands = {
-  "aula_connect/plans/subscribe": (message) => plansOf({ ...message, child_id: 1001 }),
+  "aula_connect/plan/subscribe": (message) => plansOf({ ...message, child_id: 1001 }),
 };
 
 function deleteIdas(): ReturnType<typeof presence> {
   return presence({
     commands: commands({
       ...BOTH_SERIES,
-      "aula_connect/plan/delete_repeat": () => {
+      "aula_connect/plan/repeat/delete": () => {
         throw unknownListed();
       },
-      "aula_connect/check": () => ({ result: "done" }),
+      "aula_connect/unsettled/check": () => ({ result: "done" }),
     }),
   });
 }
@@ -108,7 +108,9 @@ describe("a series delete that may have gone, left for the sheet", () => {
     ]);
     await tap(card, "dialog .kg-delete-result .check-again button");
     await settled(card);
-    expect(sent(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-own" }]);
+    expect(sent(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+    ]);
     expect(snack(card)).toContain("Idas gentagelse er slettet");
     expect(all(card, "dialog .kg-delete-result")).toHaveLength(0);
   });
@@ -117,7 +119,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     let release: (answer: unknown) => void = () => undefined;
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plan/delete_repeat": () =>
+        "aula_connect/plan/repeat/delete": () =>
           new Promise((resolve) => {
             release = resolve;
           }),
@@ -130,7 +132,7 @@ describe("a series delete that may have gone, left for the sheet", () => {
     await tap(card, "dialog .kg-delete");
     await tap(card, "dialog .kg-head .detail-back");
     expect(texts(card, "dialog .kg-scope .window-note")).toEqual(["Sletter Idas gentagelse …"]);
-    release({ deleted: true });
+    release({ after_error: false });
     await settled(card);
     await settled(card);
     expect(snack(card)).toContain("Idas gentagelse er slettet");
@@ -148,7 +150,7 @@ describe("a change of the sheet Aula Connect never had", () => {
         "aula_connect/plan/save": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => ({ status: "unknown" }),
+        "aula_connect/request/get": () => ({ status: "not_sent" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -169,10 +171,10 @@ describe("a change of the sheet Aula Connect never had", () => {
     const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => ({ status: "unknown" }),
+        "aula_connect/request/get": () => ({ status: "not_sent" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -181,7 +183,7 @@ describe("a change of the sheet Aula Connect never had", () => {
     await settled(card);
     expect(texts(card, "dialog .kg-held")).toEqual([NOT_READY]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
-    expect(sent(hass, "pickup/add")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
   });
 });
 
@@ -190,10 +192,10 @@ describe("a name's add of the sheet Aula Connect has forgotten", () => {
     const { card, hass } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/pickup/add": () => {
+        "aula_connect/pickup/create": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => ({ status: "forgotten" }),
+        "aula_connect/request/get": () => ({ status: "forgotten" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -203,7 +205,7 @@ describe("a name's add of the sheet Aula Connect has forgotten", () => {
     expect(texts(card, "dialog .kg-held")).toEqual([FORGOTTEN]);
     expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
     await save(card);
-    expect(sent(hass, "pickup/add")).toHaveLength(2);
+    expect(sent(hass, "pickup/create")).toHaveLength(2);
   });
 });
 
@@ -290,7 +292,7 @@ describe("a save whose answer was lost, the sheet closed", () => {
         "aula_connect/plan/save": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => answer,
+        "aula_connect/request/get": () => answer,
       }),
     });
     const { card } = mounted;
@@ -318,14 +320,14 @@ describe("a save whose answer was lost, the sheet closed", () => {
     );
     expect(snack(card)).toBe("Ikke bekræftet for Ida i dag");
     expect(texts(card, ".kg-tider > .kg-edit .kg-edit-all")).toEqual(["Ret for Oskar i dag"]);
-    const asked = sent(hass, "request").length;
+    const asked = sent(hass, "request/get").length;
     await answered(card, { status: "preparing" });
-    expect(sent(hass, "request").length).toBeGreaterThan(asked);
+    expect(sent(hass, "request/get").length).toBeGreaterThan(asked);
   });
 
   it("is kept as not saved, and offered again, where Aula Connect never had it", async () => {
     const { card, hass } = await lostAndClosed();
-    await answered(card, { status: "unknown" });
+    await answered(card, { status: "not_sent" });
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({
       status: "notSent",
       reason: "notReady",
@@ -362,23 +364,25 @@ describe("a save whose answer was lost, the sheet closed", () => {
     const { card, hass } = await lostAndClosed();
     vi.setSystemTime(Date.now() + 30 * 60_000);
     await answered(card, { status: "preparing" });
-    const ages = sent(hass, "request").map((message) => Number(message.age));
+    const ages = sent(hass, "request/get").map((message) => Number(message.age));
     expect(ages[0]).toBeLessThan(60);
     expect(ages.at(-1)).toBeGreaterThanOrEqual(30 * 60);
   });
 
   it("is kept outside the institution's hours, read again, once Aula Connect answers so", async () => {
     const { card, hass } = await lostAndClosed();
-    const asked = sent(hass, "opening_hours").length;
+    const asked = sent(hass, "opening_hours/get").length;
     await answered(card, {
       status: "failed",
       error: {
-        code: "invalid_format",
+        code: "service_validation_error",
         message: "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
+        translation_key: "plan_outside_hours",
+        translation_placeholders: null,
       },
     });
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "outside" });
-    expect(sent(hass, "opening_hours").length).toBeGreaterThan(asked);
+    expect(sent(hass, "opening_hours/get").length).toBeGreaterThan(asked);
   });
 
   it("of a series, forgets the days it covers once found done, saying Aula answered with an error", async () => {
@@ -389,7 +393,7 @@ describe("a save whose answer was lost, the sheet closed", () => {
         "aula_connect/plan/save": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => answer,
+        "aula_connect/request/get": () => answer,
       }),
     });
     const records = recordsFor(hass.connection);
@@ -413,7 +417,7 @@ describe("a save whose answer was lost, the sheet closed", () => {
     await save(card);
     await tap(card, "dialog .kg-head .detail-close");
     expect(records.get(IDA, FRIDAY)).toMatchObject({ status: "unsure" });
-    await answered(card, { status: "done", result: { saved: true, after_error: true } });
+    await answered(card, { status: "done", result: { after_error: true } });
     expect(records.all(TODAY)).toEqual([]);
     expect(snack(card)).toBe(
       "Gemt for Ida i morgen. Aula svarede med en fejl, men tiderne er gemt.",
@@ -422,7 +426,7 @@ describe("a save whose answer was lost, the sheet closed", () => {
 
   it("is gone, said saved, once Aula Connect answers it was done", async () => {
     const { card, hass } = await lostAndClosed();
-    await answered(card, { status: "done", result: { saved: true } });
+    await answered(card, { status: "done", result: { after_error: false } });
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toBeUndefined();
     expect(snack(card)).toBe("Gemt for Ida i dag.");
   });
@@ -462,7 +466,7 @@ describe("a save whose answer the connection lost", () => {
         "aula_connect/plan/save": () => {
           throw lostCommand();
         },
-        "aula_connect/check": () => ({ result: "done" }),
+        "aula_connect/unsettled/check": () => ({ result: "done" }),
       }),
     });
     await tap(card, row(1001, TODAY));
@@ -482,7 +486,7 @@ describe("a save whose answer the connection lost", () => {
         "aula_connect/plan/save": () => {
           throw lostCommand();
         },
-        "aula_connect/request": () => ({
+        "aula_connect/request/get": () => ({
           status: "unsettled",
           unsettled_id: "u-9",
           same: false,

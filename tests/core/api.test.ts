@@ -1,19 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ApiMismatch,
+  checkApi,
   errorText,
   eventErrorText,
   eventId,
   fetchChildren,
   fetchEventById,
+  listedOf,
   NotConnected,
   sendThrough,
   subscribeWeek,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CalendarEvent, Child, Day, EventDetails } from "../../src/core/types.ts";
-import { CHILDREN, EVENT_DETAILS, MEETING } from "../fixtures/week.ts";
-import { fakeHass, FakeConnection, lostCommand, present, wsError } from "../fake-hass.ts";
+import { CHILDREN, EVENT_DETAILS, MEETING, weekData } from "../fixtures/week.ts";
+import {
+  fakeHass,
+  FakeConnection,
+  lostCommand,
+  present,
+  sendingOffContract,
+  wireChild,
+  wsError,
+} from "../fake-hass.ts";
 
 /** What `aula_connect/event` answers of a child's event, as the week gives it. */
 async function fetchEvent(
@@ -34,27 +45,74 @@ const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 describe("sendThrough", () => {
   it("hands Home Assistant a copy, so that the message sent stays as it was", async () => {
     const hass = fakeHass({ children: CHILDREN });
-    const message = { type: "aula_connect/children" };
+    const message = { type: "aula_connect/sick/check", entry_id: "entry-a", child_id: 1001 };
     await sendThrough(hass)(message);
-    expect(message).toEqual({ type: "aula_connect/children" });
-    expect(hass.callWS).toHaveBeenCalledWith({ type: "aula_connect/children" });
+    expect(message).toEqual({
+      type: "aula_connect/sick/check",
+      entry_id: "entry-a",
+      child_id: 1001,
+    });
+    expect(hass.callWS).toHaveBeenCalledWith(message);
   });
 });
 
 describe("fetchChildren", () => {
-  it("lists the children with aula_connect/children", async () => {
-    const hass = fakeHass({ children: CHILDREN });
-    await expect(fetchChildren(hass.callWS)).resolves.toEqual(CHILDREN);
-    expect(hass.callWS).toHaveBeenCalledWith({ type: "aula_connect/children" });
+  function listing(children: unknown): FakeConnection {
+    const connection = new FakeConnection();
+    connection.children = () => children;
+    return connection;
+  }
+
+  it("lists the children with aula_connect/child/subscribe, and ends the subscription", async () => {
+    const connection = listing({ children: CHILDREN.map(wireChild) });
+    await expect(fetchChildren(connection)).resolves.toEqual(CHILDREN);
+    const [subscription] = connection.childFollowers;
+    expect(subscription?.message).toEqual({ type: "aula_connect/child/subscribe" });
+    expect(subscription?.unsubscribe).toHaveBeenCalledOnce();
   });
 
-  it("leaves out what is not a child, and takes a reply without children as none", async () => {
-    const odd = [{ ...CHILDREN[0], child_id: "1001" }, null, "Ida", CHILDREN[1]];
-    await expect(fetchChildren(() => Promise.resolve({ children: odd }))).resolves.toEqual([
-      CHILDREN[1],
-    ]);
-    await expect(fetchChildren(() => Promise.resolve(null))).resolves.toEqual([]);
-    await expect(fetchChildren(() => Promise.resolve({ children: {} }))).resolves.toEqual([]);
+  it("lists the children where ending the subscription fails", async () => {
+    const connection = listing({ children: CHILDREN.map(wireChild) });
+    const subscribe = connection.subscribeMessage.bind(connection);
+    connection.subscribeMessage = vi.fn(async (...args: Parameters<typeof subscribe>) => {
+      const unsubscribe = await subscribe(...args);
+      return vi.fn(() => unsubscribe().then(() => Promise.reject(new Error("gone"))));
+    });
+    await expect(fetchChildren(connection)).resolves.toEqual(CHILDREN);
+    expect(connection.childFollowers[0]?.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("is refused with the websocket's error", async () => {
+    const connection = new FakeConnection();
+    connection.children = () => {
+      throw wsError("unknown_command", "Unknown command.");
+    };
+    await expect(fetchChildren(connection)).rejects.toMatchObject({ code: "unknown_command" });
+  });
+
+  it("leaves out what is not a child, where it reads tolerantly", async () => {
+    sendingOffContract();
+    const odd = [{ ...wireChild(present(CHILDREN[0])), child_id: "1001" }, null, "Ida"];
+    await expect(
+      fetchChildren(listing({ children: [...odd, wireChild(present(CHILDREN[1]))] })),
+    ).resolves.toEqual([CHILDREN[1]]);
+    await expect(fetchChildren(listing({ children: {} }))).resolves.toEqual([]);
+  });
+});
+
+describe("reading what the API sends", () => {
+  it("throws on what its contract does not hold where it reads strictly, and mends it otherwise", () => {
+    expect(() => listedOf({ changes: "none" })).toThrow("Aula Connect sent a list outside its API");
+    sendingOffContract();
+    expect(listedOf({ changes: "none" })).toEqual([]);
+  });
+});
+
+describe("checkApi", () => {
+  it("asks for the integration to be updated where Aula Connect answers no API at all", async () => {
+    await expect(checkApi(() => Promise.resolve(null))).rejects.toMatchObject({
+      outdated: "integration",
+    });
   });
 });
 
@@ -73,6 +131,7 @@ describe("subscribeWeek", () => {
   });
 
   it("gives every event as a whole range, filling in what is missing, nothing to bring among it", async () => {
+    sendingOffContract();
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -121,7 +180,24 @@ describe("subscribeWeek", () => {
     ]);
   });
 
+  it("shows a part Aula Connect could not read as none", async () => {
+    const connection = new FakeConnection();
+    const callback = vi.fn();
+    await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
+    connection.subscriptions[0]?.callback({
+      ...weekData("2026-10-26"),
+      lessons: null,
+      events: null,
+      tasks: null,
+      birthdays: null,
+    });
+    expect(callback).toHaveBeenCalledWith(
+      expect.objectContaining({ lessons: [], events: [], tasks: [], birthdays: [] }),
+    );
+  });
+
   it("leaves out items it cannot show, and fills in the fields an item lacks", async () => {
+    sendingOffContract();
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -210,6 +286,8 @@ describe("errors", () => {
     [lostCommand(), "Could not load from Aula: the connection to Home Assistant is down."],
     [new NotConnected(), "Could not load from Aula: the connection to Home Assistant is down."],
     [null, "Could not load from Aula: null"],
+    [new ApiMismatch("integration"), t("updateIntegration")],
+    [new ApiMismatch("dashboard"), t("updateDashboard")],
   ])("gives %j as %j", (error, text) => {
     expect(errorText(error, t)).toBe(text);
   });
@@ -231,20 +309,22 @@ describe("eventId", () => {
 
 describe("fetchEvent", () => {
   it("asks aula_connect/event for the child's event, and gives Aula's answer", async () => {
-    const callWS = vi.fn(() => Promise.resolve(EVENT_DETAILS[4711]));
+    const callWS = vi.fn(() => Promise.resolve({ event: EVENT_DETAILS[4711] }));
     const details = await fetchEvent(callWS, IDA, MEETING, 4711);
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/event",
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       child_id: 1001,
       event_id: 4711,
     });
-    const { children, ...told } = EVENT_DETAILS[4711] ?? {};
+    const { children, id, ...told } = EVENT_DETAILS[4711] ?? {};
     expect(children).toHaveLength(1);
-    expect({ id: "4711", ...details }).toEqual(told);
+    expect(id).toBe(4711);
+    expect(details).toEqual(told);
   });
 
   it("takes what the answer lacks from the week, or leaves it empty", async () => {
+    sendingOffContract();
     await expect(fetchEvent(() => Promise.resolve(null), IDA, MEETING, 4711)).resolves.toEqual({
       title: MEETING.title,
       type: MEETING.type,
@@ -257,15 +337,15 @@ describe("fetchEvent", () => {
       creator: null,
       co_organizers: [],
       invited_groups: [],
-      invited: 0,
-      answered: 0,
+      invited_count: 0,
+      answered_count: 0,
       response_required: false,
-      response_deadline: null,
+      deadline: null,
       deadline_passed: false,
       answer: null,
       answered_at: null,
       booked: null,
-      attachments: 0,
+      attachment_count: 0,
       private: false,
       deleted: false,
       can_answer: false,
@@ -277,17 +357,21 @@ describe("fetchEvent", () => {
   });
 
   it("leaves out what is not what Aula would send", async () => {
+    sendingOffContract();
     const details = await fetchEvent(
       () =>
         Promise.resolve({
-          all_day: true,
-          location: null,
-          creator: { role: "teacher" },
-          co_organizers: ["Mette Juhl", 3, null],
-          invited: -4,
-          answered: 2.7,
-          booked: { start: MEETING.start },
-          attachments: "2",
+          event: {
+            all_day: true,
+            location: null,
+            creator: { role: "teacher" },
+            co_organizers: ["Mette Juhl", 3, null],
+            invited_count: -4,
+            answered_count: 2.7,
+            booked: { start: MEETING.start },
+            attachment_count: "2",
+            answer: "maybe",
+          },
         }),
       IDA,
       MEETING,
@@ -298,16 +382,19 @@ describe("fetchEvent", () => {
       location: "B12",
       creator: null,
       co_organizers: ["Mette Juhl"],
-      invited: 0,
-      answered: 2,
+      invited_count: 0,
+      answered_count: 2,
       booked: null,
-      attachments: 0,
+      attachment_count: 0,
+      answer: "other",
     });
     const named = await fetchEvent(
       () =>
         Promise.resolve({
-          creator: { name: "Karen Lund" },
-          booked: { start: MEETING.start, end: MEETING.end, location: 4 },
+          event: {
+            creator: { name: "Karen Lund" },
+            booked: { start: MEETING.start, end: MEETING.end, location: 4 },
+          },
         }),
       IDA,
       MEETING,
@@ -325,34 +412,36 @@ describe("fetchEvent", () => {
 
 describe("fetchEventById", () => {
   it("asks aula_connect/event by the event's id alone, and gives the event and those invited", async () => {
-    const callWS = vi.fn(() => Promise.resolve(EVENT_DETAILS[4711]));
+    const callWS = vi.fn(() => Promise.resolve({ event: EVENT_DETAILS[4711] }));
     const found = await fetchEventById(callWS, "entry-a", 4711);
     expect(callWS).toHaveBeenCalledWith({
-      type: "aula_connect/event",
+      type: "aula_connect/event/get",
       entry_id: "entry-a",
       event_id: 4711,
     });
     expect(found.event).toEqual({ ...MEETING });
     expect(found.details.title).toBe(MEETING.title);
-    expect(found.invited).toEqual([{ id: 1001, booked: EVENT_DETAILS[4711]?.booked }]);
+    expect(found.invited).toEqual([{ child_id: 1001, booked: EVENT_DETAILS[4711]?.booked }]);
   });
 
   it("leaves empty what the answer lacks, and every invited child without an id", async () => {
+    sendingOffContract();
     const found = await fetchEventById(
-      () => Promise.resolve({ children: [{ booked: null }, { id: 1002 }] }),
+      () => Promise.resolve({ event: { children: [{ booked: null }, { child_id: 1002 }] } }),
       "entry-a",
       5,
     );
     expect(found.event).toEqual({
-      id: "5",
+      id: 5,
       start: "",
       end: "",
       all_day: false,
       title: "",
       type: "",
       location: null,
+      occurrence: null,
     });
-    expect(found.invited).toEqual([{ id: 1002, booked: null }]);
+    expect(found.invited).toEqual([{ child_id: 1002, booked: null }]);
     await expect(fetchEventById(() => Promise.resolve(null), "entry-a", 5)).resolves.toMatchObject({
       invited: [],
     });

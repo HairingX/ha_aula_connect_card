@@ -808,12 +808,6 @@ export const blocks = css`
     background: lch(from var(--subject) calc((49.4 - l) * 1e9) 0 0);
     clip-path: polygon(0 0, 100% 0, 100% 100%);
   }
-  .bar-item.cancelled {
-    background: none;
-    box-shadow: inset 0 0 0 2px var(--subject, var(--aula-fill-strong));
-    color: var(--aula-text-2);
-    text-decoration: line-through;
-  }
   .bar-item.ev {
     background: none;
     box-shadow: inset 0 0 0 1px var(--aula-text-2);
@@ -908,13 +902,8 @@ export const blocks = css`
     overflow-wrap: anywhere;
   }
   .lesson.past .lesson-time,
-  .lesson.past .subject,
-  .lesson.cancelled .lesson-time,
-  .lesson.cancelled .subject {
+  .lesson.past .subject {
     color: var(--aula-text-2);
-  }
-  .lesson.cancelled .subject {
-    text-decoration: line-through;
   }
   .break-main {
     grid-column: 2;

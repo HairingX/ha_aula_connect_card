@@ -81,7 +81,7 @@ function listedWhat(change: ListedChange, ctx: ViewContext, naming: Naming): str
         name: names,
         day: onDay(ctx, about.from ?? ctx.aulaToday),
       });
-    case "vacation/add":
+    case "vacation/create":
       return t("kgChangeVacation", {
         names,
         days: days(ctx, about.from ?? ctx.aulaToday, about.to ?? ctx.aulaToday),
@@ -140,13 +140,13 @@ function listedWhat(change: ListedChange, ctx: ViewContext, naming: Naming): str
         ? t("kgChangeSeries", { names, day: formatDayMonth(from, ctx.language) })
         : t("kgChangeSeriesTo", { names, days: days(ctx, from, to) });
     }
-    case "plan/delete_repeat":
+    case "plan/repeat/delete":
       return about.from === null
         ? undefined
         : t("kgChangeDeleteRepeat", { names, day: formatDayMonth(about.from, ctx.language) });
-    case "pickup/add":
+    case "pickup/create":
     case "pickup/delete": {
-      const add = change.command === "pickup/add";
+      const add = change.command === "pickup/create";
       return title === null
         ? t(add ? "changePickupAdd" : "changePickupDelete", { names })
         : t(add ? "kgChangePickupAdd" : "kgChangePickupDelete", { who: title, names });
@@ -197,11 +197,11 @@ export function listedOpens(change: ListedChange): Opens | undefined {
     case "sick/undo":
     case "vacation/delete":
     case "plan/save":
-    case "plan/delete_repeat":
-    case "pickup/add":
+    case "plan/repeat/delete":
+    case "pickup/create":
     case "pickup/delete":
       return ABSENCE;
-    case "vacation/add":
+    case "vacation/create":
       return { page: "absence", address: { kind: "vacation", ids: [] } };
     case "vacation_request/answer":
       return { page: "absence", address: { kind: "request", ids: id(about.request_id) } };

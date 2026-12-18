@@ -219,18 +219,12 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
   </div>`;
 }
 
-function statusIcon(status: LessonStatus): unknown {
-  return icon(
-    status.kind === "substitute" ? "mdi:account-switch-outline" : "mdi:alert-circle-outline",
-  );
+function statusIcon(): unknown {
+  return icon("mdi:account-switch-outline");
 }
 
 function statusLabel(status: LessonStatus | undefined, ctx: ViewContext): unknown {
-  return status?.kind === "substitute"
-    ? label(html`${statusIcon(status)}${ctx.t("substitute")}`)
-    : status
-      ? label(html`${statusIcon(status)}${aula(status.text, ctx)}`, "warning")
-      : nothing;
+  return status ? label(html`${statusIcon()}${ctx.t("substitute")}`) : nothing;
 }
 
 function subjectName(row: LessonRow, ctx: ViewContext): TemplateResult {
@@ -317,7 +311,7 @@ export function renderDayBar(
           [entry.row.subject, ...entry.row.also].map((subject) => subject.name).join(", "),
           entry.row.block.start,
           entry.row.block.end,
-          entry.row.status?.kind === "substitute" ? ctx.t("substitute") : entry.row.status?.text,
+          entry.row.status ? ctx.t("substitute") : undefined,
         );
   // A bar that opens its items says each on its button; one that does not, in a list of its own.
   const shell = (
@@ -349,11 +343,11 @@ export function renderDayBar(
   const item = (entry: BarItem): TemplateResult =>
     entry.kind === "lesson"
       ? shell(
-          [entry.row.cancelled ? "cancelled" : "", entry.row.status ? "changed" : ""].join(" "),
+          entry.row.status ? "changed" : "",
           `${place(entry.from, entry.to)}; ${subjectColor(entry.row.subject)}`,
           html`<span class="bar-name">${aula(entry.row.subject.name, ctx)}</span
             ><span class="bar-short">${aula(entry.row.subject.short, ctx)}</span>${
-              entry.row.status ? statusIcon(entry.row.status) : nothing
+              entry.row.status ? statusIcon() : nothing
             }`,
           () => ({ kind: "lesson", row: entry.row }),
           entry.row.block.start,
@@ -461,10 +455,7 @@ function lessonRow(
     );
   }
   if (room) meta.push(html`<span class="sr">${ctx.t("room")}: </span>${aula(room, ctx)}`);
-  return html`<li
-    class="lesson ${row.time ?? ""} ${row.cancelled ? "cancelled" : ""}"
-    style=${subjectColor(row.subject)}
-  >
+  return html`<li class="lesson ${row.time ?? ""}" style=${subjectColor(row.subject)}>
     <span class="lesson-time"
       >${time(block.start, ctx, "start")}<span class="sr">–</span
       >${time(block.end, ctx, "end")}</span
@@ -472,8 +463,7 @@ function lessonRow(
     <span class="lesson-main">
       <span class="lesson-head">
         ${opensWindow(subjectName(row, ctx), `${key}|${block.start}`, { kind: "lesson", row }, state)}
-        ${row.time === "now" && !row.cancelled ? nowLabel(ctx.t) : nothing}
-        ${statusLabel(status, ctx)}
+        ${row.time === "now" ? nowLabel(ctx.t) : nothing} ${statusLabel(status, ctx)}
       </span>
       ${meta.length > 0 ? segments(meta, "lesson-meta") : nothing}
     </span>

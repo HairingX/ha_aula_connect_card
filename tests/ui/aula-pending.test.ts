@@ -59,7 +59,7 @@ function overview(
     children: READING,
     today: day,
     config,
-    commands: { "aula_connect/check": check },
+    commands: { "aula_connect/unsettled/check": check },
   });
 }
 
@@ -144,18 +144,18 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
       { ...plan, id: "u-unsaid", about: { from: null, to: null } },
       {
         id: "u-delete",
-        command: "plan/delete_repeat",
+        command: "plan/repeat/delete",
         children: [IDA.child_id],
         about: { from: "2026-11-05", to: null },
       },
-      { id: "u-delete-unsaid", command: "plan/delete_repeat", children: [IDA.child_id] },
+      { id: "u-delete-unsaid", command: "plan/repeat/delete", children: [IDA.child_id] },
       {
         id: "u-add",
-        command: "pickup/add",
+        command: "pickup/create",
         children: [IDA.child_id, OSKAR.child_id],
         title: "Mormor",
       },
-      { id: "u-add-unsaid", command: "pickup/add", children: [IDA.child_id] },
+      { id: "u-add-unsaid", command: "pickup/create", children: [IDA.child_id] },
       { id: "u-del", command: "pickup/delete", children: [IDA.child_id], title: "Mormor" },
       { id: "u-del-unsaid", command: "pickup/delete", children: [IDA.child_id] },
     );
@@ -177,7 +177,9 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
     const { card, hass } = await overview(checks(["done"]));
     await list(card, hass, SICK);
     await tap(card, ".aula-pending-check");
-    expect(sentOf(hass, "check")).toEqual([{ type: "aula_connect/check", unsettled_id: "u-sick" }]);
+    expect(sentOf(hass, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-sick" },
+    ]);
     expect(sentOf(hass, "sick/report")).toEqual([]);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(recordsFor(hass.connection).region.textContent).toBe(
@@ -201,7 +203,7 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
     const { card, hass } = await overview();
     await list(card, hass, {
       id: "u-vacation",
-      command: "vacation/add",
+      command: "vacation/create",
       children: [IDA.child_id, OSKAR.child_id],
       about: { from: "2026-11-02", to: "2026-11-04" },
       found: { [String(IDA.child_id)]: "done", [String(OSKAR.child_id)]: "not_done" },

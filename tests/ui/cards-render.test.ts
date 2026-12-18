@@ -7,7 +7,7 @@ import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
 import { SCENARIOS, scenarioNamed } from "../fixtures/scenarios.ts";
-import { allDay, local, packItem, packOn, weekData } from "../fixtures/week.ts";
+import { allDay, idOf, local, packItem, packOn, weekData } from "../fixtures/week.ts";
 
 const WEEK = "aula-connect-week-card";
 const THU = scenarioNamed("thu-1010");
@@ -204,7 +204,7 @@ describe("lessons at the very same time", () => {
         ...data,
         lessons: data.lessons.flatMap((lesson) =>
           lesson.start.startsWith("2026-10-29")
-            ? [lesson, { ...lesson, id: `${String(lesson.id)}-2`, title: "2Lær", teachers: [] }]
+            ? [lesson, { ...lesson, id: Number(lesson.id) * 100 + 2, title: "2Lær", teachers: [] }]
             : [lesson],
         ),
       })),
@@ -232,7 +232,7 @@ describe("the school day card's blocks", () => {
         events: [
           ...data.events,
           {
-            id: "x",
+            id: 701,
             start: "2026-10-30T17:00:00+01:00",
             end: "2026-10-30T18:30:00+01:00",
             all_day: false,
@@ -302,17 +302,6 @@ describe("the week card", () => {
         ?.textContent.replace(/\u2060/g, "")
         .trim(),
     ).toBe("09.00–12.00");
-  });
-
-  it("says when every lesson of a closed day is cancelled", async () => {
-    const { card } = await mount(WEEK, "thu-1930-allcancelled", {
-      config: { children: [1001] },
-      clock: "2026-10-28T19:30:00+01:00",
-    });
-    expect(texts(card, ".day-row:not(.focus-day) .line-1")).toContain("Alle timer aflyst, 2");
-    expect(
-      all(card, '.day-row:not(.focus-day) .count ha-icon[icon="mdi:flag-outline"]').length,
-    ).toBeGreaterThan(0);
   });
 
   it("says a holiday's second week is a whole week, rather than its dates again", async () => {
@@ -396,7 +385,7 @@ describe("the week card", () => {
         events: [
           ...data.events,
           {
-            id: "s1",
+            id: 702,
             start: "2026-11-01T10:00:00+01:00",
             end: "2026-11-01T12:00:00+01:00",
             all_day: false,
@@ -471,37 +460,6 @@ describe("the folded day", () => {
     ]);
     expect(all(card, '[data-block="timetable"] .break')).toEqual([]);
     expect(text(card, '[data-block="timetable"] .more')).toBe("Vis hele skemaet");
-  });
-
-  it("outlines a cancelled lesson on the bar, and marks one with other news", async () => {
-    const { card } = await mount(WEEK, "thu-1930", { config: { children: [1002] } });
-    expect(texts(card, ".daybar .bar-item.cancelled .bar-name")).toEqual(["Klassens tid"]);
-    unmountAll();
-    const { card: stress } = await mount(WEEK, "thu-1930-stress", { config: { children: [1001] } });
-    expect(
-      all(stress, ".daybar .bar-item ha-icon").map((item) => item.getAttribute("icon")),
-    ).toEqual(["mdi:account-switch-outline", "mdi:alert-circle-outline"]);
-    expect(texts(stress, ".daybar + .sr li")).toContain(
-      "Håndværk og design 10.05–11.35, Flyttet til lokale 117 pga. vandskade",
-    );
-  });
-
-  it("marks a cancelled lesson, and one with other news, in the whole timetable", async () => {
-    const unfolded = async (scenario: string, child: number): Promise<Card> => {
-      const { card } = await mount(WEEK, scenario, { config: { children: [child] } });
-      present(
-        card.shadowRoot?.querySelector<HTMLButtonElement>('[data-block="timetable"] .more'),
-      ).click();
-      await card.updateComplete;
-      return card;
-    };
-    const cancelled = await unfolded("thu-1930", 1002);
-    expect(texts(cancelled, ".lessons .lesson.cancelled .subject")).toEqual(["Klassens tid"]);
-    unmountAll();
-    const stress = await unfolded("thu-1930-stress", 1001);
-    expect(texts(stress, ".lessons .lesson .label.warning")).toEqual([
-      "Flyttet til lokale 117 pga. vandskade",
-    ]);
   });
 
   it("shows the bar's first and last time, then the starts and the ends that touch no other", async () => {
@@ -978,7 +936,7 @@ describe("several events and birthdays", () => {
         events: [
           ...data.events,
           {
-            id: "lejr",
+            id: 703,
             start: local("2026-10-29", "10:00"),
             end: local("2026-10-31", "10:00"),
             all_day: false,
@@ -1016,7 +974,9 @@ describe("several events and birthdays", () => {
       })),
     });
     expect(texts(card, ".focus-day .day-body .facts > li")).toEqual(["Fridag"]);
-    expect(all(card, '.focus-day .facts [data-detail="fact|1001|f1"]')).toHaveLength(1);
+    expect(
+      all(card, `.focus-day .facts [data-detail="fact|1001|${String(idOf("f1"))}"]`),
+    ).toHaveLength(1);
     expect(events(card, ".focus-day")).not.toContain("Fridag");
   });
 
@@ -1045,7 +1005,7 @@ describe("several events and birthdays", () => {
         events: [
           ...data.events.filter((event) => !event.start.startsWith("2026-10-30")),
           {
-            id: "nat",
+            id: 704,
             start: local("2026-10-29", "20:00"),
             end: local("2026-10-30", "08:30"),
             all_day: false,

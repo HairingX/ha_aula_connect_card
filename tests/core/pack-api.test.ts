@@ -13,7 +13,7 @@ import {
 import { translator } from "../../src/core/i18n.ts";
 import type { CallWS } from "../../src/core/types.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { FakeConnection, present, wsError } from "../fake-hass.ts";
+import { FakeConnection, present, sendingOffContract, wireChild, wsError } from "../fake-hass.ts";
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
@@ -47,6 +47,7 @@ function answering(reply: unknown): ReturnType<typeof vi.fn<CallWS>> {
 
 describe("what a child brings, as the week sends it", () => {
   it("takes each day's things, the changes with their icons, the standard's things and those typed before", async () => {
+    sendingOffContract();
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -121,6 +122,7 @@ describe("what a child brings, as the week sends it", () => {
   });
 
   it("fills in what a change lacks: no end, no author, the day itself", async () => {
+    sendingOffContract();
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -267,14 +269,16 @@ describe("the commands that change what is packed", () => {
   });
 
   it("are allowed where the entry lists the right", async () => {
-    const [listed] = await fetchChildren(
-      answering({ children: [{ ...IDA, allowed: ["pack_changes", "vacations"] }] }),
-    );
+    const connection = new FakeConnection();
+    connection.children = () => ({
+      children: [{ ...wireChild(IDA), rights: ["pack_changes", "vacations"] }],
+    });
+    const [listed] = await fetchChildren(connection);
     expect(listed?.allowed).toEqual(["vacations", "pack_changes"]);
   });
 
   it("say a change Aula Connect answered as unknown is safe to save, or delete, again", async () => {
-    const unknown = vi.fn<CallWS>(() => Promise.reject(wsError("unknown", "x")));
+    const unknown = vi.fn<CallWS>(() => Promise.reject(wsError("outcome_unknown", "x")));
     const failure = (sent: Promise<void>): Promise<unknown> =>
       sent.then(
         () => null,

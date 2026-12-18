@@ -46,12 +46,12 @@ function allowing(allowed: readonly Change[]): Child[] {
 /** Oskar's requests and vacations; Ida has none. */
 function commands(overrides: Commands = {}): Commands {
   return {
-    "aula_connect/vacation_requests": (message) =>
-      message.child_id === OSKAR.child_id ? REQUESTS : { requests: [] },
+    "aula_connect/vacation_request/list": (message) =>
+      message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
     "aula_connect/vacation_request/answer": () => null,
-    "aula_connect/vacations": (message) =>
+    "aula_connect/vacation/list": (message) =>
       message.child_id === OSKAR.child_id ? VACATIONS : { vacations: [] },
-    "aula_connect/vacation/add": () => null,
+    "aula_connect/vacation/create": () => null,
     "aula_connect/vacation/delete": () => null,
     ...overrides,
   };
@@ -122,7 +122,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => {
+        "aula_connect/vacation_request/list": () => {
           throw wsError("home_assistant_error", "Aula is down");
         },
       }),
@@ -138,8 +138,8 @@ describe("the vacation requests in the Ferie/fri card", () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": old,
-        "aula_connect/vacations": old,
+        "aula_connect/vacation_request/list": old,
+        "aula_connect/vacation/list": old,
       }),
     });
     expect(all(card, ".alert")).toHaveLength(1);
@@ -169,7 +169,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
     await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "");
     expect(send().disabled).toBe(true);
     await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "15:00");
-    const before = sent(hass.callWS.mock, "vacation_requests").length;
+    const before = sent(hass.callWS.mock, "vacation_request/list").length;
     send().click();
     await settled(card);
     expect(sent(hass.callWS.mock, "vacation_request/answer")).toEqual([
@@ -177,9 +177,9 @@ describe("the vacation requests in the Ferie/fri card", () => {
         type: "aula_connect/vacation_request/answer",
         entry_id: "entry-a",
         child_id: 1002,
-        request_id: 91,
+        vacation_request_id: 91,
         days: [
-          { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "15:00" },
+          { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" },
           { date: "2026-12-22", is_coming: false },
           { date: "2026-12-23", is_coming: false },
         ],
@@ -187,7 +187,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
       },
     ]);
     expect(windowText(card)).toContain("Svaret er sendt for Oskar");
-    expect(sent(hass.callWS.mock, "vacation_requests").length).toBeGreaterThan(before);
+    expect(sent(hass.callWS.mock, "vacation_request/list").length).toBeGreaterThan(before);
     await tap(card, "dialog .filled-button", "Færdig");
     expect(windowText(card)).toBe("");
   });
@@ -289,7 +289,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
     await settled(card);
     expect(sent(hass.callWS.mock, "vacation_request/answer")[0]).toMatchObject({
       days: [
-        { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "15:00" },
+        { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" },
         { date: "2026-12-22", is_coming: false },
         { date: "2026-12-23", is_coming: false },
       ],
@@ -298,7 +298,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
 
   it("answers no day gone by, and nothing once the deadline has passed", async () => {
     const started = {
-      ...present(REQUESTS.requests[1]),
+      ...present(REQUESTS.vacation_requests[1]),
       id: 93,
       missing_answer: true,
       start: "2026-10-28",
@@ -306,16 +306,18 @@ describe("the vacation requests in the Ferie/fri card", () => {
       days: ["2026-10-28", "2026-10-29", "2026-10-30"].map((date) => ({
         date,
         is_coming: null,
-        entry_time: null,
-        exit_time: null,
+        entry: null,
+        exit: null,
       })),
     };
-    const late = { ...present(REQUESTS.requests[0]), deadline: "2026-10-28" };
+    const late = { ...present(REQUESTS.vacation_requests[0]), deadline: "2026-10-28" };
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": (message) =>
-          message.child_id === OSKAR.child_id ? { requests: [late, started] } : { requests: [] },
+        "aula_connect/vacation_request/list": (message) =>
+          message.child_id === OSKAR.child_id
+            ? { vacation_requests: [late, started] }
+            : { vacation_requests: [] },
       }),
     });
     await tap(card, ".family-row", "Juleferie");
@@ -357,19 +359,19 @@ describe("the vacation requests in the Ferie/fri card", () => {
       today: todayOf,
       commands: commands(),
     });
-    const before = sent(hass.callWS.mock, "vacation_requests").length;
+    const before = sent(hass.callWS.mock, "vacation_request/list").length;
     const subscription = hass.connection.active.find(
       (item) =>
         item.message.type === "aula_connect/today/subscribe" && item.message.child_id === 1002,
     );
     subscription?.callback({ ...todayOf(OSKAR), vacation_requests_pending: 0 });
     await settled(card);
-    expect(sent(hass.callWS.mock, "vacation_requests")).toHaveLength(before + 1);
+    expect(sent(hass.callWS.mock, "vacation_request/list")).toHaveLength(before + 1);
   });
 });
 
 describe("a request asked of two children", () => {
-  const both = (): Commands => commands({ "aula_connect/vacation_requests": () => REQUESTS });
+  const both = (): Commands => commands({ "aula_connect/vacation_request/list": () => REQUESTS });
 
   it("is one row, and one answer sent for each child", async () => {
     const { card, hass } = await mountVacation("thu-1000", { today: todayOf, commands: both() });
@@ -425,19 +427,19 @@ describe("a request asked of two children", () => {
         (message.days as unknown[])[0],
       ]),
     ).toEqual([
-      [1001, { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "12:00" }],
+      [1001, { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "12:00" }],
       [1002, { date: "2026-12-21", is_coming: false }],
     ]);
   });
 
   it("starts split on a day the children were answered differently", async () => {
     const answered = (coming: boolean) => ({
-      requests: [
+      vacation_requests: [
         {
-          ...present(REQUESTS.requests[1]),
+          ...present(REQUESTS.vacation_requests[1]),
           days: [
-            { date: "2027-02-15", is_coming: coming, entry_time: null, exit_time: null },
-            { date: "2027-02-16", is_coming: false, entry_time: null, exit_time: null },
+            { date: "2027-02-15", is_coming: coming, entry: null, exit: null },
+            { date: "2027-02-16", is_coming: false, entry: null, exit: null },
           ],
         },
       ],
@@ -445,7 +447,7 @@ describe("a request asked of two children", () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": (message) =>
+        "aula_connect/vacation_request/list": (message) =>
           answered(message.child_id === OSKAR.child_id),
       }),
     });
@@ -457,16 +459,20 @@ describe("a request asked of two children", () => {
   });
 
   it("starts a day a child's request lacks unanswered for that child", async () => {
-    const staying = present(REQUESTS.requests[0]).days.map((date) => ({
+    const staying = present(REQUESTS.vacation_requests[0]).days.map((date) => ({
       ...date,
       is_coming: false,
     }));
-    const full = { requests: [{ ...present(REQUESTS.requests[0]), days: staying }] };
-    const short = { requests: [{ ...present(REQUESTS.requests[0]), days: staying.slice(0, 2) }] };
+    const full = {
+      vacation_requests: [{ ...present(REQUESTS.vacation_requests[0]), days: staying }],
+    };
+    const short = {
+      vacation_requests: [{ ...present(REQUESTS.vacation_requests[0]), days: staying.slice(0, 2) }],
+    };
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": (message) =>
+        "aula_connect/vacation_request/list": (message) =>
           message.child_id === OSKAR.child_id ? short : full,
       }),
     });
@@ -480,7 +486,7 @@ describe("a request asked of two children", () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": () =>
           new Promise((resolve) => {
             pending.push(() => {
@@ -524,7 +530,7 @@ describe("a request asked of two children", () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) => {
           if (message.child_id === OSKAR.child_id)
             throw wsError("home_assistant_error", "Aula is down");
@@ -549,7 +555,7 @@ describe("a request asked of two children", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) => {
           if (failing && message.child_id === OSKAR.child_id)
             throw wsError("home_assistant_error", "Aula is down");
@@ -578,7 +584,7 @@ describe("a request asked of two children", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) => {
           if (failing && message.child_id === IDA.child_id)
             throw wsError("home_assistant_error", "Aula is down");
@@ -606,7 +612,7 @@ describe("a request asked of two children", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": () =>
           new Promise((resolve) => {
             answer = resolve;
@@ -675,12 +681,12 @@ describe("a request's state", () => {
 
   it("says its days, and by when to answer it where it has a deadline and no answer yet", () => {
     const ctx = contextOf(scenarioNamed("thu-1000"));
-    const request = present(REQUESTS.requests[0]);
+    const request = present(REQUESTS.vacation_requests[0]);
     const line = (changes: Record<string, unknown>): string =>
       requestLine(
         present(
           requestGroups(
-            [{ child: OSKAR, entry: OSKAR, data: [{ ...request, ...changes }] }],
+            [{ child: OSKAR, entry: OSKAR, data: [{ ...request, end: "2026-12-23", ...changes }] }],
             ctx.today,
           )[0],
         ),
@@ -695,7 +701,9 @@ describe("a request's state", () => {
 describe("the vacation card", () => {
   it("lists the vacations not over yet, each deletable where Aula lets it", async () => {
     const { card } = await mountVacation("thu-1000", {
-      commands: commands({ "aula_connect/vacation_requests": () => ({ requests: [] }) }),
+      commands: commands({
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+      }),
     });
     expect(texts(card, "li.family-row .family-title")).toEqual([
       "29.–30. oktober",
@@ -720,13 +728,13 @@ describe("the vacation card", () => {
 
   it("counts the days a request is answered the child does not come as its vacation", async () => {
     const answered = {
-      ...present(REQUESTS.requests[1]),
+      ...present(REQUESTS.vacation_requests[1]),
       title: "Vinterferie",
       days: ["2027-02-15", "2027-02-16", "2027-02-17", "2027-02-18"].map((date, index) => ({
         date,
         is_coming: index === 2,
-        entry_time: null,
-        exit_time: null,
+        entry: null,
+        exit: null,
       })),
     };
     const covered = {
@@ -736,10 +744,10 @@ describe("the vacation card", () => {
     };
     const { card } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacation_requests": (message) =>
+        "aula_connect/vacation_request/list": (message) =>
           message.child_id === OSKAR.child_id
-            ? { requests: [answered, covered] }
-            : { requests: [] },
+            ? { vacation_requests: [answered, covered] }
+            : { vacation_requests: [] },
       }),
     });
     expect(texts(card, "li.family-row .family-title")).toEqual([
@@ -758,8 +766,8 @@ describe("the vacation card", () => {
   it("says when there is no vacation, or why the vacations cannot be had", async () => {
     const { card } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacations": () => ({ vacations: [] }),
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => ({ vacations: [] }),
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
       }),
     });
     expect(texts(card, ".empty-line")).toEqual(["Ingen ferie/fri meldt"]);
@@ -767,12 +775,12 @@ describe("the vacation card", () => {
     unmountAll();
     const { card: failing } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacations": () => {
+        "aula_connect/vacation/list": () => {
           throw wsError("unknown_command", "Unknown command.");
         },
       }),
     });
-    expect(text(failing)).toContain("Installér integrationen");
+    expect(text(failing)).toContain("Installér eller opdatér integrationen");
   });
 
   it("deletes a vacation once confirmed", async () => {
@@ -791,7 +799,7 @@ describe("the vacation card", () => {
   it("says why a vacation was not deleted", async () => {
     const { card } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacations": () => ({
+        "aula_connect/vacation/list": () => ({
           vacations: [{ ...present(VACATIONS.vacations[0]), comment: "" }],
         }),
         "aula_connect/vacation/delete": () => {
@@ -829,21 +837,21 @@ describe("the vacation card", () => {
     await tap(card, "dialog .face-choice", "Oskar");
     add().click();
     await settled(card);
-    expect(sent(hass.callWS.mock, "vacation/add")).toEqual([
+    expect(sent(hass.callWS.mock, "vacation/create")).toEqual([
       {
-        type: "aula_connect/vacation/add",
+        type: "aula_connect/vacation/create",
         entry_id: "entry-a",
         child_ids: [1001],
         start: "2026-11-02",
-        end: "2026-11-04",
+        end: "2026-11-05",
         comment: "Besøg",
       },
       {
-        type: "aula_connect/vacation/add",
+        type: "aula_connect/vacation/create",
         entry_id: "entry-b",
         child_ids: [1002],
         start: "2026-11-02",
-        end: "2026-11-04",
+        end: "2026-11-05",
         comment: "Besøg",
       },
     ]);
@@ -868,7 +876,7 @@ describe("the vacation card", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
-        "aula_connect/vacation/add": (message) => {
+        "aula_connect/vacation/create": (message) => {
           if (message.entry_id === "entry-b" && failing)
             throw wsError("home_assistant_error", "Aula is down");
           return null;
@@ -891,7 +899,7 @@ describe("the vacation card", () => {
     expect(find(card, "dialog .face-choice", "Oskar").getAttribute("aria-pressed")).toBe("true");
     failing = false;
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.entry_id)).toEqual([
+    expect(sent(hass.callWS.mock, "vacation/create").map((message) => message.entry_id)).toEqual([
       "entry-a",
       "entry-b",
       "entry-b",
@@ -906,8 +914,8 @@ describe("the vacation card", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
-        "aula_connect/vacations": () => shared,
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => shared,
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
         "aula_connect/vacation/delete": (message) => {
           if (message.entry_id === "entry-b" && failing)
             throw wsError("home_assistant_error", "Aula is down");
@@ -941,7 +949,9 @@ describe("the vacation card", () => {
   it("offers neither registering nor deleting where that is turned off", async () => {
     const { card } = await mountVacation("thu-1000", {
       children: allowing(["vacation_requests"]),
-      commands: commands({ "aula_connect/vacation_requests": () => ({ requests: [] }) }),
+      commands: commands({
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+      }),
     });
     expect(texts(card, "li.family-row .family-title")).toEqual([
       "29.–30. oktober",
@@ -965,14 +975,14 @@ describe("the vacation card", () => {
     expect(all(card, "dialog .face-choice")).toEqual([]);
     await type(card, 'dialog input[type="date"]', "2026-11-02");
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(sent(hass.callWS.mock, "vacation/add")).toMatchObject([{ child_ids: [1001] }]);
+    expect(sent(hass.callWS.mock, "vacation/create")).toMatchObject([{ child_ids: [1001] }]);
   });
 
   it("registers for one child without asking whom, and says why it was not registered", async () => {
     const { card } = await mountVacation("thu-1000", {
       config: { children: [1002] },
       commands: commands({
-        "aula_connect/vacation/add": () => {
+        "aula_connect/vacation/create": () => {
           throw wsError("invalid_format", "The comment is too long");
         },
       }),
@@ -1011,8 +1021,8 @@ describe("the vacation card", () => {
     await tap(card, ".window-actions .text-button", "Holder fri i dag");
     expect(windowText(card)).toContain("Ferie/fri for Ida og Oskar: 29. oktober");
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(sent(hass.callWS.mock, "vacation/add")).toMatchObject([
-      { child_ids: [1001, 1002], start: "2026-10-29", end: "2026-10-29" },
+    expect(sent(hass.callWS.mock, "vacation/create")).toMatchObject([
+      { child_ids: [1001, 1002], start: "2026-10-29", end: "2026-10-30" },
     ]);
   });
 
@@ -1020,8 +1030,8 @@ describe("the vacation card", () => {
     const shared = { vacations: [present(VACATIONS.vacations[0])] };
     const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacations": () => shared,
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => shared,
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
       }),
     });
     expect(texts(card, "li.family-row .family-sub")).toEqual(["Ida og Oskar · Til bedsteforældre"]);
@@ -1052,8 +1062,8 @@ describe("a vacation change Aula answered with an error", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
-        "aula_connect/vacation/add": forA(["unknown"]),
-        "aula_connect/check": checks(["unknown", "done"]),
+        "aula_connect/vacation/create": forA(["unknown"]),
+        "aula_connect/unsettled/check": checks(["unknown", "done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
@@ -1064,15 +1074,15 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass.callWS.mock, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(windowText(card)).toContain("Meldt for Ida.");
     expect(texts(card, "dialog .alert")).toEqual([]);
     expect(find(card, "dialog .face-choice", "Ida").disabled).toBe(true);
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.entry_id)).toEqual([
+    expect(sent(hass.callWS.mock, "vacation/create").map((message) => message.entry_id)).toEqual([
       "entry-a",
       "entry-b",
     ]);
@@ -1083,8 +1093,8 @@ describe("a vacation change Aula answered with an error", () => {
   it("reads back a vacation registered as the connection was lost, never registering it again on a tap", async () => {
     const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacation/add": outcomes(["lost"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/vacation/create": outcomes(["lost"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
@@ -1097,16 +1107,16 @@ describe("a vacation change Aula answered with an error", () => {
     expect(kept.length).toBeGreaterThan(3);
     expect(kept.every((node) => (node as HTMLInputElement).disabled)).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock, "vacation/add")).toHaveLength(1);
+    expect(sent(hass.callWS.mock, "vacation/create")).toHaveLength(1);
     expect(windowText(card)).toContain("Ferien er meldt");
   });
 
   it("reads back a vacation deleted as the connection was lost, never deleting it again on a tap", async () => {
     const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacations": () => ({ vacations: [present(VACATIONS.vacations[0])] }),
+        "aula_connect/vacation/list": () => ({ vacations: [present(VACATIONS.vacations[0])] }),
         "aula_connect/vacation/delete": outcomes(["lost"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row .icon-button");
@@ -1125,10 +1135,10 @@ describe("a vacation change Aula answered with an error", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) =>
           message.child_id === IDA.child_id ? outcomes(["lost"])() : null,
-        "aula_connect/check": checks(["unknown"]),
+        "aula_connect/unsettled/check": checks(["unknown"]),
       }),
     });
     await tap(card, ".family-row", "Juleferie");
@@ -1148,8 +1158,8 @@ describe("a vacation change Aula answered with an error", () => {
   it("registers a vacation found not registered on reading back again on a tap, saying it was done after an error", async () => {
     const { card, hass } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacation/add": outcomes(["unknown", "after"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/vacation/create": outcomes(["unknown", "after"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
@@ -1158,7 +1168,7 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(sent(hass.callWS.mock, "vacation/add")).toHaveLength(2);
+    expect(sent(hass.callWS.mock, "vacation/create")).toHaveLength(2);
     expect(windowText(card)).toContain("Ferien er meldt");
     expect(texts(card, "dialog .after-error")).toEqual([after("ferien er meldt")]);
   });
@@ -1166,8 +1176,8 @@ describe("a vacation change Aula answered with an error", () => {
   it("takes a vacation found registered for every entry on reading back as registered", async () => {
     const { card } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacation/add": outcomes(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/vacation/create": outcomes(["unknown"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
@@ -1184,10 +1194,10 @@ describe("a vacation change Aula answered with an error", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
-        "aula_connect/vacations": () => shared,
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => shared,
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
         "aula_connect/vacation/delete": forA(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row .icon-button");
@@ -1195,8 +1205,8 @@ describe("a vacation change Aula answered with an error", () => {
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(find(card, "dialog .filled-button", "Slet").disabled).toBe(true);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass.callWS.mock, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(windowText(card)).toContain("Slettet for Ida.");
     await tap(card, "dialog .filled-button", "Slet");
@@ -1213,10 +1223,10 @@ describe("a vacation change Aula answered with an error", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
       commands: commands({
-        "aula_connect/vacations": () => shared,
-        "aula_connect/vacation_requests": () => ({ requests: [] }),
+        "aula_connect/vacation/list": () => shared,
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
         "aula_connect/vacation/delete": forA(["unknown"]),
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row .icon-button");
@@ -1234,13 +1244,15 @@ describe("a vacation change Aula answered with an error", () => {
 
   it("registers a vacation for the children chosen alone", async () => {
     const { card, hass } = await mountVacation("thu-1000", {
-      commands: commands({ "aula_connect/vacation_requests": () => ({ requests: [] }) }),
+      commands: commands({
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+      }),
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
     await type(card, 'dialog input[type="date"]', "2026-11-02");
     await tap(card, "dialog .face-choice", "Oskar");
     await tap(card, "dialog .filled-button", "Meld ferie/fri");
-    expect(sent(hass.callWS.mock, "vacation/add").map((message) => message.child_ids)).toEqual([
+    expect(sent(hass.callWS.mock, "vacation/create").map((message) => message.child_ids)).toEqual([
       [1001],
     ]);
     expect(windowText(card)).toContain("Ferien er meldt");
@@ -1261,10 +1273,10 @@ describe("a vacation change Aula answered with an error", () => {
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) =>
           message.child_id === OSKAR.child_id ? answer() : null,
-        "aula_connect/check": checks(["unknown", "not_done"]),
+        "aula_connect/unsettled/check": checks(["unknown", "not_done"]),
       }),
     });
     await tap(card, ".family-row", "Juleferie");
@@ -1275,9 +1287,9 @@ describe("a vacation change Aula answered with an error", () => {
     await tap(card, "dialog .check-again button", "Tjek igen");
     expect(texts(card, "dialog .alert")).toEqual([`Oskar: ${UNKNOWN}`]);
     await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(sent(hass.callWS.mock, "check")).toEqual([
-      { type: "aula_connect/check", unsettled_id: "u-own" },
-      { type: "aula_connect/check", unsettled_id: "u-own" },
+    expect(sent(hass.callWS.mock, "unsettled/check")).toEqual([
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
+      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
     ]);
     expect(texts(card, "dialog .alert")).toEqual([`Oskar: ${NOT_DONE}`]);
     await tap(card, "dialog .filled-button", "Send svar");
@@ -1294,10 +1306,10 @@ describe("a vacation change Aula answered with an error", () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
-        "aula_connect/vacation_requests": () => REQUESTS,
+        "aula_connect/vacation_request/list": () => REQUESTS,
         "aula_connect/vacation_request/answer": (message) =>
           message.child_id === OSKAR.child_id ? outcomes(["unknown"])() : null,
-        "aula_connect/check": checks(["done"]),
+        "aula_connect/unsettled/check": checks(["done"]),
       }),
     });
     await tap(card, ".family-row", "Juleferie");
@@ -1315,8 +1327,8 @@ describe("a vacation registered as the connection was lost, read back as not reg
   it("says it was not done, not that Aula answered with an error", async () => {
     const { card } = await mountVacation("thu-1000", {
       commands: commands({
-        "aula_connect/vacation/add": outcomes(["lost"]),
-        "aula_connect/check": checks(["not_done"]),
+        "aula_connect/vacation/create": outcomes(["lost"]),
+        "aula_connect/unsettled/check": checks(["not_done"]),
       }),
     });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");

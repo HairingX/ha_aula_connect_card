@@ -26,7 +26,7 @@ import {
   vacationValid,
 } from "../../src/model/vacation.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf } from "../fixtures/family.ts";
-import { THURSDAYS } from "../fixtures/plans.ts";
+import { THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf, noHold, snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, CHILDREN, local, weekData } from "../fixtures/week.ts";
@@ -55,15 +55,15 @@ interface TodayFields {
 }
 
 function today(fields: TodayFields = {}): TodayData {
-  const presence =
+  const presence: Presence | null =
     fields.presence === null
       ? null
       : {
-          status: 3,
+          status: "present",
           check_in: null,
           check_out: null,
-          planned_in: null,
-          planned_out: null,
+          planned_entry: null,
+          planned_exit: null,
           exit_with: null,
           ...fields.presence,
         };
@@ -148,37 +148,52 @@ describe("a child's presence", () => {
       { kind: "sick", key: "presenceSick" },
     ],
     ["nothing without a presence", { presence: null }, undefined],
-    ["nothing without a status", { presence: { status: null } }, undefined],
     [
       "gone home",
-      { presence: { status: 0, check_out: "14:10" } },
+      { presence: { status: "not_present", check_out: "14:10" } },
       { kind: "home", key: "presenceGone", time: "14:10" },
     ],
     [
       "late once the time it was to come has passed",
-      { presence: { status: 0, planned_in: "07:45" } },
+      { presence: { status: "not_present", planned_entry: "07:45" } },
       { kind: "late", key: "presenceNotIn" },
     ],
-    ["nothing while it is not yet late", { presence: { status: 0 } }, undefined],
-    ["sick by the institution", { presence: { status: 1 } }, { kind: "sick", key: "presenceSick" }],
-    ["absent", { presence: { status: 2 } }, { kind: "away", key: "presenceAbsent" }],
+    ["nothing while it is not yet late", { presence: { status: "not_present" } }, undefined],
+    [
+      "sick by the institution",
+      { presence: { status: "sick" } },
+      { kind: "sick", key: "presenceSick" },
+    ],
+    [
+      "absent",
+      { presence: { status: "reported_absent" } },
+      { kind: "away", key: "presenceAbsent" },
+    ],
     [
       "here since it came",
-      { presence: { status: 3, check_in: "07:05" } },
+      { presence: { status: "present", check_in: "07:05" } },
       { kind: "here", key: "presenceArrived", time: "07:05" },
     ],
-    ["on a trip", { presence: { status: 4 } }, { kind: "away", key: "presenceTrip" }],
-    ["sleeping", { presence: { status: 5 } }, { kind: "here", key: "presenceSleeping" }],
-    ["at an activity", { presence: { status: 6 } }, { kind: "away", key: "presenceActivity" }],
-    ["here for another status", { presence: { status: 7 } }, { kind: "here", key: "presenceHere" }],
+    ["on a trip", { presence: { status: "field_trip" } }, { kind: "away", key: "presenceTrip" }],
+    ["sleeping", { presence: { status: "sleeping" } }, { kind: "here", key: "presenceSleeping" }],
+    [
+      "at an activity",
+      { presence: { status: "spare_time_activity" } },
+      { kind: "away", key: "presenceActivity" },
+    ],
+    [
+      "here for another status",
+      { presence: { status: "physical_placement" } },
+      { kind: "here", key: "presenceHere" },
+    ],
     [
       "gone home by its status",
-      { presence: { status: 8, check_out: "15:00" } },
+      { presence: { status: "checked_out", check_out: "15:00" } },
       { kind: "home", key: "presenceGone", time: "15:00" },
     ],
     [
       "gone home without a time",
-      { presence: { status: 8 } },
+      { presence: { status: "checked_out" } },
       { kind: "home", key: "presenceGone", time: undefined },
     ],
   ])("is %s", (_name, fields, expected) => {
@@ -190,11 +205,11 @@ describe("a child's presence", () => {
 
   it("is late only once the time it was to come has passed, and until today is over", () => {
     const early = contextOf(scenarioNamed("thu-0715"));
-    const coming = today({ presence: { status: 0, planned_in: "07:45" } });
+    const coming = today({ presence: { status: "not_present", planned_entry: "07:45" } });
     expect(presenceOf(coming, early)).toBeUndefined();
     expect(presenceOf(coming, ctx)).toMatchObject({ kind: "late" });
     expect(presenceOf(coming, ctx, true)).toBeUndefined();
-    expect(presenceOf(today({ presence: { status: 3 } }), after)).toMatchObject({
+    expect(presenceOf(today({ presence: { status: "present" } }), after)).toMatchObject({
       kind: "here",
       key: "presenceHere",
       time: undefined,
@@ -207,23 +222,33 @@ describe("a child's tile", () => {
   const day = "2026-10-29";
   const none = { day: undefined, plans: undefined };
   const planned = (fields: Partial<Plan>, date: string = day) => ({
-    day: { date, plan: { ...THURSDAYS, ...fields }, presence: null, locked: null },
+    day: { date, plan: { ...THURSDAYS_PLAN, ...fields }, presence: null, locked: null },
     plans: undefined,
   });
 
   it("waits for a child to come, marking the clock late once its time has passed", () => {
-    const tile = tileOf(day, today({ presence: { status: 0, planned_in: "07:45" } }), none, ctx);
+    const tile = tileOf(
+      day,
+      today({ presence: { status: "not_present", planned_entry: "07:45" } }),
+      none,
+      ctx,
+    );
     expect(tile).toMatchObject({ phase: "coming", entry: "07:45", plan: null });
     expect(tile.mark).toEqual({ time: "07:45", kind: "late" });
     const early = contextOf(scenarioNamed("thu-0715"));
     expect(
-      tileOf(day, today({ presence: { status: 0, planned_in: "07:45" } }), none, early).mark,
+      tileOf(
+        day,
+        today({ presence: { status: "not_present", planned_entry: "07:45" } }),
+        none,
+        early,
+      ).mark,
     ).toEqual({ time: "07:45", kind: "due" });
   });
 
   it("waits for a child there to go home by its plan over Aula's day, marking when", () => {
     const data = today({
-      presence: { status: 3, check_in: "07:05", planned_out: "15:30", exit_with: "Mor" },
+      presence: { status: "present", check_in: "07:05", planned_exit: "15:30", exit_with: "Mor" },
     });
     expect(tileOf(day, data, none, ctx)).toMatchObject({
       phase: "here",
@@ -235,18 +260,20 @@ describe("a child's tile", () => {
       exit: "16:00",
       mark: { time: "16:00", kind: "home" },
     });
-    expect(tileOf(day, today({ presence: { status: 3 } }), none, ctx).mark).toBeUndefined();
+    expect(tileOf(day, today({ presence: { status: "present" } }), none, ctx).mark).toBeUndefined();
   });
 
   it("says how long a child gone home was there, and marks nothing", () => {
     const tile = tileOf(
       day,
-      today({ presence: { status: 8, check_in: "07:32", check_out: "14:47" } }),
+      today({ presence: { status: "checked_out", check_in: "07:32", check_out: "14:47" } }),
       none,
       ctx,
     );
     expect(tile).toMatchObject({ phase: "gone", stayed: 435, mark: undefined });
-    expect(tileOf(day, today({ presence: { status: 8 } }), none, ctx).stayed).toBeUndefined();
+    expect(
+      tileOf(day, today({ presence: { status: "checked_out" } }), none, ctx).stayed,
+    ).toBeUndefined();
   });
 
   it("reads another day by what was kept of it, and marks no clock without Aula's day", () => {
@@ -260,7 +287,7 @@ describe("a child's tile", () => {
       },
       plans: undefined,
     };
-    expect(tileOf(tomorrow, today({ presence: { status: 3 } }), kept, ctx)).toMatchObject({
+    expect(tileOf(tomorrow, today({ presence: { status: "present" } }), kept, ctx)).toMatchObject({
       phase: "gone",
       stayed: 470,
       mark: undefined,
@@ -498,7 +525,7 @@ describe("the Important page", () => {
 });
 
 describe("vacations and vacation requests", () => {
-  const requests = REQUESTS.requests as VacationRequest[];
+  const requests = REQUESTS.vacation_requests as VacationRequest[];
   const [christmas, winter] = requests as [VacationRequest, VacationRequest];
 
   it("keeps the requests that can still be answered, those awaiting an answer first", () => {
@@ -519,39 +546,37 @@ describe("vacations and vacation requests", () => {
   });
 
   it("is whole when every day is answered, with times where asked for", () => {
-    const day = { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "15:00" };
+    const day = { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" };
     expect(answerReady([], false, "2026-12-01")).toBe(false);
     expect(answerReady([{ ...day, is_coming: null }], false, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, entry_time: null }], false, "2026-12-01")).toBe(true);
-    expect(answerReady([{ ...day, is_coming: false, entry_time: null }], true, "2026-12-01")).toBe(
-      true,
-    );
+    expect(answerReady([{ ...day, entry: null }], false, "2026-12-01")).toBe(true);
+    expect(answerReady([{ ...day, is_coming: false, entry: null }], true, "2026-12-01")).toBe(true);
     expect(answerReady([day], true, "2026-12-01")).toBe(true);
-    expect(answerReady([{ ...day, exit_time: "07:00" }], true, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, exit_time: null }], true, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, entry_time: "8" }], true, "2026-12-01")).toBe(false);
+    expect(answerReady([{ ...day, exit: "07:00" }], true, "2026-12-01")).toBe(false);
+    expect(answerReady([{ ...day, exit: null }], true, "2026-12-01")).toBe(false);
+    expect(answerReady([{ ...day, entry: "8" }], true, "2026-12-01")).toBe(false);
   });
 
   it("says why an answer is not whole: a day unanswered, then a time missing, then leaving before coming", () => {
-    const day = { date: "2026-12-21", is_coming: true, entry_time: "08:00", exit_time: "15:00" };
-    const late = { ...day, exit_time: "07:00" };
-    const timeless = { ...day, date: "2026-12-22", entry_time: null };
+    const day = { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" };
+    const late = { ...day, exit: "07:00" };
+    const timeless = { ...day, date: "2026-12-22", entry: null };
     const open = { ...day, date: "2026-12-23", is_coming: null };
     const problem = (days: VacationDay[], times = true): string | undefined =>
       answerProblem(days, times, "2026-12-01");
-    expect(problem([day, { ...day, is_coming: false, entry_time: null }])).toBeUndefined();
+    expect(problem([day, { ...day, is_coming: false, entry: null }])).toBeUndefined();
     expect(problem([late, timeless, open])).toBe("unanswered");
     expect(problem([late, timeless])).toBe("times");
     expect(problem([day, late])).toBe("order");
-    expect(problem([{ ...day, exit_time: "08:00" }])).toBe("order");
+    expect(problem([{ ...day, exit: "08:00" }])).toBe("order");
     expect(problem([late, timeless], false)).toBeUndefined();
     expect(answerProblem([open], true, "2026-12-24")).toBeUndefined();
   });
 
   it("answers only the days from today", () => {
     const days = [
-      { date: "2026-12-01", is_coming: null, entry_time: null, exit_time: null },
-      { date: "2026-12-02", is_coming: false, entry_time: null, exit_time: null },
+      { date: "2026-12-01", is_coming: null, entry: null, exit: null },
+      { date: "2026-12-02", is_coming: false, entry: null, exit: null },
     ];
     expect(answerableDays(days, "2026-12-02")).toEqual([days[1]]);
     expect(answerReady(days, false, "2026-12-02")).toBe(true);

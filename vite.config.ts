@@ -191,6 +191,7 @@ export default defineConfig({
     environment: "happy-dom",
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup.ts"],
+    globalSetup: ["tests/global-setup.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

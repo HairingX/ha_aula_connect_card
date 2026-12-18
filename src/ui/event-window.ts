@@ -197,7 +197,7 @@ export function openEvent(
         );
       }
       const invited = children.filter((child) =>
-        found.invited.some((item) => item.id === child.child_id),
+        found.invited.some((item) => item.child_id === child.child_id),
       );
       if (invited.length > 1 && open.chosen === undefined) {
         return chooser(
@@ -225,7 +225,7 @@ export function openEvent(
       const booked =
         open.readFor !== undefined && open.readFor === child?.child_id
           ? found.details.booked
-          : (found.invited.find((item) => item.id === child?.child_id)?.booked ?? null);
+          : (found.invited.find((item) => item.child_id === child?.child_id)?.booked ?? null);
       const view = eventDetail(
         found.event,
         {

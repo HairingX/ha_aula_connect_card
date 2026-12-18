@@ -198,7 +198,9 @@ export function unsettledCollection(
       connection
         .subscribeMessage(
           (message) => {
-            if (current()) store.setState(listedOf(message), true);
+            if (!current()) return;
+            const ended = (message as { ended?: unknown } | null)?.ended === true;
+            store.setState(ended ? [] : listedOf(message), true);
           },
           { type: "aula_connect/unsettled/subscribe" },
           { resubscribe: false },
