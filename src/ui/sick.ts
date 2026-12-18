@@ -12,6 +12,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import {
   actionErrorText,
   checkSick,
+  errorKey,
   fetchThreads,
   replyMessage,
   reportSick,
@@ -605,15 +606,18 @@ function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChan
 }
 
 // Why the message failed; where it cannot be seen whether it went, it is not said that it did not.
+// A thread Aula no longer has is one to choose another for, as this window chooses the thread.
 function messageFailure(state: CardState, message: Step, ctx: ViewContext): unknown {
   const { t } = ctx;
+  const why =
+    errorKey(message.error) === "thread_not_found"
+      ? t("sickThreadNotFound")
+      : actionErrorText(message.error, t);
   return stepFailure(
     state,
     message,
     ctx,
-    unsure(message.error)
-      ? undefined
-      : `${t("messageFailed")} ${actionErrorText(message.error, t)}`,
+    unsure(message.error) ? undefined : `${t("messageFailed")} ${why}`,
   );
 }
 

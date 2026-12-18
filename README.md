@@ -1093,8 +1093,9 @@ then.
 
 Where Aula Connect refuses a change, as one its options do not allow, the window says why instead,
 in the dashboard's own words for the reason Aula Connect gives (its translation key), in Danish or
-English, and never in Aula Connect's English message: such as the right the login does not give
-("This login does not give you the right “vacations”. …"), a login to Aula that has expired, or
+English, and never in Aula Connect's English message: such as the right the login does not give,
+named by what it lets do ("This login does not let you register vacations. …"), a login to Aula
+that has expired, or
 what was not found - Aula Connect's login not loaded yet, the child, the event, the thread, the
 vacation, the vacation request, the name who fetches, the thing to bring, or the listed change. A
 reason the dashboard has no words for is said by its kind, such as "Aula Connect refused it, so

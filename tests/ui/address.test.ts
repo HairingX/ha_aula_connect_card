@@ -458,7 +458,6 @@ describe("a window opened from an address", () => {
       if (message.album_id === 708) return { ...ALBUM, album: { ...ALBUMS.albums[1], id: 708 } };
       if (message.album_id === 706) throw wsError("not_found", "Not loaded", "entry_not_loaded");
       if (message.album_id === 707) throw wsError("home_assistant_error", "Aula is down");
-      if (message.album_id === 711) throw wsError("not_found", "Not loaded", "entry_not_loaded");
       return { album: null, media_count: 0, more: false, media: [] };
     };
     at("/aula/pictures?aula=picture-705-802");

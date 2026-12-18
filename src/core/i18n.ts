@@ -420,6 +420,10 @@ const TEXTS = {
   changeThread: ["Change", "Skift"],
   sentIn: ["The message is sent in {thread}", "Beskeden er sendt i {thread}"],
   messageFailed: ["The message was not sent.", "Beskeden blev ikke sendt."],
+  sickThreadNotFound: [
+    "Aula no longer has this thread about the child to reply in. Choose another of the child's threads.",
+    "Aula har ikke længere denne tråd om barnet at svare i. Vælg en anden af barnets tråde.",
+  ],
   sendAgain: ["Send again", "Send igen"],
   undoReport: ["Take the report back", "Fortryd sygemeldingen"],
   undoShort: ["Take back", "Fortryd"],
@@ -586,8 +590,8 @@ const TEXTS = {
     "Aula Connect har ikke længere dette barn gennem dette login. Genindlæs siden.",
   ],
   errorThreadNotFound: [
-    "This thread about the child cannot be replied in. Choose another of the child's threads.",
-    "Der kan ikke svares i denne tråd om barnet. Vælg en anden af barnets tråde.",
+    "Aula no longer has this thread for the child. The page shows what holds now.",
+    "Aula har ikke længere denne tråd for barnet. Siden viser det, der gælder nu.",
   ],
   errorVacationNotFound: [
     "Aula no longer has this vacation. The page shows what holds now.",
@@ -618,9 +622,32 @@ const TEXTS = {
     "Login til Aula er udløbet. Log ind igen med MitID i Aula Connect.",
   ],
   errorRightMissing: [
-    "This login does not give you the right “{right}”. Ask the person it belongs to, or change what it shares.",
-    "Dette login giver dig ikke retten “{right}”. Spørg den, det tilhører, eller ændr det, det deler.",
+    "This login does not let you {right}. Ask the person it belongs to, or change what it shares.",
+    "Dette login lader dig ikke {right}. Spørg den, det tilhører, eller ændr det, det deler.",
   ],
+  // What each right of Aula Connect lets a user do, as a missing right is named
+  rightUnread: ["see what is unread", "se, hvad der er ulæst"],
+  rightNewsRead: ["read the news", "læse nyhederne"],
+  rightNewsSeen: ["mark the news seen", "markere nyhederne som set"],
+  rightGalleryRead: ["see the pictures", "se billederne"],
+  rightGallerySeen: ["mark the pictures seen", "markere billederne som set"],
+  rightMessagesRead: ["read the messages", "læse beskederne"],
+  rightMessagesMarkRead: ["mark threads read", "markere tråde som læst"],
+  rightMessagesReply: ["reply to messages", "svare på beskeder"],
+  rightContacts: ["see the contact lists", "se kontaktlisterne"],
+  rightSickReports: ["report the children sick", "sygemelde børnene"],
+  rightVacations: ["register vacations", "registrere ferie"],
+  rightVacationRequests: ["answer vacation requests", "besvare ferieanmodninger"],
+  rightPresencePlans: [
+    "plan when the children come and go",
+    "planlægge, hvornår børnene kommer og går",
+  ],
+  rightEventAnswers: [
+    "answer invitations and book meetings",
+    "besvare invitationer og booke møder",
+  ],
+  rightClearNotifications: ["clear notifications", "rydde notifikationer"],
+  rightPackChanges: ["change what is brought", "ændre, hvad der skal med"],
   errorInProgress: [
     "This change is already being sent. Wait a moment.",
     "Denne ændring er allerede ved at blive sendt. Vent et øjeblik.",
@@ -1662,6 +1689,7 @@ const TEXTS = {
     "Not saved for {name}: {owner} institution is now open {open}–{close} {day}.",
     "Ikke gemt for {name}: {owner} institution har nu åbent {open}–{close} {day}.",
   ],
+  kgNotSavedShort: ["Not saved for {name}.", "Ikke gemt for {name}."],
   kgRefusedFor: [
     "Aula refused {name} times. Change them, or try in Aula.",
     "Aula afviste {name} tider. Ret dem, eller prøv i Aula.",
@@ -1718,6 +1746,10 @@ const TEXTS = {
   kgPickupNotSent: [
     "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
     "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
+  ],
+  kgPickupNotAddedShort: [
+    "{who} could not be added for {names}, so no times are sent.",
+    "{who} kunne ikke tilføjes for {names}, så ingen tider er sendt.",
   ],
   kgPickupRefused: [
     "Aula refused {who} for {names}, so no times are sent. Change the name, or try in Aula.",
@@ -1787,6 +1819,7 @@ const TEXTS = {
     "The repeat was not deleted: Aula could not be reached, so nothing was sent.",
     "Gentagelsen blev ikke slettet: Aula kunne ikke nås, så intet blev sendt.",
   ],
+  kgDeleteNotDeletedShort: ["The repeat was not deleted.", "Gentagelsen blev ikke slettet."],
   kgDeleteRefused: [
     "The repeat was not deleted: Aula refused it. Try in Aula.",
     "Gentagelsen blev ikke slettet: Aula afviste det. Prøv i Aula.",

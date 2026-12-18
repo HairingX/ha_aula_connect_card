@@ -10,11 +10,13 @@ import {
   errorCode,
   errorKey,
   FORGOTTEN,
+  keyedText,
   mayHaveGone,
   NOT_READY,
   notWritten,
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
+import type { Translate } from "../core/i18n.ts";
 import { formatWeekdayShortDate } from "../core/dates.ts";
 import {
   PLAN_LOCKS,
@@ -116,10 +118,21 @@ export function notSentText(record: PlanRecord, name: string, ctx: ViewContext):
       owner,
       day: formatWeekdayShortDate(record.day, ctx.language),
     });
+  const keyed = record.reason === undefined && !record.lost ? keyedFor(record, name, t) : undefined;
+  if (keyed !== undefined) return keyed;
   return t(
     record.reason === "waits" ? "kgWaitsFor" : record.lost ? "kgNotSentOffline" : "kgNotSentFor",
     { name, owner },
   );
+}
+
+/**
+ * Says why a child's day was not saved in the cards' words for its error's key, `name` the child
+ * as it is shown; undefined where they have none for it.
+ */
+export function keyedFor(record: PlanRecord, name: string, t: Translate): string | undefined {
+  const keyed = keyedText(record.error, t);
+  return keyed === undefined ? undefined : joinSentences([t("kgNotSavedShort", { name }), keyed]);
 }
 
 /**
@@ -160,10 +173,18 @@ export function deletedSeries(
 export function failedRecord(record: PlanRecord, error: unknown): PlanRecord {
   const kept = { ...record, followed: undefined, progress: undefined };
   if (error === undefined)
-    return { ...kept, status: "notSent", reason: "stopped", lost: false, lock: undefined };
+    return {
+      ...kept,
+      status: "notSent",
+      reason: "stopped",
+      lost: false,
+      lock: undefined,
+      error: undefined,
+    };
   const failure = failureOf(error);
   return {
     ...kept,
+    error,
     status: failedStatus(failure),
     reason: reasonOf(failure),
     lost: failure.lost,

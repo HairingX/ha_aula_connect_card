@@ -279,6 +279,22 @@ describe("the sick card", () => {
     expect(find(card, PRIMARY, "Meld syg i dag").disabled).toBe(false);
   });
 
+  it("asks for another thread where Aula no longer has the one the message went to", async () => {
+    const { card } = await mountSick("thu-1000", {
+      today: day({}),
+      commands: commands({
+        "aula_connect/thread/reply": () => {
+          throw wsError("not_found", "No such thread", "thread_not_found");
+        },
+      }),
+    });
+    await choose(card, "Ida");
+    await tap(card, PRIMARY, "Meld syg i dag og send besked");
+    expect(windowText(card)).toContain(
+      "Beskeden blev ikke sendt. Aula har ikke længere denne tråd om barnet at svare i. Vælg en anden af barnets tråde.",
+    );
+  });
+
   it("says the child is reported sick where the message failed, and sends it again", async () => {
     let fails = true;
     const { card, hass } = await mountSick("thu-1000", {

@@ -19,6 +19,7 @@ import {
   fetchGoHomeWith,
   fetchPlanOverlap,
   FORGOTTEN,
+  keyedText,
   NOT_READY,
   savePlan,
 } from "../core/api.ts";
@@ -32,9 +33,16 @@ import {
   formatWeekdayShortDate,
   weekNumber,
 } from "../core/dates.ts";
-import type { TextKey } from "../core/i18n.ts";
+import type { TextKey, Translate } from "../core/i18n.ts";
 import { rememberSender } from "../core/selection.ts";
-import { deletedSeries, failedRecord, failedStatus, failureOf, notSentText } from "./plan-check.ts";
+import {
+  deletedSeries,
+  failedRecord,
+  failedStatus,
+  failureOf,
+  keyedFor,
+  notSentText,
+} from "./plan-check.ts";
 import {
   dayWait,
   hasName,
@@ -2603,7 +2611,7 @@ class Sheet {
           );
           break;
         default:
-          lines.push(t("kgRefusedFor", { name: owner }));
+          lines.push(keyedFor(record, name, t) ?? t("kgRefusedFor", { name: owner }));
       }
     }
     const day = whenText(this.#day, ctx);
@@ -2630,7 +2638,7 @@ class Sheet {
             state,
             step,
             ctx,
-            t(failedKey(step.error, ADD_FAILED), { who: name, names: listOf(names, ctx) }),
+            failedText(step.error, ADD_FAILED, { who: name, names: listOf(names, ctx) }, t),
           )}
         </div>`,
     );
@@ -2856,7 +2864,7 @@ class Sheet {
         continue;
       stopped(failureOf(step.error).lost);
       this.#adds.push({ step, name, ids, names: kids.map((kid) => kid.name) });
-      records.say(t(failedKey(step.error, ADD_FAILED), { who: name, names: pickupFor }));
+      records.say(failedText(step.error, ADD_FAILED, { who: name, names: pickupFor }, t));
       stop();
       return;
     }
@@ -2988,7 +2996,7 @@ class Sheet {
       return;
     }
     this.#host.records.say(
-      ctx.t(failedKey(step.error, DELETE_FAILED), { name: possessive(kid.name, ctx) }),
+      failedText(step.error, DELETE_FAILED, { name: possessive(kid.name, ctx) }, ctx.t),
     );
     this.#update();
   }
@@ -3005,7 +3013,7 @@ class Sheet {
       this.#host.state,
       deleting.step,
       ctx,
-      ctx.t(failedKey(deleting.step.error, DELETE_FAILED), { name }),
+      failedText(deleting.step.error, DELETE_FAILED, { name }, ctx.t),
     );
   }
 
@@ -3048,7 +3056,7 @@ class Sheet {
       ${
         step.error === undefined
           ? nothing
-          : stepFailure(state, step, ctx, t(failedKey(step.error, DELETE_FAILED), { name }))
+          : stepFailure(state, step, ctx, failedText(step.error, DELETE_FAILED, { name }, t))
       }
       ${listedNotes(state, listed, ctx, step)}
       ${note ? html`<p class="window-note" id="kg-delete-note">${note}</p>` : nothing}
@@ -3111,6 +3119,8 @@ interface FailKeys {
   readonly notSent: TextKey;
   /** Aula refused it. */
   readonly refused: TextKey;
+  /** What was not done, said before Aula Connect's reason where the cards have words for it. */
+  readonly failed: TextKey;
 }
 
 // The words for how a change failed: may have gone, held by the same change, not sent, or refused.
@@ -3126,6 +3136,19 @@ function failedKey(error: unknown, keys: FailKeys): TextKey {
   return failedStatus(failure) === "notSent" ? keys.notSent : keys.refused;
 }
 
+// How a change failed, in the cards' words for Aula Connect's key where it was not sent or
+// refused and they have them.
+function failedText(
+  error: unknown,
+  keys: FailKeys,
+  values: Readonly<Record<string, string>>,
+  t: Translate,
+): string {
+  const key = failedKey(error, keys);
+  const keyed = key === keys.notSent || key === keys.refused ? keyedText(error, t) : undefined;
+  return keyed === undefined ? t(key, values) : joinSentences([t(keys.failed, values), keyed]);
+}
+
 const ADD_FAILED: FailKeys = {
   lost: "kgPickupLost",
   unknown: "kgPickupUnknown",
@@ -3133,6 +3156,7 @@ const ADD_FAILED: FailKeys = {
   offline: "kgPickupOffline",
   notSent: "kgPickupNotSent",
   refused: "kgPickupRefused",
+  failed: "kgPickupNotAddedShort",
 };
 
 const DELETE_FAILED: FailKeys = {
@@ -3142,6 +3166,7 @@ const DELETE_FAILED: FailKeys = {
   offline: "kgDeleteOffline",
   notSent: "kgDeleteNotSent",
   refused: "kgDeleteRefused",
+  failed: "kgDeleteNotDeletedShort",
 };
 
 const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {

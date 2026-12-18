@@ -10,6 +10,7 @@ import {
   tickErrorText,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
+import { RIGHTS } from "../../src/core/types.ts";
 import { CONTRACT } from "../contract.ts";
 import { wsError } from "../fake-hass.ts";
 
@@ -153,17 +154,29 @@ describe("an error worded by its key", () => {
     expect(actionErrorText(new ChangeFailed(expired, { type: "x" }), en)).toBe(said);
   });
 
-  it("names the right the login does not give", () => {
+  it("names the right the login does not give by what it lets do, never by its key", () => {
     expect(
       actionErrorText(refused("not_allowed", "right_missing", { right: "vacations" }), en),
     ).toBe(
-      "This login does not give you the right “vacations”. Ask the person it belongs to, or change what it shares.",
+      "This login does not let you register vacations. Ask the person it belongs to, or change what it shares.",
     );
     expect(
       packErrorText(refused("not_allowed", "right_missing", { right: "pack_changes" }), da),
     ).toBe(
-      "Dette login giver dig ikke retten “pack_changes”. Spørg den, det tilhører, eller ændr det, det deler.",
+      "Dette login lader dig ikke ændre, hvad der skal med. Spørg den, det tilhører, eller ændr det, det deler.",
     );
+    for (const t of [da, en]) {
+      const said = RIGHTS.map((right) =>
+        actionErrorText(refused("not_allowed", "right_missing", { right }), t),
+      );
+      expect(new Set(said).size).toBe(RIGHTS.length);
+      expect(said.filter((text) => text.includes("_") || text === t("actionNotAllowed"))).toEqual(
+        [],
+      );
+    }
+    expect(
+      actionErrorText(refused("not_allowed", "right_missing", { right: "new_right" }), en),
+    ).toBe(en("actionNotAllowed"));
     expect(actionErrorText(refused("not_allowed"), en)).toBe(en("actionNotAllowed"));
     expect(actionErrorText(refused("not_allowed", "right_missing"), en)).toBe(
       en("actionNotAllowed"),

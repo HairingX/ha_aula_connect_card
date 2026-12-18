@@ -137,7 +137,10 @@ describe("a day's save, between the tap and the answer", () => {
       "Ikke gemt for Ida: Aula kunne ikke nås, så Idas tider blev ikke sendt.",
     ],
     ["not_done", "Idas tider er ikke gemt. Aula har dagen, som den var."],
-    ["not_found", "Aula afviste Idas tider. Ret dem, eller prøv i Aula."],
+    [
+      "not_found",
+      "Ikke gemt for Ida. Aula Connects login er ikke indlæst lige nu. Prøv igen, når Aula Connect er startet.",
+    ],
     ["invalid_format", "Aula afviste Idas tider. Ret dem, eller prøv i Aula."],
   ] as const)
     it(`offers a save refused as ${code} again in the form, saying why`, async () => {

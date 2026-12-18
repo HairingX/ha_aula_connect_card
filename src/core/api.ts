@@ -1632,6 +1632,34 @@ export const ERROR_WORDS: Readonly<Record<string, TextKey>> = {
 // The placeholders the cards' words take from an error: none of them is Aula Connect's English.
 const WORDED_PLACEHOLDERS = ["right", "open", "close"] as const;
 
+// What each right lets a user do, in the cards' words.
+const RIGHT_WORDS: Readonly<Partial<Record<string, TextKey>>> = {
+  unread: "rightUnread",
+  news_read: "rightNewsRead",
+  news_seen: "rightNewsSeen",
+  gallery_read: "rightGalleryRead",
+  gallery_seen: "rightGallerySeen",
+  messages_read: "rightMessagesRead",
+  messages_mark_read: "rightMessagesMarkRead",
+  messages_reply: "rightMessagesReply",
+  contacts: "rightContacts",
+  sick_reports: "rightSickReports",
+  vacations: "rightVacations",
+  vacation_requests: "rightVacationRequests",
+  presence_plans: "rightPresencePlans",
+  event_answers: "rightEventAnswers",
+  clear_notifications: "rightClearNotifications",
+  pack_changes: "rightPackChanges",
+} satisfies Record<Right, TextKey>;
+
+// A placeholder's value in the cards' words: a right by what it lets do, none for a right they
+// do not know, and a time as it is.
+function wordedValue(name: string, value: string, t: Translate): string | undefined {
+  if (name !== "right") return value;
+  const words = Object.hasOwn(RIGHT_WORDS, value) ? RIGHT_WORDS[value] : undefined;
+  return words === undefined ? undefined : t(words);
+}
+
 /**
  * Returns the cards' words for an error by its translation key; undefined for a key they lack, or
  * whose words name a value the error does not carry.
@@ -1647,7 +1675,8 @@ export function keyedText(error: unknown, t: Translate): string | undefined {
     Object.fromEntries(
       WORDED_PLACEHOLDERS.flatMap((name) => {
         const value = named[name];
-        return typeof value === "string" ? [[name, value]] : [];
+        const worded = typeof value === "string" ? wordedValue(name, value, t) : undefined;
+        return worded === undefined ? [] : [[name, worded]];
       }),
     ),
   );
