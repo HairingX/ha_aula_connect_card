@@ -396,7 +396,7 @@ function sickMark(
   state: CardState,
   options: OverviewOptions,
 ): unknown {
-  if (item.today?.sick.today !== true || gone(item, ctx)) return nothing;
+  if (item.today?.sick.sick_today !== true || gone(item, ctx)) return nothing;
   const key = `sick|${String(item.child.child_id)}`;
   return html`<button
     class="ov-sick"
@@ -1354,7 +1354,7 @@ function childWindow(
     >
       ${icon(mark)}<span>${text}</span>
     </button>`;
-  const sickButton = today?.sick.today
+  const sickButton = today?.sick.sick_today
     ? allowing(family, "messages").length === 0
       ? nothing
       : link(`child-sick|${id}`, t("writeMessage"), sick, "mdi:message-outline", "filled-button")

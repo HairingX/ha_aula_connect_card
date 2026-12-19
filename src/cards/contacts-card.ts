@@ -40,6 +40,17 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
   /** The children of the group shown, as they stood at the last render. */
   #shown: Load<ContactChild[]> | undefined;
 
+  // Other families' contact details are kept only while they are shown: Home Assistant keeps a
+  // view's cards once its page is left, taken out of the page, and shows them again as they were.
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#contacts.forget();
+    this.#shown = undefined;
+    this.#group = undefined;
+    this.#opened.clear();
+    this.#query = "";
+  }
+
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
     return { columns: "full", rows: "auto", min_columns: 6, min_rows: 4 };

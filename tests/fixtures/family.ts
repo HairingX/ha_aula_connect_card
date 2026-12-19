@@ -51,7 +51,7 @@ export function todayOf(child: Child): Record<string, unknown> {
           planned_exit: "15:30",
           exit_with: "Mor",
         },
-        sick: { route: "aula", today: false, since: null, wrote_yesterday: false },
+        sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false },
         vacation_requests_pending: 0,
       }
     : {
@@ -63,7 +63,7 @@ export function todayOf(child: Child): Record<string, unknown> {
           planned_exit: "14:30",
           exit_with: null,
         },
-        sick: { route: "aula", today: false, since: null, wrote_yesterday: false },
+        sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false },
         vacation_requests_pending: 1,
       };
 }
@@ -214,7 +214,7 @@ export const POSTS = {
       important_start: "2026-10-28",
       important_end: "2026-10-31",
       author: "Kontoret",
-      institution: "Bakkedal Skole",
+      institution_name: "Bakkedal Skole",
       groups: ["Hele skolen"],
       comment_count: 0,
       attachments: [],
@@ -230,7 +230,7 @@ export const POSTS = {
       important_start: null,
       important_end: null,
       author: "Mette Juhl",
-      institution: "Bakkedal Skole",
+      institution_name: "Bakkedal Skole",
       groups: ["3.B", "4.A", "5.A"],
       comment_count: 2,
       attachments: [
@@ -253,7 +253,7 @@ export const POSTS = {
       important_start: null,
       important_end: null,
       author: "Karen Lund",
-      institution: "Bakkedal Skole",
+      institution_name: "Bakkedal Skole",
       groups: ["3.B"],
       comment_count: 0,
       attachments: [],
@@ -318,7 +318,7 @@ export const ALBUMS = {
       title: "Udflugt til skoven",
       description: "3.B var i skoven og så på svampe.",
       time: "2026-10-28T13:00:00+01:00",
-      creator: "Karen Lund",
+      creator: { name: "Karen Lund", role: "teacher" },
       thumbnails: [picture(120, "hills")],
       unseen_count: 2,
     },
@@ -327,7 +327,7 @@ export const ALBUMS = {
       title: "Motionsdag",
       description: "",
       time: "2026-10-16T12:00:00+02:00",
-      creator: "Bo Holm",
+      creator: { name: "Bo Holm", role: null },
       thumbnails: [picture(30)],
       unseen_count: 0,
     },
@@ -547,7 +547,7 @@ export function unreadItem(
     event_type: null,
     child_id: null,
     event_id: null,
-    response_id: null,
+    vacation_request_id: null,
     post_id: null,
     thread_id: null,
     album_id: null,
@@ -621,7 +621,7 @@ export const EVERY_UNREAD = {
     presence: [
       unreadItem("7:91", {
         event_type: "vacation_response_required",
-        response_id: 91,
+        vacation_request_id: 91,
         child_id: 1002,
       }),
     ],
@@ -680,7 +680,7 @@ export function notificationItems(message: Record<string, unknown>): unknown {
       notificationOf(
         unreadItem("7:91", {
           event_type: "vacation_response_required",
-          response_id: 91,
+          vacation_request_id: 91,
           child_id: 1002,
         }),
         {

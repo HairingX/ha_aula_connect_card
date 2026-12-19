@@ -165,7 +165,7 @@ describe("browsing the overview's days", () => {
     const sick = (child: Child): Record<string, unknown> => {
       const day = todayOf(child);
       const was = day.sick as Record<string, unknown>;
-      return child.child_id === IDA ? { ...day, sick: { ...was, today: true } } : day;
+      return child.child_id === IDA ? { ...day, sick: { ...was, sick_today: true } } : day;
     };
     const { card } = await presence({ tag: OVERVIEW, today: sick });
     expect(texts(card, ".ov-sick")).toHaveLength(1);

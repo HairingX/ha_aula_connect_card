@@ -1745,6 +1745,12 @@ describe("the gallery as the card reads it", () => {
     expect(view.items.map((item) => item.album.id)).toEqual([1, 2, 3, 4]);
   });
 
+  it("names who made an album by the name of its creator", () => {
+    expect(albumsOf(ALBUMS).map((album) => album.creator)).toEqual(["Karen Lund", "Bo Holm", null]);
+    sendingOffContract();
+    expect(albumsOf({ albums: [{ id: 1, creator: "Karen Lund" }] })[0]?.creator).toBeNull();
+  });
+
   it("takes an album and a picture only with an id, and their fields only with their types", async () => {
     sendingOffContract();
     expect(

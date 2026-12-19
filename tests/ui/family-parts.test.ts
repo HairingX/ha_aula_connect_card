@@ -60,6 +60,24 @@ describe("the answers a card asks for", () => {
     expect(loads.get("a", "1", () => Promise.resolve(4)).data).toBe(3);
   });
 
+  it("forgets every answer and drops one still on its way, asking anew when next wanted", async () => {
+    const changed = vi.fn();
+    const loads = new Loads<number>(changed);
+    loads.get("a", "1", () => Promise.resolve(1));
+    await settle();
+    let answer: (value: number) => void = () => undefined;
+    loads.get("b", "1", () => new Promise((resolve) => (answer = resolve)));
+    loads.forget();
+    answer(2);
+    await settle();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(loads.get("a", "1", () => Promise.resolve(3))).toMatchObject({
+      data: undefined,
+      loading: true,
+    });
+    expect(loads.get("b", "1", () => new Promise(() => undefined)).data).toBeUndefined();
+  });
+
   it("asks again for a request that failed a while after, or when told, keeping why meanwhile", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const changed = vi.fn();

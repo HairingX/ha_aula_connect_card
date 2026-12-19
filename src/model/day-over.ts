@@ -36,7 +36,7 @@ export function dayOver(facts: DayFacts, minute: number, zone: string): boolean 
   const { today, plan, hours } = facts;
   const presence = today?.presence ?? null;
   if (presence?.check_out || presence?.status === "checked_out") return true;
-  if (today?.sick.today === true || NOT_COMING.has(presence?.status ?? null)) return true;
+  if (today?.sick.sick_today === true || NOT_COMING.has(presence?.status ?? null)) return true;
   if (plan?.locked === "vacation" || plan?.locked === "closed" || hours?.closed === true)
     return true;
   if (hours?.close != null && minute >= minutesOf(hours.close)) return true;

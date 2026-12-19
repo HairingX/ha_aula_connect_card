@@ -67,6 +67,31 @@ describe("an error's words", () => {
   });
 });
 
+describe("the placeholders of an error's words", () => {
+  it.each(Object.entries(ERROR_WORDS))(
+    "of %s are those the contract declares for the key",
+    (key, words) => {
+      const declared = Object.keys(CONTRACT.placeholders[key] ?? {});
+      for (const t of [da, en]) {
+        const named = [...t(words).matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
+        expect(declared).toEqual(expect.arrayContaining(named));
+      }
+    },
+  );
+
+  it("say the most days a period may cover, where it is longer", () => {
+    expect(errorText(refused("invalid_format", "invalid_period", { days: "62" }), en)).toBe(
+      "Nothing was sent: the period is longer than Aula takes, at most 62 days.",
+    );
+    expect(errorText(refused("invalid_format", "invalid_period", { days: "366" }), da)).toBe(
+      "Intet blev sendt: perioden er længere, end Aula tager imod, højst 366 dage.",
+    );
+    expect(errorText(refused("invalid_format", "invalid_period"), en)).toBe(
+      "Aula Connect could not read the request.",
+    );
+  });
+});
+
 describe("what was not found", () => {
   const NOT_FOUND = [
     "entry_not_loaded",
@@ -219,9 +244,6 @@ describe("an error worded by its key", () => {
 
   it("says a request it could not read without its message", () => {
     expect(actionErrorText(refused("invalid_format"), en)).toBe("Aula Connect could not read it.");
-    expect(errorText(refused("invalid_format", "invalid_period"), en)).toBe(
-      "Aula Connect could not read the request.",
-    );
     expect(errorText(refused("home_assistant_error", "cannot_connect"), en)).toBe(
       "Aula could not be read just now. Try again later.",
     );

@@ -92,6 +92,15 @@ export class Loads<T> {
     this.#changed();
   }
 
+  /**
+   * Lets go of every answer and of every request on its way, whose answer is then dropped: each is
+   * asked anew the next time it is wanted.
+   */
+  forget(): void {
+    this.#entries.clear();
+    this.#generation += 1;
+  }
+
   /** Asks for every answer that failed again the next time it is wanted, as once back online. */
   retryFailed(): void {
     const failed = [...this.#entries.values()].filter((entry) => entry.failed !== undefined);

@@ -182,7 +182,7 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
   const { family } = target;
   const writes = may(family, "messages");
   const mode =
-    family.today?.sick.today === true || !may(family, "sick_reports") ? "write" : "report";
+    family.today?.sick.sick_today === true || !may(family, "sick_reports") ? "write" : "report";
   // A family that wrote the day before, or whose child was ill before today, has written
   // already: the message is left out until asked for.
   const wroteAlready =
@@ -470,7 +470,7 @@ function isSickToday({ flow, target }: Item): boolean {
   const found = foundOf(flow);
   return (
     flow.reported ||
-    ((target.family.today?.sick.today === true || found?.sick_today === true) && !flow.undone)
+    ((target.family.today?.sick.sick_today === true || found?.sick_today === true) && !flow.undone)
   );
 }
 
@@ -966,7 +966,7 @@ function comingTimes(target: SickTarget, ctx: ViewContext): unknown {
 function sickState(family: FamilyChild, ctx: ViewContext): string | undefined {
   const { t } = ctx;
   if (family.today === undefined) return family.error === undefined ? t("loading") : undefined;
-  if (!family.today.sick.today) return t("notSick");
+  if (!family.today.sick.sick_today) return t("notSick");
   const earlier = since(family.today, ctx);
   return earlier ? t("sickSince", { day: formatDay(earlier, ctx.language) }) : undefined;
 }
@@ -976,7 +976,7 @@ export function sickLabel(
   family: { readonly today: TodayData | undefined },
   ctx: ViewContext,
 ): unknown {
-  return family.today?.sick.today
+  return family.today?.sick.sick_today
     ? label(html`${icon("mdi:thermometer")}${ctx.t("sickToday")}`, "warning")
     : nothing;
 }

@@ -922,7 +922,7 @@ describe("the API Aula Connect speaks", () => {
 describe("the children's day as it is now", () => {
   const TODAY = {
     presence: null,
-    sick: { route: "aula", today: true, since: null, wrote_yesterday: false },
+    sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false },
     vacation_requests_pending: 2,
   };
 

@@ -570,8 +570,8 @@ export interface SickCheck {
 export interface SickState {
   /** The route a report takes; `none` also until Aula Connect has first looked for one. */
   route: SickRoute;
-  /** Whether the child is reported sick today. */
-  today: boolean;
+  /** Whether the child is sick today: as Aula tells it, or as Aula Connect remembers it reported. */
+  sick_today: boolean;
   /** The first day of the sickness, while it lasts. */
   since: Day | null;
   /** Whether the family wrote a message about the child through Home Assistant on the weekday before. */
@@ -967,8 +967,8 @@ export interface UnreadItem {
   child_id: number | null;
   /** The event it is about. */
   event_id: number | null;
-  /** The guardian's answer to a vacation request it is about. */
-  response_id: number | null;
+  /** The vacation request it is about. */
+  vacation_request_id: number | null;
   /** The post it is about. */
   post_id: number | null;
   /** The thread it is about. */
@@ -1306,8 +1306,8 @@ export interface ListedChange {
   readonly sent: string;
   /** What it is about. */
   readonly about: ListedAbout;
-  /** Equal for two changes that do the same in Aula. */
-  readonly same: string;
+  /** Equal for two listed changes that do the same in Aula; opaque. */
+  readonly fingerprint: string;
   /** The children of it the user is told it for; none for a change of the login's own. */
   readonly children: readonly number[];
   /** What a read back found of each of those children, by the child's id as text. */

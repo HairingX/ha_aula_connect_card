@@ -162,6 +162,9 @@ describe("what became of a tap", () => {
       askRequest(answering({ status: "unsettled", unsettled_id: "u3", change: null }), TAP),
     ).resolves.toEqual({ status: "unsettled", held: { id: "u3", same: true }, change: null });
     await expect(
+      askRequest(answering({ status: "unsettled", unsettled_id: "u4", change: "queued" }), TAP),
+    ).resolves.toEqual({ status: "unsettled", held: { id: "u4", same: true }, change: "unknown" });
+    await expect(
       askRequest(answering({ status: "unsettled", same: true, change: "done" }), TAP),
     ).resolves.toEqual({ status: "forgotten" });
   });
@@ -233,7 +236,7 @@ describe("the user's listed changes", () => {
       vacation_request_id: null,
       kind: null,
     },
-    same: "abc",
+    fingerprint: "abc",
     child_ids: [1001, 1002],
     found: [{ child_id: 1001, status: "done" }],
     title: null,
@@ -263,7 +266,7 @@ describe("the user's listed changes", () => {
           kind: null,
           repeat: null,
         },
-        same: "abc",
+        fingerprint: "abc",
         children: [1001, 1002],
         found: { "1001": "done" },
         title: null,
@@ -307,6 +310,11 @@ describe("the user's listed changes", () => {
     expect(weekly?.about).toMatchObject({ from: "2026-11-02", to: null, repeat: "weekly" });
   });
 
+  it("keep one whose status the cards do not know, as one whose outcome is unknown", () => {
+    const [later] = listedOf({ changes: [{ ...change, status: "queued" }] });
+    expect(later).toMatchObject({ id: "u1", status: "unknown" });
+  });
+
   it("leave out one that cannot be shown, and what they cannot read of one", () => {
     sendingOffContract();
     const [bare, odd] = listedOf({
@@ -319,7 +327,6 @@ describe("the user's listed changes", () => {
           about: { start: "2026-11-02", repeat: "daily" },
         },
         { ...change, id: 7 },
-        { ...change, status: "settled" },
         { ...change, command: null },
         { ...change, sent: null },
       ],
@@ -335,7 +342,7 @@ describe("the user's listed changes", () => {
         from: null,
         to: null,
       },
-      same: "u2",
+      fingerprint: "u2",
       children: [],
       found: {},
       title: null,

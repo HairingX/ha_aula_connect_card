@@ -11,8 +11,11 @@ import type { Day, VacationDay, VacationRequest } from "../core/types.ts";
 /** How far ahead a vacation can be registered, in days from today. */
 export const VACATION_AHEAD_DAYS = 365;
 
-/** The longest comment a vacation or an answer can have. */
+/** The longest comment a vacation can have. */
 export const COMMENT_MAX = 250;
+
+/** The longest comment an answer to a vacation request can have. */
+export const REQUEST_COMMENT_MAX = 1000;
 
 /** Tells whether the last day to answer a request has passed. */
 export function deadlinePassed(request: VacationRequest, today: Day): boolean {

@@ -144,7 +144,7 @@ describe("the news feed", () => {
       ...present(POSTS.posts[0]),
       id: 1,
       author: null,
-      institution: null,
+      institution_name: null,
       groups: [],
       important: true,
       important_end: null,
@@ -352,6 +352,16 @@ describe("reading the posts", () => {
         children: [1001],
       },
     ]);
+  });
+
+  it("reads the institution a post's author is at from its institution_name", () => {
+    const [post] = POSTS.posts;
+    expect(postsOf({ posts: [post] })[0]?.institution).toBe("Bakkedal Skole");
+    sendingOffContract();
+    expect(
+      postsOf({ posts: [{ ...post, institution_name: undefined, institution: "Old" }] })[0]
+        ?.institution,
+    ).toBeNull();
   });
 
   it("keeps each login's posts in Aula's order, and weaves two logins' together by time", () => {

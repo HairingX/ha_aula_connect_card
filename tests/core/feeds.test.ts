@@ -416,6 +416,25 @@ describe("what is unread", () => {
     expect(unreadThreads(bare).size).toBe(0);
   });
 
+  it("is counted as the contract says: the posts once per post, without one not at all, the rest per item", () => {
+    const unread = unreadOf(
+      unreadWith({
+        posts: [
+          unreadItem("p1", { post_id: 9001 }),
+          unreadItem("p2", { post_id: 9001 }),
+          unreadItem("p3"),
+        ],
+        messages: [unreadItem("m1", { thread_id: 601 }), unreadItem("m2")],
+        calendar: [unreadItem("c1", { event_id: 5 }), unreadItem("c2", { event_id: 5 })],
+      }),
+    );
+    expect(areaCounts(unread).map(({ area, count }) => [area, count])).toEqual([
+      [areaOf("calendar"), 2],
+      [areaOf("messages"), 2],
+      [areaOf("posts"), 1],
+    ]);
+  });
+
   it("is counted each item of the pictures once: an album, or a picture outside one", () => {
     const unread = unreadOf(
       unreadWith({

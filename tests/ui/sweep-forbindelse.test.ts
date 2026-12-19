@@ -536,7 +536,7 @@ describe("a window closed while its answer is lost", () => {
         listing({
           id: "u-own",
           command: window.command,
-          same: String(hass.requests[0]?.request),
+          fingerprint: String(hass.requests[0]?.request),
           ...(window.command === "post/mark_seen"
             ? { about: { from: null, to: null, post_id: 9001 } }
             : {}),

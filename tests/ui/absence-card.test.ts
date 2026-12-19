@@ -46,7 +46,7 @@ function sickOskar(sick: Record<string, unknown> = {}) {
     ...todayOf(child),
     sick: {
       route: "aula",
-      today: child.child_id === OSKAR.child_id,
+      sick_today: child.child_id === OSKAR.child_id,
       since: null,
       wrote_yesterday: false,
       ...sick,

@@ -180,7 +180,7 @@ export function renderAbsence(
     })),
     ctx.today,
   );
-  const ill = families.filter((family) => family.today?.sick.today === true);
+  const ill = families.filter((family) => family.today?.sick.sick_today === true);
   const failed = children.flatMap(({ load }) =>
     load.error !== undefined && load.data === undefined ? [load.error] : [],
   );

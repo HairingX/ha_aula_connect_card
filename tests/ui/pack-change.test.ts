@@ -391,6 +391,27 @@ describe("the window that changes what is brought", () => {
     ]);
   });
 
+  it("matches what is brought to a lesson by its subject, whatever the dashboard renames it", async () => {
+    const named = (child: Child): WeekData => ({
+      ...packed(child),
+      pack: {
+        [THURSDAY]: child.child_id === 1001 ? [packItem("Badetøj", { subject: "Idræt" })] : [],
+      },
+    });
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: named,
+        config: { subject_names: [{ aula: "IDR", name: "Gymnastik" }] },
+      }),
+    );
+    await tap(card, EDIT);
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt"]);
+    await tap(card, "dialog .pack-lesson");
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Dansk", "Engelsk"]);
+  });
+
   it("adds a lesson of the day that brings nothing yet, and brings something for it", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, EDIT);

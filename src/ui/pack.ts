@@ -45,6 +45,7 @@ import {
   swapFor,
   takeOut,
   thingIcon,
+  packKey,
   undoEdit,
   type PackPeriod,
   type PackUntil,
@@ -410,8 +411,8 @@ function parts(content: DayContent, lessons: readonly string[]): Part[] {
   const day: PackItem[] = [];
   const subjects = new Map<string, { subject: SubjectLabel; items: PackItem[] }>();
   const part = (subject: SubjectLabel): PackItem[] => {
-    const known = subjects.get(subject.key) ?? { subject, items: [] };
-    subjects.set(subject.key, known);
+    const known = subjects.get(packKey(subject)) ?? { subject, items: [] };
+    subjects.set(packKey(subject), known);
     return known.items;
   };
   for (const row of content.pack)
@@ -936,19 +937,21 @@ function pickerView(
   };
   if (pick.mode === "lesson") {
     const shown = new Set(
-      parts(content, draft.lessons).flatMap((part) => (part.subject ? [part.subject.key] : [])),
+      parts(content, draft.lessons).flatMap((part) =>
+        part.subject ? [packKey(part.subject)] : [],
+      ),
     );
     return html`${top}
       <h3 class="pack-pick-title" tabindex="-1" ${ref(focusDone)}>${t("packAnotherLesson")}</h3>
       <p class="window-note">${t("packOtherLessons")}</p>
       <div class="choices" role="group" aria-label=${t("packAnotherLesson")}>
         ${content.subjects
-          .filter((subject) => !shown.has(subject.key))
+          .filter((subject) => !shown.has(packKey(subject)))
           .map((subject) =>
             choice(false, false, aula(subject.name, ctx), () => {
               draft.lessons = [...draft.lessons, subject.raw];
               draft.picking = undefined;
-              draft.focus = `add|subject|${subject.key}`;
+              draft.focus = `add|subject|${packKey(subject)}`;
               update();
             }),
           )}
@@ -961,7 +964,7 @@ function pickerView(
   const there = new Set([
     ...(pick.where.kind === "thing"
       ? (holdsOf(pick.title) ?? [])
-      : presentAt(pick.where, content.view.pack, content.namer)
+      : presentAt(pick.where, content.view.pack)
     ).map((item) => thingKey(item.name)),
     ...addedAt(draft.edits, pick.where).map(editKey),
     thingKey(pick.name),
@@ -1143,7 +1146,7 @@ function changeWindow(
   const go = whileOnline(state, WINDOW_WAIT);
   const listed = parts(content, draft.lessons);
   const others = content.subjects.filter(
-    (subject) => !listed.some((part) => part.subject?.key === subject.key),
+    (subject) => !listed.some((part) => packKey(part.subject) === packKey(subject)),
   );
   const title = (part: Part): unknown =>
     part.subject === undefined ? t("packWholeDay") : aula(part.subject.name, ctx);
@@ -1188,7 +1191,7 @@ function changeWindow(
                 : t("packAddSubject", { subject: part.subject.name }),
               part.where,
               part.subject?.name ?? "",
-              part.subject === undefined ? "add|day" : `add|subject|${part.subject.key}`,
+              part.subject === undefined ? "add|day" : `add|subject|${packKey(part.subject)}`,
               scope,
               draft,
               busy,

@@ -129,7 +129,8 @@ describe("the overview's times", () => {
         code: "service_validation_error",
         message: "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
         translation_key: "plan_outside_hours",
-        translation_placeholders: null,
+        translation_domain: "aula_connect",
+        translation_placeholders: { open: "07:00", close: "17:00" },
       },
     };
     await vi.advanceTimersByTimeAsync(1_000);
@@ -140,7 +141,7 @@ describe("the overview's times", () => {
   });
 
   it("shows in its sheet a child's day as it is now, such as a sick report taken back", async () => {
-    const sick = { route: "aula", today: true, since: TODAY, wrote_yesterday: false };
+    const sick = { route: "aula", sick_today: true, since: TODAY, wrote_yesterday: false };
     const { card, hass } = await overview({
       today: (child) => (child.child_id === 1002 ? { ...todayOf(child), sick } : todayOf(child)),
     });

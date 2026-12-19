@@ -496,7 +496,7 @@ describe("the sheet's sickness", () => {
   it("offers only what the entries allow: a report or a message, and undoing a report sent to Aula", async () => {
     const sickToday = (route: string) => (child: Child) => {
       const day = todayOf(child);
-      return { ...day, sick: { route, today: true, since: TODAY, wrote_yesterday: false } };
+      return { ...day, sick: { route, sick_today: true, since: TODAY, wrote_yesterday: false } };
     };
     const plans = allowing(["presence_plans"]);
     const { card } = await presence({ children: plans, today: sickToday("aula") });
@@ -524,7 +524,7 @@ describe("Fravær and Henteansvarlige while the connection is down", () => {
         child.child_id === 1002
           ? {
               ...todayOf(child),
-              sick: { route: "aula", today: true, since: TODAY, wrote_yesterday: false },
+              sick: { route: "aula", sick_today: true, since: TODAY, wrote_yesterday: false },
             }
           : todayOf(child),
       commands: commands({
