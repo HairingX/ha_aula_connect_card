@@ -47,6 +47,7 @@ import {
   type PlansData,
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
+import { dayOff } from "../model/days.ts";
 import { PLAN_AHEAD_WEEKS } from "../model/plans.ts";
 import {
   childEnds,
@@ -615,6 +616,21 @@ function hoursOf(
   });
 }
 
+/**
+ * Returns the school day after `day` that Times shows next: the next weekday that not every child
+ * shown is off, as their coming and going tells it.
+ */
+export function nextShownDay(rows: (day: Day) => readonly DayRow[], day: Day): Day {
+  return nextSchoolDay(day, (next) => offForAll(rows, next));
+}
+
+function offForAll(rows: (day: Day) => readonly DayRow[], day: Day): boolean {
+  const shown = rows(day).filter((row) => !row.item.hidden);
+  return (
+    shown.length > 0 && shown.every((row) => dayOff(day, row.on?.day, undefined) !== undefined)
+  );
+}
+
 /** Returns the day that matters for Times, as the plans and hours of the children shown say. */
 function tiderDay(view: TiderView, ctx: ViewContext): Day {
   const rows = view.rows(ctx.today).filter((row) => !row.item.hidden);
@@ -624,7 +640,7 @@ function tiderDay(view: TiderView, ctx: ViewContext): Day {
       closes: hoursOf(view, [row], ctx.today)[0]?.close,
     })),
   );
-  return mattersDay(ctx.today, ctx.minute, ends);
+  return mattersDay(ctx.today, ctx.minute, ends, (day) => offForAll(view.rows, day));
 }
 
 /** Returns the day Times shows: the day chosen with the switch, else the day that matters. */
@@ -653,7 +669,7 @@ export function renderTider(
   const { t } = ctx;
   const weekend = isWeekend(ctx.today);
   const matters = tiderDay(view, ctx);
-  const next = nextSchoolDay(ctx.today);
+  const next = nextShownDay(view.rows, ctx.today);
   const day = tiderShownDay(view, ctx);
   const rows = view.rows(day);
   const ready = rows.filter(loaded);
@@ -1118,9 +1134,17 @@ function goesHome(plan: Plan | null, data: PlansData, ctx: ViewContext): string 
   );
 }
 
+// A day the child is off keeps the plan of its series, which it does not follow.
+function followed(on: PlanOn): Plan | null {
+  return dayOff(on.day.date, on.day, undefined) === undefined ? on.day.plan : null;
+}
+
 /** A child's coming and going on a day, as a window says it. */
 export interface DayTimes {
-  /** How the child comes and goes, as the overview's line says it; undefined without a plan. */
+  /**
+   * How the child comes and goes, as the overview's line says it, or that it is off; undefined
+   * without a plan.
+   */
   readonly line: string | undefined;
   /**
    * Why the day cannot be planned, in Times's words; undefined where it can, and where only the
@@ -1140,14 +1164,17 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
   if (!on) return undefined;
   const { t } = ctx;
   const { locked } = on.day;
+  const off = dayOff(on.day.date, on.day, undefined);
   return {
-    line: goesHome(on.day.plan, on.data, ctx),
+    line: off === undefined ? goesHome(on.day.plan, on.data, ctx) : t(LOCKS[off]),
     why:
-      locked !== null
-        ? joinSentences([t(LOCKS[locked]), t("kgCannotPlan")])
-        : on.data.custody
-          ? undefined
-          : t("planNoCustody"),
+      off !== undefined
+        ? t("kgCannotPlan")
+        : locked !== null
+          ? joinSentences([t(LOCKS[locked]), t("kgCannotPlan")])
+          : on.data.custody
+            ? undefined
+            : t("planNoCustody"),
     opens: plannable(row) && record?.status !== "saving",
   };
 }
@@ -1169,7 +1196,7 @@ export function overviewTimes(
   const { t } = ctx;
   const { on, record } = row;
   if (!on) return nothing;
-  const now = goesHome(on.day.plan, on.data, ctx);
+  const now = goesHome(followed(on), on.data, ctx);
   const { child } = row.item.family;
   const shown = record
     ? recordLine(

@@ -171,6 +171,18 @@ describe("the overview's times", () => {
     ).toBe("");
   });
 
+  it("says no times of Aula's beside a record on a day the institution is closed", () => {
+    const written = record(IDA, TODAY);
+    const closed = row({}, { record: written });
+    const off = {
+      ...closed,
+      on: { ...present(closed.on), day: { ...present(closed.on).day, locked: "closed" as const } },
+    };
+    expect(plain(shown(overviewTimes(off, TODAY, CTX, actions(true), show)))).toBe(
+      "I Aula nu: Ingen tider Ikke gemt: Sendes hjem 15.00",
+    );
+  });
+
   it("says no times beside a record where Aula has none or the record says none", () => {
     const written = record(IDA, TODAY, { values: valuesOf(null) });
     expect(

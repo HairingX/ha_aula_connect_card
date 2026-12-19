@@ -29,6 +29,7 @@ import {
   applyTheme,
   childTimes,
   hoursAround,
+  nextShownDay,
   openDay,
   RecordsLink,
   renderTider,
@@ -42,6 +43,7 @@ import {
   timesOver,
   type TiderView,
   type DayOf,
+  type DayRow,
 } from "../ui/presence.ts";
 import type { PlanRecords } from "../ui/records.ts";
 import type { SheetChild, SheetHost } from "../ui/sheet.ts";
@@ -144,7 +146,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const address = currentAddress();
     if (address && this.windows.includes(address.kind) && tabs.includes("absence"))
       this.#tab = "absence";
-    this.#take(records, ctx.today);
+    this.#take(view, records, ctx.today);
     if (!tabs.includes(this.#tab)) this.#tab = "times";
     const { hidden } = selection();
     const shown = view.children.filter((item) => !hidden.includes(item.child.child_id));
@@ -233,12 +235,13 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
 
   // A focus asked for, here or on another page, shows Times once, at the day on the switch where
   // it is one of its two, else among the days coming, unfolded.
-  #take(records: PlanRecords, today: Day): void {
+  #take(view: FamilyView, records: PlanRecords, today: Day): void {
     const { focus } = records;
     if (!focus || focus === this.#taken) return;
     this.#taken = focus;
     this.#tab = "times";
-    if (focus.day === today || focus.day === nextSchoolDay(today))
+    const rows = rowsFor(this.#items(view), this.aula.snapshot, records, today, []);
+    if (focus.day === today || focus.day === nextShownDay(rows, today))
       this.#chosen = { day: focus.day, on: today };
     else if (!this.isOpen("kg-coming", true)) this.toggle("kg-coming", true);
   }
@@ -384,13 +387,16 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     // A child reported sick may have its times of the coming days changed, as it stays home.
     const host = this.#sheetHost(view, config, records, ctx.today);
     const rows = rowsFor(this.#items(view), this.aula.snapshot, records, ctx.today, []);
-    const coming = nextSchoolDay(ctx.today);
     const sick = {
       ...sickOptions(config),
-      times: (child: Child) =>
-        timesOver(this, childTimes(rows, child, coming, ctx), (key) => {
+      times: (child: Child) => {
+        const own = (day: Day): DayRow[] =>
+          rows(day).filter((row) => row.item.family.child.child_id === child.child_id);
+        const coming = nextShownDay(own, ctx.today);
+        return timesOver(this, childTimes(rows, child, coming, ctx), (key) => {
           openDay(host, coming, [child.child_id], key);
-        }),
+        });
+      },
     };
     if (!config.vacation) {
       this.follow(() => sickOpening(shown, sick, this.#sick));

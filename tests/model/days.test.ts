@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CalendarEvent, Task } from "../../src/core/types.ts";
 import {
   buildDays,
+  dayOff,
   eventDays,
   holidaySpan,
   isSchoolDay,
@@ -147,5 +148,35 @@ describe("school days", () => {
 
   it("are every weekday where the school keeps no timetable in Aula", () => {
     expect(isSchoolDay(day({}), false)).toBe(true);
+  });
+
+  it("are never a day the child is off, lessons or not", () => {
+    const [first] = weekData("2026-10-26").lessons;
+    if (!first) throw new Error("no lesson");
+    expect(isSchoolDay(day({ lessons: [first] }), true, () => "closed")).toBe(false);
+    expect(isSchoolDay(day({}), false, () => "vacation")).toBe(false);
+  });
+});
+
+describe("a child's days off", () => {
+  const planned = (locked: "closed" | "vacation" | "past" | null) => ({
+    date: "2026-10-27",
+    plan: null,
+    presence: null,
+    locked,
+  });
+  const hours = (closed: boolean) => ({ closed, name: "", close: null, early: false });
+
+  it("are the days Coming and going cannot plan as closed or a vacation", () => {
+    expect(dayOff("2026-10-27", planned("vacation"), hours(false))).toBe("vacation");
+    expect(dayOff("2026-10-27", planned("closed"), undefined)).toBe("closed");
+    expect(dayOff("2026-10-27", planned("past"), undefined)).toBeUndefined();
+    expect(dayOff("2026-10-27", planned(null), undefined)).toBeUndefined();
+  });
+
+  it("are the weekdays the institution's hours say it is closed, but no weekend", () => {
+    expect(dayOff("2026-10-27", undefined, hours(true))).toBe("closed");
+    expect(dayOff("2026-10-27", undefined, hours(false))).toBeUndefined();
+    expect(dayOff("2026-10-31", undefined, hours(true))).toBeUndefined();
   });
 });

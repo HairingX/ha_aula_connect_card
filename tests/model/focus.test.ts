@@ -6,6 +6,7 @@ import type { WeekData } from "../../src/core/types.ts";
 import { buildDays } from "../../src/model/days.ts";
 import {
   HOLD_MS,
+  chooseFocus,
   focusAt,
   heldFocus,
   type Focus,
@@ -360,6 +361,21 @@ describe("the focus day", () => {
       horizon: "2026-10-29",
     });
     expect(focus(thu("07:15"), undefined)).toMatchObject({ reason: "none", known: false });
+  });
+
+  it("passes over the days ahead the child is off, but not today while the children's day goes on", () => {
+    const days = buildDays(fortnight, rangeFor("2026-10-29"), ZONE);
+    const off = (day: string) =>
+      day === "2026-10-29" || day === "2026-10-30" ? ("closed" as const) : undefined;
+    expect(chooseFocus({ today: "2026-10-29", todayOver: false, days, off })).toMatchObject({
+      day: "2026-10-29",
+      reason: "today",
+    });
+    expect(chooseFocus({ today: "2026-10-29", todayOver: true, days, off })).toMatchObject({
+      day: "2026-11-02",
+      reason: "next_school_day",
+      skipped: ["2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"],
+    });
   });
 
   it("names the days it passed over", () => {

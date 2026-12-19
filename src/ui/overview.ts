@@ -568,8 +568,14 @@ function smallParts(
   else if (!span && item.content) parts.push(text(t("noTimetable")));
   const data = options.hours.get(item.child.child_id);
   const told = data && day ? dayHours(data, day) : undefined;
+  const { off } = item.tile;
   if (told?.closed)
     parts.push({ text: [t("hoursClosed"), told.name].filter(Boolean).join(" · "), mark: "closed" });
+  else if (off !== undefined)
+    parts.push({
+      text: t(off === "vacation" ? "planLockVacation" : "planLockClosed"),
+      mark: "closed",
+    });
   else if (told?.close)
     parts.push({
       text: lowerFirst(t("openUntil", { time: clockText(told.close, ctx) }), ctx),
@@ -1009,16 +1015,17 @@ function sharedTitle(day: Day, ctx: ViewContext): unknown {
 }
 
 // The day shown, with ‹ › to the days beside it that hold something, and the way back to the
-// day that matters once another is shown.
+// day that matters once another is shown. Where each child is at a day of its own, the heading
+// names none, and › goes to the earliest of them, ‹ to the day before it.
 function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptions): unknown {
   if (view.browse === undefined) return nothing;
-  const { days, now, browsed } = view.browse;
-  const shown = browsed ?? now;
-  const at = days.indexOf(shown);
+  const { days, now, shared, browsed } = view.browse;
+  const shown = browsed ?? (shared ? now : undefined);
+  const at = days.indexOf(shown ?? now);
   const previous = days[at - 1];
-  const next = days[at + 1];
+  const next = shown === undefined ? now : days[at + 1];
   const go = (day: Day | undefined): void => {
-    options.browse(day === now ? undefined : day);
+    options.browse(shared && day === now ? undefined : day);
   };
   const step = (day: Day | undefined, which: "previous" | "next"): unknown =>
     html`<button
@@ -1050,13 +1057,17 @@ function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptio
             go(undefined);
           }}
         >
-          ${dayTitle(now, ctx)}
+          ${shared ? dayTitle(now, ctx) : ctx.t("dayBack")}
         </button>`;
   return html`<div class="ov-title-row">
-    <h2 class="ov-title ${browsed === undefined ? "" : "is-browsed"}">
-      ${sharedTitle(shown, ctx)}
-    </h2>
-    ${days.length > 1 ? html`<span class="ov-days">${back}${step(previous, "previous")}${step(next, "next")}</span>` : nothing}
+    ${
+      shown === undefined
+        ? nothing
+        : html`<h2 class="ov-title ${browsed === undefined ? "" : "is-browsed"}">
+            ${sharedTitle(shown, ctx)}
+          </h2>`
+    }
+    ${days.length > 1 || !shared ? html`<span class="ov-days">${back}${step(previous, "previous")}${step(next, "next")}</span>` : nothing}
   </div>`;
 }
 
@@ -1317,7 +1328,7 @@ function childWindow(
     go.click(() => {
       state.stack(open);
     });
-  const coming = nextSchoolDay(ctx.today);
+  const coming = nextSchoolDay(ctx.today, (day) => item.basis.off(day) !== undefined);
   const sick = (): void => {
     openSick(
       state,

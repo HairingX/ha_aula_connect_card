@@ -2830,6 +2830,7 @@ export const family = css`
     align-items: center;
     gap: var(--aula-space-1);
     flex: none;
+    margin-inline-start: auto;
     margin-block: -4px;
   }
   .ov-step {

@@ -20,7 +20,7 @@ import type {
   TodayData,
 } from "../core/types.ts";
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
-import { eventKey, isSchoolDay, type DayView } from "./days.ts";
+import { eventKey, isSchoolDay, type DayOff, type DayView } from "./days.ts";
 import { entriesOf } from "./family.ts";
 import {
   childBases,
@@ -111,7 +111,9 @@ export interface ClockMark {
 export interface TileView {
   /** Where the child is in the day. */
   readonly phase: TilePhase;
-  /** The day's plan, as Coming and going has it; null for none, or none read. */
+  /** Why the child is off on the day, where it is: then no plan nor time it is to come or go. */
+  readonly off: DayOff | undefined;
+  /** The day's plan, as Coming and going has it; null for none, none read, or a day off. */
   readonly plan: Plan | null;
   /** The child's coming and going it is read from, which names who collects it. */
   readonly plans: PlansData | undefined;
@@ -162,7 +164,7 @@ export interface OverviewView {
   readonly missing: readonly number[];
   /** The focus day every child shares; undefined when they differ or have none. */
   readonly sameDay: Day | undefined;
-  /** The days the overview can be browsed to, and the one it was browsed to; none where the children do not share the day that matters. */
+  /** The days the overview can be browsed to, and the one it was browsed to; none where no child has a day that matters. */
   readonly browse: OverviewDays | undefined;
   /** What is coming the next seven days, from today. */
   readonly coming: readonly ComingItem[];
@@ -176,9 +178,14 @@ export interface OverviewView {
 export interface OverviewDays {
   /** The days with something to show, in order, from Monday this week. */
   readonly days: readonly Day[];
-  /** The day that matters now, which the overview comes back to. */
+  /** The day that matters now, the earliest child's where the children's differ. */
   readonly now: Day;
-  /** The day browsed to, where the overview shows another than the day that matters. */
+  /**
+   * Whether every child shares the day that matters, which the overview then comes back to;
+   * where they differ, each child is at its own until a day is browsed to, `now` among them.
+   */
+  readonly shared: boolean;
+  /** The day browsed to, every child shown on it; undefined where each is at its day that matters. */
   readonly browsed: Day | undefined;
 }
 
@@ -265,13 +272,15 @@ const THERE = new Set<string | null>(["present", "field_trip", "sleeping", "spar
 
 /**
  * Returns where a child is in a day and when it comes and goes: today by Aula's day as it is now,
- * another day by what was kept of it; the times by the day's plan, else by Aula's day.
+ * another day by what was kept of it; the times by the day's plan, else by Aula's day, and none on
+ * a day the child is off, `off`.
  */
 export function tileOf(
   day: Day | undefined,
   data: TodayData | undefined,
   planned: { readonly day: PlanDay | undefined; readonly plans: PlansData | undefined },
   ctx: ViewContext,
+  off?: DayOff,
 ): TileView {
   const today = day === ctx.today;
   const now = today ? (data?.presence ?? null) : null;
@@ -285,13 +294,13 @@ export function tileOf(
       : checkIn !== undefined || THERE.has(status)
         ? "here"
         : "coming";
-  // A plan says the whole of the day's coming and going; Aula's day says it only without one.
-  const plan = planned.day?.plan ?? null;
-  const told = plan ?? {
-    entry: now?.planned_entry ?? null,
-    exit: now?.planned_exit ?? null,
-    exit_with: null,
-  };
+  // A plan says the whole of the day's coming and going; Aula's day says it only without one. A
+  // day off keeps the plan of its series, which it does not follow.
+  const plan = off === undefined ? (planned.day?.plan ?? null) : null;
+  const told =
+    off !== undefined
+      ? { entry: null, exit: null }
+      : (plan ?? { entry: now?.planned_entry ?? null, exit: now?.planned_exit ?? null });
   const entry = told.entry ?? undefined;
   const exit = told.exit ?? undefined;
   const stayed =
@@ -309,11 +318,12 @@ export function tileOf(
           : undefined;
   return {
     phase,
+    off,
     plan,
     plans: planned.plans,
     entry,
     exit,
-    exitWith: plan === null ? (now?.exit_with ?? undefined) : undefined,
+    exitWith: plan === null && off === undefined ? (now?.exit_with ?? undefined) : undefined,
     checkIn,
     checkOut,
     stayed,
@@ -361,6 +371,7 @@ function childOf(
     today,
     { day: plans?.days.find((found) => found.date === day), plans },
     ctx,
+    day === undefined ? undefined : basis.off(day),
   );
   return {
     basis,
@@ -441,7 +452,8 @@ function browseDays(
   const after = bases
     .flatMap((basis) =>
       basis.days.filter(
-        (view) => view.known && view.day > sunday && isSchoolDay(view, basis.rules.timetabled),
+        (view) =>
+          view.known && view.day > sunday && isSchoolDay(view, basis.rules.timetabled, basis.off),
       ),
     )
     .map((view) => view.day)
@@ -464,8 +476,8 @@ function browsedReason(day: Day, today: Day): Focus["reason"] {
 }
 
 /**
- * Builds the overview, of `browsed` where it is a day it can be browsed to and another than the
- * day that matters.
+ * Builds the overview, of `browsed` for every child where it is a day it can be browsed to and,
+ * where the children share the day that matters, another than it.
  */
 export function overviewView(
   snapshot: StoreSnapshot,
@@ -478,12 +490,14 @@ export function overviewView(
   const found = childBases(snapshot, options, ctx, hold, hours);
   const { missing } = found;
   const natural = new Set(found.bases.map((basis) => basis.focus.day));
-  const [first] = natural;
-  // The days are browsed only where the children share the day that matters.
-  const now = natural.size === 1 ? first : undefined;
+  const together = natural.size === 1;
+  // Where the children's days that matter differ, the days are browsed from the earliest.
+  const [now] = [...natural].filter((day) => day !== undefined).sort();
   const days = now === undefined ? [] : browseDays(found.bases, snapshot, ctx, now);
   const shown =
-    browsed !== undefined && browsed !== now && days.includes(browsed) ? browsed : undefined;
+    browsed !== undefined && !(together && browsed === now) && days.includes(browsed)
+      ? browsed
+      : undefined;
   const bases =
     shown === undefined
       ? found.bases
@@ -509,7 +523,7 @@ export function overviewView(
     children,
     missing,
     sameDay: focused.size === 1 ? shared : undefined,
-    browse: now === undefined ? undefined : { days, now, browsed: shown },
+    browse: now === undefined ? undefined : { days, now, shared: together, browsed: shown },
     coming: items,
     importantSoon,
     size: 4 + 4 * children.length + Math.min(items.length, 6),

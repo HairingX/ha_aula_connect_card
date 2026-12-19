@@ -285,6 +285,9 @@ The dashboard looks at **the school day that matters now**, for each child:
 - A school day is a day with lessons. A weekday without lessons counts when the week plan has a
   note for it or the school an event, as a camp or a trip has; a holiday or a weekend without
   lessons never does. Where a school keeps no timetable in Aula, every weekday is a school day.
+- A day the child's institution is closed, or the child is on vacation, as Coming and going or the
+  institution's hours tell it, is never the child's next school day, lessons or not. It shows no
+  planned times and no one to collect the child, only that it is closed or a vacation.
 
 While someone touches a page, the day it shows stays put for a minute. What was opened closes
 again when the day moves on, and after ten minutes without a touch, so that a shared screen is
@@ -337,10 +340,12 @@ child away or sick has no times. Beside the next school day it says that it is t
 
 **‹ ›** beside the day's title go to the days beside it that hold something - lessons, notes,
 events, birthdays, or a child's coming and going - from Monday this week to the first school day
-after Sunday, a weekend with something on it among them. The day's word is underlined while
-another day than the one that matters is shown, and **Today** (or the name of the day that
-matters) beside the arrows goes back to it, as the overview does by itself after ten minutes
-without a touch. A day gone by says when each child came and went as Aula Connect kept it
+after Sunday, a weekend with something on it among them, and show every child on the day browsed
+to. The day's word is underlined while another day than the one that matters is shown, and
+**Today** (or the name of the day that matters) beside the arrows goes back to it, as the overview
+does by itself after ten minutes without a touch. Where the children's days that matter differ,
+each child names its own and the heading names none: **›** goes to the earliest of them, **‹** to
+the day before it, and **Back** returns each child to its own. A day gone by says when each child came and went as Aula Connect kept it
 (**⌂ Gone 3:20 PM**, **At school 8 h 10 min**); a day ahead says nothing of today's presence. Nothing
 more is read from Aula for it.
 
@@ -602,7 +607,7 @@ its own under the child, with **Edit** and **Check again**.
 ![Tider](docs/presence-thu-1000-380-light-blue-en-US-2child.png)
 
 **Times** shows the day that matters - today until the last child shown has left, each at the
-time its plan says it goes or else when its institution closes, then the next school day - with a switch between **Today** and **Tomorrow** (or the next school day's name), the
+time its plan says it goes or else when its institution closes, then the next school day, past the days every child shown is off - with a switch between **Today** and **Tomorrow** (or the next school day's name), the
 institution's hours, and a row for each child the children's bar shows: "Comes 8:00 AM · Collected 3:30 PM by Mum · every week until Dec 17", or **No times**. A day that cannot be planned says why:
 **Passed**, **Weekend**, **Vacation**, **Closed**, **More than a year ahead**, or **No custody**. Under it, **Coming days** lists the days after it week by week, **Show week 45** unfolding the next, up to a year ahead; it folds back after ten minutes without a touch, and
 the switch goes back to the day that matters. A day is planned only where Aula Connect's options
