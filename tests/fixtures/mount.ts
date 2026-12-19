@@ -6,7 +6,9 @@
 
 import { vi } from "vitest";
 
-import type { Child } from "../../src/core/types.ts";
+import { addDays, dayOf, startOfWeek } from "../../src/core/dates.ts";
+import type { Child, DayRange, WeekData } from "../../src/core/types.ts";
+import type { Wire } from "./wire.ts";
 import { forgetAlbums } from "../../src/ui/gallery.ts";
 import {
   FakeConnection,
@@ -16,6 +18,14 @@ import {
   type FakeHass,
   type FakeHassOptions,
 } from "../fake-hass.ts";
+import {
+  daysWith,
+  todayFacts,
+  toldByPlans,
+  toldDay,
+  type OpeningTold,
+  type TodayTold,
+} from "./days.ts";
 import { scenarioNamed } from "./scenarios.ts";
 import { EVENT_DETAILS } from "./week.ts";
 
@@ -39,8 +49,19 @@ export interface MountOptions {
   readonly clock?: string;
   /** Home Assistant's language. */
   readonly language?: string;
-  /** The children's day as it is now, by child; `aula_connect/today/subscribe` is not answered without it. */
-  readonly today?: (child: Child) => unknown;
+  /**
+   * What a child's today tells, by child: its presence, its sickness and its requests waiting,
+   * sent as the facts of its dates and of the child; without it, nothing of today's presence is
+   * read.
+   */
+  readonly today?: (child: Child) => TodayTold;
+  /** Whether the children's dates are held back, as before Aula Connect has read them. */
+  readonly holdDays?: boolean;
+  /**
+   * What Aula Connect tells of a child's date besides the made-up week, by child and date: its
+   * kind, its institution and so on; `attends` follows a kind told.
+   */
+  readonly day?: (child: Child, date: string) => Record<string, unknown> | undefined;
   /** A child's week, when not the scenario's; undefined holds it back. */
   readonly week?: (child: Child, start: string) => unknown;
   /** The children listed, when not the scenario's. */
@@ -66,16 +87,39 @@ export async function mount(
   const item = scenarioNamed(scenario);
   vi.setSystemTime(new Date(options.clock ?? item.clock));
   const connection = new FakeConnection();
-  const children = options.children ?? item.children;
+  const date = dayOf(new Date(options.clock ?? item.clock), item.zone);
+  const facts = (child: Child) =>
+    options.today === undefined ? undefined : todayFacts(options.today(child), date);
+  const children = (options.children ?? item.children).map((child) => ({
+    ...child,
+    ...facts(child)?.child,
+  }));
+  const opening = options.commands?.["aula_connect/opening_hours/get"];
+  const plans = options.commands?.["aula_connect/plan/subscribe"];
   connection.respond = (message) => {
     // What a test does not answer is not sent.
     if (message.child_id === undefined) return undefined;
     // The coming and going is answered by a test's commands alone.
     if (message.type === "aula_connect/plan/subscribe") return undefined;
     const child = present(children.find((known) => known.child_id === message.child_id));
-    if (message.type !== "aula_connect/today/subscribe")
-      return options.week ? options.week(child, String(message.start)) : item.data(child);
-    return options.today ? options.today(child) : undefined;
+    const weekOf = (start: string) =>
+      options.week ? options.week(child, start) : item.data(child);
+    if (message.type !== "aula_connect/day/subscribe") return weekOf(String(message.start));
+    if (options.holdDays === true) return undefined;
+    const range = { start: String(message.start), end: String(message.end) };
+    const told = facts(child);
+    const event = daysWith(weeksOver(range, weekOf), range, {
+      date,
+      ...(told === undefined ? {} : { facts: told }),
+      ...openingOf(opening, message),
+      told: plannedOf(plans, message, date),
+    });
+    return {
+      ...event,
+      days: (event.days as Wire[]).map((day) =>
+        toldDay(day, options.day?.(child, String(day.date))),
+      ),
+    };
   };
   const hass = fakeHass({
     connection,
@@ -102,6 +146,89 @@ export async function mount(
     await card.updateComplete;
   }
   return { card, hass };
+}
+
+// The opening hours a test answers, which tell the institution of each date, where it answers them
+// at once and as a test tells them.
+function openingOf(
+  command: ((message: Record<string, unknown>) => unknown) | undefined,
+  message: Record<string, unknown>,
+): { opening?: OpeningTold } {
+  let told: unknown;
+  try {
+    told = command?.(message);
+  } catch {
+    return {};
+  }
+  const opening = told as Partial<OpeningTold> | undefined;
+  return Array.isArray(opening?.days) && Array.isArray(opening.closed_days)
+    ? { opening: opening as OpeningTold }
+    : {};
+}
+
+// What each date tells as a test answers the child's coming and going, where it answers it at once.
+function plannedOf(
+  command: ((message: Record<string, unknown>) => unknown) | undefined,
+  message: Record<string, unknown>,
+  today: string,
+): (date: string) => Wire | undefined {
+  let told: unknown;
+  try {
+    told = command?.({ ...message, type: "aula_connect/plan/subscribe" });
+  } catch {
+    return () => undefined;
+  }
+  return toldByPlans(told, message, today);
+}
+
+// The weeks a range covers, as one: every week asked of the child from the range's Monday on.
+function weeksOver(range: DayRange, weekOf: (start: string) => unknown): WeekData | undefined {
+  const weeks: WeekData[] = [];
+  for (let monday = startOfWeek(range.start); monday < range.end; monday = addDays(monday, 7)) {
+    const week = weekOf(monday) as WeekData | undefined;
+    if (week !== undefined && !weeks.some((each) => each.start === week.start)) weeks.push(week);
+  }
+  const [first] = weeks;
+  if (first === undefined) return undefined;
+  return weeks.slice(1).reduce(
+    (all, week) => ({
+      ...all,
+      start: all.start < week.start ? all.start : week.start,
+      end: all.end > week.end ? all.end : week.end,
+      lessons: [...all.lessons, ...week.lessons.filter((each) => !all.lessons.includes(each))],
+      events: [
+        ...all.events,
+        ...week.events.filter((each) => !all.events.some((e) => e.id === each.id)),
+      ],
+      tasks: [...all.tasks, ...week.tasks.filter((each) => !all.tasks.includes(each))],
+    }),
+    first,
+  );
+}
+
+/**
+ * Sends every child's dates to the subscriptions of them, with what `today` tells of each child's
+ * today, as Aula Connect does once it has read them.
+ */
+export function answerDays(
+  hass: FakeHass,
+  scenario: string,
+  today?: (child: Child) => TodayTold,
+): void {
+  const item = scenarioNamed(scenario);
+  const date = dayOf(new Date(), item.zone);
+  for (const each of hass.connection.active) {
+    if (each.message.type !== "aula_connect/day/subscribe") continue;
+    const child = item.children.find((known) => known.child_id === each.message.child_id);
+    if (!child) continue;
+    const range = { start: String(each.message.start), end: String(each.message.end) };
+    each.callback(
+      daysWith(item.data(child), range, {
+        date,
+        ...(today === undefined ? {} : { facts: todayFacts(today(child), date) }),
+      }),
+    );
+  }
 }
 
 /** Removes every mounted card, and forgets the albums they read, as a page loaded anew. */

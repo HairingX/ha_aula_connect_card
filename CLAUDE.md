@@ -107,17 +107,19 @@ Agreed with the owner, and broken only where the owner has approved it:
   - An error is worded by its `translation_key`, with its placeholders, and by its code where the
     cards have no words for the key, never by its English `message`; `not_found` says by its key
     what was not found - the login not loaded, the child, the event, the thread, and so on.
-  - A value of a set the API names is read with its `other` where it is none the cards know; ids
-    are integers; every key is there, null where it could not be read. Every period's `end` is
-    excluded - the weeks, the vacations, the requests, the closures, the overlap of a repeat - and
-    the cards show its last day. A day `locked` as `weekend` is not shown; of the times used most,
-    the cards offer four times and five names.
-  - The store subscribes each child's week, its day and its coming and going for this week and
-    next; the week card and Times browsed to other weeks subscribe for those days apart, kept a
-    minute after they move on, and the week card comes back to this week after ten minutes
-    without a touch. One refused is asked again as the others are. The cards move to a new day
-    and week by their own clock, as events come only on change, and subscribe again after a lost
-    connection; a subscription that ends is made again where its entry is loaded.
+  - A value of a set the API names is read as its fallback - `other`, or `unknown` for a day's
+    facts - where it is none the cards know; ids are integers; every key is there, null where it
+    could not be read. Every period's `end` is excluded - the weeks, the vacations, the requests,
+    the closures, the overlap of a repeat - and the cards show its last day. A day `locked` as
+    `weekend` is not shown; of the times used most, the cards offer four times and five names.
+  - The store subscribes each child's week, its dates (`aula_connect/day/subscribe`) and its coming
+    and going for this week and next, its dates further on where none of those is attended, and the
+    21 days before today only to say whether the child was written about, until they have come; the
+    week card and Times browsed to other weeks subscribe for those days apart, kept a minute after
+    they move on, and the week card comes back to this week after ten minutes without a touch. One
+    refused is asked again as the others are. The cards move to a new day and week by their own
+    clock, as events come only on change, and subscribe again after a lost connection; a
+    subscription that ends is made again where its entry is loaded.
   - Notes and birthdays come only from a week plan: without one the cards leave them out, and say
     nothing of what is important. A lesson with a substitute says so; any other status says
     nothing.

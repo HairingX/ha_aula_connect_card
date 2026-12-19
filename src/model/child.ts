@@ -18,11 +18,9 @@ import {
   type WeekData,
 } from "../core/types.ts";
 import type { ContentRules } from "./blocks.ts";
-import { buildDays, dayOff, isSchoolDay, isTimetabled, type DayView, type OffOf } from "./days.ts";
-import { dayOver } from "./day-over.ts";
+import { buildDays, type DayView } from "./days.ts";
+import { childDaysOf, dayGoesOn, type ChildDays } from "./facts.ts";
 import { chooseFocus, type Focus } from "./focus.ts";
-import type { DayHours } from "./hours.ts";
-import { plansFor } from "./plans.ts";
 import { subjectNamer, type SubjectName, type SubjectNamer } from "./subjects.ts";
 
 /** What every card's view takes from its configuration. */
@@ -71,8 +69,8 @@ export interface ChildBasis {
   readonly days: readonly DayView[];
   /** The focus day, as held. */
   readonly focus: Focus;
-  /** Why the child is off on a day, where it is. */
-  readonly off: OffOf;
+  /** The child's dates as Aula Connect tells them. */
+  readonly dates: ChildDays;
   /** What the days' content is made with. */
   readonly rules: ContentRules;
 }
@@ -107,12 +105,16 @@ function daysOf(data: WeekData | undefined, range: DayRange, zone: string): DayV
 
 /**
  * Returns the Mondays of the weeks whose week plan is not in Aula yet: a week the data covers,
- * with a school day, and no note on any of its days. A week without school expects no plan.
+ * with a date the child attends, and no note on any of its days. A week without school expects no
+ * plan.
  */
-export function missingPlans(days: readonly DayView[], weekPlan: boolean): Set<Day> {
+export function missingPlans(
+  days: readonly DayView[],
+  weekPlan: boolean,
+  dates: ChildDays,
+): Set<Day> {
   const missing = new Set<Day>();
   if (!weekPlan) return missing;
-  const timetabled = isTimetabled(days);
   const weeks = new Map<Day, DayView[]>();
   for (const view of days) {
     if (!view.known) continue;
@@ -121,7 +123,7 @@ export function missingPlans(days: readonly DayView[], weekPlan: boolean): Set<D
   }
   for (const [week, views] of weeks) {
     if (
-      views.some((view) => isSchoolDay(view, timetabled)) &&
+      views.some((view) => dates.get(view.day)?.attends === true) &&
       views.every((view) => view.notes.length === 0)
     )
       missing.add(week);
@@ -129,52 +131,15 @@ export function missingPlans(days: readonly DayView[], weekPlan: boolean): Set<D
   return missing;
 }
 
-/** Returns what a child's institution tells of its hours on a day, where the card knows it. */
-export type HoursOf = (child: Child, day: Day) => DayHours | undefined;
-
-/**
- * Returns why a child is off on a day, by its coming and going for this week and next and its
- * institution's hours, as far as the card knows them.
- */
-export function offOf(snapshot: StoreSnapshot, child: Child, hours: HoursOf): OffOf {
-  const planned = plansFor(snapshot, child)?.data?.days ?? [];
-  return (day) =>
-    dayOff(
-      day,
-      planned.find((found) => found.date === day),
-      hours(child, day),
-    );
-}
-
-// A child's today goes on while it is a school day of the child's and its day is not over; while
-// the child's day as it is now is on its way, it is taken to go on, so that today does not give
-// way for a moment.
-function running(
-  snapshot: StoreSnapshot,
-  child: Child,
-  days: readonly DayView[],
-  ctx: ViewContext,
-  hours: HoursOf,
-): boolean {
-  const view = days.find((found) => found.day === ctx.today);
-  if (view?.known !== true || !isSchoolDay(view, isTimetabled(days))) return false;
-  const state = snapshot.today.get(childKey(child));
-  if (state !== undefined && state.data === undefined && state.error === undefined) return true;
-  const plan = plansFor(snapshot, child)?.data?.days.find((found) => found.date === ctx.today);
-  const facts = { day: ctx.today, view, today: state?.data, plan, hours: hours(child, ctx.today) };
-  return !dayOver(facts, ctx.minute, ctx.zone);
-}
-
 /**
  * Returns the children a card shows, each with its days and focus, and the ids not found. Today
- * is every child's focus, where it is a school day, while any child's day goes on.
+ * is every child's focus, where the child attends it, while any child's day goes on.
  */
 export function childBases(
   snapshot: StoreSnapshot,
   options: ViewOptions,
   ctx: ViewContext,
   hold: Hold,
-  hours: HoursOf = () => undefined,
 ): { bases: ChildBasis[]; missing: number[] } {
   const { shown, missing } = selectChildren(snapshot.children.list ?? [], options.children);
   const namer = namerOf(options.subjectNames, options.expandAbbreviations);
@@ -182,25 +147,26 @@ export function childBases(
     const key = childKey(child);
     const entry = snapshot.data.get(key);
     const days = daysOf(entry?.data, snapshot.range, ctx.zone);
-    return { child, key, entry, days, off: offOf(snapshot, child, hours) };
+    return { child, key, entry, days, dates: childDaysOf(snapshot, child) };
   });
-  const todayOver = !all.some(({ child, days }) => running(snapshot, child, days, ctx, hours));
-  const bases = all.map(({ child, key, entry, days, off }): ChildBasis => {
-    const focus = hold(key, chooseFocus({ today: ctx.today, todayOver, days, off }));
+  const todayOver = !all.some(({ dates }) => dayGoesOn(dates.get(ctx.today), ctx.minute, ctx.zone));
+  const bases = all.map(({ child, key, entry, days, dates }): ChildBasis => {
+    const focus = hold(key, chooseFocus({ today: ctx.today, todayOver, dates }));
     let state: ChildState;
     if (entry?.data === undefined) {
       state =
         entry?.error === undefined ? { kind: "loading" } : { kind: "error", error: entry.error };
     } else if (!focus.known) state = { kind: "loading" };
     else state = { kind: "ready", stale: entry.stale, error: entry.error };
-    const rules = rulesOf(days, entry, namer, ctx.zone);
-    return { child, key, state, days, focus, off, rules };
+    const rules = rulesOf(days, dates, entry, namer, ctx.zone);
+    return { child, key, state, days, focus, dates, rules };
   });
   return { bases, missing };
 }
 
 function rulesOf(
   days: readonly DayView[],
+  dates: ChildDays,
   entry: ChildData | undefined,
   namer: SubjectNamer,
   zone: string,
@@ -212,8 +178,8 @@ function rulesOf(
     things: entry?.data?.things ?? [],
     used: entry?.data?.used ?? [],
     weekPlan,
-    timetabled: isTimetabled(days),
-    planMissing: missingPlans(days, weekPlan),
+    dates,
+    planMissing: missingPlans(days, weekPlan, dates),
     zone,
   };
 }
@@ -229,7 +195,7 @@ export function basisFor(
   zone: string,
 ): ChildBasis {
   const days = daysOf(entry?.data, range, zone);
-  return { ...basis, days, rules: rulesOf(days, entry, basis.rules.namer, zone) };
+  return { ...basis, days, rules: rulesOf(days, basis.dates, entry, basis.rules.namer, zone) };
 }
 
 /** Returns a day of a child's range. */

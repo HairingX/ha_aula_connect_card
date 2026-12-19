@@ -8,7 +8,16 @@ import { fillMessage } from "../../src/ui/sick.ts";
 import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
 import { SECOND_ENTRY, THREADS, todayOf } from "../fixtures/family.ts";
 import { listed } from "../fixtures/listed.ts";
-import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
+import type { TodayTold } from "../fixtures/days.ts";
+import {
+  all,
+  answerDays,
+  mount,
+  text,
+  unmountAll,
+  type Card,
+  type MountOptions,
+} from "../fixtures/mount.ts";
 import { OSKAR_ELSEWHERE } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
@@ -35,7 +44,7 @@ const PRIMARY = "dialog .window-actions .filled-button";
 const [IDA] = CHILDREN as [Child, Child];
 
 function day(sick: Record<string, unknown>) {
-  return (child: Child): Record<string, unknown> => ({
+  return (child: Child): TodayTold => ({
     ...todayOf(child),
     sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false, ...sick },
   });
@@ -82,6 +91,51 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+describe("sick_window_reads_sick_report_from_child_subscribe", () => {
+  it("says a child reported sick, and offers to take it back, as the child's listing tells it", async () => {
+    const [ida, oskar] = CHILDREN as [Child, Child];
+    const sick = {
+      ...ida,
+      sick_report: {
+        reported: true,
+        can_report: false,
+        cannot_report: "already_reported" as const,
+        can_undo: true,
+      },
+    };
+    const { card, hass } = await mountSick("thu-1000", {
+      children: [sick, oskar],
+      commands: commands(),
+    });
+    expect(texts(card, ".family-row .label")).toEqual(["Meldt syg i dag"]);
+    await choose(card, "Ida");
+    expect(texts(card, "dialog .text-button")).toContain("Fortryd sygemeldingen");
+    expect(sent(hass.callWS.mock.calls, "sick/report")).toEqual([]);
+  });
+
+  it("offers no report where the listing says the child cannot be reported", async () => {
+    const [ida, oskar] = CHILDREN as [Child, Child];
+    const blocked = {
+      ...ida,
+      sick_route: "aula" as const,
+      sick_report: {
+        reported: false,
+        can_report: false,
+        cannot_report: "no_custody" as const,
+        can_undo: false,
+      },
+    };
+    const { card } = await mountSick("thu-1000", {
+      children: [blocked, oskar],
+      commands: commands({
+        "aula_connect/sick/check": () => ({ route: "aula", sick_report: blocked.sick_report }),
+      }),
+    });
+    await choose(card, "Ida");
+    expect(texts(card, "dialog .filled-button")).not.toContain("Meld syg i dag");
+  });
 });
 
 describe("the sick card", () => {
@@ -252,6 +306,23 @@ describe("the sick card", () => {
     await tap(card, PRIMARY, "Send besked");
     expect(sent(hass.callWS.mock.calls, "thread/reply")).toHaveLength(1);
     expect(sent(hass.callWS.mock.calls, "child/thread/list")).toHaveLength(1);
+  });
+
+  it("offers no taking back a report sent through a guardian no longer listed for the child", async () => {
+    const { card, hass } = await mountSick("thu-1000", {
+      children: [...CHILDREN, ...SECOND_ENTRY],
+      today: day({}),
+      config: { sick_write: false },
+      commands: commands(),
+    });
+    await choose(card, "Ida");
+    await tap(card, PRIMARY, "Meld syg i dag");
+    expect(sent(hass.callWS.mock.calls, "sick/report")).toMatchObject([{ entry_id: "entry-a" }]);
+    expect(texts(card, "dialog .done-line .text-button")).toContain("Fortryd sygemeldingen");
+    hass.connection.listChildren([...CHILDREN.slice(1), ...SECOND_ENTRY]);
+    await settled(card);
+    expect(windowText(card)).toContain("Ida er meldt syg i dag");
+    expect(texts(card, "dialog .done-line .text-button")).not.toContain("Fortryd sygemeldingen");
   });
 
   it("waits with taking a report back for the connection, in the first step as after a report", async () => {
@@ -448,6 +519,13 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
   });
 
+  it("offers no report where how the child is reported sick could not be read", async () => {
+    const { card, hass } = await mountSick("thu-1000", { today: day({ route: null }) });
+    await choose(card, "Ida");
+    expect(windowText(card)).toContain("Ida kan ikke meldes syg herfra. Meld syg i Aula.");
+    expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
+  });
+
   it("acts as the guardian chosen, and asks that guardian's threads", async () => {
     const { card, hass } = await mountSick("thu-1000", {
       children: [...CHILDREN, ...SECOND_ENTRY],
@@ -550,21 +628,23 @@ describe("the sick card", () => {
   });
 
   it("says a child's day is on its way, or why it could not be had, not that it is not reported sick", async () => {
-    const { card } = await mountSick("thu-1000", { commands: commands() });
+    const { card } = await mountSick("thu-1000", { holdDays: true, commands: commands() });
     expect(texts(card, ".family-sub")).toEqual(["Henter fra Aula…", "Henter fra Aula…"]);
     const { card: failing } = await mountSick("thu-1000", {
       commands: commands({
-        "aula_connect/today/subscribe": () => {
-          throw wsError("home_assistant_error", "Aula is down");
+        "aula_connect/day/subscribe": () => {
+          throw wsError("not_found", "Child not found", "child_not_found");
         },
       }),
     });
     expect(texts(failing, ".family-sub")).toEqual([]);
     expect(texts(failing, ".alert.error")).toEqual([
-      "Aula kunne ikke læses lige nu. Prøv igen senere.",
+      "Aula Connect har ikke længere dette barn gennem dette login. Genindlæs siden.",
     ]);
     await choose(failing, "Ida");
-    expect(windowText(failing)).toContain("Aula kunne ikke læses lige nu. Prøv igen senere.");
+    expect(windowText(failing)).toContain(
+      "Aula Connect har ikke længere dette barn gennem dette login. Genindlæs siden.",
+    );
   });
 
   for (const [kind, config] of [
@@ -575,6 +655,7 @@ describe("the sick card", () => {
       const { card, hass } = await mount(PRESENCE, "thu-1000", {
         tab: "absence",
         config,
+        holdDays: true,
         commands: commands({
           "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
           "aula_connect/vacation/list": () => ({ vacations: [] }),
@@ -584,11 +665,7 @@ describe("the sick card", () => {
       expect(windowText(card)).toContain("Henter fra Aula…");
       expect(windowText(card)).not.toContain("kan ikke meldes syg herfra");
       expect(find(card, PRIMARY).disabled).toBe(true);
-      for (const item of hass.connection.active) {
-        if (item.message.type !== "aula_connect/today/subscribe") continue;
-        const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
-        if (child) item.callback(day({})(child));
-      }
+      answerDays(hass, "thu-1000", day({}));
       await settled(card);
       expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([
         { type: "aula_connect/sick/check", entry_id: "entry-a", child_id: 1001 },
@@ -602,40 +679,33 @@ describe("the sick card", () => {
     let failing = true;
     const { card, hass } = await mountSick("thu-1000", {
       commands: commands({
-        "aula_connect/today/subscribe": () => {
-          if (failing) throw wsError("home_assistant_error", "Aula is down");
+        "aula_connect/day/subscribe": () => {
+          if (failing) throw wsError("not_found", "Child not found", "child_not_found");
           return undefined;
         },
       }),
     });
     await choose(card, "Ida");
-    expect(windowText(card)).toContain("Aula kunne ikke læses lige nu. Prøv igen senere.");
-    expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([]);
+    expect(windowText(card)).toContain("Aula Connect har ikke længere dette barn");
     failing = false;
     hass.connection.emit("ready");
     await settled(card);
-    for (const item of hass.connection.active) {
-      if (item.message.type !== "aula_connect/today/subscribe") continue;
-      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
-      if (child) item.callback(day({})(child));
-    }
+    answerDays(hass, "thu-1000", day({}));
     await settled(card);
-    expect(windowText(card)).not.toContain("Aula is down");
-    expect(sent(hass.callWS.mock.calls, "sick/check")).toEqual([
-      { type: "aula_connect/sick/check", entry_id: "entry-a", child_id: 1001 },
-    ]);
+    expect(windowText(card)).not.toContain("Aula Connect har ikke længere dette barn");
+    expect(sent(hass.callWS.mock.calls, "sick/check")).toContainEqual({
+      type: "aula_connect/sick/check",
+      entry_id: "entry-a",
+      child_id: 1001,
+    });
     expect(windowText(card)).toContain("Ida meldes syg i dag");
   });
 
   it("opens the window the address names once the children's days have come", async () => {
     history.replaceState(null, "", "/aula/presence?aula=sick");
-    const { card, hass } = await mountSick("thu-1000", { commands: commands() });
+    const { card, hass } = await mountSick("thu-1000", { holdDays: true, commands: commands() });
     expect(all(card, "dialog")).toEqual([]);
-    for (const item of hass.connection.active) {
-      if (item.message.type !== "aula_connect/today/subscribe") continue;
-      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
-      if (child) item.callback(day({})(child));
-    }
+    answerDays(hass, "thu-1000", day({}));
     await settled(card);
     expect(windowText(card)).toContain("Hvem er syg?");
   });

@@ -119,6 +119,13 @@ export function requestGroups(
     );
 }
 
+/** Returns what names a vacation among a child's: its registration's id, else its request's and first day. */
+export function vacationKey(vacation: Vacation): string {
+  return vacation.vacation_id === null
+    ? `r${String(vacation.vacation_request_id)}|${vacation.start}`
+    : String(vacation.vacation_id);
+}
+
 /** Returns the vacations not over yet, one group for each registered for one child or several, by their first day. */
 export function vacationGroups(
   reads: readonly ChildReads<Vacation>[],
@@ -128,7 +135,7 @@ export function vacationGroups(
   for (const { child, entry, data } of reads) {
     for (const vacation of data ?? []) {
       if (vacation.end < today) continue;
-      const key = [vacation.start, vacation.end, vacation.comment].join("|");
+      const key = [vacation.start, vacation.end, vacation.title ?? vacation.comment].join("|");
       const items = groups.get(key) ?? [];
       items.push({ child, entry, vacation });
       groups.set(key, items);
@@ -138,10 +145,10 @@ export function vacationGroups(
     .map((items) => {
       const [{ child, vacation }] = items as [VacationFor, ...VacationFor[]];
       return {
-        key: `${String(child.child_id)}|${String(vacation.id)}`,
+        key: `${String(child.child_id)}|${vacationKey(vacation)}`,
         start: vacation.start,
         end: vacation.end,
-        comment: vacation.comment,
+        comment: vacation.title ?? vacation.comment,
         items,
       };
     })
@@ -153,38 +160,4 @@ export function vacationOn(vacations: readonly Vacation[], day: Day): Vacation |
   return vacations
     .filter((vacation) => vacation.start <= day && day <= vacation.end)
     .sort((a, b) => b.end.localeCompare(a.end))[0];
-}
-
-/**
- * Returns the days a child's answered requests say it does not come, each run of them as a
- * vacation the family has registered by its answer: it cannot be deleted, as an answer is not,
- * and its comment is the request's title. A run a vacation registered covers is left out.
- */
-export function answeredAway(
-  requests: readonly VacationRequest[],
-  vacations: readonly Vacation[],
-): Vacation[] {
-  const away: Vacation[] = [];
-  for (const request of requests) {
-    if (request.missing_answer) continue;
-    let run: Vacation | undefined;
-    for (const day of request.days) {
-      if (day.is_coming !== false) run = undefined;
-      else if (run) run.end = day.date;
-      else {
-        run = {
-          id: `${String(request.id)}|${day.date}`,
-          start: day.date,
-          end: day.date,
-          comment: request.title,
-          editable: false,
-        };
-        away.push(run);
-      }
-    }
-  }
-  return away.filter(
-    (item) =>
-      !vacations.some((vacation) => vacation.start <= item.start && item.end <= vacation.end),
-  );
 }

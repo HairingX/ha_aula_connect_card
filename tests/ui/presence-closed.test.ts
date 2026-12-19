@@ -37,6 +37,12 @@ function friday(lock: "closed" | "vacation", ids: readonly number[] = [1001, 100
   });
 }
 
+// Friday 30 October as Aula Connect tells it of the children `ids`: closed, or a vacation.
+function off(kind: "closed" | "vacation", ids: readonly number[] = [1001, 1002]) {
+  return (child: { child_id: number }, date: string) =>
+    date === FRIDAY && ids.includes(child.child_id) ? { kind } : undefined;
+}
+
 // What a sick report sends and reads, with Friday closed as `base` says, on `page`.
 function sickCommands(page: "absence" | "overview", base = friday("closed")): Commands {
   return {
@@ -76,19 +82,20 @@ function segments(card: Awaited<ReturnType<typeof presence>>["card"]): string[] 
 
 describe("a day every child shown is off, in Times", () => {
   it("is passed over as the next school day on the switch", async () => {
-    const { card } = await presence({ commands: friday("closed") });
+    const { card } = await presence({ commands: friday("closed"), day: off("closed") });
     expect(segments(card)).toEqual(["I dag", "Mandag"]);
   });
 
-  it("is passed over as the next school day on the switch by the hours alone", async () => {
+  it("is passed over as the next school day on the switch though its plan is open", async () => {
     const { card } = await presence({
       commands: commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
+      day: off("closed"),
     });
     expect(segments(card)).toEqual(["I dag", "Mandag"]);
   });
 
   it("puts a day asked for after it on the switch, not among the days coming", async () => {
-    const { card, hass } = await presence({ commands: friday("closed") });
+    const { card, hass } = await presence({ commands: friday("closed"), day: off("closed") });
     recordsFor(hass.connection).focus = { childId: 1001, day: "2026-11-02" };
     card.setConfig({ type: "custom:aula-connect-presence-card" });
     await settled(card);
@@ -100,6 +107,7 @@ describe("a day every child shown is off, in Times", () => {
     const { card } = await presence({
       clock: "2026-10-29T17:10:00+01:00",
       commands: friday("vacation"),
+      day: off("vacation"),
     });
     expect(texts(card, ".kg-day")).toEqual(["Mandag 2. november"]);
   });
@@ -108,12 +116,17 @@ describe("a day every child shown is off, in Times", () => {
     const { card } = await presence({
       clock: "2026-10-29T17:10:00+01:00",
       commands: friday("closed", [1001]),
+      day: off("closed", [1001]),
     });
     expect(texts(card, ".kg-day")).toEqual(["Fredag 30. oktober"]);
   });
 
   it("is passed over by a sick report's times of the coming days", async () => {
-    const { card, hass } = await presence({ tab: "absence", commands: sickCommands("absence") });
+    const { card, hass } = await presence({
+      tab: "absence",
+      commands: sickCommands("absence"),
+      day: off("closed"),
+    });
     await tap(card, '.absence-actions [data-detail="sick"]');
     await tap(card, "dialog .face-choice", "Ida");
     await tap(card, "dialog .window-actions .filled-button", "Meld syg i dag");
@@ -122,13 +135,14 @@ describe("a day every child shown is off, in Times", () => {
     expect(texts(card, "dialog .kg-head .detail-meta")[0]).toContain("2. november");
   });
 
-  it("is passed over by a sick report's times where the hours alone close it", async () => {
+  it("is passed over by a sick report's times though its plan is open", async () => {
     const { card } = await presence({
       tab: "absence",
       commands: sickCommands(
         "absence",
         commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
       ),
+      day: off("closed"),
     });
     await tap(card, '.absence-actions [data-detail="sick"]');
     await tap(card, "dialog .face-choice", "Ida");
@@ -138,7 +152,11 @@ describe("a day every child shown is off, in Times", () => {
   });
 
   it("is passed over by a sick report's times from the overview", async () => {
-    const { card } = await presence({ tag: OVERVIEW, commands: sickCommands("overview") });
+    const { card } = await presence({
+      tag: OVERVIEW,
+      commands: sickCommands("overview"),
+      day: off("closed"),
+    });
     await tap(card, '[data-detail="child|1001"]');
     await tap(card, '[data-detail="child-sick|1001"]');
     await tap(card, "dialog .face-choice", "Ida");

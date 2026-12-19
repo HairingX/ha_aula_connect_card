@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extraKey, type StoreSnapshot } from "../../src/core/store.ts";
-import { childKey } from "../../src/core/types.ts";
+import type { StoreSnapshot } from "../../src/core/store.ts";
 import { TIMETABLE_FIRST } from "../../src/model/blocks.ts";
 import {
   extraWeeks,
@@ -11,7 +10,15 @@ import {
 } from "../../src/model/week-view.ts";
 import { present } from "../fake-hass.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { contextOf, noHold, snapshotOf } from "../fixtures/snapshot.ts";
+import { presence } from "../fixtures/days.ts";
+import {
+  contextOf,
+  noHold,
+  snapshotOf,
+  withDay,
+  withoutDays,
+  withWeek,
+} from "../fixtures/snapshot.ts";
 import { allDay, local, weekData, without } from "../fixtures/week.ts";
 
 const OPTIONS: WeekViewOptions = {
@@ -90,15 +97,9 @@ describe("the week card", () => {
     const item = scenarioNamed("thu-1200");
     const plain = snapshotOf(item);
     const [ida] = item.children;
-    const sick = {
-      presence: null,
-      sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false },
-      vacation_requests_pending: 0,
-    } as const;
-    const snapshot = {
-      ...plain,
-      today: new Map([[childKey(present(ida)), { data: sick, error: undefined }]]),
-    };
+    const snapshot = withDay(plain, present(ida), "2026-10-29", {
+      presence: presence("sick", { since: "2026-10-29" }),
+    });
     expect(weeks("thu-1200")[0]?.rows.map(shape)).toContain("focus 29 today");
     const [thisWeek] = weeks("thu-1200", {}, snapshot);
     expect(thisWeek?.rows.map(shape)).toEqual([
@@ -111,14 +112,10 @@ describe("the week card", () => {
     expect(today?.kind === "today" && today.ends).toBe("2026-10-29T12:55:00+01:00");
   });
 
-  it("keeps today while the child's day as it is now is on its way, so that today does not give way for a moment", () => {
+  it("waits for the child's dates before it shows its weeks", () => {
     const item = scenarioNamed("thu-1930");
     const [ida] = item.children;
-    const snapshot = {
-      ...snapshotOf(item),
-      today: new Map([[childKey(present(ida)), { data: undefined, error: undefined }]]),
-    };
-    expect(weeks("thu-1930", {}, snapshot)[0]?.rows.map(shape)).toContain("focus 29 today");
+    expect(weeks("thu-1930", {}, withoutDays(snapshotOf(item), present(ida)))).toEqual([]);
   });
 
   it("folds today once it is over", () => {
@@ -211,18 +208,15 @@ describe("the week card", () => {
     const entry = snapshot.data.get(key);
     if (!entry) throw new Error("no data");
     const base = without(weekData("2026-10-05"), "2026-10-08", "2026-10-14");
-    const data = new Map(snapshot.data);
-    data.set(key, {
-      ...entry,
-      data: {
-        ...base,
-        events: [
-          ...base.events,
-          allDay("h", "Efterårsferie", "holiday", "2026-10-08", "2026-10-14"),
-        ],
-      },
-    });
-    const [, second] = weeks("before-holiday", {}, { ...snapshot, data });
+    const holiday = {
+      ...base,
+      events: [...base.events, allDay("h", "Efterårsferie", "holiday", "2026-10-08", "2026-10-14")],
+    };
+    const [, second] = weeks(
+      "before-holiday",
+      {},
+      withWeek(snapshot, key, present(entry.range), { data: holiday }),
+    );
     const row = second?.rows.find((item) => item.kind === "holiday");
     expect(row?.kind === "holiday" && [row.first, row.last, row.whole]).toEqual([
       "2026-10-12",
@@ -298,16 +292,8 @@ describe("browsing", () => {
     offset = -1,
   ) => {
     const item = scenarioNamed("thu-1010");
-    const snapshot = snapshotOf(item);
-    const data = new Map(snapshot.data);
-    data.set(extraKey("entry-a/1001", LAST), {
-      range: LAST,
-      data: entry.data,
-      error: entry.error,
-      stale: false,
-    });
     return weekCardView(
-      { ...snapshot, data },
+      withWeek(snapshotOf(item), "entry-a/1001", LAST, entry),
       { ...OPTIONS, ...options },
       contextOf(item),
       noHold,

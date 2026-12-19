@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest";
 import { localTime } from "../../src/core/dates.ts";
 import { rangeFor } from "../../src/core/store.ts";
 import type { WeekData } from "../../src/core/types.ts";
-import { buildDays } from "../../src/model/days.ts";
+import { NO_DAYS } from "../../src/model/facts.ts";
 import {
   HOLD_MS,
   chooseFocus,
-  focusAt,
   heldFocus,
   type Focus,
   type FocusReason,
 } from "../../src/model/focus.ts";
+import { datesOf, weekDays } from "../fixtures/days.ts";
 import { allDay, holidayFortnight, local, weekData, without, ZONE } from "../fixtures/week.ts";
 
 const fortnight = weekData("2026-10-26");
@@ -55,10 +55,10 @@ const importantTuesday = tuesdayOnly({
   ],
 });
 
-/** Returns the focus at `now` for data, in the store's range of that day. */
+/** Returns the focus at `now` for the dates of a made-up week, in the store's range of that day. */
 function focus(now: string, data: WeekData | undefined, over = false, zone = ZONE): Focus {
-  const at = new Date(now);
-  return focusAt(at, zone, over, buildDays(data, rangeFor(localTime(at, zone).day), zone));
+  const today = localTime(new Date(now), zone).day;
+  return chooseFocus({ today, todayOver: over, dates: datesOf(weekDays(data, rangeFor(today))) });
 }
 
 type Row = [
@@ -345,36 +345,51 @@ describe("the focus day", () => {
     );
   });
 
-  it("looks no further than the data reaches", () => {
-    expect(
-      focus(local("2026-10-30", "14:00"), { ...fortnight, end: "2026-11-02" }, true),
-    ).toMatchObject({
+  it("looks no further than the dates told", () => {
+    const told = datesOf(weekDays(fortnight, { start: "2026-10-26", end: "2026-11-02" }));
+    expect(chooseFocus({ today: "2026-10-30", todayOver: true, dates: told })).toMatchObject({
       day: undefined,
       reason: "none",
       horizon: "2026-11-01",
     });
   });
 
-  it("knows no day while today is not known, as before the data has come", () => {
-    expect(focus(thu("07:15"), weekData("2026-10-12"))).toMatchObject({
+  it("knows no day while today is not told, as before the dates have come", () => {
+    expect(chooseFocus({ today: "2026-10-29", todayOver: false, dates: NO_DAYS })).toMatchObject({
+      reason: "none",
       known: false,
       horizon: "2026-10-29",
     });
-    expect(focus(thu("07:15"), undefined)).toMatchObject({ reason: "none", known: false });
   });
 
-  it("passes over the days ahead the child is off, but not today while the children's day goes on", () => {
-    const days = buildDays(fortnight, rangeFor("2026-10-29"), ZONE);
-    const off = (day: string) =>
-      day === "2026-10-29" || day === "2026-10-30" ? ("closed" as const) : undefined;
-    expect(chooseFocus({ today: "2026-10-29", todayOver: false, days, off })).toMatchObject({
-      day: "2026-10-29",
-      reason: "today",
-    });
-    expect(chooseFocus({ today: "2026-10-29", todayOver: true, days, off })).toMatchObject({
-      day: "2026-11-02",
+  it("passes over a date whose attendance is not known", () => {
+    expect(focus(thu("07:15"), undefined)).toMatchObject({ day: undefined, known: true });
+  });
+});
+
+describe("focus_moves_to_the_first_date_that_attends", () => {
+  const closed = (date: string) =>
+    date === "2026-10-29" || date === "2026-10-30" ? { kind: "closed" } : {};
+  const dates = datesOf(weekDays(fortnight, rangeFor("2026-10-29"), closed));
+
+  it("passes over today where it is closed, its day going on or not", () => {
+    for (const todayOver of [false, true])
+      expect(chooseFocus({ today: "2026-10-29", todayOver, dates })).toMatchObject({
+        day: "2026-11-02",
+        reason: "next_school_day",
+        skipped: ["2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"],
+      });
+  });
+
+  it("stays on a date Aula Connect says the child attends, a weekend's or with no lessons", () => {
+    const told = datesOf(
+      weekDays(noLessons, rangeFor("2026-10-29"), (date) =>
+        date === "2026-10-31" ? { kind: "open" } : { kind: "no_school" },
+      ),
+    );
+    expect(chooseFocus({ today: "2026-10-29", todayOver: false, dates: told })).toMatchObject({
+      day: "2026-10-31",
       reason: "next_school_day",
-      skipped: ["2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"],
     });
   });
 

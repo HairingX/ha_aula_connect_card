@@ -4,6 +4,7 @@ import { dayContent, planBlocks, TIMETABLE_FIRST } from "../../src/model/blocks.
 import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { present } from "../fake-hass.ts";
+import { weekDates } from "../fixtures/days.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, packItem, ZONE } from "../fixtures/week.ts";
 
@@ -33,7 +34,7 @@ describe("the subjects in Husk", () => {
       things: [],
       used: [],
       weekPlan: true,
-      timetabled: true,
+      dates: weekDates(item.data(present(CHILDREN[0])), RANGE),
       planMissing: new Set<string>(),
       zone: ZONE,
     },

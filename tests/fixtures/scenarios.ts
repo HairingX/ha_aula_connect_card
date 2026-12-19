@@ -10,6 +10,7 @@ import { oskarData } from "./oskar.ts";
 import {
   allDay,
   BASIC_READS,
+  CHILD_FACTS,
   CHILDREN,
   events,
   EVERY_CHANGE,
@@ -59,6 +60,7 @@ export const EMMA: Child = {
   allowed: EVERY_CHANGE,
   own: true,
   reads: BASIC_READS,
+  ...CHILD_FACTS,
 };
 
 const EMMA_SUBJECTS: Subjects = {

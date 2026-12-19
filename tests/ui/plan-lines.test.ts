@@ -60,15 +60,9 @@ describe("a plan in a line", () => {
     expect(leave({ exit_type: null, exit: null })).toBeUndefined();
   });
 
-  it("says how a plan repeats, by the week's number where every other", () => {
-    expect(repeatText(plan({ repeat: "never" }), TODAY, DA)).toBeUndefined();
-    expect(repeatText(plan({ repeat_to: null }), TODAY, DA)).toBe("hver uge");
-    expect(repeatText(plan({ repeat: "every_2_weeks", repeat_to: null }), TODAY, DA)).toBe(
-      "i lige uger",
-    );
-    expect(repeatText(plan({ repeat: "every_2_weeks", repeat_to: null }), "2026-11-05", DA)).toBe(
-      "i ulige uger",
-    );
+  it("says how a plan repeats", () => {
+    expect(repeatText(plan({ repeat: "never" }), DA)).toBeUndefined();
+    expect(repeatText(plan({ repeat_to: null }), DA)).toBe("hver uge");
     expect(seriesText(plan({ repeat: "every_2_weeks", repeat_to: null }), TODAY, DA)).toBe(
       "hver anden torsdag",
     );
@@ -76,13 +70,23 @@ describe("a plan in a line", () => {
   });
 
   it("joins what is told, and says a day with none", () => {
-    expect(planLine(plan({ entry: null, outside_opening_hours: true }), DATA, TODAY, DA)).toBe(
+    expect(planLine(plan({ entry: null, outside_opening_hours: true }), DATA, DA)).toBe(
       "Hentes 15.30 af Mor · hver uge til 17.\u00a0dec. · Uden for åbningstiden",
     );
-    expect(dayLine(null, DATA, TODAY, DA)).toBe("Ingen tider");
+    expect(dayLine(null, DATA, DA)).toBe("Ingen tider");
     expect(
-      dayLine(plan({ entry: null, exit_type: null, exit: null, repeat: "never" }), DATA, TODAY, DA),
+      dayLine(plan({ entry: null, exit_type: null, exit: null, repeat: "never" }), DATA, DA),
     ).toBe("Ingen tider");
+  });
+});
+
+describe("series_label_comes_from_parity", () => {
+  it("names the weeks of a plan every two weeks as Aula Connect tells its parity, whatever week it is", () => {
+    const every2 = { repeat: "every_2_weeks" as const, repeat_to: null };
+    expect(repeatText(plan({ ...every2, parity: "even" }), DA)).toBe("i lige uger");
+    expect(repeatText(plan({ ...every2, parity: "odd" }), DA)).toBe("i ulige uger");
+    expect(repeatText(plan({ ...every2, parity: null }), DA)).toBe("hver anden uge");
+    expect(repeatText(plan({ ...every2, parity: "odd" }), EN)).toBe("odd weeks");
   });
 });
 

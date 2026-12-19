@@ -15,6 +15,7 @@ import type {
   ListedChange,
   PlanRepeat,
   Unsubscribe,
+  WeekData,
 } from "../src/core/types.ts";
 import {
   CONTRACT,
@@ -27,13 +28,13 @@ import {
   withoutEnvelope,
   type WebsocketError,
 } from "./contract.ts";
+import { sickChecked, weekDays, wireOpening, wireVacations } from "./fixtures/days.ts";
 import { listed } from "./fixtures/listed.ts";
 import {
   wireChild,
   wireList,
   wireListed,
   wirePlans,
-  wireToday,
   wireWeek,
   type Wire,
 } from "./fixtures/wire.ts";
@@ -44,7 +45,6 @@ export {
   wirePackChange,
   wirePlan,
   wirePlans,
-  wireToday,
   wireWeek,
 } from "./fixtures/wire.ts";
 
@@ -154,7 +154,14 @@ function translated(type: string, error: unknown): unknown {
 const ENCODERS: Readonly<Record<string, (data: Wire, message: Wire) => Wire>> = {
   "aula_connect/week/subscribe": wireWeek,
   "aula_connect/plan/subscribe": wirePlans,
-  "aula_connect/today/subscribe": wireToday,
+  // A week a test gives for a child's dates tells them as a made-up week would.
+  "aula_connect/day/subscribe": (data, message) =>
+    "lessons" in data
+      ? weekDays(data as unknown as WeekData, {
+          start: String(message.start),
+          end: String(message.end),
+        })
+      : data,
   "aula_connect/unsettled/subscribe": (data) => ({
     ...data,
     changes: wireList(data.changes, (change) =>
@@ -459,6 +466,7 @@ export function infoAnswer(): Record<string, unknown> {
     version: "1.0.0",
     change_groups: CONTRACT.groups,
     deprecated: [],
+    time_zone: "Europe/Copenhagen",
   };
 }
 
@@ -466,9 +474,27 @@ export function infoAnswer(): Record<string, unknown> {
 export function fakeHass(options: FakeHassOptions = {}): FakeHass {
   const language = options.language ?? "da";
   const connection = options.connection ?? new FakeConnection();
+  // The children as Aula Connect lists them now: a sick report done, or taken back, changes them.
+  let listedChildren = [...(options.children ?? [])];
   connection.children = () => {
     if (options.childrenError !== undefined) throw options.childrenError;
-    return { children: (options.children ?? []).map(wireChild) };
+    return { children: listedChildren.map(wireChild) };
+  };
+  const reported = (message: Record<string, unknown>, sick: boolean): void => {
+    listedChildren = listedChildren.map((child) =>
+      child.child_id !== message.child_id
+        ? child
+        : {
+            ...child,
+            sick_report: {
+              reported: sick,
+              can_report: !sick,
+              cannot_report: sick ? "already_reported" : null,
+              can_undo: sick && child.sick_route === "aula",
+            },
+          },
+    );
+    connection.listChildren(listedChildren);
   };
   connection.feeds = Object.fromEntries(
     Object.entries(options.commands ?? {}).filter(([type]) => type.endsWith("/subscribe")),
@@ -506,7 +532,7 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
       }
     }
     if (message.type === "aula_connect/sick/check")
-      return Promise.resolve(sickCheck(connection, message));
+      return Promise.resolve(sickCheck(options.children ?? [], message));
     if (message.type === "aula_connect/pack/preview") return Promise.resolve({ children: [] });
     return Promise.reject(new Error("unexpected command"));
   });
@@ -555,6 +581,11 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
           ]),
         );
         if (keyed) keepOutcome(outcomes, request, answered);
+        if (type === "aula_connect/sick/report" || type === "aula_connect/sick/undo")
+          return answered.then((result) => {
+            reported(message, type === "aula_connect/sick/report");
+            return result;
+          });
         return answered;
       } finally {
         keyedBy = undefined;
@@ -621,8 +652,10 @@ function completed(type: string, result: unknown): unknown {
   )
     return { notifications_deleted: 0 };
   if ((result === null || result === undefined) && answersNothing(type)) return {};
-  if (type === "aula_connect/sick/check" && fields)
-    return { same_institution: true, sick_today: null, ...fields };
+  if (type === "aula_connect/sick/check" && fields && !("sick_report" in fields))
+    return sickChecked(fields);
+  if (type === "aula_connect/opening_hours/get") return wireOpening(result);
+  if (type === "aula_connect/vacation/list" && fields) return wireVacations(fields);
   if (type === "aula_connect/request/get" && fields) {
     const error = fields.error as Wire | null | undefined;
     return {
@@ -817,17 +850,18 @@ function asked(
  * Answers `aula_connect/sick/check` as for a child the route knows and has not reported sick
  * today, along the route the child's day gives, or Aula's.
  */
-function sickCheck(connection: FakeConnection, message: Record<string, unknown>): unknown {
-  const day = connection.respond?.({
-    type: "aula_connect/today/subscribe",
-    entry_id: message.entry_id,
-    child_id: message.child_id,
-  }) as { sick?: { route?: unknown } } | undefined;
+function sickCheck(children: readonly Child[], message: Record<string, unknown>): unknown {
+  const child = children.find(
+    (each) => each.entry_id === message.entry_id && each.child_id === message.child_id,
+  );
   return {
-    route: day?.sick?.route ?? "aula",
-    child_found: true,
-    same_institution: true,
-    sick_today: false,
+    route: child?.sick_route ?? "aula",
+    sick_report: child?.sick_report ?? {
+      reported: false,
+      can_report: true,
+      cannot_report: null,
+      can_undo: false,
+    },
   };
 }
 

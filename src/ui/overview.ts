@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import { capitalize, formatDay, formatShortDate, formatTime } from "../core/dates.ts";
+import { addDays, capitalize, formatDay, formatShortDate, formatTime } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Look } from "../core/selection.ts";
 import type { Child, Day, OpeningHours, PlanType, Vacation } from "../core/types.ts";
@@ -27,7 +27,7 @@ import type { RequestGroup, VacationGroup } from "../model/absence.ts";
 import { eventKey } from "../model/days.ts";
 import { allDayEvents, type LessonRow, type TimetableRow } from "../model/blocks.ts";
 import { allowing } from "../model/family.ts";
-import { dayHours, type ClosedFor } from "../model/hours.ts";
+import type { ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
 import type {
   ComingItem,
@@ -65,7 +65,8 @@ import {
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { leaveText, whoText } from "./plan-lines.ts";
 import { timesOver, type DayTimes } from "./presence.ts";
-import { minutesOf, nextSchoolDay } from "../model/presence.ts";
+import { minutesOf } from "../model/presence.ts";
+import { nextAttended } from "../model/facts.ts";
 import { requestRow } from "./vacation-requests.ts";
 import { whileOnline, windowWait, WINDOW_WAIT } from "./outcome.ts";
 import { head, modal, row, section, ticket } from "./window.ts";
@@ -396,7 +397,7 @@ function sickMark(
   state: CardState,
   options: OverviewOptions,
 ): unknown {
-  if (item.today?.sick.sick_today !== true || gone(item, ctx)) return nothing;
+  if (item.child.sick_report?.reported !== true || gone(item, ctx)) return nothing;
   const key = `sick|${String(item.child.child_id)}`;
   return html`<button
     class="ov-sick"
@@ -459,9 +460,8 @@ function stayedText(minutes: number, ctx: ViewContext): string {
 // The name of who collects the child, where the large line may say it: "Mor henter 15.30".
 function collector(tile: TileView): string | undefined {
   const { plan, plans } = tile;
-  if (plan?.exit_with && plans)
-    return plan.exit_type === "picked_up_by" ? whoText(plan.exit_with, plans) : undefined;
-  return plan?.exit_type ? undefined : tile.exitWith;
+  if (!plan?.exit_with || plan.exit_type !== "picked_up_by") return undefined;
+  return plans ? whoText(plan.exit_with, plans) : plan.exit_with;
 }
 
 function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
@@ -515,9 +515,7 @@ function leavePart(tile: TileView, ctx: ViewContext): string | undefined {
       ? leaveText(plan, plans, ctx)
       : tile.exit === undefined
         ? undefined
-        : tile.exitWith
-          ? ctx.t("planPickedUpAt", { time: clockText(tile.exit, ctx), name: tile.exitWith })
-          : ctx.t("planLeaves", { time: clockText(tile.exit, ctx) });
+        : ctx.t("planLeaves", { time: clockText(tile.exit, ctx) });
   return text === undefined ? undefined : lowerFirst(text, ctx);
 }
 
@@ -548,7 +546,6 @@ function smallParts(
   item: OverviewChild,
   big: BigLine | undefined,
   ctx: ViewContext,
-  options: OverviewOptions,
   { shared, resting }: { readonly shared: boolean; readonly resting: boolean },
 ): SmallPart[] {
   const { t } = ctx;
@@ -566,21 +563,19 @@ function smallParts(
       text(t("tileSchool", { span: `${timeText(span.start, ctx)}–${timeText(span.end, ctx)}` })),
     );
   else if (!span && item.content) parts.push(text(t("noTimetable")));
-  const data = options.hours.get(item.child.child_id);
-  const told = data && day ? dayHours(data, day) : undefined;
-  const { off } = item.tile;
-  if (told?.closed)
-    parts.push({ text: [t("hoursClosed"), told.name].filter(Boolean).join(" · "), mark: "closed" });
-  else if (off !== undefined)
+  const { off, closure, close, changed } = item.tile;
+  if (off === "closed")
     parts.push({
-      text: t(off === "vacation" ? "planLockVacation" : "planLockClosed"),
+      text: closure ? t("closedNamed", { name: closure }) : t("hoursClosed"),
       mark: "closed",
     });
-  else if (told?.close)
+  else if (off === "vacation") parts.push({ text: t("planLockVacation"), mark: "closed" });
+  else if (close)
     parts.push({
-      text: lowerFirst(t("openUntil", { time: clockText(told.close, ctx) }), ctx),
-      ...(told.early ? { mark: "early" as const } : {}),
+      text: lowerFirst(t("openUntil", { time: clockText(close, ctx) }), ctx),
+      ...(changed ? { mark: "early" as const } : {}),
     });
+  if (off === undefined && changed) parts.push({ text: t("hoursChanged"), mark: "early" });
   return parts.filter((part): part is SmallPart => part !== undefined);
 }
 
@@ -755,7 +750,7 @@ export function childHead(
       }
     </div>
     ${clock ? boardClock(item, ctx, state, options) : nothing}
-    ${plain || (rest && vacation) ? nothing : smallLine(item, smallParts(item, waited?.big, ctx, options, { shared, resting }), ctx, state, options)}
+    ${plain || (rest && vacation) ? nothing : smallLine(item, smallParts(item, waited?.big, ctx, { shared, resting }), ctx, state, options)}
   </div>`;
 }
 
@@ -1242,7 +1237,8 @@ function childWindow(
   const { links } = options;
   const shown = item.presence;
   const today = item.today;
-  const presence = today?.presence ?? null;
+  const presence = today?.presence;
+  const planned = today?.planned ?? null;
   const vacation =
     shown?.key === "presenceSick" ? undefined : options.absence.ongoing.get(child.child_id);
   const clock = (value: string | null): string => (value ? clockText(value, ctx) : "");
@@ -1250,6 +1246,7 @@ function childWindow(
     child,
     entries: item.entries,
     today,
+    dates: item.basis.dates,
     error: undefined,
     showsInstitution: item.showsInstitution,
   };
@@ -1269,7 +1266,7 @@ function childWindow(
             t("presenceActual"),
             segments([
               ...(came ? [t("presenceCame", { time: clock(came) })] : []),
-              ...(went ? [t("presenceLeft", { time: clock(went) })] : []),
+              ...(went ? [t("presenceWentAt", { time: clock(went) })] : []),
             ]),
           ),
           ...stayed,
@@ -1286,18 +1283,16 @@ function childWindow(
     : times !== undefined
       ? gone
       : [
-          ...(presence?.planned_entry || presence?.planned_exit
+          ...(planned?.entry || planned?.exit
             ? [
                 row(
                   t("presencePlanned"),
-                  [clock(presence.planned_entry), clock(presence.planned_exit)]
-                    .filter(Boolean)
-                    .join("–"),
+                  [clock(planned.entry), clock(planned.exit)].filter(Boolean).join("–"),
                 ),
               ]
             : []),
           ...actual,
-          ...(presence?.exit_with ? [row(t("presenceCollects"), presence.exit_with)] : []),
+          ...(planned?.exit_with ? [row(t("presenceCollects"), planned.exit_with)] : []),
           ...(item.hoursToday
             ? [
                 row(
@@ -1328,7 +1323,7 @@ function childWindow(
     go.click(() => {
       state.stack(open);
     });
-  const coming = nextSchoolDay(ctx.today, (day) => item.basis.off(day) !== undefined);
+  const coming = nextAttended(item.basis.dates, ctx.today) ?? addDays(ctx.today, 1);
   const sick = (): void => {
     openSick(
       state,
@@ -1365,13 +1360,13 @@ function childWindow(
     >
       ${icon(mark)}<span>${text}</span>
     </button>`;
-  const sickButton = today?.sick.sick_today
+  const sickButton = child.sick_report?.reported
     ? allowing(family, "messages").length === 0
       ? nothing
       : link(`child-sick|${id}`, t("writeMessage"), sick, "mdi:message-outline", "filled-button")
     : !isToday || allowing(family, "sick_reports").length === 0
       ? nothing
-      : today?.sick.route === "none"
+      : child.sick_route === "none"
         ? html`<p class="window-note">
             ${icon("mdi:thermometer")}<span>${t("sickRouteNone", { name: face.name })}</span>
           </p>`
@@ -1385,7 +1380,7 @@ function childWindow(
           ? html`<p class="window-note">
               ${icon("mdi:information-outline")}<span>${t("presenceNote")}</span>
             </p>`
-          : isToday && today && presence === null && !vacation
+          : isToday && presence?.state === "not_registered" && !vacation
             ? html`<p class="window-note">
                 ${icon("mdi:information-outline")}<span>${t("addressNoPresence")}</span>
               </p>`

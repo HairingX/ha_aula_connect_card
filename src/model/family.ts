@@ -1,24 +1,34 @@
 /**
  * The children the cards acting for the family show: each child once, with every entry it is in,
- * as each entry is one guardian, and its day as it is now.
+ * as each entry is one guardian, and its dates as Aula Connect tells them.
  *
  * @packageDocumentation
  */
 
 import { selectChildren } from "../core/children.ts";
 import { selection } from "../core/selection.ts";
-import type { StoreSnapshot } from "../core/store.ts";
-import { childKey, type Change, type Child, type Read, type TodayData } from "../core/types.ts";
+import { daysKey, type StoreSnapshot } from "../core/store.ts";
+import {
+  childKey,
+  type Change,
+  type Child,
+  type ChildDay,
+  type Day,
+  type Read,
+} from "../core/types.ts";
+import { childDaysOf, type ChildDays } from "./facts.ts";
 
-/** A child, the entries it is in, and its day as it is now. */
+/** A child, the entries it is in, and its dates. */
 export interface FamilyChild {
   /** The child, as the first entry has it. */
   readonly child: Child;
   /** The child as each entry has it: one per guardian. */
   readonly entries: readonly Child[];
-  /** Its day as it is now, once it has come. */
-  readonly today: TodayData | undefined;
-  /** Why its day could not be had. */
+  /** Today's date of it, once it has come. */
+  readonly today: ChildDay | undefined;
+  /** Its dates, as far as they have come. */
+  readonly dates: ChildDays;
+  /** Why its dates could not be had. */
   readonly error: unknown;
   /** Whether the institution is named beside the child: only where the children shown are at more than one. */
   readonly showsInstitution: boolean;
@@ -39,18 +49,23 @@ export function entriesOf(list: readonly Child[], childId: number): Child[] {
   return list.filter((item) => item.child_id === childId);
 }
 
-/** Builds the view of a card acting for the family. */
-export function familyView(snapshot: StoreSnapshot, ids: readonly number[]): FamilyView {
+/** Builds the view of a card acting for the family on `today`. */
+export function familyView(
+  snapshot: StoreSnapshot,
+  ids: readonly number[],
+  today: Day,
+): FamilyView {
   const list = snapshot.children.list ?? [];
   const { shown, missing } = selectChildren(list, ids);
   const several = new Set(shown.map((child) => child.institution_name)).size > 1;
   const children = shown.map((child) => {
-    const today = snapshot.today.get(childKey(child));
+    const dates = childDaysOf(snapshot, child);
     return {
       child,
       entries: entriesOf(list, child.child_id),
-      today: today?.data,
-      error: today?.error,
+      today: dates.get(today),
+      dates,
+      error: snapshot.days.get(daysKey(childKey(child)))?.error,
       showsInstitution: several,
     };
   });

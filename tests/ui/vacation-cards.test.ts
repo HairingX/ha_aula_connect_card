@@ -8,6 +8,7 @@ import { requestGroups } from "../../src/model/absence.ts";
 import { requestLine } from "../../src/ui/vacation-requests.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { todayFacts, withRequestsListed } from "../fixtures/days.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { listed } from "../fixtures/listed.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -45,7 +46,7 @@ function allowing(allowed: readonly Change[]): Child[] {
 
 /** Oskar's requests and vacations; Ida has none. */
 function commands(overrides: Commands = {}): Commands {
-  return {
+  return withRequestsListed({
     "aula_connect/vacation_request/list": (message) =>
       message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
     "aula_connect/vacation_request/answer": () => null,
@@ -54,7 +55,7 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/vacation/create": () => null,
     "aula_connect/vacation/delete": () => null,
     ...overrides,
-  };
+  });
 }
 
 function sent(
@@ -360,11 +361,17 @@ describe("the vacation requests in the Ferie/fri card", () => {
       commands: commands(),
     });
     const before = sent(hass.callWS.mock, "vacation_request/list").length;
-    const subscription = hass.connection.active.find(
-      (item) =>
-        item.message.type === "aula_connect/today/subscribe" && item.message.child_id === 1002,
+    hass.connection.listChildren(
+      CHILDREN.map((child) =>
+        child.child_id === OSKAR.child_id
+          ? {
+              ...child,
+              ...todayFacts(todayOf(child), "2026-10-29").child,
+              vacation_requests_pending: 0,
+            }
+          : { ...child, ...todayFacts(todayOf(child), "2026-10-29").child },
+      ),
     );
-    subscription?.callback({ ...todayOf(OSKAR), vacation_requests_pending: 0 });
     await settled(card);
     expect(sent(hass.callWS.mock, "vacation_request/list")).toHaveLength(before + 1);
   });
@@ -715,6 +722,19 @@ describe("the vacation card", () => {
     ]);
     expect(texts(card, "li.family-row .label")).toEqual(["I gang"]);
     expect(all(card, ".family-row .icon-button")).toHaveLength(1);
+  });
+
+  it("offers no deleting a vacation Aula Connect lists without the id it is deleted by", async () => {
+    const { card } = await mountVacation("thu-1000", {
+      commands: commands({
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/vacation/list": () => ({
+          vacations: [{ start: "2026-12-21", end: "2026-12-24", comment: "", editable: true }],
+        }),
+      }),
+    });
+    expect(texts(card, "li.family-row .family-title")).toEqual(["21.–23. december"]);
+    expect(all(card, ".family-row .icon-button")).toEqual([]);
   });
 
   it("names in the head of the window that registers a vacation the one child it is for", async () => {

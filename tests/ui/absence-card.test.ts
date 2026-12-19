@@ -7,6 +7,7 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import { recordsFor, SAY_MS } from "../../src/ui/records.ts";
 import type { Change, Child } from "../../src/core/types.ts";
 import { wsError, type FakeHass } from "../fake-hass.ts";
+import { withRequestsListed } from "../fixtures/days.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -28,7 +29,7 @@ type Commands = Record<string, (message: Record<string, unknown>) => unknown>;
 
 /** Oskar's requests and vacations; Ida has none. */
 function commands(overrides: Commands = {}): Commands {
-  return {
+  return withRequestsListed({
     "aula_connect/vacation_request/list": (message) =>
       message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
     "aula_connect/vacation/list": (message) =>
@@ -37,7 +38,7 @@ function commands(overrides: Commands = {}): Commands {
     "aula_connect/vacation_request/answer": () => null,
     "aula_connect/vacation/delete": () => null,
     ...overrides,
-  };
+  });
 }
 
 /** Each child's day, Oskar reported sick today as `sick` says. */
@@ -121,6 +122,21 @@ describe("the Fravær card", () => {
     expect(texts(card, ".family-sub")).toContain("Syg siden tirsdag 27. oktober");
     expect(all(card, ".family-row .text-button")).toEqual([]);
     expect(texts(card, ".family-row .label.warning")).toContain("Meldt syg i dag");
+  });
+
+  describe("still_sick_reads_since_and_asks_no_earlier_range", () => {
+    it("says since when a child has been ill from its since alone, before every date it holds", async () => {
+      const { card, hass } = await mountAbsence("thu-1000", {
+        today: sickOskar({ since: "2026-10-12" }),
+        commands: commands(),
+      });
+      expect(texts(card, ".family-sub")).toContain("Syg siden mandag 12. oktober");
+      const starts = hass.connection.subscriptions
+        .filter((item) => item.message.type === "aula_connect/day/subscribe")
+        .map((item) => String(item.message.start));
+      expect(starts.length).toBeGreaterThan(0);
+      expect(starts.every((start) => start >= "2026-10-26")).toBe(true);
+    });
   });
 
   it("takes a report back in a window of its own, with one tap", async () => {

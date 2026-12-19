@@ -60,8 +60,12 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
     return resolveImportantConfig(raw);
   }
 
-  protected override view(snapshot: StoreSnapshot, config: CommonConfig): FamilyView {
-    return familyView(snapshot, config.children);
+  protected override view(
+    snapshot: StoreSnapshot,
+    config: CommonConfig,
+    ctx: ViewContext,
+  ): FamilyView {
+    return familyView(snapshot, config.children, ctx.today);
   }
 
   // A group's children are asked when its list is opened, and again on **Refresh**, through the

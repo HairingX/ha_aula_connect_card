@@ -186,6 +186,8 @@ describe("Tider's days not saved", () => {
       about: { from: TODAY, to: TODAY },
     });
     await settled(card);
+    // Today a vacation for every child, it is chosen on the switch.
+    await tap(card, ".kg-segment", "I dag");
     const button = find(card, row(1001, TODAY));
     expect(plain(button.getAttribute("aria-label"))).toBe(
       "Ida: Ferie/fri. Det kan ikke ses, om dette gik igennem: Tider for Ida i dag, sendt som Lise Testesen. – tryk for at tjekke",
@@ -495,6 +497,7 @@ describe("Tider's rows of a day that cannot be planned", () => {
     });
     recordsFor(hass.connection).set(record(IDA, TODAY, { hidden: true }));
     await settled(card);
+    await tap(card, ".kg-segment", "I dag");
     expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual(["Ikke gemt for Ida i dag"]);
   });
 
@@ -513,6 +516,7 @@ describe("Tider's rows of a day that cannot be planned", () => {
     });
     recordsFor(hass.connection).set(record(IDA, TODAY, { hidden: true, status: "forgotten" }));
     await settled(card);
+    await tap(card, ".kg-segment", "I dag");
     expect(texts(card, `${row(1001, TODAY)} .kg-row-note`)).toEqual([
       "Ikke bekræftet for Ida i dag",
     ]);

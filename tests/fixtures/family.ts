@@ -7,6 +7,7 @@
 
 import type { Child, HassEntity, ThreadList } from "../../src/core/types.ts";
 import { CHILDREN, EVENT_DETAILS } from "./week.ts";
+import type { TodayTold } from "./days.ts";
 
 const [IDA_CHILD] = CHILDREN as [Child, Child];
 
@@ -40,7 +41,7 @@ export const STATES: Readonly<Record<string, HassEntity>> = {
 };
 
 /** Ida's and Oskar's day as it is now: Ida in after-school care, Oskar on his way. */
-export function todayOf(child: Child): Record<string, unknown> {
+export function todayOf(child: Child): TodayTold {
   return child.child_id === IDA_CHILD.child_id
     ? {
         presence: {
@@ -69,13 +70,13 @@ export function todayOf(child: Child): Record<string, unknown> {
 }
 
 /** Ida's and Oskar's day once both have gone home: Ida at 15:10, Oskar at 14:35. */
-export function goneHomeOf(child: Child): Record<string, unknown> {
+export function goneHomeOf(child: Child): TodayTold {
   const day = todayOf(child);
   const ida = child.child_id === IDA_CHILD.child_id;
   return {
     ...day,
     presence: {
-      ...(day.presence as Record<string, unknown>),
+      ...day.presence,
       status: "checked_out",
       check_in: ida ? "07:05" : "07:50",
       check_out: ida ? "15:10" : "14:35",

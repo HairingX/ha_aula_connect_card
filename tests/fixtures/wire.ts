@@ -6,7 +6,7 @@
  */
 
 import { CHANGE_RIGHTS, READ_RIGHTS } from "../../src/core/api.ts";
-import { addDays } from "../../src/core/dates.ts";
+import { addDays, weekNumber } from "../../src/core/dates.ts";
 import type { Child, ListedChange } from "../../src/core/types.ts";
 
 /** Returns a child as `aula_connect/child/subscribe` sends it, with the rights its reads and changes take. */
@@ -88,63 +88,95 @@ export function wireWeek(data: Wire, message: Wire = {}): Wire {
   };
 }
 
-/** Returns a plan as Aula Connect sends it, from one as the cards read it. */
+/** Returns whom a way home names as Aula Connect sends it, from Aula's text alone. */
+export function wirePerson(text: string): Wire {
+  return { text, name: null, relation: null, group: null, kind: null, pickup_id: null, key: null };
+}
+
+// Aula's label of a series every two weeks: whether its first week's number is even.
+function parityOf(start: string): string {
+  return weekNumber(start) % 2 === 0 ? "even" : "odd";
+}
+
+/**
+ * Returns a plan as Aula Connect sends it, from one as the cards read it or as the fixtures keep
+ * it; one sent already passes as it is.
+ */
 export function wirePlan(plan: Wire): Wire {
-  const { type, ...typed } = plan;
-  const named = "type" in plan ? { exit_type: type, ...typed } : plan;
-  if (!("repeat_from" in named)) return named;
-  const { repeat_from: start, repeat_to: last, ...rest } = named;
-  return { ...rest, repeat_start: start, repeat_end: endAfter(last) };
+  if ("series" in plan) return plan;
+  const exit = (plan.exit ?? null) as string | null;
+  const deciderStart = (plan.self_decider_start ?? null) as string | null;
+  const deciderEnd = (plan.self_decider_end ?? null) as string | null;
+  const repeat = (plan.repeat ?? "never") as string;
+  const start = (plan.repeat_start ?? plan.repeat_from ?? null) as string | null;
+  const end = "repeat_end" in plan ? plan.repeat_end : endAfter(plan.repeat_to ?? null);
+  const withText = plan.exit_with;
+  return {
+    id: plan.id ?? null,
+    entry: plan.entry ?? null,
+    exit,
+    leaves_by: plan.leaves_by ?? exit ?? deciderEnd,
+    exit_type: plan.exit_type ?? plan.type ?? null,
+    exit_with: typeof withText === "string" ? wirePerson(withText) : null,
+    self_decider:
+      deciderStart !== null && deciderEnd !== null
+        ? { start: deciderStart, end: deciderEnd }
+        : null,
+    spare_time: plan.spare_time ?? null,
+    comment: plan.comment ?? null,
+    outside_opening_hours: plan.outside_opening_hours ?? false,
+    series:
+      repeat === "never" || start === null
+        ? null
+        : {
+            repeat,
+            start,
+            end: end ?? null,
+            parity:
+              repeat === "every_2_weeks" ? ((plan.parity ?? parityOf(start)) as string) : null,
+          },
+  };
+}
+
+// A name's identity as Aula Connect tells it: its words joined by single spaces, case-folded.
+function keyOf(name: unknown): string {
+  return String(name).trim().split(/\s+/).join(" ").toLowerCase();
 }
 
 /** Returns a child's plans as `aula_connect/plan/subscribe` sends them, from what the cards read. */
 export function wirePlans(data: Wire, message: Wire = {}): Wire {
   if (data.ended === true) return data;
-  return {
-    ...{
-      start: message.start,
-      end: message.end,
-      days: [],
-      types: [],
-      fields: { entry: true, exit: true, spare_time: true },
-      custody: true,
-      pickup: { parents: [], others: [] },
-      often: { entry: [], exit: [], picked_up_by: [] },
-      ...data,
-    },
-    days: wireList(data.days ?? [], (day) => ({
-      presence: null,
-      locked: null,
-      ...day,
-      plan: day.plan === null ? null : wirePlan(day.plan as Wire),
-    })),
-  };
-}
-
-/** Returns a child's day as `aula_connect/today/subscribe` sends it, every key told. */
-export function wireToday(data: Wire): Wire {
-  if (data.ended === true) return data;
-  const presence = data.presence as Wire | null | undefined;
-  return {
-    vacation_requests_pending: 0,
+  const filled: Wire = {
+    start: message.start,
+    end: message.end,
+    days: [],
+    types: [],
+    fields: { entry: true, exit: true, spare_time: true },
+    custody: true,
+    pickup: { parents: [], others: [] },
+    often: { entry: [], exit: [], picked_up_by: [] },
     ...data,
-    presence:
-      presence === null || presence === undefined
-        ? null
-        : {
-            check_in: null,
-            check_out: null,
-            planned_entry: null,
-            planned_exit: null,
-            exit_with: null,
-            ...presence,
-          },
-    sick: {
-      route: "aula",
-      sick_today: false,
-      since: null,
-      wrote_yesterday: false,
-      ...(data.sick as Wire),
+  };
+  const pickup = filled.pickup as { parents?: unknown; others?: unknown };
+  return {
+    ...filled,
+    days: wireList(filled.days, (day) => {
+      // What a fixture tells of the child's coming and going on a day is the day's, not the plans'.
+      const rest = Object.fromEntries(Object.entries(day).filter(([key]) => key !== "presence"));
+      return {
+        locked: null,
+        bounds: null,
+        ...rest,
+        plan: day.plan === null || day.plan === undefined ? null : wirePlan(day.plan as Wire),
+      };
+    }),
+    pickup: {
+      parents: wireList(pickup.parents ?? [], (parent) => ({
+        relation: null,
+        key: keyOf(parent.name),
+        ...parent,
+      })),
+      others: wireList(pickup.others ?? [], (other) => ({ key: keyOf(other.name), ...other })),
     },
   };
 }

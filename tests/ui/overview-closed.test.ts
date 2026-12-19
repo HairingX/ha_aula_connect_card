@@ -32,8 +32,8 @@ const CLOSED_FRIDAY = {
   ),
 };
 
-// Friday 30 October as Aula tells it of a day off: Coming and going cannot plan it, `lock`, though
-// Ida's plan of it is kept; the hours say it is closed where `hours` is.
+// Friday 30 October as Aula Connect tells it of a day off, Ida's plan of it kept; the hours say it
+// is closed where `hours` is.
 function friday(lock: "closed" | "vacation", hours = lock === "closed"): Commands {
   return commands({
     "aula_connect/plan/subscribe": (message) => {
@@ -48,26 +48,45 @@ function friday(lock: "closed" | "vacation", hours = lock === "closed"): Command
   });
 }
 
+// Friday 30 October of every child as Aula Connect tells it: closed, by a closed day named where
+// `name` is, or a vacation.
+function offFriday(kind: "closed" | "vacation", name: string | null = "Lukkedag") {
+  const institution =
+    kind === "closed"
+      ? {
+          open: false,
+          hours: null,
+          closure:
+            name === null ? null : { reason: "closed_day", name, start: FRIDAY, end: "2026-10-31" },
+        }
+      : undefined;
+  return (_child: unknown, date: string) =>
+    date === FRIDAY ? { kind, ...(institution ? { institution } : {}) } : undefined;
+}
+
 describe("a day the institution is closed or the child is on vacation, on the overview", () => {
   it("is passed over as the next school day", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("closed"),
       commands: friday("closed"),
     });
     expect(title(card)).toBe("Mandag 2. november");
   });
 
-  it("is passed over as the next school day by the hours alone", async () => {
+  it("is the next school day where Aula Connect tells it is one, though the hours close it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
       commands: commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
+      day: (_child, date) => (date === FRIDAY ? { kind: "school" } : undefined),
     });
-    expect(title(card)).toBe("Mandag 2. november");
+    expect(title(card)).toBe("I morgen fredag 30. oktober");
   });
 
   it("is passed over as the next school day on a vacation", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("vacation"),
       commands: friday("vacation"),
     });
     expect(title(card)).toBe("Mandag 2. november");
@@ -76,6 +95,7 @@ describe("a day the institution is closed or the child is on vacation, on the ov
   it("shows no planned times or collector when browsed to, only that it is closed", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("closed"),
       commands: friday("closed"),
     });
     await tap(card, '[data-detail="day-previous"]');
@@ -86,13 +106,14 @@ describe("a day the institution is closed or the child is on vacation, on the ov
       expect.stringMatching(/Kommer|Hentes|Selv/),
     );
     expect(plain(find(card, '[data-detail="small|1001"]').getAttribute("title"))).toBe(
-      "Lukket · Lukkedag",
+      "Lukket: Lukkedag",
     );
   });
 
   it("says in the child's window that the day is closed, with no times planned", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("closed"),
       commands: friday("closed"),
     });
     await tap(card, '[data-detail="day-previous"]');
@@ -103,9 +124,10 @@ describe("a day the institution is closed or the child is on vacation, on the ov
     expect(windowText(card)).not.toContain("08.15");
   });
 
-  it("says in the child's window that a day the hours alone close is closed, with nothing to edit", async () => {
+  it("says in the child's window that a day closed with its plan open is closed, with nothing to edit", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("closed"),
       commands: commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
     });
     await tap(card, '[data-detail="day-previous"]');
@@ -117,37 +139,25 @@ describe("a day the institution is closed or the child is on vacation, on the ov
     expect(card.shadowRoot?.querySelector('dialog [data-detail^="child-plan|"]')).toBeNull();
   });
 
-  it("shows none of Aula's times or collector on a today the child is off", async () => {
+  it("shows a child off today its next date attended, while the other child's today goes on", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: todayOf,
-      commands: commands({
-        "aula_connect/plan/subscribe": (message) => {
-          const plans = plansOf(message);
-          const days = plans.days as Record<string, unknown>[];
-          return {
-            ...plans,
-            days: days.map((day) =>
-              day.date === "2026-10-29" && message.child_id === 1001
-                ? { ...day, locked: "closed" }
-                : day,
-            ),
-          };
-        },
-      }),
+      day: (child, date) =>
+        date === "2026-10-29" && child.child_id === 1001 ? { kind: "closed" } : undefined,
     });
-    expect(title(card)).toBe("I dag torsdag 29. oktober");
-    // Ida's tile comes first, Oskar's after it.
-    const [ida, oskar] = texts(card, ".ov-big").map(plain);
-    expect(ida).not.toMatch(/Kommer|henter|Mor|15.30/);
-    expect(oskar).toBe("Kommer 07.45");
-    const small = plain(find(card, '[data-detail="small|1001"]').getAttribute("title")) ?? "";
-    expect(small).toContain("Lukket");
-    expect(small).not.toMatch(/Kommer|henter|Mor|15.30/);
+    expect(title(card)).toBeUndefined();
+    const text = card.shadowRoot?.querySelector("ha-card")?.textContent.replace(/\s+/g, " ") ?? "";
+    const ida = text.indexOf("Fredag 30. oktober");
+    const oskar = text.indexOf("Torsdag 29. oktober");
+    expect(ida).toBeGreaterThan(-1);
+    expect(oskar).toBeGreaterThan(ida);
+    expect(texts(card, ".ov-big").map(plain)).toContain("Kommer 07.45");
   });
 
   it("says it is closed as Coming and going does where the hours tell nothing of it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("closed", null),
       commands: friday("closed", false),
     });
     await tap(card, '[data-detail="day-previous"]');
@@ -158,6 +168,7 @@ describe("a day the institution is closed or the child is on vacation, on the ov
   it("shows no planned times on a vacation, only that it is one", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
+      day: offFriday("vacation"),
       commands: friday("vacation"),
     });
     await tap(card, '[data-detail="day-previous"]');

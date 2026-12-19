@@ -65,7 +65,10 @@ function week(
                       span.closed && span.name
                         ? html`${ctx.t("hoursClosed")}
                             <span class="hours-why">· ${aula(span.name, ctx)}</span>`
-                        : hoursText(span, ctx)
+                        : span.changed && !span.closed
+                          ? html`${hoursText(span, ctx)}
+                              <span class="hours-why">· ${ctx.t("hoursChanged")}</span>`
+                          : hoursText(span, ctx)
                     }</span
                   >
                 </li>`,

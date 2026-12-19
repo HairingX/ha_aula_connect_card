@@ -500,6 +500,8 @@ describe("the sheet's sickness", () => {
     };
     const plans = allowing(["presence_plans"]);
     const { card } = await presence({ children: plans, today: sickToday("aula") });
+    // Every child sick, the day that matters is the next; today is chosen on the switch.
+    await tap(card, ".kg-segment", "I dag");
     await tap(card, row(1001, TODAY));
     expect(all(card, "dialog .kg-sick-button")).toHaveLength(0);
     expect(texts(card, "dialog .kg-sick li")).toEqual([
@@ -510,6 +512,7 @@ describe("the sheet's sickness", () => {
       children: allowing(["presence_plans", "messages"]),
       today: sickToday("tabulex"),
     });
+    await tap(writes.card, ".kg-segment", "I dag");
     await tap(writes.card, row(1001, TODAY));
     expect(all(writes.card, "dialog .kg-sick-button")).toHaveLength(1);
     expect(all(writes.card, "dialog .kg-sick .text-button")).toHaveLength(0);

@@ -24,6 +24,7 @@ import { viewContext } from "../../src/core/context.ts";
 import { fakeHass, present, wsError } from "../fake-hass.ts";
 import { goneHomeOf, OPENING_HOURS, REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
+import type { TodayTold } from "../fixtures/days.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, CHILDREN, local, plusDays, weekData } from "../fixtures/week.ts";
@@ -604,7 +605,9 @@ describe("the overview's other days", () => {
   it("says when a child has no school days", async () => {
     const holiday = (start: string): Record<string, unknown> => ({
       ...bare(start, false),
-      events: [allDay("h", "Ferie", "holiday", start, plusDays(start, 13))],
+      events: [
+        allDay(Number(start.replace(/-/g, "")), "Ferie", "holiday", start, plusDays(start, 13)),
+      ],
     });
     const { card } = await mount(OVERVIEW, "thu-1000", {
       week: (child, start) => (child.child_id === 1001 ? holiday(start) : bare(start, false)),
@@ -723,7 +726,7 @@ describe("the overview's other days", () => {
   });
 
   it("says a day a week or more back by its date, and ahead by its weekday and date", () => {
-    const ctx = viewContext(fakeHass(), new Date("2026-10-29T08:00:00Z"));
+    const ctx = viewContext(fakeHass(), new Date("2026-10-29T08:00:00Z"), "Europe/Copenhagen");
     expect(whenText("2026-11-02", ctx)).toBe("mandag");
     expect(whenText("2026-11-05", ctx)).toBe("torsdag 5.\u00a0nov.");
     expect(whenText("2026-10-22", ctx)).toBe("22.\u00a0okt.");
@@ -872,6 +875,19 @@ describe("Fravær on the overview", () => {
     expect(all(none, ".ov-band, .ov-band-note")).toEqual([]);
   });
 
+  it("says nothing of the requests where how many await an answer could not be read", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      today: (child) => ({ ...todayOf(child), vacation_requests_pending: null }),
+      commands: {
+        ...quiet,
+        "aula_connect/vacation_request/list": () => {
+          throw wsError("home_assistant_error", "Aula is down");
+        },
+      },
+    });
+    expect(all(card, ".ov-band, .ov-band-note")).toEqual([]);
+  });
+
   it("shows a vacation on the child's chip, and one coming in Det sker", async () => {
     const vacation = (id: number, start: string, end: string) => ({
       id,
@@ -903,7 +919,7 @@ describe("Fravær on the overview", () => {
 
   it("asks about a child sick the school day before, until it is checked in or the day is over", async () => {
     // Ida came in this morning; Oskar's institution registers no presence.
-    const yesterday = (child: Child): Record<string, unknown> => ({
+    const yesterday = (child: Child): TodayTold => ({
       ...todayOf(child),
       ...(child.child_id === 1002 ? { presence: null } : {}),
       sick: { route: "aula", sick_today: false, since: "2026-10-28", wrote_yesterday: false },
@@ -924,17 +940,25 @@ describe("Fravær on the overview", () => {
     expect(all(switched, ".presence.ask")).toEqual([]);
   });
 
-  it("shows a child answered not to come today as on a vacation", async () => {
-    const today = {
-      ...present(REQUESTS.vacation_requests[1]),
-      title: "Efterårsferie",
-      days: [{ date: "2026-10-29", is_coming: false, entry: null, exit: null }],
-    };
+  it("shows a child answered not to come today as on a vacation, as the vacations list it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       today: (child) => ({ ...todayOf(child), vacation_requests_pending: 0 }),
       commands: {
         ...quiet,
-        "aula_connect/vacation_request/list": () => ({ vacation_requests: [today] }),
+        "aula_connect/vacation/list": () => ({
+          vacations: [
+            {
+              source: "request",
+              vacation_id: null,
+              vacation_request_id: 31,
+              start: "2026-10-29",
+              end: "2026-10-30",
+              title: "Efterårsferie",
+              comment: null,
+              editable: false,
+            },
+          ],
+        }),
       },
     });
     expect(texts(card, ".presence")).toEqual(["Ferie/fri i dag", "Ferie/fri i dag"]);

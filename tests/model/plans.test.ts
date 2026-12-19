@@ -15,14 +15,14 @@ import { plansOf as fixture } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { present } from "../fake-hass.ts";
+import { present, wirePlans } from "../fake-hass.ts";
 
 const IDA = present(CHILDREN[0]);
 const OSKAR = present(CHILDREN[1]);
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
 function data(childId: number, start = RANGE.start, end = RANGE.end): PlansData {
-  return plansOf(fixture({ child_id: childId, start, end }), { start, end });
+  return plansOf(wirePlans(fixture({ child_id: childId, start, end })), { start, end });
 }
 
 const IDA_DATA = data(1001);

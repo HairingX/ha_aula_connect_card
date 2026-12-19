@@ -23,8 +23,9 @@ import {
 import { glue } from "../core/text.ts";
 import { childKey, type Child, type Day, type OpeningHours } from "../core/types.ts";
 import type { BlockId } from "../model/blocks.ts";
-import { eventKey, isHolidayEvent } from "../model/days.ts";
-import { dayHours, hoursView } from "../model/hours.ts";
+import { eventKey } from "../model/days.ts";
+import type { ChildDays } from "../model/facts.ts";
+import { hoursView } from "../model/hours.ts";
 import type { Focus } from "../model/focus.ts";
 import type {
   DayRowView,
@@ -93,7 +94,7 @@ function blocks(
       .sort((a, b) => Number(b.empty === "planMissing") - Number(a.empty === "planMissing")),
     noImportant: row.plan.noImportant === "noImportant" ? undefined : row.plan.noImportant,
   };
-  const header = row.facts.filter((fact) => fact.kind === "birthday" || isHolidayEvent(fact.event));
+  const header = row.facts.filter((fact) => fact.kind === "birthday" || fact.holiday);
   const shown = factStack(header, ctx, { state, child });
   if (plan.nothing) {
     return header.length > 0 ? shown : html`<p class="empty">${ctx.t("nothingThisDay")}</p>`;
@@ -185,11 +186,12 @@ function summary(
 }
 
 // A day the institution is closed is said on the day's row, as plainly as a holiday.
-function closedMark(day: Day, told: OpeningHours | undefined, ctx: ViewContext): unknown {
-  const found = told && dayHours(told, day);
-  if (!found?.closed) return nothing;
+function closedMark(day: Day, dates: ChildDays, ctx: ViewContext): unknown {
+  const found = dates.get(day)?.institution;
+  if (found?.open !== false) return nothing;
+  const name = found.closure?.name;
   return label(
-    html`${icon("mdi:door-closed")}${aula([ctx.t("hoursClosed"), found.name].filter(Boolean).join(" · "), ctx)}`,
+    html`${icon("mdi:door-closed")}${aula(name ? ctx.t("closedNamed", { name }) : ctx.t("hoursClosed"), ctx)}`,
     "warning",
   );
 }
@@ -207,7 +209,7 @@ function closedRow(
   state: CardState,
   children: readonly Child[],
   cls: string,
-  told: OpeningHours | undefined,
+  dates: ChildDays,
   extra: readonly unknown[] = [],
 ): TemplateResult {
   const key = `${childKey(child)}|day|${row.day}`;
@@ -220,7 +222,7 @@ function closedRow(
     <summary>
       ${dayColumn(row.day, ctx)}
       <h4 class="sr">${heading(row.day, ctx)}</h4>
-      ${summary(row, ctx, relationLabel(row, ctx), extra, closedMark(row.day, told, ctx))}
+      ${summary(row, ctx, relationLabel(row, ctx), extra, closedMark(row.day, dates, ctx))}
       ${icon("mdi:chevron-down", "chevron")}
     </summary>
     ${open ? html`<div class="day-body">${blocks(row, child, ctx, state, children)}</div>` : nothing}
@@ -336,7 +338,7 @@ function weekRow(
   ctx: ViewContext,
   state: CardState,
   children: readonly Child[],
-  told: OpeningHours | undefined,
+  dates: ChildDays,
 ): TemplateResult {
   const { t } = ctx;
   switch (item.kind) {
@@ -360,7 +362,7 @@ function weekRow(
         ${
           open
             ? html`<ol class="rows">
-                ${item.days.map((row) => html`<li>${closedRow(row, child, ctx, state, children, "", told)}</li>`)}
+                ${item.days.map((row) => html`<li>${closedRow(row, child, ctx, state, children, "", dates)}</li>`)}
               </ol>`
             : nothing
         }
@@ -374,7 +376,7 @@ function weekRow(
         state,
         children,
         "today-row",
-        told,
+        dates,
         item.ends === undefined ? [] : [t("endsAt", { time: timeText(item.ends, ctx) })],
       );
     case "focus": {
@@ -391,7 +393,7 @@ function weekRow(
           ${dayColumn(row.day, ctx)}
           <span class="hero-text">
             <h4>${openHeading(row, item.focus, ctx)}</h4>
-            ${span ? hours(span, ctx) : nothing} ${closedMark(row.day, told, ctx)}
+            ${span ? hours(span, ctx) : nothing} ${closedMark(row.day, dates, ctx)}
             ${open ? nothing : line2(row, ctx)}
           </span>
           ${icon("mdi:chevron-down", "chevron")}
@@ -400,7 +402,7 @@ function weekRow(
       </details>`;
     }
     case "day":
-      return closedRow(item.row, child, ctx, state, children, "", told);
+      return closedRow(item.row, child, ctx, state, children, "", dates);
     case "weekend":
       return weekendRow(item, child, ctx, state, children);
     case "holiday":
@@ -432,7 +434,7 @@ function week(
   ctx: ViewContext,
   state: CardState,
   children: readonly Child[],
-  told: OpeningHours | undefined,
+  dates: ChildDays,
   steps: unknown = nothing,
 ): TemplateResult {
   const { t } = ctx;
@@ -457,7 +459,7 @@ function week(
         : section.loading
           ? loading(t)
           : html`<ol class="rows">
-                ${section.rows.map((item) => html`<li>${weekRow(item, child, ctx, state, children, told)}</li>`)}
+                ${section.rows.map((item) => html`<li>${weekRow(item, child, ctx, state, children, dates)}</li>`)}
               </ol>
               ${weekChanges(section, child, ctx, state)}`
     }
@@ -492,7 +494,7 @@ function childWeeks(
   view: WeekCardView,
   ctx: ViewContext,
   state: WeekBrowser,
-  told: OpeningHours | undefined,
+  dates: ChildDays,
 ): TemplateResult {
   const { t } = ctx;
   const school = view.differentSchools ? [child.child.institution_name] : [];
@@ -509,7 +511,7 @@ function childWeeks(
                 ctx,
                 state,
                 view.children.map((item) => item.child),
-                told,
+                dates,
                 // One child's steps share the first week's line; several children's have their own.
                 index === 0 && view.children.length === 1 ? nav(view, ctx, state) : nothing,
               ),
@@ -613,9 +615,7 @@ export function renderWeek(
     ${view.children.length > 1 ? nav(view, ctx, state) : nothing}
     <div class="kids">
       <div class="children ${view.children.length > 1 ? "several" : "one"}">
-        ${view.children.map((child) =>
-          childWeeks(child, view, ctx, state, hours.get(child.child.child_id)),
-        )}
+        ${view.children.map((child) => childWeeks(child, view, ctx, state, child.dates))}
       </div>
     </div>
     ${institutions(view, hours, ctx, state)}

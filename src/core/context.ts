@@ -23,11 +23,11 @@ export interface ViewContext {
   readonly amPm: boolean;
   /** The time now. */
   readonly now: Date;
-  /** The day it is now in `zone`. */
+  /** The time zone Aula Connect counts days in, which `today` and `minute` are of. */
+  readonly dayZone: string;
+  /** The day it is now in `dayZone`. */
   readonly today: Day;
-  /** The day it is now in Home Assistant's time zone, whose days Aula Connect counts. */
-  readonly aulaToday: Day;
-  /** The minutes since `today`'s midnight on the clock. */
+  /** The minutes since `today`'s midnight on the clock in `dayZone`. */
   readonly minute: number;
   /**
    * Where the window shown was opened from another window: going back to that one, as it was
@@ -49,10 +49,10 @@ function locale(hass: HomeAssistant): HassLocale {
   return { ...hass.locale, language: hass.locale.language || hass.language };
 }
 
-/** Returns the view context of `hass` at `now`. */
-export function viewContext(hass: HomeAssistant, now: Date): ViewContext {
+/** Returns the view context of `hass` at `now`, today being of `dayZone`'s clock. */
+export function viewContext(hass: HomeAssistant, now: Date, dayZone: string): ViewContext {
   const zone = timeZone(hass);
-  const { day, minute } = localTime(now, zone);
+  const { day, minute } = localTime(now, dayZone);
   const settings = locale(hass);
   return {
     t: translator(hass.language, true),
@@ -61,8 +61,8 @@ export function viewContext(hass: HomeAssistant, now: Date): ViewContext {
     zone,
     amPm: useAmPm(settings),
     now,
+    dayZone,
     today: day,
-    aulaToday: localTime(now, hass.config.time_zone).day,
     minute,
   };
 }

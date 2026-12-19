@@ -114,10 +114,11 @@ describe("checkApi", () => {
   it("returns the change groups Aula Connect tells, none where it tells none", async () => {
     await expect(checkApi(() => Promise.resolve(infoAnswer()))).resolves.toEqual({
       changeGroups: CONTRACT.groups,
+      timeZone: "Europe/Copenhagen",
     });
     await expect(
       checkApi(() => Promise.resolve({ ...infoAnswer(), change_groups: null })),
-    ).resolves.toEqual({ changeGroups: {} });
+    ).resolves.toEqual({ changeGroups: {}, timeZone: "Europe/Copenhagen" });
   });
 
   it("asks for the integration to be updated where Aula Connect answers no API at all", async () => {

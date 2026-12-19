@@ -13,7 +13,7 @@ import { addDays, formatDayRange } from "../core/dates.ts";
 import { rememberSender } from "../core/selection.ts";
 import type { Child, Vacation, VacationRequest } from "../core/types.ts";
 import type { RequestGroup, VacationFor, VacationGroup } from "../model/absence.ts";
-import { answeredAway, vacationGroups } from "../model/absence.ts";
+import { vacationGroups, vacationKey } from "../model/absence.ts";
 import type { FamilyChild } from "../model/family.ts";
 import {
   COMMENT_MAX,
@@ -317,6 +317,17 @@ function addWindow(
     </div>`;
 }
 
+// A vacation is deleted by its id, which only a registration has.
+function deletable(
+  item: VacationFor,
+): item is VacationFor & { readonly vacation: Vacation & { readonly vacation_id: number } } {
+  return (
+    item.vacation.editable &&
+    item.vacation.vacation_id !== null &&
+    item.entry.allowed.includes("vacations")
+  );
+}
+
 /**
  * Opens the window that deletes a vacation for the children chosen of those it is registered for,
  * all of them at first, once confirmed; `key` is the opening button's `data-detail`, and `changed`
@@ -328,17 +339,16 @@ export function openDeleteVacation(
   key: string,
   changed: () => void,
 ): void {
-  const items = group.items.filter(
-    (item) => item.vacation.editable && item.entry.allowed.includes("vacations"),
-  );
+  const items = group.items.filter(deletable);
   const chosen = new Set(items.map((item) => item.child.child_id));
   const step: Step = { busy: false, error: undefined, done: false };
   // What is deleted already, where deleting failed part-way: it is not asked again.
   const deleted = new Set<string>();
-  const idOf = (item: VacationFor): string => `${item.entry.entry_id}|${String(item.vacation.id)}`;
+  const idOf = (item: (typeof items)[number]): string =>
+    `${item.entry.entry_id}|${vacationKey(item.vacation)}`;
   // A vacation registered for several children may be one in Aula: it is deleted once.
-  const waiting = (): VacationFor[] => {
-    const ids = new Map<string, VacationFor>();
+  const waiting = (): (typeof items)[number][] => {
+    const ids = new Map<string, (typeof items)[number]>();
     for (const item of items.filter((found) => chosen.has(found.child.child_id)))
       if (!deleted.has(idOf(item))) ids.set(idOf(item), item);
     return [...ids.values()];
@@ -352,7 +362,8 @@ export function openDeleteVacation(
       waiting(),
       {
         key: idOf,
-        send: (item, callWS) => deleteVacation(callWS, item.entry.entry_id, item.vacation.id),
+        send: (item, callWS) =>
+          deleteVacation(callWS, item.entry.entry_id, item.vacation.vacation_id),
         sent: deleted,
       },
       changed,
@@ -456,9 +467,7 @@ export function vacationRow(
   const { t } = ctx;
   const faces = group.items.map((item) => state.face(item.child));
   const days = formatDayRange(group.start, group.end, ctx.language, "long");
-  const deletable = group.items.some(
-    (item) => item.vacation.editable && item.entry.allowed.includes("vacations"),
-  );
+  const canDelete = group.items.some(deletable);
   const key = `vacation|${group.key}`;
   return html`<li class="family-row">
     ${minis(faces, ctx, "family-faces")}
@@ -478,7 +487,7 @@ export function vacationRow(
     </span>
     ${group.start <= ctx.today ? label(t("vacationOngoing")) : nothing}
     ${
-      deletable
+      canDelete
         ? html`<button
             class="icon-button"
             type="button"
@@ -526,10 +535,10 @@ export function renderVacations(
   const waiting = children.some(({ load }) => load.data === undefined && load.error === undefined);
   const allowed = children.filter(({ entry }) => entry.allowed.includes("vacations"));
   const groups = vacationGroups(
-    children.map(({ family, entry, load, answers }) => ({
+    children.map(({ family, entry, load }) => ({
       child: family.child,
       entry,
-      data: load.data && [...load.data, ...answeredAway(answers, load.data)],
+      data: load.data,
     })),
     ctx.today,
   );

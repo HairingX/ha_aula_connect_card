@@ -14,11 +14,8 @@ import { selection } from "../core/selection.ts";
 import type { PlansState, StoreSnapshot } from "../core/store.ts";
 import type { Child, Day, DayRange, OpeningHours } from "../core/types.ts";
 import { resolvePresenceConfig, type PresenceConfig } from "../config/family.ts";
-import type { HoursOf } from "../model/child.ts";
 import { familyView, sourceOf, type FamilyView } from "../model/family.ts";
-import { dayHours } from "../model/hours.ts";
 import { plansFor, type ChildPickup } from "../model/plans.ts";
-import { nextSchoolDay } from "../model/presence.ts";
 import { renderAbsence } from "../ui/absence.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
 import { currentAddress, type WindowKind } from "../ui/address.ts";
@@ -65,7 +62,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   protected override windows: readonly WindowKind[] = ["request", "sick", "vacation"];
   // Every child's times are read, as a child the children's bar hides is offered in the sheet.
   protected override followsSelection = false;
-  protected override wantsToday = true;
+  protected override wantsDays = true;
   protected override wantsPlans = true;
   readonly #absence = new AbsenceReader(this.loads(), this.loads());
   readonly #sick = new SickWindow(this);
@@ -109,8 +106,12 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     return resolvePresenceConfig(raw);
   }
 
-  protected override view(snapshot: StoreSnapshot, config: PresenceConfig): FamilyView {
-    return familyView(snapshot, config.children);
+  protected override view(
+    snapshot: StoreSnapshot,
+    config: PresenceConfig,
+    ctx: ViewContext,
+  ): FamilyView {
+    return familyView(snapshot, config.children, ctx.today);
   }
 
   protected override idle(): void {
@@ -242,25 +243,10 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     if (!focus || focus === this.#taken) return;
     this.#taken = focus;
     this.#tab = "times";
-    const rows = rowsFor(
-      this.#items(view),
-      this.aula.snapshot,
-      records,
-      today,
-      [],
-      this.#hoursOn(today),
-    );
+    const rows = rowsFor(this.#items(view), this.aula.snapshot, records, today, []);
     if (focus.day === today || focus.day === nextShownDay(rows, today))
       this.#chosen = { day: focus.day, on: today };
     else if (!this.isOpen("kg-coming", true)) this.toggle("kg-coming", true);
-  }
-
-  // What each child's institution tells of its hours on a day, as far as it has been read.
-  #hoursOn(today: Day): HoursOf {
-    return (child, day) => {
-      const { data } = hoursAround(this.#hours, this.callWS, child, day, today);
-      return data && dayHours(data, day);
-    };
   }
 
   #items(view: FamilyView): SheetChild[] {
@@ -322,14 +308,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     const items = this.#items(view);
     const shown = items.filter((item) => !item.hidden);
     const listed = this.waiting.list();
-    const rows = rowsFor(
-      items,
-      this.aula.snapshot,
-      records,
-      ctx.today,
-      listed,
-      this.#hoursOn(ctx.today),
-    );
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, listed);
     this.#own = new Set(items.map((item) => item.family.child.child_id));
     const marked = marksOf(records, ctx.today, this.#own, listed).length > 0;
     const snapshot = this.aula.snapshot;
@@ -388,7 +367,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       },
       state: this,
     });
-    this.#first = { day: nextSchoolDay(tiderShownDay(tider, ctx)), today: ctx.today };
+    this.#first = { day: nextShownDay(tider.rows, tiderShownDay(tider, ctx)), today: ctx.today };
     this.#syncDays();
     return result;
   }
@@ -410,14 +389,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   ): TemplateResult {
     // A child reported sick may have its times of the coming days changed, as it stays home.
     const host = this.#sheetHost(view, config, records, ctx.today);
-    const rows = rowsFor(
-      this.#items(view),
-      this.aula.snapshot,
-      records,
-      ctx.today,
-      [],
-      this.#hoursOn(ctx.today),
-    );
+    const rows = rowsFor(this.#items(view), this.aula.snapshot, records, ctx.today, []);
     const sick = {
       ...sickOptions(config),
       times: (child: Child) => {

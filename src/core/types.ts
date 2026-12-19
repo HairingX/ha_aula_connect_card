@@ -168,6 +168,16 @@ export interface Child {
   reads: readonly Read[];
   /** The changes in Aula the user may make through the entry; a command for any other is refused. */
   allowed: readonly Change[];
+  /** Whether Aula registers the child's presence; null until read. */
+  registers_presence: boolean | null;
+  /** How the child is reported sick; null until read. */
+  sick_route: SickRoute | null;
+  /** Whether the child can be reported sick, or the report taken back, now; null until read. */
+  sick_report: SickReport | null;
+  /** How many vacation requests wait for an answer; null until read. */
+  vacation_requests_pending: number | null;
+  /** Whether the child has lessons; null until read. */
+  timetable: boolean | null;
 }
 
 /** A lesson in the timetable. */
@@ -512,80 +522,164 @@ export interface EventById {
 }
 
 /**
- * What Aula says of a child today: not arrived, sick, reported absent, present, on a field trip,
- * sleeping, at a spare-time activity, placed somewhere else, gone home, or `other` for one the
- * cards do not know.
- */
-export const PRESENCE_STATUSES = [
-  "not_present",
-  "sick",
-  "reported_absent",
-  "present",
-  "field_trip",
-  "sleeping",
-  "spare_time_activity",
-  "physical_placement",
-  "checked_out",
-  "other",
-] as const;
-
-/** What Aula says of a child today. */
-export type PresenceStatus = (typeof PRESENCE_STATUSES)[number];
-
-/** A child's presence today, as the institution's check-in registers it. */
-export interface Presence {
-  /** What Aula says of the child. */
-  status: PresenceStatus;
-  /** When the child came, "HH:MM". */
-  check_in: string | null;
-  /** When the child went, "HH:MM". */
-  check_out: string | null;
-  /** When the child is planned to come, "HH:MM", as the family planned it. */
-  planned_entry: string | null;
-  /** When the child is planned to go, "HH:MM", as the family planned it. */
-  planned_exit: string | null;
-  /** Who collects the child, as the family wrote it in Aula. */
-  exit_with: string | null;
-}
-
-/**
  * How a child is reported sick: Aula's own presence module, IST Tabulex, not at all, or a route
  * the cards do not know.
  */
 export type SickRoute = "aula" | "tabulex" | "none" | "other";
 
+/** Whether a child can be reported sick, or the report taken back, now, as Aula Connect tells it. */
+export interface SickReport {
+  /** Whether the child is reported sick today. */
+  readonly reported: boolean;
+  /** Whether the child can be reported sick now. */
+  readonly can_report: boolean;
+  /** Why it cannot, by Aula Connect's word for it; null where it can. */
+  readonly cannot_report: string | null;
+  /** Whether the report can be taken back now. */
+  readonly can_undo: boolean;
+}
+
 /** What `aula_connect/sick/check` finds of reporting a child sick now, sending nothing. */
 export interface SickCheck {
   /** The route a report would take. */
-  route: SickRoute;
-  /** Whether the route knows the child. */
-  child_found: boolean;
-  /** Whether the route's institution is the child's in Aula; null where it cannot tell. */
-  same_institution: boolean | null;
-  /** Whether the child is reported sick today already; null where it cannot tell. */
-  sick_today: boolean | null;
+  readonly route: SickRoute;
+  /** Whether the child can be reported sick now. */
+  readonly sick_report: SickReport;
 }
 
-/** What is known of a child's sickness. */
-export interface SickState {
-  /** The route a report takes; `none` also until Aula Connect has first looked for one. */
-  route: SickRoute;
-  /** Whether the child is sick today: as Aula tells it, or as Aula Connect remembers it reported. */
-  sick_today: boolean;
-  /** The first day of the sickness, while it lasts. */
-  since: Day | null;
-  /** Whether the family wrote a message about the child through Home Assistant on the weekday before. */
-  wrote_yesterday: boolean;
+/** What a date is for a child, as Aula Connect tells it; `unknown` for one the cards do not know. */
+export type DayKind =
+  | "vacation"
+  | "school"
+  | "closed"
+  | "open"
+  | "weekend"
+  | "holiday"
+  | "no_school"
+  | "weekday"
+  | "unknown";
+
+/** A child's presence on a date, as Aula Connect tells it; `unknown` for one the cards do not know. */
+export type PresenceState =
+  | "upcoming"
+  | "not_arrived"
+  | "did_not_come"
+  | "present"
+  | "sleeping"
+  | "field_trip"
+  | "spare_time_activity"
+  | "physical_placement"
+  | "gone"
+  | "sick"
+  | "absent"
+  | "vacation"
+  | "off"
+  | "not_registered"
+  | "unknown";
+
+/** Where a child's presence on a date is: to come, in care, gone, not coming, or none at all. */
+export type PresencePhase = "expected" | "in_care" | "gone" | "not_coming" | "none" | "unknown";
+
+/** Aula's kind of an institution's hours on a date; `specific` are hours changed for it. */
+export type HoursKind = "general" | "specific" | "default" | "unknown";
+
+/** What closes an institution on a date. */
+export interface Closure {
+  /** A named closed period, or a closed day of the hours; Aula Connect's word for it. */
+  readonly reason: string;
+  /** The period's name, such as "Juleferie"; null for a closed day. */
+  readonly name: string | null;
+  /** The period's first day; null for a closed day. */
+  readonly start: Day | null;
+  /** The period's last day; null for a closed day. */
+  readonly end: Day | null;
 }
 
-/** An event of `aula_connect/today/subscribe`: the child's day as it is now. */
-export interface TodayData {
-  /** The presence; null where the institution registers none. */
-  presence: Presence | null;
-  /** The sickness. */
-  sick: SickState;
-  /** How many vacation requests await an answer. */
-  vacation_requests_pending: number;
+/** A child's institution on a date. */
+export interface InstitutionDay {
+  /** False where it is closed; true where it has hours; null where Aula tells neither. */
+  readonly open: boolean | null;
+  /** Its hours; null where Aula lists none, and where it is closed. */
+  readonly hours: {
+    /** When it opens, "HH:MM". */
+    readonly open: string | null;
+    /** When it closes, "HH:MM". */
+    readonly close: string | null;
+    /** Aula's kind of the hours. */
+    readonly kind: HoursKind;
+  } | null;
+  /** What closes it; null where nothing does. */
+  readonly closure: Closure | null;
+}
+
+/** A child's presence on a date, as Aula Connect tells it. */
+export interface DayPresence {
+  /** The state; null where nothing was read on the date. */
+  readonly state: PresenceState | null;
+  /** Where the state is in the day; null with no state. */
+  readonly phase: PresencePhase | null;
+  /** The first date of the sickness, absence or vacation the date is in. */
+  readonly since: Day | null;
+  /** When the child came on the date, "HH:MM". */
+  readonly check_in: string | null;
+  /** When the child went on the date, "HH:MM". */
+  readonly check_out: string | null;
+  /** Where the child is cared for, on the institution's today alone. */
+  readonly location: {
+    readonly name: string;
+    readonly description: string | null;
+    readonly icon: string | null;
+  } | null;
+  /** Aula's comment of the day, on the institution's today alone. */
+  readonly comment: string | null;
+}
+
+/** The lessons of a child's date. */
+export interface DaySchool {
+  /** How many are held. */
+  readonly lessons: number;
+  /** How many are cancelled. */
+  readonly cancelled: number;
+  /** How many have a status Aula Connect does not know. */
+  readonly unknown: number;
+  /** When the first held lesson begins, ISO 8601. */
+  readonly start: string | null;
+  /** When the last held lesson ends, ISO 8601. */
+  readonly end: string | null;
+}
+
+/** One date of a child, every fact of it as `aula_connect/day/subscribe` sends it. */
+export interface ChildDay {
+  /** The date. */
+  readonly date: Day;
+  /** What the date is for the child; null where Aula Connect has not read what it needs. */
+  readonly kind: DayKind | null;
+  /** Whether the child goes to school or its institution on the date; null where not known. */
+  readonly attends: boolean | null;
+  /** The child's institution on the date. */
+  readonly institution: InstitutionDay;
+  /** A holiday of the calendar covering the date. */
+  readonly holiday: { readonly event_id: number; readonly title: string } | null;
+  /** The child's vacation covering the date. */
+  readonly vacation: Vacation | null;
+  /** The child's lessons; null where the calendar was not read for the date. */
+  readonly school: DaySchool | null;
+  /** The date's plan; null where there is none to have. */
+  readonly planned: Plan | null;
+  /** The child's presence on the date. */
+  readonly presence: DayPresence;
+  /** Whether a message about the child was written through Aula Connect on the date. */
+  readonly wrote: boolean;
+}
+
+/** An event of `aula_connect/day/subscribe`: a child's dates in a range. */
+export interface DaysData {
+  /** The first date. */
+  readonly start: Day;
+  /** The date after the last. */
+  readonly end: Day;
+  /** Every date of the range, in order. */
+  readonly days: readonly ChildDay[];
 }
 
 /** A message thread a family can write about a child in. */
@@ -613,18 +707,27 @@ export interface ThreadList {
   remembered_stale: boolean;
 }
 
-/** A vacation registered for a child. */
+/**
+ * A vacation of a child: the family's registration, or a run of a vacation request's days answered
+ * not coming.
+ */
 export interface Vacation {
-  /** Aula's id of it. */
-  id: string | number;
+  /** Where it comes from: `registered` or `request`, as Aula Connect names them. */
+  readonly source: string;
+  /** Aula's id of a registration; null for a request. */
+  readonly vacation_id: number | null;
+  /** Aula's id of the request's answer; null for a registration. */
+  readonly vacation_request_id: number | null;
   /** Its first day. */
-  start: Day;
+  readonly start: Day;
   /** Its last day. */
-  end: Day;
-  /** What the family wrote with it. */
-  comment: string;
+  readonly end: Day;
+  /** The request's title; null for a registration. */
+  readonly title: string | null;
+  /** What the family wrote with it; empty for nothing. */
+  readonly comment: string;
   /** Whether it can be deleted. */
-  editable: boolean;
+  readonly editable: boolean;
 }
 
 /** A day of a vacation request, and the answer given for it. */
@@ -870,16 +973,12 @@ export interface ClosedDays {
   end: Day;
 }
 
-/** An institution's hours on one day. */
+/** An institution on one day. */
 export interface OpeningDay {
   /** The day. */
-  date: Day;
-  /** Whether it is closed all day. */
-  closed: boolean;
-  /** When it opens, "HH:MM"; null when closed or not said. */
-  open: string | null;
-  /** When it closes, "HH:MM"; null when closed or not said. */
-  close: string | null;
+  readonly date: Day;
+  /** The institution that day. */
+  readonly institution: InstitutionDay;
 }
 
 /** A child's institution's closed days and hours, from `aula_connect/opening_hours/get`. */
@@ -1063,6 +1162,7 @@ export const PLAN_LOCKS = [
   "closed",
   "too_far",
   "unsupported",
+  "no_custody",
 ] as const;
 
 /** Why a day cannot be planned. */
@@ -1104,13 +1204,16 @@ export interface Plan {
   readonly repeat_from: Day | null;
   /** The last day of its series; null for none, or no end. */
   readonly repeat_to: Day | null;
-  /** Whether the time the child comes is the institution's default. */
-  readonly entry_is_default: boolean;
-  /** Whether the time the child goes is the institution's default. */
-  readonly exit_is_default: boolean;
+  /** Which weeks a series every other week is in, as Aula labels it; null for any other. */
+  readonly parity: WeekParity | null;
+  /** When the child leaves: its exit, or the end of a self-decider's interval. */
+  readonly leaves_by: string | null;
   /** Whether a time is outside the institution's hours. */
   readonly outside_opening_hours: boolean;
 }
+
+/** Aula's label of a series every other week: its even weeks or its odd ones. */
+export type WeekParity = "even" | "odd";
 
 /** A day of `aula_connect/plan/subscribe`: its plan, and why it cannot be planned. */
 export interface PlanDay {
@@ -1118,18 +1221,8 @@ export interface PlanDay {
   readonly date: Day;
   /** Its plan; null for none. */
   readonly plan: Plan | null;
-  /** When the child came and went, as Aula told it on the day; null where nothing is kept. */
-  readonly presence: PlanPresence | null;
   /** Why it cannot be planned; null where it can. */
   readonly locked: PlanLock | null;
-}
-
-/** When a child came and went on a day. */
-export interface PlanPresence {
-  /** When it came, "HH:MM"; null where Aula told none. */
-  readonly check_in: string | null;
-  /** When it went, "HH:MM"; null where Aula told none. */
-  readonly check_out: string | null;
 }
 
 /** Which of a plan's times the institution lets the family set. */

@@ -7,7 +7,8 @@ import { valuesOf } from "../../src/model/presence.ts";
 import { recordsFor, SAY_MS, type PlanRecord } from "../../src/ui/records.ts";
 import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
-import { all, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
+import { todayFacts } from "../fixtures/days.ts";
+import { all, answerDays, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -147,11 +148,10 @@ describe("the overview's times", () => {
     });
     await tap(card, '[data-detail="big|1001"]');
     expect(all(card, "dialog [data-undo]")).toHaveLength(1);
-    for (const item of hass.connection.active) {
-      if (item.message.type !== "aula_connect/today/subscribe") continue;
-      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
-      if (child) item.callback(todayOf(child));
-    }
+    hass.connection.listChildren(
+      CHILDREN.map((child) => ({ ...child, ...todayFacts(todayOf(child), TODAY).child })),
+    );
+    answerDays(hass, "thu-1000", todayOf);
     await settled(card);
     expect(all(card, "dialog [data-undo]")).toHaveLength(0);
   });

@@ -58,8 +58,12 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     return resolveImportantConfig(raw);
   }
 
-  protected override view(snapshot: StoreSnapshot, config: CommonConfig): FamilyView {
-    return familyView(snapshot, config.children);
+  protected override view(
+    snapshot: StoreSnapshot,
+    config: CommonConfig,
+    ctx: ViewContext,
+  ): FamilyView {
+    return familyView(snapshot, config.children, ctx.today);
   }
 
   // None where no login lets the user read them.

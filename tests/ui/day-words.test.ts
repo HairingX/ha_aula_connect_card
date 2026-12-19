@@ -6,8 +6,12 @@ import { agoText, dayTitle, whenText } from "../../src/ui/primitives.ts";
 import { fakeHass } from "../fake-hass.ts";
 
 const THURSDAY = "2026-10-29";
-const da = viewContext(fakeHass(), new Date("2026-10-29T08:00:00Z"));
-const en = viewContext(fakeHass({ language: "en" }), new Date("2026-10-29T08:00:00Z"));
+const da = viewContext(fakeHass(), new Date("2026-10-29T08:00:00Z"), "Europe/Copenhagen");
+const en = viewContext(
+  fakeHass({ language: "en" }),
+  new Date("2026-10-29T08:00:00Z"),
+  "Europe/Copenhagen",
+);
 
 describe("a day's words", () => {
   it("name yesterday, today and tomorrow alike in a title, and another day by its weekday", () => {

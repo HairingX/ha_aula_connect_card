@@ -13,14 +13,8 @@ import type {
   PackChange,
   PackContent,
 } from "../core/types.ts";
-import {
-  isHolidayEvent,
-  isSchoolDay,
-  isWholeDay,
-  spanOn,
-  type DayView,
-  type EventSpan,
-} from "./days.ts";
+import { isWholeDay, spanOn, type DayView, type EventSpan } from "./days.ts";
+import type { ChildDays } from "./facts.ts";
 import {
   lessonTime,
   mergeLessons,
@@ -93,6 +87,8 @@ export type Fact =
       readonly kind: "event";
       /** The event. */
       readonly event: CalendarEvent;
+      /** Whether it is the holiday Aula Connect tells covers the day. */
+      readonly holiday: boolean;
     }
   | {
       /** A classmate's birthday. */
@@ -113,7 +109,7 @@ export interface TimedEvent {
 export interface DayContent {
   /** The day. */
   readonly view: DayView;
-  /** Whether the day is a school day. */
+  /** Whether the child attends on the day, as Aula Connect tells it. */
   readonly schoolDay: boolean;
   /** Whether the school has a week plan: without one, notes and birthdays are unknown. */
   readonly weekPlan: boolean;
@@ -157,8 +153,8 @@ export interface ContentRules {
   readonly used: readonly PackContent[];
   /** Whether the school has a week plan. */
   readonly weekPlan: boolean;
-  /** Whether the school keeps its timetable in Aula. */
-  readonly timetabled: boolean;
+  /** The child's dates as Aula Connect tells them. */
+  readonly dates: ChildDays;
   /** The Mondays of the weeks whose week plan is not in Aula yet. */
   readonly planMissing: ReadonlySet<Day>;
   /** The time zone days are counted in. */
@@ -209,9 +205,10 @@ export function dayContent(
         },
   );
   const whole = view.events.filter((event) => isWholeDay(event, view.day, zone));
+  const holiday = rules.dates.get(view.day)?.holiday?.event_id;
   return {
     view,
-    schoolDay: isSchoolDay(view, rules.timetabled),
+    schoolDay: rules.dates.get(view.day)?.attends === true,
     weekPlan,
     planMissing:
       weekPlan && rules.planMissing.has(startOfWeek(view.day)) ? weekNumber(view.day) : undefined,
@@ -229,9 +226,10 @@ export function dayContent(
       .filter((event) => !whole.includes(event))
       .map((event) => ({ event, span: spanOn(event, view.day, zone) })),
     facts: [
-      ...[...whole.filter(isHolidayEvent), ...whole.filter((event) => !isHolidayEvent(event))].map(
-        (event) => ({ kind: "event" as const, event }),
-      ),
+      ...[
+        ...whole.filter((event) => event.id === holiday),
+        ...whole.filter((event) => event.id !== holiday),
+      ].map((event) => ({ kind: "event" as const, event, holiday: event.id === holiday })),
       ...(weekPlan ? view.birthdays : []).map((birthday) => ({
         kind: "birthday" as const,
         birthday,
@@ -243,7 +241,7 @@ export function dayContent(
 /** Returns the events lasting the whole day that are not holidays: the timetable's. */
 export function allDayEvents(content: DayContent): CalendarEvent[] {
   return content.facts.flatMap((fact) =>
-    fact.kind === "event" && !isHolidayEvent(fact.event) ? [fact.event] : [],
+    fact.kind === "event" && !fact.holiday ? [fact.event] : [],
   );
 }
 

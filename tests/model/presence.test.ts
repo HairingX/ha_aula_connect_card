@@ -8,11 +8,7 @@ import {
   exitWith,
   hasField,
   lastPlanDay,
-  leavesAt,
-  childEnds,
-  mattersDay,
   minutesOf,
-  nextSchoolDay,
   parseClock,
   parseDay,
   problemsOf,
@@ -24,11 +20,12 @@ import {
   type PlanValues,
 } from "../../src/model/presence.ts";
 import { FRIDAY_PLAN, plansOf as fixture, THURSDAYS_PLAN } from "../fixtures/plans.ts";
+import { wirePlans } from "../fixtures/wire.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
 function data(childId: number): PlansData {
-  return plansOf(fixture({ child_id: childId, ...RANGE }), RANGE);
+  return plansOf(wirePlans(fixture({ child_id: childId, ...RANGE })), RANGE);
 }
 
 const IDA = data(1001);
@@ -246,40 +243,9 @@ describe("the plan a day saves", () => {
   });
 });
 
-describe("the day that matters", () => {
-  it("is today until the last child has left, then the next school day", () => {
-    expect(nextSchoolDay("2026-10-29")).toBe("2026-10-30");
-    expect(nextSchoolDay("2026-10-30")).toBe("2026-11-02");
+describe("a clock's minutes and the last day a plan reaches", () => {
+  it("count the minutes of a time, and reach a year ahead", () => {
     expect(minutesOf("15:30")).toBe(930);
-    expect(mattersDay("2026-10-29", 900, ["15:30", "14:00"])).toBe("2026-10-29");
-    expect(mattersDay("2026-10-29", 930, ["15:30", "14:00"])).toBe("2026-10-30");
-    expect(mattersDay("2026-10-29", 1439, [])).toBe("2026-10-29");
-    expect(mattersDay("2026-10-31", 600, [])).toBe("2026-11-02");
-  });
-
-  it("passes over the days off as the next school day", () => {
-    const off = (day: string): boolean => day === "2026-10-30" || day === "2026-11-02";
-    expect(nextSchoolDay("2026-10-29", off)).toBe("2026-11-03");
-    expect(mattersDay("2026-10-29", 930, ["15:30"], off)).toBe("2026-11-03");
-    expect(mattersDay("2026-10-31", 600, [], off)).toBe("2026-11-03");
-  });
-
-  it("takes a child without a time to leave as staying until its institution closes", () => {
-    const ends = [
-      { leaves: "12:00", closes: "17:00" },
-      { leaves: undefined, closes: "17:00" },
-      { leaves: undefined, closes: undefined },
-    ];
-    expect(childEnds(ends)).toEqual(["12:00", "17:00"]);
-    expect(mattersDay("2026-10-29", 13 * 60, childEnds(ends))).toBe("2026-10-29");
-    expect(mattersDay("2026-10-29", 17 * 60, childEnds(ends))).toBe("2026-10-30");
-  });
-
-  it("knows when a child leaves by its plan", () => {
-    expect(leavesAt(THURSDAYS_PLAN)).toBe("15:30");
-    expect(leavesAt(FRIDAY_PLAN)).toBe("15:00");
-    expect(leavesAt({ ...FRIDAY_PLAN, self_decider_end: null })).toBeUndefined();
-    expect(leavesAt(null)).toBeUndefined();
     expect(lastPlanDay("2026-10-29")).toBe("2027-10-28");
   });
 });

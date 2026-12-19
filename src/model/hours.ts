@@ -25,6 +25,8 @@ export interface HoursSpan {
   readonly open: string | null;
   /** When it closes, "HH:MM"; null when closed or not said. */
   readonly close: string | null;
+  /** Whether the hours are changed for these days, as Aula marks them. */
+  readonly changed: boolean;
   /** Whether today is one of the days. */
   readonly today: boolean;
 }
@@ -67,32 +69,25 @@ export function hoursPeriod(today: Day): { start: Day; end: Day } {
   return { start, end: addDays(start, HOURS_DAYS - 1) };
 }
 
-function closedName(day: Day, closed: readonly ClosedDays[]): string {
-  return closed.find((period) => period.start <= day && day <= period.end)?.name ?? "";
-}
-
-function spans(
-  days: readonly OpeningDay[],
-  closed: readonly ClosedDays[],
-  first: Day,
-  today: Day,
-): HoursSpan[] {
+function spans(days: readonly OpeningDay[], first: Day, today: Day): HoursSpan[] {
   const byDay = new Map(days.map((day) => [day.date, day]));
   const found: HoursSpan[] = [];
   for (let n = 0; n < 7; n += 1) {
     const date = addDays(first, n);
-    const day = byDay.get(date);
-    const name = closedName(date, closed);
-    // A weekend the institution is closed, as most are, is no news; a weekday Aula tells nothing
-    // of is left out rather than guessed.
-    if (!day || (isWeekend(date) && day.closed && !name)) continue;
+    const institution = byDay.get(date)?.institution;
+    if (!institution) continue;
+    const closed = institution.open === false;
+    const name = institution.closure?.name ?? "";
+    // A weekend the institution has no hours, as most have none, is no news.
+    if (isWeekend(date) && institution.open !== true && !name) continue;
     const span: HoursSpan = {
       first: date,
       last: date,
-      closed: day.closed,
-      name: day.closed ? name : "",
-      open: day.open,
-      close: day.close,
+      closed,
+      name: closed ? name : "",
+      open: institution.hours?.open ?? null,
+      close: institution.hours?.close ?? null,
+      changed: institution.hours?.kind === "specific",
       today: date === today,
     };
     const last = found.at(-1);
@@ -102,7 +97,8 @@ function spans(
       last.closed === span.closed &&
       last.name === span.name &&
       last.open === span.open &&
-      last.close === span.close
+      last.close === span.close &&
+      last.changed === span.changed
     ) {
       found[found.length - 1] = { ...last, last: date, today: last.today || span.today };
     } else {
@@ -138,13 +134,13 @@ export function hoursView(loads: readonly ChildHours[], today: Day): HoursView {
     const closed = data.closed_days
       .filter((period) => period.end >= today)
       .sort((a, b) => a.start.localeCompare(b.start));
-    const thisWeek = spans(data.days, closed, monday, today);
+    const thisWeek = spans(data.days, monday, today);
     return {
       institution,
       children,
       today: thisWeek.find((span) => span.today),
       thisWeek,
-      nextWeek: spans(data.days, closed, addDays(monday, 7), today),
+      nextWeek: spans(data.days, addDays(monday, 7), today),
       closed,
     };
   });
@@ -153,34 +149,6 @@ export function hoursView(loads: readonly ChildHours[], today: Day): HoursView {
     (place) => place.thisWeek.length + place.nextWeek.length + place.closed.length > 0,
   );
   return { places, several: loads.length > 1 };
-}
-
-/** What an institution tells of one day. */
-export interface DayHours {
-  /** Whether it is closed. */
-  readonly closed: boolean;
-  /** Why it is closed, as the institution names it; empty when it names nothing or is open. */
-  readonly name: string;
-  /** When it closes, "HH:MM"; null when closed or not said. */
-  readonly close: string | null;
-  /** Whether it closes earlier than on the same weekday the week before or after. */
-  readonly early: boolean;
-}
-
-/** Returns what an institution tells of `day`; undefined where it tells nothing of it. */
-export function dayHours(hours: OpeningHours, day: Day): DayHours | undefined {
-  const told = hours.days.find((found) => found.date === day);
-  const period = hours.closed_days.find((found) => found.start <= day && day <= found.end);
-  if (!told) {
-    return period ? { closed: true, name: period.name, close: null, early: false } : undefined;
-  }
-  if (told.closed) return { closed: true, name: period?.name ?? "", close: null, early: false };
-  const close = told.close;
-  const later = [-7, 7].some((offset) => {
-    const other = hours.days.find((found) => found.date === addDays(day, offset));
-    return close !== null && other?.close != null && !other.closed && other.close > close;
-  });
-  return { closed: false, name: "", close, early: later };
 }
 
 /** A period an institution is closed, with the children who go there. */

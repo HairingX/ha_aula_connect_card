@@ -13,7 +13,7 @@ import {
   plansKey,
   rangeFor,
   storeFor,
-  todayKey,
+  daysKey,
   type AulaStore,
 } from "../../src/core/store.ts";
 import type { Child, Unsubscribe, WeekData } from "../../src/core/types.ts";
@@ -28,7 +28,8 @@ import {
   type FakeSubscription,
   wireChild,
 } from "../fake-hass.ts";
-import { CHILDREN, weekData } from "../fixtures/week.ts";
+import { childDay } from "../fixtures/days.ts";
+import { CHILDREN, plusDays, weekData } from "../fixtures/week.ts";
 
 // Thursday of week 44, 2026.
 const NOW = "2026-10-29T10:05:00+01:00";
@@ -305,16 +306,25 @@ describe("watching", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("keeps days in the time zone times are shown in", async () => {
+  it("keeps days in the time zone Aula Connect counts them in, whatever the user's", async () => {
     // Monday 2 November 03:00 in Copenhagen is still Sunday evening in New York.
     vi.setSystemTime(new Date("2026-11-02T03:00:00+01:00"));
     const { connection, hass, store } = setup();
+    hass.config.time_zone = "America/New_York";
     store.watch({ children: [1001], onChange: vi.fn() });
     await settle();
     expect(connection.active[0]?.message.start).toBe("2026-11-02");
-    hass.config.time_zone = "America/New_York";
-    expect(storeFor(hass)).toBe(store);
+    expect(store.snapshot.timeZone).toBe("Europe/Copenhagen");
+  });
+
+  it("takes the time zone info tells, and moves its range by it", async () => {
+    vi.setSystemTime(new Date("2026-11-02T03:00:00+01:00"));
+    const { connection, store, holdInfo } = setup();
+    const hold = holdInfo();
+    store.watch({ children: [1001], onChange: vi.fn() });
+    hold.answer({ ...infoAnswer(), time_zone: "America/New_York" });
     await settle();
+    expect(store.snapshot.timeZone).toBe("America/New_York");
     expect(connection.active.map((item) => item.message.start)).toEqual(["2026-10-26"]);
   });
 });
@@ -919,80 +929,168 @@ describe("the API Aula Connect speaks", () => {
   });
 });
 
-describe("the children's day as it is now", () => {
-  const TODAY = {
-    presence: null,
-    sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false },
-    vacation_requests_pending: 2,
-  };
-
-  function todays(connection: FakeConnection): FakeSubscription[] {
-    return connection.active.filter((item) => item.message.type === "aula_connect/today/subscribe");
+describe("the children's days", () => {
+  // A child's dates from `start`, each attending or not as `attends` says.
+  function daysFrom(start: string, attends: (date: string) => boolean | null, count = 14) {
+    return {
+      start,
+      end: plusDays(start, count),
+      days: Array.from({ length: count }, (_, index) => childDay(plusDays(start, index), attends)),
+    };
   }
 
-  it("is subscribed only for a card that shows it, once per child", async () => {
+  function dayOn(connection: FakeConnection): FakeSubscription[] {
+    return connection.active.filter((item) => item.message.type === "aula_connect/day/subscribe");
+  }
+
+  const SCHOOL = (date: string): boolean =>
+    !["0", "6"].includes(String(new Date(date).getUTCDay()));
+
+  it("are subscribed only for a card that shows them, once per child, for the range", async () => {
     const { connection, store } = setup();
     store.watch({ children: [1001], onChange: vi.fn() });
-    store.watch({ children: [1001], onChange: vi.fn(), today: true });
-    store.watch({ children: [], onChange: vi.fn(), today: true });
+    store.watch({ children: [1001], onChange: vi.fn(), days: true });
+    store.watch({ children: [], onChange: vi.fn(), days: true });
     await settle();
-    expect(todays(connection).map((item) => item.message.child_id)).toEqual([1001, 1002]);
-    expect(todayKey(IDA_KEY)).toBe("entry-a/1001#today");
-    todays(connection)[0]?.callback(TODAY);
-    expect(store.snapshot.today.get(IDA_KEY)).toEqual({ data: TODAY, error: undefined });
-    // The week's data is kept apart, and never marked stale by the day's.
+    expect(dayOn(connection).map((item) => item.message)).toEqual([
+      {
+        type: "aula_connect/day/subscribe",
+        entry_id: "entry-a",
+        child_id: 1001,
+        start: "2026-10-26",
+        end: "2026-11-09",
+      },
+      {
+        type: "aula_connect/day/subscribe",
+        entry_id: "entry-a",
+        child_id: 1002,
+        start: "2026-10-26",
+        end: "2026-11-09",
+      },
+    ]);
+    expect(daysKey(IDA_KEY)).toBe("entry-a/1001#days");
+    const sent = daysFrom("2026-10-26", SCHOOL);
+    dayOn(connection)[0]?.callback(sent);
+    expect(store.snapshot.days.get(daysKey(IDA_KEY))).toMatchObject({
+      data: { start: "2026-10-26", end: "2026-11-09" },
+      error: undefined,
+      stale: false,
+    });
     expect(store.snapshot.data.get(IDA_KEY)).toBeUndefined();
+  });
+
+  it("are subscribed for the days beyond the range a card shows too", async () => {
+    const { connection, store } = setup();
+    const extra = { start: "2026-10-19", end: "2026-10-26" };
+    store.watch({ children: [1001], onChange: vi.fn(), days: true, extra });
+    await settle();
+    expect(dayOn(connection).map((item) => item.message.start)).toEqual([
+      "2026-10-26",
+      "2026-10-19",
+    ]);
   });
 
   it("shows a refused subscription as the child's error, keeping what came, and tries again", async () => {
     const { connection, store } = setup();
-    store.watch({ children: [1001], onChange: vi.fn(), today: true });
+    store.watch({ children: [1001], onChange: vi.fn(), days: true });
     await settle();
-    todays(connection)[0]?.callback(TODAY);
-    todays(connection)[0]?.callback({ ended: true });
+    const sent = daysFrom("2026-10-26", SCHOOL);
+    dayOn(connection)[0]?.callback(sent);
+    dayOn(connection)[0]?.callback({ ended: true });
     connection.refuse = wsError("unknown_command", "Unknown command.");
     connection.reloaded("entry-a");
     await settle();
-    expect(store.snapshot.today.get(IDA_KEY)).toEqual({ data: TODAY, error: connection.refuse });
+    expect(store.snapshot.days.get(daysKey(IDA_KEY))).toMatchObject({
+      error: connection.refuse,
+      stale: true,
+    });
     connection.refuse = undefined;
     await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
-    const [again] = todays(connection);
-    again?.callback(TODAY);
-    expect(store.snapshot.today.get(IDA_KEY)?.error).toBeUndefined();
+    dayOn(connection)[0]?.callback(sent);
+    expect(store.snapshot.days.get(daysKey(IDA_KEY))?.error).toBeUndefined();
   });
 
   it("ignores what comes after the subscription was given up", async () => {
     const { connection, store } = setup();
     let refuse: (error: Error) => void = () => undefined;
-    const release = store.watch({ children: [1001], onChange: vi.fn(), today: true });
+    const release = store.watch({ children: [1001], onChange: vi.fn(), days: true });
     await settle();
-    const [subscription] = todays(connection);
+    const subscription = dayOn(connection)[0];
     holdSubscriptions(connection, (reject) => {
       refuse = reject;
     });
     release();
     await vi.advanceTimersByTimeAsync(LINGER_MS);
-    subscription?.callback(TODAY);
-    expect(store.snapshot.today.get(IDA_KEY)).toBeUndefined();
-    const again = store.watch({ children: [1001], onChange: vi.fn(), today: true });
+    subscription?.callback(daysFrom("2026-10-26", SCHOOL));
+    expect(store.snapshot.days.get(daysKey(IDA_KEY))).toBeUndefined();
+    const again = store.watch({ children: [1001], onChange: vi.fn(), days: true });
     await settle();
     again();
     await vi.advanceTimersByTimeAsync(LINGER_MS);
     refuse(new Error("late"));
     await settle();
-    expect(store.snapshot.today.get(IDA_KEY)).toBeUndefined();
+    expect(store.snapshot.days.get(daysKey(IDA_KEY))?.data).toBeUndefined();
   });
 
-  it("is dropped with its child when it is no longer listed", async () => {
+  it("are dropped with their child when it is no longer listed", async () => {
     const { connection, store, answer } = setup();
-    store.watch({ children: [], onChange: vi.fn(), today: true });
+    store.watch({ children: [], onChange: vi.fn(), days: true });
     await settle();
-    for (const item of todays(connection)) item.callback(TODAY);
-    expect(store.snapshot.today.size).toBe(2);
+    for (const item of dayOn(connection)) item.callback(daysFrom("2026-10-26", SCHOOL));
+    expect(store.snapshot.days.size).toBe(2);
     answer([OSKAR]);
     connection.emit("ready");
     await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + RETRY_SLOW_MS);
-    expect([...store.snapshot.today.keys()]).toEqual(["entry-a/1002"]);
+    expect([...store.snapshot.days.keys()]).toEqual(["entry-a/1002#days"]);
+  });
+
+  it("asks_a_further_range_when_none_attends", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [], onChange: vi.fn(), days: true });
+    await settle();
+    const [ida, oskar] = dayOn(connection);
+    // Ida attends nothing from today on; Oskar attends today.
+    ida?.callback(daysFrom("2026-10-26", (date) => date < "2026-10-29"));
+    oskar?.callback(daysFrom("2026-10-26", SCHOOL));
+    await settle();
+    const further = { start: "2026-11-09", end: "2026-11-30" };
+    expect(dayOn(connection).map((item) => [item.message.child_id, item.message.start])).toEqual([
+      [1001, "2026-10-26"],
+      [1002, "2026-10-26"],
+      [1001, "2026-11-09"],
+    ]);
+    expect(dayOn(connection)[2]?.message.end).toBe(further.end);
+    dayOn(connection)[2]?.callback(daysFrom("2026-11-09", SCHOOL, 21));
+    expect(store.snapshot.days.get(daysKey(IDA_KEY, further))?.data?.days).toHaveLength(21);
+    // A date not known, null, attends no more than one that does not.
+    oskar?.callback(daysFrom("2026-10-26", () => null));
+    await settle();
+    expect(dayOn(connection).map((item) => item.message.child_id)).toEqual([
+      1001, 1002, 1001, 1002,
+    ]);
+  });
+
+  it("earlier_range_is_subscribed_until_its_first_event_only_for_wrote", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn(), days: true });
+    await settle();
+    expect(dayOn(connection).map((item) => item.message.start)).toEqual(["2026-10-26"]);
+    const release = store.watch({ children: [1001], onChange: vi.fn(), days: true, earlier: true });
+    await settle();
+    const before = { start: "2026-10-08", end: "2026-10-29" };
+    const [, earlier] = dayOn(connection);
+    expect([earlier?.message.start, earlier?.message.end]).toEqual([before.start, before.end]);
+    earlier?.callback(daysFrom(before.start, SCHOOL, 21));
+    await settle();
+    expect(earlier?.unsubscribe).toHaveBeenCalledOnce();
+    expect(store.snapshot.days.get(daysKey(IDA_KEY, before))).toMatchObject({ stale: false });
+    // Once read, it is not asked again while it is wanted, nor marked stale when let go.
+    store.touch(new Date());
+    await settle();
+    release();
+    await vi.advanceTimersByTimeAsync(LINGER_MS);
+    expect(dayOn(connection).map((item) => item.message.start)).toEqual(["2026-10-26"]);
+    expect(store.snapshot.days.get(daysKey(IDA_KEY, before))?.stale).toBe(false);
   });
 });
 

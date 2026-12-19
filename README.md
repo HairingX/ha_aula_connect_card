@@ -1202,8 +1202,13 @@ describes it. Every period's `end` is the day after its last, and the dashboard 
   `aula_connect/meeting/move` and `aula_connect/meeting/decline` with an `entry_id`, an
   `event_id`, a `child_id` and the time's `slot_id` and `index` (for a decline, the time booked);
   each on a tap, where the options allow answering events.
-- `aula_connect/today/subscribe`, with a child's `entry_id` and `child_id`, for the presence, the
-  sickness and the vacation requests awaiting an answer, by the cards that show them.
+- `aula_connect/day/subscribe`, with a child's `entry_id`, `child_id`, `start` and `end`, for each
+  date's facts as Aula Connect tells them - its kind and whether the child attends, the
+  institution's hours and closure, the plan, the presence - from this week's Monday for 14 days;
+  where no date of those is attended, for the 21 days after them too, and, while the sick window
+  says whether the child was written about, for the 21 days before today until they have come.
+  The sick report and the vacation requests awaiting an answer are the child's own, as
+  `aula_connect/child/subscribe` lists it.
 - `aula_connect/sick/check`, with a child's `entry_id` and `child_id`, when the sick window
   opens at its report step, and again for another sender; it sends nothing to Aula.
 - `aula_connect/sick/report` and `aula_connect/sick/undo`, with a child's `entry_id` and

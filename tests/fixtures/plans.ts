@@ -9,6 +9,7 @@
 import { plansOf as parsePlans } from "../../src/core/api.ts";
 import { addDays, isWeekend } from "../../src/core/dates.ts";
 import type { Day, Plan } from "../../src/core/types.ts";
+import { wirePlans } from "./wire.ts";
 
 /** Ida's weekly Thursday: comes at 8:00, collected at 15:30 by her mother, until Christmas. */
 export const THURSDAYS = {
@@ -50,9 +51,10 @@ export const FRIDAY = {
 
 /** Returns a plan as the cards read it from what `aula_connect/plan/subscribe` sends. */
 export function planOf(sent: Readonly<Record<string, unknown>>): Plan {
+  const range = { start: "2026-10-29", end: "2026-10-30" };
   const read = parsePlans(
-    { days: [{ date: "2026-10-29", plan: sent, presence: null, locked: null }] },
-    { start: "2026-10-29", end: "2026-10-30" },
+    wirePlans({ days: [{ date: "2026-10-29", plan: { ...sent } }] }, range),
+    range,
   ).days[0]?.plan;
   if (!read) throw new Error("not a plan");
   return read;

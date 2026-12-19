@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 
-import { addDays, isWeekend, type DayPeriods } from "../core/dates.ts";
+import { addDays, type DayPeriods } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Day, Plan, PlanRepeat, PlanRequest, PlansData, PlanType } from "../core/types.ts";
 import { PICKUP_NAME_MAX, PICKUP_NAME_MIN, PLAN_AHEAD_WEEKS, PLAN_COMMENT_MAX } from "./plans.ts";
@@ -254,8 +254,8 @@ export function planOf(request: PlanRequest): Plan {
     repeat: request.repeat,
     repeat_from: null,
     repeat_to: request.repeat_to,
-    entry_is_default: false,
-    exit_is_default: false,
+    parity: null,
+    leaves_by: request.exit ?? request.self_decider_end,
     outside_opening_hours: false,
   };
 }
@@ -265,47 +265,9 @@ export function sameRequest(a: PlanRequest, b: PlanRequest): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Returns the next weekday after `day` that is no day off, by `off`. */
-export function nextSchoolDay(day: Day, off: (day: Day) => boolean = () => false): Day {
-  let next = addDays(day, 1);
-  while (isWeekend(next) || off(next)) next = addDays(next, 1);
-  return next;
-}
-
 /** The minutes of a time "HH:MM" since midnight. */
 export function minutesOf(clock: string): number {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-}
-
-/**
- * Returns the day that matters for Times: today until the last of the children shown has left,
- * each at the time its plan says it goes or else when its institution closes, then the next school
- * day, passing over the days off, by `off`. A weekend is the next school day's.
- *
- * @param ends - when each child shown leaves today, "HH:MM", as `childEnds` gives them
- */
-export function mattersDay(
-  today: Day,
-  minute: number,
-  ends: readonly string[],
-  off?: (day: Day) => boolean,
-): Day {
-  if (isWeekend(today)) return nextSchoolDay(today, off);
-  const last = Math.max(...ends.map(minutesOf));
-  return ends.length > 0 && minute >= last ? nextSchoolDay(today, off) : today;
-}
-
-/**
- * Returns when each child leaves a day: its plan's time where it has one, else when its
- * institution closes; a child with neither is left out.
- */
-export function childEnds(
-  children: readonly { readonly leaves: string | undefined; readonly closes: string | undefined }[],
-): string[] {
-  return children.flatMap(({ leaves, closes }) => {
-    const end = leaves ?? closes;
-    return end === undefined ? [] : [end];
-  });
 }
 
 /** Tells whether a series from `from`, repeating as told until `to`, covers `day`. */
@@ -313,11 +275,6 @@ export function seriesCovers(repeat: PlanRepeat, to: Day | null, from: Day, day:
   if (repeat === "never" || (to !== null && day > to)) return day === from;
   const weeks = Math.round((Date.parse(day) - Date.parse(from)) / 86_400_000) / 7;
   return Number.isInteger(weeks) && weeks >= 0 && (repeat === "weekly" || weeks % 2 === 0);
-}
-
-/** Returns when a child planned on a day leaves, "HH:MM"; undefined for no time told. */
-export function leavesAt(plan: Plan | null): string | undefined {
-  return plan?.exit ?? plan?.self_decider_end ?? undefined;
 }
 
 /** The last day a repeat may end on: 52 weeks from today, as far as Aula plans. */
