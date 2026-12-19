@@ -28,7 +28,7 @@ function today(presence: Partial<Presence> | null, sick = false): TodayData {
             exit_with: "Mor",
             ...presence,
           },
-    sick: { route: "aula", today: sick, since: null, wrote_yesterday: false },
+    sick: { route: "aula", sick_today: sick, since: null, wrote_yesterday: false },
     vacation_requests_pending: 0,
   };
 }

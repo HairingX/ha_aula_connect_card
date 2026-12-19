@@ -21,7 +21,7 @@ export function listed(fields: ListedFields): ListedChange {
     status: "unknown",
     sent: "2026-10-29T09:00:00+01:00",
     about: { from: null, to: null },
-    same: fields.id,
+    fingerprint: fields.id,
     children: [],
     found: {},
     title: null,

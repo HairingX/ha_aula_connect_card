@@ -49,7 +49,7 @@ function sickToday(child: Child): unknown {
     ...todayOf(child),
     sick: {
       route: "aula",
-      today: child.child_id === OSKAR.child_id,
+      sick_today: child.child_id === OSKAR.child_id,
       since: null,
       wrote_yesterday: false,
     },

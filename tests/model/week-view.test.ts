@@ -92,7 +92,7 @@ describe("the week card", () => {
     const [ida] = item.children;
     const sick = {
       presence: null,
-      sick: { route: "aula", today: true, since: null, wrote_yesterday: false },
+      sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false },
       vacation_requests_pending: 0,
     } as const;
     const snapshot = {

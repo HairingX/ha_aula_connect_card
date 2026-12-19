@@ -234,6 +234,7 @@ describe("the fake", () => {
         code: "not_found",
         message: "No vacation",
         translation_key: "vacation_not_found",
+        translation_domain: "aula_connect",
         translation_placeholders: null,
       },
     });

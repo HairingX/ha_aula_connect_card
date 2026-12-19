@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
-import type { Child } from "../../src/core/types.ts";
+import type { Child, ListedStatus } from "../../src/core/types.ts";
 import { addressOf } from "../../src/ui/aula-pending.ts";
 import { recordsFor } from "../../src/ui/records.ts";
-import type { FakeHass } from "../fake-hass.ts";
+import { sendingOffContract, type FakeHass } from "../fake-hass.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { listed, listing, type ListedFields } from "../fixtures/listed.ts";
 import { all, mount, type Card } from "../fixtures/mount.ts";
@@ -45,7 +45,7 @@ const CLEAR: ListedFields = {
 function day(child: Child): Record<string, unknown> {
   return {
     ...todayOf(child),
-    sick: { route: "aula", today: false, since: null, wrote_yesterday: false },
+    sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false },
   };
 }
 
@@ -213,6 +213,14 @@ describe("the overview's list of the changes in Aula not seen to go through", ()
     expect(texts(card, `${ROW} .family-sub`)).toEqual([
       "Fundet gennemført for Ida. Fundet ikke gennemført for Oskar.",
     ]);
+  });
+
+  it("keeps a change whose status the cards do not know, unsure, with Tjek igen", async () => {
+    const { card, hass } = await overview();
+    sendingOffContract();
+    await list(card, hass, { ...SICK, status: "queued" as ListedStatus });
+    expect(texts(card, `${ROW} .family-sub`)).toEqual(["Det kan ikke ses, om den gik igennem."]);
+    expect(all(card, ".aula-pending-check:not([disabled])")).toHaveLength(1);
   });
 
   it("says a change being read back as such, its Tjek igen off", async () => {

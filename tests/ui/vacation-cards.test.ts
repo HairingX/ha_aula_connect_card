@@ -635,7 +635,7 @@ describe("a request asked of two children", () => {
         request_id: present(sent(hass.callWS.mock, "vacation_request/answer")[0])
           .request_id as number,
       },
-      same: String(key.request),
+      fingerprint: String(key.request),
     });
     hass.connection.listUnsettled();
     await settled(card);

@@ -34,6 +34,10 @@ export interface Contract {
   readonly groups: Readonly<Record<string, readonly string[]>>;
   /** Its commands, by their whole name. */
   readonly commands: Readonly<Record<string, ContractCommand>>;
+  /** The bounds Aula Connect holds requests to, by name. */
+  readonly limits: Readonly<Record<string, number>>;
+  /** The placeholders each translation key carries, by name. */
+  readonly placeholders: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /** The contract the card is held to. */

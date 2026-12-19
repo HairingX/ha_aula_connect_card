@@ -378,7 +378,8 @@ describe("a save whose answer was lost, the sheet closed", () => {
         code: "service_validation_error",
         message: "Not sent: a time is outside the institution's hours, 07:00 to 17:00",
         translation_key: "plan_outside_hours",
-        translation_placeholders: null,
+        translation_domain: "aula_connect",
+        translation_placeholders: { open: "07:00", close: "17:00" },
       },
     });
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "outside" });

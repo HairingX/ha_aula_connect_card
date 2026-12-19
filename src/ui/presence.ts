@@ -72,8 +72,8 @@ import {
 import type { SickTarget } from "./sick.ts";
 import { covers, settled } from "./waiting.ts";
 
-/** How many days one request for an institution's hours covers. */
-const HOURS_CHUNK_DAYS = 62;
+/** How many days one request for an institution's hours covers: as many as Aula Connect answers. */
+export const HOURS_CHUNK_DAYS = 62;
 
 /** Returns a child's hours for the days around `day`, asked 62 days at a time from `today`. */
 export function hoursAround(

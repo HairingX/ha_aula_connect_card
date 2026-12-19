@@ -1024,7 +1024,7 @@ class Sheet {
 
   #sickChips(kids: readonly Kid[], ctx: ViewContext): unknown {
     if (this.#day !== ctx.today || this.#host.sick() === undefined) return nothing;
-    const sick = kids.filter((kid) => kid.item.family.today?.sick.today === true);
+    const sick = kids.filter((kid) => kid.item.family.today?.sick.sick_today === true);
     if (sick.length === 0) return nothing;
     const online = this.#host.online();
     return html`<ul class="kg-sick">

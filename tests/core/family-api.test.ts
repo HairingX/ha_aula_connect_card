@@ -88,7 +88,7 @@ describe("subscribeToday", () => {
         planned_exit: "15:30",
         exit_with: "Mor",
       },
-      sick: { route: "aula", today: false, since: null, wrote_yesterday: false },
+      sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false },
       vacation_requests_pending: 0,
     });
     subscription?.callback({ ended: true });
@@ -104,12 +104,12 @@ describe("subscribeToday", () => {
     callback(null);
     expect(onData).toHaveBeenLastCalledWith({
       presence: null,
-      sick: { route: "other", today: false, since: null, wrote_yesterday: false },
+      sick: { route: "other", sick_today: false, since: null, wrote_yesterday: false },
       vacation_requests_pending: 0,
     });
     callback({
       presence: { status: "teleported", check_in: "7:05:30", check_out: "late", exit_with: 3 },
-      sick: { route: "email", today: true, since: "2026-10-28", wrote_yesterday: true },
+      sick: { route: "email", sick_today: true, since: "2026-10-28", wrote_yesterday: true },
       vacation_requests_pending: -1,
     });
     expect(onData).toHaveBeenLastCalledWith({
@@ -121,7 +121,7 @@ describe("subscribeToday", () => {
         planned_exit: null,
         exit_with: null,
       },
-      sick: { route: "other", today: true, since: "2026-10-28", wrote_yesterday: true },
+      sick: { route: "other", sick_today: true, since: "2026-10-28", wrote_yesterday: true },
       vacation_requests_pending: 0,
     });
   });

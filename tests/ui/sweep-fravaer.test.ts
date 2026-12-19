@@ -48,7 +48,7 @@ function sickDay(oskarSick: boolean) {
     ...todayOf(child),
     sick: {
       route: "aula",
-      today: oskarSick && child.child_id === OSKAR.child_id,
+      sick_today: oskarSick && child.child_id === OSKAR.child_id,
       since: null,
       wrote_yesterday: false,
     },

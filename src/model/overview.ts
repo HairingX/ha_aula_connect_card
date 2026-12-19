@@ -213,7 +213,7 @@ export function presenceOf(
     key,
     time: time ?? undefined,
   });
-  if (data.sick.today) return view("sick", "presenceSick");
+  if (data.sick.sick_today) return view("sick", "presenceSick");
   const presence = data.presence;
   if (
     data.sick.since !== null &&

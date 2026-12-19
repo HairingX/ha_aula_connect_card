@@ -131,7 +131,7 @@ export interface OverviewOptions {
   readonly gallery: number;
   /** How many items are unread in every area of Aula. */
   readonly notifications: number;
-  /** How many threads are unread; undefined where no login lets the user read the messages. */
+  /** How many messages are unread; undefined where no login lets the user read the messages. */
   readonly messages: number | undefined;
   /** What waits for the family, and who of the guardians has read it. */
   readonly attention: AttentionView;
@@ -396,7 +396,7 @@ function sickMark(
   state: CardState,
   options: OverviewOptions,
 ): unknown {
-  if (item.today?.sick.today !== true || gone(item, ctx)) return nothing;
+  if (item.today?.sick.sick_today !== true || gone(item, ctx)) return nothing;
   const key = `sick|${String(item.child.child_id)}`;
   return html`<button
     class="ov-sick"
@@ -1354,7 +1354,7 @@ function childWindow(
     >
       ${icon(mark)}<span>${text}</span>
     </button>`;
-  const sickButton = today?.sick.today
+  const sickButton = today?.sick.sick_today
     ? allowing(family, "messages").length === 0
       ? nothing
       : link(`child-sick|${id}`, t("writeMessage"), sick, "mdi:message-outline", "filled-button")

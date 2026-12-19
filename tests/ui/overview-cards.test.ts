@@ -35,7 +35,7 @@ const OVERVIEW = "aula-connect-overview-card";
 
 function sickToday(child: Child): Record<string, unknown> {
   const day = todayOf(child);
-  return { ...day, sick: { route: "aula", today: true, since: null, wrote_yesterday: false } };
+  return { ...day, sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false } };
 }
 
 beforeEach(() => {
@@ -785,7 +785,7 @@ describe("a child's presence window", () => {
   it("shows a child reported sick without times, on a day without school", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       week: (_child, start) => bare(start, false),
-      today: () => ({ presence: null, sick: { route: "aula", today: true } }),
+      today: () => ({ presence: null, sick: { route: "aula", sick_today: true } }),
     });
     await tap(card, ".presence");
     expect(windowText(card)).not.toContain("Tider");
@@ -906,7 +906,7 @@ describe("Fravær on the overview", () => {
     const yesterday = (child: Child): Record<string, unknown> => ({
       ...todayOf(child),
       ...(child.child_id === 1002 ? { presence: null } : {}),
-      sick: { route: "aula", today: false, since: "2026-10-28", wrote_yesterday: false },
+      sick: { route: "aula", sick_today: false, since: "2026-10-28", wrote_yesterday: false },
     });
     const { card } = await mount(OVERVIEW, "thu-1000", { today: yesterday, commands: quiet });
     expect(texts(card, ".presence")).toEqual(["Mødt 07.05", "Syg i går – stadig syg?"]);

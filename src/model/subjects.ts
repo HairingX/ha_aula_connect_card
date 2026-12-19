@@ -86,6 +86,15 @@ const BUILT_IN = new Map<string, string>(
   ),
 );
 
+/**
+ * Returns the key what is brought is matched to a subject by, as Aula Connect matches it: its
+ * built-in name's key, else its own, whatever the configuration names it, as a name configured is
+ * the dashboard's alone.
+ */
+export function builtInKey(raw: string): string {
+  return subjectKey(BUILT_IN.get(subjectKey(raw)) ?? raw);
+}
+
 // A subject's first abbreviation, by the key of its name.
 const ABBREVIATION = new Map<string, string>(
   ROWS.map(([name = "", first = name]) => [subjectKey(name), first] as const),

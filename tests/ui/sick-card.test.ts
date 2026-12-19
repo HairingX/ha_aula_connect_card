@@ -37,7 +37,7 @@ const [IDA] = CHILDREN as [Child, Child];
 function day(sick: Record<string, unknown>) {
   return (child: Child): Record<string, unknown> => ({
     ...todayOf(child),
-    sick: { route: "aula", today: false, since: null, wrote_yesterday: false, ...sick },
+    sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false, ...sick },
   });
 }
 
@@ -88,7 +88,9 @@ describe("the sick card", () => {
   it("has a row for each child, saying whether it is reported sick today, whatever its route", async () => {
     const { card } = await mountSick("thu-1000", {
       today: (child) =>
-        child.child_id === 1001 ? day({ today: true })(child) : day({ route: "tabulex" })(child),
+        child.child_id === 1001
+          ? day({ sick_today: true })(child)
+          : day({ route: "tabulex" })(child),
     });
     expect(texts(card, ".family-title")).toEqual(["Ida", "Oskar"]);
     expect(texts(card, ".family-sub")).toEqual(["Ikke meldt syg"]);
@@ -254,7 +256,7 @@ describe("the sick card", () => {
 
   it("waits with taking a report back for the connection, in the first step as after a report", async () => {
     const { card, hass } = await mountSick("thu-1000", {
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands(),
     });
     await choose(card, "Ida");
@@ -360,7 +362,7 @@ describe("the sick card", () => {
 
   it("writes about a child ill since before today, saying so", async () => {
     const { card } = await mountSick("thu-1000", {
-      today: day({ today: true, since: "2026-10-28", wrote_yesterday: true }),
+      today: day({ sick_today: true, since: "2026-10-28", wrote_yesterday: true }),
       commands: commands(),
       config: { sick_message: "{name} er stadig syg." },
     });
@@ -375,7 +377,7 @@ describe("the sick card", () => {
 
   it("says when there is no thread, or the threads cannot be had", async () => {
     const { card } = await mountSick("thu-1000", {
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands({
         "aula_connect/child/thread/list": () => ({ threads: [], remembered: null }),
       }),
@@ -397,7 +399,7 @@ describe("the sick card", () => {
     expect(sent(hass.callWS.mock.calls, "thread/reply")).toEqual([]);
     unmountAll();
     const { card: failing } = await mountSick("thu-1000", {
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands({
         "aula_connect/child/thread/list": () => {
           throw wsError("unknown_command", "Unknown command.");
@@ -698,7 +700,7 @@ describe("the sick card", () => {
   it("shows a child reported sick as done where writing is turned off", async () => {
     const { card } = await mountSick("thu-1000", {
       children: allowing(["sick_reports"]),
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands(),
     });
     expect(texts(card, ".family-title")).toEqual(["Ida", "Oskar"]);
@@ -709,7 +711,7 @@ describe("the sick card", () => {
     unmountAll();
     const { card: neither } = await mountSick("thu-1000", {
       children: allowing([]),
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
     });
     expect(texts(neither, ".family-row .label")).toEqual(["Meldt syg i dag", "Meldt syg i dag"]);
     expect(all(neither, '[data-detail="sick"]')).toEqual([]);
@@ -718,7 +720,7 @@ describe("the sick card", () => {
   it("writes about a child reported sick without offering to take it back where that is off", async () => {
     const { card } = await mountSick("thu-1000", {
       children: allowing(["messages"]),
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands(),
     });
     await choose(card, "Ida");
@@ -884,7 +886,7 @@ describe("the sick card", () => {
 
   it("checks a child opened reported sick once its report is taken back", async () => {
     const { card, hass } = await mountSick("thu-1000", {
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands(),
     });
     await choose(card, "Ida");
@@ -1061,7 +1063,7 @@ describe("choosing the child", () => {
 
   it("writes about a child reported sick already, saying so once the message is sent", async () => {
     const { card } = await mountSick("thu-1000", {
-      today: day({ today: true }),
+      today: day({ sick_today: true }),
       commands: commands(),
     });
     await choose(card, "Ida");
@@ -1330,7 +1332,7 @@ describe("its own change on its way, as Aula Connect lists it", () => {
         });
       // A child opened reported sick already is taken back from the window's first step.
       const { card, hass } = await mountSick("thu-1000", {
-        today: day({ today: undoes }),
+        today: day({ sick_today: undoes }),
         config: { sick_write: writes },
         commands: commands({ [`aula_connect/${command}`]: pending }),
       });
@@ -1345,7 +1347,7 @@ describe("its own change on its way, as Aula Connect lists it", () => {
         ...listed({ id: "u-own", command, status }),
         children: writes ? [] : [IDA.child_id],
         about: { from: null, to: null, ...(writes ? { thread_id: 501 } : {}) },
-        same: String(key.request),
+        fingerprint: String(key.request),
       });
       hass.connection.listUnsettled();
       await settled(card);

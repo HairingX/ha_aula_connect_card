@@ -31,7 +31,7 @@ import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
 import { areaCounts } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
-import { unreadPosts, unreadThreads, unseenAlbums } from "../model/unread.ts";
+import { unreadMessages, unreadPosts, unreadThreads, unseenAlbums } from "../model/unread.ts";
 import { followSaves } from "../ui/plan-check.ts";
 import { AulaCard } from "../ui/card.ts";
 import type { WaitingRow } from "../ui/attention.ts";
@@ -151,7 +151,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const messages = paths.messages === null ? undefined : this.#messages(view, ctx);
     const posts = reading("news") ? unreadPosts(this.#unread(view, "news")) : 0;
     const pictures = reading("gallery") ? unseenAlbums(this.#unread(view, "gallery")) : 0;
-    const threads = messages ? unreadThreads(this.#unread(view, "messages")) : new Set<number>();
+    const messagesUnread = messages ? this.#unread(view, "messages") : undefined;
+    const threads = unreadThreads(messagesUnread);
+    const messageCount = unreadMessages(messagesUnread);
     const { absence, vacation } = this.#absence(view, config, ctx);
     const { plan, elsewhere, times, open } = this.#presence(view, config, ctx);
     const links: ChildLinks = {
@@ -167,7 +169,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       absence,
       news: posts,
       gallery: pictures,
-      messages: messages ? threads.size : undefined,
+      messages: messages ? messageCount : undefined,
       notifications: allUnread
         ? areaCounts(allUnread).reduce((sum, item) => sum + item.count, 0)
         : 0,
@@ -176,6 +178,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         invitations: unreadSource ? this.#invitations(view, unreadSource) : [],
         messages,
         unreadThreads: threads,
+        unreadMessages: messageCount,
         unreadPosts: posts,
         unseenAlbums: pictures,
         paths: {

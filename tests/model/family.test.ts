@@ -70,7 +70,7 @@ function today(fields: TodayFields = {}): TodayData {
   return {
     vacation_requests_pending: 0,
     ...fields,
-    sick: { route: "aula", today: false, since: null, wrote_yesterday: false, ...fields.sick },
+    sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false, ...fields.sick },
     presence,
   };
 }
@@ -144,7 +144,7 @@ describe("a child's presence", () => {
     ["nothing without the day", {}, undefined],
     [
       "sick when reported sick",
-      { sick: { route: "aula", today: true, since: null, wrote_yesterday: false } },
+      { sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false } },
       { kind: "sick", key: "presenceSick" },
     ],
     ["nothing without a presence", { presence: null }, undefined],

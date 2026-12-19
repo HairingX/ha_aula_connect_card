@@ -508,7 +508,7 @@ function today(value: unknown): TodayData {
     presence: presence(item.presence),
     sick: {
       route: route(sick.route),
-      today: sick.today === true,
+      sick_today: sick.sick_today === true,
       since: or(sick.since, null),
       wrote_yesterday: sick.wrote_yesterday === true,
     },
@@ -726,7 +726,7 @@ export function vacationAddMessage(
     child_ids: childIds,
     start,
     end: addDays(end, 1),
-    comment,
+    ...(comment.trim() === "" ? {} : { comment }),
   };
 }
 
@@ -1464,6 +1464,12 @@ export type RequestAnswer =
 
 const STATUSES: readonly ListedStatus[] = ["sending", "unknown", "checking", "done", "not_done"];
 
+// A status Aula Connect may add is one the cards cannot tell from: the change is still listed,
+// and whether it went through is not known to them.
+function listedStatus(value: string): ListedStatus {
+  return STATUSES.find((known) => known === value) ?? "unknown";
+}
+
 /**
  * Asks Aula Connect what became of `tap`, telling how long ago it was made, reading nothing;
  * `forgotten` where the answer cannot be read, as it then cannot be told whether the change went.
@@ -1493,7 +1499,7 @@ export async function askRequest(callWS: CallWS, tap: Tap): Promise<RequestAnswe
         ? {
             status: "unsettled",
             held: { id: answer.unsettled_id, same: answer.same !== false },
-            change: STATUSES.find((each) => each === answer.change) ?? null,
+            change: text(answer.change) ? listedStatus(answer.change) : null,
           }
         : { status: "forgotten" };
     default:
@@ -1526,18 +1532,17 @@ function aboutOf(value: unknown): ListedAbout {
 }
 
 function listedChange(item: Fields): ListedChange | undefined {
-  const status = STATUSES.find((known) => known === item.status);
-  if (!text(item.id) || !text(item.command) || !text(item.sent) || status === undefined)
+  if (!text(item.id) || !text(item.command) || !text(item.sent) || !text(item.status))
     return undefined;
   return {
     id: item.id,
     command: item.command,
     groups: list(item.groups).filter(text),
     entry_id: or(item.entry_id, ""),
-    status,
+    status: listedStatus(item.status),
     sent: item.sent,
     about: aboutOf(item.about),
-    same: or(item.same, item.id),
+    fingerprint: or(item.fingerprint, item.id),
     children: ids(item.child_ids),
     found: foundParts(item.found),
     title: or(item.title, null),
@@ -1627,10 +1632,11 @@ export const ERROR_WORDS: Readonly<Record<string, TextKey>> = {
   plan_day_vacation: "errorPlanDayVacation",
   plan_day_weekend: "errorPlanDayWeekend",
   plan_outside_hours: "errorPlanOutsideHours",
+  invalid_period: "errorInvalidPeriod",
 };
 
 // The placeholders the cards' words take from an error: none of them is Aula Connect's English.
-const WORDED_PLACEHOLDERS = ["right", "open", "close"] as const;
+const WORDED_PLACEHOLDERS = ["right", "open", "close", "days"] as const;
 
 // What each right lets a user do, in the cards' words.
 const RIGHT_WORDS: Readonly<Partial<Record<string, TextKey>>> = {
@@ -1886,7 +1892,7 @@ function post(item: Fields): Post | undefined {
     important_from: dayOrNull(item.important_start),
     important_to: lastDay(item.important_end),
     author: or(item.author, null),
-    institution: or(item.institution, null),
+    institution: or(item.institution_name, null),
     groups: list(item.groups).filter(text),
     comments: count(item.comment_count),
     attachments: items(item.attachments, attachment),
@@ -1910,7 +1916,7 @@ function album(item: Fields): Album | undefined {
     title: or(item.title, ""),
     description: or(item.description, ""),
     time: link(item.time),
-    creator: link(item.creator),
+    creator: link(fields(item.creator)?.name),
     thumbnails: list(item.thumbnails).filter((url): url is string => text(url) && url !== ""),
     unread: count(item.unseen_count),
   };
@@ -2341,7 +2347,7 @@ function unreadItem(item: Fields): UnreadItem | undefined {
     event_type: link(item.event_type),
     child_id: nullableId(item.child_id),
     event_id: nullableId(item.event_id),
-    response_id: nullableId(item.response_id),
+    vacation_request_id: nullableId(item.vacation_request_id),
     post_id: nullableId(item.post_id),
     thread_id: nullableId(item.thread_id),
     album_id: nullableId(item.album_id),

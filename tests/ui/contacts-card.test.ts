@@ -156,6 +156,27 @@ describe("the contact lists", () => {
     expect(asked(hass.callWS.mock.calls, "contact_group/get")).toHaveLength(4);
   });
 
+  it("keeps nothing of other families once taken out of the page, asking anew when shown again", async () => {
+    let answer = (): unknown => CONTACTS;
+    const { card, hass } = await mount(CONTACTS_CARD, "thu-1000", {
+      children: ALLOWING,
+      commands: commands({ "aula_connect/contact_group/get": () => answer() }),
+    });
+    await pick(card, "SFO");
+    await type(card, ".contact-search input", "sam");
+    expect(texts(card, ".news-title")).toEqual(["Bo Sample", "Mo Sample"]);
+    card.remove();
+    answer = () => new Promise(() => undefined);
+    document.body.append(card);
+    await settled(card);
+    expect(texts(card, ".news-title")).toEqual([]);
+    expect(find(card, ".contact-search input", undefined, HTMLInputElement).value).toBe("");
+    expect(find(card, ".contact-group select", undefined, HTMLSelectElement).value).toBe("61");
+    expect(
+      asked(hass.callWS.mock.calls, "contact_group/get").map((message) => message.contact_group_id),
+    ).toEqual([61, 62, 61]);
+  });
+
   it("finds a child by its name or a guardian's, saying when no one matches", async () => {
     const { card } = await mount(CONTACTS_CARD, "thu-1000", {
       children: ALLOWING,

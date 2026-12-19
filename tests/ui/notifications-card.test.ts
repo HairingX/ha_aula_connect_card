@@ -683,7 +683,7 @@ describe("what is unread as the card reads it", () => {
       post_id: 1,
       album_id: 2,
       thread_id: 3,
-      response_id: 4,
+      vacation_request_id: 4,
       event_id: 5,
     });
     expect(itemPath(named, "posts", new Set(), paths)).toBeUndefined();

@@ -125,7 +125,7 @@ describe("what waits for the family in the calendar", () => {
       event_type: "invitation",
       child_id: null,
       event_id: event === null ? null : id,
-      response_id: null,
+      vacation_request_id: null,
       post_id: null,
       thread_id: null,
       album_id: null,

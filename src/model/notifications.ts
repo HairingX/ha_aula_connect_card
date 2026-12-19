@@ -14,7 +14,7 @@ import {
   type UnreadKind,
 } from "../core/types.ts";
 import { eventKey } from "./days.ts";
-import { unreadPosts, unreadThreads, unseenAlbums } from "./unread.ts";
+import { unreadPosts } from "./unread.ts";
 
 /** A part of Aula whose notifications Aula's "Ryd notifikationer fra" clears at once. */
 export type AulaPart = "calendar" | "presence" | "messages" | "overview" | "gallery" | "documents";
@@ -86,20 +86,11 @@ export function areaNamed(slug: string | null): Area | undefined {
 }
 
 /**
- * Returns how many of an area's items are unread: each post once, each album once, each thread
- * unread by its own read mark, and each other item once.
+ * Returns how many of an area's items are unread, as Aula Connect counts them: the posts once per
+ * post, an item without one not counted, and every other item once.
  */
 export function unreadCount(unread: Unread, kind: UnreadKind): number {
-  switch (kind) {
-    case "posts":
-      return unreadPosts(unread);
-    case "pictures":
-      return unseenAlbums(unread);
-    case "messages":
-      return unreadThreads(unread).size;
-    default:
-      return unread[kind].length;
-  }
+  return kind === "posts" ? unreadPosts(unread) : unread[kind].length;
 }
 
 /** An area with how many of its items are unread. */
@@ -164,8 +155,8 @@ export function itemPath(
         ? to(paths.messages, `thread-${String(item.thread_id)}`)
         : undefined;
     case "presence":
-      return item.response_id !== null
-        ? to(paths.absence, `request-${String(item.response_id)}`)
+      return item.vacation_request_id !== null
+        ? to(paths.absence, `request-${String(item.vacation_request_id)}`)
         : undefined;
     default:
       return item.event_id !== null

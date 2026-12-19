@@ -84,7 +84,7 @@ export function wireWeek(data: Wire, message: Wire = {}): Wire {
       id: typeof task.id === "number" ? String(task.id) : task.id,
     })),
     changes: wireList(filled.changes, wirePackChange),
-    used: wireList(filled.used, (thing) => ({ last_used: "2026-10-28T08:00:00+00:00", ...thing })),
+    used: wireList(filled.used, (thing) => ({ last_used: "2026-10-28", ...thing })),
   };
 }
 
@@ -141,7 +141,7 @@ export function wireToday(data: Wire): Wire {
           },
     sick: {
       route: "aula",
-      today: false,
+      sick_today: false,
       since: null,
       wrote_yesterday: false,
       ...(data.sick as Wire),

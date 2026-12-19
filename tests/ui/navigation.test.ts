@@ -120,7 +120,7 @@ describe("the overview's child", () => {
     const { card } = await overview({
       today: (child) => ({
         ...todayOf(child),
-        sick: { route: "aula", today: true, since: TODAY, wrote_yesterday: false },
+        sick: { route: "aula", sick_today: true, since: TODAY, wrote_yesterday: false },
       }),
     });
     await tap(card, '[data-detail="sick|1002"]');

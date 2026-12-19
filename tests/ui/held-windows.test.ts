@@ -44,7 +44,7 @@ function sickToday(ida = false) {
     ...todayOf(child),
     sick: {
       route: "aula",
-      today: child.child_id === OSKAR.child_id || ida,
+      sick_today: child.child_id === OSKAR.child_id || ida,
       since: null,
       wrote_yesterday: false,
     },

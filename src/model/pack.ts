@@ -14,7 +14,7 @@ import type {
   PackItem,
   PackWhere,
 } from "../core/types.ts";
-import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
+import { builtInKey, type SubjectLabel, type SubjectNamer } from "./subjects.ts";
 import { guessIcon, thingKey } from "./things.ts";
 
 /** The things to bring for one of the day's subjects, or for the day itself. */
@@ -25,13 +25,21 @@ export interface PackRow {
   readonly items: readonly PackItem[];
 }
 
+/**
+ * Returns the key a subject's things are matched by: its built-in subject's, never a name the
+ * configuration gives it; empty for the day itself.
+ */
+export function packKey(subject: SubjectLabel | undefined): string {
+  return subject === undefined ? "" : builtInKey(subject.raw);
+}
+
 /** Returns a day's things in rows, one for each subject in turn, in the order they come. */
 export function packRows(items: readonly PackItem[], namer: SubjectNamer): PackRow[] {
   const rows: { subject: SubjectLabel | undefined; items: PackItem[] }[] = [];
   for (const item of items) {
     const subject = item.subject === null ? undefined : namer(item.subject);
     const last = rows.at(-1);
-    if (last !== undefined && last.subject?.key === subject?.key) last.items.push(item);
+    if (last !== undefined && packKey(last.subject) === packKey(subject)) last.items.push(item);
     else rows.push({ subject, items: [item] });
   }
   return rows;
@@ -42,7 +50,8 @@ export function heldSubjects(lessons: readonly Lesson[], namer: SubjectNamer): S
   const subjects = new Map<string, SubjectLabel>();
   for (const lesson of lessons) {
     const subject = namer(lesson.title);
-    if (!subjects.has(subject.key)) subjects.set(subject.key, subject);
+    const key = builtInKey(subject.raw);
+    if (!subjects.has(key)) subjects.set(key, subject);
   }
   return [...subjects.values()];
 }
@@ -77,17 +86,13 @@ export function touching(changes: readonly PackChange[], name: string): PackChan
 }
 
 /** Returns what is brought now for a subject, or every thing of the day; at a thing, nothing. */
-export function presentAt(
-  where: PackWhere,
-  items: readonly PackItem[],
-  namer: SubjectNamer,
-): PackContent[] {
+export function presentAt(where: PackWhere, items: readonly PackItem[]): PackContent[] {
   if (where.kind === "thing") return [];
-  const subject = where.kind === "subject" ? namer(where.name ?? "").key : undefined;
+  const subject = where.kind === "subject" ? builtInKey(where.name ?? "") : undefined;
   return items
     .filter(
       (item) =>
-        subject === undefined || (item.subject !== null && namer(item.subject).key === subject),
+        subject === undefined || (item.subject !== null && builtInKey(item.subject) === subject),
     )
     .map((item) => ({ name: item.name, icon: item.icon }));
 }

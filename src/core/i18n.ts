@@ -721,6 +721,10 @@ const TEXTS = {
     "Nothing was sent: the day is in a weekend.",
     "Intet blev sendt: dagen er i en weekend.",
   ],
+  errorInvalidPeriod: [
+    "Nothing was sent: the period must run forward and be at most {days} days.",
+    "Intet blev sendt: perioden skal gå fremad og være højst {days} dage.",
+  ],
   errorPlanOutsideHours: [
     "Nothing was sent: a time is outside the institution's hours that day, {open} to {close}.",
     "Intet blev sendt: en tid er uden for institutionens åbningstid den dag, {open} til {close}.",

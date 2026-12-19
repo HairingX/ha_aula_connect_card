@@ -11,6 +11,9 @@ export function thingKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
+/** The most characters a thing's name may have. */
+export const PACK_TEXT_MAX = 200;
+
 /** The icons a thing to bring can be given, each with the word for it, the common ones first. */
 export const PACK_ICON_SET: readonly (readonly [string, TextKey])[] = [
   ["mdi:bag-personal", "iconBag"],

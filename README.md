@@ -244,7 +244,9 @@ as `"#e57373"` or `[229, 115, 115]`, or write `color:` empty for none. A colour,
 subject merges, goes with every name of the subject: a colour for `Dansk` also paints the lessons
 Aula calls `DAN`, and a subject named anew keeps its colour, as `DAN` named Dans stays red. Rows
 for one subject add up, a later one giving only what it says. The editor's colour picker writes
-the numbers; a dashboard with a colour written `"#e57373"` is edited in YAML.
+the numbers; a dashboard with a colour written `"#e57373"` is edited in YAML. A name given here
+changes only what is shown: what is brought to a lesson goes with its subject as Aula Connect knows
+it, so a subject named as another keeps what is brought to it apart.
 
 `merge` says how a lesson goes into another at its time on the bar, as one part naming both:
 
@@ -962,7 +964,8 @@ and work phone, email and address. A tap on a number calls it, on the email writ
 the address asks whether to show it on a map, where it is pinned to navigate to. Every child of
 the group is listed, so that the whole class is seen, the household's own marked **Your child**.
 Aula Connect keeps the lists in memory for a week, never on disk, and
-the page only while it is shown: a group's children are asked when its list is shown or chosen,
+the page only while it is shown, forgetting them, what was searched and what was opened once it is
+left: a group's children are asked when its list is shown or chosen,
 and Aula Connect answers from what it keeps; **Refresh**, at the top, has them read from Aula now.
 
 ![A contact](docs/contacts-thu-1000-380-light-blue-en-US-2child-contact.png)
@@ -1067,7 +1070,8 @@ The overview shows, under **Waiting for Aula**, every change Aula Connect lists 
 to have gone, but one being sent, in its own words, each with its **Check again**, which reads it
 back by its id and sends nothing. What it found is said for a moment, and to a screen reader:
 "The change went through.", "The change did not go through, and can be made again." or "It still cannot be seen whether the change went through."; a change Aula Connect found done or not done is said so in its
-row for as long as it lists it, without **Check again**. Where a read found something of only some
+row for as long as it lists it, without **Check again**. A change whose state the dashboard does
+not know is said as one that cannot be seen to have gone, with its **Check again**. Where a read found something of only some
 of the children, the row says what was found of each ("Found done for Ida. Found not done for Oskar."). A field Aula Connect does not tell, such as a message's text to a user
 who may not read the messages, is never said; a change it tells too little of is said in general
 words ("Answer to an invitation"). A sick report, and taking it back, is said for its day: "today",

@@ -4,6 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
+import { PACK_TEXT_MAX } from "../../src/model/things.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -372,6 +373,18 @@ describe("the window that changes what is brought", () => {
     expect(texts(card, "dialog .pack-line.new")).toEqual(["KageNy"]);
   });
 
+  it("offers no name longer than Aula Connect takes", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    const input = find<HTMLInputElement>(card, "dialog .pack-name", undefined, HTMLInputElement);
+    expect(input.maxLength).toBe(PACK_TEXT_MAX);
+    await type(card, "dialog .pack-name", "x".repeat(PACK_TEXT_MAX + 1));
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(true);
+    await type(card, "dialog .pack-name", ` ${"x".repeat(PACK_TEXT_MAX)} `);
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(false);
+  });
+
   it("adds to what a thing holds", async () => {
     const { card, hass } = await mount(OVERVIEW, "thu-1000", options());
     await tap(card, EDIT);
@@ -389,6 +402,27 @@ describe("the window that changes what is brought", () => {
         thing: "Sæbe",
       }),
     ]);
+  });
+
+  it("matches what is brought to a lesson by its subject, whatever the dashboard renames it", async () => {
+    const named = (child: Child): WeekData => ({
+      ...packed(child),
+      pack: {
+        [THURSDAY]: child.child_id === 1001 ? [packItem("Badetøj", { subject: "Idræt" })] : [],
+      },
+    });
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({
+        week: named,
+        config: { subject_names: [{ aula: "IDR", name: "Gymnastik" }] },
+      }),
+    );
+    await tap(card, EDIT);
+    expect(texts(card, "dialog .pack-part-title")).toEqual(["Hele dagen", "Idræt"]);
+    await tap(card, "dialog .pack-lesson");
+    expect(texts(card, "dialog .choices .choice")).toEqual(["Dansk", "Engelsk"]);
   });
 
   it("adds a lesson of the day that brings nothing yet, and brings something for it", async () => {

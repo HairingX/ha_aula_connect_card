@@ -31,8 +31,10 @@ export interface AttentionView {
   readonly invitations: readonly WaitingRow[];
   /** The threads; undefined where no login allows reading them. */
   readonly messages: MessagesView | undefined;
-  /** The ids of the threads unread, as Aula Connect counts them. */
+  /** The ids of the threads unread. */
   readonly unreadThreads: ReadonlySet<number>;
+  /** How many messages are unread. */
+  readonly unreadMessages: number;
   /** How many posts are unread. */
   readonly unreadPosts: number;
   /** How many pictures are unseen. */
@@ -137,7 +139,7 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       title: "attnMessages",
       word: "navMessages",
       counted: "attnThreads",
-      count: messages ? view.unreadThreads.size : 0,
+      count: messages ? view.unreadMessages : 0,
       rows: messages
         ? threads.map((item) => ({
             key: `thread|${String(item.thread.id)}`,

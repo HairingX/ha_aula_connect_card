@@ -147,21 +147,51 @@ describe("what is there now at a place", () => {
   const items = [BAG, item("Sko", "IDR"), item("Fløjte", "Musik"), item("Madpakke", null)];
 
   it("is nothing at a thing, nor for a subject without a name", () => {
-    expect(presentAt({ kind: "thing", name: "idrætstaske" }, items, namer)).toEqual([]);
-    expect(presentAt({ kind: "subject", name: null }, items, namer)).toEqual([]);
+    expect(presentAt({ kind: "thing", name: "idrætstaske" }, items)).toEqual([]);
+    expect(presentAt({ kind: "subject", name: null }, items)).toEqual([]);
   });
 
   it("is what a subject brings, by any of its names", () => {
-    expect(presentAt({ kind: "subject", name: "Idræt" }, items, namer)).toEqual([
+    expect(presentAt({ kind: "subject", name: "Idræt" }, items)).toEqual([
       { name: "Idrætstaske", icon: null },
       { name: "Sko", icon: null },
     ]);
   });
 
+  it("is what a subject brings by its built-in name, whatever the dashboard names it", () => {
+    const swim = item("Badetøj", "Svømning");
+    expect(presentAt({ kind: "subject", name: "IDR" }, [...items, swim])).toEqual([
+      { name: "Idrætstaske", icon: null },
+      { name: "Sko", icon: null },
+    ]);
+    expect(presentAt({ kind: "subject", name: "SVØ" }, [...items, swim])).toEqual([
+      { name: "Badetøj", icon: null },
+    ]);
+  });
+
+  it("keeps a subject renamed as another apart, each in its own row and once among the day's", () => {
+    const renamed = subjectNamer([
+      { aula: "IDR", name: "Gymnastik" },
+      { aula: "SVØ", name: "Gymnastik" },
+    ]);
+    const swim = item("Badetøj", "SVØ");
+    expect(
+      packRows([BAG, swim, item("Sko", "Idræt")], renamed).map((row) => row.items.length),
+    ).toEqual([1, 1, 1]);
+    expect(
+      heldSubjects([lesson("IDR"), lesson("SVØ"), lesson("Idræt")], renamed).map(
+        (each) => each.raw,
+      ),
+    ).toEqual(["IDR", "SVØ"]);
+  });
+
   it("is everything for the day itself", () => {
-    expect(presentAt({ kind: "day", name: null }, items, namer).map((thing) => thing.name)).toEqual(
-      ["Idrætstaske", "Sko", "Fløjte", "Madpakke"],
-    );
+    expect(presentAt({ kind: "day", name: null }, items).map((thing) => thing.name)).toEqual([
+      "Idrætstaske",
+      "Sko",
+      "Fløjte",
+      "Madpakke",
+    ]);
   });
 });
 

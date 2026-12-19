@@ -580,7 +580,10 @@ describe("windows over the sheet", () => {
       today: (child) => {
         const day = todayOf(child);
         return child.child_id === 1002
-          ? { ...day, sick: { route: "aula", today: true, since: TODAY, wrote_yesterday: false } }
+          ? {
+              ...day,
+              sick: { route: "aula", sick_today: true, since: TODAY, wrote_yesterday: false },
+            }
           : day;
       },
     });

@@ -398,6 +398,10 @@ export type FakeHass = HomeAssistant & {
   outcomes: Map<unknown, RequestOutcome>;
 };
 
+function withoutKey(request: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(request).filter(([key]) => key !== "request_key"));
+}
+
 // Tells whether a request matches one a transcript recorded, whose `<...>` values stand for any.
 function matches(recorded: unknown, sent: unknown): boolean {
   if (typeof recorded === "string" && /^<.*>$/.test(recorded)) return true;
@@ -410,8 +414,10 @@ function matches(recorded: unknown, sent: unknown): boolean {
   if (typeof recorded === "object" && recorded !== null) {
     if (typeof sent !== "object" || sent === null || Array.isArray(sent)) return false;
     const keys = Object.keys(recorded);
+    // A key the recording left out is null where it is sent, as an optional key's null is none.
+    const given = Object.entries(sent).filter(([key, value]) => key in recorded || value !== null);
     return (
-      keys.length === Object.keys(sent).length &&
+      keys.length === given.length &&
       keys.every((key) =>
         matches((recorded as Record<string, unknown>)[key], (sent as Record<string, unknown>)[key]),
       )
@@ -423,6 +429,8 @@ function matches(recorded: unknown, sent: unknown): boolean {
 /**
  * Returns a command of `commands` answering as the integration's golden transcript of `command`
  * recorded `name`: each request it recorded with what it answered then; any other is refused.
+ * The fake hands a command its message without `request_key`, which it keeps apart, so a
+ * recorded key is not compared.
  */
 export function replaying(
   command: string,
@@ -431,7 +439,10 @@ export function replaying(
   const exchanges = transcript(command)[name] ?? [];
   return (message) => {
     const fields = withoutEnvelope(message);
-    const exchange = exchanges.find((each) => matches(each.request, fields));
+    const exchange = exchanges.find(({ request }) => {
+      const recorded = "request_key" in fields ? request : withoutKey(request);
+      return matches(recorded, fields);
+    });
     const answer = exchange?.answers[0];
     if (answer === undefined) return rejectedWith(new Error(`${command} not in "${name}"`));
     if (answer.success === true) return Promise.resolve(answer.result);
@@ -625,6 +636,7 @@ function completed(type: string, result: unknown): unknown {
           ? null
           : {
               translation_key: keyFor("", String(error.code)),
+              translation_domain: "aula_connect",
               translation_placeholders: null,
               ...error,
             },
@@ -716,7 +728,7 @@ function heldListed(
     ...toldOf(message),
     entry_id: String(message.entry_id),
     children: childIds.filter((each): each is number => typeof each === "number"),
-    same: String(request),
+    fingerprint: String(request),
   });
   queueMicrotask(() => {
     connection.listUnsettled();
@@ -764,6 +776,7 @@ function keepOutcome(
           code,
           message: String(fields.message),
           translation_key: fields.translation_key,
+          translation_domain: "aula_connect",
           translation_placeholders: fields.translation_placeholders ?? null,
         },
       });
@@ -788,7 +801,7 @@ function asked(
   const kept = outcomes.get(request);
   if (kept !== undefined) return { ...none, ...kept };
   const known = requests.some((each) => each.request === request);
-  const listedAs = connection.unsettled.find((each) => each.same === String(request));
+  const listedAs = connection.unsettled.find((each) => each.fingerprint === String(request));
   if (!known || listedAs === undefined)
     return { ...none, status: age > KEPT_SECONDS ? "forgotten" : "not_sent" };
   return {

@@ -23,7 +23,7 @@ import {
   answerableDays,
   answerProblem,
   answerReady,
-  COMMENT_MAX,
+  REQUEST_COMMENT_MAX,
   deadlinePassed,
 } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
@@ -482,7 +482,7 @@ function requestWindow(
         id="answer-comment"
         class="text-input"
         rows="2"
-        maxlength=${COMMENT_MAX}
+        maxlength=${REQUEST_COMMENT_MAX}
         .value=${answer.comment}
         ?disabled=${locked}
         @input=${(event: Event) => {
