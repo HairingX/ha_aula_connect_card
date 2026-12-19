@@ -47,7 +47,8 @@ import {
   type PlansData,
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
-import { dayOff } from "../model/days.ts";
+import type { HoursOf } from "../model/child.ts";
+import { dayOff, type DayOff } from "../model/days.ts";
 import { PLAN_AHEAD_WEEKS } from "../model/plans.ts";
 import {
   childEnds,
@@ -329,6 +330,11 @@ export interface DayRow {
   readonly item: SheetChild;
   /** Its coming and going that day; undefined until it has come. */
   readonly on: PlanOn | undefined;
+  /**
+   * Why it is off that day, by its coming and going and its institution's hours where they are
+   * known; undefined where it is not.
+   */
+  readonly off: DayOff | undefined;
   /** The record of its times that day, where they were not saved. */
   readonly record: PlanRecord | undefined;
   /**
@@ -352,7 +358,8 @@ function plannable(row: DayRow): boolean {
     row.item.entry.allowed.includes("presence_plans") &&
     row.on !== undefined &&
     row.on.data.custody &&
-    row.on.day.locked === null
+    row.on.day.locked === null &&
+    row.off === undefined
   );
 }
 
@@ -429,8 +436,9 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions
       : online
         ? ` ${t("kgTapCheck")}`
         : "";
-  if (on.day.locked !== null) {
-    const locked = t(LOCKS[on.day.locked]);
+  const lock = row.off ?? on.day.locked;
+  if (lock !== null) {
+    const locked = t(LOCKS[lock]);
     // What was not saved, or a change listed, stays in sight on a day that cannot be planned.
     const note = record
       ? t(unconfirmed(record) ? "kgSnackUnsure" : "kgSnackNotSaved", {
@@ -618,7 +626,7 @@ function hoursOf(
 
 /**
  * Returns the school day after `day` that Times shows next: the next weekday that not every child
- * shown is off, as their coming and going tells it.
+ * shown is off, by their rows.
  */
 export function nextShownDay(rows: (day: Day) => readonly DayRow[], day: Day): Day {
   return nextSchoolDay(day, (next) => offForAll(rows, next));
@@ -626,9 +634,7 @@ export function nextShownDay(rows: (day: Day) => readonly DayRow[], day: Day): D
 
 function offForAll(rows: (day: Day) => readonly DayRow[], day: Day): boolean {
   const shown = rows(day).filter((row) => !row.item.hidden);
-  return (
-    shown.length > 0 && shown.every((row) => dayOff(day, row.on?.day, undefined) !== undefined)
-  );
+  return shown.length > 0 && shown.every((row) => row.off !== undefined);
 }
 
 /** Returns the day that matters for Times, as the plans and hours of the children shown say. */
@@ -902,7 +908,7 @@ function comingDay(
     </div>`;
   const [first] = rows;
   // A closed day is said once, but where a change keeps a row in sight.
-  if (first && rows.every((row) => row.on?.day.locked === "closed" && !row.record && !row.listed)) {
+  if (first && rows.every((row) => row.off === "closed" && !row.record && !row.listed)) {
     const name =
       view
         .hours(first.item.family.child, day)
@@ -936,7 +942,8 @@ function comingDay(
  * Makes the rows of a day of the children `items`, as the store, Coming and going's records and the changes
  * Aula Connect lists, `listed`, hold them: each change on every day it covers, so that a row is
  * marked only where the change touches its day; a child the children's bar hides only on a day with
- * a change, so that what was not saved is never out of sight.
+ * a change, so that what was not saved is never out of sight. A child is off on a day as its coming
+ * and going and its institution's hours, `hours`, say.
  */
 export function rowsFor(
   items: readonly SheetChild[],
@@ -944,6 +951,7 @@ export function rowsFor(
   records: PlanRecords,
   today: Day,
   listed: readonly ListedChange[],
+  hours: HoursOf,
 ): (day: Day) => DayRow[] {
   return (day) => {
     const kept = records.all(today).filter((record) => record.day === day);
@@ -959,7 +967,9 @@ export function rowsFor(
         .sort((a, b) => Number(settled(a)) - Number(settled(b)));
       const shown = record ? undefined : change;
       if (!record && !shown && item.hidden) return [];
-      return [{ item, on: planOn(snapshot, child, day), record, listed: shown }];
+      const on = planOn(snapshot, child, day);
+      const off = dayOff(day, on?.day, hours(child, day));
+      return [{ item, on, off, record, listed: shown }];
     });
   };
 }
@@ -1134,11 +1144,6 @@ function goesHome(plan: Plan | null, data: PlansData, ctx: ViewContext): string 
   );
 }
 
-// A day the child is off keeps the plan of its series, which it does not follow.
-function followed(on: PlanOn): Plan | null {
-  return dayOff(on.day.date, on.day, undefined) === undefined ? on.day.plan : null;
-}
-
 /** A child's coming and going on a day, as a window says it. */
 export interface DayTimes {
   /**
@@ -1160,11 +1165,11 @@ export interface DayTimes {
  * has come.
  */
 export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
-  const { on, record } = row;
+  const { on, record, off } = row;
   if (!on) return undefined;
   const { t } = ctx;
   const { locked } = on.day;
-  const off = dayOff(on.day.date, on.day, undefined);
+  // A day off keeps the plan of its series, which it does not follow.
   return {
     line: off === undefined ? goesHome(on.day.plan, on.data, ctx) : t(LOCKS[off]),
     why:
@@ -1196,7 +1201,8 @@ export function overviewTimes(
   const { t } = ctx;
   const { on, record } = row;
   if (!on) return nothing;
-  const now = goesHome(followed(on), on.data, ctx);
+  // A day off keeps the plan of its series, which it does not follow.
+  const now = row.off === undefined ? goesHome(on.day.plan, on.data, ctx) : t(LOCKS[row.off]);
   const { child } = row.item.family;
   const shown = record
     ? recordLine(

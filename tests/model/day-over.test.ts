@@ -62,6 +62,7 @@ function plan(locked: PlanDay["locked"], exit: string | null = null): PlanDay {
 }
 
 const facts = (more: Partial<DayFacts>): DayFacts => ({
+  day: THURSDAY,
   view,
   today: undefined,
   plan: undefined,
@@ -87,6 +88,11 @@ describe("a child's day", () => {
     expect(over({ plan: plan("closed") }, "08:00")).toBe(true);
     const closed = { closed: true, name: "", close: null, early: false };
     expect(over({ hours: closed }, "08:00")).toBe(true);
+  });
+
+  it("is not over by a weekend's hours closed alone", () => {
+    const closed = { closed: true, name: "", close: null, early: false };
+    expect(over({ day: "2026-10-31", today: today({}), hours: closed }, "10:00")).toBe(false);
   });
 
   it("goes on after the lessons while the child is at the institution, until it closes", () => {

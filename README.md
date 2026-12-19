@@ -340,14 +340,15 @@ child away or sick has no times. Beside the next school day it says that it is t
 
 **‹ ›** beside the day's title go to the days beside it that hold something - lessons, notes,
 events, birthdays, or a child's coming and going - from Monday this week to the first school day
-after Sunday, a weekend with something on it among them, and show every child on the day browsed
-to. The day's word is underlined while another day than the one that matters is shown, and
-**Today** (or the name of the day that matters) beside the arrows goes back to it, as the overview
-does by itself after ten minutes without a touch. Where the children's days that matter differ,
-each child names its own and the heading names none: **›** goes to the earliest of them, **‹** to
-the day before it, and **Back** returns each child to its own. A day gone by says when each child came and went as Aula Connect kept it
-(**⌂ Gone 3:20 PM**, **At school 8 h 10 min**); a day ahead says nothing of today's presence. Nothing
-more is read from Aula for it.
+after Sunday, or to the latest child's day that matters where it is later, a weekend with
+something on it among them, and show every child on the day browsed to. The day's word is
+underlined while another day than the one that matters is shown, and **Today** (or the name of
+the day that matters) beside the arrows goes back to it, as the overview does by itself after ten
+minutes without a touch. Where the children's days that matter differ, each child names its own
+and the heading names none: **›** goes to the earliest of them, **‹** to the day before it, and
+**Back** returns each child to its own. A day gone by says when each child came and went as Aula
+Connect kept it (**⌂ Gone 3:20 PM**, **At school 8 h 10 min**); a day ahead says nothing of today's
+presence. Nothing more is read from Aula for it.
 
 With `clock: analog`, the clock beside it marks the school hours on its rim and the time now, and
 a dot on the rim marks what comes next: the time it is due, amber once it is late, and the time

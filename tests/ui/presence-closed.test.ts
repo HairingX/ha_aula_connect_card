@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import "../../src/index.ts";
+import { recordsFor } from "../../src/ui/records.ts";
+import { OPENING_HOURS } from "../fixtures/family.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { all } from "../fixtures/mount.ts";
-import { tap, texts } from "./family-helpers.ts";
+import { find, settled, tap, texts } from "./family-helpers.ts";
 import {
   commands,
   FRIDAY,
@@ -35,10 +37,10 @@ function friday(lock: "closed" | "vacation", ids: readonly number[] = [1001, 100
   });
 }
 
-// What a sick report sends and reads, with Friday closed, on `page`.
-function sickCommands(page: "absence" | "overview"): Commands {
+// What a sick report sends and reads, with Friday closed as `base` says, on `page`.
+function sickCommands(page: "absence" | "overview", base = friday("closed")): Commands {
   return {
-    ...friday("closed"),
+    ...base,
     "aula_connect/sick/report": () => ({ route: "aula" }),
     "aula_connect/sick/check": () => ({
       route: "aula",
@@ -60,13 +62,38 @@ function plain(text: string | null | undefined): string {
   return (text ?? "").replace(/\u2060/g, "").replace(/\u00a0/g, " ");
 }
 
+// The institution's hours with Friday 30 October closed.
+const CLOSED_FRIDAY = {
+  ...OPENING_HOURS,
+  days: OPENING_HOURS.days.map((day) =>
+    day.date === FRIDAY ? { ...day, closed: true, open: null, close: null } : day,
+  ),
+};
+
+function segments(card: Awaited<ReturnType<typeof presence>>["card"]): string[] {
+  return all(card, ".kg-segment").map((button) => plain(button.textContent).trim());
+}
+
 describe("a day every child shown is off, in Times", () => {
   it("is passed over as the next school day on the switch", async () => {
     const { card } = await presence({ commands: friday("closed") });
-    expect(all(card, ".kg-segment").map((button) => plain(button.textContent).trim())).toEqual([
-      "I dag",
-      "Mandag",
-    ]);
+    expect(segments(card)).toEqual(["I dag", "Mandag"]);
+  });
+
+  it("is passed over as the next school day on the switch by the hours alone", async () => {
+    const { card } = await presence({
+      commands: commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
+    });
+    expect(segments(card)).toEqual(["I dag", "Mandag"]);
+  });
+
+  it("puts a day asked for after it on the switch, not among the days coming", async () => {
+    const { card, hass } = await presence({ commands: friday("closed") });
+    recordsFor(hass.connection).focus = { childId: 1001, day: "2026-11-02" };
+    card.setConfig({ type: "custom:aula-connect-presence-card" });
+    await settled(card);
+    expect(plain(find(card, ".kg-segment[aria-pressed='true']").textContent).trim()).toBe("Mandag");
+    expect(find(card, ".kg-coming", undefined, HTMLDetailsElement).open).toBe(false);
   });
 
   it("is passed over as the day that matters once today is over", async () => {
@@ -91,6 +118,21 @@ describe("a day every child shown is off, in Times", () => {
     await tap(card, "dialog .face-choice", "Ida");
     await tap(card, "dialog .window-actions .filled-button", "Meld syg i dag");
     expect(sent(hass, "sick/report")).toHaveLength(1);
+    await tap(card, '[data-detail="sick-times|1001"]');
+    expect(texts(card, "dialog .kg-head .detail-meta")[0]).toContain("2. november");
+  });
+
+  it("is passed over by a sick report's times where the hours alone close it", async () => {
+    const { card } = await presence({
+      tab: "absence",
+      commands: sickCommands(
+        "absence",
+        commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
+      ),
+    });
+    await tap(card, '.absence-actions [data-detail="sick"]');
+    await tap(card, "dialog .face-choice", "Ida");
+    await tap(card, "dialog .window-actions .filled-button", "Meld syg i dag");
     await tap(card, '[data-detail="sick-times|1001"]');
     expect(texts(card, "dialog .kg-head .detail-meta")[0]).toContain("2. november");
   });

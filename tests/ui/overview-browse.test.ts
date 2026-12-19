@@ -214,7 +214,9 @@ describe("browsing the overview's days", () => {
     expect(title(card)).toBe("Mandag 2. november");
     expect(texts(card, ".ov-small .is-day")).toEqual([]);
     expect(texts(card, ".ov-back")).toEqual(["Tilbage"]);
-    expect(step(card, "next").disabled).toBe(true);
+    expect(await walk(card, "next")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
+    expect(texts(card, ".ov-small .is-day")).toEqual([]);
+    await tap(card, '[data-detail="day-previous"]');
     expect(await walk(card, "previous")).toEqual([
       "Mandag 2. november",
       "I dag lørdag 31. oktober",
@@ -228,6 +230,43 @@ describe("browsing the overview's days", () => {
     await tap(card, '[data-detail="day-back"]');
     expect(title(card)).toBeUndefined();
     expect(texts(card, ".ov-small .is-day")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
+  });
+
+  it("goes with › past a day off for every child to the first school day after Sunday", async () => {
+    const { card } = await presence({
+      tag: OVERVIEW,
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return {
+            ...plans,
+            days: days.map((day) => (day.date === MONDAY ? { ...day, locked: "closed" } : day)),
+          };
+        },
+      }),
+    });
+    expect(await walk(card, "next")).toEqual([
+      "I dag torsdag 29. oktober",
+      "I morgen fredag 30. oktober",
+      "Lørdag 31. oktober",
+      "Mandag 2. november",
+      "Tirsdag 3. november",
+    ]);
+  });
+
+  it("names the day the other children share while one child's week is not known", async () => {
+    const { card } = await presence({
+      tag: OVERVIEW,
+      week: (child, start) => (child.child_id === OSKAR ? undefined : weekData(start)),
+    });
+    expect(title(card)).toBe("I dag torsdag 29. oktober");
+    expect(await walk(card, "next")).toEqual([
+      "I dag torsdag 29. oktober",
+      "I morgen fredag 30. oktober",
+      "Lørdag 31. oktober",
+      "Mandag 2. november",
+    ]);
   });
 
   it("browses from the day before the earliest day that matters with ‹", async () => {

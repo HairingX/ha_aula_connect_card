@@ -161,7 +161,7 @@ function running(
   const state = snapshot.today.get(childKey(child));
   if (state !== undefined && state.data === undefined && state.error === undefined) return true;
   const plan = plansFor(snapshot, child)?.data?.days.find((found) => found.date === ctx.today);
-  const facts = { view, today: state?.data, plan, hours: hours(child, ctx.today) };
+  const facts = { day: ctx.today, view, today: state?.data, plan, hours: hours(child, ctx.today) };
   return !dayOver(facts, ctx.minute, ctx.zone);
 }
 

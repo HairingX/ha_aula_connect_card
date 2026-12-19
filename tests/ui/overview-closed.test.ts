@@ -103,6 +103,48 @@ describe("a day the institution is closed or the child is on vacation, on the ov
     expect(windowText(card)).not.toContain("08.15");
   });
 
+  it("says in the child's window that a day the hours alone close is closed, with nothing to edit", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1930", {
+      today: todayOf,
+      commands: commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
+    });
+    await tap(card, '[data-detail="day-previous"]');
+    await tap(card, '[data-detail="day-previous"]');
+    expect(title(card)).toBe("I morgen fredag 30. oktober");
+    expect(texts(card, ".ov-plan")).toEqual([]);
+    await tap(card, '[data-detail="child|1001"]');
+    expect(texts(card, "dialog .child-times")).toEqual(["Lukket"]);
+    expect(card.shadowRoot?.querySelector('dialog [data-detail^="child-plan|"]')).toBeNull();
+  });
+
+  it("shows none of Aula's times or collector on a today the child is off", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return {
+            ...plans,
+            days: days.map((day) =>
+              day.date === "2026-10-29" && message.child_id === 1001
+                ? { ...day, locked: "closed" }
+                : day,
+            ),
+          };
+        },
+      }),
+    });
+    expect(title(card)).toBe("I dag torsdag 29. oktober");
+    // Ida's tile comes first, Oskar's after it.
+    const [ida, oskar] = texts(card, ".ov-big").map(plain);
+    expect(ida).not.toMatch(/Kommer|henter|Mor|15.30/);
+    expect(oskar).toBe("Kommer 07.45");
+    const small = plain(find(card, '[data-detail="small|1001"]').getAttribute("title")) ?? "";
+    expect(small).toContain("Lukket");
+    expect(small).not.toMatch(/Kommer|henter|Mor|15.30/);
+  });
+
   it("says it is closed as Coming and going does where the hours tell nothing of it", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,

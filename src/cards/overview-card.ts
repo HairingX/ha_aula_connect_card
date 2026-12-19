@@ -24,7 +24,7 @@ import {
 } from "../core/types.ts";
 import { resolveOverviewConfig, type OverviewConfig } from "../config/family.ts";
 import { answeredAway, vacationGroups, vacationOn } from "../model/absence.ts";
-import type { Hold } from "../model/child.ts";
+import type { Hold, HoursOf } from "../model/child.ts";
 import { sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, dayHours, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
@@ -115,17 +115,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
     hold: Hold,
   ): OverviewView {
-    return overviewView(
-      snapshot,
-      config,
-      ctx,
-      hold,
-      (child, day) => {
-        const { data } = this.#hoursOf(child, ctx);
-        return data && dayHours(data, day);
-      },
-      this.#browsed,
-    );
+    return overviewView(snapshot, config, ctx, hold, this.#hoursOn(ctx), this.#browsed);
   }
 
   protected override content(
@@ -303,7 +293,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       today: () => ctx.today,
     });
     // The overview's times say what was not saved; a change Aula Connect lists is its own line.
-    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, []);
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, [], this.#hoursOn(ctx));
     const online = this.aula.snapshot?.online !== false;
     const actions = {
       online,
@@ -441,6 +431,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   // guardian's login tells the same institution's hours.
   #institutions(view: OverviewView, ctx: ViewContext) {
     return view.children.map(({ child }) => ({ child, ...this.#hoursOf(child, ctx) }));
+  }
+
+  // What each child's institution tells of its hours on a day, as far as it has been read.
+  #hoursOn(ctx: ViewContext): HoursOf {
+    return (child, day) => {
+      const { data } = this.#hoursOf(child, ctx);
+      return data && dayHours(data, day);
+    };
   }
 
   #hoursOf(child: Child, ctx: ViewContext) {

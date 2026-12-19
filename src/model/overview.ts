@@ -438,14 +438,14 @@ function hasContent(view: DayView): boolean {
   );
 }
 
-// The days from Monday this week to the first school day after its Sunday that hold something:
-// what the data has of them, or what was kept of the child's coming and going; and the day that
-// matters.
+// The days from Monday this week to the first school day after its Sunday, or the latest day that
+// matters where it is later, that hold something: what the data has of them, or what was kept of
+// the child's coming and going; and the days that matter, `natural`, in order.
 function browseDays(
   bases: readonly ChildBasis[],
   snapshot: StoreSnapshot,
   ctx: ViewContext,
-  now: Day,
+  natural: readonly Day[],
 ): Day[] {
   const first = startOfWeek(ctx.today);
   const sunday = addDays(first, 6);
@@ -458,9 +458,8 @@ function browseDays(
     )
     .map((view) => view.day)
     .sort()[0];
-  // The day that matters is never later than the first school day after Sunday.
-  const last = after ?? sunday;
-  const days = new Set<Day>([now]);
+  const last = natural.reduce((latest, day) => (day > latest ? day : latest), after ?? sunday);
+  const days = new Set<Day>(natural);
   const within = (day: Day): boolean => day >= first && day <= last;
   for (const basis of bases) {
     for (const view of basis.days) if (within(view.day) && hasContent(view)) days.add(view.day);
@@ -489,11 +488,12 @@ export function overviewView(
 ): OverviewView {
   const found = childBases(snapshot, options, ctx, hold, hours);
   const { missing } = found;
-  const natural = new Set(found.bases.map((basis) => basis.focus.day));
-  const together = natural.size === 1;
+  // A child whose day that matters is not known yet keeps no other from sharing theirs.
+  const natural = [...new Set(found.bases.flatMap((basis) => basis.focus.day ?? []))].sort();
+  const together = natural.length <= 1;
   // Where the children's days that matter differ, the days are browsed from the earliest.
-  const [now] = [...natural].filter((day) => day !== undefined).sort();
-  const days = now === undefined ? [] : browseDays(found.bases, snapshot, ctx, now);
+  const [now] = natural;
+  const days = now === undefined ? [] : browseDays(found.bases, snapshot, ctx, natural);
   const shown =
     browsed !== undefined && !(together && browsed === now) && days.includes(browsed)
       ? browsed
