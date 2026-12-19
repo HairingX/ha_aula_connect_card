@@ -20,6 +20,11 @@ export function unseenAlbums(unread: Unread | undefined): number {
   return unread?.pictures.length ?? 0;
 }
 
+/** Returns how many messages are unread, as Aula Connect counts them: once per item. */
+export function unreadMessages(unread: Unread | undefined): number {
+  return unread?.messages.length ?? 0;
+}
+
 /** Returns the ids of the threads unread by their own read mark. */
 export function unreadThreads(unread: Unread | undefined): ReadonlySet<number> {
   return new Set(unread?.messages.flatMap((item) => item.thread_id ?? []));

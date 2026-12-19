@@ -4,6 +4,7 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
+import { PACK_TEXT_MAX } from "../../src/model/things.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -370,6 +371,18 @@ describe("the window that changes what is brought", () => {
     await type(card, "dialog .pack-name", "kage");
     await tap(card, "dialog .pack-pick-done");
     expect(texts(card, "dialog .pack-line.new")).toEqual(["KageNy"]);
+  });
+
+  it("offers no name longer than Aula Connect takes", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", options());
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    const input = find<HTMLInputElement>(card, "dialog .pack-name", undefined, HTMLInputElement);
+    expect(input.maxLength).toBe(PACK_TEXT_MAX);
+    await type(card, "dialog .pack-name", "x".repeat(PACK_TEXT_MAX + 1));
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(true);
+    await type(card, "dialog .pack-name", ` ${"x".repeat(PACK_TEXT_MAX)} `);
+    expect(find(card, "dialog .pack-pick-done").disabled).toBe(false);
   });
 
   it("adds to what a thing holds", async () => {

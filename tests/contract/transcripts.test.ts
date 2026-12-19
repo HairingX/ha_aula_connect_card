@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ChangeFailed,
+  addPackChanges,
   addVacation,
   childrenOf,
   deleteVacation,
@@ -15,7 +16,7 @@ import {
   withRequest,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
-import type { Child } from "../../src/core/types.ts";
+import type { CallWS, Child, PackChangeItem } from "../../src/core/types.ts";
 import { transcript } from "../contract.ts";
 import { fakeHass, present, replaying } from "../fake-hass.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -110,5 +111,44 @@ describe("the integration's transcripts, read by the cards", () => {
     const refused = await reportSick(callWS, ALMA).catch((error: unknown) => error);
     expect(refused).toMatchObject({ code: "not_sent", key: "not_sent", answered: true });
     expect(errorText(refused, t)).toBe(t("changeNotSent"));
+  });
+
+  it("words a key sent again with another child as a conflict, and the first child's again as done", async () => {
+    const callWS = withRequest(replayed("aula_connect/sick/report", "request_conflict"), "key-1");
+    await expect(reportSick(callWS, ALMA)).resolves.toEqual({ afterError: false });
+    const refused = await reportSick(callWS, { ...ALMA, child_id: 12 }).catch(
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(ChangeFailed);
+    expect(refused).toMatchObject({ code: "request_conflict", key: "request_conflict" });
+    expect(errorText(refused, t)).toBe(t("errorRequestConflict"));
+    await expect(reportSick(callWS, ALMA)).resolves.toEqual({ afterError: false });
+  });
+
+  it("sends a pack save again under its key, and Aula Connect keeps the same changes", async () => {
+    const callWS = replayed("aula_connect/pack/change/create", "request_key replayed");
+    const answers: unknown[] = [];
+    const recording: CallWS = async (message) => {
+      const answer = await callWS(message);
+      answers.push(answer);
+      return answer;
+    };
+    const changes: PackChangeItem[] = [
+      {
+        kind: "replace",
+        where: { kind: "subject", name: "Idræt" },
+        thing: "Indesko",
+        replaces: "Idrætstaske",
+        icon: null,
+      },
+    ];
+    const period = { from: "2026-12-28", to: "2026-12-28" };
+    await addPackChanges(recording, "entry-a", [11], period, changes, "gem-1");
+    await addPackChanges(recording, "entry-a", [11], period, changes, "gem-1");
+    expect(answers).toHaveLength(2);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[0]).toMatchObject({
+      changes: [{ kind: "replace", thing: "Indesko", replaces: "Idrætstaske" }],
+    });
   });
 });

@@ -414,8 +414,10 @@ function matches(recorded: unknown, sent: unknown): boolean {
   if (typeof recorded === "object" && recorded !== null) {
     if (typeof sent !== "object" || sent === null || Array.isArray(sent)) return false;
     const keys = Object.keys(recorded);
+    // A key the recording left out is null where it is sent, as an optional key's null is none.
+    const given = Object.entries(sent).filter(([key, value]) => key in recorded || value !== null);
     return (
-      keys.length === Object.keys(sent).length &&
+      keys.length === given.length &&
       keys.every((key) =>
         matches((recorded as Record<string, unknown>)[key], (sent as Record<string, unknown>)[key]),
       )

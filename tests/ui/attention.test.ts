@@ -195,6 +195,19 @@ describe("what waits for the family", () => {
     expect(all(card, "dialog")).toEqual([]);
   });
 
+  it("counts the unread messages per item, as Notifications counts them", async () => {
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(MESSAGING),
+      commands: commands({
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/unread/subscribe": () =>
+          unreadWith({ messages: [unreadItem("601", { thread_id: 601 }), unreadItem("602")] }),
+      }),
+    });
+    expect(texts(card, ".attn-group-head")).toEqual(["Ulæste beskeder2"]);
+    expect(texts(card, ".attn .attn-title")).toEqual(["Tur til skoven fredag"]);
+  });
+
   it("opens a kind's list from its count, and a row from the list", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(MESSAGING),

@@ -722,8 +722,8 @@ const TEXTS = {
     "Intet blev sendt: dagen er i en weekend.",
   ],
   errorInvalidPeriod: [
-    "Nothing was sent: the period is longer than Aula takes, at most {days} days.",
-    "Intet blev sendt: perioden er længere, end Aula tager imod, højst {days} dage.",
+    "Nothing was sent: the period must run forward and be at most {days} days.",
+    "Intet blev sendt: perioden skal gå fremad og være højst {days} dage.",
   ],
   errorPlanOutsideHours: [
     "Nothing was sent: a time is outside the institution's hours that day, {open} to {close}.",

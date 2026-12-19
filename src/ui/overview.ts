@@ -131,7 +131,7 @@ export interface OverviewOptions {
   readonly gallery: number;
   /** How many items are unread in every area of Aula. */
   readonly notifications: number;
-  /** How many threads are unread; undefined where no login lets the user read the messages. */
+  /** How many messages are unread; undefined where no login lets the user read the messages. */
   readonly messages: number | undefined;
   /** What waits for the family, and who of the guardians has read it. */
   readonly attention: AttentionView;

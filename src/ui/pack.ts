@@ -51,7 +51,7 @@ import {
   type PackUntil,
 } from "../model/pack.ts";
 import type { SubjectLabel, SubjectNamer } from "../model/subjects.ts";
-import { iconSuggestions, packIcon, thingKey } from "../model/things.ts";
+import { iconSuggestions, PACK_TEXT_MAX, packIcon, thingKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { iconChoice } from "./icon-choice.ts";
 import { Loads, type Load } from "./loads.ts";
@@ -998,7 +998,8 @@ function pickerView(
       : pick.where.kind === "thing"
         ? t("packAddThing", { name: pick.title })
         : t("packAddSubject", { subject: pick.title });
-  const ready = swapping ? chosen.length === 1 : chosen.length > 0;
+  const ready =
+    typed.length <= PACK_TEXT_MAX && (swapping ? chosen.length === 1 : chosen.length > 0);
   return html`${top}
     <h3 class="pack-pick-title" id="pack-pick" tabindex="-1" ${ref(focusDone)}>${title}</h3>
     <p class="window-note">${t(swapping ? "packChooseOne" : "packChooseMany")}</p>
@@ -1033,6 +1034,7 @@ function pickerView(
         class="text-input pack-name"
         type="text"
         autocomplete="off"
+        maxlength=${PACK_TEXT_MAX}
         .value=${pick.typed}
         @input=${(event: Event) => {
           pick.typed = (event.target as HTMLInputElement).value;

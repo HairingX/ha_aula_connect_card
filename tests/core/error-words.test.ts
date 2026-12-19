@@ -79,12 +79,12 @@ describe("the placeholders of an error's words", () => {
     },
   );
 
-  it("say the most days a period may cover, where it is longer", () => {
+  it("say that a period must run forward and cover at most its days", () => {
     expect(errorText(refused("invalid_format", "invalid_period", { days: "62" }), en)).toBe(
-      "Nothing was sent: the period is longer than Aula takes, at most 62 days.",
+      "Nothing was sent: the period must run forward and be at most 62 days.",
     );
     expect(errorText(refused("invalid_format", "invalid_period", { days: "366" }), da)).toBe(
-      "Intet blev sendt: perioden er længere, end Aula tager imod, højst 366 dage.",
+      "Intet blev sendt: perioden skal gå fremad og være højst 366 dage.",
     );
     expect(errorText(refused("invalid_format", "invalid_period"), en)).toBe(
       "Aula Connect could not read the request.",
