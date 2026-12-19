@@ -12,6 +12,19 @@ the dashboard where the login allows it - and birthdays, and is read on a phone
 and on a shared wall screen, in Danish or English. What each page shows and how the dashboard is
 set up: the README.
 
+## The division of work
+
+Agreed with the owner, and broken only where the owner has approved it:
+
+- The cards only show. They choose what to show - which child, which day, when to move on to the
+  next one, the words and the layout - and ask Aula Connect for that child and that day.
+- Every fact is Aula Connect's, read as it gives it: whether a child came on a day and when, has
+  gone, is sick or absent; whether a day is a school day, closed or a vacation; what may be
+  changed. The cards never combine its fields into a fact of their own, as another client of the
+  same API must show the same thing without rules. Where a fact is missing, Aula Connect is
+  changed to give it; the cards do not work it out.
+- A value Aula Connect sends as unknown is shown as unknown.
+
 ## These cards
 
 - Only the dashboard is offered: no card is listed in Home Assistant's card picker, and none has a
