@@ -1,6 +1,6 @@
 /**
- * A child's data as days: what is on each day of the range, which days are holidays, and which
- * are school days.
+ * A child's data as days: what is on each day of the range, which days are holidays, which the
+ * child is off, and which are school days.
  *
  * @packageDocumentation
  */
@@ -13,9 +13,11 @@ import type {
   DayRange,
   Lesson,
   PackItem,
+  PlanDay,
   Task,
   WeekData,
 } from "../core/types.ts";
+import type { DayHours } from "./hours.ts";
 
 /** Everything on one day. */
 export interface DayView {
@@ -171,13 +173,37 @@ export function heldLessons(view: DayView): boolean {
   return view.lessons.length > 0;
 }
 
+/** Why a child is off on a day: its institution is closed, or the child is on vacation. */
+export type DayOff = "closed" | "vacation";
+
+/** Returns why a child is off on a day; undefined where it is not. */
+export type OffOf = (day: Day) => DayOff | undefined;
+
+/** A child never off. */
+export const NEVER_OFF: OffOf = () => undefined;
+
 /**
- * Tells whether a day is a school day. Lessons decide; a holiday, a Saturday or a Sunday
- * without them is not one. Where the school keeps its timetable in Aula,
- * a weekday without lessons is one when it has a week-plan note or a school event, as a camp,
- * trip or sports day has; where it does not, every weekday is.
+ * Returns why a child is off on `day`, by its coming and going that day and its institution's
+ * hours: on vacation, or closed, where either tells it. A weekend's hours closed are no closure.
  */
-export function isSchoolDay(view: DayView, timetabled: boolean): boolean {
+export function dayOff(
+  day: Day,
+  planned: PlanDay | undefined,
+  hours: DayHours | undefined,
+): DayOff | undefined {
+  if (planned?.locked === "vacation") return "vacation";
+  if (planned?.locked === "closed") return "closed";
+  return hours?.closed === true && !isWeekend(day) ? "closed" : undefined;
+}
+
+/**
+ * Tells whether a day is a school day. A day the child is off, by `off`, never is; else lessons
+ * decide; a holiday, a Saturday or a Sunday without them is not one. Where the school keeps its
+ * timetable in Aula, a weekday without lessons is one when it has a week-plan note or a school
+ * event, as a camp, trip or sports day has; where it does not, every weekday is.
+ */
+export function isSchoolDay(view: DayView, timetabled: boolean, off: OffOf = NEVER_OFF): boolean {
+  if (off(view.day) !== undefined) return false;
   if (heldLessons(view)) return true;
   if (holidayOf(view) !== undefined || isWeekend(view.day)) return false;
   const event = view.events.some(isSchoolEvent);

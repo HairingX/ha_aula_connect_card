@@ -6,7 +6,7 @@ import type { Child } from "../../src/core/types.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { mount, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
-import { weekData, without } from "../fixtures/week.ts";
+import { allDay, weekData, without } from "../fixtures/week.ts";
 import { find, settled, tap, texts } from "./family-helpers.ts";
 import { commands, presence, usePresenceTests } from "./presence-helpers.ts";
 
@@ -14,7 +14,17 @@ usePresenceTests();
 
 const OVERVIEW = "aula-connect-overview-card";
 const IDA = 1001;
+const OSKAR = 1002;
 const WEDNESDAY = "2026-10-28";
+const MONDAY = "2026-11-02";
+
+// Oskar has Monday off at his school alone, so that his day that matters is Tuesday, Ida's Monday.
+function oskarOffMonday(child: Child, start: string): unknown {
+  const data = weekData(start);
+  if (child.child_id !== OSKAR) return data;
+  const off = without(data, MONDAY, MONDAY);
+  return { ...off, events: [...off.events, allDay("fri", "Fridag", "holiday", MONDAY, MONDAY)] };
+}
 
 function title(card: Card): string | undefined {
   return texts(card, ".ov-title")[0];
@@ -180,6 +190,93 @@ describe("browsing the overview's days", () => {
     await vi.advanceTimersByTimeAsync(IDLE_RESET_MS + 60_000);
     await settled(card);
     expect(title(card)).toBe("I dag torsdag 29. oktober");
+  });
+
+  it("offers the days where the children's days that matter differ, each child at its own day until browsed", async () => {
+    const { card } = await mount(OVERVIEW, "sat-1000", {
+      today: todayOf,
+      commands: commands(),
+      week: oskarOffMonday,
+    });
+    expect(title(card)).toBeUndefined();
+    expect(texts(card, ".ov-small .is-day")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
+    expect(step(card, "previous").disabled).toBe(false);
+    expect(step(card, "next").disabled).toBe(false);
+  });
+
+  it("browses every child to the earliest of their days that matter, then on from it", async () => {
+    const { card } = await mount(OVERVIEW, "sat-1000", {
+      today: todayOf,
+      commands: commands(),
+      week: oskarOffMonday,
+    });
+    await tap(card, '[data-detail="day-next"]');
+    expect(title(card)).toBe("Mandag 2. november");
+    expect(texts(card, ".ov-small .is-day")).toEqual([]);
+    expect(texts(card, ".ov-back")).toEqual(["Tilbage"]);
+    expect(await walk(card, "next")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
+    expect(texts(card, ".ov-small .is-day")).toEqual([]);
+    await tap(card, '[data-detail="day-previous"]');
+    expect(await walk(card, "previous")).toEqual([
+      "Mandag 2. november",
+      "I dag lørdag 31. oktober",
+      "I går fredag 30. oktober",
+      "Torsdag 29. oktober",
+      "Onsdag 28. oktober",
+      "Tirsdag 27. oktober",
+      "Mandag 26. oktober",
+    ]);
+    expect(texts(card, ".ov-small .is-day")).toEqual([]);
+    await tap(card, '[data-detail="day-back"]');
+    expect(title(card)).toBeUndefined();
+    expect(texts(card, ".ov-small .is-day")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
+  });
+
+  it("goes with › past a day off for every child to the first school day after Sunday", async () => {
+    const { card } = await presence({
+      tag: OVERVIEW,
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return {
+            ...plans,
+            days: days.map((day) => (day.date === MONDAY ? { ...day, locked: "closed" } : day)),
+          };
+        },
+      }),
+    });
+    expect(await walk(card, "next")).toEqual([
+      "I dag torsdag 29. oktober",
+      "I morgen fredag 30. oktober",
+      "Lørdag 31. oktober",
+      "Mandag 2. november",
+      "Tirsdag 3. november",
+    ]);
+  });
+
+  it("names the day the other children share while one child's week is not known", async () => {
+    const { card } = await presence({
+      tag: OVERVIEW,
+      week: (child, start) => (child.child_id === OSKAR ? undefined : weekData(start)),
+    });
+    expect(title(card)).toBe("I dag torsdag 29. oktober");
+    expect(await walk(card, "next")).toEqual([
+      "I dag torsdag 29. oktober",
+      "I morgen fredag 30. oktober",
+      "Lørdag 31. oktober",
+      "Mandag 2. november",
+    ]);
+  });
+
+  it("browses from the day before the earliest day that matters with ‹", async () => {
+    const { card } = await mount(OVERVIEW, "sat-1000", {
+      today: todayOf,
+      commands: commands(),
+      week: oskarOffMonday,
+    });
+    await tap(card, '[data-detail="day-previous"]');
+    expect(title(card)).toBe("I dag lørdag 31. oktober");
   });
 
   it("says the arrows' days in English", async () => {

@@ -5,14 +5,16 @@
  */
 
 import { instant, localTime } from "../core/dates.ts";
-import type { PlanDay, TodayData } from "../core/types.ts";
-import type { DayView } from "./days.ts";
+import type { Day, PlanDay, TodayData } from "../core/types.ts";
+import { dayOff, type DayView } from "./days.ts";
 import type { DayHours } from "./hours.ts";
 import { schoolHours } from "./lessons.ts";
 import { minutesOf } from "./presence.ts";
 
 /** What is known of a child's today, each part undefined where it is not known. */
 export interface DayFacts {
+  /** Today. */
+  readonly day: Day;
   /** Today in the week's data: its lessons. */
   readonly view: DayView | undefined;
   /** The child's day as it is now: its presence and sickness. */
@@ -33,12 +35,11 @@ const NOT_COMING = new Set<string | null>(["sick", "reported_absent"]);
  * closes.
  */
 export function dayOver(facts: DayFacts, minute: number, zone: string): boolean {
-  const { today, plan, hours } = facts;
+  const { day, today, plan, hours } = facts;
   const presence = today?.presence ?? null;
   if (presence?.check_out || presence?.status === "checked_out") return true;
   if (today?.sick.sick_today === true || NOT_COMING.has(presence?.status ?? null)) return true;
-  if (plan?.locked === "vacation" || plan?.locked === "closed" || hours?.closed === true)
-    return true;
+  if (dayOff(day, plan, hours) !== undefined) return true;
   if (hours?.close != null && minute >= minutesOf(hours.close)) return true;
   if (presence !== null) return false;
   const lessons = schoolHours(facts.view?.lessons ?? []);

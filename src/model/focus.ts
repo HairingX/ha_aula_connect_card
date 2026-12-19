@@ -1,14 +1,15 @@
 /**
  * The focus day: the school day that matters now. It is today, when today is a school day, until
  * the children's day is over; from then, and on days without school, it is the next school day.
- * One rule serves every card, per child, as two children's schools can have different holidays.
+ * One rule serves every card, per child, as two children's schools can have different holidays,
+ * and a day ahead the child is off is never its next school day.
  *
  * @packageDocumentation
  */
 
 import { addDays, localTime } from "../core/dates.ts";
 import type { Day } from "../core/types.ts";
-import { isSchoolDay, isTimetabled, type DayView } from "./days.ts";
+import { isSchoolDay, isTimetabled, NEVER_OFF, type DayView, type OffOf } from "./days.ts";
 
 /**
  * Why a day is in focus, as its title says: "I dag", "I morgen", or its weekday; `browsed` is
@@ -42,13 +43,16 @@ export interface FocusInput {
   readonly todayOver: boolean;
   /** The days of the range, in order. */
   readonly days: readonly DayView[];
+  /** Why the child is off on a day after today, where it is; never off where left out. */
+  readonly off?: OffOf;
 }
 
 /**
  * Chooses the focus day: the first known school day from today, passing over today once it is
- * over. Friday once over, Saturday and Sunday therefore focus the Monday after.
+ * over, and every later day the child is off. Friday once over, Saturday and Sunday therefore
+ * focus the Monday after.
  */
-export function chooseFocus({ today, todayOver, days }: FocusInput): Focus {
+export function chooseFocus({ today, todayOver, days, off = NEVER_OFF }: FocusInput): Focus {
   const first = days.findIndex((view) => view.day === today);
   if (first < 0 || days[first]?.known !== true) {
     return {
@@ -67,7 +71,9 @@ export function chooseFocus({ today, todayOver, days }: FocusInput): Focus {
   for (const view of days.slice(first)) {
     if (!view.known) break;
     horizon = view.day;
-    if (isSchoolDay(view, timetabled) && !(view.day === today && todayOver)) {
+    // Today is the children's while any child's day goes on: the day off says it is closed.
+    const school = isSchoolDay(view, timetabled, view.day === today ? NEVER_OFF : off);
+    if (school && !(view.day === today && todayOver)) {
       const reason =
         view.day === today
           ? "today"

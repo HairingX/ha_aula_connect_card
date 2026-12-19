@@ -265,10 +265,10 @@ export function sameRequest(a: PlanRequest, b: PlanRequest): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Returns the next weekday after `day`. */
-export function nextSchoolDay(day: Day): Day {
+/** Returns the next weekday after `day` that is no day off, by `off`. */
+export function nextSchoolDay(day: Day, off: (day: Day) => boolean = () => false): Day {
   let next = addDays(day, 1);
-  while (isWeekend(next)) next = addDays(next, 1);
+  while (isWeekend(next) || off(next)) next = addDays(next, 1);
   return next;
 }
 
@@ -280,14 +280,19 @@ export function minutesOf(clock: string): number {
 /**
  * Returns the day that matters for Times: today until the last of the children shown has left,
  * each at the time its plan says it goes or else when its institution closes, then the next school
- * day. A weekend is Monday's.
+ * day, passing over the days off, by `off`. A weekend is the next school day's.
  *
  * @param ends - when each child shown leaves today, "HH:MM", as `childEnds` gives them
  */
-export function mattersDay(today: Day, minute: number, ends: readonly string[]): Day {
-  if (isWeekend(today)) return nextSchoolDay(today);
+export function mattersDay(
+  today: Day,
+  minute: number,
+  ends: readonly string[],
+  off?: (day: Day) => boolean,
+): Day {
+  if (isWeekend(today)) return nextSchoolDay(today, off);
   const last = Math.max(...ends.map(minutesOf));
-  return ends.length > 0 && minute >= last ? nextSchoolDay(today) : today;
+  return ends.length > 0 && minute >= last ? nextSchoolDay(today, off) : today;
 }
 
 /**

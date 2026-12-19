@@ -273,6 +273,22 @@ describe("a child's tile", () => {
     expect(tileOf(day, today({ presence: { status: "present" } }), none, ctx).mark).toBeUndefined();
   });
 
+  it("tells no time to come or go, collector or plan on a day the child is off", () => {
+    const data = today({
+      presence: { status: "present", check_in: "07:05", planned_exit: "15:30", exit_with: "Mor" },
+    });
+    for (const planning of [none, planned({ exit: "16:00" })]) {
+      expect(tileOf(day, data, planning, ctx, "closed")).toMatchObject({
+        off: "closed",
+        plan: null,
+        entry: undefined,
+        exit: undefined,
+        exitWith: undefined,
+        mark: undefined,
+      });
+    }
+  });
+
   it("says how long a child gone home was there, and marks nothing", () => {
     const tile = tileOf(
       day,

@@ -367,6 +367,7 @@ const TEXTS = {
   dayNext: ["Next day, {day}", "Næste dag, {day}"],
   dayPreviousNone: ["No earlier day to show", "Ingen tidligere dag at vise"],
   dayNextNone: ["No later day to show", "Ingen senere dag at vise"],
+  dayBack: ["Back", "Tilbage"],
   newsUnread: ["Unread", "Ulæst"],
   newsImportant: ["Important", "Vigtigt"],
   newsImportantUntil: ["Important until {day}", "Vigtigt til {day}"],

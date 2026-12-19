@@ -140,6 +140,7 @@ describe("the overview's times", () => {
         data: on.data,
         day: { ...on.day, plan: plan && { ...THURSDAYS_PLAN, ...plan } },
       },
+      off: undefined,
       record: undefined,
       listed: undefined,
       ...changes,
@@ -169,6 +170,27 @@ describe("the overview's times", () => {
     expect(
       plain(shown(overviewTimes({ ...row(null), on: undefined }, TODAY, CTX, actions(true), show))),
     ).toBe("");
+  });
+
+  it("says the day is closed beside a record on a day the institution is closed", () => {
+    const written = record(IDA, TODAY);
+    const closed = row({}, { record: written, off: "closed" });
+    const off = {
+      ...closed,
+      on: { ...present(closed.on), day: { ...present(closed.on).day, locked: "closed" as const } },
+    };
+    expect(plain(shown(overviewTimes(off, TODAY, CTX, actions(true), show)))).toBe(
+      "I Aula nu: Lukket Ikke gemt: Sendes hjem 15.00",
+    );
+  });
+
+  it("says the day is closed by the hours alone beside a record, and offers no Edit", () => {
+    const written = record(IDA, TODAY);
+    const box = shown(
+      overviewTimes(row({}, { record: written, off: "closed" }), TODAY, CTX, actions(true), show),
+    );
+    expect(plain(box)).toBe("I Aula nu: Lukket Ikke gemt: Sendes hjem 15.00");
+    expect(box.querySelector(".pack-edit")).toBeNull();
   });
 
   it("says no times beside a record where Aula has none or the record says none", () => {

@@ -18,7 +18,7 @@ import {
   type WeekData,
 } from "../core/types.ts";
 import type { ContentRules } from "./blocks.ts";
-import { buildDays, isSchoolDay, isTimetabled, type DayView } from "./days.ts";
+import { buildDays, dayOff, isSchoolDay, isTimetabled, type DayView, type OffOf } from "./days.ts";
 import { dayOver } from "./day-over.ts";
 import { chooseFocus, type Focus } from "./focus.ts";
 import type { DayHours } from "./hours.ts";
@@ -71,6 +71,8 @@ export interface ChildBasis {
   readonly days: readonly DayView[];
   /** The focus day, as held. */
   readonly focus: Focus;
+  /** Why the child is off on a day, where it is. */
+  readonly off: OffOf;
   /** What the days' content is made with. */
   readonly rules: ContentRules;
 }
@@ -130,6 +132,20 @@ export function missingPlans(days: readonly DayView[], weekPlan: boolean): Set<D
 /** Returns what a child's institution tells of its hours on a day, where the card knows it. */
 export type HoursOf = (child: Child, day: Day) => DayHours | undefined;
 
+/**
+ * Returns why a child is off on a day, by its coming and going for this week and next and its
+ * institution's hours, as far as the card knows them.
+ */
+export function offOf(snapshot: StoreSnapshot, child: Child, hours: HoursOf): OffOf {
+  const planned = plansFor(snapshot, child)?.data?.days ?? [];
+  return (day) =>
+    dayOff(
+      day,
+      planned.find((found) => found.date === day),
+      hours(child, day),
+    );
+}
+
 // A child's today goes on while it is a school day of the child's and its day is not over; while
 // the child's day as it is now is on its way, it is taken to go on, so that today does not give
 // way for a moment.
@@ -145,7 +161,7 @@ function running(
   const state = snapshot.today.get(childKey(child));
   if (state !== undefined && state.data === undefined && state.error === undefined) return true;
   const plan = plansFor(snapshot, child)?.data?.days.find((found) => found.date === ctx.today);
-  const facts = { view, today: state?.data, plan, hours: hours(child, ctx.today) };
+  const facts = { day: ctx.today, view, today: state?.data, plan, hours: hours(child, ctx.today) };
   return !dayOver(facts, ctx.minute, ctx.zone);
 }
 
@@ -165,11 +181,12 @@ export function childBases(
   const all = shown.map((child) => {
     const key = childKey(child);
     const entry = snapshot.data.get(key);
-    return { child, key, entry, days: daysOf(entry?.data, snapshot.range, ctx.zone) };
+    const days = daysOf(entry?.data, snapshot.range, ctx.zone);
+    return { child, key, entry, days, off: offOf(snapshot, child, hours) };
   });
   const todayOver = !all.some(({ child, days }) => running(snapshot, child, days, ctx, hours));
-  const bases = all.map(({ child, key, entry, days }): ChildBasis => {
-    const focus = hold(key, chooseFocus({ today: ctx.today, todayOver, days }));
+  const bases = all.map(({ child, key, entry, days, off }): ChildBasis => {
+    const focus = hold(key, chooseFocus({ today: ctx.today, todayOver, days, off }));
     let state: ChildState;
     if (entry?.data === undefined) {
       state =
@@ -177,7 +194,7 @@ export function childBases(
     } else if (!focus.known) state = { kind: "loading" };
     else state = { kind: "ready", stale: entry.stale, error: entry.error };
     const rules = rulesOf(days, entry, namer, ctx.zone);
-    return { child, key, state, days, focus, rules };
+    return { child, key, state, days, focus, off, rules };
   });
   return { bases, missing };
 }

@@ -257,6 +257,13 @@ describe("the day that matters", () => {
     expect(mattersDay("2026-10-31", 600, [])).toBe("2026-11-02");
   });
 
+  it("passes over the days off as the next school day", () => {
+    const off = (day: string): boolean => day === "2026-10-30" || day === "2026-11-02";
+    expect(nextSchoolDay("2026-10-29", off)).toBe("2026-11-03");
+    expect(mattersDay("2026-10-29", 930, ["15:30"], off)).toBe("2026-11-03");
+    expect(mattersDay("2026-10-31", 600, [], off)).toBe("2026-11-03");
+  });
+
   it("takes a child without a time to leave as staying until its institution closes", () => {
     const ends = [
       { leaves: "12:00", closes: "17:00" },
