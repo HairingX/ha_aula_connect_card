@@ -17,8 +17,8 @@ export const NO_DAYS: ChildDays = new Map();
 const held = new WeakMap<StoreSnapshot["days"], Map<string, ChildDays>>();
 
 /**
- * Returns a child's dates from every range the store holds of it, by date: the newest range's
- * where two hold the same date.
+ * Returns a child's dates from every range the store holds of it, by date: where two ranges hold
+ * the same date, one kept up to date wins over one let go, and this week and next over any other.
  */
 export function childDaysOf(snapshot: StoreSnapshot, child: Child): ChildDays {
   const key = childKey(child);
@@ -30,11 +30,15 @@ export function childDaysOf(snapshot: StoreSnapshot, child: Child): ChildDays {
   const found = cache.get(key);
   if (found) return found;
   const days = new Map<Day, ChildDay>();
-  for (const [name, state] of snapshot.days) {
-    if (!name.startsWith(`${key}#days@`)) continue;
+  const others = [...snapshot.days]
+    .filter(([name]) => name.startsWith(`${key}#days@`))
+    .map(([, state]) => state);
+  // A range let go keeps the facts it last had, which a range still subscribed renews.
+  for (const state of [
+    ...others.filter((each) => each.stale),
+    ...others.filter((each) => !each.stale),
+  ])
     for (const day of state.data?.days ?? []) days.set(day.date, day);
-  }
-  // This week and next is the range kept up to date the most, so it wins over another.
   for (const day of snapshot.days.get(`${key}#days`)?.data?.days ?? []) days.set(day.date, day);
   cache.set(key, days);
   return days;
@@ -48,10 +52,16 @@ function minutesOf(clock: string): number {
  * Tells whether a child's today goes on at `minute` of it: while it attends and has not gone or
  * stayed away, until its institution closes; while it is expected or in care, all along; and
  * where its presence tells neither, until it leaves by its plan, else until its last lesson ends.
- * A date not yet told goes on, so that today does not give way for a moment.
+ * A date not yet told goes on while it is `coming`, so that today does not give way for a moment,
+ * and is over where it cannot come, as where its dates were refused.
  */
-export function dayGoesOn(day: ChildDay | undefined, minute: number, zone: string): boolean {
-  if (day === undefined) return true;
+export function dayGoesOn(
+  day: ChildDay | undefined,
+  minute: number,
+  zone: string,
+  coming = true,
+): boolean {
+  if (day === undefined) return coming;
   if (day.attends !== true) return false;
   const phase = day.presence.phase;
   if (phase === "gone" || phase === "not_coming") return false;

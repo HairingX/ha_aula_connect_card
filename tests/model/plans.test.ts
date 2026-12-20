@@ -11,6 +11,7 @@ import {
   plannedDays,
   plansFor,
 } from "../../src/model/plans.ts";
+import { sentPlan } from "../fixtures/days.ts";
 import { plansOf as fixture } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
@@ -78,6 +79,19 @@ describe("a day's plan", () => {
     expect(inSeries(FRIDAY.plan)).toBe(false);
     expect(inSeries(null)).toBe(false);
     expect(inSeries({ ...present(THURSDAY.plan), id: null })).toBe(false);
+  });
+
+  it("is one of a series wherever Aula Connect sends its series, a repeat it does not know too", () => {
+    const range = { start: "2026-10-29", end: "2026-10-30" };
+    const series = { repeat: "unknown", start: "2026-10-01", end: null, parity: null };
+    const read = plansOf(
+      wirePlans(
+        { days: [{ date: "2026-10-29", plan: { ...sentPlan({ id: 7, series }) } }] },
+        range,
+      ),
+      range,
+    ).days[0]?.plan;
+    expect(inSeries(read ?? null)).toBe(true);
   });
 });
 

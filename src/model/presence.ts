@@ -252,10 +252,11 @@ export function planOf(request: PlanRequest): Plan {
     comment: request.comment,
     spare_time: request.spare_time,
     repeat: request.repeat,
+    in_series: false,
     repeat_from: null,
     repeat_to: request.repeat_to,
     parity: null,
-    leaves_by: request.exit ?? request.self_decider_end,
+    leaves_by: null,
     outside_opening_hours: false,
   };
 }

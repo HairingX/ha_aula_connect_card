@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChildDay } from "../../src/core/types.ts";
-import { dayGoesOn, lastAttended, nextAttended, offOn } from "../../src/model/facts.ts";
+import { childDaysOf } from "../../src/core/api.ts";
+import { daysKey, type DaysKey, type DaysState } from "../../src/core/store.ts";
+import { childKey, type Child, type ChildDay } from "../../src/core/types.ts";
+import {
+  childDaysOf as datesOfSnapshot,
+  dayGoesOn,
+  lastAttended,
+  nextAttended,
+  offOn,
+} from "../../src/model/facts.ts";
+import { present } from "../fake-hass.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { snapshotOf } from "../fixtures/snapshot.ts";
 import { childDay, datesOf, presence, sentPlan } from "../fixtures/days.ts";
 import type { Wire } from "../fixtures/wire.ts";
-import { ZONE } from "../fixtures/week.ts";
+import { CHILDREN, ZONE } from "../fixtures/week.ts";
 
 const DATE = "2026-12-14";
 
@@ -105,5 +116,37 @@ describe("a date off", () => {
     expect(offOn(undefined, "vacation")).toBe("vacation");
     expect(offOn(undefined, "past")).toBeUndefined();
     expect(offOn(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe("a child's dates from every range held", () => {
+  it("take a date from a range kept up to date over one let go, and this week and next over both", () => {
+    const base = snapshotOf(scenarioNamed("thu-1000"));
+    const [ida] = CHILDREN as [Child];
+    const key = childKey(ida);
+    const range = (start: string, end: string) => ({ start, end });
+    const state = (start: string, end: string, kind: string, stale: boolean): DaysState => {
+      const event = { start, end, days: [childDay(start, { kind })] };
+      return {
+        range: range(start, end),
+        data: childDaysOf(event, range(start, end)),
+        error: undefined,
+        stale,
+      };
+    };
+    const live = state("2026-11-09", "2026-11-10", "school", false);
+    const ended = state("2026-11-09", "2026-11-10", "closed", true);
+    const main = base.days.get(daysKey(key));
+    const days = new Map<DaysKey, DaysState>()
+      .set(daysKey(key, range("2026-11-09", "2026-11-30")), live)
+      .set(daysKey(key, range("2026-11-09", "2026-11-16")), ended)
+      .set(
+        daysKey(key, range("2026-10-26", "2026-10-27")),
+        state("2026-10-26", "2026-10-27", "closed", false),
+      )
+      .set(daysKey(key), present(main));
+    const dates = datesOfSnapshot({ ...base, days }, ida);
+    expect(dates.get("2026-11-09")?.kind).toBe("school");
+    expect(dates.get("2026-10-26")?.kind).toBe(main?.data?.days[0]?.kind);
   });
 });

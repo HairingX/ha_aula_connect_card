@@ -1031,7 +1031,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const { config } = this;
     const hass = this.#hassValue;
     if (!config || !hass) return nothing;
-    // The window open decides whether the dates before today are read, once each time it opens.
+    // The window open decides whether the dates before today are read: once a day, while it is open.
     const earlier = this.wantsEarlier();
     if (earlier !== this.#earlier) {
       this.#earlier = earlier;

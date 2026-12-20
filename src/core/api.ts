@@ -2631,6 +2631,7 @@ function plan(value: unknown): Plan | null {
     comment: or(item.comment, null),
     spare_time: spareTime(item.spare_time),
     repeat: PLAN_REPEATS.find((known) => known === series?.repeat) ?? "never",
+    in_series: text(series?.start) && isDay(series.start),
     repeat_from: or(series?.start, null),
     repeat_to: lastDay(series?.end),
     parity: PARITIES.find((known) => known === series?.parity) ?? null,

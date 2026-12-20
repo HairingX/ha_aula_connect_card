@@ -1248,6 +1248,7 @@ function childWindow(
     today,
     dates: item.basis.dates,
     error: undefined,
+    earlierComing: item.earlierComing,
     showsInstitution: item.showsInstitution,
   };
   // Today's coming and going is told only where the day shown is today.

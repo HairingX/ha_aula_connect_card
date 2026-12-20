@@ -1152,8 +1152,8 @@ export const PLAN_REPEATS = ["never", "weekly", "every_2_weeks"] as const;
 export type PlanRepeat = (typeof PLAN_REPEATS)[number];
 
 /**
- * Why a day cannot be planned: it has passed, is a weekend, a vacation, closed, too far ahead, or
- * its plan has a way home the cards cannot save.
+ * Why a day cannot be planned: it has passed, is a weekend, a vacation, closed, too far ahead, its
+ * plan has a way home the cards cannot save, or the guardian has no custody.
  */
 export const PLAN_LOCKS = [
   "past",
@@ -1200,6 +1200,8 @@ export interface Plan {
   readonly spare_time: SpareTime | null;
   /** How it repeats. */
   readonly repeat: PlanRepeat;
+  /** Whether it is one of a series, as Aula Connect tells it. */
+  readonly in_series: boolean;
   /** The first day of its series; null for none. */
   readonly repeat_from: Day | null;
   /** The last day of its series; null for none, or no end. */

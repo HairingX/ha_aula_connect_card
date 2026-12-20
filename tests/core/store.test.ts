@@ -1062,12 +1062,50 @@ describe("the children's days", () => {
     expect(dayOn(connection)[2]?.message.end).toBe(further.end);
     dayOn(connection)[2]?.callback(daysFrom("2026-11-09", SCHOOL, 21));
     expect(store.snapshot.days.get(daysKey(IDA_KEY, further))?.data?.days).toHaveLength(21);
-    // A date not known, null, attends no more than one that does not.
+    // A date not known, null, attends no more than one that does not: the days beyond the range
+    // and those before today are asked.
     oskar?.callback(daysFrom("2026-10-26", () => null));
     await settle();
-    expect(dayOn(connection).map((item) => item.message.child_id)).toEqual([
-      1001, 1002, 1001, 1002,
+    expect(dayOn(connection).map((item) => [item.message.child_id, item.message.start])).toEqual([
+      [1001, "2026-10-26"],
+      [1002, "2026-10-26"],
+      [1001, "2026-11-09"],
+      [1002, "2026-11-09"],
+      [1002, "2026-10-08"],
     ]);
+  });
+
+  it("asks a further range where today is the only date of the range attended", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn(), days: true });
+    await settle();
+    dayOn(connection)[0]?.callback(daysFrom("2026-10-26", (date) => date <= "2026-10-29"));
+    await settle();
+    expect(dayOn(connection).map((item) => item.message.start)).toEqual([
+      "2026-10-26",
+      "2026-11-09",
+    ]);
+  });
+
+  it("reads the days before today once where the range holds no date before today attended", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn(), days: true });
+    await settle();
+    const before = { start: "2026-10-08", end: "2026-10-29" };
+    dayOn(connection)[0]?.callback(
+      daysFrom("2026-10-26", (date) => date >= "2026-10-29" && SCHOOL(date)),
+    );
+    await settle();
+    const [, earlier] = dayOn(connection);
+    expect([earlier?.message.start, earlier?.message.end]).toEqual([before.start, before.end]);
+    earlier?.callback(daysFrom(before.start, SCHOOL, 21));
+    await settle();
+    expect(earlier?.unsubscribe).toHaveBeenCalledOnce();
+    expect(dayOn(connection).map((item) => item.message.start)).toEqual(["2026-10-26"]);
+    // A range holding a date before today attended asks nothing before it.
+    dayOn(connection)[0]?.callback(daysFrom("2026-10-26", SCHOOL));
+    await settle();
+    expect(dayOn(connection).map((item) => item.message.start)).toEqual(["2026-10-26"]);
   });
 
   it("earlier_range_is_subscribed_until_its_first_event_only_for_wrote", async () => {

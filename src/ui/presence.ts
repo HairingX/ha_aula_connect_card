@@ -643,7 +643,9 @@ function offOrWeekend(shown: readonly DayRow[], day: Day): boolean {
 /** Returns the day that matters for Times: today while a child shown goes on with it, else the next. */
 function tiderDay(view: TiderView, ctx: ViewContext): Day {
   const rows = view.rows(ctx.today).filter((row) => !row.item.hidden);
-  const goesOn = rows.some((row) => dayGoesOn(row.fact, ctx.minute, ctx.dayZone));
+  const goesOn = rows.some((row) =>
+    dayGoesOn(row.fact, ctx.minute, ctx.dayZone, row.item.family.error === undefined),
+  );
   return goesOn ? ctx.today : nextShownDay(view.rows, ctx.today);
 }
 

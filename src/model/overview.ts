@@ -14,7 +14,7 @@ import type { CalendarEvent, Child, ChildDay, Day, Plan, PlansData } from "../co
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
 import { eventKey, type DayView } from "./days.ts";
 import { lastAttended } from "./facts.ts";
-import { entriesOf } from "./family.ts";
+import { earlierComing, entriesOf } from "./family.ts";
 import {
   childBases,
   dayIn,
@@ -76,6 +76,8 @@ export interface OverviewChild {
   readonly next: readonly DayContent[];
   /** The child's today as Aula Connect tells it, once it has come. */
   readonly today: ChildDay | undefined;
+  /** Whether the dates before today that tell the last date it attended are still on their way. */
+  readonly earlierComing: boolean;
   /** The child's presence: of the focus day gone by, or of today beside today or a day ahead. */
   readonly presence: PresenceView | undefined;
   /** Where the child is in the focus day, and the times it is to come and go. */
@@ -352,6 +354,7 @@ function childOf(
     upcoming: importantFrom(basis, ctx.today),
     next: nextDays(basis, from, ctx),
     today,
+    earlierComing: earlierComing(snapshot, basis.child, basis.dates, ctx.today),
     // A day gone by has its own presence, a day ahead browsed to has none yet, and a day ahead in
     // focus has today's beside it.
     presence:

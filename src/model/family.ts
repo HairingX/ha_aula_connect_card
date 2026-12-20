@@ -7,7 +7,7 @@
 
 import { selectChildren } from "../core/children.ts";
 import { selection } from "../core/selection.ts";
-import { daysKey, type StoreSnapshot } from "../core/store.ts";
+import { daysKey, earlierRange, type StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
   type Change,
@@ -16,7 +16,7 @@ import {
   type Day,
   type Read,
 } from "../core/types.ts";
-import { childDaysOf, type ChildDays } from "./facts.ts";
+import { childDaysOf, lastAttended, type ChildDays } from "./facts.ts";
 
 /** A child, the entries it is in, and its dates. */
 export interface FamilyChild {
@@ -30,6 +30,8 @@ export interface FamilyChild {
   readonly dates: ChildDays;
   /** Why its dates could not be had. */
   readonly error: unknown;
+  /** Whether the dates before today that tell the last date it attended are still on their way. */
+  readonly earlierComing: boolean;
   /** Whether the institution is named beside the child: only where the children shown are at more than one. */
   readonly showsInstitution: boolean;
 }
@@ -66,10 +68,26 @@ export function familyView(
       today: dates.get(today),
       dates,
       error: snapshot.days.get(daysKey(childKey(child)))?.error,
+      earlierComing: earlierComing(snapshot, child, dates, today),
       showsInstitution: several,
     };
   });
   return { children, missing, size: 1 + children.length };
+}
+
+/**
+ * Tells whether the dates before `today` that tell the last date a child attended are still on
+ * their way: its dates held tell none, and those before today have neither come nor been refused.
+ */
+export function earlierComing(
+  snapshot: StoreSnapshot,
+  child: Child,
+  dates: ChildDays,
+  today: Day,
+): boolean {
+  if (lastAttended(dates, today) !== undefined) return false;
+  const earlier = snapshot.days.get(daysKey(childKey(child), earlierRange(today)));
+  return earlier?.data === undefined && earlier?.error === undefined;
 }
 
 /** Returns the entries of a child that allow a change in Aula. */

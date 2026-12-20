@@ -70,11 +70,16 @@ export function extraKey(key: ChildKey, days: DayRange): ExtraKey {
   return `${key}@${days.start}/${days.end}`;
 }
 
-/** How many days a child's dates are asked for beyond the range, where none of it is attended. */
+/** How many days a child's dates are asked for beyond the range, where none of it after today is attended. */
 export const FURTHER_DAYS = 21;
 
-/** How many days before today a child's dates are read once, for what was written on them. */
+/** How many days before today a child's dates are read once, for the last date attended. */
 export const EARLIER_DAYS = 21;
+
+/** Returns the days before `today` a child's dates are read once for. */
+export function earlierRange(today: Day): DayRange {
+  return { start: addDays(today, -EARLIER_DAYS), end: today };
+}
 
 /**
  * The key of a child's dates: `daysKey(childKey)` for this week and next, and
@@ -495,23 +500,24 @@ export class AulaStore {
   }
 
   /**
-   * Adds a child's dates to what is wanted: the range; the days beyond it, where none of it from
-   * today on is attended; the watcher's days beyond the range; and the days before today, until
-   * they are read once.
+   * Adds a child's dates to what is wanted: the range; the days beyond it, where none of it after
+   * today is attended; the watcher's days beyond the range; and the days before today, where the
+   * watcher asks for them or the range holds none of them attended, until they are read once.
    */
   #wantDays(result: Map<Key, Wanted>, child: Child, watcher: Watcher): void {
     const key = childKey(child);
     result.set(daysKey(key), { child, range: this.#range });
     const today = localTime(new Date(), this.#zone).day;
-    const range = this.#days.get(daysKey(key));
-    const ahead = range?.data?.days.filter((day) => day.date >= today);
-    if (ahead?.every((day) => day.attends !== true) === true) {
+    const held = this.#days.get(daysKey(key))?.data?.days;
+    // Asked before today is over, so that the next date attended is held once it is.
+    if (held?.every((day) => day.date <= today || day.attends !== true) === true) {
       const further = { start: this.#range.end, end: addDays(this.#range.end, FURTHER_DAYS) };
       result.set(daysKey(key, further), { child, range: further });
     }
     if (watcher.extra) result.set(daysKey(key, watcher.extra), { child, range: watcher.extra });
-    const earlier = { start: addDays(today, -EARLIER_DAYS), end: today };
-    if (watcher.earlier && this.#days.get(daysKey(key, earlier))?.data === undefined)
+    const earlier = earlierRange(today);
+    const behind = held?.some((day) => day.date < today && day.attends === true) === false;
+    if ((watcher.earlier || behind) && this.#days.get(daysKey(key, earlier))?.data === undefined)
       result.set(daysKey(key, earlier), { child, range: earlier, once: true });
   }
 

@@ -8,7 +8,7 @@
 import { selectChildren } from "../core/children.ts";
 import type { ViewContext } from "../core/context.ts";
 import { startOfWeek } from "../core/dates.ts";
-import type { ChildData, StoreSnapshot } from "../core/store.ts";
+import { daysKey, type ChildData, type StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
   type Child,
@@ -147,16 +147,22 @@ export function childBases(
     const key = childKey(child);
     const entry = snapshot.data.get(key);
     const days = daysOf(entry?.data, snapshot.range, ctx.zone);
-    return { child, key, entry, days, dates: childDaysOf(snapshot, child) };
+    const told = snapshot.days.get(daysKey(key));
+    // Dates refused, and none held, are an error rather than on their way.
+    const refused = told?.data === undefined ? told?.error : undefined;
+    return { child, key, entry, days, dates: childDaysOf(snapshot, child), refused };
   });
-  const todayOver = !all.some(({ dates }) => dayGoesOn(dates.get(ctx.today), ctx.minute, ctx.zone));
-  const bases = all.map(({ child, key, entry, days, dates }): ChildBasis => {
+  const todayOver = !all.some(({ dates, refused }) =>
+    dayGoesOn(dates.get(ctx.today), ctx.minute, ctx.dayZone, refused === undefined),
+  );
+  const bases = all.map(({ child, key, entry, days, dates, refused }): ChildBasis => {
     const focus = hold(key, chooseFocus({ today: ctx.today, todayOver, dates }));
     let state: ChildState;
     if (entry?.data === undefined) {
       state =
         entry?.error === undefined ? { kind: "loading" } : { kind: "error", error: entry.error };
-    } else if (!focus.known) state = { kind: "loading" };
+    } else if (!focus.known)
+      state = refused === undefined ? { kind: "loading" } : { kind: "error", error: refused };
     else state = { kind: "ready", stale: entry.stale, error: entry.error };
     const rules = rulesOf(days, dates, entry, namer, ctx.zone);
     return { child, key, state, days, focus, dates, rules };

@@ -11,6 +11,7 @@ import {
   minutesOf,
   parseClock,
   parseDay,
+  planOf,
   problemsOf,
   requestOf,
   sameRequest,
@@ -400,5 +401,12 @@ describe("a value of several children", () => {
     expect(common([], "")).toBe("");
     expect(common(["15:00", "15:00"], "")).toBe("15:00");
     expect(common(["15:00", "16:00"], "")).toBe("");
+  });
+});
+
+describe("a plan made from what is saved", () => {
+  it("tells no time the child leaves by, as only Aula Connect tells it", () => {
+    const request = requestOf(valuesOf(FRIDAY_PLAN), IDA, "2026-10-30", undefined, FRIDAY_PLAN);
+    expect(planOf(request).leaves_by).toBeNull();
   });
 });

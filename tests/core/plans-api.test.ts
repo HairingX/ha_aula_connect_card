@@ -120,6 +120,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             comment: null,
             spare_time: null,
             repeat: "never",
+            in_series: false,
             repeat_from: null,
             repeat_to: null,
             parity: null,

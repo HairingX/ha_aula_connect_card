@@ -113,11 +113,12 @@ Agreed with the owner, and broken only where the owner has approved it:
     the closures, the overlap of a repeat - and the cards show its last day. A day `locked` as
     `weekend` is not shown; of the times used most, the cards offer four times and five names.
   - The store subscribes each child's week, its dates (`aula_connect/day/subscribe`) and its coming
-    and going for this week and next, its dates further on where none of those is attended, and the
-    21 days before today only to say whether the child was written about, until they have come; the
-    week card and Times browsed to other weeks subscribe for those days apart, kept a minute after
-    they move on, and the week card comes back to this week after ten minutes without a touch. One
-    refused is asked again as the others are. The cards move to a new day and week by their own
+    and going for this week and next, its dates further on where none of them after today is
+    attended, and the 21 days before today only for the last date the child attended - whether it
+    was sick or written about then - where the sick window asks or none of this week's dates before
+    today is attended, until they have come; the week card and Times browsed to other weeks
+    subscribe for those days apart, kept a minute after they move on, and the week card comes back
+    to this week after ten minutes without a touch. One refused is asked again as the others are. The cards move to a new day and week by their own
     clock, as events come only on change, and subscribe again after a lost connection; a
     subscription that ends is made again where its entry is loaded.
   - Notes and birthdays come only from a week plan: without one the cards leave them out, and say

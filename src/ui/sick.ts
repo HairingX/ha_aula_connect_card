@@ -750,12 +750,12 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
     const targets = offered.filter(reportable);
     const target = targets.find((found) => found.family.child.child_id === win.chosen);
     let current: Item | undefined;
-    // What a child can be reported by, and how, is told by its day: until it has come, the
-    // child waits.
+    // What a child can be reported by, and how, is told by its day, and whether it was written
+    // about by the last date it attended: until both have come, the child waits.
     const waiting =
       target !== undefined &&
       !items.has(target.family.child.child_id) &&
-      target.family.today === undefined &&
+      (target.family.today === undefined || target.family.earlierComing) &&
       target.family.error === undefined;
     if (target && !waiting) {
       const id = target.family.child.child_id;

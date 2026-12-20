@@ -249,6 +249,27 @@ describe("Tider", () => {
     expect(texts(away, `.kg-coming-day li.kg-row`)).toEqual([
       "I Ida Ferie/fri Kan ikke planlægges.",
     ]);
+    unmountAll();
+    forget();
+    const { card: noCustody } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const answer = plansOf(message);
+          const days = answer.days as Record<string, unknown>[];
+          return message.child_id === 1001
+            ? {
+                ...answer,
+                days: days.map((day) =>
+                  day.date === FRIDAY ? { ...day, locked: "no_custody" } : day,
+                ),
+              }
+            : answer;
+        },
+      }),
+    });
+    expect(texts(noCustody, `.kg-coming-day li.kg-row`)).toEqual([
+      "I Ida Ingen forældremyndighed Kan ikke planlægges.",
+    ]);
   });
 
   it("leaves out the children the bar hides, and says so where it hides all", async () => {

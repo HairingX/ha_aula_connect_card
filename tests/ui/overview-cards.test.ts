@@ -24,7 +24,7 @@ import { viewContext } from "../../src/core/context.ts";
 import { fakeHass, present, wsError } from "../fake-hass.ts";
 import { goneHomeOf, OPENING_HOURS, REQUESTS, STATES, todayOf } from "../fixtures/family.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
-import type { TodayTold } from "../fixtures/days.ts";
+import { presence, type TodayTold } from "../fixtures/days.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, CHILDREN, local, plusDays, weekData } from "../fixtures/week.ts";
@@ -938,6 +938,27 @@ describe("Fravær on the overview", () => {
       commands: quiet,
     });
     expect(all(switched, ".presence.ask")).toEqual([]);
+  });
+
+  it("asks on a Monday about a child sick on the Friday before, read from the days before today", async () => {
+    const { card, hass } = await mount(OVERVIEW, "empty-tue", {
+      clock: local("2026-10-26", "10:00"),
+      today: () => ({ presence: { status: "not_present" } }),
+      day: (_child, date) =>
+        date === "2026-10-23"
+          ? { kind: "school", presence: presence("sick", { since: "2026-10-23" }) }
+          : undefined,
+      commands: quiet,
+    });
+    expect(texts(card, ".presence")).toEqual([
+      "Syg i går – stadig syg?",
+      "Syg i går – stadig syg?",
+    ]);
+    const earlier = hass.connection.subscriptions.filter(
+      (item) =>
+        item.message.type === "aula_connect/day/subscribe" && item.message.end === "2026-10-26",
+    );
+    expect(earlier.map((item) => item.message.start)).toEqual(["2026-10-05", "2026-10-05"]);
   });
 
   it("shows a child answered not to come today as on a vacation, as the vacations list it", async () => {

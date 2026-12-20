@@ -266,6 +266,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         today: item.today,
         dates: item.basis.dates,
         error: undefined,
+        earlierComing: item.earlierComing,
         showsInstitution: item.showsInstitution,
       },
       entry: item.child,

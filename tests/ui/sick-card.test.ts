@@ -8,7 +8,8 @@ import { fillMessage } from "../../src/ui/sick.ts";
 import { lostCommand, present, rejectedWith, sendingOffContract, wsError } from "../fake-hass.ts";
 import { SECOND_ENTRY, THREADS, todayOf } from "../fixtures/family.ts";
 import { listed } from "../fixtures/listed.ts";
-import type { TodayTold } from "../fixtures/days.ts";
+import { isWeekend } from "../../src/core/dates.ts";
+import { childDay, daysEvent, presence, type TodayTold } from "../fixtures/days.ts";
 import {
   all,
   answerDays,
@@ -19,7 +20,7 @@ import {
   type MountOptions,
 } from "../fixtures/mount.ts";
 import { OSKAR_ELSEWHERE } from "../fixtures/scenarios.ts";
-import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
+import { CHILDREN, EVERY_CHANGE, local } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import {
   after,
@@ -428,6 +429,40 @@ describe("the sick card", () => {
       commands: commands(),
     });
     await choose(card, "Ida");
+    expect(find(card, "dialog .switch-row").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("waits for the days before today to leave the message out where it was written on the Friday before", async () => {
+    const { card, hass } = await mountSick("empty-tue", {
+      clock: local("2026-10-26", "10:00"),
+      today: day({}),
+      commands: commands(),
+      setup: (fake) => {
+        const respond = fake.connection.respond;
+        // The days before today come only when the test sends them.
+        fake.connection.respond = (message) =>
+          message.type === "aula_connect/day/subscribe" && message.end === "2026-10-26"
+            ? undefined
+            : respond?.(message);
+      },
+    });
+    await choose(card, "Ida");
+    expect(all(card, "dialog .switch-row")).toEqual([]);
+    const range = { start: "2026-10-05", end: "2026-10-26" };
+    for (const each of hass.connection.active.filter(
+      (item) => item.message.end === range.end && item.message.child_id === IDA.child_id,
+    ))
+      each.callback(
+        daysEvent(range, (date) =>
+          childDay(
+            date,
+            isWeekend(date)
+              ? { kind: "weekend" }
+              : { kind: "school", presence: presence("gone"), wrote: date === "2026-10-23" },
+          ),
+        ),
+      );
+    await settled(card);
     expect(find(card, "dialog .switch-row").getAttribute("aria-checked")).toBe("false");
   });
 

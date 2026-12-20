@@ -328,11 +328,12 @@ has gone home; **Sick**, **On vacation until Fri, Oct 30** on a vacation registe
 children's day is over, as Aula takes a report back by itself the next day. Under it, in large,
 what comes next: **Comes 7:30 AM** before it comes, **Mum collects 3:45 PM** (or **Collected 3:45 PM**
 where no one is named, **Goes alone 2:00–3:00 PM**, **Sent home 2:30 PM**, **Goes home 3:30 PM**)
-while it is there, and **At school 7 h 15 min** once it has gone. The day's plan in Coming and going says
-it, and Aula's own planned times where there is none. A small line under it says the rest: how
+while it is there, and **At school 7 h 15 min** once it has gone. The day's plan in Coming and going
+alone says it. A small line under it says the rest: how
 it goes home where the large line does not say it, such as whom it goes home with, the school
-hours, and until when its institution is open that day as Aula tells it (**open until 4:00 PM**), marked where it closes earlier than on the same weekday the other week, and plain to
-see where it is closed (**Closed · Planning day**); on a narrow screen it ends in "…", and a
+hours, and until when its institution is open that day as Aula tells it (**open until 4:00 PM**),
+marked **Changed opening hours** where Aula marks the day's hours as changed, and plain to
+see where it is closed (**Closed: Planning day**); on a narrow screen it ends in "…", and a
 tap opens the child's window, which has it all, or a pointer resting on it shows it whole. A
 child away or sick has no times. Beside the next school day it says that it is today's.
 
@@ -517,7 +518,7 @@ and next week opens at Monday:
 
 ![The week on a Sunday evening](docs/week-sun-1800-380-light-blue-en-US-1child.png)
 
-A day the child's institution is closed says so on its row (**Closed · Planning day**), and
+A day the child's institution is closed says so on its row (**Closed: Planning day**), and
 after the weeks come the institutions' hours this week and next and the days they are closed
 ahead, each institution once.
 
@@ -1205,8 +1206,9 @@ describes it. Every period's `end` is the day after its last, and the dashboard 
 - `aula_connect/day/subscribe`, with a child's `entry_id`, `child_id`, `start` and `end`, for each
   date's facts as Aula Connect tells them - its kind and whether the child attends, the
   institution's hours and closure, the plan, the presence - from this week's Monday for 14 days;
-  where no date of those is attended, for the 21 days after them too, and, while the sick window
-  says whether the child was written about, for the 21 days before today until they have come.
+  where none of them after today is attended, for the 21 days after them too, and, while the sick
+  window says whether the child was written about or where none of them before today is attended,
+  for the 21 days before today until they have come.
   The sick report and the vacation requests awaiting an answer are the child's own, as
   `aula_connect/child/subscribe` lists it.
 - `aula_connect/sick/check`, with a child's `entry_id` and `child_id`, when the sick window
