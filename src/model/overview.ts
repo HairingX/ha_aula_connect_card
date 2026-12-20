@@ -554,8 +554,13 @@ export function overviewView(
               ...basis.focus,
               day: shown,
               reason: browsedReason(shown, ctx.today),
+              // A break over before today is a day gone, with nothing ahead to tell of.
               daysOff:
-                steps.has(shown) && fact?.weekend === false ? { on: shown, fact } : undefined,
+                steps.has(shown) &&
+                fact?.weekend === false &&
+                (fact.end === null || fact.end > ctx.today)
+                  ? { on: shown, fact }
+                  : undefined,
             },
           };
         });

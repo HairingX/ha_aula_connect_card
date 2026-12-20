@@ -1144,7 +1144,7 @@ function daysOffBox(view: OverviewView, ctx: ViewContext): unknown {
   const [title] = titles;
   const one = titles.length === 1;
   const named = lines.length > 1 || lines[0]?.children.length !== view.children.length;
-  return html`<section class="ov-break" aria-label=${title}>
+  return html`<section class="ov-break" aria-label=${one ? title : ctx.t("daysOff")}>
     ${one ? html`<h3 class="ov-break-title">${title}</h3>` : nothing}
     ${lines.map((line) =>
       daysOffLine(line, named, one ? undefined : (line.fact.name ?? ctx.t("daysOff")), ctx),

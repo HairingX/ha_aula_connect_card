@@ -548,3 +548,35 @@ describe("the days off passed over to the focus day", () => {
     expect([focus.day, focus.daysOff?.fact.end]).toEqual(["2027-01-05", "2027-01-05"]);
   });
 });
+
+describe("the days off where no date attended is held after them", () => {
+  const summer = { start: "2026-12-19", end: null, weekend: false, name: "Sommerferie" };
+  // The Christmas dates up to `last`, each date of the break carrying `run`.
+  const breakOnly = (run: typeof summer | typeof JULEFERIE, last: string): ChildDays =>
+    new Map(
+      [...christmas((date) => date <= last)].map(([date, day]) => [
+        date,
+        day.days_off === null || day.days_off.weekend === true ? day : { ...day, days_off: run },
+      ]),
+    );
+
+  it("sets the run whose end is not known, with no focus day", () => {
+    const focus = chooseFocus({
+      today: "2026-12-20",
+      todayOver: false,
+      dates: breakOnly(summer, "2027-01-04"),
+    });
+    expect([focus.day, focus.reason]).toEqual([undefined, "none"]);
+    expect(focus.daysOff).toEqual({ on: "2026-12-20", fact: summer });
+  });
+
+  it("sets the run whose end is beyond the dates held, before it is read", () => {
+    const focus = chooseFocus({
+      today: "2026-12-18",
+      todayOver: true,
+      dates: breakOnly(JULEFERIE, "2026-12-27"),
+    });
+    expect([focus.day, focus.reason]).toEqual([undefined, "none"]);
+    expect(focus.daysOff).toEqual({ on: "2026-12-19", fact: JULEFERIE });
+  });
+});

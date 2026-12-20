@@ -59,10 +59,12 @@ export interface FocusInput {
 }
 
 // The run of days off the first date passed over is in, where it is a break: one holding a
-// weekday, and not ending tomorrow, where tomorrow is simply the next school day.
+// weekday, and not ending tomorrow, where tomorrow is simply the next school day. It is read with
+// no focus day too, as a run whose end is not known, or not yet held, has no date attended after
+// it.
 function breakOf(focus: Omit<Focus, "daysOff">, dates: ChildDays): FocusDaysOff | undefined {
   const { today, day } = focus;
-  if (day === undefined || day === today) return undefined;
+  if (day === today) return undefined;
   const on = dates.get(today)?.attends === true ? addDays(today, 1) : today;
   const fact = dates.get(on)?.days_off;
   return fact?.weekend === false && fact.end !== addDays(today, 1) ? { on, fact } : undefined;
@@ -102,7 +104,7 @@ export function chooseFocus({ today, todayOver, dates }: FocusInput): Focus {
     const next = end > day ? end : addDays(day, 1);
     for (; day < next; day = addDays(day, 1)) skipped.push(day);
   }
-  return {
+  const none = {
     today,
     day: undefined,
     reason: "none",
@@ -110,8 +112,8 @@ export function chooseFocus({ today, todayOver, dates }: FocusInput): Focus {
     known: true,
     horizon,
     skipped,
-    daysOff: undefined,
-  };
+  } as const;
+  return { ...none, daysOff: breakOf(none, dates) };
 }
 
 /** How long after a touch the focus day stays as it was, so it never changes under a finger. */

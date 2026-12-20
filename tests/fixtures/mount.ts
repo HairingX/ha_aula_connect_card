@@ -62,6 +62,8 @@ export interface MountOptions {
   readonly today?: (child: Child) => TodayTold;
   /** Whether the children's dates are held back, as before Aula Connect has read them. */
   readonly holdDays?: boolean;
+  /** Whether no date tells the run of days off it is in, as where that is not known. */
+  readonly noRuns?: boolean;
   /**
    * What Aula Connect tells of a child's date besides the made-up week, by child and date: its
    * kind, its institution and so on; `attends` follows a kind told.
@@ -121,11 +123,12 @@ export async function mount(
       ...openingOf(opening, message),
       told: plannedOf(plans, message, date),
     });
+    const days = withRuns(
+      (event.days as Wire[]).map((day) => toldDay(day, options.day?.(child, String(day.date)))),
+    ).filter((day) => String(day.date) >= range.start && String(day.date) < range.end);
     return {
       ...range,
-      days: withRuns(
-        (event.days as Wire[]).map((day) => toldDay(day, options.day?.(child, String(day.date)))),
-      ).filter((day) => String(day.date) >= range.start && String(day.date) < range.end),
+      days: options.noRuns === true ? days.map((day) => ({ ...day, days_off: null })) : days,
     };
   };
   const hass = fakeHass({

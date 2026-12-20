@@ -736,8 +736,8 @@ export interface DaySchool {
 }
 
 /**
- * A run of days off: the longest stretch of dates a child does not attend that holds a date, every
- * date of it with the same run.
+ * A run of days off: the longest stretch of consecutive dates the child does not attend, each date
+ * of it carrying the same run.
  */
 export interface DaysOff {
   /** The run's first date; null where the date before it is not known to be attended. */
@@ -771,7 +771,8 @@ export interface ChildDay {
   /** The child's presence on the date. */
   readonly presence: DayPresence;
   /** Whether a message about the child was written through Aula Connect on the date. */
-  readonly wrote: boolean; /** The run of days off the date is in; null where the child attends it or that is not known. */
+  readonly wrote: boolean;
+  /** The run of days off the date is in; null where the child attends it or that is not known. */
   readonly days_off: DaysOff | null;
 }
 

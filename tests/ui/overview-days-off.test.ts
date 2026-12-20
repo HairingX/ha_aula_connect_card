@@ -4,7 +4,7 @@ import "../../src/index.ts";
 import { mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { local } from "../fixtures/week.ts";
 import { find, tap, texts } from "./family-helpers.ts";
-import { usePresenceTests } from "./presence-helpers.ts";
+import { commands, usePresenceTests } from "./presence-helpers.ts";
 
 usePresenceTests();
 
@@ -39,6 +39,9 @@ describe("a break on the overview", () => {
       "19. dec.–4. jan. · Dag 2 af 17 Tilbage tirsdag 5. januar",
     ]);
     expect(bars(card)).toEqual([`width: ${String((2 / 17) * 100)}%`]);
+    expect(card.shadowRoot?.querySelector(".ov-break")?.getAttribute("aria-label")).toBe(
+      "Juleferie",
+    );
   });
 
   it("gives each child a line of its own where their breaks end on different days", async () => {
@@ -86,11 +89,27 @@ describe("a break on the overview", () => {
     expect(bars(card)).toEqual([]);
   });
 
+  it("shows the break whose end is not known where no date after it is attended", async () => {
+    const { card } = await mount(OVERVIEW, "christmas", {
+      config: { children: [IDA] },
+      day: (_child, date) => (date >= "2027-01-05" ? { kind: null } : undefined),
+    });
+    expect(box(card)).toEqual(["Juleferie", "Siden 19. dec. · Dag 2 Tilbage vides ikke endnu"]);
+    unmountAll();
+    const english = await mount(OVERVIEW, "christmas", {
+      config: { children: [IDA] },
+      language: "en",
+      day: (_child, date) => (date >= "2027-01-05" ? { kind: null } : undefined),
+    });
+    expect(box(english.card)).toEqual(["Juleferie", "Since Dec 19 · Day 2 Back not known yet"]);
+  });
+
   it("names each child's line by its own break where the breaks are named differently", async () => {
     const { card } = await mount(OVERVIEW, "christmas", {
       day: (child) => (child.child_id === IDA ? undefined : { holiday: null }),
     });
     expect(texts(card, ".ov-break-title")).toEqual([]);
+    expect(card.shadowRoot?.querySelector(".ov-break")?.getAttribute("aria-label")).toBe("Fri");
     expect(box(card)).toEqual([
       "Ida · Juleferie · 19. dec.–4. jan. · Dag 2 af 17 Tilbage tirsdag 5. januar",
       "Oskar · Fri · 19. dec.–10. jan. · Dag 2 af 23 Tilbage mandag 11. januar",
@@ -158,12 +177,31 @@ describe("a break on the overview", () => {
   });
 });
 
+// A card's markup, without lit's markers, which differ from one render to the next.
+function markup(card: Card): string {
+  return (card.shadowRoot?.innerHTML ?? "").replace(/<!--[^>]*-->/g, "");
+}
+
 describe("a break beside the overview", () => {
-  it("leaves the week and Coming and going as they are", async () => {
-    for (const tag of ["aula-connect-week-card", "aula-connect-presence-card"]) {
-      const { card } = await mount(tag, "christmas", { config: { children: [IDA] } });
-      expect(card.shadowRoot?.querySelector(".ov-break")).toBeNull();
-      unmountAll();
+  it("leaves the week and Coming and going as they are without the runs of days off", async () => {
+    const cards = [
+      ["aula-connect-week-card", "Juleferie"],
+      ["aula-connect-presence-card", 'data-row="1001|'],
+    ] as const;
+    for (const [tag, shows] of cards) {
+      const shown: string[] = [];
+      for (const noRuns of [false, true]) {
+        const { card } = await mount(tag, "christmas", {
+          config: { children: [IDA] },
+          commands: commands(),
+          noRuns,
+        });
+        shown.push(markup(card));
+        unmountAll();
+      }
+      const [withRuns, without] = shown;
+      expect(withRuns).toContain(shows);
+      expect(withRuns).toBe(without);
     }
   });
 });

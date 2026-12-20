@@ -144,6 +144,25 @@ describe("a break on the overview", () => {
     expect(between(view, "2026-12-18", "2027-01-05")).toEqual(["2026-12-20"]);
   });
 
+  it("shows no break when browsed back to one this week that is over", () => {
+    const view = overview({
+      children: [IDA],
+      at: local("2027-01-07", "10:00"),
+      browsed: "2027-01-04",
+    });
+    expect(view.browse?.browsed).toBe("2027-01-04");
+    expect(view.daysOff).toBeUndefined();
+  });
+
+  it("shows the break whose end is not known where no date after it is attended", () => {
+    const view = overview({
+      children: [IDA],
+      told: (_child, date) => (date >= "2027-01-05" ? { kind: null } : {}),
+    });
+    expect([view.children[0]?.focus.day, view.browse]).toEqual([undefined, undefined]);
+    expect(view.daysOff?.lines).toEqual([{ children: [IDA], fact: { ...IDA_BREAK, end: null } }]);
+  });
+
   it("shows no break on the day before its end, which is tomorrow", () => {
     const view = overview({ children: [IDA], at: local("2027-01-04", "10:00") });
     expect(view.children[0]?.focus).toMatchObject({ day: "2027-01-05", reason: "tomorrow" });

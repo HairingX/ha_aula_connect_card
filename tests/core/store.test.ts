@@ -1096,11 +1096,14 @@ describe("the children's days", () => {
         String(day.date) < "2026-10-29" ? day : { ...day, kind: "closed", days_off: autumn },
       ),
     });
-    const weekend = { start: "2026-10-31", end: "2026-11-02", weekend: true, name: null };
+    // The range's last weekend is a run ending on the range's end, as a break's end beyond it is.
+    const weekend = { start: "2026-11-07", end: "2026-11-09", weekend: true, name: null };
     oskar?.callback({
       ...daysFrom("2026-10-26", SCHOOL),
       days: daysFrom("2026-10-26", SCHOOL).days.map((day) =>
-        day.attends === false ? { ...day, days_off: weekend } : day,
+        day.attends === false && String(day.date) >= weekend.start
+          ? { ...day, days_off: weekend }
+          : day,
       ),
     });
     await settle();

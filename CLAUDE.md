@@ -72,9 +72,9 @@ Agreed with the owner, and broken only where the owner has approved it:
   Home Assistant's own tabs, which carry no count: what is unread is counted in **Waiting for you**;
   `tabs: false` makes them subviews, reached from the overview's tiles.
 - The day that matters is today while any child's day goes on - until it is checked out, does not
-  come, has had its last lesson where Coming and going is not used, or its institution closes - then the
-  next school day; a break - a run of days off holding a weekday - is shown above it until the day
-  before its end, which then has its end as tomorrow, and is one step on the overview; the cards
+  come, has had its last lesson where Coming and going is not used, or its institution closes - then
+  the next school day; a break - a run of days off holding a weekday - is shown above it until the
+  day before its end, which then has its end as tomorrow, and is one step on the overview; the cards
   share one store and one clock per connection, in `src/core/`.
 - The layers stay apart: `src/model/` builds plain views from the store's data and imports no
   lit; `src/ui/` renders them with lit's templates (`lit/html.js`) from a small custom element of
@@ -115,18 +115,18 @@ Agreed with the owner, and broken only where the owner has approved it:
     its `person`; a guardian of the pickup list is offered and sent by the `text` Aula Connect gives
     of them. Ids are integers; every key is there, null where it could not be read.
     Every period's `end` is excluded - the weeks, the vacations, the requests, the closures, the
-    overlap of a repeat, the days off - and the cards show its last day. A day `locked` as `weekend` is not
-    shown; of the times used most, the cards offer four times and five names.
+    overlap of a repeat, the days off - and the cards show its last day. A day `locked` as `weekend`
+    is not shown; of the times used most, the cards offer four times and five names.
   - The store subscribes each child's week, its dates (`aula_connect/day/subscribe`) and its coming
     and going for this week and next; the date a break of them from today on ends on, where it ends
-    beyond them, else their dates further on where none of them after today is attended; and the
-    21 days before today only for the last date the child attended - whether it
-    was sick or written about then - where the sick window asks or none of this week's dates before
-    today is attended, until they have come; the week card and Times browsed to other weeks
-    subscribe for those days apart, kept a minute after they move on, and the week card comes back
-    to this week after ten minutes without a touch. One refused is asked again as the others are. The cards move to a new day and week by their own
-    clock, as events come only on change, and subscribe again after a lost connection; a
-    subscription that ends is made again where its entry is loaded.
+    beyond them, else their dates further on where none of them after today is attended; and the 21
+    days before today only for the last date the child attended - whether it was sick or written
+    about then - where the sick window asks or none of this week's dates before today is attended,
+    until they have come; the week card and Times browsed to other weeks subscribe for those days
+    apart, kept a minute after they move on, and the week card comes back to this week after ten
+    minutes without a touch. One refused is asked again as the others are. The cards move to a new
+    day and week by their own clock, as events come only on change, and subscribe again after a lost
+    connection; a subscription that ends is made again where its entry is loaded.
   - Notes and birthdays come only from a week plan: without one the cards leave them out, and say
     nothing of what is important. A lesson with a substitute says so, and one whose status is
     unknown says that; any other status says nothing.
