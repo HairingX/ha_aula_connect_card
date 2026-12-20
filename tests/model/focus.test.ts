@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { localTime } from "../../src/core/dates.ts";
+import { isWeekend, localTime } from "../../src/core/dates.ts";
 import { rangeFor } from "../../src/core/store.ts";
 import type { WeekData } from "../../src/core/types.ts";
-import { NO_DAYS } from "../../src/model/facts.ts";
+import { NO_DAYS, type ChildDays } from "../../src/model/facts.ts";
 import {
   HOLD_MS,
   chooseFocus,
@@ -11,7 +11,7 @@ import {
   type Focus,
   type FocusReason,
 } from "../../src/model/focus.ts";
-import { datesOf, weekDays } from "../fixtures/days.ts";
+import { childDay, datesOf, daysEvent, readDay, weekDays } from "../fixtures/days.ts";
 import { allDay, holidayFortnight, local, weekData, without, ZONE } from "../fixtures/week.ts";
 
 const fortnight = weekData("2026-10-26");
@@ -434,5 +434,149 @@ describe("holding the focus while the card is touched", () => {
     expect(heldFocus(atNoon, again, tap, tap)).toBe(again);
     expect(heldFocus(focus(thu("07:15"), undefined), atNoon, tap, tap)).toBe(atNoon);
     expect(HOLD_MS).toBe(60_000);
+  });
+});
+
+// A child's dates from 14 December to 6 January: school on weekdays, closed from 19 December to 4
+// January for Christmas, and the Wednesday 9 December closed; `held` leaves out dates not held.
+function christmas(held: (date: string) => boolean = () => true): ChildDays {
+  const range = { start: "2026-12-07", end: "2027-01-07" };
+  const closed = (date: string): boolean =>
+    (date >= "2026-12-19" && date < "2027-01-05") || date === "2026-12-09";
+  const event = daysEvent(range, (date) =>
+    childDay(date, {
+      kind: closed(date) ? "closed" : isWeekend(date) ? "weekend" : "school",
+      institution:
+        date >= "2026-12-19" && date < "2027-01-05"
+          ? {
+              open: false,
+              hours: null,
+              closure: {
+                reason: "closed_period",
+                name: "Juleferie",
+                start: "2026-12-19",
+                end: "2027-01-05",
+              },
+            }
+          : { open: null, hours: null, closure: null },
+    }),
+  );
+  return new Map([...datesOf(event)].filter(([date]) => held(date)));
+}
+
+const JULEFERIE = { start: "2026-12-19", end: "2027-01-05", weekend: false, name: "Juleferie" };
+
+describe("the days off passed over to the focus day", () => {
+  const at = (today: string, todayOver = false, dates = christmas()): Focus =>
+    chooseFocus({ today, todayOver, dates });
+
+  it("keeps the day and its reason, and sets the run of days off passed over", () => {
+    const focus = at("2026-12-20");
+    expect([focus.day, focus.reason]).toEqual(["2027-01-05", "next_school_day"]);
+    expect(focus.daysOff).toEqual({ on: "2026-12-20", fact: JULEFERIE });
+  });
+
+  it("sets the run that starts tomorrow, once today's school day is over", () => {
+    expect(at("2026-12-18", false).daysOff).toBeUndefined();
+    const focus = at("2026-12-18", true);
+    expect([focus.day, focus.daysOff]).toEqual([
+      "2027-01-05",
+      { on: "2026-12-19", fact: JULEFERIE },
+    ]);
+  });
+
+  it("shows Monday without a run on a Friday afternoon, as Saturday's run is a weekend", () => {
+    const focus = at("2026-12-11", true);
+    expect([focus.day, focus.reason, focus.daysOff]).toEqual([
+      "2026-12-14",
+      "next_school_day",
+      undefined,
+    ]);
+  });
+
+  it("makes the end tomorrow on the day before it, without the run", () => {
+    const focus = at("2027-01-04");
+    expect([focus.day, focus.reason, focus.daysOff]).toEqual(["2027-01-05", "tomorrow", undefined]);
+  });
+
+  it("sets a closed Wednesday the evening before, and goes to Thursday on the Wednesday", () => {
+    expect(at("2026-12-08", true).daysOff).toEqual({
+      on: "2026-12-09",
+      fact: { start: "2026-12-09", end: "2026-12-10", weekend: false, name: null },
+    });
+    const wednesday = at("2026-12-09");
+    expect([wednesday.day, wednesday.reason, wednesday.daysOff]).toEqual([
+      "2026-12-10",
+      "tomorrow",
+      undefined,
+    ]);
+  });
+
+  it("takes the ordinary path where the run's weekend or today's attendance is not known", () => {
+    const unknown = new Map(christmas());
+    unknown.set("2026-12-20", readDay("2026-12-20"));
+    expect(at("2026-12-20", false, unknown).daysOff).toBeUndefined();
+    const saturday = new Map(christmas());
+    saturday.set(
+      "2026-12-12",
+      readDay("2026-12-12", {
+        kind: "weekend",
+        days_off: { start: "2026-12-12", end: null, weekend: null, name: null },
+      }),
+    );
+    expect(at("2026-12-12", false, saturday).daysOff).toBeUndefined();
+  });
+
+  it("goes on a date at a time where a run's end is not after the date", () => {
+    const odd = new Map(christmas());
+    odd.set(
+      "2026-12-20",
+      readDay("2026-12-20", {
+        kind: "closed",
+        days_off: { start: "2026-12-19", end: "2026-12-20", weekend: false, name: null },
+      }),
+    );
+    expect(at("2026-12-20", false, odd).day).toBe("2027-01-05");
+  });
+
+  it("goes over a run to its end where the dates between are not held", () => {
+    const focus = at(
+      "2026-12-20",
+      false,
+      christmas((date) => date < "2026-12-28" || date >= "2027-01-05"),
+    );
+    expect([focus.day, focus.daysOff?.fact.end]).toEqual(["2027-01-05", "2027-01-05"]);
+  });
+});
+
+describe("the days off where no date attended is held after them", () => {
+  const summer = { start: "2026-12-19", end: null, weekend: false, name: "Sommerferie" };
+  // The Christmas dates up to `last`, each date of the break carrying `run`.
+  const breakOnly = (run: typeof summer | typeof JULEFERIE, last: string): ChildDays =>
+    new Map(
+      [...christmas((date) => date <= last)].map(([date, day]) => [
+        date,
+        day.days_off === null || day.days_off.weekend === true ? day : { ...day, days_off: run },
+      ]),
+    );
+
+  it("sets the run whose end is not known, with no focus day", () => {
+    const focus = chooseFocus({
+      today: "2026-12-20",
+      todayOver: false,
+      dates: breakOnly(summer, "2027-01-04"),
+    });
+    expect([focus.day, focus.reason]).toEqual([undefined, "none"]);
+    expect(focus.daysOff).toEqual({ on: "2026-12-20", fact: summer });
+  });
+
+  it("sets the run whose end is beyond the dates held, before it is read", () => {
+    const focus = chooseFocus({
+      today: "2026-12-18",
+      todayOver: true,
+      dates: breakOnly(JULEFERIE, "2026-12-27"),
+    });
+    expect([focus.day, focus.reason]).toEqual([undefined, "none"]);
+    expect(focus.daysOff).toEqual({ on: "2026-12-19", fact: JULEFERIE });
   });
 });

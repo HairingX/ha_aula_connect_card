@@ -92,15 +92,16 @@ describe("a day the institution is closed or the child is on vacation, on the ov
     expect(title(card)).toBe("Mandag 2. november");
   });
 
-  it("shows no planned times or collector when browsed to, only that it is closed", async () => {
+  it("shows no planned times or collector when browsed to, only that it is closed, one step with the weekend", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
       day: offFriday("closed"),
       commands: friday("closed"),
     });
-    await tap(card, '[data-detail="day-previous"]');
+    expect(texts(card, ".ov-break-title")).toEqual(["Fri"]);
     await tap(card, '[data-detail="day-previous"]');
     expect(title(card)).toBe("I morgen fredag 30. oktober");
+    expect(texts(card, ".ov-break-title")).toEqual(["Fri"]);
     expect(texts(card, ".ov-plan")).toEqual([]);
     expect(texts(card, ".ov-big").map(plain)).not.toContainEqual(
       expect.stringMatching(/Kommer|Hentes|Selv/),
@@ -117,7 +118,6 @@ describe("a day the institution is closed or the child is on vacation, on the ov
       commands: friday("closed"),
     });
     await tap(card, '[data-detail="day-previous"]');
-    await tap(card, '[data-detail="day-previous"]');
     await tap(card, '[data-detail="child|1001"]');
     expect(texts(card, "dialog .child-times")).toEqual(["Lukket"]);
     expect(windowText(card)).toContain("Kan ikke planlægges.");
@@ -130,7 +130,6 @@ describe("a day the institution is closed or the child is on vacation, on the ov
       day: offFriday("closed"),
       commands: commands({ "aula_connect/opening_hours/get": () => CLOSED_FRIDAY }),
     });
-    await tap(card, '[data-detail="day-previous"]');
     await tap(card, '[data-detail="day-previous"]');
     expect(title(card)).toBe("I morgen fredag 30. oktober");
     expect(texts(card, ".ov-plan")).toEqual([]);
@@ -161,7 +160,6 @@ describe("a day the institution is closed or the child is on vacation, on the ov
       commands: friday("closed", false),
     });
     await tap(card, '[data-detail="day-previous"]');
-    await tap(card, '[data-detail="day-previous"]');
     expect(plain(find(card, '[data-detail="small|1001"]').getAttribute("title"))).toBe("Lukket");
   });
 
@@ -171,7 +169,6 @@ describe("a day the institution is closed or the child is on vacation, on the ov
       day: offFriday("vacation"),
       commands: friday("vacation"),
     });
-    await tap(card, '[data-detail="day-previous"]');
     await tap(card, '[data-detail="day-previous"]');
     expect(title(card)).toBe("I morgen fredag 30. oktober");
     expect(texts(card, ".ov-plan")).toEqual([]);

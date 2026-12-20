@@ -9,10 +9,18 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
-import { addDays, capitalize, formatDay, formatShortDate, formatTime } from "../core/dates.ts";
+import {
+  addDays,
+  capitalize,
+  daysBetween,
+  formatDay,
+  formatDayRange,
+  formatShortDate,
+  formatTime,
+} from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Look } from "../core/selection.ts";
-import type { Child, Day, OpeningHours, PlanType, Vacation } from "../core/types.ts";
+import type { Child, Day, DaysOff, OpeningHours, PlanType, Vacation } from "../core/types.ts";
 import {
   ABSENCE_ICON,
   GALLERY_ICON,
@@ -31,6 +39,7 @@ import type { ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
 import type {
   ComingItem,
+  DaysOffLine,
   ImportantDue,
   OverviewChild,
   OverviewView,
@@ -1064,6 +1073,85 @@ function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptio
   </div>`;
 }
 
+// Where a break stands: its dates, from its first to its last, and how far into it today is.
+function daysOffWhen(fact: DaysOff, ctx: ViewContext): string[] {
+  const { t, language, today } = ctx;
+  const { start, end } = fact;
+  const last = end === null ? null : addDays(end, -1);
+  const ahead = start !== null && start > today;
+  const span =
+    start !== null && last !== null
+      ? formatDayRange(start, last, language, "short", false)
+      : last !== null
+        ? t("daysOffUntil", { day: formatShortDate(last, language) })
+        : start !== null && !ahead
+          ? t("daysOffSince", { day: formatShortDate(start, language) })
+          : undefined;
+  const x = start === null ? 0 : daysBetween(start, today) + 1;
+  const progress =
+    start === null
+      ? undefined
+      : ahead
+        ? t("daysOffFrom", {
+            day: x === 0 ? whenText(start, ctx) : formatDay(start, language),
+          })
+        : end === null
+          ? t("daysOffDayAlone", { x })
+          : t("daysOffDay", { x, y: daysBetween(start, end) });
+  return [span, progress].filter((part): part is string => part !== undefined);
+}
+
+// A run of a break: whose it is where that needs saying, its dates, a bar of the days gone where
+// both its ends are known, and the day the children are back.
+function daysOffLine(
+  line: DaysOffLine,
+  named: boolean,
+  title: string | undefined,
+  ctx: ViewContext,
+): TemplateResult {
+  const { start, end } = line.fact;
+  const who = named ? [names(line.children, ctx)] : [];
+  const parts = [...who, ...(title === undefined ? [] : [title]), ...daysOffWhen(line.fact, ctx)];
+  const done =
+    start === null || end === null
+      ? undefined
+      : Math.max(0, daysBetween(start, ctx.today) + 1) / daysBetween(start, end);
+  return html`<p class="ov-break-line">
+    <span class="ov-break-when">${parts.join(" · ")}</span>
+    ${
+      done === undefined
+        ? nothing
+        : html`<span class="ov-break-bar" aria-hidden="true"
+            ><span style=${`width: ${String(done * 100)}%`}></span
+          ></span>`
+    }
+    <span class="ov-break-back"
+      >${
+        end === null
+          ? ctx.t("daysOffBackUnknown")
+          : ctx.t("daysOffBack", { day: formatDay(end, ctx.language) })
+      }</span
+    >
+  </p>`;
+}
+
+// The break the children are in or go into, named once where its runs share a name; each run a
+// line, naming its children where there are several or it is not every child's.
+function daysOffBox(view: OverviewView, ctx: ViewContext): unknown {
+  const lines = view.daysOff?.lines;
+  if (lines === undefined) return nothing;
+  const titles = [...new Set(lines.map((line) => line.fact.name ?? ctx.t("daysOff")))];
+  const [title] = titles;
+  const one = titles.length === 1;
+  const named = lines.length > 1 || lines[0]?.children.length !== view.children.length;
+  return html`<section class="ov-break" aria-label=${one ? title : ctx.t("daysOff")}>
+    ${one ? html`<h3 class="ov-break-title">${title}</h3>` : nothing}
+    ${lines.map((line) =>
+      daysOffLine(line, named, one ? undefined : (line.fact.name ?? ctx.t("daysOff")), ctx),
+    )}
+  </section>`;
+}
+
 /** Renders the children of the overview in its look. */
 export type ChildrenLook = (
   view: OverviewView,
@@ -1097,7 +1185,8 @@ export function renderOverview(
   if (options.look === "board")
     return html`<section class="overview look-board" aria-label=${label}>
       <div class="ov-main">
-        ${dayHeading(view, ctx, options)} ${look(view, ctx, state, options, axis, bars)}
+        ${dayHeading(view, ctx, options)} ${daysOffBox(view, ctx)}
+        ${look(view, ctx, state, options, axis, bars)}
       </div>
     </section>`;
   // The children's day, and what needs the family, are the overview's own; the pages and what
@@ -1105,7 +1194,7 @@ export function renderOverview(
   return html`<section class="overview look-${options.look}" aria-label=${label}>
     <div class="ov-main">
       ${renderAttentionStrip(options.attention, ctx, state)} ${dayHeading(view, ctx, options)}
-      ${look(view, ctx, state, options, axis, bars)} ${options.elsewhere}
+      ${daysOffBox(view, ctx)} ${look(view, ctx, state, options, axis, bars)} ${options.elsewhere}
       ${requestBand(ctx, state, options)}
     </div>
     <div class="ov-aside">

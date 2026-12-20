@@ -23,6 +23,7 @@ import {
   todayFacts,
   toldByPlans,
   toldDay,
+  withRuns,
   type OpeningTold,
   type TodayTold,
 } from "./days.ts";
@@ -38,6 +39,10 @@ export type Card = HTMLElement & {
 };
 
 const mounted: Card[] = [];
+
+// How far before and beyond a range a child's runs of days off are worked out, in days.
+const RUN_BEFORE = 21;
+const RUN_AHEAD = 63;
 
 /** Options of a mount. */
 export interface MountOptions {
@@ -57,6 +62,8 @@ export interface MountOptions {
   readonly today?: (child: Child) => TodayTold;
   /** Whether the children's dates are held back, as before Aula Connect has read them. */
   readonly holdDays?: boolean;
+  /** Whether no date tells the run of days off it is in, as where that is not known. */
+  readonly noRuns?: boolean;
   /**
    * What Aula Connect tells of a child's date besides the made-up week, by child and date: its
    * kind, its institution and so on; `attends` follows a kind told.
@@ -102,23 +109,27 @@ export async function mount(
     // The coming and going is answered by a test's commands alone.
     if (message.type === "aula_connect/plan/subscribe") return undefined;
     const child = present(children.find((known) => known.child_id === message.child_id));
-    const weekOf = (start: string) =>
-      options.week ? options.week(child, start) : item.data(child);
+    // A scenario's data is the same for every week asked, and costly to make for each of them.
+    const data = options.week ? undefined : item.data(child);
+    const weekOf = (start: string) => (options.week ? options.week(child, start) : data);
     if (message.type !== "aula_connect/day/subscribe") return weekOf(String(message.start));
     if (options.holdDays === true) return undefined;
     const range = { start: String(message.start), end: String(message.end) };
     const told = facts(child);
-    const event = daysWith(weeksOver(range, weekOf), range, {
+    // The runs of days off reach beyond the range, as Aula Connect reads as far as they go.
+    const wide = { start: addDays(range.start, -RUN_BEFORE), end: addDays(range.end, RUN_AHEAD) };
+    const event = daysWith(weeksOver(wide, weekOf), wide, {
       date,
       ...(told === undefined ? {} : { facts: told }),
       ...openingOf(opening, message),
       told: plannedOf(plans, message, date),
     });
+    const days = withRuns(
+      (event.days as Wire[]).map((day) => toldDay(day, options.day?.(child, String(day.date)))),
+    ).filter((day) => String(day.date) >= range.start && String(day.date) < range.end);
     return {
-      ...event,
-      days: (event.days as Wire[]).map((day) =>
-        toldDay(day, options.day?.(child, String(day.date))),
-      ),
+      ...range,
+      days: options.noRuns === true ? days.map((day) => ({ ...day, days_off: null })) : days,
     };
   };
   const hass = fakeHass({

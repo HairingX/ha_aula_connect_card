@@ -185,6 +185,10 @@ describe("the integration's transcripts, read by the cards", () => {
     expect(where("Lukket: Juleferie")).toEqual([
       "S1 a closed Saturday with Friday's times carried #0 2026-12-19",
       "S1 a closed Saturday with Friday's times carried #0 2026-12-20",
+      "S14 a closed period ending ahead of the dates asked for #0 2026-12-19",
+      "S14 a closed period ending ahead of the dates asked for #0 2026-12-20",
+      "S14 a closed period ending ahead of the dates asked for #0 2026-12-21",
+      "S14 a closed period ending ahead of the dates asked for #0 2026-12-22",
       "S8 a weekday holiday in a closed period #0 2026-12-22",
     ]);
     expect(where("Gået 15:31").map((key) => key.split(" #")[0])).toEqual([

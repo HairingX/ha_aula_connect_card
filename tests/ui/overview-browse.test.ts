@@ -242,7 +242,7 @@ describe("browsing the overview's days", () => {
     expect(texts(card, ".ov-small .is-day")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
   });
 
-  it("goes with › past a day off for every child to the first school day after Sunday", async () => {
+  it("goes with › past a day off for every child, one step with the weekend before it, to the first school day after", async () => {
     const { card } = await presence({
       tag: OVERVIEW,
       day: (_child, date) => (date === MONDAY ? { kind: "closed" } : undefined),
@@ -251,7 +251,6 @@ describe("browsing the overview's days", () => {
       "I dag torsdag 29. oktober",
       "I morgen fredag 30. oktober",
       "Lørdag 31. oktober",
-      "Mandag 2. november",
       "Tirsdag 3. november",
     ]);
   });

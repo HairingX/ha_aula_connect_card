@@ -208,22 +208,26 @@ export function formatDayNumber(day: Day, language: string): string {
 
 /**
  * Formats the days from `first` to `last`, both included, such as "10.–18. oktober" or
- * "26. okt.–1. nov.", never broken at the dash.
+ * "26. okt.–1. nov.", never broken at the dash; without `years`, a range over New Year names
+ * neither year.
  */
 export function formatDayRange(
   first: Day,
   last: Day,
   language: string,
   month: "long" | "short",
+  years = true,
 ): string {
   const days = format(language, { timeZone: "UTC", day: "numeric", month });
-  return glue(
-    joined(
-      first === last
-        ? days.formatToParts(utc(first))
-        : days.formatRangeToParts(utc(first), utc(last)),
-    ),
-  );
+  const parts =
+    first === last
+      ? days.formatToParts(utc(first))
+      : days.formatRangeToParts(utc(first), utc(last));
+  // A year goes with the literal that leads up to it, such as ", " or " ".
+  const kept = years
+    ? parts
+    : parts.filter((part, index) => part.type !== "year" && parts[index + 1]?.type !== "year");
+  return glue(joined(kept));
 }
 
 const relative = new Map<string, Intl.RelativeTimeFormat>();

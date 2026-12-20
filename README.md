@@ -351,6 +351,17 @@ and the heading names none: **›** goes to the earliest of them, **‹** to the
 Connect kept it (**⌂ Gone 3:20 PM**, **At school 8 h 10 min**); a day ahead says nothing of today's
 presence. Nothing more is read from Aula for it.
 
+![The Christmas holiday on the overview, the children back on different days](docs/overview-christmas-380-light-blue-en-US-2child-break.png)
+
+During a break - days off holding a weekday, as Aula Connect tells them: a holiday, a planning
+day, a long weekend - a box above the children names it (**Juleferie**, or **Days off** where Aula
+names none) with its first and last day, **Day 2 of 17** with a bar of the days gone, and **Back
+Tuesday, January 5**; before it has started it says **From tomorrow**. Where its first day is not
+known it leaves out the day and the bar, and where its end is not, it says **Back not known yet**.
+Children back on different days have a line each. A plain weekend has no box, nor has the day
+before the end, which shows the end as **Tomorrow**. With **‹ ›** a break is one step: back from
+the day the children are back goes to it, and forward from it to the first child's return.
+
 With `clock: analog`, the clock beside it marks the school hours on its rim and the time now, and
 a dot on the rim marks what comes next: the time it is due, amber once it is late, and the time
 it goes home.
