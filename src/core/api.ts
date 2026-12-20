@@ -22,7 +22,10 @@ import {
   type ContactChild,
   type ContactGuardian,
   type ContactGroup,
+  CALENDAR_EVENT_TYPES,
+  type CalendarEventType,
   type Child,
+  type ClosureReason,
   type Day,
   type DayRange,
   type EventAnswerRead,
@@ -43,6 +46,7 @@ import {
   type Right,
   type SickCheck,
   type SickReport,
+  type SickReportBlock,
   type SickRoute,
   type ChildDay,
   type DayKind,
@@ -54,11 +58,13 @@ import {
   type PresencePhase,
   type PresenceState,
   type Task,
+  type TaskType,
   type Thread,
   type ThreadList,
   type Unsubscribe,
   type Vacation,
   type VacationDay,
+  type VacationSource,
   type Album,
   type AlbumPage,
   ATTACHMENT_KINDS,
@@ -85,6 +91,8 @@ import {
   PLAN_TYPES,
   type GoHomeWith,
   type Pickup,
+  type Person,
+  type PersonKind,
   type Plan,
   type PlanDay,
   type PlanOverlap,
@@ -175,6 +183,21 @@ function endAfter(last: Day | null): Day | null {
   return last === null ? null : addDays(last, 1);
 }
 
+const LESSON_STATUSES = [
+  "normal",
+  "substitute",
+  "cancelled",
+  "absent",
+  "to_be_deleted",
+  "will_be_updated",
+] as const;
+
+// A substitute is said, and a status the cards do not know; any other status says nothing.
+function lessonStatus(value: unknown): Lesson["status"] {
+  const status = known(LESSON_STATUSES, value);
+  return status === "substitute" || status === "unknown" ? status : null;
+}
+
 function lesson(item: Fields): Lesson | undefined {
   if (!text(item.start) || !text(item.end) || !text(item.title)) return undefined;
   return {
@@ -185,10 +208,14 @@ function lesson(item: Fields): Lesson | undefined {
     subject_key: or(item.subject_key, item.title),
     teachers: list(item.teachers).filter(text),
     location: or(item.location, null),
-    status: item.status === "substitute" ? "substitute" : null,
+    status: lessonStatus(item.status),
     held: maybe(item.held),
     support: item.support === true,
   };
+}
+
+function eventType(value: unknown): CalendarEventType {
+  return known(CALENDAR_EVENT_TYPES, value) ?? "unknown";
 }
 
 function event(item: Fields): CalendarEvent | undefined {
@@ -199,18 +226,20 @@ function event(item: Fields): CalendarEvent | undefined {
     end: item.end,
     all_day: item.all_day === true,
     title: item.title,
-    type: or(item.type, ""),
+    type: eventType(item.type),
     location: or(item.location, null),
     occurrence: dayOrNull(item.occurrence),
   };
 }
+
+const TASK_TYPES: readonly TaskType[] = ["task", "comment"];
 
 function task(item: Fields): Task | undefined {
   if (!text(item.date)) return undefined;
   return {
     id: id(item),
     date: item.date,
-    type: or(item.type, ""),
+    type: known(TASK_TYPES, item.type) ?? "unknown",
     title: or(item.title, null),
     content: or(item.content, ""),
     subject: or(item.subject, ""),
@@ -225,7 +254,7 @@ const WEEK_PLANS: readonly WeekPlanStatus[] = ["published", "empty", "none"];
 
 function weekPlan(item: Fields): WeekPlan | undefined {
   if (!text(item.start)) return undefined;
-  return { start: item.start, plan: WEEK_PLANS.find((known) => known === item.plan) ?? null };
+  return { start: item.start, plan: known(WEEK_PLANS, item.plan) };
 }
 
 function birthday(item: Fields): Birthday | undefined {
@@ -531,7 +560,7 @@ export function subscribeWeek(
   );
 }
 
-const SICK_ROUTES: readonly SickRoute[] = ["aula", "tabulex", "none", "other"];
+const SICK_ROUTES: readonly SickRoute[] = ["aula", "tabulex", "none"];
 
 // A time of day is "HH:MM", as Aula Connect sends it; anything else is none.
 function time(value: unknown): string | null {
@@ -541,10 +570,17 @@ function time(value: unknown): string | null {
   return null;
 }
 
-// A route Aula Connect may add is one the cards do not know, as `other`.
 function route(value: unknown): SickRoute {
-  return SICK_ROUTES.find((known) => known === value) ?? "other";
+  return known(SICK_ROUTES, value) ?? "unknown";
 }
+
+const SICK_BLOCKS: readonly SickReportBlock[] = [
+  "no_route",
+  "no_custody",
+  "already_reported",
+  "child_not_found",
+  "other_institution",
+];
 
 const maybe = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
@@ -554,7 +590,7 @@ function sickReport(value: unknown): SickReport | null {
   return {
     reported: item.reported === true,
     can_report: item.can_report === true,
-    cannot_report: or(item.cannot_report, null),
+    cannot_report: known(SICK_BLOCKS, item.cannot_report),
     can_undo: item.can_undo === true,
   };
 }
@@ -603,6 +639,8 @@ const PRESENCE_PHASES: readonly PresencePhase[] = [
 
 const HOURS_KINDS: readonly HoursKind[] = ["general", "specific", "default"];
 
+const CLOSURE_REASONS: readonly ClosureReason[] = ["closed_period", "closed_day"];
+
 function institutionDay(value: unknown): InstitutionDay {
   const item = fields(value) ?? {};
   const hours = fields(item.hours);
@@ -618,7 +656,7 @@ function institutionDay(value: unknown): InstitutionDay {
       : null,
     closure: closure
       ? {
-          reason: or(closure.reason, ""),
+          reason: known(CLOSURE_REASONS, closure.reason) ?? "unknown",
           name: or(closure.name, null),
           start: or(closure.start, null),
           end: lastDay(closure.end),
@@ -857,11 +895,13 @@ export function sickReplyMessage(
   };
 }
 
+const VACATION_SOURCES: readonly VacationSource[] = ["registered", "request"];
+
 function vacation(item: Fields): Vacation | undefined {
   const end = lastDay(item.end);
   if (!text(item.start) || !isDay(item.start) || end === null) return undefined;
   return {
-    source: or(item.source, ""),
+    source: known(VACATION_SOURCES, item.source) ?? "unknown",
     vacation_id: nullableId(item.vacation_id),
     vacation_request_id: nullableId(item.vacation_request_id),
     start: item.start,
@@ -1082,7 +1122,7 @@ function vacationDay(item: Fields): VacationDay | undefined {
     is_coming: typeof item.is_coming === "boolean" ? item.is_coming : null,
     entry: time(item.entry),
     exit: time(item.exit),
-    locked: REQUEST_LOCKS.find((known) => known === item.locked) ?? null,
+    locked: known(REQUEST_LOCKS, item.locked),
   };
 }
 
@@ -1192,7 +1232,7 @@ export function eventId(event: CalendarEvent): number | undefined {
 function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
   return {
     title: or(item.title, event.title),
-    type: or(item.type, event.type),
+    type: item.type === undefined ? event.type : eventType(item.type),
     all_day: typeof item.all_day === "boolean" ? item.all_day : event.all_day,
     start: or(item.start, event.start),
     end: or(item.end, event.end),
@@ -1229,14 +1269,11 @@ const ANSWERS_READ: readonly EventAnswerRead[] = [
   "accepted",
   "declined",
   "tentative",
-  "other",
+  "blocked",
 ];
 
-// An answer Aula Connect may add is one the cards do not know, as `other`.
 function answerRead(value: unknown): EventAnswerRead | null {
-  return value === null || value === undefined
-    ? null
-    : (ANSWERS_READ.find((known) => known === value) ?? "other");
+  return known(ANSWERS_READ, value);
 }
 
 // A number of people Aula cannot have, such as a negative one, is none told.
@@ -1404,7 +1441,7 @@ function eventById(item: Fields, id: number, known?: CalendarEvent): EventById {
     end: or(item.end, ""),
     all_day: item.all_day === true,
     title: or(item.title, ""),
-    type: or(item.type, ""),
+    type: eventType(item.type),
     location: or(item.location, null),
     occurrence: null,
   };
@@ -2331,12 +2368,11 @@ function messageThread(item: Fields): MessageThread | undefined {
   };
 }
 
-// A kind Aula Connect may add is one the cards do not know, as `other`.
 function messageAttachment(item: Fields): MessageAttachment | undefined {
   if (!text(item.name)) return undefined;
   return {
     name: item.name,
-    kind: ATTACHMENT_KINDS.find((known) => known === item.kind) ?? "other",
+    kind: known(ATTACHMENT_KINDS, item.kind) ?? "unknown",
     url: link(item.url),
   };
 }
@@ -2346,7 +2382,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
   const from = fields(item.from);
   return {
     id: item.id,
-    kind: MESSAGE_KINDS.find((known) => known === item.kind) ?? "other",
+    kind: known(MESSAGE_KINDS, item.kind) ?? "unknown",
     time: item.time,
     html: or(item.html, ""),
     from: {
@@ -2749,28 +2785,43 @@ function spareTime(value: unknown): SpareTime | null {
 
 const PARITIES: readonly WeekParity[] = ["even", "odd"];
 
-// A plan as the cards hold it: its way home's person by Aula's text, its series by its days.
+const PERSON_KINDS: readonly PersonKind[] = ["guardian", "pickup_name", "child"];
+
+function person(value: unknown): Person | null {
+  const item = fields(value);
+  if (!item || !text(item.text)) return null;
+  return {
+    text: item.text,
+    name: or(item.name, null),
+    relation: or(item.relation, null),
+    group: or(item.group, null),
+    kind: known(PERSON_KINDS, item.kind),
+    pickup_id: nullableId(item.pickup_id),
+    key: or(item.key, null),
+  };
+}
+
+// A plan as the cards hold it: its series by its days.
 function plan(value: unknown): Plan | null {
   const item = fields(value);
   if (!item) return null;
-  const person = fields(item.exit_with);
   const self = fields(item.self_decider);
   const series = fields(item.series);
   return {
     id: nullableId(item.id),
-    exit_type: PLAN_TYPES.find((known) => known === item.exit_type) ?? null,
+    exit_type: known(PLAN_TYPES, item.exit_type),
     entry: time(item.entry),
     exit: time(item.exit),
-    exit_with: person ? or(person.text, null) : null,
+    exit_with: person(item.exit_with),
     self_decider_start: self ? time(self.start) : null,
     self_decider_end: self ? time(self.end) : null,
     comment: or(item.comment, null),
     spare_time: spareTime(item.spare_time),
-    repeat: PLAN_REPEATS.find((known) => known === series?.repeat) ?? "never",
+    repeat: series ? (known(PLAN_REPEATS, series.repeat) ?? "unknown") : "never",
     in_series: text(series?.start) && isDay(series.start),
     repeat_from: or(series?.start, null),
     repeat_to: lastDay(series?.end),
-    parity: PARITIES.find((known) => known === series?.parity) ?? null,
+    parity: known(PARITIES, series?.parity),
     leaves_by: time(item.leaves_by),
     outside_opening_hours: item.outside_opening_hours === true,
   };
@@ -2781,10 +2832,7 @@ function planDay(item: Fields): PlanDay | undefined {
   return {
     date: item.date,
     plan: plan(item.plan),
-    locked:
-      typeof item.locked === "string"
-        ? (PLAN_LOCKS.find((known) => known === item.locked) ?? "unsupported")
-        : null,
+    locked: known(PLAN_LOCKS, item.locked),
     bounds: bounds(item.bounds),
     listed: list(item.listed).filter(text),
   };

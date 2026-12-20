@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
-import type { Child, WeekData } from "../../src/core/types.ts";
+import type { Child, Task, WeekData } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
@@ -848,7 +848,7 @@ describe("rarer days", () => {
   });
 
   it("shows notes without a subject: an important one by its title and the comment among the notes", async () => {
-    const note = (id: number, type: string, title: string | null, content: string) => ({
+    const note = (id: number, type: Task["type"], title: string | null, content: string) => ({
       id,
       date: "2026-10-30",
       type,

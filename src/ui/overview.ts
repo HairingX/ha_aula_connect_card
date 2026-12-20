@@ -293,6 +293,7 @@ function presencePill(
     here: "mdi:check",
     home: "mdi:home-outline",
     away: "mdi:map-marker-outline",
+    unknown: "mdi:help-circle-outline",
   } as const;
   return html`<button
     class="presence ${presence.kind}"
@@ -442,11 +443,12 @@ interface BigLine {
   readonly value: string;
 }
 
-const GOES: Readonly<Record<PlanType, TextKey>> = {
+const GOES: Readonly<Record<PlanType | "unknown", TextKey>> = {
   picked_up_by: "tileCollected",
   send_home: "tileSentHome",
   go_home_with: "tileGoesHome",
   self_decider: "tileSelf",
+  unknown: "planTypeUnknown",
 };
 
 function stayedText(minutes: number, ctx: ViewContext): string {
@@ -459,9 +461,9 @@ function stayedText(minutes: number, ctx: ViewContext): string {
 
 // The name of who collects the child, where the large line may say it: "Mor henter 15.30".
 function collector(tile: TileView): string | undefined {
-  const { plan, plans } = tile;
+  const { plan } = tile;
   if (!plan?.exit_with || plan.exit_type !== "picked_up_by") return undefined;
-  return plans ? whoText(plan.exit_with, plans) : plan.exit_with;
+  return whoText(plan.exit_with);
 }
 
 function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
@@ -488,7 +490,8 @@ function bigLine(tile: TileView, ctx: ViewContext): BigLine | undefined {
       value: clockText(tile.exit, ctx),
     };
   }
-  return tile.entry === undefined
+  // Where the child is is not known, so it is not said to come.
+  return tile.entry === undefined || tile.phase === "unknown"
     ? undefined
     : { label: t("tileComes"), value: clockText(tile.entry, ctx) };
 }
@@ -501,21 +504,15 @@ interface SmallPart {
 
 // Whom the child goes home with, where its plan names them.
 function whoPart(tile: TileView, ctx: ViewContext): string | undefined {
-  const { plan, plans } = tile;
-  return plan?.exit_type === "go_home_with" && plan.exit_with && plans
-    ? ctx.t("tileWith", { name: whoText(plan.exit_with, plans) })
+  const { plan } = tile;
+  return plan?.exit_type === "go_home_with" && plan.exit_with
+    ? ctx.t("tileWith", { name: whoText(plan.exit_with) })
     : undefined;
 }
 
 // How the child goes home, as a part of the line under "Kommer 07.30".
 function leavePart(tile: TileView, ctx: ViewContext): string | undefined {
-  const { plan, plans } = tile;
-  const text =
-    plan && plans
-      ? leaveText(plan, plans, ctx)
-      : tile.exit === undefined
-        ? undefined
-        : ctx.t("planLeaves", { time: clockText(tile.exit, ctx) });
+  const text = tile.plan ? leaveText(tile.plan, ctx) : undefined;
   return text === undefined ? undefined : lowerFirst(text, ctx);
 }
 
@@ -538,6 +535,7 @@ function goingParts(
       if (big && collector(tile) !== undefined) return [];
       return [big ? whoPart(tile, ctx) : leavePart(tile, ctx)];
     case "coming":
+    case "unknown":
       return [leavePart(tile, ctx)];
   }
 }
@@ -1293,7 +1291,7 @@ function childWindow(
               ]
             : []),
           ...actual,
-          ...(planned?.exit_with ? [row(t("presenceCollects"), planned.exit_with)] : []),
+          ...(planned?.exit_with ? [row(t("presenceCollects"), whoText(planned.exit_with))] : []),
           ...(item.hoursToday
             ? [
                 row(

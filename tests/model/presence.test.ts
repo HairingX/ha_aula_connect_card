@@ -19,6 +19,7 @@ import {
 } from "../../src/model/presence.ts";
 import { FRIDAY_PLAN, plansOf as fixture, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { wirePlans } from "../fixtures/wire.ts";
+import { present } from "../fake-hass.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
@@ -119,10 +120,19 @@ describe("a day's values", () => {
       valuesOf({ ...FRIDAY_PLAN, spare_time: { start: "13:00", end: "14:00", comment: null } }),
     ).toMatchObject({ spareComment: "" });
     expect(
-      valuesOf({ ...THURSDAYS_PLAN, exit_type: "go_home_with", exit_with: "Alma" }),
+      valuesOf({
+        ...THURSDAYS_PLAN,
+        exit_type: "go_home_with",
+        exit_with: { ...present(THURSDAYS_PLAN.exit_with), text: "Alma", kind: "child" },
+      }),
     ).toMatchObject({
       who: "",
       with: "Alma",
+    });
+    expect(valuesOf({ ...THURSDAYS_PLAN, exit_type: "unknown", repeat: "unknown" })).toMatchObject({
+      type: null,
+      who: "",
+      repeat: "never",
     });
     expect(valuesOf({ ...THURSDAYS_PLAN, exit_with: null })).toMatchObject({ who: "" });
     expect(NONE).toMatchObject({ type: null, repeat: "never", spare: false, repeatTo: "" });

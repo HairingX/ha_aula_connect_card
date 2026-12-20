@@ -235,7 +235,7 @@ describe("subscribeWeek", () => {
       birthdays: [{ date: "2026-10-30", name: "Alma" }, { date: "2026-10-30" }],
     });
     expect(callback.mock.calls[0]?.[0]).toMatchObject({
-      weeks: [{ start: "2026-10-26", plan: null }],
+      weeks: [{ start: "2026-10-26", plan: "unknown" }],
       lessons: [
         {
           id: 1,
@@ -254,7 +254,7 @@ describe("subscribeWeek", () => {
           end: "2026-10-31",
           all_day: true,
           title: "Skolefoto",
-          type: "",
+          type: "unknown",
           location: null,
         },
         { id: "g", occurrence: "2026-10-29" },
@@ -264,7 +264,7 @@ describe("subscribeWeek", () => {
         {
           id: "",
           date: "2026-10-29",
-          type: "",
+          type: "unknown",
           title: null,
           content: "",
           subject: "",
@@ -409,7 +409,7 @@ describe("fetchEvent", () => {
       answered_count: 2,
       booked: null,
       attachment_count: 0,
-      answer: "other",
+      answer: "unknown",
     });
     const named = await fetchEvent(
       () =>
@@ -462,7 +462,7 @@ describe("fetchEventById", () => {
       end: "",
       all_day: false,
       title: "",
-      type: "",
+      type: "unknown",
       location: null,
       occurrence: null,
     });

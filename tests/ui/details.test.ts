@@ -430,18 +430,18 @@ describe("the window's content", () => {
   });
 
   it("has no line under the title for a type it does not know at no named institution", () => {
-    const container = shownOf(detailDialog(view({ type: "performance" }), ctx, close));
+    const container = shownOf(detailDialog(view({ type: "unknown" }), ctx, close));
     expect(container.querySelector(".detail-meta")).toBeNull();
   });
 
-  it("names a type and a role it does not know by nothing, and an answer it does not know as given", () => {
+  it("names a type and a role it does not know by nothing, and an answer it does not know as unknown", () => {
     const container = shownOf(
       detailDialog(
         view({
-          type: "performance",
+          type: "unknown",
           institution_name: "Bakkedal Skole",
           creator: { name: "Lone Bech", role: "other" },
-          answer: "other",
+          answer: "unknown",
           description: "Velkommen.",
         }),
         ctx,
@@ -451,9 +451,12 @@ describe("the window's content", () => {
     expect(said(container, ".detail-meta")).toEqual(["Bakkedal Skole"]);
     expect(said(container, ".detail-heading")).toEqual(["Om begivenheden", "Deltagere", "Svar"]);
     expect(said(container, ".detail-text")).toEqual(["Velkommen."]);
-    expect(said(container, ".detail-row")).toEqual(["Oprettet af Lone Bech", "Dit svar Besvaret"]);
+    expect(said(container, ".detail-row")).toEqual([
+      "Oprettet af Lone Bech",
+      "Dit svar Svar ukendt",
+    ]);
     expect(container.querySelector(".detail-answer ha-icon")?.getAttribute("icon")).toBe(
-      "mdi:reply-outline",
+      "mdi:help-circle-outline",
     );
   });
 
@@ -473,7 +476,7 @@ describe("the window's content", () => {
   });
 
   it("calls a parents' meeting a meeting", () => {
-    const meeting = { ...MEETING, type: "parental_meeting" };
+    const meeting: CalendarEvent = { ...MEETING, type: "parental_meeting" };
     const container = shownOf(
       detailDialog(
         view({ type: "parental_meeting", description: "Dagsorden." }, meeting),
@@ -500,6 +503,7 @@ describe("the window's content", () => {
     ["declined", "Deltager ikke", "mdi:close-circle-outline"],
     ["waiting", "Ikke besvaret endnu", "mdi:help-circle-outline"],
     ["tentative", "Måske", "mdi:help-circle-outline"],
+    ["blocked", "Blokeret", "mdi:cancel"],
   ])("names the answer %s in the card's words, with its mark", (answer, word, mark) => {
     const container = shownOf(detailDialog(view({ answer }), ctx, close));
     expect(said(container, ".detail-answer")).toEqual([word]);

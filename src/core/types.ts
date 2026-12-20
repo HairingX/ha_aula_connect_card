@@ -196,8 +196,11 @@ export interface Lesson {
   teachers: string[];
   /** The room. */
   location: string | null;
-  /** "substitute" for a lesson with a substitute teacher; null for any other. */
-  status: "substitute" | null;
+  /**
+   * "substitute" for a lesson with a substitute teacher, "unknown" for a status the cards do not
+   * know; null for any other.
+   */
+  status: "substitute" | "unknown" | null;
   /** Whether it is held: false only where it is cancelled; null where Aula Connect cannot tell. */
   held: boolean | null;
   /** Whether it is a second teacher in another lesson, held at the time of it. */
@@ -217,7 +220,7 @@ export interface CalendarEvent {
   /** The event's title, as Aula gives it. */
   title: string;
   /** Aula's type of the event. */
-  type: string;
+  type: CalendarEventType;
   /** Where the event is. */
   location: string | null;
   /**
@@ -227,14 +230,35 @@ export interface CalendarEvent {
   occurrence?: Day | null;
 }
 
+/** Aula's kinds of calendar event; `other` is Aula's own kind. */
+export const CALENDAR_EVENT_TYPES = [
+  "lesson",
+  "event",
+  "holiday",
+  "presence_holiday",
+  "birthday",
+  "other",
+  "excursion",
+  "school_home_meeting",
+  "parental_meeting",
+  "performance_meeting",
+  "vacation_registration",
+] as const;
+
+/** Aula's kind of a calendar event; `unknown` for one the cards do not know. */
+export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number] | "unknown";
+
+/** What a week plan's note is: a task, such as homework, or a comment; `unknown` for another. */
+export type TaskType = "task" | "comment" | "unknown";
+
 /** A note for a day from the school's week plan: homework, something to bring, something to decide, information. */
 export interface Task {
   /** The note's id. */
   id: string | number;
   /** The day the task is for, `YYYY-MM-DD`. */
   date: string;
-  /** "task" for an assignment, "comment" for information; others are possible. */
-  type: string;
+  /** "task" for an assignment, "comment" for information. */
+  type: TaskType;
   /** The note's title, if it has one. */
   title: string | null;
   /** May hold HTML; shown as plain text. */
@@ -357,8 +381,8 @@ export interface PackChange extends PackChangeRequest {
   readonly replaces_key: string | null;
 }
 
-/** A week's weekly plan for the child, as Aula Connect tells it. */
-export type WeekPlanStatus = "published" | "empty" | "none";
+/** A week's weekly plan for the child, as Aula Connect tells it; `unknown` for another. */
+export type WeekPlanStatus = "published" | "empty" | "none" | "unknown";
 
 /** A week a range meets, with its weekly plan. */
 export interface WeekPlan {
@@ -417,7 +441,7 @@ export interface EventDetails {
   /** The event's title. */
   title: string;
   /** Aula's type of the event. */
-  type: string;
+  type: CalendarEventType;
   /** Whether the event lasts whole days. */
   all_day: boolean;
   /** The first day of an all-day event, `YYYY-MM-DD`, else an ISO 8601 date and time. */
@@ -479,8 +503,9 @@ export interface EventDetails {
 /** A guardian's answer to an invitation, as the card sends it. */
 export type EventAnswer = "accepted" | "declined";
 
-/** A guardian's answer to an invitation as Aula has it; `other` for one the cards do not know. */
-export type EventAnswerRead = "waiting" | "accepted" | "declined" | "tentative" | "other";
+/** A guardian's answer to an invitation as Aula has it; `unknown` for one the cards do not know. */
+export type EventAnswerRead =
+  "waiting" | "accepted" | "declined" | "tentative" | "blocked" | "unknown";
 
 /** The answers a guardian may give to an invitation. */
 export const EVENT_ANSWERS: readonly EventAnswer[] = ["accepted", "declined"];
@@ -575,7 +600,16 @@ export interface EventById {
  * How a child is reported sick: Aula's own presence module, IST Tabulex, not at all, or a route
  * the cards do not know.
  */
-export type SickRoute = "aula" | "tabulex" | "none" | "other";
+export type SickRoute = "aula" | "tabulex" | "none" | "unknown";
+
+/** Why a child cannot be reported sick now; `unknown` for a reason the cards do not know. */
+export type SickReportBlock =
+  | "no_route"
+  | "no_custody"
+  | "already_reported"
+  | "child_not_found"
+  | "other_institution"
+  | "unknown";
 
 /** Whether a child can be reported sick, or the report taken back, now, as Aula Connect tells it. */
 export interface SickReport {
@@ -583,8 +617,8 @@ export interface SickReport {
   readonly reported: boolean;
   /** Whether the child can be reported sick now. */
   readonly can_report: boolean;
-  /** Why it cannot, by Aula Connect's word for it; null where it can. */
-  readonly cannot_report: string | null;
+  /** Why it cannot; null where it can. */
+  readonly cannot_report: SickReportBlock | null;
   /** Whether the report can be taken back now. */
   readonly can_undo: boolean;
 }
@@ -633,10 +667,13 @@ export type PresencePhase = "expected" | "in_care" | "gone" | "not_coming" | "no
 /** Aula's kind of an institution's hours on a date; `specific` are hours changed for it. */
 export type HoursKind = "general" | "specific" | "default" | "unknown";
 
+/** What closes an institution: a named closed period, or a closed day of its hours. */
+export type ClosureReason = "closed_period" | "closed_day" | "unknown";
+
 /** What closes an institution on a date. */
 export interface Closure {
-  /** A named closed period, or a closed day of the hours; Aula Connect's word for it. */
-  readonly reason: string;
+  /** What closes it. */
+  readonly reason: ClosureReason;
   /** The period's name, such as "Juleferie"; null for a closed day. */
   readonly name: string | null;
   /** The period's first day; null for a closed day. */
@@ -757,13 +794,16 @@ export interface ThreadList {
   remembered_stale: boolean;
 }
 
+/** Where a vacation comes from; `unknown` for a source the cards do not know. */
+export type VacationSource = "registered" | "request" | "unknown";
+
 /**
  * A vacation of a child: the family's registration, or a run of a vacation request's days answered
  * not coming.
  */
 export interface Vacation {
-  /** Where it comes from: `registered` or `request`, as Aula Connect names them. */
-  readonly source: string;
+  /** Where it comes from: the family's registration, or a request answered not coming. */
+  readonly source: VacationSource;
   /** Aula's id of a registration; null for a request. */
   readonly vacation_id: number | null;
   /** Aula's id of the request's answer; null for a registration. */
@@ -795,7 +835,7 @@ export interface VacationDay {
 }
 
 /** Why one day of a vacation request cannot be answered. */
-export type RequestDayLock = "today_or_past" | "closed" | "deadline";
+export type RequestDayLock = "today_or_past" | "closed" | "deadline" | "unknown";
 
 /** The earliest and latest times of a day an answer is held to, "HH:MM", both included. */
 export interface Bounds {
@@ -905,8 +945,8 @@ export interface MessageSender {
   own: boolean;
 }
 
-/** What can be attached to a message: a picture or a video is `media`; one not known is `other`. */
-export const ATTACHMENT_KINDS = ["file", "media", "link", "document", "other"] as const;
+/** What can be attached to a message: a picture or a video is `media`; one not known is `unknown`. */
+export const ATTACHMENT_KINDS = ["file", "media", "link", "document", "unknown"] as const;
 
 /** What is attached to a message. */
 export interface MessageAttachment {
@@ -923,7 +963,7 @@ export interface MessageAttachment {
 
 /**
  * What a message of a thread is: one written, edited or an automatic reply, one deleted, or a note
- * that people were added or removed; one not known is `other`.
+ * that people were added or removed; one not known is `unknown`.
  */
 export const MESSAGE_KINDS = [
   "message",
@@ -932,7 +972,7 @@ export const MESSAGE_KINDS = [
   "auto_reply",
   "recipients_added",
   "recipients_removed",
-  "other",
+  "unknown",
 ] as const;
 
 /** A message of a thread. */
@@ -1230,8 +1270,29 @@ export const PLAN_LOCKS = [
   "no_custody",
 ] as const;
 
-/** Why a day cannot be planned. */
-export type PlanLock = (typeof PLAN_LOCKS)[number];
+/** Why a day cannot be planned; `unknown` for a reason the cards do not know. */
+export type PlanLock = (typeof PLAN_LOCKS)[number] | "unknown";
+
+/** Whom a way home names: a guardian, a name saved to fetch the child, or a child. */
+export type PersonKind = "guardian" | "pickup_name" | "child" | "unknown";
+
+/** Whom a way home names, as Aula Connect reads Aula's text of it. */
+export interface Person {
+  /** Aula's text as it is, "Lise Testesen (Mor)". */
+  readonly text: string;
+  /** The name in the text; null where it has none. */
+  readonly name: string | null;
+  /** What a guardian or a name saved is to the child, "Mor"; null for none. */
+  readonly relation: string | null;
+  /** A child's group, "3.A"; null for none. */
+  readonly group: string | null;
+  /** Whom it names; null where it matches no one Aula Connect knows of. */
+  readonly kind: PersonKind | null;
+  /** Aula's id of a name saved to fetch the child; null for any other. */
+  readonly pickup_id: number | null;
+  /** The name's identity; null where it has none. */
+  readonly key: string | null;
+}
 
 /** A spare-time activity a child is sent to, "HH:MM" to "HH:MM". */
 export interface SpareTime {
@@ -1247,14 +1308,14 @@ export interface SpareTime {
 export interface Plan {
   /** Aula's id of it; null for none. */
   readonly id: number | null;
-  /** How the child goes home; null where none is chosen, or Aula's is one the cards do not know. */
-  readonly exit_type: PlanType | null;
+  /** How the child goes home; `unknown` for a way the cards do not know; null where none is chosen. */
+  readonly exit_type: PlanType | "unknown" | null;
   /** When the child comes. */
   readonly entry: string | null;
   /** When the child goes. */
   readonly exit: string | null;
   /** Who collects the child, or the child it goes home with. */
-  readonly exit_with: string | null;
+  readonly exit_with: Person | null;
   /** When a child that decides itself may go, from. */
   readonly self_decider_start: string | null;
   /** When a child that decides itself may go, until. */
@@ -1263,8 +1324,8 @@ export interface Plan {
   readonly comment: string | null;
   /** The spare-time activity the child is sent to. */
   readonly spare_time: SpareTime | null;
-  /** How it repeats. */
-  readonly repeat: PlanRepeat;
+  /** How it repeats; `unknown` for a repeat the cards do not know. */
+  readonly repeat: PlanRepeat | "unknown";
   /** Whether it is one of a series, as Aula Connect tells it. */
   readonly in_series: boolean;
   /** The first day of its series; null for none. */
@@ -1272,7 +1333,7 @@ export interface Plan {
   /** The last day of its series; null for none, or no end. */
   readonly repeat_to: Day | null;
   /** Which weeks a series every other week is in, as Aula labels it; null for any other. */
-  readonly parity: WeekParity | null;
+  readonly parity: WeekParity | "unknown" | null;
   /** When the child leaves: its exit, or the end of a self-decider's interval. */
   readonly leaves_by: string | null;
   /** Whether a time is outside the institution's hours. */

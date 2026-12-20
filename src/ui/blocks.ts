@@ -36,6 +36,7 @@ import {
   headingOf,
   icon,
   label,
+  LESSON_STATUSES,
   more,
   nowLabel,
   opensWindow,
@@ -219,12 +220,10 @@ function importantBlock(part: Part, ctx: ViewContext, options: BlockOptions): Te
   </div>`;
 }
 
-function statusIcon(): unknown {
-  return icon("mdi:account-switch-outline");
-}
-
 function statusLabel(status: LessonStatus | undefined, ctx: ViewContext): unknown {
-  return status ? label(html`${statusIcon()}${ctx.t("substitute")}`) : nothing;
+  if (!status) return nothing;
+  const [word, mark] = LESSON_STATUSES[status.kind];
+  return label(html`${icon(mark)}${ctx.t(word)}`);
 }
 
 function subjectName(row: LessonRow, ctx: ViewContext): TemplateResult {
@@ -311,7 +310,7 @@ export function renderDayBar(
           [entry.row.subject, ...entry.row.also].map((subject) => subject.name).join(", "),
           entry.row.block.start,
           entry.row.block.end,
-          entry.row.status ? ctx.t("substitute") : undefined,
+          entry.row.status ? ctx.t(LESSON_STATUSES[entry.row.status.kind][0]) : undefined,
         );
   // A bar that opens its items says each on its button; one that does not, in a list of its own.
   const shell = (
@@ -347,7 +346,7 @@ export function renderDayBar(
           `${place(entry.from, entry.to)}; ${subjectColor(entry.row.subject)}`,
           html`<span class="bar-name">${aula(entry.row.subject.name, ctx)}</span
             ><span class="bar-short">${aula(entry.row.subject.short, ctx)}</span>${
-              entry.row.status ? statusIcon() : nothing
+              entry.row.status ? icon(LESSON_STATUSES[entry.row.status.kind][1]) : nothing
             }`,
           () => ({ kind: "lesson", row: entry.row }),
           entry.row.block.start,

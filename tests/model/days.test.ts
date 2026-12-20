@@ -29,7 +29,7 @@ function day(fields: Partial<DayView>): DayView {
   };
 }
 
-function event(type: string): CalendarEvent {
+function event(type: CalendarEvent["type"]): CalendarEvent {
   return allDay("e", "Begivenhed", type, "2026-10-27", "2026-10-27");
 }
 

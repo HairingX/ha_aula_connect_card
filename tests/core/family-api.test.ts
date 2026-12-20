@@ -94,7 +94,7 @@ describe("the commands that act", () => {
   it("takes a check it cannot read as one that may report nothing, along a route it does not know", async () => {
     sendingOffContract();
     const nothing = {
-      route: "other",
+      route: "unknown",
       sick_report: { reported: false, can_report: false, cannot_report: null, can_undo: false },
     };
     await expect(checkSick(answering(null), IDA)).resolves.toEqual(nothing);
@@ -227,7 +227,7 @@ describe("the commands that act", () => {
       ),
     ).resolves.toEqual([
       {
-        source: "",
+        source: "unknown",
         vacation_id: null,
         vacation_request_id: null,
         start: "2026-12-01",

@@ -10,7 +10,7 @@ import type { ViewContext } from "../core/context.ts";
 import { addDays, instant, localTime, startOfWeek } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { CalendarEvent, Child, ChildDay, Day, Plan, PlansData } from "../core/types.ts";
+import type { CalendarEvent, Child, ChildDay, Day, Plan } from "../core/types.ts";
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
 import { eventKey, type DayView } from "./days.ts";
 import { lastAttended } from "./facts.ts";
@@ -26,14 +26,13 @@ import {
 import type { Focus } from "./focus.ts";
 import { schoolHours } from "./lessons.ts";
 import type { NoteView } from "./notes.ts";
-import { plansFor } from "./plans.ts";
 
 /**
  * How a child's presence is shown. `ask` is a child sick the school day before, not yet checked
  * in: perhaps still sick; `late` is a child not checked in once the time it was to come has
  * passed.
  */
-export type PresenceKind = "sick" | "ask" | "late" | "here" | "home" | "away";
+export type PresenceKind = "sick" | "ask" | "late" | "here" | "home" | "away" | "unknown";
 
 /** A child's presence today, in a word or two. */
 export interface PresenceView {
@@ -90,8 +89,8 @@ export interface OverviewChild {
   readonly showsInstitution: boolean;
 }
 
-/** Where a child is in a day: still to come, there, or gone again. */
-export type TilePhase = "coming" | "here" | "gone";
+/** Where a child is in a day: still to come, there, gone again, or not known. */
+export type TilePhase = "coming" | "here" | "gone" | "unknown";
 
 /** A time marked on the clock: when the child is due, is late since, or goes home. */
 export interface ClockMark {
@@ -115,8 +114,6 @@ export interface TileView {
   readonly changed: boolean;
   /** The day's plan, as Coming and going has it; null for none, none read, or a day off. */
   readonly plan: Plan | null;
-  /** The child's coming and going it is read from, which names who collects it. */
-  readonly plans: PlansData | undefined;
   /** When the child is to come, "HH:MM". */
   readonly entry: string | undefined;
   /** When the child is to go, "HH:MM". */
@@ -253,6 +250,8 @@ export function presenceOf(
         ? view("late", "presenceNotIn")
         : undefined;
     }
+    case "unknown":
+      return view("unknown", "presenceUnknown");
     default:
       return undefined;
   }
@@ -262,18 +261,20 @@ export function presenceOf(
  * Returns where a child is in a date and when it comes and goes, from what Aula Connect tells of
  * the date: none of the times on a date it is closed or on vacation.
  */
-export function tileOf(
-  day: ChildDay | undefined,
-  plans: PlansData | undefined,
-  ctx: ViewContext,
-): TileView {
+export function tileOf(day: ChildDay | undefined, ctx: ViewContext): TileView {
   const kind = day?.kind ?? null;
   const off = kind === "closed" || kind === "vacation" ? kind : undefined;
   const presence = day?.presence;
   const checkIn = presence?.check_in ?? undefined;
   const checkOut = presence?.check_out ?? undefined;
   const phase: TilePhase =
-    presence?.phase === "gone" ? "gone" : presence?.phase === "in_care" ? "here" : "coming";
+    presence?.phase === "gone"
+      ? "gone"
+      : presence?.phase === "in_care"
+        ? "here"
+        : presence?.phase === "unknown"
+          ? "unknown"
+          : "coming";
   const plan = off === undefined ? (day?.planned ?? null) : null;
   const entry = plan?.entry ?? undefined;
   const exit = plan?.exit ?? undefined;
@@ -297,7 +298,6 @@ export function tileOf(
     close: day?.institution.hours?.close ?? null,
     changed: day?.institution.hours?.kind === "specific",
     plan,
-    plans,
     entry,
     exit,
     checkIn,
@@ -339,11 +339,10 @@ function childOf(
       : undefined;
   const today = basis.dates.get(ctx.today);
   const from = basis.focus.day ?? ctx.today;
-  const plans = plansFor(snapshot, basis.child)?.data;
   const hoursToday = schoolHours(dayIn(basis, ctx.today)?.lessons ?? []);
   const day = basis.focus.day;
   const shown = day === undefined ? undefined : basis.dates.get(day);
-  const tile = tileOf(shown, plans, ctx);
+  const tile = tileOf(shown, ctx);
   return {
     basis,
     child: basis.child,

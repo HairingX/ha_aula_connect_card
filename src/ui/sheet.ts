@@ -682,7 +682,7 @@ class Sheet {
           t("kgDiscardKeeps", {
             name: possessive(kid.name, ctx),
             day,
-            line: dayLine(kid.on.day.plan, kid.on.data, ctx),
+            line: dayLine(kid.on.day.plan, ctx),
           }),
         )
       : others.length > 0
@@ -773,7 +773,7 @@ class Sheet {
                             name: possessive(name, ctx),
                             day: formatWeekdayShortDate(this.#day, ctx.language),
                           })
-                        : dayLine(saved.plan, saved.data, ctx)
+                        : dayLine(saved.plan, ctx)
                     }</span
                   >
                 </span>
@@ -2920,7 +2920,7 @@ class Sheet {
           <p class="detail-meta">${kid.name}, ${formatDay(this.#day, ctx.language)}</p>
         </div>
       </header>
-      <p>${t("kgDeleteSays", { name, day, line: planLine(plan, kid.on.data, ctx) })}</p>
+      <p>${t("kgDeleteSays", { name, day, line: planLine(plan, ctx) })}</p>
       <p class="window-note">${t("kgCannotUndo")}</p>
       ${step.busy ? html`<p class="window-note">${t("kgDeletingNow", { name })}</p>` : nothing}
       ${
@@ -3051,6 +3051,7 @@ const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {
   no_custody: "kgLockedNoCustody",
   too_far: "kgLockedTooFar",
   unsupported: "kgLockedUnsupported",
+  unknown: "kgLockedUnknown",
 };
 
 const REPEAT_CHOICES: Readonly<Record<PlanRepeat, TextKey>> = {

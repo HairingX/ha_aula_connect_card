@@ -150,9 +150,9 @@ describe("a child's presence", () => {
       { kind: "here", key: "presencePlacement" },
     ],
     [
-      "nothing for a state it does not know, whatever times it has",
+      "unknown for a state it does not know, whatever times it has",
       { presence: presence("unknown", { check_in: "07:10" }) },
-      undefined,
+      { kind: "unknown", key: "presenceUnknown", time: undefined },
     ],
     [
       "gone home without a time",
@@ -171,7 +171,7 @@ describe("a child's presence", () => {
       planned: sentPlan({ entry: "07:45" }),
     });
     expect(presenceOf(coming, ctx)).toMatchObject({ kind: "late" });
-    expect(tileOf(coming, undefined, ctx)).toMatchObject({ phase: "coming" });
+    expect(tileOf(coming, ctx)).toMatchObject({ phase: "coming" });
   });
 
   it("is late only once the time it was to come has passed, and until today is over", () => {
@@ -222,11 +222,11 @@ describe("a child's tile", () => {
       presence: presence("not_arrived"),
       planned: sentPlan({ entry: "07:45" }),
     });
-    const tile = tileOf(coming, undefined, ctx);
+    const tile = tileOf(coming, ctx);
     expect(tile).toMatchObject({ phase: "coming", entry: "07:45" });
     expect(tile.mark).toEqual({ time: "07:45", kind: "late" });
     const early = contextOf(scenarioNamed("thu-0715"));
-    expect(tileOf(coming, undefined, early).mark).toEqual({ time: "07:45", kind: "due" });
+    expect(tileOf(coming, early).mark).toEqual({ time: "07:45", kind: "due" });
   });
 
   it("waits for a child there to go home by its plan, marking when", () => {
@@ -234,12 +234,12 @@ describe("a child's tile", () => {
       presence: presence("present", { check_in: "07:05" }),
       planned: sentPlan({ exit: "16:00" }),
     });
-    expect(tileOf(there, undefined, ctx)).toMatchObject({
+    expect(tileOf(there, ctx)).toMatchObject({
       phase: "here",
       exit: "16:00",
       mark: { time: "16:00", kind: "home" },
     });
-    expect(tileOf(today({ presence: presence("present") }), undefined, ctx).mark).toBeUndefined();
+    expect(tileOf(today({ presence: presence("present") }), ctx).mark).toBeUndefined();
   });
 
   it("tells no time to come or go or plan on a date the child is off, and the closure's name", () => {
@@ -252,7 +252,7 @@ describe("a child's tile", () => {
       },
       planned: sentPlan({ entry: "08:00", exit: "16:00" }),
     });
-    expect(tileOf(closed, undefined, ctx)).toMatchObject({
+    expect(tileOf(closed, ctx)).toMatchObject({
       off: "closed",
       closure: "Juleferie",
       plan: null,
@@ -260,7 +260,7 @@ describe("a child's tile", () => {
       exit: undefined,
       mark: undefined,
     });
-    expect(tileOf(today({ kind: "vacation" }), undefined, ctx)).toMatchObject({
+    expect(tileOf(today({ kind: "vacation" }), ctx)).toMatchObject({
       off: "vacation",
       closure: null,
     });
@@ -271,11 +271,11 @@ describe("a child's tile", () => {
       today({
         institution: { open: true, hours: { open: "06:30", close: "13:00", kind }, closure: null },
       });
-    expect(tileOf(hours("specific"), undefined, ctx)).toMatchObject({
+    expect(tileOf(hours("specific"), ctx)).toMatchObject({
       close: "13:00",
       changed: true,
     });
-    expect(tileOf(hours("general"), undefined, ctx)).toMatchObject({
+    expect(tileOf(hours("general"), ctx)).toMatchObject({
       close: "13:00",
       changed: false,
     });
@@ -283,12 +283,12 @@ describe("a child's tile", () => {
 
   it("says how long a child gone home was there, and marks nothing", () => {
     const gone = today({ presence: presence("gone", { check_in: "07:32", check_out: "14:47" }) });
-    expect(tileOf(gone, undefined, ctx)).toMatchObject({
+    expect(tileOf(gone, ctx)).toMatchObject({
       phase: "gone",
       stayed: 435,
       mark: undefined,
     });
-    expect(tileOf(today({ presence: presence("gone") }), undefined, ctx).stayed).toBeUndefined();
+    expect(tileOf(today({ presence: presence("gone") }), ctx).stayed).toBeUndefined();
   });
 
   it("marks no clock on another date", () => {
@@ -297,12 +297,12 @@ describe("a child's tile", () => {
       presence: presence("upcoming"),
       planned: sentPlan({ entry: "08:00" }),
     });
-    expect(tileOf(tomorrow, undefined, ctx)).toMatchObject({
+    expect(tileOf(tomorrow, ctx)).toMatchObject({
       phase: "coming",
       entry: "08:00",
       mark: undefined,
     });
-    expect(tileOf(undefined, undefined, ctx)).toMatchObject({ phase: "coming", plan: null });
+    expect(tileOf(undefined, ctx)).toMatchObject({ phase: "coming", plan: null });
   });
 });
 

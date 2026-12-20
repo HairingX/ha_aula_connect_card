@@ -9,7 +9,15 @@
 
 import type { DayPeriods } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { Day, Plan, PlanRepeat, PlanRequest, PlansData, PlanType } from "../core/types.ts";
+import type {
+  Day,
+  Person,
+  Plan,
+  PlanRepeat,
+  PlanRequest,
+  PlansData,
+  PlanType,
+} from "../core/types.ts";
 
 /** A day of a series changed alone, or the series from it. */
 export type PlanScope = "day" | "series";
@@ -132,9 +140,10 @@ function exists(year: number, month: number, date: number): boolean {
 /** Returns a plan of a day as the sheet holds it; a day without one has no values. */
 export function valuesOf(plan: Plan | null): PlanValues {
   const exitWith = (type: PlanType): string =>
-    plan?.exit_type === type ? (plan.exit_with ?? "") : "";
+    plan?.exit_type === type ? (plan.exit_with?.text ?? "") : "";
+  // A way home or a repeat the cards do not know is none the form can write.
   return {
-    type: plan?.exit_type ?? null,
+    type: plan?.exit_type === "unknown" ? null : (plan?.exit_type ?? null),
     entry: plan?.entry ?? "",
     exit: plan?.exit ?? "",
     selfStart: plan?.self_decider_start ?? "",
@@ -146,7 +155,7 @@ export function valuesOf(plan: Plan | null): PlanValues {
     spareStart: plan?.spare_time?.start ?? "",
     spareEnd: plan?.spare_time?.end ?? "",
     spareComment: plan?.spare_time?.comment ?? "",
-    repeat: plan?.repeat ?? "never",
+    repeat: plan?.repeat === "unknown" ? "never" : (plan?.repeat ?? "never"),
     repeatTo: plan?.repeat_to ?? "",
   };
 }
@@ -225,6 +234,11 @@ export function requestOf(values: PlanValues, day: Day, scope: PlanScope | undef
   };
 }
 
+// Whom a way home written names: its text alone, as Aula Connect has not read it yet.
+function writtenPerson(text: string): Person {
+  return { text, name: null, relation: null, group: null, kind: null, pickup_id: null, key: null };
+}
+
 /** Returns the plan a request saves, as Aula Connect sends a plan; what Aula adds is unset. */
 export function planOf(request: PlanRequest): Plan {
   return {
@@ -232,7 +246,7 @@ export function planOf(request: PlanRequest): Plan {
     exit_type: request.exit_type,
     entry: request.entry,
     exit: request.exit,
-    exit_with: request.exit_with,
+    exit_with: request.exit_with === null ? null : writtenPerson(request.exit_with),
     self_decider_start: request.self_decider_start,
     self_decider_end: request.self_decider_end,
     comment: request.comment,
@@ -265,8 +279,14 @@ export function minutesOf(clock: string): number {
 }
 
 /** Tells whether a series from `from`, repeating as told until `to`, covers `day`. */
-export function seriesCovers(repeat: PlanRepeat, to: Day | null, from: Day, day: Day): boolean {
-  if (repeat === "never" || (to !== null && day > to)) return day === from;
+export function seriesCovers(
+  repeat: PlanRepeat | "unknown",
+  to: Day | null,
+  from: Day,
+  day: Day,
+): boolean {
+  // A repeat the cards do not know covers no day they can tell but its first.
+  if (repeat === "never" || repeat === "unknown" || (to !== null && day > to)) return day === from;
   const weeks = Math.round((Date.parse(day) - Date.parse(from)) / 86_400_000) / 7;
   return Number.isInteger(weeks) && weeks >= 0 && (repeat === "weekly" || weeks % 2 === 0);
 }

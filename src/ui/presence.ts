@@ -46,7 +46,6 @@ import {
   type ChildDay,
   type OpeningHours,
   type Plan,
-  type PlansData,
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
 import { childDaysOf, dayGoesOn, offOn, type DayOff } from "../model/facts.ts";
@@ -330,7 +329,7 @@ function writtenPlan(record: PlanRecord, on: PlanOn, day: Day): Plan {
 
 /** Returns what a record says was written, in a line. */
 function writtenLine(record: PlanRecord, on: PlanOn, day: Day, ctx: ViewContext): string {
-  return dayLine(writtenPlan(record, on, day), on.data, ctx);
+  return dayLine(writtenPlan(record, on, day), ctx);
 }
 
 // What a record's line says of what was written, by where its save stands.
@@ -384,7 +383,7 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions
   const { on, record, listed } = row;
   const { state, online } = actions;
   const name = state.face(row.item.family.child).name;
-  const now = dayLine(on.day.plan, on.data, ctx);
+  const now = dayLine(on.day.plan, ctx);
   const offline = online ? "" : t("kgSuffixOffline");
   const said = listed && listedText(state, listed, ctx);
   const hint = !checks(listed)
@@ -1083,10 +1082,10 @@ export class RecordsLink {
 }
 
 /** Says how a child goes home by a plan, as the overview's line: "Hentes 15.30 af Mor". */
-function goesHome(plan: Plan | null, data: PlansData, ctx: ViewContext): string | undefined {
+function goesHome(plan: Plan | null, ctx: ViewContext): string | undefined {
   if (!plan) return undefined;
   return (
-    leaveText(plan, data, ctx) ??
+    leaveText(plan, ctx) ??
     (plan.entry === null ? undefined : ctx.t("planComes", { time: clockText(plan.entry, ctx) }))
   );
 }
@@ -1118,7 +1117,7 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
   const { locked } = on.day;
   // A day off keeps the plan of its series, which it does not follow.
   return {
-    line: off === undefined ? goesHome(on.day.plan, on.data, ctx) : t(LOCKS[off]),
+    line: off === undefined ? goesHome(on.day.plan, ctx) : t(LOCKS[off]),
     why:
       locked !== null
         ? off !== undefined
@@ -1149,13 +1148,13 @@ export function overviewTimes(
   const { on, record } = row;
   if (!on) return nothing;
   // A day off keeps the plan of its series, which it does not follow.
-  const now = row.off === undefined ? goesHome(on.day.plan, on.data, ctx) : t(LOCKS[row.off]);
+  const now = row.off === undefined ? goesHome(on.day.plan, ctx) : t(LOCKS[row.off]);
   const { child } = row.item.family;
   const shown = record
     ? recordLine(
         record,
         now ?? t("planNone"),
-        goesHome(writtenPlan(record, on, day), on.data, ctx) ?? t("planNone"),
+        goesHome(writtenPlan(record, on, day), ctx) ?? t("planNone"),
         ctx,
       )
     : undefined;
