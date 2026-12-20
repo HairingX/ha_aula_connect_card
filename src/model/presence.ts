@@ -1,16 +1,15 @@
 /**
  * Coming and going's times as the sheet that changes them holds them: a day's values for several children
  * at once, each child's own where they differ, what is sent for each child and whether anything
- * changed against Aula's plan, checked as Aula checks it; times and days written as people write
- * them; and the day that matters on Times.
+ * changed against Aula's plan; times and days written as people write them; and the day that
+ * matters on Times.
  *
  * @packageDocumentation
  */
 
-import { addDays, type DayPeriods } from "../core/dates.ts";
+import type { DayPeriods } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Day, Plan, PlanRepeat, PlanRequest, PlansData, PlanType } from "../core/types.ts";
-import { PICKUP_NAME_MAX, PICKUP_NAME_MIN, PLAN_AHEAD_WEEKS, PLAN_COMMENT_MAX } from "./plans.ts";
 
 /** A day of a series changed alone, or the series from it. */
 export type PlanScope = "day" | "series";
@@ -198,44 +197,31 @@ export function exitWith(values: PlanValues): string | null {
 }
 
 /**
- * Returns the plan the values save for a day: the times the institution lets the family set, and
- * none of those it does not, as Aula's own page sends them. A day of a series changed alone
- * repeats never and keeps the series' end, as Aula's page sends it.
+ * Returns the plan the values save for a day, as they are written; `scope` says, for a day of a
+ * series, whether the day alone is saved, which the sheet shows without a repeat, or the series
+ * from it.
  */
-export function requestOf(
-  values: PlanValues,
-  data: PlansData,
-  day: Day,
-  scope: PlanScope | undefined,
-  plan: Plan | null,
-): PlanRequest {
-  const { fields } = data;
-  const self = values.type === "self_decider";
-  const alone = scope === "day";
-  const repeat = alone ? "never" : values.repeat;
+export function requestOf(values: PlanValues, day: Day, scope: PlanScope | undefined): PlanRequest {
+  const repeat = scope === "day" ? "never" : values.repeat;
   return {
     date: day,
     exit_type: values.type,
-    entry: fields.entry ? values.entry || null : null,
-    exit: fields.exit && !self ? values.exit || null : null,
+    entry: values.entry || null,
+    exit: values.exit || null,
     exit_with: exitWith(values),
-    self_decider_start: self ? values.selfStart || null : null,
-    self_decider_end: self ? values.selfEnd || null : null,
+    self_decider_start: values.selfStart || null,
+    self_decider_end: values.selfEnd || null,
     comment: values.comment.trim() || null,
-    spare_time:
-      fields.spare_time && values.spare
-        ? {
-            start: values.spareStart,
-            end: values.spareEnd,
-            comment: values.spareComment.trim() || null,
-          }
-        : null,
+    spare_time: values.spare
+      ? {
+          start: values.spareStart || null,
+          end: values.spareEnd || null,
+          comment: values.spareComment.trim() || null,
+        }
+      : null,
     repeat,
-    repeat_to: alone
-      ? (plan?.repeat_to ?? null)
-      : repeat === "never"
-        ? null
-        : values.repeatTo || null,
+    repeat_to: repeat === "never" ? null : values.repeatTo || null,
+    scope: scope ?? null,
   };
 }
 
@@ -250,7 +236,14 @@ export function planOf(request: PlanRequest): Plan {
     self_decider_start: request.self_decider_start,
     self_decider_end: request.self_decider_end,
     comment: request.comment,
-    spare_time: request.spare_time,
+    spare_time:
+      request.spare_time?.start && request.spare_time.end
+        ? {
+            start: request.spare_time.start,
+            end: request.spare_time.end,
+            comment: request.spare_time.comment,
+          }
+        : null,
     repeat: request.repeat,
     in_series: false,
     repeat_from: null,
@@ -278,11 +271,6 @@ export function seriesCovers(repeat: PlanRepeat, to: Day | null, from: Day, day:
   return Number.isInteger(weeks) && weeks >= 0 && (repeat === "weekly" || weeks % 2 === 0);
 }
 
-/** The last day a repeat may end on: 52 weeks from today, as far as Aula plans. */
-export function lastPlanDay(today: Day): Day {
-  return addDays(today, PLAN_AHEAD_WEEKS * 7);
-}
-
 /** Why a child's values cannot be saved, at the sheet's field that says it. */
 export interface Problem {
   /** The field, by its id in the sheet. */
@@ -291,32 +279,9 @@ export interface Problem {
   readonly key: TextKey;
   /** Its values: the child's `name` and what else it names. */
   readonly values: Readonly<Record<string, string | number>>;
+  /** What is said, already worded, for a refusal Aula Connect sent; undefined for the sheet's own. */
+  readonly text?: string;
 }
-
-/** What a child's values are checked against besides its plans. */
-export interface CheckOf {
-  /** The child's name, as shown. */
-  readonly name: string;
-  /** The child's id, for its own fields. */
-  readonly id: number;
-  /** The day. */
-  readonly day: Day;
-  /** Today. */
-  readonly today: Day;
-  /** The institution's hours that day; undefined where not told. */
-  readonly hours: { readonly open: string; readonly close: string } | undefined;
-  /** Whether a day of a series is changed alone. */
-  readonly scope: PlanScope | undefined;
-  /** Whether `who` is a name the family adds, which must have 2 to 100 characters. */
-  readonly newName: boolean;
-}
-
-const EXIT_MISSING: Readonly<Record<PlanType, TextKey>> = {
-  picked_up_by: "kgNeedPickedUp",
-  self_decider: "kgNeedGoes",
-  send_home: "kgNeedSentHome",
-  go_home_with: "kgNeedGoes",
-};
 
 /** The label of the time a child leaves at, as the way home names it. */
 export const EXIT_LABELS: Readonly<Record<PlanType, TextKey>> = {
@@ -325,68 +290,3 @@ export const EXIT_LABELS: Readonly<Record<PlanType, TextKey>> = {
   send_home: "kgExitSentHome",
   go_home_with: "kgExitGoes",
 };
-
-/**
- * Returns why a child's values cannot be saved, checked as Aula's page checks them and against
- * its institution's hours, in the order of the sheet's fields; none where they can.
- */
-export function problemsOf(values: PlanValues, data: PlansData, check: CheckOf): Problem[] {
-  const found: Problem[] = [];
-  const say = (field: string, key: TextKey, more: Record<string, string | number> = {}): void => {
-    found.push({ field, key, values: { name: check.name, ...more } });
-  };
-  const { fields } = data;
-  const { type } = values;
-  const self = type === "self_decider";
-  if (data.types.length > 0 && type === null) say("type", "kgNeedType");
-  const exits = fields.exit && type !== null && !self;
-  if (exits && values.exit === "") say("exit", EXIT_MISSING[type]);
-  if (type === "picked_up_by" && values.who.trim() === "") say("who", "kgNeedWho");
-  const name = values.who.trim().length;
-  if (
-    type === "picked_up_by" &&
-    check.newName &&
-    name > 0 &&
-    (name < PICKUP_NAME_MIN || name > PICKUP_NAME_MAX)
-  )
-    say("who", "kgNameLength");
-  if (type === "go_home_with" && values.with === "") say(`with-${String(check.id)}`, "kgNeedWith");
-  if (self) {
-    if (values.selfStart === "") say("selfStart", "kgNeedSelfStart");
-    if (values.selfEnd === "") say("selfEnd", "kgNeedSelfEnd");
-    else if (values.selfStart !== "" && values.selfStart >= values.selfEnd)
-      say("selfEnd", "kgSelfOrder");
-  }
-  if (fields.entry && values.entry === "") say("entry", "kgNeedEntry");
-  else if (fields.entry && exits && values.exit !== "" && values.entry >= values.exit)
-    say("entry", "kgEntryOrder", { exit: type });
-  else if (fields.entry && self && values.selfStart !== "" && values.entry >= values.selfStart)
-    say("selfStart", "kgSelfAfterEntry");
-  const { hours } = check;
-  if (hours) {
-    const times: [string, string][] = [
-      ["entry", fields.entry ? values.entry : ""],
-      ["exit", exits ? values.exit : ""],
-      ["selfStart", self ? values.selfStart : ""],
-      ["selfEnd", self ? values.selfEnd : ""],
-    ];
-    const outside = times.find(
-      ([, time]) => time !== "" && (time < hours.open || time > hours.close),
-    );
-    if (outside) say(outside[0], "kgOutsideHours", { open: hours.open, close: hours.close });
-  }
-  if (values.comment.length > PLAN_COMMENT_MAX)
-    say("comment", "kgTooLong", { n: values.comment.length - PLAN_COMMENT_MAX });
-  if (fields.spare_time && values.spare) {
-    if (values.spareStart === "" || values.spareEnd === "") say("spareStart", "kgNeedSpare");
-    else if (values.spareStart >= values.spareEnd) say("spareEnd", "kgSpareOrder");
-    if (values.spareComment.length > PLAN_COMMENT_MAX)
-      say("spareComment", "kgTooLong", { n: values.spareComment.length - PLAN_COMMENT_MAX });
-  }
-  if (check.scope !== "day" && values.repeat !== "never" && values.repeatTo !== "") {
-    if (values.repeatTo < check.day) say("repeatTo", "kgEndBefore", { day: check.day });
-    else if (values.repeatTo > lastPlanDay(check.today))
-      say("repeatTo", "kgEndFar", { day: lastPlanDay(check.today) });
-  }
-  return found;
-}

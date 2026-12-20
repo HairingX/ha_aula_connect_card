@@ -118,7 +118,7 @@ describe("a child's days", () => {
       null,
       "unknown",
     ]);
-    expect(day?.presence).toMatchObject({ state: "unknown", phase: "unknown", check_in: "07:05" });
+    expect(day?.presence).toMatchObject({ state: "unknown", phase: "unknown", check_in: null });
     expect([day?.planned, day?.school, day?.holiday, day?.wrote]).toEqual([
       null,
       null,
@@ -195,6 +195,7 @@ describe("plan_parsed_into_the_old_internal_fields", () => {
             },
             locked: null,
             bounds: null,
+            listed: [],
           },
         ],
         types: [],

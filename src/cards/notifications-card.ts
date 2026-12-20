@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import type { NotificationKinds } from "../core/limits.ts";
 import type { TemplateResult } from "lit/html.js";
 
 import { fetchNotificationItems } from "../core/api.ts";
@@ -23,8 +24,11 @@ import { openClear, renderNotifications } from "../ui/notifications.ts";
 import { turnedOff } from "../ui/primitives.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
+/** The children's view, and what clearing each kind of what is unread does, as Aula Connect tells it. */
+type NotificationsView = FamilyView & { readonly kinds: NotificationKinds };
+
 /** The overview of what is unread. */
-export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyView> {
+export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, NotificationsView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
   readonly #items = this.loads<NotificationItems>();
@@ -44,8 +48,11 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
     snapshot: StoreSnapshot,
     config: CommonConfig,
     ctx: ViewContext,
-  ): FamilyView {
-    return familyView(snapshot, config.children, ctx.today);
+  ): NotificationsView {
+    return {
+      ...familyView(snapshot, config.children, ctx.today),
+      kinds: snapshot.notificationKinds,
+    };
   }
 
   // After ten minutes without a touch on a wall, every area is shown again.
@@ -61,13 +68,14 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
 
   // An area's items are asked when it is shown, and again each time what is unread of it changes.
   protected override content(
-    view: FamilyView,
+    view: NotificationsView,
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
     const entry = sourceOf(view.children, "unread");
     if (entry === undefined) return turnedOff("notificationsOff", ctx.t);
     const unread = this.feeds.get(this.connection, entry.entry_id, "unread");
+    const { kinds } = view;
     const area = areaNamed(currentArea() ?? null);
     this.#area = area?.slug;
     const now = area && unread.data?.[area.kind];
@@ -89,6 +97,7 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
         items,
         pathOf: (item, kind) => itemPath(item, kind, reads, DEFAULT_PATHS),
         clears: entry.allowed.includes("clear_notifications"),
+        kinds,
         choose: (chosen) => {
           writeArea(chosen?.slug);
           this.requestUpdate();
@@ -97,6 +106,7 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
           openClear(
             this,
             entry,
+            kinds,
             kind,
             () => this.feeds.get(this.connection, entry.entry_id, "unread").data,
             items?.data?.notifications,

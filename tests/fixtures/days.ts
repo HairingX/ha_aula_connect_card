@@ -138,7 +138,7 @@ export function weekDays(
   range: DayRange,
   more: (date: string) => Wire = () => ({}),
 ): Wire {
-  const timetable = (data?.lessons.length ?? 0) > 0;
+  const timetable = (data?.lessons?.length ?? 0) > 0;
   return daysEvent(range, (date) => {
     const lessons = (data?.lessons ?? [])
       .filter((lesson) => dayOf(new Date(lesson.start), ZONE) === date)

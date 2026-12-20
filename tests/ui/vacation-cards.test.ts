@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
+import { fetchVacationRequests } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, rememberSender, selection } from "../../src/core/selection.ts";
 import type { Change, Child } from "../../src/core/types.ts";
@@ -11,6 +12,7 @@ import { REQUESTS, SECOND_ENTRY, todayOf, VACATIONS } from "../fixtures/family.t
 import { todayFacts, withRequestsListed } from "../fixtures/days.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { listed } from "../fixtures/listed.ts";
+import { wireRequests } from "../fixtures/wire.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -156,20 +158,15 @@ describe("the vacation requests in the Ferie/fri card", () => {
     expect(windowText(card)).toContain("Svar senest 20. nov.");
     expect(all(card, "dialog .answer-split-toggle")).toEqual([]);
     const send = (): HTMLButtonElement => find(card, "dialog .filled-button", "Send svar");
-    expect(send().disabled).toBe(true);
     await day(card, 1, "Kommer");
     await day(card, 2, "Kommer ikke");
     await day(card, 3, "Kommer ikke");
     expect(all(card, "dialog .answer-day:nth-child(1) input")).toHaveLength(2);
-    expect(send().disabled).toBe(true);
     await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "08:00");
     await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "15:00");
     await type(card, "dialog textarea", "Tak");
     expect(send().disabled).toBe(false);
     expect(windowText(card)).toContain("Svaret sendes for Oskar");
-    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "");
-    expect(send().disabled).toBe(true);
-    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "15:00");
     const before = sent(hass.callWS.mock, "vacation_request/list").length;
     send().click();
     await settled(card);
@@ -193,21 +190,29 @@ describe("the vacation requests in the Ferie/fri card", () => {
     expect(windowText(card)).toBe("");
   });
 
-  it("says, once every day is answered, why it cannot be sent: a time missing, or leaving before coming", async () => {
-    const { card } = await mountVacation("thu-1000", { today: todayOf, commands: commands() });
+  it("sends an answer as it is written, and says Aula Connect's refusal at the day it names", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_request/answer": () => {
+          throw wsError("service_validation_error", "x", "vacation_request_times_missing", {
+            date: "2026-12-21",
+          });
+        },
+      }),
+    });
     await tap(card, ".family-row", "Juleferie");
-    const said = (): string[] => texts(card, 'dialog .window-note[role="alert"]');
+    expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(true);
     await day(card, 1, "Kommer");
-    await day(card, 2, "Kommer ikke");
-    expect(said()).toEqual([]);
-    await day(card, 3, "Kommer ikke");
-    expect(said()).toEqual(["Udfyld Kommer kl. og Går kl. hver dag, der er svaret Kommer."]);
-    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "15:00");
-    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(2) input", "08:00");
-    expect(said()).toEqual(["Går kl. skal være senere end Kommer kl."]);
-    await type(card, "dialog .answer-day:nth-child(1) .answer-time:nth-child(1) input", "07:00");
-    expect(said()).toEqual([]);
     expect(find(card, "dialog .filled-button", "Send svar").disabled).toBe(false);
+    await tap(card, "dialog .filled-button", "Send svar");
+    expect(sent(hass.callWS.mock, "vacation_request/answer")[0]?.days).toEqual([
+      { date: "2026-12-21", is_coming: true },
+    ]);
+    expect(texts(card, "dialog .answer-day:nth-child(1) .field-error")).toEqual([
+      "Intet blev sendt: angiv tiderne for dagen.",
+    ]);
+    expect(texts(card, "dialog .answer-day:nth-child(2) .field-error")).toEqual([]);
   });
 
   it("says how to write a time it cannot read, as every time field does", async () => {
@@ -224,20 +229,23 @@ describe("the vacation requests in the Ferie/fri card", () => {
     expect(texts(card, 'dialog .window-note[role="alert"]')).toEqual([]);
   });
 
-  it("says in English why an answer cannot be sent", async () => {
+  it("says in English Aula Connect's refusal of a day left unanswered", async () => {
     const { card } = await mountVacation("thu-1000", {
       today: todayOf,
-      commands: commands(),
       language: "en",
+      commands: commands({
+        "aula_connect/vacation_request/answer": () => {
+          throw wsError("service_validation_error", "x", "vacation_request_day_unanswered", {
+            date: "2026-12-23",
+          });
+        },
+      }),
     });
     await tap(card, ".family-row", "Juleferie");
-    for (const index of [1, 2, 3]) {
-      const buttons = all(card, `dialog .answer-day:nth-child(${String(index)}) .choice`);
-      present(buttons[0] as HTMLButtonElement | undefined).click();
-      await settled(card);
-    }
-    expect(texts(card, 'dialog .window-note[role="alert"]')).toEqual([
-      "Fill in Comes and Leaves on each day answered Coming.",
+    await day(card, 1, "Kommer ikke");
+    await tap(card, "dialog .filled-button", "Send answer");
+    expect(texts(card, "dialog .answer-day:nth-child(3) .field-error")).toEqual([
+      "Nothing was sent: this day has no answer.",
     ]);
   });
 
@@ -297,7 +305,7 @@ describe("the vacation requests in the Ferie/fri card", () => {
     });
   });
 
-  it("answers no day gone by, and nothing once the deadline has passed", async () => {
+  it("request_today_is_locked_by_its_reason, and nothing is answered once the deadline has passed", async () => {
     const started = {
       ...present(REQUESTS.vacation_requests[1]),
       id: 93,
@@ -311,7 +319,11 @@ describe("the vacation requests in the Ferie/fri card", () => {
         exit: null,
       })),
     };
-    const late = { ...present(REQUESTS.vacation_requests[0]), deadline: "2026-10-28" };
+    const late = {
+      ...present(REQUESTS.vacation_requests[0]),
+      deadline: "2026-10-28",
+      deadline_passed: true,
+    };
     const { card, hass } = await mountVacation("thu-1000", {
       today: todayOf,
       commands: commands({
@@ -329,13 +341,15 @@ describe("the vacation requests in the Ferie/fri card", () => {
     const disabled = all(card, "dialog .answer-day").map(
       (row) => present(row.querySelector("button")).disabled,
     );
-    expect(disabled).toEqual([true, false, false]);
+    expect(disabled).toEqual([true, true, false]);
+    expect(texts(card, "dialog .answer-day .field-help")).toEqual([
+      "I dag eller overstået: Aula tager svar fra i morgen",
+      "I dag eller overstået: Aula tager svar fra i morgen",
+    ]);
     expect(all(card, "dialog .answer-time")).toEqual([]);
-    await day(card, 2, "Kommer");
     await day(card, 3, "Kommer");
     await tap(card, "dialog .filled-button", "Send svar");
     expect(sent(hass.callWS.mock, "vacation_request/answer")[0]?.days).toEqual([
-      { date: "2026-10-29", is_coming: true },
       { date: "2026-10-30", is_coming: true },
     ]);
   });
@@ -686,16 +700,17 @@ describe("a request's state", () => {
     ]);
   });
 
-  it("says its days, and by when to answer it where it has a deadline and no answer yet", () => {
+  it("says its days, and by when to answer it where it has a deadline and no answer yet", async () => {
     const ctx = contextOf(scenarioNamed("thu-1000"));
-    const request = present(REQUESTS.vacation_requests[0]);
+    const request = present(
+      (await fetchVacationRequests(() => Promise.resolve(wireRequests(REQUESTS)), OSKAR))[0],
+    );
     const line = (changes: Record<string, unknown>): string =>
       requestLine(
         present(
-          requestGroups(
-            [{ child: OSKAR, entry: OSKAR, data: [{ ...request, end: "2026-12-23", ...changes }] }],
-            ctx.today,
-          )[0],
+          requestGroups([
+            { child: OSKAR, entry: OSKAR, data: [{ ...request, end: "2026-12-23", ...changes }] },
+          ])[0],
         ),
         ctx,
       ).replace(/\u2060/g, "");
@@ -1020,21 +1035,25 @@ describe("the vacation card", () => {
     expect(windowText(card)).not.toContain("The comment is too long");
   });
 
-  it("says nothing of the days while they can be sent, and where they cannot, why", async () => {
-    const { card } = await mountVacation("thu-1000", { commands: commands() });
+  it("sends the days as they are chosen, and says Aula Connect's refusal of them", async () => {
+    const { card, hass } = await mountVacation("thu-1000", {
+      config: { children: [1002] },
+      commands: commands({
+        "aula_connect/vacation/create": () => {
+          throw wsError("service_validation_error", "x", "vacation_period", {
+            reason: "start_past",
+          });
+        },
+      }),
+    });
     await tap(card, ".window-actions .filled-button", "Meld ferie/fri");
-    const said = (): string[] => texts(card, 'dialog .window-note[role="alert"]');
-    await type(card, 'dialog input[type="date"]', "2026-11-02");
-    expect(said()).toEqual([]);
     await type(card, 'dialog input[type="date"]', "2026-10-28");
-    expect(said()).toEqual(["Første dag kan tidligst være i dag."]);
-    await type(card, 'dialog input[type="date"]', "2026-11-05");
-    await type(card, "dialog .date-field:nth-child(2) input", "2026-11-03");
-    expect(said()).toEqual(["Sidste dag kan ikke være før første dag."]);
-    await type(card, "dialog .date-field:nth-child(2) input", "2027-12-01");
-    expect(said()).toEqual(["Ferie kan højst meldes et år frem."]);
-    await type(card, "dialog .date-field:nth-child(2) input", "2026-11-06");
-    expect(said()).toEqual([]);
+    expect(texts(card, 'dialog .window-note[role="alert"]')).toEqual([]);
+    await tap(card, "dialog .filled-button", "Meld ferie/fri");
+    expect(sent(hass.callWS.mock, "vacation/create")).toMatchObject([
+      { start: "2026-10-28", end: "2026-10-29" },
+    ]);
+    expect(windowText(card)).toContain("Første dag kan tidligst være i dag.");
   });
 
   it("registers a day off today in one window, the days set to today", async () => {

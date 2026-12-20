@@ -5,6 +5,7 @@ import {
   ChangeFailed,
   ERROR_WORDS,
   errorText,
+  REASON_WORDS,
   eventErrorText,
   packErrorText,
   tickErrorText,
@@ -89,6 +90,84 @@ describe("the placeholders of an error's words", () => {
     expect(errorText(refused("invalid_format", "invalid_period"), en)).toBe(
       "Aula Connect could not read the request.",
     );
+  });
+});
+
+describe("a refusal of what was entered", () => {
+  const validation = (key: string, placeholders?: Record<string, string>) =>
+    refused("service_validation_error", key, placeholders);
+
+  it("names the part of a plan missing or out of order in the cards' words, never by its key", () => {
+    expect(errorText(validation("plan_field_missing", { field: "exit" }), en)).toBe(
+      "Nothing was sent: give the time the child goes.",
+    );
+    expect(errorText(validation("plan_field_missing", { field: "exit_type" }), da)).toBe(
+      "Intet blev sendt: angiv hvordan barnet kommer hjem.",
+    );
+    expect(
+      errorText(
+        validation("plan_times_order", {
+          first: "spare_time.start",
+          then: "spare_time.end",
+          date: "2026-11-02",
+        }),
+        en,
+      ),
+    ).toBe("Nothing was sent: the activity's start must be before the activity's end.");
+    for (const t of [da, en]) {
+      const fields = [
+        "scope",
+        "exit_type",
+        "exit",
+        "exit_with",
+        "self_decider_start",
+        "self_decider_end",
+        "entry",
+        "spare_time",
+      ].map((field) => errorText(validation("plan_field_missing", { field }), t));
+      expect(new Set(fields).size).toBe(fields.length);
+      expect(fields.filter((text) => text.includes("_"))).toEqual([]);
+    }
+    expect(errorText(validation("plan_field_missing", { field: "later" }), en)).toBe(
+      errorText(validation("unknown_key_of_its_own"), en),
+    );
+  });
+
+  it("says the numbers and the name it names as they are", () => {
+    expect(errorText(validation("pickup_name_length", { min: "2", max: "40" }), en)).toBe(
+      "Nothing was sent: a name has 2 to 40 characters.",
+    );
+    expect(errorText(validation("event_participants_too_many", { room: "1" }), da)).toBe(
+      "Intet blev sendt: der er kun plads til 1 mere.",
+    );
+    expect(errorText(validation("plan_go_home_with_unknown", { name: "Bo" }), en)).toBe(
+      "Nothing was sent: Bo is not among those the child can go home with.",
+    );
+  });
+
+  it.each(Object.entries(REASON_WORDS))(
+    "of %s is worded by its reason, and by its code for a reason the cards do not know",
+    (key, reasons) => {
+      for (const t of [da, en]) {
+        const said = Object.keys(reasons).map((reason) =>
+          errorText(validation(key, { reason, date: "2026-12-21", day: "2026-12-21" }), t),
+        );
+        expect(said).toEqual(Object.values(reasons).map((words) => t(words)));
+        expect(errorText(validation(key, { reason: "later" }), t)).toBe(
+          errorText(validation("unknown_key_of_its_own"), t),
+        );
+        expect(errorText(validation(key), t)).toBe(
+          errorText(validation("unknown_key_of_its_own"), t),
+        );
+      }
+    },
+  );
+
+  it("of every reason is a reason the contract names", () => {
+    for (const [key, reasons] of Object.entries(REASON_WORDS)) {
+      const declared = JSON.stringify(CONTRACT.placeholders[key] ?? {});
+      for (const reason of Object.keys(reasons)) expect(declared).toContain(`\`${reason}\``);
+    }
   });
 });
 

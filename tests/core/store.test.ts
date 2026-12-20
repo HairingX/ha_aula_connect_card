@@ -213,6 +213,14 @@ describe("watching", () => {
     expect(connection.subscriptions).toHaveLength(1);
   });
 
+  it("keeps a week whose lessons could not be read as not read", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn() });
+    await settle();
+    connection.subscriptions[0]?.callback(data({ lessons: null }));
+    expect(store.snapshot.data.get(IDA_KEY)?.data?.lessons).toBeNull();
+  });
+
   it("tells each watcher of changes once per microtask, with a new snapshot", async () => {
     const { connection, store } = setup();
     const onChange = vi.fn();

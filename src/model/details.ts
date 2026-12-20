@@ -132,14 +132,6 @@ export interface Moment {
 /** A window's content. */
 export type DetailView = LessonDetail | EventDetail;
 
-/** Aula's roles of those whose names the cards never show: parents and children. */
-export const UNNAMED_ROLES: readonly string[] = [
-  "guardian",
-  "child",
-  "early-student",
-  "middle-late-student",
-];
-
 /** Returns the day an ISO 8601 time is on in a time zone, or the day a text begins with. */
 export function dayAt(text: string, zone: string): Day {
   const at = instant(text);
@@ -175,10 +167,7 @@ export function lessonDetail(row: LessonRow, zone: string): LessonDetail {
   };
 }
 
-/**
- * Returns what an event's window shows: what the week gives, and Aula's details once they have
- * come. The guardian's answer is "waiting" where Aula asks for one and has none.
- */
+/** Returns what an event's window shows: what the week gives, and Aula's details once they have come. */
 export function eventDetail(event: CalendarEvent, load: EventLoad, zone: string): EventDetail {
   const details = load.details;
   const shown = details ?? event;
@@ -190,7 +179,7 @@ export function eventDetail(event: CalendarEvent, load: EventLoad, zone: string)
   const bookedPlace = some(booked?.location);
   const location = some(shown.location);
   const creator = details?.creator;
-  const answer = details?.answer ?? (details?.response_required ? "waiting" : null);
+  const answer = details?.answer ?? null;
   const answered = details?.answered_at;
   return {
     kind: "event",
@@ -211,10 +200,7 @@ export function eventDetail(event: CalendarEvent, load: EventLoad, zone: string)
     location: location === bookedPlace ? undefined : location,
     text: htmlToText(details?.description ?? ""),
     html: details?.description ?? "",
-    creator:
-      creator && !UNNAMED_ROLES.includes(creator.role)
-        ? { name: creator.name, role: creator.role }
-        : undefined,
+    creator: creator ? { name: creator.name, role: creator.role } : undefined,
     coOrganizers: details?.co_organizers ?? [],
     groups: details?.invited_groups ?? [],
     invited: details?.invited_count
@@ -227,7 +213,7 @@ export function eventDetail(event: CalendarEvent, load: EventLoad, zone: string)
     deadline: details?.deadline
       ? {
           ...moment(details.deadline, zone),
-          passed: details.deadline_passed && (answer === null || answer === "waiting"),
+          passed: details.overdue,
         }
       : undefined,
     attachments: details?.attachment_count ?? 0,

@@ -33,7 +33,7 @@ function thingWindow(item: PackItem, scope: PackScope, key: string, tiles: boole
           </li>`,
     );
     const changes = changeList(
-      touching(content.changes, item.name),
+      touching(content.changes, item),
       child,
       content.namer,
       ctx,
@@ -82,7 +82,7 @@ export function changedMark(item: PackItem, ctx: ViewContext): unknown {
 
 /** Tells whether a thing to bring has a window: it holds something or was changed. */
 export function opensThing(item: PackItem, scope: PackScope): boolean {
-  return item.contents.length > 0 || touching(scope.content.changes, item.name).length > 0;
+  return item.contents.length > 0 || touching(scope.content.changes, item).length > 0;
 }
 
 /**

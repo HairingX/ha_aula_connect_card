@@ -58,8 +58,7 @@ export interface PostsLoad {
 
 /**
  * Returns the news feed of the logins' posts for the children shown: a post two logins share
- * once, for the children either says, and unread where either guardian has not read it. A post that
- * names no child is for every child.
+ * once, for the children either says, and unread where either guardian has not read it.
  */
 export function newsView(
   loads: readonly PostsLoad[],
@@ -82,9 +81,7 @@ export function newsView(
     const known = byId.get(post.id);
     const children = shown.filter(
       (child) =>
-        post.children.length === 0 ||
-        post.children.includes(child.child_id) ||
-        (known?.children.includes(child) ?? false),
+        post.children.includes(child.child_id) || (known?.children.includes(child) ?? false),
     );
     byId.set(post.id, {
       post,

@@ -151,18 +151,9 @@ export function dayWait(
   return record?.status === "saving" || record?.status === "unsure" ? record.status : undefined;
 }
 
-function sameName(a: string, b: string): boolean {
-  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
-}
-
 /** Returns the key of a child's day. */
 export function recordKey(child: Child, day: Day): string {
   return `${String(child.child_id)}|${day}`;
-}
-
-/** Tells whether `names` has `name`, whatever its case and spacing around it. */
-export function hasName(names: readonly { readonly name: string }[], name: string): boolean {
-  return names.some((item) => sameName(item.name, name));
 }
 
 /**

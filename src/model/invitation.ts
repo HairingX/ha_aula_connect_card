@@ -1,7 +1,7 @@
 /**
  * Answering an invitation and booking a meeting's time, as plain data: what an answer drafted
- * sends and what keeps it from being sent, a meeting's free times and the child's own, and the
- * invitations and meetings the overview says wait for the family.
+ * sends, a meeting's times the guardian may book and the child's own, and the invitations and
+ * meetings the overview says wait for the family.
  *
  * @packageDocumentation
  */
@@ -18,9 +18,6 @@ import type {
   NotificationItem,
 } from "../core/types.ts";
 
-/** The most adults, and the most children, one answer can say come, as Aula's page allows. */
-export const PARTICIPANTS_MAX = 20;
-
 /** Whether an answer is for this occurrence alone or for the whole series. */
 export type AnswerScope = "once" | "series";
 
@@ -35,9 +32,6 @@ export interface AnswerDraft {
   /** What the answer is for, where Aula lets the guardian answer for the series; null until chosen. */
   scope: AnswerScope | null;
 }
-
-/** What keeps an answer from being sent. */
-export type AnswerProblem = "answer" | "scope" | "none" | "room";
 
 /** Returns a new answer: none chosen, with the numbers the guardian gave before, or none. */
 export function answerDraft(details: EventDetails): AnswerDraft {
@@ -59,28 +53,9 @@ export function asksScope(details: EventDetails): boolean {
   return details.series?.can_answer_series === true;
 }
 
-/**
- * Returns how many may come with the guardian's answer: the places left and those the guardian
- * holds already; undefined without a limit.
- */
+/** Returns how many may come with the guardian's answer, as Aula Connect tells it; undefined without a limit. */
 export function roomFor(details: EventDetails): number | undefined {
-  const { participants } = details;
-  if (participants?.free == null) return undefined;
-  return participants.free + (participants.adult_count ?? 0) + (participants.child_count ?? 0);
-}
-
-/** Returns what keeps an answer from being sent; undefined where it can be. */
-export function answerProblem(
-  details: EventDetails,
-  draft: AnswerDraft,
-): AnswerProblem | undefined {
-  if (draft.answer === null) return "answer";
-  if (asksScope(details) && draft.scope === null) return "scope";
-  if (!asksNumbers(details, draft)) return undefined;
-  const total = draft.adults + draft.children;
-  if (total === 0) return "none";
-  const room = roomFor(details);
-  return room !== undefined && total > room ? "room" : undefined;
+  return details.participants?.max_answer ?? undefined;
 }
 
 /**
@@ -106,9 +81,9 @@ export function ownTime(meeting: Meeting): MeetingTime | undefined {
   return meeting.times.find((time) => time.own);
 }
 
-/** Returns the times of a meeting the child may have: free, not blocked and not its own. */
+/** Returns the times of a meeting the guardian may book for the child, as Aula Connect tells them. */
 export function freeTimes(meeting: Meeting): MeetingTime[] {
-  return meeting.times.filter((time) => time.free > 0 && !time.blocked && !time.own);
+  return meeting.times.filter((time) => time.bookable);
 }
 
 /** Returns a key that tells a meeting's times apart. */
@@ -132,14 +107,6 @@ export interface WaitingEvent {
   readonly deadline: string | null;
 }
 
-// An invitation awaits an answer where Aula has none from the guardian and still takes one.
-function awaitsAnswer(details: EventDetails): boolean {
-  return (
-    details.can_answer &&
-    (details.answer === "waiting" || (details.answer === null && details.response_required))
-  );
-}
-
 /**
  * Returns the invitations awaiting the guardian's answer and the meetings with a time to book for
  * a child shown, among the calendar's unread items, each event once, the first due first.
@@ -155,12 +122,10 @@ export function waitingEvents(
     if (event === null || found.has(id)) continue;
     const { details } = event;
     const unbooked = children.filter((child) =>
-      event.invited.some(
-        (invited) => invited.child_id === child.child_id && invited.booked === null,
-      ),
+      event.invited.some((invited) => invited.child_id === child.child_id && invited.needs_booking),
     );
-    const book = details.meeting !== null && !details.deadline_passed && unbooked.length > 0;
-    if (!book && !awaitsAnswer(details)) continue;
+    const book = unbooked.length > 0;
+    if (!book && !details.awaits_answer) continue;
     found.set(id, {
       id,
       occurrence: item.occurrence,

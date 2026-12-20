@@ -14,13 +14,7 @@ import type { ViewContext } from "../core/context.ts";
 import { rememberSender } from "../core/selection.ts";
 import { glue } from "../core/text.ts";
 import type { Child, ListedChange, PlansData } from "../core/types.ts";
-import {
-  PICKUP_NAME_MAX,
-  PICKUP_NAME_MIN,
-  pickupGroups,
-  type ChildPickup,
-  type PickupGroup,
-} from "../model/plans.ts";
+import { pickupGroups, type ChildPickup, type PickupGroup } from "../model/plans.ts";
 import type { CardState } from "./card.ts";
 import { faceChoices } from "./pack.ts";
 import { apiError, doneSoFar, icon, listOf, loading, minis } from "./primitives.ts";
@@ -39,7 +33,6 @@ import {
   closeText,
   type Step,
 } from "./outcome.ts";
-import { hasName } from "./records.ts";
 import { focusDone, head, modal } from "./window.ts";
 
 /** A child whose pickup people have come. */
@@ -75,20 +68,9 @@ interface Draft extends Step {
   saved: Set<string>;
 }
 
-/**
- * Returns the listed changes of a name that concern a window for the children `ids`: of the name
- * `name`, every one where it is empty, and every one whose name is not told.
- */
-function nameChanges(
-  state: CardState,
-  ids: readonly number[],
-  name: string,
-): readonly ListedChange[] {
-  return state.waiting
-    .concerning({ commands: ["pickup/create"], children: ids })
-    .filter(
-      (change) => name === "" || change.title === null || hasName([{ name: change.title }], name),
-    );
+/** Returns the listed changes of a name that concern a window for the children `ids`. */
+function nameChanges(state: CardState, ids: readonly number[]): readonly ListedChange[] {
+  return state.waiting.concerning({ commands: ["pickup/create"], children: ids });
 }
 
 /**
@@ -111,11 +93,8 @@ export function openAddPickup(
   };
   const chosenOf = (): ReadPickup[] =>
     children.filter((item) => draft.chosen.has(item.child.child_id));
-  // A child Aula lists the name for already is not sent it again.
-  const waiting = (name: string): ReadPickup[] =>
-    chosenOf().filter(
-      ({ entry, data }) => !draft.saved.has(entry.entry_id) && !hasName(data.pickup.others, name),
-    );
+  const waiting = (): ReadPickup[] =>
+    chosenOf().filter(({ entry }) => !draft.saved.has(entry.entry_id));
   const finish = (): void => {
     for (const { entry } of chosenOf()) rememberSender(entry.child_id, entry.entry_id);
   };
@@ -123,7 +102,7 @@ export function openAddPickup(
     // A name is saved through one entry for the children in it: one request per guardian.
     const byEntry = new Map<string, number[]>();
     const name = draft.name.trim();
-    for (const { entry } of waiting(name))
+    for (const { entry } of waiting())
       byEntry.set(entry.entry_id, [...(byEntry.get(entry.entry_id) ?? []), entry.child_id]);
     runEach(
       state,
@@ -164,7 +143,6 @@ export function openAddPickup(
     const chosen = chosenOf();
     // What was sent is followed as it was sent: the name and the children wait for it.
     const locked = held(draft) || draft.saved.size > 0;
-    const valid = name.length >= PICKUP_NAME_MIN && name.length <= PICKUP_NAME_MAX;
     const names = (only: (item: ChildPickup) => boolean): string =>
       listOf(
         chosen.filter(only).map((item) => state.face(item.child).name),
@@ -195,7 +173,7 @@ export function openAddPickup(
           ><input
             class="text-input pickup-name"
             type="text"
-            maxlength=${PICKUP_NAME_MAX}
+            maxlength=${ctx.limits.pickup_name_max}
             .value=${draft.name}
             ?disabled=${locked}
             @input=${(event: Event) => {
@@ -205,13 +183,6 @@ export function openAddPickup(
               state.requestUpdate();
             }}
         /></label>
-        ${
-          name !== "" && !valid
-            ? html`<p class="window-note" role="alert">
-                ${icon("mdi:information-outline")}<span>${t("planProblemName")}</span>
-              </p>`
-            : nothing
-        }
         ${
           draft.saved.size > 0
             ? doneSoFar(
@@ -227,7 +198,6 @@ export function openAddPickup(
           nameChanges(
             state,
             chosen.map((item) => item.child.child_id),
-            valid ? name : "",
           ),
           ctx,
           draft,
@@ -240,7 +210,7 @@ export function openAddPickup(
           <button
             class="filled-button"
             type="button"
-            ?disabled=${!valid || chosen.length === 0 || held(draft)}
+            ?disabled=${name === "" || chosen.length === 0 || held(draft)}
             aria-disabled=${go.disabled}
             aria-describedby=${go.describedBy}
             @click=${go.click(add)}
@@ -291,7 +261,7 @@ export function openDeletePickup(
     const ids =
       data === undefined
         ? [item.id]
-        : data.pickup.others.filter((other) => hasName([other], group.name)).map(({ id }) => id);
+        : data.pickup.others.filter((other) => other.key === group.key).map(({ id }) => id);
     return ids.map((id) => ({ item, id }));
   };
   const keyOf = ({ item, id }: Named): string => `${item.entry.entry_id}|${String(id)}`;
@@ -385,8 +355,7 @@ export function openDeletePickup(
           nameChanges(
             state,
             items.map((item) => item.child.child_id),
-            group.name,
-          ),
+          ).filter((change) => change.title === null || change.title === group.name),
           ctx,
           step,
         )}

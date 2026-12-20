@@ -11,7 +11,7 @@ import {
 } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
-import type { Child, MessageThread } from "../../src/core/types.ts";
+import type { Child, MessageThread, ThreadMessage } from "../../src/core/types.ts";
 import { messagesView } from "../../src/model/messages.ts";
 import { firstUnread } from "../../src/ui/messages.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
@@ -297,25 +297,22 @@ describe("a thread's window", () => {
     vi.restoreAllMocks();
   });
 
-  it("draws no line where the thread is read, read to its newest message, or not told", () => {
+  it("draws the line above the oldest message Aula Connect says is unread, and none where none is", () => {
     const page = { thread: { id: 1, subject: "", read: false, children: [] }, messages: [] };
-    const messages = [{ id: "m3" }, { id: "m2" }, { id: "m1" }].map((message) => ({
-      ...message,
-      kind: "message" as const,
-      time: "",
-      html: "",
-      from: { name: null, role: "", own: false },
-      attachments: [],
-    }));
-    expect(firstUnread({ ...page, messages, lastRead: "m2" })).toBe("m3");
-    expect(firstUnread({ ...page, messages, lastRead: "m3" })).toBeUndefined();
-    expect(firstUnread({ ...page, messages, lastRead: null })).toBe("m1");
-    expect(firstUnread({ ...page, messages, lastRead: "m0" })).toBe("m1");
-    expect(firstUnread({ ...page, messages, lastRead: undefined })).toBeUndefined();
-    expect(
-      firstUnread({ ...page, thread: { ...page.thread, read: true }, messages, lastRead: "m2" }),
-    ).toBeUndefined();
-    expect(firstUnread({ ...page, thread: null, messages, lastRead: "m2" })).toBeUndefined();
+    const messages = (unread: string[]): ThreadMessage[] =>
+      ["m3", "m2", "m1"].map((id) => ({
+        id,
+        kind: "message" as const,
+        time: "",
+        html: "",
+        from: { name: null, role: "", own: false },
+        attachments: [],
+        unread: unread.includes(id),
+      }));
+    expect(firstUnread({ ...page, messages: messages(["m3"]) })).toBe("m3");
+    expect(firstUnread({ ...page, messages: messages(["m3", "m2", "m1"]) })).toBe("m1");
+    expect(firstUnread({ ...page, messages: messages([]) })).toBeUndefined();
+    expect(firstUnread({ thread: null, messages: messages(["m2"]) })).toBe("m2");
   });
 
   it("lists what is attached to a message, opening what Aula has available, a document in Aula", async () => {
@@ -761,7 +758,6 @@ describe("the messages as the card reads them", () => {
       ),
     ).resolves.toEqual({
       thread: null,
-      lastRead: undefined,
       messages: [
         {
           id: "a",
@@ -773,6 +769,7 @@ describe("the messages as the card reads them", () => {
             { name: "Brev.pdf", kind: "other", url: null },
             { name: "Plan", kind: "link", url: "https://drive.example/plan" },
           ],
+          unread: false,
         },
       ],
     });
@@ -788,18 +785,13 @@ describe("the messages as the card reads them", () => {
     ).resolves.toEqual({
       thread: { id: 7, subject: "", read: false, children: [1001] },
       messages: [],
-      lastRead: "m2",
     });
-    await expect(
-      fetchThread(() => Promise.resolve({ thread: { id: 7, last_read: null } }), "entry-a", 7),
-    ).resolves.toMatchObject({ lastRead: null });
     await expect(
       fetchThread(() => Promise.resolve({ thread: { id: "7" } }), "entry-a", 7),
     ).resolves.toMatchObject({ thread: null });
     await expect(fetchThread(() => Promise.resolve(null), "entry-a", 7)).resolves.toEqual({
       thread: null,
       messages: [],
-      lastRead: undefined,
     });
     await expect(
       markThreadRead(() => Promise.resolve({ changed: true }), "entry-a", 1),

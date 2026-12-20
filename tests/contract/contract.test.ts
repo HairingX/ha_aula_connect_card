@@ -59,7 +59,7 @@ import {
 import { UNREAD_KINDS } from "../../src/core/types.ts";
 import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
 import { daysWith, todayFacts, wireOpening } from "../fixtures/days.ts";
-import type { Wire } from "../fixtures/wire.ts";
+import { wireEvent, wireRequests, wireThreadPage, type Wire } from "../fixtures/wire.ts";
 import { coverageProblems } from "../global-setup.ts";
 
 interface Examples {
@@ -287,7 +287,7 @@ describe("the fixtures", () => {
     packChange("c2", {
       children: [1001, 1002],
       to: null,
-      ends: "2026-11-30",
+      until: "2026-11-30",
       kind: "add",
       where: { kind: "day", name: null },
       thing: "Kastanjer",
@@ -361,18 +361,18 @@ describe("the fixtures", () => {
           })),
         },
       ],
-      ["aula_connect/vacation_request/list", "result", REQUESTS],
+      ["aula_connect/vacation_request/list", "result", wireRequests(REQUESTS)],
       ["aula_connect/opening_hours/get", "result", wireOpening(OPENING_HOURS)],
       ["aula_connect/go_home_with/list", "result", GO_HOME_WITH],
       ...Object.values(EVENT_DETAILS).map((event): [string, "result", unknown] => [
         "aula_connect/event/get",
         "result",
-        { event },
+        { event: wireEvent(event) },
       ]),
       ["aula_connect/thread/subscribe", "event", MESSAGE_THREADS],
       ["aula_connect/thread/list", "result", MESSAGE_THREADS],
       ["aula_connect/child/thread/list", "result", THREADS],
-      ["aula_connect/thread/get", "result", THREAD_MESSAGES],
+      ["aula_connect/thread/get", "result", wireThreadPage(THREAD_MESSAGES)],
       ["aula_connect/post/subscribe", "event", POSTS],
       ["aula_connect/album/subscribe", "event", ALBUMS],
       ["aula_connect/album/get", "result", ALBUM],
@@ -440,9 +440,9 @@ describe("the fixtures", () => {
     expect(() => {
       checkAnswer("aula_connect/day/subscribe", "event", odd);
     }).toThrow(/outside the contract/);
-    const lessons = weekData(week.start).lessons.map((lesson) => ({
+    const lessons = (weekData(week.start).lessons ?? []).map((lesson) => ({
       ...lesson,
-      status: "cancelled",
+      held: "no",
     }));
     expect(() => {
       checkAnswer(

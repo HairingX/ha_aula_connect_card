@@ -30,7 +30,9 @@ import {
   type EventById,
   type EventCreator,
   type EventDetails,
+  type Bounds,
   type EventParticipants,
+  type RequestDayLock,
   type EventSeries,
   type Meeting,
   type MeetingTime,
@@ -75,6 +77,9 @@ import {
   type PackContent,
   type PackItem,
   type PackPreview,
+  type PackThing,
+  type WeekPlan,
+  type WeekPlanStatus,
   PLAN_LOCKS,
   PLAN_REPEATS,
   PLAN_TYPES,
@@ -107,6 +112,7 @@ import {
   UNREAD_KINDS,
 } from "./types.ts";
 import { addDays, isDay } from "./dates.ts";
+import { limitsOf, notificationKindsOf, type Limits, type NotificationKinds } from "./limits.ts";
 
 /** The major API of Aula Connect the cards speak. */
 export const API = 1;
@@ -150,9 +156,9 @@ function items<T>(value: unknown, make: (item: Fields) => T | undefined): T[] {
   });
 }
 
-// A part of a snapshot Aula Connect could not read is null, which the cards show as none.
-function part<T>(value: unknown, make: (item: Fields) => T | undefined): T[] {
-  return value === null ? [] : items(value, make);
+// A part of a snapshot Aula Connect could not read is null, kept apart from none.
+function part<T>(value: unknown, make: (item: Fields) => T | undefined): T[] | null {
+  return value === null ? null : items(value, make);
 }
 
 function id(item: Fields): string | number {
@@ -176,10 +182,12 @@ function lesson(item: Fields): Lesson | undefined {
     start: item.start,
     end: item.end,
     title: item.title,
+    subject_key: or(item.subject_key, item.title),
     teachers: list(item.teachers).filter(text),
     location: or(item.location, null),
-    // A status Aula Connect does not know comes as `other`, which tells nothing to show.
     status: item.status === "substitute" ? "substitute" : null,
+    held: maybe(item.held),
+    support: item.support === true,
   };
 }
 
@@ -206,10 +214,18 @@ function task(item: Fields): Task | undefined {
     title: or(item.title, null),
     content: or(item.content, ""),
     subject: or(item.subject, ""),
+    subject_key: or(item.subject_key, null),
     group: or(item.group, ""),
     author: or(item.author, ""),
     done: item.done === true,
   };
+}
+
+const WEEK_PLANS: readonly WeekPlanStatus[] = ["published", "empty", "none"];
+
+function weekPlan(item: Fields): WeekPlan | undefined {
+  if (!text(item.start)) return undefined;
+  return { start: item.start, plan: WEEK_PLANS.find((known) => known === item.plan) ?? null };
 }
 
 function birthday(item: Fields): Birthday | undefined {
@@ -224,12 +240,25 @@ function packContent(item: Fields): PackContent | undefined {
   return text(item.name) ? { name: item.name, icon: or(item.icon, null) } : undefined;
 }
 
-function packItem(item: Fields): PackItem | undefined {
-  if (!text(item.name)) return undefined;
+function packThing(item: Fields): PackThing | undefined {
+  if (!text(item.name) || !text(item.key)) return undefined;
   return {
     name: item.name,
+    key: item.key,
+    icon: or(item.icon, null),
+    icon_settable: item.icon_settable === true,
+  };
+}
+
+function packItem(item: Fields): PackItem | undefined {
+  if (!text(item.name) || !text(item.key)) return undefined;
+  return {
+    name: item.name,
+    key: item.key,
     icon: or(item.icon, null),
     subject: or(item.subject, null),
+    subject_key: or(item.subject_key, null),
+    change_ids: list(item.change_ids).filter(text),
     contents: items(item.contents, packContent),
     changed: item.changed === true,
     packed: item.packed === true,
@@ -266,7 +295,9 @@ function packChange(item: Fields): PackChange | undefined {
     icon: or(item.icon, null),
     author: or(item.author, null),
     created: or(item.created, ""),
-    ends: lastDay(item.ends),
+    until: lastDay(item.until),
+    thing_key: or(item.thing_key, null),
+    replaces_key: or(item.replaces_key, null),
   };
 }
 
@@ -375,6 +406,10 @@ export interface ApiInfo {
   readonly changeGroups: ChangeGroups;
   /** The time zone of every day and time of day Aula Connect sends or takes. */
   readonly timeZone: string;
+  /** The bounds Aula Connect holds requests to. */
+  readonly limits: Limits;
+  /** Each kind of what is unread, with what clearing its notifications does. */
+  readonly notificationKinds: NotificationKinds;
 }
 
 /** The time zone Aula Connect counts the institutions' days in, where it does not tell one. */
@@ -396,6 +431,8 @@ export async function checkApi(callWS: CallWS): Promise<ApiInfo> {
   const told = fields(answer.change_groups) ?? {};
   return {
     timeZone: or(answer.time_zone, INSTITUTIONS_ZONE),
+    limits: limitsOf(answer.limits),
+    notificationKinds: notificationKindsOf(answer.notification_kinds),
     changeGroups: Object.fromEntries(
       Object.entries(told).flatMap(([command, groups]) =>
         Array.isArray(groups) ? [[command, groups.filter(text)]] : [],
@@ -470,7 +507,7 @@ export function subscribeWeek(
         return;
       }
       onData({
-        week_plan: data.week_plan !== false,
+        weeks: items(data.weeks, weekPlan),
         start: or(data.start, range.start),
         end: or(data.end, range.end),
         lessons: part(data.lessons, lesson),
@@ -479,8 +516,8 @@ export function subscribeWeek(
         birthdays: part(data.birthdays, birthday),
         pack: pack(data.pack),
         changes: items(data.changes, packChange),
-        things: items(data.things, packContent),
-        used: items(data.used, packContent),
+        things: items(data.things, packThing),
+        used: items(data.used, packThing),
       });
     },
     {
@@ -496,13 +533,12 @@ export function subscribeWeek(
 
 const SICK_ROUTES: readonly SickRoute[] = ["aula", "tabulex", "none", "other"];
 
-// Aula writes a time of day "7:05", "07:05" or "07:05:00"; the cards read "07:05".
+// A time of day is "HH:MM", as Aula Connect sends it; anything else is none.
 function time(value: unknown): string | null {
-  if (!text(value) || !/^\d{1,2}:\d{2}/.test(value)) return null;
-  return value.replace(
-    /^(\d{1,2}):(\d{2}).*$/s,
-    (_whole, hours: string, minutes: string) => `${hours.padStart(2, "0")}:${minutes}`,
-  );
+  if (value === null) return null;
+  if (text(value) && /^\d{2}:\d{2}$/.test(value)) return value;
+  mend("a time of day");
+  return null;
 }
 
 // A route Aula Connect may add is one the cards do not know, as `other`.
@@ -1046,7 +1082,19 @@ function vacationDay(item: Fields): VacationDay | undefined {
     is_coming: typeof item.is_coming === "boolean" ? item.is_coming : null,
     entry: time(item.entry),
     exit: time(item.exit),
+    locked: REQUEST_LOCKS.find((known) => known === item.locked) ?? null,
+    bounds: bounds(item.bounds),
   };
+}
+
+const REQUEST_LOCKS: readonly RequestDayLock[] = ["today_or_past", "closed", "deadline"];
+
+function bounds(value: unknown): Bounds | null {
+  const item = fields(value);
+  if (!item) return null;
+  const earliest = time(item.earliest);
+  const latest = time(item.latest);
+  return earliest && latest ? { earliest, latest } : null;
 }
 
 function vacationRequest(item: Fields): VacationRequest | undefined {
@@ -1059,6 +1107,8 @@ function vacationRequest(item: Fields): VacationRequest | undefined {
     end,
     deadline: or(item.deadline, null),
     missing_answer: item.missing_answer === true,
+    deadline_passed: item.deadline_passed === true,
+    can_answer: item.can_answer === true,
     note: or(item.note, ""),
     times_required: item.times_required === true,
     days: items(item.days, vacationDay),
@@ -1108,12 +1158,19 @@ export function requestAnswerMessage(
     entry_id: child.entry_id,
     child_id: child.child_id,
     vacation_request_id: id,
-    days: days.map((day) => ({
-      date: day.date,
-      is_coming: day.is_coming === true,
-      ...(day.is_coming === true && day.entry ? { entry: day.entry } : {}),
-      ...(day.is_coming === true && day.exit ? { exit: day.exit } : {}),
-    })),
+    // A day not answered is left out, for Aula Connect to refuse by its date.
+    days: days.flatMap((day) =>
+      day.is_coming === null
+        ? []
+        : [
+            {
+              date: day.date,
+              is_coming: day.is_coming,
+              ...(day.is_coming && day.entry ? { entry: day.entry } : {}),
+              ...(day.is_coming && day.exit ? { exit: day.exit } : {}),
+            },
+          ],
+    ),
     ...(comment.trim() === "" ? {} : { comment: comment.trim() }),
   };
 }
@@ -1151,6 +1208,9 @@ function eventDetails(item: Fields, event: CalendarEvent): EventDetails {
     response_required: item.response_required === true,
     deadline: or(item.deadline, null),
     deadline_passed: item.deadline_passed === true,
+    overdue: item.overdue === true,
+    answered: item.answered === true,
+    awaits_answer: item.awaits_answer === true,
     answer: answerRead(item.answer),
     answered_at: or(item.answered_at, null),
     booked: booked(item.booked),
@@ -1191,7 +1251,7 @@ function participants(value: unknown): EventParticipants | null {
     ? {
         max: people(item.max),
         taken: people(item.taken),
-        free: people(item.free),
+        max_answer: people(item.max_answer),
         adult_count: people(item.adult_count),
         child_count: people(item.child_count),
       }
@@ -1221,6 +1281,7 @@ function meetingTime(item: Fields): MeetingTime | undefined {
     free: count(item.free),
     blocked: item.blocked === true,
     own: item.own === true,
+    bookable: item.bookable === true,
   };
 }
 
@@ -1353,7 +1414,11 @@ function eventById(item: Fields, id: number, known?: CalendarEvent): EventById {
     details: eventDetails(item, event),
     invited: items(item.children, (invited) =>
       typeof invited.child_id === "number"
-        ? { child_id: invited.child_id, booked: booked(invited.booked) }
+        ? {
+            child_id: invited.child_id,
+            booked: booked(invited.booked),
+            needs_booking: invited.needs_booking === true,
+          }
         : undefined,
     ),
   };
@@ -1370,8 +1435,18 @@ function errorField(
 
 // The values an error's text names, as Home Assistant's websocket error carries them.
 function placeholders(error: unknown): Readonly<Record<string, unknown>> {
+  if (error instanceof ChangeFailed) return error.placeholders;
   if (typeof error !== "object" || error === null) return {};
   return fields((error as Record<string, unknown>).translation_placeholders) ?? {};
+}
+
+/**
+ * Returns where a refusal is: the value of its placeholder `name`, such as the field or the date
+ * it names; undefined where it names none.
+ */
+export function refusedAt(error: unknown, name: "field" | "date"): string | undefined {
+  const value = placeholders(error)[name];
+  return typeof value === "string" ? value : undefined;
 }
 
 /** A change sent to Aula, as Aula Connect was asked it: what `aula_connect/unsettled/check` asks again. */
@@ -1657,7 +1732,7 @@ export async function askRequest(callWS: CallWS, tap: Tap): Promise<RequestAnswe
   }
 }
 
-const NO_ABOUT: ListedAbout = { from: null, to: null };
+const NO_ABOUT: ListedAbout = { from: null, to: null, days: [] };
 
 function aboutOf(value: unknown): ListedAbout {
   const item = fields(value);
@@ -1678,6 +1753,7 @@ function aboutOf(value: unknown): ListedAbout {
     request_id: id("vacation_request_id"),
     kind: word("kind"),
     repeat: PLAN_REPEATS.find((repeat) => repeat === item.repeat) ?? null,
+    days: list(item.days).filter((day): day is Day => text(day) && isDay(day)),
   };
 }
 
@@ -1783,10 +1859,62 @@ export const ERROR_WORDS: Readonly<Record<string, TextKey>> = {
   plan_day_weekend: "errorPlanDayWeekend",
   plan_outside_hours: "errorPlanOutsideHours",
   invalid_period: "errorInvalidPeriod",
+  plan_field_missing: "errorPlanFieldMissing",
+  plan_times_order: "errorPlanTimesOrder",
+  pickup_name_length: "errorPickupNameLength",
+  plan_go_home_with_unknown: "errorGoHomeWithUnknown",
+  vacation_request_day_unanswered: "errorRequestDayUnanswered",
+  vacation_request_times_missing: "errorRequestTimesMissing",
+  event_answer_scope_missing: "errorAnswerScopeMissing",
+  event_participants_none: "errorParticipantsNone",
+  event_participants_too_many: "errorParticipantsTooMany",
+};
+
+/** The cards' words for a refusal whose words depend on its `reason`, by key and reason. */
+export const REASON_WORDS: Readonly<Record<string, Readonly<Record<string, TextKey>>>> = {
+  plan_repeat_end: { before_day: "errorPlanRepeatBeforeDay", too_far: "errorPlanRepeatTooFar" },
+  vacation_period: {
+    start_past: "vacationPast",
+    end_before_start: "vacationOrder",
+    end_too_far: "vacationAhead",
+  },
+  vacation_request_day_locked: {
+    today_or_past: "errorRequestDayPast",
+    closed: "errorPlanDayClosed",
+    deadline: "errorRequestDeadline",
+  },
 };
 
 // The placeholders the cards' words take from an error: none of them is Aula Connect's English.
-const WORDED_PLACEHOLDERS = ["right", "open", "close", "days"] as const;
+const WORDED_PLACEHOLDERS = [
+  "right",
+  "open",
+  "close",
+  "days",
+  "field",
+  "first",
+  "then",
+  "min",
+  "max",
+  "name",
+  "room",
+] as const;
+
+// The parts of a plan a refusal names, in the cards' words.
+const FIELD_WORDS: Readonly<Partial<Record<string, TextKey>>> = {
+  scope: "fieldScope",
+  exit_type: "fieldExitType",
+  exit: "fieldExit",
+  exit_with: "fieldExitWith",
+  self_decider_start: "fieldSelfDeciderStart",
+  self_decider_end: "fieldSelfDeciderEnd",
+  entry: "fieldEntry",
+  spare_time: "fieldSpareTime",
+  "spare_time.start": "fieldSpareTimeStart",
+  "spare_time.end": "fieldSpareTimeEnd",
+};
+
+const FIELD_PLACEHOLDERS: ReadonlySet<string> = new Set(["field", "first", "then"]);
 
 // What each right lets a user do, in the cards' words.
 const RIGHT_WORDS: Readonly<Partial<Record<string, TextKey>>> = {
@@ -1808,12 +1936,23 @@ const RIGHT_WORDS: Readonly<Partial<Record<string, TextKey>>> = {
   pack_changes: "rightPackChanges",
 } satisfies Record<Right, TextKey>;
 
-// A placeholder's value in the cards' words: a right by what it lets do, none for a right they
-// do not know, and a time as it is.
+// A placeholder's value in the cards' words: a right by what it lets do, a part of a plan by its
+// name, none for one they do not know, and a time, a number or a name as it is.
 function wordedValue(name: string, value: string, t: Translate): string | undefined {
-  if (name !== "right") return value;
-  const words = Object.hasOwn(RIGHT_WORDS, value) ? RIGHT_WORDS[value] : undefined;
+  const table = name === "right" ? RIGHT_WORDS : FIELD_PLACEHOLDERS.has(name) ? FIELD_WORDS : null;
+  if (table === null) return value;
+  const words = Object.hasOwn(table, value) ? table[value] : undefined;
   return words === undefined ? undefined : t(words);
+}
+
+// The words of an error's key, by its reason where they depend on it.
+function wordsOf(key: string | undefined, reason: unknown): TextKey | undefined {
+  if (key === undefined) return undefined;
+  if (Object.hasOwn(ERROR_WORDS, key)) return ERROR_WORDS[key];
+  const reasons = Object.hasOwn(REASON_WORDS, key) ? REASON_WORDS[key] : undefined;
+  return reasons !== undefined && typeof reason === "string" && Object.hasOwn(reasons, reason)
+    ? reasons[reason]
+    : undefined;
 }
 
 /**
@@ -1821,11 +1960,9 @@ function wordedValue(name: string, value: string, t: Translate): string | undefi
  * whose words name a value the error does not carry.
  */
 export function keyedText(error: unknown, t: Translate): string | undefined {
-  const key = errorKey(error);
-  const words =
-    key === undefined || !Object.hasOwn(ERROR_WORDS, key) ? undefined : ERROR_WORDS[key];
-  if (words === undefined) return undefined;
   const named = error instanceof ChangeFailed ? error.placeholders : placeholders(error);
+  const words = wordsOf(errorKey(error), named.reason);
+  if (words === undefined) return undefined;
   const text = t(
     words,
     Object.fromEntries(
@@ -2219,6 +2356,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
       own: from?.own === true,
     },
     attachments: items(item.attachments, messageAttachment),
+    unread: item.unread === true,
   };
 }
 
@@ -2291,12 +2429,6 @@ export async function fetchThread(
           }
         : null,
     messages: items(answer.messages, threadMessage),
-    lastRead:
-      typeof thread?.last_read === "string"
-        ? thread.last_read
-        : thread?.last_read === null
-          ? null
-          : undefined,
   };
 }
 
@@ -2507,7 +2639,12 @@ export function unreadOf(message: unknown): Unread {
   const kinds = fields(fields(message)?.unread);
   if (!kinds) mend("nothing of what is unread");
   const of = (kind: UnreadKind): UnreadItem[] => (kinds ? items(kinds[kind], unreadItem) : []);
+  const told = fields(fields(message)?.counts);
+  const counts = Object.fromEntries(
+    UNREAD_KINDS.map((kind) => [kind, count(told?.[kind])]),
+  ) as Record<UnreadKind, number>;
   return {
+    counts,
     calendar: of("calendar"),
     schedule: of("schedule"),
     presence: of("presence"),
@@ -2566,7 +2703,6 @@ export async function fetchNotificationItems(
   const answer =
     fields(await callWS({ type: "aula_connect/notification/list", entry_id: entryId, kind })) ?? {};
   return {
-    clearable: answer.clearable === true,
     notifications: count(answer.message_notification_count),
     items: items(answer.notifications, notificationItem),
   };
@@ -2606,9 +2742,10 @@ export function clearMessage(entryId: string, kind?: UnreadKind): ChangeMessage 
 
 function spareTime(value: unknown): SpareTime | null {
   const item = fields(value);
-  const start = time(item?.start);
-  const end = time(item?.end);
-  return start && end ? { start, end, comment: or(item?.comment, null) } : null;
+  if (!item) return null;
+  const start = time(item.start);
+  const end = time(item.end);
+  return start && end ? { start, end, comment: or(item.comment, null) } : null;
 }
 
 const PARITIES: readonly WeekParity[] = ["even", "odd"];
@@ -2626,8 +2763,8 @@ function plan(value: unknown): Plan | null {
     entry: time(item.entry),
     exit: time(item.exit),
     exit_with: person ? or(person.text, null) : null,
-    self_decider_start: time(self?.start),
-    self_decider_end: time(self?.end),
+    self_decider_start: self ? time(self.start) : null,
+    self_decider_end: self ? time(self.end) : null,
     comment: or(item.comment, null),
     spare_time: spareTime(item.spare_time),
     repeat: PLAN_REPEATS.find((known) => known === series?.repeat) ?? "never",
@@ -2649,6 +2786,7 @@ function planDay(item: Fields): PlanDay | undefined {
       typeof item.locked === "string"
         ? (PLAN_LOCKS.find((known) => known === item.locked) ?? "unsupported")
         : null,
+    listed: list(item.listed).filter(text),
   };
 }
 
@@ -2656,11 +2794,13 @@ function pickup(value: unknown): Pickup {
   const item = fields(value) ?? {};
   return {
     parents: items(item.parents, (parent) =>
-      text(parent.name) ? { name: parent.name, relation: or(parent.relation, "") } : undefined,
+      text(parent.name) && text(parent.key)
+        ? { name: parent.name, relation: or(parent.relation, ""), key: parent.key }
+        : undefined,
     ),
     others: items(item.others, (other) =>
-      typeof other.id === "number" && text(other.name)
-        ? { id: other.id, name: other.name }
+      typeof other.id === "number" && text(other.name) && text(other.key)
+        ? { id: other.id, name: other.name, key: other.key }
         : undefined,
     ),
   };

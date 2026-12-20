@@ -2,27 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { resolveOverviewConfig } from "../../src/config/family.ts";
 import { reloadSelection, rememberSender } from "../../src/core/selection.ts";
-import { childDaysOf } from "../../src/core/api.ts";
+import { childDaysOf, fetchVacationRequests } from "../../src/core/api.ts";
 import { daysKey, extraKey, rangeFor, type StoreSnapshot } from "../../src/core/store.ts";
-import {
-  childKey,
-  type Child,
-  type ChildDay,
-  type VacationDay,
-  type VacationRequest,
-} from "../../src/core/types.ts";
+import { childKey, type Child, type ChildDay, type VacationRequest } from "../../src/core/types.ts";
 import { allowing, entriesOf, familyView, senderOf } from "../../src/model/family.ts";
 import { importantPageView } from "../../src/model/important-page.ts";
 import { clockOf, overviewView, presenceOf, tileOf } from "../../src/model/overview.ts";
-import {
-  answerableDays,
-  answerProblem,
-  answerReady,
-  deadlinePassed,
-  openRequests,
-  vacationProblem,
-  vacationValid,
-} from "../../src/model/vacation.ts";
+import { answerableDays, openRequests } from "../../src/model/vacation.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf } from "../fixtures/family.ts";
 import {
   daysWith,
@@ -33,7 +19,7 @@ import {
   todayFacts,
   type TodayTold,
 } from "../fixtures/days.ts";
-import type { Wire } from "../fixtures/wire.ts";
+import { wireRequests, type Wire } from "../fixtures/wire.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf, noHold, snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, CHILDREN, local, weekData } from "../fixtures/week.ts";
@@ -327,7 +313,7 @@ describe("the overview", () => {
       ...item,
       data: (child: Child) => {
         const data = item.data(child);
-        return { ...data, tasks: data.tasks.map((task) => ({ ...task, done: true })) };
+        return { ...data, tasks: (data.tasks ?? []).map((task) => ({ ...task, done: true })) };
       },
     };
     const view = overviewView(
@@ -436,7 +422,7 @@ describe("the overview", () => {
         key,
         {
           ...entry,
-          data: { ...present(entry.data), events: [...present(entry.data).events, camp] },
+          data: { ...present(entry.data), events: [...(present(entry.data).events ?? []), camp] },
         },
       ]),
     );
@@ -481,7 +467,13 @@ describe("the overview", () => {
       data: new Map(
         [...snapshot.data].map(([key, entry]) => [
           key,
-          { ...entry, data: { ...present(entry.data), week_plan: false } },
+          {
+            ...entry,
+            data: {
+              ...present(entry.data),
+              weeks: present(entry.data).weeks.map((week) => ({ ...week, plan: "none" as const })),
+            },
+          },
         ]),
       ),
     };
@@ -575,7 +567,13 @@ describe("the Important page", () => {
       data: new Map(
         [...snapshot.data].map(([key, entry]) => [
           key,
-          { ...entry, data: { ...present(entry.data), week_plan: false } },
+          {
+            ...entry,
+            data: {
+              ...present(entry.data),
+              weeks: present(entry.data).weeks.map((week) => ({ ...week, plan: "none" as const })),
+            },
+          },
         ]),
       ),
     };
@@ -583,76 +581,33 @@ describe("the Important page", () => {
   });
 });
 
+const REQUESTS_READ = await fetchVacationRequests(
+  () => Promise.resolve(wireRequests(REQUESTS)),
+  OSKAR,
+);
+
 describe("vacations and vacation requests", () => {
-  const requests = REQUESTS.vacation_requests as VacationRequest[];
-  const [christmas, winter] = requests as [VacationRequest, VacationRequest];
+  const [christmas, winter] = REQUESTS_READ as [VacationRequest, VacationRequest];
 
-  it("keeps the requests that can still be answered, those awaiting an answer first", () => {
-    expect(openRequests([winter, christmas], "2026-10-29")).toEqual([christmas, winter]);
-    expect(openRequests(requests, "2026-11-21")).toEqual([christmas, winter]);
-    const over = { ...winter, end: "2026-10-01" };
-    const closed = { ...winter, deadline: "2026-11-01" };
-    expect(openRequests([over, closed], "2026-11-02")).toEqual([]);
-    expect(openRequests([{ ...christmas, start: "2026-12-22" }, christmas], "2026-10-29")[0]).toBe(
-      christmas,
-    );
+  it("keeps the requests that can be answered or await an answer, those awaiting one first", () => {
+    expect(openRequests([winter, christmas])).toEqual([christmas, winter]);
+    const closed = { ...winter, can_answer: false };
+    expect(openRequests([closed])).toEqual([]);
+    expect(openRequests([{ ...christmas, can_answer: false }])).toHaveLength(1);
+    expect(openRequests([{ ...christmas, start: "2026-12-22" }, christmas])[0]).toBe(christmas);
   });
 
-  it("tells whether the deadline has passed", () => {
-    expect(deadlinePassed(christmas, "2026-11-20")).toBe(false);
-    expect(deadlinePassed(christmas, "2026-11-21")).toBe(true);
-    expect(deadlinePassed(winter, "2027-03-01")).toBe(false);
-  });
-
-  it("is whole when every day is answered, with times where asked for", () => {
-    const day = { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" };
-    expect(answerReady([], false, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, is_coming: null }], false, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, entry: null }], false, "2026-12-01")).toBe(true);
-    expect(answerReady([{ ...day, is_coming: false, entry: null }], true, "2026-12-01")).toBe(true);
-    expect(answerReady([day], true, "2026-12-01")).toBe(true);
-    expect(answerReady([{ ...day, exit: "07:00" }], true, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, exit: null }], true, "2026-12-01")).toBe(false);
-    expect(answerReady([{ ...day, entry: "8" }], true, "2026-12-01")).toBe(false);
-  });
-
-  it("says why an answer is not whole: a day unanswered, then a time missing, then leaving before coming", () => {
-    const day = { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" };
-    const late = { ...day, exit: "07:00" };
-    const timeless = { ...day, date: "2026-12-22", entry: null };
-    const open = { ...day, date: "2026-12-23", is_coming: null };
-    const problem = (days: VacationDay[], times = true): string | undefined =>
-      answerProblem(days, times, "2026-12-01");
-    expect(problem([day, { ...day, is_coming: false, entry: null }])).toBeUndefined();
-    expect(problem([late, timeless, open])).toBe("unanswered");
-    expect(problem([late, timeless])).toBe("times");
-    expect(problem([day, late])).toBe("order");
-    expect(problem([{ ...day, exit: "08:00" }])).toBe("order");
-    expect(problem([late, timeless], false)).toBeUndefined();
-    expect(answerProblem([open], true, "2026-12-24")).toBeUndefined();
-  });
-
-  it("answers only the days from today", () => {
-    const days = [
-      { date: "2026-12-01", is_coming: null, entry: null, exit: null },
-      { date: "2026-12-02", is_coming: false, entry: null, exit: null },
-    ];
-    expect(answerableDays(days, "2026-12-02")).toEqual([days[1]]);
-    expect(answerReady(days, false, "2026-12-02")).toBe(true);
-    expect(answerReady(days, false, "2026-12-03")).toBe(false);
-  });
-
-  it("registers a vacation from today, within a year", () => {
-    expect(vacationValid("2026-10-29", "2026-10-29", "2026-10-29")).toBe(true);
-    expect(vacationValid("2026-10-28", "2026-10-29", "2026-10-29")).toBe(false);
-    expect(vacationValid("2026-11-02", "2026-11-01", "2026-10-29")).toBe(false);
-    expect(vacationValid("2026-11-02", "2027-10-30", "2026-10-29")).toBe(false);
-    expect(vacationValid("", "2026-11-01", "2026-10-29")).toBe(false);
-    expect(vacationProblem("2026-10-28", "2026-10-29", "2026-10-29")).toBe("past");
-    expect(vacationProblem("2026-11-02", "2026-11-01", "2026-10-29")).toBe("order");
-    expect(vacationProblem("2026-11-02", "2027-10-30", "2026-10-29")).toBe("ahead");
-    expect(vacationProblem("2026-11-02", "2026-11-03", "2026-10-29")).toBeUndefined();
-    expect(vacationProblem("", "2026-11-01", "2026-10-29")).toBeUndefined();
-    expect(vacationValid("2026-11-02", "2026-11-31", "2026-10-29")).toBe(false);
+  it("answers only the days Aula Connect leaves open", () => {
+    const locked = {
+      ...christmas,
+      days: christmas.days.map((day, index) => ({
+        ...day,
+        locked: index === 0 ? ("today_or_past" as const) : null,
+      })),
+    };
+    expect(answerableDays(locked.days, locked).map((day) => day.date)).toEqual([
+      "2026-12-22",
+      "2026-12-23",
+    ]);
   });
 });

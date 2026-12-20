@@ -10,8 +10,6 @@ import type {
 import {
   addedAt,
   addThings,
-  broughtKey,
-  changeEnd,
   covers,
   editBrings,
   editKey,
@@ -29,18 +27,32 @@ import {
   undoEdit,
 } from "../../src/model/pack.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
+import { subjectKeyOf, thingKeyOf } from "../fixtures/keys.ts";
+import { lessonOf, packThing } from "../fixtures/week.ts";
 
 const namer = subjectNamer([]);
 
-function lesson(title: string, status: Lesson["status"] = null): Lesson {
-  return { id: title, start: "", end: "", title, teachers: [], location: null, status };
+function lesson(title: string, key = subjectKeyOf(title)): Lesson {
+  return lessonOf({
+    id: title,
+    start: "",
+    end: "",
+    title,
+    subject_key: key,
+    teachers: [],
+    location: null,
+    status: null,
+  });
 }
 
 function item(name: string, subject: string | null, more: Partial<PackItem> = {}): PackItem {
   return {
     name,
+    key: thingKeyOf(name),
     icon: null,
     subject,
+    subject_key: subject === null ? null : subjectKeyOf(subject),
+    change_ids: [],
     contents: [],
     changed: false,
     packed: false,
@@ -54,14 +66,16 @@ function change(more: Partial<PackChange> = {}): PackChange {
     children: [1001],
     from: "2026-10-29",
     to: "2026-10-29",
+    until: "2026-10-29",
     kind: "replace",
     where: { kind: "subject", name: "IDR" },
     thing: "Indesko",
+    thing_key: "indesko",
     replaces: "Sko",
+    replaces_key: "sko",
     icon: null,
     author: "Lise Testesen",
     created: "2026-10-28T19:00:00+00:00",
-    ends: "2026-10-29",
     ...more,
   };
 }
@@ -74,11 +88,11 @@ const BAG = item("Idrætstaske", "IDR", {
 });
 
 describe("a day's things to bring", () => {
-  it("are grouped by the subject they are for, in Aula Connect's order, the day's own last", () => {
+  it("are grouped by the key of the subject they are for, in Aula Connect's order, the day's own last", () => {
     const items = [BAG, item("Sko", "3.B IDR"), item("Fløjte", "MUS"), item("Madpakke", null)];
     expect(packRows(items, namer)).toEqual([
-      { subject: namer("IDR"), items: [BAG, items[1]] },
-      { subject: namer("MUS"), items: [items[2]] },
+      { subject: namer("IDR", "idræt"), items: [BAG, items[1]] },
+      { subject: namer("MUS", "musik"), items: [items[2]] },
       { subject: undefined, items: [items[3]] },
     ]);
   });
@@ -89,84 +103,42 @@ describe("a day's things to bring", () => {
 });
 
 describe("a day's subjects", () => {
-  it("are those of its lessons, each once, in the timetable's order", () => {
+  it("are those of its lessons, each key once, in the timetable's order", () => {
     expect(
-      heldSubjects([lesson("DAN"), lesson("IDR"), lesson("3.B IDR"), lesson("MAT")], namer),
-    ).toEqual([namer("DAN"), namer("IDR"), namer("MAT")]);
+      heldSubjects([lesson("DAN"), lesson("IDR"), lesson("3.B IDR"), lesson("MAT")], namer).map(
+        (subject) => subject.key,
+      ),
+    ).toEqual(["dansk", "idræt", "matematik"]);
   });
 });
 
 describe("a change", () => {
-  it("ends where Aula Connect says it ends, else where it was set to, else never", () => {
-    expect(changeEnd(change({ to: "2026-11-05", ends: "2026-11-05" }))).toBe("2026-11-05");
-    expect(changeEnd(change({ to: null, ends: "2026-11-02" }))).toBe("2026-11-02");
-    expect(changeEnd(change({ to: "2026-11-05", ends: null }))).toBe("2026-11-05");
-    expect(changeEnd(change({ to: null, ends: null }))).toBeNull();
-  });
-
-  it("covers the days from its first to its end", () => {
-    const open = change({ from: "2026-10-28", to: null, ends: null });
+  it("pack_change_applies_until_until: covers the days from its first to the last Aula Connect gives", () => {
+    const open = change({ from: "2026-10-28", to: null, until: null });
     expect(covers(open, "2026-10-26", "2026-11-01")).toBe(true);
     expect(covers(open, "2026-10-20", "2026-10-27")).toBe(false);
-    const dated = change({ from: "2026-10-28", to: "2026-10-28", ends: "2026-10-28" });
-    expect(covers(dated, "2026-10-28", "2026-10-28")).toBe(true);
-    expect(covers(dated, "2026-10-29", "2026-11-04")).toBe(false);
+    const ended = change({ from: "2026-10-28", to: null, until: "2026-10-30" });
+    expect(covers(ended, "2026-10-30", "2026-11-01")).toBe(true);
+    expect(covers(ended, "2026-10-31", "2026-11-04")).toBe(false);
   });
 
-  it("touches the thing it brings, and the thing whose contents it changes", () => {
+  it("pack_changes_match_things_by_key: touches the things Aula Connect says it changes", () => {
     const shoes = change();
-    const towel = change({
-      id: "t",
-      kind: "remove",
-      where: { kind: "thing", name: "idrætstaske" },
-      thing: null,
-      replaces: "Håndklæde",
-    });
-    const gone = change({ id: "g", kind: "remove", thing: null, replaces: "Indesko" });
-    const added = change({ id: "a", kind: "add", where: { kind: "day", name: null } });
-    const changes = [shoes, towel, gone, added];
-    expect(touching(changes, "Indesko")).toEqual([shoes, added]);
-    expect(touching(changes, "Idrætstaske")).toEqual([towel]);
-    expect(touching(changes, "Sko")).toEqual([]);
-  });
-
-  it("keys the thing a change brings, and none for a removal or a change that names none", () => {
-    expect(broughtKey(change({ thing: " Indesko" }))).toBe("indesko");
-    expect(broughtKey(change({ kind: "remove", thing: "Indesko" }))).toBe("");
-    expect(broughtKey(change({ kind: "add", thing: null }))).toBe("");
-  });
-
-  it("are none of a change that names no thing", () => {
-    const nameless = change({ id: "n", where: { kind: "thing", name: null }, thing: null });
-    const bare = change({ id: "b", kind: "add", where: { kind: "day", name: null }, thing: null });
-    expect(touching([nameless, bare], "Indesko")).toEqual([]);
+    const towel = change({ id: "t", kind: "remove", thing: null, replaces: "Håndklæde" });
+    const other = change({ id: "o", thing: "Indesko" });
+    const changes = [shoes, towel, other];
+    expect(touching(changes, item("Indesko", "IDR", { change_ids: ["c"] }))).toEqual([shoes]);
+    expect(touching(changes, item("Idrætstaske", "IDR", { change_ids: ["t"] }))).toEqual([towel]);
+    expect(touching(changes, item("Sko", "IDR"))).toEqual([]);
   });
 });
 
 describe("what is there now at a place", () => {
   const items = [BAG, item("Sko", "IDR"), item("Fløjte", "Musik"), item("Madpakke", null)];
 
-  it("is nothing at a thing, nor for a subject without a name", () => {
-    expect(presentAt({ kind: "thing", name: "idrætstaske" }, items)).toEqual([]);
-    expect(presentAt({ kind: "subject", name: null }, items)).toEqual([]);
-  });
-
-  it("is what a subject brings, by any of its names", () => {
-    expect(presentAt({ kind: "subject", name: "Idræt" }, items)).toEqual([
-      { name: "Idrætstaske", icon: null },
-      { name: "Sko", icon: null },
-    ]);
-  });
-
-  it("is what a subject brings by its built-in name, whatever the dashboard names it", () => {
-    const swim = item("Badetøj", "Svømning");
-    expect(presentAt({ kind: "subject", name: "IDR" }, [...items, swim])).toEqual([
-      { name: "Idrætstaske", icon: null },
-      { name: "Sko", icon: null },
-    ]);
-    expect(presentAt({ kind: "subject", name: "SVØ" }, [...items, swim])).toEqual([
-      { name: "Badetøj", icon: null },
-    ]);
+  it("is what a subject brings, by its key", () => {
+    expect(presentAt(items, "idræt").map((thing) => thing.name)).toEqual(["Idrætstaske", "Sko"]);
+    expect(presentAt(items, "svømning")).toEqual([]);
   });
 
   it("keeps a subject renamed as another apart, each in its own row and once among the day's", () => {
@@ -186,7 +158,7 @@ describe("what is there now at a place", () => {
   });
 
   it("is everything for the day itself", () => {
-    expect(presentAt({ kind: "day", name: null }, items).map((thing) => thing.name)).toEqual([
+    expect(presentAt(items).map((thing) => thing.name)).toEqual([
       "Idrætstaske",
       "Sko",
       "Fløjte",
@@ -292,11 +264,8 @@ describe("the changes made in the window", () => {
 });
 
 describe("the icon of a thing brought", () => {
-  const things = [{ name: "Idrætstaske", icon: "mdi:bag-personal" }];
-  const used = [
-    { name: "skovtur", icon: "mdi:camera-outline" },
-    { name: "Kage", icon: null },
-  ];
+  const things = [packThing("Idrætstaske", "mdi:bag-personal", false)];
+  const used = [packThing("skovtur", "mdi:camera-outline"), packThing("Kage", null)];
 
   it("is the one chosen, none where it was taken away", () => {
     expect(thingIcon("Skovtur", "mdi:leaf", things, used)).toBe("mdi:leaf");
@@ -310,7 +279,7 @@ describe("the icon of a thing brought", () => {
     expect(thingIcon("", undefined, things, used)).toBeNull();
   });
 
-  it("is none for a thing of the standard, which has its own", () => {
+  it("is none where Aula Connect says it cannot be set, as a thing of the standard has its own", () => {
     expect(thingIcon("idrætstaske", "mdi:leaf", things, used)).toBeNull();
   });
 });

@@ -108,7 +108,7 @@ describe("the Important page", () => {
     const { card } = await mount(PAGE, "thu-1000", {
       week: (_child, start) => {
         const data = weekData(start);
-        const [first] = data.tasks;
+        const [first] = data.tasks ?? [];
         return {
           ...data,
           tasks: first

@@ -30,6 +30,9 @@ const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
 const SHOES = {
   name: "Indesko",
+  key: "indesko",
+  subject_key: "idr",
+  change_ids: [],
   icon: null,
   subject: "IDR",
   contents: [],
@@ -46,7 +49,7 @@ const CHANGE = {
   replaces: "Sko",
   author: "Lise Testesen",
   created: "2026-10-28T19:00:00+00:00",
-  ends: "2026-10-29",
+  until: "2026-10-29",
 };
 
 function answering(reply: unknown): ReturnType<typeof vi.fn<CallWS>> {
@@ -98,7 +101,7 @@ describe("what a child brings, as the week sends it", () => {
             contents: [{ name: "Håndklæde", icon: null }],
             changed: false,
           },
-          SHOES,
+          { ...SHOES, change_ids: ["01J", "c2", "01J"] },
         ],
         "2026-10-30": [],
       },
@@ -162,7 +165,7 @@ describe("what a child brings, as the week sends it", () => {
           replaces: null,
           author: null,
           created: "",
-          ends: null,
+          until: null,
         },
       ],
     });

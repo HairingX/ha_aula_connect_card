@@ -1,18 +1,19 @@
 /**
- * A thing to bring: the key it is known by, and its icon.
+ * A thing to bring: its icon, and the key of a name typed.
  *
  * @packageDocumentation
  */
 
 import type { TextKey } from "../core/i18n.ts";
 
-/** Returns the key a thing is known by: its name ignoring case and spaces around it. */
-export function thingKey(name: string): string {
+/**
+ * Returns the key a name typed in a form is known by until Aula Connect tells one: its words
+ * ignoring case and the spaces around it, as the contract states a thing's key. What Aula
+ * Connect sends carries its own `key`.
+ */
+export function typedKey(name: string): string {
   return name.trim().toLowerCase();
 }
-
-/** The most characters a thing's name may have. */
-export const PACK_TEXT_MAX = 200;
 
 /** The icons a thing to bring can be given, each with the word for it, the common ones first. */
 export const PACK_ICON_SET: readonly (readonly [string, TextKey])[] = [
@@ -133,7 +134,7 @@ export const PACK_ICONS: readonly (readonly [RegExp, string])[] = [
 
 /** Returns the icon guessed by a word of a thing's name; null where no word tells one. */
 export function guessIcon(name: string): string | null {
-  const words = thingKey(name)
+  const words = typedKey(name)
     .split(/[^\p{L}\p{N}-]+/u)
     .filter(Boolean);
   return PACK_ICONS.find(([pattern]) => words.some((word) => pattern.test(word)))?.[1] ?? null;

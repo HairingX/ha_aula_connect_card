@@ -14,7 +14,6 @@ import {
   commands,
   FRIDAY,
   lines,
-  pickName,
   presence,
   row,
   save,
@@ -140,8 +139,6 @@ describe("a series delete that may have gone, left for the sheet", () => {
 });
 
 const NOT_READY = "Ændringen nåede ikke frem til Aula Connect, så intet blev sendt. Prøv igen.";
-const FORGOTTEN =
-  "Det er for længe siden, så vi kan ikke længere se, om det gik igennem. Se efter i Aula, før du sender det igen.";
 
 describe("a change of the sheet Aula Connect never had", () => {
   it("keeps a save as not saved, saying nothing was sent, and offers it again", async () => {
@@ -165,47 +162,6 @@ describe("a change of the sheet Aula Connect never had", () => {
     });
     await save(card);
     expect(sent(hass, "plan/save")).toHaveLength(2);
-  });
-
-  it("says a name's add was not sent, and offers it again", async () => {
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          throw lostCommand();
-        },
-        "aula_connect/request/get": () => ({ status: "not_sent" }),
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    await settled(card);
-    expect(texts(card, "dialog .kg-held")).toEqual([NOT_READY]);
-    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-  });
-});
-
-describe("a name's add of the sheet Aula Connect has forgotten", () => {
-  it("says to look in Aula before it is sent again, and offers it again", async () => {
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          throw lostCommand();
-        },
-        "aula_connect/request/get": () => ({ status: "forgotten" }),
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    await settled(card);
-    expect(texts(card, "dialog .kg-held")).toEqual([FORGOTTEN]);
-    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(2);
   });
 });
 
@@ -515,5 +471,60 @@ describe("a save whose answer the connection lost", () => {
     expect(texts(card, "dialog .kg-result p")).toEqual([
       "Ikke gemt for Ida: Idas tider blev ikke sendt.",
     ]);
+  });
+});
+
+describe("a series' delete that went nowhere", () => {
+  async function deleteSeries(card: Card): Promise<void> {
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-toggle");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    await tap(card, "dialog .kg-delete-open");
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    await settled(card);
+  }
+
+  it("says Aula Connect never had it, where its answer was lost", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/repeat/delete": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request/get": () => ({ status: "not_sent" }),
+      }),
+    });
+    await deleteSeries(card);
+    expect(windowText(card)).toContain(NOT_READY);
+  });
+
+  it("says to look in Aula where Aula Connect has forgotten it", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/repeat/delete": () => {
+          throw lostCommand();
+        },
+        "aula_connect/request/get": () => ({ status: "forgotten" }),
+      }),
+    });
+    await deleteSeries(card);
+    expect(windowText(card)).toContain(
+      "Det er for længe siden, så vi kan ikke længere se, om det gik igennem.",
+    );
+  });
+
+  it("says it was not sent where the connection was down as it was tapped", async () => {
+    const { card, hass } = await presence();
+    await tap(card, row(1001, TODAY));
+    await tap(card, "dialog .kg-scope-toggle");
+    await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
+    await tap(card, "dialog .kg-delete-open");
+    hass.connection.connected = false;
+    await tap(card, "dialog .kg-delete");
+    await settled(card);
+    expect(sent(hass, "plan/repeat/delete")).toEqual([]);
+    expect(windowText(card)).toContain(
+      "Gentagelsen blev ikke slettet: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+    );
   });
 });

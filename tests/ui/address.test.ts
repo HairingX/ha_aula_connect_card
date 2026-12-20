@@ -335,9 +335,9 @@ describe("a window opened from an address", () => {
       config: { children: [1002] },
       week: (child, start) => {
         const week = weekData(start);
-        const [first] = week.events;
+        const [first] = week.events ?? [];
         return child.child_id === 1001 && first
-          ? { ...week, events: [...week.events, { ...first, id: 99001 }] }
+          ? { ...week, events: [...(week.events ?? []), { ...first, id: 99001 }] }
           : week;
       },
     });

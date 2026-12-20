@@ -190,12 +190,18 @@ export interface Lesson {
   end: string;
   /** The subject. */
   title: string;
+  /** The key of its subject, the same for each of the subject's names and abbreviations. */
+  subject_key: string;
   /** The teachers' full names. */
   teachers: string[];
   /** The room. */
   location: string | null;
   /** "substitute" for a lesson with a substitute teacher; null for any other. */
   status: "substitute" | null;
+  /** Whether it is held: false only where it is cancelled; null where Aula Connect cannot tell. */
+  held: boolean | null;
+  /** Whether it is a second teacher in another lesson, held at the time of it. */
+  support: boolean;
 }
 
 /** A calendar event other than a lesson. */
@@ -235,6 +241,8 @@ export interface Task {
   content: string;
   /** The subject the note is for. */
   subject: string;
+  /** The key of its subject, as a lesson's; null without one. */
+  subject_key: string | null;
   /** The class or group the note is for. */
   group: string;
   /** Who wrote the note. */
@@ -259,10 +267,24 @@ export interface PackContent {
   readonly icon: string | null;
 }
 
+/** A thing of the family's, as Aula Connect knows it. */
+export interface PackThing extends PackContent {
+  /** The key the thing is known by. */
+  readonly key: string;
+  /** Whether a change bringing it carries its icon: false for a thing of the standard. */
+  readonly icon_settable: boolean;
+}
+
 /** A thing a child brings on a day, as Aula Connect works it out from the family's standard. */
 export interface PackItem extends PackContent {
+  /** The key the thing is known by. */
+  readonly key: string;
   /** The lesson title it is brought for; null for the day itself. */
   readonly subject: string | null;
+  /** The key of the subject it is brought for; null for the day itself. */
+  readonly subject_key: string | null;
+  /** The ids of the changes of the day that touch it: that bring it, or change what it holds. */
+  readonly change_ids: readonly string[];
   /** What it holds for the child, one level deep. */
   readonly contents: readonly PackContent[];
   /** Whether a change touched it, or what it holds. */
@@ -324,34 +346,52 @@ export interface PackChange extends PackChangeRequest {
   readonly author: string | null;
   /** When it was made, an ISO 8601 time. */
   readonly created: string;
-  /** The last day it can apply to the child; null while it applies until further notice. */
-  readonly ends: Day | null;
+  /**
+   * The last day it applies to the child, by its own end or where a later change takes over;
+   * null while it applies until further notice.
+   */
+  readonly until: Day | null;
+  /** The key of the thing it brings; null for a removal. */
+  readonly thing_key: string | null;
+  /** The key of the thing it takes away; null for an addition. */
+  readonly replaces_key: string | null;
+}
+
+/** A week's weekly plan for the child, as Aula Connect tells it. */
+export type WeekPlanStatus = "published" | "empty" | "none";
+
+/** A week a range meets, with its weekly plan. */
+export interface WeekPlan {
+  /** The week's Monday. */
+  readonly start: Day;
+  /** Its weekly plan; null where it could not be read. */
+  readonly plan: WeekPlanStatus | null;
 }
 
 /** An event of `aula_connect/week/subscribe`: everything in the range, replacing the last. */
 export interface WeekData {
-  /** Whether the institution has a week plan, which is where notes and birthdays come from. */
-  week_plan: boolean;
+  /** Each week the range meets, with its weekly plan, which is where notes and birthdays come from. */
+  weeks: readonly WeekPlan[];
   /** The first day of the range, `YYYY-MM-DD`. */
   start: string;
   /** The day after the last of the range. */
   end: string;
-  /** The lessons in the range. */
-  lessons: Lesson[];
-  /** The events in the range. */
-  events: CalendarEvent[];
-  /** The week plan's notes in the range; empty without a week plan. */
-  tasks: Task[];
-  /** The birthdays in the range; empty without a week plan. */
-  birthdays: Birthday[];
+  /** The lessons in the range; null where they could not be read. */
+  lessons: Lesson[] | null;
+  /** The events in the range; null where they could not be read. */
+  events: CalendarEvent[] | null;
+  /** The week plan's notes in the range, none without a week plan; null where not read. */
+  tasks: Task[] | null;
+  /** The birthdays in the range, none without a week plan; null where not read. */
+  birthdays: Birthday[] | null;
   /** What the child brings, by day; a day not told has nothing. */
   pack: Readonly<Record<Day, readonly PackItem[]>>;
   /** The changes for the child that can apply on a day of the range. */
   changes: readonly PackChange[];
   /** The family's things in their order, to choose from. */
-  things: readonly PackContent[];
+  things: readonly PackThing[];
   /** The things typed in the child's changes, newest first, to choose from again. */
-  used: readonly PackContent[];
+  used: readonly PackThing[];
 }
 
 /** Who made an event: a name and Aula's institution role, such as "teacher" or "other". */
@@ -404,8 +444,14 @@ export interface EventDetails {
   response_required: boolean;
   /** When the answer is due, ISO 8601. */
   deadline: string | null;
-  /** Whether the answer is overdue. */
+  /** Whether its deadline has passed. */
   deadline_passed: boolean;
+  /** Whether Aula says its deadline has passed while the guardian is still asked. */
+  overdue: boolean;
+  /** Whether the guardian's answer is `accepted` or `declined`. */
+  answered: boolean;
+  /** Whether the guardian may answer it now and has not. */
+  awaits_answer: boolean;
   /** The guardian's own answer; null where the guardian is not invited. */
   answer: EventAnswerRead | null;
   /** When the guardian answered, ISO 8601. */
@@ -445,8 +491,8 @@ export interface EventParticipants {
   max: number | null;
   /** How many have said they come; null where Aula does not tell. */
   taken: number | null;
-  /** How many places are left; null without a limit. */
-  free: number | null;
+  /** The most adults and children together the guardian's answer may say come; null without a limit. */
+  max_answer: number | null;
   /** The adults the guardian said come; null before an answer. */
   adult_count: number | null;
   /** The children the guardian said come; null before an answer. */
@@ -479,6 +525,8 @@ export interface MeetingTime {
   blocked: boolean;
   /** Whether it is booked for the child asked for. */
   own: boolean;
+  /** Whether the guardian may book it for the child asked for now. */
+  bookable: boolean;
 }
 
 /** A meeting's times to book, as they concern the child asked for. */
@@ -509,6 +557,8 @@ export interface InvitedChild {
   child_id: number;
   /** The time booked for the child in a parents' meeting; null without one. */
   booked: BookedTime | null;
+  /** Whether the guardian may still book a time for the child and none is booked. */
+  needs_booking: boolean;
 }
 
 /** An event as `aula_connect/event/get` tells it of its id alone. */
@@ -740,6 +790,21 @@ export interface VacationDay {
   entry: string | null;
   /** When the child goes, "HH:MM", where times are asked for. */
   exit: string | null;
+  /** Why the day cannot be answered; null where it can. */
+  locked: RequestDayLock | null;
+  /** The times the day's answer is held to, both included; null where not told. */
+  bounds: Bounds | null;
+}
+
+/** Why one day of a vacation request cannot be answered. */
+export type RequestDayLock = "today_or_past" | "closed" | "deadline";
+
+/** The earliest and latest times of a day an answer is held to, "HH:MM", both included. */
+export interface Bounds {
+  /** The earliest. */
+  readonly earliest: string;
+  /** The latest. */
+  readonly latest: string;
 }
 
 /** A vacation request from the institution: which days of a holiday the child comes. */
@@ -756,6 +821,10 @@ export interface VacationRequest {
   deadline: Day | null;
   /** Whether it is not answered yet. */
   missing_answer: boolean;
+  /** Whether its deadline has passed, as Aula Connect tells it. */
+  deadline_passed: boolean;
+  /** Whether the guardian may answer it now, as Aula Connect tells it. */
+  can_answer: boolean;
   /** The institution's note to the family. */
   note: string;
   /** Whether the times a child comes and goes are asked for. */
@@ -804,7 +873,7 @@ export interface Post {
   comments: number;
   /** What is attached to it. */
   attachments: PostAttachment[];
-  /** The children it is for, by Aula's id; empty where Aula Connect does not say. */
+  /** The children it is for, by Aula's id, as Aula Connect names them. */
   children: number[];
 }
 
@@ -882,6 +951,8 @@ export interface ThreadMessage {
   from: MessageSender;
   /** What is attached to it. */
   attachments: MessageAttachment[];
+  /** Whether it came after the newest message the guardian read the thread to. */
+  unread: boolean;
 }
 
 /** Threads in Aula's order, the one with the newest message first, and whether more follow them. */
@@ -898,11 +969,6 @@ export interface ThreadPage {
   thread: Pick<MessageThread, "id" | "subject" | "read" | "children"> | null;
   /** Its newest messages. */
   messages: ThreadMessage[];
-  /**
-   * The newest message an unread thread was read to; null where it is read or none was, and
-   * undefined where Aula Connect does not tell it.
-   */
-  lastRead: string | null | undefined;
 }
 
 /** An album of Aula's gallery. */
@@ -1083,7 +1149,10 @@ export interface UnreadItem {
 }
 
 /** What is unread to an entry's guardian, by kind. */
-export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>>;
+export type Unread = Readonly<Record<UnreadKind, readonly UnreadItem[]>> & {
+  /** How many of each kind are unread, as Aula Connect counts them. */
+  readonly counts: Readonly<Record<UnreadKind, number>>;
+};
 
 /** A vacation request as the overview of what is unread tells it. */
 export interface NotificationRequest {
@@ -1123,8 +1192,6 @@ export interface NotificationItem extends UnreadItem {
 
 /** What of a kind the overview of what is unread lists. */
 export interface NotificationItems {
-  /** Whether Aula clears the kind's notifications at once. */
-  clearable: boolean;
   /** Of the messages, how many of their notifications are unread, which clearing them clears. */
   notifications: number;
   /** The kind's unread items, one by one, in Aula's order. */
@@ -1225,6 +1292,8 @@ export interface PlanDay {
   readonly plan: Plan | null;
   /** Why it cannot be planned; null where it can. */
   readonly locked: PlanLock | null;
+  /** The ids of the listed changes of the child's times that cover it. */
+  readonly listed: readonly string[];
 }
 
 /** Which of a plan's times the institution lets the family set. */
@@ -1243,6 +1312,8 @@ export interface PickupParent {
   readonly name: string;
   /** What they are to the child, in Aula's words, such as "Mor". */
   readonly relation: string;
+  /** Their name's identity, as Aula Connect keys it. */
+  readonly key: string;
 }
 
 /** Someone else the family has named to collect the child. */
@@ -1251,6 +1322,8 @@ export interface PickupOther {
   readonly id: number;
   /** The name. */
   readonly name: string;
+  /** The name's identity, as Aula Connect keys it. */
+  readonly key: string;
 }
 
 /** Who may collect a child: its guardians, and the others the family named. */
@@ -1319,12 +1392,18 @@ export interface PlanRequest {
   readonly self_decider_end: string | null;
   /** What the family writes. */
   readonly comment: string | null;
-  /** The spare-time activity the child is sent to. */
-  readonly spare_time: SpareTime | null;
+  /** The spare-time activity the child is sent to, its times as written. */
+  readonly spare_time: {
+    readonly start: string | null;
+    readonly end: string | null;
+    readonly comment: string | null;
+  } | null;
   /** How it repeats. */
   readonly repeat: PlanRepeat;
   /** The last day it repeats; null for no end. */
   readonly repeat_to: Day | null;
+  /** For a day of a series, whether the day alone is saved or the series from it; else null. */
+  readonly scope: "day" | "series" | null;
 }
 
 /** The days a repeat would overwrite plans already saved: from `start`, to `end` or with no end. */
@@ -1377,6 +1456,11 @@ export interface ListedAbout {
   readonly kind?: string | null;
   /** How a change of a child's plans repeats from its first day; null where not told. */
   readonly repeat?: PlanRepeat | null;
+  /**
+   * Of a change of a child's times, the dates it covers that Aula Connect tells, a series on each
+   * date it repeats on; none for any other change.
+   */
+  readonly days?: readonly Day[];
 }
 
 /** What a read back found of a child's part of a listed change. */

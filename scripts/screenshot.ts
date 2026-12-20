@@ -31,6 +31,7 @@ import {
   type DayRange,
   type PackChange,
   type PackContent,
+  type PackThing,
   type PackItem,
   type Read,
   type WeekData,
@@ -80,6 +81,7 @@ import {
   MEETING_TIMES,
   packChange,
   packItem,
+  packThing,
   weekData,
 } from "../tests/fixtures/week.ts";
 
@@ -262,12 +264,12 @@ function packDays(
 ): Record<string, PackItem[]> {
   const namer = subjectNamer([]);
   const days: Record<string, PackItem[]> = {};
-  for (const lesson of data.lessons) {
+  for (const lesson of data.lessons ?? []) {
     const day = lesson.start.slice(0, 10);
     const items = (days[day] ??= []);
     for (const item of rule(namer(lesson.title).name, day)) {
       if (!items.some((known) => known.name === item.name))
-        items.push({ ...item, subject: lesson.title });
+        items.push({ ...item, subject: lesson.title, subject_key: lesson.subject_key });
     }
   }
   return Object.fromEntries(Object.entries(days).filter(([, items]) => items.length > 0));
@@ -844,13 +846,13 @@ function phone(): Shot[] {
 }
 
 // The standard's things: the bag holds what each child takes.
-const THINGS: readonly PackContent[] = [
-  { name: "Idrætstaske", icon: "mdi:bag-personal" },
-  { name: "Drikkedunk", icon: null },
-  { name: "Madpakke", icon: null },
-  { name: "Håndklæde", icon: "mdi:shower-head" },
-  { name: "Voks", icon: "mdi:hair-dryer-outline" },
-  { name: "Hårelastik", icon: null },
+const THINGS: readonly PackThing[] = [
+  packThing("Idrætstaske", "mdi:bag-personal", false),
+  packThing("Drikkedunk", null, false),
+  packThing("Madpakke", null, false),
+  packThing("Håndklæde", "mdi:shower-head", false),
+  packThing("Voks", "mdi:hair-dryer-outline", false),
+  packThing("Hårelastik", null, false),
 ];
 
 /** Returns what the bag holds for a child, `shoes` its shoes. */
@@ -894,9 +896,11 @@ const BAGGED = {
 const TICKED = {
   ...BAGGED,
   ticked: ((_child, data) => {
-    const first = data.tasks.find((task) => task.type === "task" && task.date >= "2026-10-29");
+    const first = (data.tasks ?? []).find(
+      (task) => task.type === "task" && task.date >= "2026-10-29",
+    );
     return {
-      tasks: data.tasks.map((task) => (task === first ? { ...task, done: true } : task)),
+      tasks: (data.tasks ?? []).map((task) => (task === first ? { ...task, done: true } : task)),
       pack: Object.fromEntries(
         Object.entries(data.pack).map(([day, items]) => [
           day,
@@ -986,10 +990,7 @@ const ICONED = {
     return {
       ...changed,
       changes: [...changed.changes, NUTS],
-      used: [
-        { name: "Kastanjer", icon: "mdi:leaf" },
-        { name: "Fastelavnskostume", icon: "mdi:drama-masks" },
-      ],
+      used: [packThing("Kastanjer", "mdi:leaf"), packThing("Fastelavnskostume", "mdi:drama-masks")],
     };
   }) satisfies Packed,
 };
@@ -1006,7 +1007,7 @@ const PACK_PREVIEW = {
 };
 
 // A swim bag for Ida, which holds her swimwear, a towel and shampoo, as Aula Connect previews it.
-const SWIM_BAG = { name: "Svømmetaske", icon: "mdi:bag-personal" };
+const SWIM_BAG = packThing("Svømmetaske", "mdi:bag-personal", false);
 const SWIMMING = {
   children: 2 as const,
   pack: ((child, data) => {

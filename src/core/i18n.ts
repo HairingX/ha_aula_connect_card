@@ -173,14 +173,6 @@ const TEXTS = {
   answerSend: ["Send answer", "Send svar"],
   answerSendWhat: ["Send answer: {what}", "Send svar: {what}"],
   answerSent: ["The answer is sent.", "Svaret er sendt."],
-  answerProblemNone: [
-    "Say how many come: at least one.",
-    "Skriv, hvor mange der deltager: mindst én.",
-  ],
-  answerProblemRoom: [
-    { one: "Only {n} place is left.", other: "Only {n} places are left." },
-    { one: "Der er kun {n} plads tilbage.", other: "Der er kun {n} pladser tilbage." },
-  ],
   meetingTimes: ["Times", "Tider"],
   meetingChoose: ["Choose a time for {name}", "Vælg en tid til {name}"],
   meetingNoTimes: ["There are no free times.", "Der er ingen ledige tider."],
@@ -500,6 +492,11 @@ const TEXTS = {
   answerAction: ["Answer", "Svar"],
   answerByTitle: ["Answer by", "Svar senest"],
   requestDeadlinePassed: ["The deadline has passed", "Fristen er overskredet"],
+  requestDayPast: [
+    "Today or gone by: Aula takes an answer from tomorrow",
+    "I dag eller overstået: Aula tager svar fra i morgen",
+  ],
+  requestDayClosed: ["The institution is closed", "Institutionen holder lukket"],
   holidayOf: ["The holiday: {days}", "Ferien: {days}"],
   dayComing: ["Coming", "Kommer"],
   dayNotComing: ["Not coming", "Kommer ikke"],
@@ -510,11 +507,6 @@ const TEXTS = {
   answerSentFor: ["The answer is sent for {names}", "Svaret er sendt for {names}"],
   answerFailedFor: ["{name}: {error}", "{name}: {error}"],
   answerGoesTo: ["The answer is sent for {names}", "Svaret sendes for {names}"],
-  answerTimesMissing: [
-    "Fill in Comes and Leaves on each day answered Coming.",
-    "Udfyld Kommer kl. og Går kl. hver dag, der er svaret Kommer.",
-  ],
-  answerTimesOrder: ["Leaves must be later than Comes.", "Går kl. skal være senere end Kommer kl."],
   answerSplit: ["Set for each child", "Ret hver for sig"],
   answerJoin: ["One answer for all", "Samme svar til alle"],
   answerFor: ["For {names}", "Gælder {names}"],
@@ -564,7 +556,7 @@ const TEXTS = {
     "A vacation can be reported a year ahead at most.",
     "Ferie kan højst meldes et år frem.",
   ],
-  commentCount: ["{n} of 250 characters", "{n} af 250 tegn"],
+  commentCount: ["{n} of {max} characters", "{n} af {max} tegn"],
   // What the cards ask Aula to do
   allHidden: [
     "Every child of this card is hidden in the children's bar.",
@@ -736,6 +728,69 @@ const TEXTS = {
     "Nothing was sent: a time is outside the institution's hours that day, {open} to {close}.",
     "Intet blev sendt: en tid er uden for institutionens åbningstid den dag, {open} til {close}.",
   ],
+  errorPlanFieldMissing: ["Nothing was sent: give {field}.", "Intet blev sendt: angiv {field}."],
+  errorPlanTimesOrder: [
+    "Nothing was sent: {first} must be before {then}.",
+    "Intet blev sendt: {first} skal være før {then}.",
+  ],
+  errorPlanRepeatBeforeDay: [
+    "Nothing was sent: the repeat must end after the day.",
+    "Intet blev sendt: gentagelsen skal slutte efter dagen.",
+  ],
+  errorPlanRepeatTooFar: [
+    "Nothing was sent: the repeat can end a year ahead at most.",
+    "Intet blev sendt: gentagelsen kan højst slutte et år frem.",
+  ],
+  errorPickupNameLength: [
+    "Nothing was sent: a name has {min} to {max} characters.",
+    "Intet blev sendt: et navn skal have {min} til {max} tegn.",
+  ],
+  errorGoHomeWithUnknown: [
+    "Nothing was sent: {name} is not among those the child can go home with.",
+    "Intet blev sendt: {name} er ikke blandt dem, barnet kan gå hjem med.",
+  ],
+  errorRequestDayUnanswered: [
+    "Nothing was sent: this day has no answer.",
+    "Intet blev sendt: dagen mangler et svar.",
+  ],
+  errorRequestTimesMissing: [
+    "Nothing was sent: give the times of this day.",
+    "Intet blev sendt: angiv tiderne for dagen.",
+  ],
+  errorRequestDayPast: [
+    "Nothing was sent: the day is today or has passed.",
+    "Intet blev sendt: dagen er i dag eller gået.",
+  ],
+  errorRequestDeadline: [
+    "Nothing was sent: the deadline to answer has passed.",
+    "Intet blev sendt: fristen for at svare er overskredet.",
+  ],
+  errorAnswerScopeMissing: [
+    "Nothing was sent: choose this time only or the whole series.",
+    "Intet blev sendt: vælg kun denne gang eller hele serien.",
+  ],
+  errorParticipantsNone: [
+    "Nothing was sent: say how many come, at least one.",
+    "Intet blev sendt: skriv, hvor mange der deltager: mindst én.",
+  ],
+  errorParticipantsTooMany: [
+    "Nothing was sent: there is room for {room} more.",
+    "Intet blev sendt: der er kun plads til {room} mere.",
+  ],
+  // The parts of a plan a refusal names
+  fieldScope: ["whether it is for the day or the series", "om det gælder dagen eller serien"],
+  fieldExitType: ["how the child goes home", "hvordan barnet kommer hjem"],
+  fieldExit: ["the time the child goes", "tiden, barnet går"],
+  fieldExitWith: [
+    "who collects the child or goes home with it",
+    "hvem der henter barnet eller går hjem med det",
+  ],
+  fieldSelfDeciderStart: ["the first time the child may go", "første tid, barnet må gå"],
+  fieldSelfDeciderEnd: ["the last time the child may go", "sidste tid, barnet må gå"],
+  fieldEntry: ["the time the child comes", "tiden, barnet kommer"],
+  fieldSpareTime: ["the activity", "aktiviteten"],
+  fieldSpareTimeStart: ["the activity's start", "aktivitetens start"],
+  fieldSpareTimeEnd: ["the activity's end", "aktivitetens slutning"],
   // The icons a thing to bring can be given
   iconBag: ["Bag", "Taske"],
   iconClothes: ["Clothes", "Tøj"],
@@ -922,7 +977,6 @@ const TEXTS = {
     "Without one it repeats until it is changed.",
     "Uden en slutdato gentages den, til den ændres.",
   ],
-  planProblemName: ["A name has 2 to 100 characters.", "Et navn skal have 2 til 100 tegn."],
   pickupTitle: ["Pickup people", "Henteansvarlige"],
   pickupNone: ["No others are named.", "Ingen andre er tilføjet."],
   pickupAdd: ["Add pickup person", "Tilføj henteansvarlig"],
@@ -1255,10 +1309,6 @@ const TEXTS = {
     "Can be changed when the connection is back.",
     "Kan rettes, når forbindelsen er tilbage.",
   ],
-  kgWaitPickup: [
-    "Can be saved once it is checked whether {who} was added.",
-    "Kan gemmes, når det er tjekket, om {who} blev tilføjet.",
-  ],
   kgWaitSave: [
     "Can be saved when the connection is back.",
     "Kan gemmes, når forbindelsen er tilbage.",
@@ -1470,7 +1520,6 @@ const TEXTS = {
   kgNone: ["none", "ingen"],
   kgWho: ["Who collects", "Hvem henter"],
   kgCanCollect: ["Can collect {names}", "Kan hente {names}"],
-  kgAddedFor: ["Added for {names} when you save.", "Tilføjes for {names}, når du gemmer."],
   kgAddedForHint: ["added for {names} when you save", "tilføjes for {names}, når du gemmer"],
   kgRelationTo: ["{relation} of {name}", "{relation} til {name}"],
   kgFamily: ["{owner} family", "{owner} familie"],
@@ -1491,10 +1540,6 @@ const TEXTS = {
   kgSearchContacts: [
     "Type to search the classes' contact lists.",
     "Skriv for at søge i klassernes kontaktlister.",
-  ],
-  kgNewNameAll: [
-    "New pickup person: added in Aula for {names} when you save.",
-    "Ny henteansvarlig: tilføjes i Aula for {names}, når du gemmer.",
   ],
   kgOthers: ["Other pickup people", "Andre henteansvarlige"],
   kgFromContacts: [
@@ -1573,43 +1618,6 @@ const TEXTS = {
   ],
   kgPickDate: ["Choose the end date in the calendar", "Vælg slutdatoen i kalenderen"],
   // Problems
-  kgNeedType: ["Choose how {name} gets home.", "Vælg, hvordan {name} kommer hjem."],
-  kgNeedPickedUp: ["Write when {name} is collected.", "Skriv, hvornår {name} hentes."],
-  kgNeedSentHome: ["Write when {name} is sent home.", "Skriv, hvornår {name} sendes hjem."],
-  kgNeedGoes: ["Write when {name} leaves.", "Skriv, hvornår {name} går."],
-  kgNeedWho: ["Choose who collects {name}.", "Vælg, hvem der henter {name}."],
-  kgNameLength: ["The name must have 2–100 characters.", "Navnet skal være 2–100 tegn."],
-  kgNeedWith: ["Choose whom {name} goes home with.", "Vælg, hvem {name} går hjem med."],
-  kgNeedSelfStart: [
-    "Write from when {name} may go home alone.",
-    "Skriv, fra hvornår {name} selv må gå.",
-  ],
-  kgNeedSelfEnd: [
-    "Write until when {name} may go home alone.",
-    "Skriv, til hvornår {name} selv må gå.",
-  ],
-  kgSelfOrder: ["Until must be after From.", "Til kl. skal være efter Fra kl."],
-  kgNeedEntry: ["Write when {name} comes.", "Skriv, hvornår {name} kommer."],
-  kgEntryOrder: ["Comes at must be before {exit}.", "Kommer kl. skal være før {exit}."],
-  kgSelfAfterEntry: ["From must be after Comes at.", "Fra kl. skal være efter Kommer kl."],
-  kgOutsideHours: [
-    "{owner} institution is open {open}–{close} {day}.",
-    "{owner} institution har åbent {open}–{close} {day}.",
-  ],
-  kgTooLong: [
-    { one: "{n} character too many.", other: "{n} characters too many." },
-    { one: "{n} tegn for meget.", other: "{n} tegn for meget." },
-  ],
-  kgNeedSpare: ["Write when the activity is.", "Skriv, hvornår aktiviteten er."],
-  kgSpareOrder: [
-    "Activity until must be after Activity from.",
-    "Aktivitet til skal være efter Aktivitet fra.",
-  ],
-  kgEndBefore: ["The end date cannot be before {day}.", "Slutdatoen kan ikke være før {day}."],
-  kgEndFar: [
-    "The end date can be {day} at the latest, a year ahead.",
-    "Slutdatoen kan højst være {day}, et år frem.",
-  ],
   kgTimeFormat: ["Write the time as {example}.", "Skriv tiden som {example}."],
   kgDateFormat: [
     "Write the date as 18.12 or 18.12.2026.",
@@ -1623,10 +1631,6 @@ const TEXTS = {
   kgUnchanged: [
     "{names} times are unchanged and are not sent.",
     "{names} tider er uændrede og sendes ikke.",
-  ],
-  kgNewName: [
-    "Added in Aula for {names} when you save.",
-    "Tilføjes i Aula for {names}, når du gemmer.",
   ],
   kgOverlapAsking: [
     "Looking for times already saved for {name}…",
@@ -1686,10 +1690,6 @@ const TEXTS = {
   kgChangeAgain: ["Change more times", "Ret flere tider"],
   kgNotSavedSay: ["Not saved for {names} {day}.", "Ikke gemt for {names} {day}."],
   kgNotConfirmedSay: ["Not confirmed for {names} {day}.", "Ikke bekræftet for {names} {day}."],
-  kgPickupAdded: [
-    "{name} is added as a pickup person for {names}.",
-    "{name} er tilføjet som henteansvarlig for {names}.",
-  ],
   kgWaitsFor: [
     "Not saved for {name}: another change of {owner} days is not settled yet, so {owner} times were not sent.",
     "Ikke gemt for {name}: en anden ændring af {owner} dage er ikke afklaret endnu, så {owner} tider blev ikke sendt.",
@@ -1718,14 +1718,6 @@ const TEXTS = {
   kgCheckedNotDone: [
     "{name} times are not saved. Aula has the day as it was.",
     "{name} tider er ikke gemt. Aula har dagen, som den var.",
-  ],
-  kgPickupOffline: [
-    "{who} was not added for {names}: the connection to Home Assistant is down, so nothing was sent.",
-    "{who} blev ikke tilføjet for {names}: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
-  ],
-  kgPickupLost: [
-    "The connection to Home Assistant was lost, so it cannot be seen whether {who} was added for {names}. No times are sent.",
-    "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om {who} blev tilføjet for {names}. Ingen tider er sendt.",
   ],
   kgNotSentOffline: [
     "Not saved for {name}: the connection to Home Assistant is down, so {owner} times were not sent.",
@@ -1760,22 +1752,6 @@ const TEXTS = {
     "Not saved for {name}: {day} can only be planned in Aula.",
     "Ikke gemt for {name}: {day} kan kun planlægges i Aula.",
   ],
-  kgPickupNotSent: [
-    "{who} could not be added for {names}: Aula could not be reached, so nothing was sent.",
-    "{who} kunne ikke tilføjes for {names}: Aula kunne ikke nås, så intet blev sendt.",
-  ],
-  kgPickupNotAddedShort: [
-    "{who} could not be added for {names}, so no times are sent.",
-    "{who} kunne ikke tilføjes for {names}, så ingen tider er sendt.",
-  ],
-  kgPickupRefused: [
-    "Aula refused {who} for {names}, so no times are sent. Change the name, or try in Aula.",
-    "Aula afviste {who} for {names}, så ingen tider er sendt. Ret navnet, eller prøv i Aula.",
-  ],
-  kgPickupNotDone: [
-    "{who} was not added for {names}. No times are sent.",
-    "{who} blev ikke tilføjet for {names}. Ingen tider er sendt.",
-  ],
   kgTimesNotSent: [
     "Not saved for {name}: {owner} times were not sent.",
     "Ikke gemt for {name}: {owner} tider blev ikke sendt.",
@@ -1783,10 +1759,6 @@ const TEXTS = {
   kgMovedNotSent: [
     "Not saved for {name}: {owner} times for {day} were not sent.",
     "Ikke gemt for {name}: {owner} tider for {day} er ikke sendt.",
-  ],
-  kgPickupUnknown: [
-    "It cannot be seen whether {who} was added for {names}. No times are sent.",
-    "Det kan ikke ses, om {who} blev tilføjet for {names}. Ingen tider er sendt.",
   ],
   kgChangeDone: ["The change went through.", "Ændringen gik igennem."],
   kgChangeNotDone: [

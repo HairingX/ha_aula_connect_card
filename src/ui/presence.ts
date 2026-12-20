@@ -49,7 +49,6 @@ import {
 } from "../core/types.ts";
 import { parseColor, themeColors, type Rgb } from "../model/colors.ts";
 import { childDaysOf, dayGoesOn, offOn, type DayOff } from "../model/facts.ts";
-import { PLAN_AHEAD_WEEKS } from "../model/plans.ts";
 import { effective, planOf, requestOf } from "../model/presence.ts";
 import type { CardState } from "./card.ts";
 import type { Load, Loads } from "./loads.ts";
@@ -64,7 +63,7 @@ import {
   type SheetHost,
 } from "./sheet.ts";
 import type { SickTarget } from "./sick.ts";
-import { covers, settled } from "./waiting.ts";
+import { settled } from "./waiting.ts";
 
 /** How many days one request for an institution's hours covers: as many as Aula Connect answers. */
 export const HOURS_CHUNK_DAYS = 62;
@@ -144,20 +143,12 @@ export interface Mark extends DayOf {
 /** The commands of Coming and going's times, as Aula Connect lists them. */
 const PLAN_COMMANDS: ReadonlySet<string> = new Set(["plan/save", "plan/repeat/delete"]);
 
-// How many days on from a listed change's first day, or today, its first school day is looked
-// for: a series repeats at least every second week.
-const PLACE_DAYS = 15;
-
 /**
- * Returns the day a listed change of a child's times is shown on: the first school day of it from
- * `today`, by the days it covers; undefined where none is left, or it has no days.
+ * Returns the day a listed change of a child's times is shown on: the first date from `today`
+ * Aula Connect tells it covers; undefined where none is left, or it tells none.
  */
 export function placedDay(about: ListedAbout, today: Day): Day | undefined {
-  if (about.from === null) return undefined;
-  const start = about.from > today ? about.from : today;
-  return Array.from({ length: PLACE_DAYS }, (_, n) => addDays(start, n)).find(
-    (day) => !isWeekend(day) && covers(about, day),
-  );
+  return (about.days ?? []).find((day) => day >= today);
 }
 
 /**
@@ -172,23 +163,6 @@ export function placedPlans(
     const day = PLAN_COMMANDS.has(change.command) ? placedDay(change.about, today) : undefined;
     return day === undefined ? [] : change.children.map((childId) => ({ change, childId, day }));
   });
-}
-
-// The changes of the children's times Aula Connect lists that cover `day`, from `today` on, for
-// each child of them.
-function listedOn(
-  list: readonly ListedChange[],
-  day: Day,
-  today: Day,
-): { readonly change: ListedChange; readonly childId: number }[] {
-  return list.flatMap((change) =>
-    PLAN_COMMANDS.has(change.command) &&
-    change.about.from !== null &&
-    day >= today &&
-    covers(change.about, day)
-      ? change.children.map((childId) => ({ change, childId }))
-      : [],
-  );
 }
 
 /**
@@ -356,9 +330,7 @@ function plannable(row: DayRow): boolean {
 
 /** Returns the plan a record says was written for a child's day. */
 function writtenPlan(record: PlanRecord, on: PlanOn, day: Day): Plan {
-  return planOf(
-    requestOf(effective(record.values, {}, on.data), on.data, day, record.scope, on.day.plan),
-  );
+  return planOf(requestOf(effective(record.values, {}, on.data), day, record.scope));
 }
 
 /** Returns what a record says was written, in a line. */
@@ -616,28 +588,19 @@ function hoursOf(
   });
 }
 
-// How far ahead the next day shown is looked for, in days, where no child's date tells it.
+// How far ahead the next day shown is looked for, in days.
 const LOOK_AHEAD = 60;
 
 /**
  * Returns the day after `day` that Times shows next: the first a child shown attends, as their
- * dates tell; where no date of it is held, the first weekday not every child shown is off.
+ * dates tell; the day after `day` where no date of the days ahead tells one.
  */
 export function nextShownDay(rows: (day: Day) => readonly DayRow[], day: Day): Day {
-  let next = addDays(day, 1);
-  for (let step = 0; step < LOOK_AHEAD; step += 1, next = addDays(next, 1)) {
-    const shown = rows(next).filter((row) => !row.item.hidden);
-    const told = shown.filter((row) => row.fact !== undefined);
-    if (
-      told.length > 0 ? told.some((row) => row.fact?.attends === true) : !offOrWeekend(shown, next)
-    )
-      return next;
+  for (let step = 1; step <= LOOK_AHEAD; step += 1) {
+    const next = addDays(day, step);
+    if (rows(next).some((row) => !row.item.hidden && row.fact?.attends === true)) return next;
   }
-  return next;
-}
-
-function offOrWeekend(shown: readonly DayRow[], day: Day): boolean {
-  return isWeekend(day) || (shown.length > 0 && shown.every((row) => row.off !== undefined));
+  return addDays(day, 1);
 }
 
 /** Returns the day that matters for Times: today while a child shown goes on with it, else the next. */
@@ -807,10 +770,7 @@ function coming(
   const first = nextShownDay(view.rows, day);
   const later = records.filter((record) => record.day >= first);
   const weekOf = (monday: Day): number => Math.round(daysBetween(startOfWeek(first), monday) / 7);
-  const last = Math.min(
-    PLAN_AHEAD_WEEKS,
-    weekOf(startOfWeek(addDays(ctx.today, PLAN_AHEAD_WEEKS * 7))),
-  );
+  const last = weekOf(startOfWeek(addDays(ctx.today, 365 * ctx.limits.plan_ahead_years)));
   const unfolded = Math.min(view.weeks, last + 1);
   const marked = new Set(later.map((record) => weekOf(startOfWeek(record.day))));
   const weeks = [...new Set([...Array.from({ length: unfolded }, (_, n) => n), ...marked])].sort(
@@ -954,19 +914,18 @@ export function rowsFor(
 ): (day: Day) => DayRow[] {
   return (day) => {
     const kept = records.all(today).filter((record) => record.day === day);
-    const placed = listedOn(listed, day, today);
     return items.flatMap((item) => {
       const { child } = item.family;
       // A row is one change: what it says, and what a tap on it does, are that change's.
       const record = kept.find((each) => each.child.child_id === child.child_id);
       // Of the changes listed on its day, a row shows first one not settled, with its Check again.
-      const [change] = placed
-        .filter((each) => each.childId === child.child_id)
-        .map((each) => each.change)
+      const on = planOn(snapshot, child, day);
+      const ids = on?.day.listed ?? [];
+      const [change] = listed
+        .filter((each) => ids.includes(each.id))
         .sort((a, b) => Number(settled(a)) - Number(settled(b)));
       const shown = record ? undefined : change;
       if (!record && !shown && item.hidden) return [];
-      const on = planOn(snapshot, child, day);
       const fact = snapshot && childDaysOf(snapshot, child).get(day);
       return [{ item, on, fact, off: offOn(fact, on?.day.locked), record, listed: shown }];
     });

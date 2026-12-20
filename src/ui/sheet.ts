@@ -11,21 +11,23 @@
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import {
-  addPickup,
   ChangeFailed,
   deletePlanRepeat,
   errorCode,
+  errorText,
   fetchContacts,
   fetchGoHomeWith,
   fetchPlanOverlap,
   FORGOTTEN,
   keyedText,
   NOT_READY,
+  refusedAt,
   savePlan,
 } from "../core/api.ts";
 import type { Stacked, ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
+  addDays,
   capitalize,
   formatDay,
   formatShortDate,
@@ -45,7 +47,6 @@ import {
 } from "./plan-check.ts";
 import {
   dayWait,
-  hasName,
   recordKey,
   type DayTouch,
   type PlanRecord,
@@ -63,7 +64,7 @@ import {
   anyGone,
   type Step,
 } from "./outcome.ts";
-import { covers, settled } from "./waiting.ts";
+import { aboutDay, settled } from "./waiting.ts";
 import {
   PLAN_REPEATS,
   PLAN_TYPES,
@@ -83,16 +84,14 @@ import {
   type PlanType,
 } from "../core/types.ts";
 import type { FamilyChild } from "../model/family.ts";
-import { inSeries, mostUsed, parentValue, PLAN_COMMENT_MAX } from "../model/plans.ts";
+import { inSeries, mostUsed } from "../model/plans.ts";
 import {
   common,
   effective,
   EXIT_LABELS,
   hasField,
-  lastPlanDay,
   parseDay,
   planOf,
-  problemsOf,
   requestOf,
   sameRequest,
   seriesCovers,
@@ -210,16 +209,6 @@ interface Deleting {
   open: boolean;
 }
 
-/** A name's add the times waited for, which failed. */
-interface Added {
-  readonly step: Step;
-  readonly name: string;
-  /** The children it was for. */
-  readonly ids: readonly number[];
-  /** The children it was for, by name. */
-  readonly names: readonly string[];
-}
-
 /** A window open over the sheet. */
 interface Inner {
   readonly key: string;
@@ -257,7 +246,6 @@ const STEP_LABELS: Readonly<Record<StepKey, TextKey>> = {
 /** The step a field is in; undefined for a field of the day itself. */
 function stepOf(field: string): StepKey | undefined {
   if (field === "repeatTo") return "repeat";
-  if (field === "comment") return "comment";
   return field.startsWith("spare") ? "spare" : undefined;
 }
 
@@ -369,15 +357,6 @@ class Sheet {
   #lastFocus: HTMLElement | undefined;
   #inner: Inner | undefined;
   #sickWindow: SickWindow | undefined;
-  // The names the sheet added, so that it adds none twice before the plans list it.
-  #added: {
-    readonly name: string;
-    readonly ids: readonly number[];
-    readonly names: string[];
-    /** Whether Aula answered its add with an error, though it was added. */
-    readonly afterError: boolean;
-  }[] = [];
-  #adds: Added[] = [];
   readonly #combo: Combo = {
     query: undefined,
     active: -1,
@@ -452,8 +431,8 @@ class Sheet {
         const changed =
           on !== undefined &&
           !sameRequest(
-            requestOf(values, on.data, this.#day, scope, plan),
-            requestOf(valuesOf(plan), on.data, this.#day, scope, plan),
+            requestOf(values, this.#day, scope),
+            requestOf(valuesOf(plan), this.#day, scope),
           );
         const hours = on && this.#hoursOf(child);
         return {
@@ -481,37 +460,24 @@ class Sheet {
       : undefined;
   }
 
-  // A name the family writes is added for each child it collects that has it not, once.
-  #needsName(kid: Ready): boolean {
-    const name = writtenName(kid);
-    if (name === "") return false;
-    if (kid.on.data.pickup.parents.some((parent) => parentValue(parent) === name)) return false;
-    return !hasName(this.#namesOf(kid), name);
-  }
-
-  // The names that may collect a child: Aula's, and those the sheet added for it, until Aula's
-  // plans list them.
-  #namesOf(kid: Ready): readonly { readonly name: string }[] {
-    const id = kid.child.child_id;
-    const listed = kid.on.data.pickup.others;
-    return [
-      ...listed,
-      ...this.#added
-        .filter((added) => added.ids.includes(id) && !hasName(listed, added.name))
-        .map(({ name }) => ({ name })),
-    ];
-  }
-
+  // A refusal of what was written for a child is shown at the field it names, while the child's
+  // values are those refused.
   #problems(kid: Ready, ctx: ViewContext): Problem[] {
-    return problemsOf(kid.values, kid.on.data, {
-      name: kid.name,
-      id: kid.child.child_id,
-      day: this.#day,
-      today: ctx.today,
-      hours: kid.hours,
-      scope: kid.scope,
-      newName: this.#needsName(kid),
-    });
+    const { record } = kid;
+    if (record?.error === undefined || JSON.stringify(record.values) !== JSON.stringify(kid.values))
+      return [];
+    const named = refusedAt(record.error, "field");
+    const field =
+      named === undefined
+        ? undefined
+        : named === "exit_with"
+          ? kid.values.type === "go_home_with"
+            ? `with-${String(kid.child.child_id)}`
+            : "who"
+          : REFUSED_FIELDS[named];
+    return field === undefined
+      ? []
+      : [{ field, key: "kgRefusedFor", values: {}, text: errorText(record.error, ctx.t) }];
   }
 
   // A time or an end day written that cannot be read is a problem of every child.
@@ -781,8 +747,6 @@ class Sheet {
     const { t } = ctx;
     const day = whenText(this.#day, ctx);
     const busy = this.#progress !== undefined && receipt.lines === this.#progress;
-    const at = receipt.lines.findIndex((line) => line.state === "saving");
-    const current = receipt.lines[at];
     return html`${this.#head(kids, ctx)}
       <div class="kg-receipt" aria-busy=${busy ? "true" : "false"}>
         <p class="kg-receipt-title" role="status">
@@ -839,25 +803,22 @@ class Sheet {
         </ul>
         ${receipt.note ? html`<p class="window-note">${receipt.note}</p>` : nothing}
       </div>
-      ${busy ? this.#savingFoot(current, at, receipt.lines.length, ctx) : this.#receiptFoot(ctx)}`;
+      ${busy ? this.#savingFoot(receipt.lines, ctx) : this.#receiptFoot(ctx)}`;
   }
 
   // While the sheet saves, it can be closed: the saves go on, and their end is said.
-  #savingFoot(
-    current: ReceiptLine | undefined,
-    at: number,
-    total: number,
-    ctx: ViewContext,
-  ): TemplateResult {
+  #savingFoot(lines: readonly ReceiptLine[], ctx: ViewContext): TemplateResult {
     const { t } = ctx;
     return html`<div class="kg-foot">
-      ${
-        current
-          ? html`<p class="window-note">
-              ${t("kgSavingProgress", { name: current.name, index: at + 1, total })}
-            </p>`
-          : nothing
-      }
+      ${lines.flatMap((line, at) =>
+        line.state === "saving"
+          ? [
+              html`<p class="window-note">
+                ${t("kgSavingProgress", { name: line.name, index: at + 1, total: lines.length })}
+              </p>`,
+            ]
+          : [],
+      )}
       <p class="field-help">${t("kgCloseWhileSaving")}</p>
       <div class="window-actions">
         <button
@@ -1330,13 +1291,16 @@ class Sheet {
       ${this.#rows(chosen, problems, ctx)}`;
   }
 
-  // The problems of a field the sheet shows: once it was left, or Save was tried.
+  // The problems of a field the sheet shows: once it was left, or Save was tried; a refusal at once.
   #shown(problems: readonly Problem[]): (field: string) => Problem[] {
     return (field) =>
       problems.filter(
         (problem) =>
           problem.field === field &&
-          (this.#tried || this.#visited.has(field) || problem.key === "kgDateFormat"),
+          (this.#tried ||
+            this.#visited.has(field) ||
+            problem.key === "kgDateFormat" ||
+            problem.text !== undefined),
       );
   }
 
@@ -1354,7 +1318,10 @@ class Sheet {
     const { t } = ctx;
     return html`<div class="kg-step-rows">
       ${steps.map((step) => {
-        const failing = this.#tried && problems.some((problem) => stepOf(problem.field) === step);
+        const failing = problems.some(
+          (problem) =>
+            stepOf(problem.field) === step && (this.#tried || problem.text !== undefined),
+        );
         return html`<button
           class="kg-step-row"
           type="button"
@@ -1463,7 +1430,7 @@ class Sheet {
         step === "spare"
           ? this.#spare(chosen, spare, shown, ctx)
           : step === "comment"
-            ? this.#comment(chosen, shown, ctx)
+            ? this.#comment(chosen, ctx)
             : html`${this.#repeat(
                 chosen.filter((kid) => kid.scope !== "day"),
                 chosen,
@@ -1625,7 +1592,7 @@ class Sheet {
   }
 
   #errors(found: readonly Problem[], ctx: ViewContext, id: string): unknown {
-    const texts = [...new Set(found.map((problem) => problemText(problem, this.#day, ctx)))];
+    const texts = [...new Set(found.map((problem) => problemText(problem, ctx)))];
     return texts.length === 0
       ? nothing
       : html`<p class="kg-error" id=${id}>
@@ -1821,8 +1788,6 @@ class Sheet {
       name: kid.name,
       own: kid.own.who,
       data: kid.on.data,
-      others: this.#namesOf(kid),
-      needs: this.#needsName(kid),
     }));
     // The contact lists are read only once a search is typed, as most choose a name saved.
     const wanted = (searched(this.#combo, value) ?? "").length >= 2;
@@ -1872,7 +1837,7 @@ class Sheet {
               list: contacts.flatMap((load) => load.data ?? []),
             }
           : undefined,
-      errors: [...new Set(errors.map((problem) => problemText(problem, this.#day, ctx)))],
+      errors: [...new Set(errors.map((problem) => problemText(problem, ctx)))],
       busy: this.#saving,
       choose: (who) => {
         this.#touched = { ...this.#touched, who };
@@ -1957,11 +1922,7 @@ class Sheet {
   }
 
   // The remarks, of every child chosen alike.
-  #comment(
-    chosen: readonly Ready[],
-    shown: (field: string) => Problem[],
-    ctx: ViewContext,
-  ): TemplateResult {
+  #comment(chosen: readonly Ready[], ctx: ViewContext): TemplateResult {
     const { t } = ctx;
     const comment = common(
       chosen.map((kid) => kid.values.comment),
@@ -1974,8 +1935,8 @@ class Sheet {
         id="kg-comment"
         class="text-input"
         rows="2"
-        aria-describedby="kg-comment-help kg-comment-error"
-        aria-invalid=${shown("comment").length > 0 ? "true" : "false"}
+        maxlength=${ctx.limits.comment}
+        aria-describedby="kg-comment-help"
         .value=${comment}
         ?disabled=${this.#saving}
         @input=${(event: Event) => {
@@ -1996,7 +1957,7 @@ class Sheet {
                 ),
               })} `
             : nothing
-        }${t("kgCount", { n: comment.length, max: PLAN_COMMENT_MAX })}
+        }${t("kgCount", { n: comment.length, max: ctx.limits.comment })}
       </p>
       ${
         withComment.length > 0 && this.#touched.comment !== ""
@@ -2017,7 +1978,6 @@ class Sheet {
             </button>`
           : nothing
       }
-      ${this.#errors(shown("comment"), ctx, "kg-comment-error")}
     </div>`;
   }
 
@@ -2117,8 +2077,7 @@ class Sheet {
                 <textarea
                   id="kg-spareComment"
                   class="text-input"
-                  aria-describedby="kg-spareComment-error"
-                  aria-invalid=${shown("spareComment").length > 0 ? "true" : "false"}
+                  maxlength=${ctx.limits.comment}
                   rows="2"
                   .value=${common(
                     spare.map((kid) => kid.values.spareComment),
@@ -2133,7 +2092,6 @@ class Sheet {
                     this.#update();
                   }}
                 ></textarea>
-                ${this.#errors(shown("spareComment"), ctx, "kg-spareComment-error")}
               </div>`
           : nothing
       }
@@ -2151,7 +2109,7 @@ class Sheet {
     const value = common([...values], "");
     const raw = this.#raw.get("repeatTo");
     const week = weekNumber(this.#day);
-    const last = lastPlanDay(ctx.today);
+    const last = addDays(ctx.today, 365 * ctx.limits.plan_ahead_years);
     const shownDate = (day: Day): string =>
       new Intl.DateTimeFormat(ctx.language, {
         timeZone: "UTC",
@@ -2271,7 +2229,7 @@ class Sheet {
   #overlapsOf(targets: readonly Ready[]): { kid: Ready; load: Load<PlanOverlap | null> }[] {
     return targets.flatMap((kid) => {
       const plan = kid.on.day.plan;
-      const request = requestOf(kid.values, kid.on.data, this.#day, kid.scope, plan);
+      const request = requestOf(kid.values, this.#day, kid.scope);
       if (request.repeat === "never") return [];
       if (plan !== null && plan.repeat === request.repeat && plan.repeat_to === request.repeat_to)
         return [];
@@ -2336,9 +2294,7 @@ class Sheet {
     // Where the children's repeats differ, each save still starts on the day.
     const saves =
       this.#when(
-        scoped.map((kid) =>
-          requestOf(kid.values, kid.on.data, this.#day, kid.scope, kid.on.day.plan),
-        ),
+        scoped.map((kid) => requestOf(kid.values, this.#day, kid.scope)),
         ctx,
       ) ?? t("kgFromDay", { day });
     const label = firstOverlap
@@ -2359,51 +2315,46 @@ class Sheet {
           : targets.length > 2
             ? t("kgSaveMany", { n: targets.length, day: saves })
             : t(again ? "kgSaveAgainFor" : "kgSaveFor", { names, day: saves });
-    // The times wait for a name's add that may be in Aula, so that it is never sent twice.
-    const adding = this.#adds.find((add) => held(add.step));
     // No child is left to choose while each waits for its own Check again.
     const checkFirst =
       kids.every((kid) => kid.lock !== undefined) &&
       kids.some((kid) => kid.record?.status === "unsure");
     const reason = !online
       ? t("kgWaitSave")
-      : adding
-        ? t("kgWaitPickup", { who: adding.name })
-        : this.#combo.left !== undefined && this.#drawn.has("who")
-          ? t("kgWhoLeftSave")
-          : chosen.length === 0
-            ? t(checkFirst ? "kgHeldWait" : "kgChooseOne")
-            : targets.length === 0
-              ? unreadable
-                ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, this.#day, ctx)}`
-                : t("kgNothingChanged")
-              : refused.length > 0
-                ? t("kgFixToSave", {
-                    name: possessive(
-                      listOf(
-                        refused.map((kid) => kid.name),
-                        ctx,
-                      ),
+      : this.#combo.left !== undefined && this.#drawn.has("who")
+        ? t("kgWhoLeftSave")
+        : chosen.length === 0
+          ? t(checkFirst ? "kgHeldWait" : "kgChooseOne")
+          : targets.length === 0
+            ? unreadable
+              ? `${t("kgCannotRead", { field: t("kgQuoted", { text: unreadable.label }) })} ${problemText(unreadable.problem, ctx)}`
+              : t("kgNothingChanged")
+            : refused.length > 0
+              ? t("kgFixToSave", {
+                  name: possessive(
+                    listOf(
+                      refused.map((kid) => kid.name),
                       ctx,
                     ),
-                  })
-                : asking.length > 0
-                  ? t("kgOverlapWait")
-                  : failed.length > 0
-                    ? t("kgOverlapFailedWait")
-                    : undefined;
+                    ctx,
+                  ),
+                })
+              : asking.length > 0
+                ? t("kgOverlapWait")
+                : failed.length > 0
+                  ? t("kgOverlapFailedWait")
+                  : undefined;
     const first = problems[0];
     const records = kids.flatMap((kid) => (kid.record ? [kid] : []));
     const discardable = records.filter((kid) => kid.chosen && kid.record?.status !== "saving");
     const steps = [
       ...kids.flatMap((kid) => (kid.record?.followed ? [kid.record.followed.step] : [])),
-      ...this.#adds.map(({ step }) => step),
       ...(this.#deleting ? [this.#deleting.step] : []),
     ];
     const listed = this.#host.state.waiting.concerning({
       commands: ["plan/save", "pickup/create"],
       children: kids.map((kid) => kid.child.child_id),
-      about: (about) => covers(about, this.#day),
+      about: (about) => aboutDay(about, this.#day),
     });
     // Each Check again is described, while the connection is down, by the one note it waits with.
     const unsureStep = steps.find((step) => unsure(step.error));
@@ -2450,18 +2401,6 @@ class Sheet {
             </p>`
           : nothing
       }
-      ${
-        targets.some((kid) => this.#needsName(kid))
-          ? html`<p class="field-help">
-              ${t("kgNewName", {
-                names: listOf(
-                  targets.filter((kid) => this.#needsName(kid)).map((kid) => kid.name),
-                  ctx,
-                ),
-              })}
-            </p>`
-          : nothing
-      }
       ${asking.map(({ kid }) => html`<p class="window-note">${t("kgOverlapAsking", { name: kid.name })}</p>`)}
       ${failed.map(
         ({ kid }) =>
@@ -2498,7 +2437,7 @@ class Sheet {
         first && (this.#tried || this.#visited.has(first.field))
           ? html`<p class="kg-error kg-summary">
               ${icon("mdi:alert-circle")}<span
-                >${problemText(first, this.#day, ctx)}${problems.length > 1 ? ` ${t("kgMoreErrors", { n: problems.length - 1 })}` : ""}</span
+                >${problemText(first, ctx)}${problems.length > 1 ? ` ${t("kgMoreErrors", { n: problems.length - 1 })}` : ""}</span
               >
             </p>`
           : nothing
@@ -2567,17 +2506,9 @@ class Sheet {
           ),
         }),
       );
-    for (const added of this.#added) {
-      lines.push(t("kgPickupAdded", { name: added.name, names: listOf(added.names, ctx) }));
-      if (added.afterError)
-        lines.push(t("doneAfterError", { what: t("afterPickupAdded", { name: added.name }) }));
-    }
-    // A child whose own name was not added has its times' fate said by the add.
-    const unadded = new Set(this.#adds.flatMap((add) => add.ids));
     for (const kid of kids) {
       const record = kid.record;
       if (!record || record.status === "saving" || record.status === "unsure") continue;
-      if (record.reason === "stopped" && unadded.has(kid.child.child_id)) continue;
       const name = kid.name;
       const owner = possessive(name, ctx);
       switch (record.status) {
@@ -2632,17 +2563,6 @@ class Sheet {
         )}
       </div>`;
     });
-    const adds = this.#adds.map(
-      ({ step, name, names }) =>
-        html`<div class="kg-result kg-held">
-          ${stepFailure(
-            state,
-            step,
-            ctx,
-            failedText(step.error, ADD_FAILED, { who: name, names: listOf(names, ctx) }, t),
-          )}
-        </div>`,
-    );
     // A child the sheet does not draw the series of has its delete said here.
     const deletes = kids.flatMap((kid) => {
       const pending = ready(kid) ? undefined : this.#deletePending(kid, ctx);
@@ -2650,7 +2570,7 @@ class Sheet {
         ? []
         : [html`<div class="kg-result kg-delete-result">${pending}</div>`];
     });
-    return html`${lines.length > 0 ? html`<div class="kg-result"><p>${lines.join(" ")}</p></div>` : nothing}${steps}${adds}${deletes}`;
+    return html`${lines.length > 0 ? html`<div class="kg-result"><p>${lines.join(" ")}</p></div>` : nothing}${steps}${deletes}`;
   }
 
   // A result that comes while the sheet is open closes it only where that loses nothing written.
@@ -2720,10 +2640,6 @@ class Sheet {
       });
     }
     if (saved.length > 0) this.#closeIfDone(ctx);
-    // A name found added is taken in by its step, once, and may be named for the times when
-    // they are saved again.
-    for (const add of this.#adds) follow(state, add.step);
-    this.#adds = this.#adds.filter((add) => !add.step.done);
     const deleting = this.#deleting;
     if (deleting === undefined) return;
     follow(state, deleting.step);
@@ -2775,8 +2691,7 @@ class Sheet {
     });
   }
 
-  // Each child is sent once, one after the other, a new name who collects first, each with a key
-  // of its own. A save surely not done is kept with its day, whether the sheet stays open or not;
+  // Each child is sent once, one after the other, each with a key of its own. A save surely not done is kept with its day, whether the sheet stays open or not;
   // one that may have been done is Aula Connect's to list, and the sheet follows it while open.
   // Nothing more is sent once the connection is down, as it could not be told whether it went.
   async #save(targets: readonly Ready[], ctx: ViewContext): Promise<void> {
@@ -2786,7 +2701,7 @@ class Sheet {
     const total = targets.length;
     const plans = targets.map((kid) => ({
       kid,
-      request: requestOf(kid.values, kid.on.data, this.#day, kid.scope, kid.on.day.plan),
+      request: requestOf(kid.values, this.#day, kid.scope),
     }));
     const when = this.#when(
       plans.map(({ request }) => request),
@@ -2795,7 +2710,6 @@ class Sheet {
     this.#saving = true;
     this.#saved.clear();
     this.#finished.clear();
-    this.#adds = [];
     this.#progress = plans.map(({ kid, request }) => ({
       child: kid.child,
       name: kid.name,
@@ -2823,52 +2737,13 @@ class Sheet {
             day: when,
           }),
     );
-    const stop = (): void => {
-      this.#saving = false;
-      this.#progress = undefined;
-      this.#update();
-    };
     // What a child's day had kept gives way to what is saved now, of the day or of a series.
     for (const kid of targets) {
       if (kid.record) records.forget(kid.record);
       records.set(this.#recordOf(kid, "saving", { progress: { index: 0, total } }));
     }
-    const names = new Map<string, { entry: string; name: string; kids: Ready[] }>();
-    for (const kid of targets.filter((each) => this.#needsName(each))) {
-      const name = kid.values.who.trim();
-      const entry = kid.item.entry.entry_id;
-      const key = `${entry}|${name.toLocaleLowerCase()}`;
-      const found = names.get(key);
-      if (found) found.kids.push(kid);
-      else names.set(key, { entry, name, kids: [kid] });
-    }
     // A change Aula answered with an error is read back by Aula Connect, and said done only so.
     const notes: string[] = [];
-    for (const { entry, name, kids } of names.values()) {
-      const pickupFor = listOf(
-        kids.map((kid) => kid.name),
-        ctx,
-      );
-      // The times wait for the name: where it is not added, none of them is sent.
-      const stopped = (lost: boolean): void => {
-        for (const kid of targets)
-          records.set(this.#recordOf(kid, "notSent", { reason: "stopped", lost }));
-      };
-      const ids = kids.map((kid) => kid.child.child_id);
-      const step: Step = { busy: false, error: undefined, done: false };
-      const added = (): void => {
-        const afterError = step.afterError === true;
-        this.#added.push({ name, ids, names: kids.map((kid) => kid.name), afterError });
-        if (afterError) notes.push(t("doneAfterError", { what: t("afterPickupAdded", { name }) }));
-      };
-      if (await attempt(state, step, (callWS) => addPickup(callWS, entry, ids, name), added))
-        continue;
-      stopped(failureOf(step.error).lost);
-      this.#adds.push({ step, name, ids, names: kids.map((kid) => kid.name) });
-      records.say(failedText(step.error, ADD_FAILED, { who: name, names: pickupFor }, t));
-      stop();
-      return;
-    }
     const saved: Ready[] = [];
     const failed: Ready[] = [];
     const open: Ready[] = [];
@@ -3040,7 +2915,7 @@ class Sheet {
     const listed = state.waiting.concerning({
       commands: ["plan/repeat/delete"],
       children: [kid.child.child_id],
-      about: (about) => covers(about, this.#day),
+      about: (about) => aboutDay(about, this.#day),
     });
     return html`<header class="detail-head kg-head">
         <button class="detail-back text-button" type="button" @click=${back}>
@@ -3089,15 +2964,10 @@ class Sheet {
 
 // What a save of what is written for a child touches: the day, or the series from it.
 function touchOf(kid: Ready, day: Day): DayTouch {
-  const request = requestOf(kid.values, kid.on.data, day, kid.scope, kid.on.day.plan);
+  const request = requestOf(kid.values, day, kid.scope);
   return request.repeat === "never"
     ? { kind: "day", day: request.date }
     : { kind: "series", day: request.date, repeat: request.repeat, to: request.repeat_to };
-}
-
-// The name written as the one who collects a child, or "" where none is.
-function writtenName(kid: Ready): string {
-  return kid.values.type === "picked_up_by" ? kid.values.who.trim() : "";
 }
 
 // Whether a save that failed is held by a change Aula Connect lists: another change it clashes
@@ -3150,14 +3020,17 @@ function failedText(
   return keyed === undefined ? t(key, values) : joinSentences([t(keys.failed, values), keyed]);
 }
 
-const ADD_FAILED: FailKeys = {
-  lost: "kgPickupLost",
-  unknown: "kgPickupUnknown",
-  notDone: "kgPickupNotDone",
-  offline: "kgPickupOffline",
-  notSent: "kgPickupNotSent",
-  refused: "kgPickupRefused",
-  failed: "kgPickupNotAddedShort",
+// The sheet's field each part of a plan a refusal names is shown at; whom the child goes home
+// with is the field of its way home.
+const REFUSED_FIELDS: Readonly<Partial<Record<string, string>>> = {
+  exit_type: "type",
+  exit: "exit",
+  self_decider_start: "selfStart",
+  self_decider_end: "selfEnd",
+  entry: "entry",
+  spare_time: "spareStart",
+  "spare_time.start": "spareStart",
+  "spare_time.end": "spareEnd",
 };
 
 const DELETE_FAILED: FailKeys = {
@@ -3191,19 +3064,11 @@ function focusOf(field: string): string {
   return `#kg-${field}`;
 }
 
-/** Returns the text of a problem of the sheet, its times and days as the user reads them. */
-export function problemText(problem: Problem, day: Day, ctx: ViewContext): string {
-  const { values } = problem;
-  const text: Record<string, string | number> = { ...values };
-  if (typeof values.open === "string" && typeof values.close === "string") {
-    text.open = clockText(values.open, ctx);
-    text.close = clockText(values.close, ctx);
-    text.day = formatWeekdayShortDate(day, ctx.language);
-  }
-  if (typeof values.name === "string") text.owner = possessive(values.name, ctx);
-  if (typeof values.exit === "string") text.exit = ctx.t(EXIT_LABELS[values.exit as PlanType]);
-  if (problem.key === "kgTimeFormat") text.example = clockText("14:30", ctx);
-  if (problem.key === "kgEndBefore" || problem.key === "kgEndFar")
-    text.day = formatWeekdayShortDate(String(values.day), ctx.language);
-  return ctx.t(problem.key, text);
+/** Returns the text of a problem of the sheet: a refusal as worded, else the sheet's own words. */
+export function problemText(problem: Problem, ctx: ViewContext): string {
+  if (problem.text !== undefined) return problem.text;
+  return ctx.t(
+    problem.key,
+    problem.key === "kgTimeFormat" ? { example: clockText("14:30", ctx) } : {},
+  );
 }

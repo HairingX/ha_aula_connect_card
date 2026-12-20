@@ -6,8 +6,10 @@
  */
 
 import { CHANGE_RIGHTS, READ_RIGHTS } from "../../src/core/api.ts";
-import { addDays, weekNumber } from "../../src/core/dates.ts";
-import type { Child, ListedChange } from "../../src/core/types.ts";
+import { addDays, daysBetween, isWeekend, weekNumber } from "../../src/core/dates.ts";
+import { UNREAD_KINDS, type Child, type ListedChange } from "../../src/core/types.ts";
+import { subjectKeyOf, SUPPORT_KEY, thingKeyOf } from "./keys.ts";
+import { weekPlans } from "./week.ts";
 
 /** Returns a child as `aula_connect/child/subscribe` sends it, with the rights its reads and changes take. */
 export function wireChild(child: Child): Record<string, unknown> {
@@ -46,8 +48,55 @@ function endAfter(last: unknown): unknown {
 /** Returns a change to what is brought as Aula Connect sends it, from one as the cards read it. */
 export function wirePackChange(change: Wire): Wire {
   if (!("from" in change)) return change;
-  const { from, to, children, ends, ...rest } = change;
-  return { ...rest, child_ids: children, start: from, end: endAfter(to), ends: endAfter(ends) };
+  const { from, to, children, until, ...rest } = change;
+  return {
+    thing_key: typeof rest.thing === "string" ? thingKeyOf(rest.thing) : null,
+    replaces_key: typeof rest.replaces === "string" ? thingKeyOf(rest.replaces) : null,
+    ...rest,
+    child_ids: children,
+    start: from,
+    end: endAfter(to),
+    until: endAfter(until === undefined ? to : until),
+  };
+}
+
+/** Returns a thing of the family's as Aula Connect sends it, its icon settable or not. */
+export function wireThing(thing: Wire, settable: boolean): Wire {
+  return { key: thingKeyOf(String(thing.name)), icon_settable: settable, ...thing };
+}
+
+/** Returns a thing to bring on a day as Aula Connect sends it. */
+export function wirePackItem(item: Wire): Wire {
+  return {
+    key: thingKeyOf(String(item.name)),
+    subject_key: typeof item.subject === "string" ? subjectKeyOf(item.subject) : null,
+    change_ids: [],
+    ...item,
+  };
+}
+
+// The changes Aula Connect names on a thing brought on a day: those in force that day that
+// brought it, or changed what it holds.
+function touchingOn(day: string, item: Wire, changes: unknown): string[] {
+  const key = thingKeyOf(String(item.name));
+  return (Array.isArray(changes) ? (changes as unknown[]) : [])
+    .filter(
+      (change): change is Wire =>
+        typeof change === "object" && change !== null && typeof (change as Wire).id === "string",
+    )
+    .filter((change) => {
+      const from = String(change.from);
+      const until = change.until === undefined ? change.to : change.until;
+      const where = (change.where ?? {}) as Wire;
+      return (
+        from <= day &&
+        (until === null || day <= (until as string)) &&
+        (where.kind === "thing"
+          ? thingKeyOf(String(where.name)) === key
+          : change.kind !== "remove" && thingKeyOf(String(change.thing)) === key)
+      );
+    })
+    .map((change) => change.id as string);
 }
 
 /**
@@ -59,7 +108,7 @@ export function wireWeek(data: Wire, message: Wire = {}): Wire {
   const filled: Wire = {
     start: message.start,
     end: message.end,
-    week_plan: false,
+    weeks: weekPlans(String(message.start), String(message.end), "none"),
     lessons: [],
     events: [],
     tasks: [],
@@ -73,18 +122,41 @@ export function wireWeek(data: Wire, message: Wire = {}): Wire {
   return {
     ...filled,
     // The cards hold a lesson told nothing of as null, which Aula Connect sends as `normal`.
-    lessons: wireList(filled.lessons, (lesson) => ({
-      ...lesson,
-      status: lesson.status ?? "normal",
-    })),
+    lessons: wireList(filled.lessons, (lesson) => {
+      const key = subjectKeyOf(String(lesson.title));
+      return {
+        subject_key: key,
+        held: true,
+        support: key === SUPPORT_KEY,
+        ...lesson,
+        status: lesson.status ?? "normal",
+      };
+    }),
     events: wireList(filled.events, (event) => ({ occurrence: null, ...event })),
     tasks: wireList(filled.tasks, (task) => ({
       done: false,
+      subject_key: typeof task.subject === "string" ? subjectKeyOf(task.subject) : null,
       ...task,
       id: typeof task.id === "number" ? String(task.id) : task.id,
     })),
     changes: wireList(filled.changes, wirePackChange),
-    used: wireList(filled.used, (thing) => ({ last_used: "2026-10-28", ...thing })),
+    pack: Object.fromEntries(
+      Object.entries((filled.pack ?? {}) as Record<string, unknown>).map(([day, items]) => [
+        day,
+        wireList(items, (item) =>
+          wirePackItem(
+            Array.isArray(item.change_ids) && item.change_ids.length > 0
+              ? item
+              : { ...item, change_ids: touchingOn(day, item, filled.changes) },
+          ),
+        ),
+      ]),
+    ),
+    things: wireList(filled.things, (thing) => wireThing(thing, false)),
+    used: wireList(filled.used, (thing) => ({
+      last_used: "2026-10-28",
+      ...wireThing(thing, true),
+    })),
   };
 }
 
@@ -143,8 +215,33 @@ function keyOf(name: unknown): string {
   return String(name).trim().split(/\s+/).join(" ").toLowerCase();
 }
 
-/** Returns a child's plans as `aula_connect/plan/subscribe` sends them, from what the cards read. */
-export function wirePlans(data: Wire, message: Wire = {}): Wire {
+/** The commands of a change of a child's times, whose listed changes tell their dates. */
+export const TIMES_COMMANDS: readonly string[] = ["plan/save", "plan/repeat/delete"];
+
+// How many days lie between two dates of a series, by how it repeats.
+const REPEAT_DAYS: Readonly<Record<string, number>> = { never: 0, weekly: 7, every_2_weeks: 14 };
+
+/**
+ * Returns the school days a listed change of a child's times covers, as Aula Connect tells them:
+ * within 21 days from its first, a series on each date it repeats on.
+ */
+export function listedDays(change: ListedChange): string[] {
+  const { from, to, repeat } = change.about;
+  if (from === null || !TIMES_COMMANDS.includes(change.command)) return [];
+  const step = repeat ? (REPEAT_DAYS[repeat] ?? 1) : 1;
+  return Array.from({ length: 21 }, (_, n) => addDays(from, n)).filter(
+    (day) =>
+      !isWeekend(day) &&
+      (to === null || day <= to) &&
+      (step === 0 ? day === from : daysBetween(from, day) % step === 0),
+  );
+}
+
+/**
+ * Returns a child's plans as `aula_connect/plan/subscribe` sends them, from what the cards read;
+ * each date lists the changes of `listing`, as sent, of the child's times that cover it.
+ */
+export function wirePlans(data: Wire, message: Wire = {}, listing: readonly Wire[] = []): Wire {
   if (data.ended === true) return data;
   const filled: Wire = {
     start: message.start,
@@ -166,6 +263,18 @@ export function wirePlans(data: Wire, message: Wire = {}): Wire {
       return {
         locked: null,
         bounds: null,
+        listed: listing
+          .filter((change) => {
+            const about = change.about as { days?: unknown } | undefined;
+            const children = change.child_ids;
+            return (
+              Array.isArray(children) &&
+              children.includes(message.child_id) &&
+              Array.isArray(about?.days) &&
+              about.days.includes(day.date)
+            );
+          })
+          .map((change) => change.id),
         ...rest,
         plan: day.plan === null || day.plan === undefined ? null : wirePlan(day.plan as Wire),
       };
@@ -197,8 +306,137 @@ export function wireListed(change: ListedChange): Record<string, unknown> {
       album_id: about.album_id ?? null,
       vacation_request_id: about.request_id ?? null,
       kind: about.kind ?? null,
+      days: about.days ?? listedDays(change),
     },
     child_ids: children,
     found: Object.entries(found).map(([id, status]) => ({ child_id: Number(id), status })),
+  };
+}
+
+/**
+ * Returns how many of each kind are unread, as Aula Connect counts them: the posts once per post,
+ * the pictures by the pictures of each item, the messages once per thread, and every other item
+ * once.
+ */
+export function unreadCounts(unread: unknown): Record<string, number> {
+  const kinds = (unread ?? {}) as Record<string, Record<string, unknown>[] | undefined>;
+  const distinct = (items: Record<string, unknown>[], key: string): number =>
+    new Set(items.flatMap((item) => (item[key] == null ? [] : [item[key]]))).size;
+  return Object.fromEntries(
+    UNREAD_KINDS.map((kind) => {
+      const items = kinds[kind] ?? [];
+      return [
+        kind,
+        kind === "posts"
+          ? distinct(items, "post_id")
+          : kind === "pictures"
+            ? items.reduce(
+                (sum, item) =>
+                  sum + Math.max((item.media_ids as unknown[] | undefined)?.length ?? 0, 1),
+                0,
+              )
+            : items.length,
+      ];
+    }),
+  );
+}
+
+/**
+ * Returns an event as `aula_connect/event/get` sends it, its facts worked out as Aula Connect
+ * works them out where the fixture tells none: the guardian asked by an event with no answer
+ * awaits one, the room left counts the guardian's own acceptance back, a meeting's free times are
+ * bookable, and a child invited without a time needs one before the deadline.
+ */
+export function wireEvent(event: Wire): Wire {
+  const { free, ...participants } = (event.participants ?? {}) as Wire;
+  const asked = event.response_required === true || event.can_answer === true;
+  const answer = event.answer ?? (asked ? "waiting" : null);
+  const answered = answer === "accepted" || answer === "declined";
+  const meeting = event.meeting as Wire | null | undefined;
+  const canBook = meeting?.can_book === true;
+  const children = (event.children ?? []) as Wire[];
+  const passed = event.deadline_passed === true;
+  const deleted = event.deleted === true;
+  const room =
+    typeof free === "number"
+      ? free +
+        (answer === "accepted"
+          ? Number(participants.adult_count ?? 0) + Number(participants.child_count ?? 0)
+          : 0)
+      : null;
+  return {
+    ...event,
+    answer,
+    answered: event.answered ?? answered,
+    awaits_answer: event.awaits_answer ?? (event.can_answer === true && answer === "waiting"),
+    overdue:
+      event.overdue ??
+      (passed && (meeting ? children.some((child) => child.booked === null) : asked && !answered)),
+    participants:
+      event.participants === null || event.participants === undefined
+        ? null
+        : { max_answer: room, ...participants },
+    meeting: meeting
+      ? {
+          ...meeting,
+          times: ((meeting.times ?? []) as Wire[]).map((time) => ({
+            bookable:
+              canBook && Number(time.free) > 0 && time.blocked !== true && time.own !== true,
+            ...time,
+          })),
+        }
+      : null,
+    children: children.map((child) => ({
+      needs_booking:
+        meeting !== null && meeting !== undefined && !deleted && !passed && child.booked === null,
+      ...child,
+    })),
+  };
+}
+
+/**
+ * Returns a thread's page as `aula_connect/thread/get` sends it: where the fixture tells none,
+ * each message after the newest the guardian read an unread thread to is unread, every one where
+ * it was read to none on the page.
+ */
+export function wireThreadPage(page: Wire): Wire {
+  const thread = page.thread as Wire | null | undefined;
+  const messages = (page.messages ?? []) as Wire[];
+  const at = messages.findIndex((message) => message.id === thread?.last_read);
+  const unreadUntil =
+    !thread || thread.read === true || thread.last_read === undefined
+      ? 0
+      : at < 0
+        ? messages.length
+        : at;
+  return {
+    ...page,
+    messages: messages.map((message, index) => ({ unread: index < unreadUntil, ...message })),
+  };
+}
+
+/**
+ * Returns vacation requests as `aula_connect/vacation_request/list` sends them: where the fixture
+ * tells none, a request can be answered before its deadline has passed, a day is locked where it
+ * is today or gone by as of `today`, or its deadline has passed, and a day's answer is held to
+ * the hours 06:30 to 17:00.
+ */
+export function wireRequests(fields: Wire, today = "2026-10-29"): Wire {
+  return {
+    ...fields,
+    vacation_requests: ((fields.vacation_requests ?? []) as Wire[]).map((request) => ({
+      can_answer: request.deadline_passed !== true,
+      ...request,
+      days: ((request.days ?? []) as Wire[]).map((day) => ({
+        locked:
+          String(day.date) <= today
+            ? "today_or_past"
+            : request.deadline_passed === true
+              ? "deadline"
+              : null,
+        bounds: { earliest: "06:30", latest: "17:00" },
+        ...day,
+      })),
+    })),
   };
 }

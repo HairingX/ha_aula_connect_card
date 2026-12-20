@@ -36,7 +36,10 @@ describe("a plan in a line", () => {
     expect(whoText("Lise Testesen (Mor)", DATA)).toBe("Mor");
     const nameless: PlansData = {
       ...DATA,
-      pickup: { parents: [{ name: "Lise Testesen", relation: "" }], others: [] },
+      pickup: {
+        parents: [{ name: "Lise Testesen", relation: "", key: "lise testesen" }],
+        others: [],
+      },
     };
     expect(whoText("Lise Testesen", nameless)).toBe("Lise Testesen");
     expect(whoText("Mormor Grethe", DATA)).toBe("Mormor Grethe");

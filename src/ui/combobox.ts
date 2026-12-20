@@ -38,10 +38,6 @@ export interface ComboKid {
   readonly own: string;
   /** Its coming and going, with who may collect it. */
   readonly data: PlansData;
-  /** The names the family added who may collect it: Aula's, and those the sheet adds. */
-  readonly others: readonly { readonly name: string }[];
-  /** Whether the name chosen is added for it when the sheet saves. */
-  readonly needs: boolean;
 }
 
 /** What the combobox is given at each render. */
@@ -125,11 +121,10 @@ export function comboField(options: ComboOptions): TemplateResult {
       found.kids.push(kid);
       parents.set(parentValue(parent), found);
     }
-    for (const other of kid.others) {
-      const key = other.name.toLocaleLowerCase();
-      const found = others.get(key) ?? { label: other.name, kids: [] };
+    for (const other of kid.data.pickup.others) {
+      const found = others.get(other.key) ?? { label: other.name, kids: [] };
       found.kids.push(kid);
-      others.set(key, found);
+      others.set(other.key, found);
     }
   }
   const can = (list: readonly ComboKid[]): string => t("kgCanCollect", { names: names(list) });
@@ -228,7 +223,6 @@ export function comboField(options: ComboOptions): TemplateResult {
   }
   const before = new Set(kids.map((kid) => kid.own));
   const mixed = before.size > 1 && !options.touched;
-  const adding = kids.filter((kid) => kid.needs);
   const pick = (option: Option): void => {
     if (option.kind === "retry") {
       options.retry();
@@ -275,11 +269,6 @@ export function comboField(options: ComboOptions): TemplateResult {
               : "",
             mixed ? t("kgEmptyKeeps") : "",
             contacts ? t("kgSearchContacts") : "",
-            adding.length > 0 && options.value !== ""
-              ? kids.length === adding.length
-                ? t("kgNewNameAll", { names: names(adding) })
-                : t("kgAddedFor", { names: names(adding) })
-              : "",
           ].filter(Boolean),
         );
   return html`<div class="kg-field kg-who">

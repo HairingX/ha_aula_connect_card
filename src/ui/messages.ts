@@ -102,18 +102,13 @@ interface ThreadWindow {
   unread: boolean;
   /** Whether the window knows whether the thread is read: it is listed, or Aula Connect told it. */
   told: boolean;
-  /** The oldest of the messages not yet read, by the thread's read mark as it opened. */
+  /** The oldest of the messages not yet read, as Aula Connect told it as the thread opened. */
   firstUnread: string | undefined;
 }
 
-/**
- * The oldest message of a page not yet read: the one after the message the thread was read to,
- * or the oldest on the page where that is further back or none was.
- */
-export function firstUnread({ thread, messages, lastRead }: ThreadPage): string | undefined {
-  if (!thread || thread.read || lastRead === undefined) return undefined;
-  const at = messages.findIndex((message) => message.id === lastRead);
-  return messages[(at < 0 ? messages.length : at) - 1]?.id;
+/** The oldest message of a page, the newest first, that Aula Connect says is not read. */
+export function firstUnread({ messages }: ThreadPage): string | undefined {
+  return messages.findLast((message) => message.unread)?.id;
 }
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {

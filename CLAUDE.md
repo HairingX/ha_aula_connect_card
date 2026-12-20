@@ -107,8 +107,7 @@ Agreed with the owner, and broken only where the owner has approved it:
   - An error is worded by its `translation_key`, with its placeholders, and by its code where the
     cards have no words for the key, never by its English `message`; `not_found` says by its key
     what was not found - the login not loaded, the child, the event, the thread, and so on.
-  - A value of a set the API names is read as its fallback - `other`, or `unknown` for a day's
-    facts - where it is none the cards know; ids are integers; every key is there, null where it
+  - A value of an open enum the cards do not know is read as `unknown`; ids are integers; every key is there, null where it
     could not be read. Every period's `end` is excluded - the weeks, the vacations, the requests,
     the closures, the overlap of a repeat - and the cards show its last day. A day `locked` as
     `weekend` is not shown; of the times used most, the cards offer four times and five names.

@@ -227,7 +227,9 @@ describe("an event's window", () => {
         const week = scenario.data(child);
         return {
           ...week,
-          events: week.events.map((event) => (event.id === 901 ? { ...event, id: "e1" } : event)),
+          events: (week.events ?? []).map((event) =>
+            event.id === 901 ? { ...event, id: "e1" } : event,
+          ),
         };
       },
     });
@@ -382,6 +384,9 @@ describe("the window's content", () => {
         response_required: false,
         deadline: null,
         deadline_passed: false,
+        overdue: false,
+        answered: false,
+        awaits_answer: false,
         answer: null,
         answered_at: null,
         booked: null,
@@ -452,15 +457,18 @@ describe("the window's content", () => {
     );
   });
 
-  it("marks a deadline passed only where no answer was given by it", () => {
+  it("marks a deadline passed where Aula Connect says it is overdue", () => {
     const deadline = {
       response_required: true,
       deadline: "2026-10-23T23:00:00+02:00",
       deadline_passed: true,
+      overdue: true,
     };
     const unanswered = shownOf(detailDialog(view(deadline), ctx, close));
     expect(said(unanswered, ".detail-row .label.warning")).toEqual(["Overskredet"]);
-    const answered = shownOf(detailDialog(view({ ...deadline, answer: "accepted" }), ctx, close));
+    const answered = shownOf(
+      detailDialog(view({ ...deadline, overdue: false, answer: "accepted" }), ctx, close),
+    );
     expect(said(answered, ".detail-row .label.warning")).toEqual([]);
   });
 

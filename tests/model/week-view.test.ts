@@ -67,7 +67,10 @@ function changed(id: string, change: { end?: string; notes?: string }): StoreSna
     data: {
       ...entry.data,
       end: end ?? entry.data.end,
-      tasks: entry.data.tasks.filter((task) => notes === undefined || task.date < notes),
+      weeks: entry.data.weeks.map((week) =>
+        notes === undefined || week.start < notes ? week : { ...week, plan: "empty" as const },
+      ),
+      tasks: (entry.data.tasks ?? []).filter((task) => notes === undefined || task.date < notes),
     },
   });
   return { ...snapshot, data };
@@ -210,7 +213,10 @@ describe("the week card", () => {
     const base = without(weekData("2026-10-05"), "2026-10-08", "2026-10-14");
     const holiday = {
       ...base,
-      events: [...base.events, allDay("h", "Efterårsferie", "holiday", "2026-10-08", "2026-10-14")],
+      events: [
+        ...(base.events ?? []),
+        allDay("h", "Efterårsferie", "holiday", "2026-10-08", "2026-10-14"),
+      ],
     };
     const [, second] = weeks(
       "before-holiday",
@@ -241,7 +247,7 @@ describe("the week card", () => {
       location: null,
     };
     const data = new Map(snapshot.data);
-    data.set(key, { ...entry, data: { ...base, events: [...base.events, football] } });
+    data.set(key, { ...entry, data: { ...base, events: [...(base.events ?? []), football] } });
     const [thisWeek] = weeks("sun-1800", {}, { ...snapshot, data });
     expect(thisWeek?.rows.map(shape)[0]).toBe("earlier 6");
   });
@@ -324,7 +330,7 @@ describe("browsing", () => {
       data: {
         ...holiday,
         events: [
-          ...holiday.events,
+          ...(holiday.events ?? []),
           allDay("h", "Efterårsferie", "holiday", "2026-10-19", "2026-10-23"),
         ],
       },

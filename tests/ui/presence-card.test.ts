@@ -319,7 +319,8 @@ describe("the sheet", () => {
         comment: "Tager cyklen med",
         spare_time: null,
         repeat: "never",
-        repeat_end: "2026-12-18",
+        repeat_end: null,
+        scope: "day",
       },
     ]);
     expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
@@ -359,9 +360,6 @@ describe("the sheet", () => {
     expect(texts(card, "dialog .kg-times-help")).toEqual(["Åbent 06.30–17.00."]);
     await tap(card, "dialog .kg-option", "Mormor Grethe");
     expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe("Mormor Grethe");
-    await save(card);
-    expect(sent(hass, "plan/save")).toEqual([]);
-    expect(texts(card, "dialog .kg-summary")).toEqual(["Skriv, hvornår Oskar kommer."]);
     await write(card, "#kg-entry", "08:00");
     expect(texts(card, "#kg-entry-notes")[0]).toContain("Samme for Ida og Oskar");
     expect(texts(card, "dialog .kg-save")).toEqual(["Gem for Ida og Oskar i dag"]);

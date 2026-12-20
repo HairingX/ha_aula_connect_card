@@ -1,6 +1,6 @@
 /**
- * The overview of what is unread: Aula's areas, each with how many of its items are unread, the
- * part of Aula whose notifications Aula clears with it, and where each item's window is.
+ * The overview of what is unread: Aula's areas, each with how many of its items are unread, what
+ * clearing its notifications clears, and where each item's window is.
  *
  * @packageDocumentation
  */
@@ -13,11 +13,8 @@ import {
   type Unread,
   type UnreadKind,
 } from "../core/types.ts";
+import type { NotificationKinds } from "../core/limits.ts";
 import { eventKey } from "./days.ts";
-import { unreadPosts } from "./unread.ts";
-
-/** A part of Aula whose notifications Aula's "Ryd notifikationer fra" clears at once. */
-export type AulaPart = "calendar" | "presence" | "messages" | "overview" | "gallery" | "documents";
 
 /** An area of Aula as the overview shows it. */
 export interface Area {
@@ -29,50 +26,30 @@ export interface Area {
   readonly name: TextKey;
   /** What an item of it is called where Aula tells no title. */
   readonly item: TextKey;
-  /** The part of Aula its notifications are cleared with; undefined where Aula clears none. */
-  readonly part: AulaPart | undefined;
 }
 
-const area = (
-  kind: UnreadKind,
-  slug: string,
-  name: TextKey,
-  item: TextKey,
-  part: AulaPart | undefined,
-): Area => ({ kind, slug, name, item, part });
+const area = (kind: UnreadKind, slug: string, name: TextKey, item: TextKey): Area => ({
+  kind,
+  slug,
+  name,
+  item,
+});
 
 const AREAS: Readonly<Record<UnreadKind, Area>> = {
-  calendar: area("calendar", "calendar", "areaCalendar", "itemEvent", "calendar"),
-  schedule: area("schedule", "schedule", "areaSchedule", "itemSchedule", undefined),
-  presence: area("presence", "presence", "areaPresence", "itemPresence", "presence"),
-  messages: area("messages", "messages", "areaMessages", "itemThread", "messages"),
-  posts: area("posts", "posts", "areaOverview", "itemPost", "overview"),
-  pictures: area("pictures", "pictures", "areaGallery", "itemPictures", "gallery"),
-  documents: area("documents", "documents", "areaDocuments", "itemDocument", "documents"),
+  calendar: area("calendar", "calendar", "areaCalendar", "itemEvent"),
+  schedule: area("schedule", "schedule", "areaSchedule", "itemSchedule"),
+  presence: area("presence", "presence", "areaPresence", "itemPresence"),
+  messages: area("messages", "messages", "areaMessages", "itemThread"),
+  posts: area("posts", "posts", "areaOverview", "itemPost"),
+  pictures: area("pictures", "pictures", "areaGallery", "itemPictures"),
+  documents: area("documents", "documents", "areaDocuments", "itemDocument"),
   administration: area(
     "administration",
     "administration",
     "areaAdministration",
     "itemAdministration",
-    undefined,
   ),
-  file_scanning: area(
-    "file_scanning",
-    "file-scanning",
-    "areaFileScanning",
-    "itemFileScanning",
-    "overview",
-  ),
-};
-
-/** The name of each part of Aula, as Aula's portal names it. */
-export const PARTS: Readonly<Record<AulaPart, TextKey>> = {
-  calendar: "areaCalendar",
-  presence: "areaPresence",
-  messages: "areaMessages",
-  overview: "areaOverview",
-  gallery: "areaGallery",
-  documents: "areaDocuments",
+  file_scanning: area("file_scanning", "file-scanning", "areaFileScanning", "itemFileScanning"),
 };
 
 /** Returns an area by its kind. */
@@ -85,12 +62,9 @@ export function areaNamed(slug: string | null): Area | undefined {
   return Object.values(AREAS).find((each) => each.slug === slug);
 }
 
-/**
- * Returns how many of an area's items are unread, as Aula Connect counts them: the posts once per
- * post, an item without one not counted, and every other item once.
- */
+/** Returns how many of an area's items are unread, as Aula Connect counts them. */
 export function unreadCount(unread: Unread, kind: UnreadKind): number {
-  return kind === "posts" ? unreadPosts(unread) : unread[kind].length;
+  return unread.counts[kind];
 }
 
 /** An area with how many of its items are unread. */
@@ -110,24 +84,29 @@ export function areaCounts(unread: Unread): AreaCount[] {
 }
 
 /**
- * Returns how many unread notifications clearing `kind`'s part of Aula clears, or every part's
- * with none: the items of each kind in it, the messages' as `messages` says where it is known.
+ * Returns the kinds clearing `kind`'s notifications clears, or every clearable kind's with none, as
+ * Aula Connect tells them.
+ */
+export function clearedKinds(kinds: NotificationKinds, kind: UnreadKind | undefined): UnreadKind[] {
+  return kind === undefined
+    ? UNREAD_KINDS.filter((each) => kinds[each].clearable)
+    : UNREAD_KINDS.filter((each) => kinds[kind].clears.includes(each));
+}
+
+/**
+ * Returns how many unread notifications clearing `kind`'s, or every clearable kind's, clears: the
+ * count of each kind cleared, the messages' as `messages` says.
  */
 export function clearedCount(
   unread: Unread,
+  kinds: NotificationKinds,
   kind: UnreadKind | undefined,
   messages: number,
 ): number {
-  const part = kind === undefined ? undefined : areaOf(kind).part;
-  return UNREAD_KINDS.filter((each) => {
-    const other = areaOf(each).part;
-    return other !== undefined && (part === undefined || other === part);
-  }).reduce((sum, each) => sum + (each === "messages" ? messages : unread[each].length), 0);
-}
-
-/** Tells whether clearing `kind`'s part of Aula, or every part with none, clears the messages. */
-export function clearsMessages(kind: UnreadKind | undefined): boolean {
-  return kind === undefined || kind === "messages";
+  return clearedKinds(kinds, kind).reduce(
+    (sum, each) => sum + (each === "messages" ? messages : unread.counts[each]),
+    0,
+  );
 }
 
 /**

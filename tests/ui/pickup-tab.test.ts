@@ -101,9 +101,6 @@ describe("Henteansvarlige", () => {
     expect(windowText(card)).toContain("Tilføj henteansvarlig");
     const add = (): HTMLButtonElement => find(card, SAVE);
     expect(add().disabled).toBe(true);
-    await type(card, "dialog .pickup-name", "A");
-    expect(windowText(card)).toContain("Et navn skal have 2 til 100 tegn.");
-    expect(add().disabled).toBe(true);
     await type(card, "dialog .pickup-name", " Moster Ane ");
     expect(add().disabled).toBe(false);
     await tap(card, "dialog .face-choice", "Oskar");
@@ -142,6 +139,27 @@ describe("Henteansvarlige", () => {
     ]);
     expect(windowText(card)).toContain("Moster Ane er tilføjet.");
     expect(selection().senders.get(1002)).toBe("entry-b");
+  });
+
+  it("sends a name as typed, and says Aula Connect's refusal of its length", async () => {
+    const { card, hass } = await mountPickup("thu-1000", {
+      commands: commands({
+        "aula_connect/pickup/create": () => {
+          throw wsError("service_validation_error", "x", "pickup_name_length", {
+            min: "2",
+            max: "100",
+          });
+        },
+      }),
+      config: { children: [1001] },
+    });
+    await tap(card, ".window-actions .filled-button");
+    await type(card, "dialog .pickup-name", "A");
+    expect(find(card, SAVE).disabled).toBe(false);
+    await tap(card, SAVE);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
+    expect(windowText(card)).toContain("Intet blev sendt: et navn skal have 2 til 100 tegn.");
+    expect(find(card, SAVE).disabled).toBe(false);
   });
 
   it("adds a name for the one child without asking whom for", async () => {

@@ -7,7 +7,7 @@ import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types
 import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
+import { CHILDREN, packChange, packItem, packThing } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { blanks, flashes, recordFrames } from "./frames.ts";
 
@@ -44,10 +44,7 @@ function packed(child: Child): WeekData {
   return {
     ...scenarioNamed("thu-1000").data(child),
     ...(child.child_id === 1001 ? { pack: { [THURSDAY]: [...PACK] }, changes: [...CHANGES] } : {}),
-    things: [
-      { name: "Idrætstaske", icon: "mdi:bag-personal" },
-      { name: "Madpakke", icon: null },
-    ],
+    things: [packThing("Idrætstaske", "mdi:bag-personal"), packThing("Madpakke", null)],
   };
 }
 

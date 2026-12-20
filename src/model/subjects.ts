@@ -1,7 +1,7 @@
 /**
  * Subject names. Aula's lessons often carry an abbreviation ("IDR"), the week plan's notes a full
- * name ("Idræt"): one namer writes the abbreviations out, and both are matched by the key of
- * their names. Subject names are the school's and are never translated.
+ * name ("Idræt"): one namer writes the abbreviations out, and both are one subject by the key
+ * Aula Connect gives it. Subject names are the school's and are never translated.
  *
  * @packageDocumentation
  */
@@ -22,28 +22,23 @@ export interface SubjectName {
 }
 
 /**
- * Danish school subjects, each with the abbreviations and other names Aula uses for it: a name
- * and its aliases split by ",", the subjects by ";". Left out on purpose: BI (Biologi or
- * Billedkunst), SA, KL and SV, which are ambiguous or read as a teacher's initials.
+ * Danish school subjects shown, by the key Aula Connect gives each subject: its name, then the
+ * abbreviations and other names Aula uses for it, split by ",", the subjects by ";".
  */
 export const DANISH_SUBJECTS =
-  "Dansk,DAN,DA,DSK;Matematik,MAT,MA;Engelsk,ENG,EN;Tysk,TYS,TY;Fransk,FRA,FR;Spansk,SPA;Idræt,IDR,ID;Svømning,SVØ;Natur/teknologi,N/T,NT,NAT,Natur og teknologi;Historie,HIS,HI;Kristendomskundskab,KRI,KR,Kristendom;Samfundsfag,SAM;Geografi,GEO,GE;Biologi,BIO;Fysik/kemi,FYS,FK,Fysik-kemi;Musik,MUS,MU;Billedkunst,BIL,BK;Madkundskab,MAD,MK,Hjemkundskab;Håndværk og design,HÅN,HD,H&D,HDÅ;Klassens tid,KLT,KT,KLA;Understøttende undervisning,UUV,UU;Valgfag,VAL;Børnehaveklasse,BHK;Lektiecafé,LEK;Teknologiforståelse,TEK;2 lærere,2Lær";
+  "dansk:Dansk,DAN,DA,DSK;matematik:Matematik,MAT,MA;engelsk:Engelsk,ENG,EN;tysk:Tysk,TYS,TY;fransk:Fransk,FRA,FR;spansk:Spansk,SPA;idræt:Idræt,IDR,ID;svømning:Svømning,SVØ;naturteknologi:Natur/teknologi,N/T,NT,NAT,Natur og teknologi;historie:Historie,HIS,HI;kristendomskundskab:Kristendomskundskab,KRI,KR,Kristendom;samfundsfag:Samfundsfag,SAM;geografi:Geografi,GEO,GE;biologi:Biologi,BIO;fysikkemi:Fysik/kemi,FYS,FK,Fysik-kemi;musik:Musik,MUS,MU;billedkunst:Billedkunst,BIL,BK;madkundskab:Madkundskab,MAD,MK,Hjemkundskab;håndværkogdesign:Håndværk og design,HÅN,HD,H&D,HDÅ;klassenstid:Klassens tid,KLT,KT,KLA;understøttendeundervisning:Understøttende undervisning,UUV,UU;valgfag:Valgfag,VAL;børnehaveklasse:Børnehaveklasse,BHK;lektiecafé:Lektiecafé,LEK;teknologiforståelse:Teknologiforståelse,TEK;2lærere:2 lærere,2Lær";
 
 // A class marker standing alone at the start or end of a title: "3.B", "3b", "0A", "(6.A)".
 const CLASS_MARKER = /^\(?\d{1,2}\.?\s?[a-zæøå]\)?\s+|\s+\(?\d{1,2}\.?\s?[a-zæøå]\)?$/iu;
 
-/**
- * Returns the key subjects are compared by: without a class marker standing alone at the start
- * or end, in lower case, "&" as "og", and without spaces, dots, slashes and hyphens. "N/T" gives
- * "nt", "3.B IDR" gives "idr", "Håndværk & design" gives "håndværkogdesign".
- */
-export function subjectKey(text: string): string {
-  return text
-    .trim()
-    .replace(CLASS_MARKER, "")
-    .toLocaleLowerCase("da")
-    .replace(/&/g, "og")
-    .replace(/[\s./-]/g, "");
+// A title as written, without a class marker standing alone at its start or end.
+function plainTitle(raw: string): string {
+  return raw.trim().replace(CLASS_MARKER, "");
+}
+
+// A title as it is looked up among the names written: its words, case-folded.
+function folded(raw: string): string {
+  return plainTitle(raw).toLocaleLowerCase("da");
 }
 
 /** A subject as shown, and the key it is matched by. */
@@ -62,10 +57,16 @@ export interface SubjectLabel {
   readonly merge: MergeMode;
 }
 
-/** Returns a subject's label from the text Aula or the week plan has for it. */
-export type SubjectNamer = (raw: string) => SubjectLabel;
+/**
+ * Returns a subject's label from the text Aula or the week plan has for it, the key Aula Connect
+ * gives its subject, and whether it is a second teacher in another lesson.
+ */
+export type SubjectNamer = (raw: string, key?: string | null, support?: boolean) => SubjectLabel;
 
-const ROWS = DANISH_SUBJECTS.split(";").map((row) => row.split(","));
+const ROWS = DANISH_SUBJECTS.split(";").map((row) => {
+  const [key = "", names = ""] = row.split(":");
+  return { key, names: names.split(",") };
+});
 
 // The subjects' colours, in their order: a second teacher has none, as it goes into a lesson.
 const COLORS =
@@ -74,55 +75,43 @@ const COLORS =
   );
 
 const COLOR = new Map(
-  ROWS.flatMap(([name = ""], index) => {
+  ROWS.flatMap(({ key }, index) => {
     const color = COLORS[index];
-    return color ? [[subjectKey(name), `#${color}`] as const] : [];
+    return color ? [[key, `#${color}`] as const] : [];
   }),
 );
 
-const BUILT_IN = new Map<string, string>(
-  ROWS.flatMap(([name = "", ...aliases]) =>
-    [name, ...aliases].map((alias) => [subjectKey(alias), name] as const),
-  ),
+// Each built-in subject's name, by its key.
+const NAME = new Map(ROWS.map(({ key, names: [name = key] }) => [key, name] as const));
+
+// Each built-in subject's first abbreviation, by its key.
+const ABBREVIATION = new Map(
+  ROWS.map(({ key, names: [name = key, first = name] }) => [key, first] as const),
 );
 
-/**
- * Returns the key what is brought is matched to a subject by, as Aula Connect matches it: its
- * built-in name's key, else its own, whatever the configuration names it, as a name configured is
- * the dashboard's alone.
- */
-export function builtInKey(raw: string): string {
-  return subjectKey(BUILT_IN.get(subjectKey(raw)) ?? raw);
-}
-
-// A subject's first abbreviation, by the key of its name.
-const ABBREVIATION = new Map<string, string>(
-  ROWS.map(([name = "", first = name]) => [subjectKey(name), first] as const),
+// The key of a built-in subject, by each name written for it, case-folded.
+const WRITTEN = new Map(
+  ROWS.flatMap(({ key, names }) => names.map((name) => [folded(name), key] as const)),
 );
-
-// A second teacher only ever joins another lesson, wherever the two overlap.
-const SUPPORT = new Set([subjectKey("2 lærere")]);
 
 /**
  * Returns a namer: the configured names first, then the built-in Danish ones unless `expand` is
  * false, else the text without a class marker standing alone at its start or end. Only whole
- * titles are named. A subject keeps the key of its built-in name either way, so that "IDR" and
- * "Idræt" are one subject whether written out or not.
+ * titles are named. A subject keeps the key Aula Connect gives it either way, so that "IDR" and
+ * "Idræt" are one subject whether written out or not; where none is given, the built-in name
+ * written gives it, else the title itself.
  */
 export function subjectNamer(overrides: readonly SubjectName[], expand = true): SubjectNamer {
+  // A configured row names a built-in subject by any of its names, else the title written.
+  const rowKey = (aula: string): string => WRITTEN.get(folded(aula)) ?? folded(aula);
   const configured = new Map(
-    overrides.flatMap((item) => (item.name ? [[subjectKey(item.aula), item.name.trim()]] : [])),
+    overrides.flatMap((item) => (item.name ? [[folded(item.aula), item.name.trim()]] : [])),
   );
-  // The class is the child's own, so its marker says nothing; Aula's title stays the tooltip.
-  const known = (raw: string): string =>
-    configured.get(subjectKey(raw)) ??
-    BUILT_IN.get(subjectKey(raw)) ??
-    raw.trim().replace(CLASS_MARKER, "");
   // A colour or a way to merge is the subject's, whichever of its titles it was given for; a
   // later row gives only what it says.
   const bySubject = new Map<string, Pick<SubjectName, "color" | "merge">>();
   for (const item of overrides) {
-    const key = subjectKey(known(item.aula));
+    const key = rowKey(item.aula);
     const before = bySubject.get(key);
     bySubject.set(key, {
       color: item.color === undefined ? before?.color : item.color,
@@ -130,27 +119,27 @@ export function subjectNamer(overrides: readonly SubjectName[], expand = true): 
     });
   }
   const named = new Map<string, SubjectLabel>();
-  return (raw) => {
-    let label = named.get(raw);
+  return (raw, given = null, support = false) => {
+    const cached = `${raw}\u0000${given ?? ""}\u0000${String(support)}`;
+    let label = named.get(cached);
     if (!label) {
-      const own = configured.get(subjectKey(raw));
-      const plain = raw.trim().replace(CLASS_MARKER, "");
-      const full = known(raw);
-      const key = subjectKey(full);
+      const plain = plainTitle(raw);
+      const key = given ?? WRITTEN.get(folded(raw)) ?? folded(raw);
+      const own = configured.get(folded(raw));
+      // The class is the child's own, so its marker says nothing; Aula's title stays the tooltip.
+      const full = own ?? NAME.get(key) ?? plain;
       const name = expand ? full : (own ?? plain);
-      const given = bySubject.get(key);
-      // What is not configured comes from the built-in subject, even when it is named anew.
-      const base = subjectKey(BUILT_IN.get(subjectKey(raw)) ?? full);
+      const set = bySubject.get(key) ?? bySubject.get(folded(raw));
       label = {
         name,
         raw,
         key,
         short:
           plain !== name && plain.length <= 4 ? plain : (ABBREVIATION.get(key) ?? name.slice(0, 3)),
-        color: given?.color === null ? undefined : (given?.color ?? COLOR.get(base)),
-        merge: given?.merge ?? (SUPPORT.has(base) ? "overlap" : "equal"),
+        color: set?.color === null ? undefined : (set?.color ?? COLOR.get(key)),
+        merge: set?.merge ?? (support ? "overlap" : "equal"),
       };
-      named.set(raw, label);
+      named.set(cached, label);
     }
     return label;
   };

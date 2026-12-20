@@ -13,7 +13,7 @@ import type { ViewContext } from "../core/context.ts";
 import type { Child, PackItem } from "../core/types.ts";
 import type { PackRow } from "../model/pack.ts";
 import type { SubjectLabel } from "../model/subjects.ts";
-import { packIcon, thingKey } from "../model/things.ts";
+import { packIcon } from "../model/things.ts";
 import { subjectColor } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import type { PackScope } from "./pack.ts";
@@ -33,7 +33,7 @@ export function packTick(
   wait: string,
 ): Tick {
   return {
-    key: `pack|${child.entry_id}|${String(child.child_id)}|${day}|${thingKey(thing.name)}`,
+    key: `pack|${child.entry_id}|${String(child.child_id)}|${day}|${thing.key}`,
     done: thing.packed,
     send: (done) => tickPacked(state.callWS, child.entry_id, child.child_id, day, thing.name, done),
     wait,

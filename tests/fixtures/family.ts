@@ -7,6 +7,7 @@
 
 import type { Child, HassEntity, ThreadList } from "../../src/core/types.ts";
 import { CHILDREN, EVENT_DETAILS } from "./week.ts";
+import { unreadCounts, wireEvent, type Wire } from "./wire.ts";
 import type { TodayTold } from "./days.ts";
 
 const [IDA_CHILD] = CHILDREN as [Child, Child];
@@ -562,75 +563,77 @@ export function unreadItem(
 /** What `aula_connect/unread/subscribe` sends where only the kinds of `kinds` have anything unread. */
 export function unreadWith(kinds: Record<string, unknown[]>): {
   unread: Record<string, unknown[]>;
+  counts: Record<string, number>;
 } {
-  return {
-    unread: {
-      calendar: [],
-      schedule: [],
-      presence: [],
-      messages: [],
-      posts: [],
-      pictures: [],
-      documents: [],
-      administration: [],
-      file_scanning: [],
-      ...kinds,
-    },
-  };
+  return counted({
+    calendar: [],
+    schedule: [],
+    presence: [],
+    messages: [],
+    posts: [],
+    pictures: [],
+    documents: [],
+    administration: [],
+    file_scanning: [],
+    ...kinds,
+  });
+}
+
+/** Returns what `aula_connect/unread/subscribe` sends of what is unread, counted as Aula Connect counts it. */
+export function counted<T extends Record<string, unknown[]>>(
+  unread: T,
+): { unread: T; counts: Record<string, number> } {
+  return { unread, counts: unreadCounts(unread) };
 }
 
 /**
  * What is unread as the posts, albums and threads above have it: two posts, the first album's
  * two pictures, and the first thread.
  */
-export const UNREAD = {
-  unread: {
-    calendar: [],
-    schedule: [],
-    presence: [],
-    messages: [unreadItem("601", { thread_id: 601 })],
-    posts: [
-      unreadItem("1:9001", { event_type: "post_shared_with_me", post_id: 9001 }),
-      unreadItem("1:9002", { event_type: "post_shared_with_me", post_id: 9002 }),
-      unreadItem("2:9002", { event_type: "post_shared_with_me", post_id: 9002 }),
-    ],
-    pictures: [
-      unreadItem("3:801", { event_type: "new_media", album_id: 701, media_ids: [801, 802] }),
-    ],
-    documents: [],
-    administration: [],
-    file_scanning: [],
-  },
-};
+export const UNREAD = counted({
+  calendar: [],
+  schedule: [],
+  presence: [],
+  messages: [unreadItem("601", { thread_id: 601 })],
+  posts: [
+    unreadItem("1:9001", { event_type: "post_shared_with_me", post_id: 9001 }),
+    unreadItem("1:9002", { event_type: "post_shared_with_me", post_id: 9002 }),
+    unreadItem("2:9002", { event_type: "post_shared_with_me", post_id: 9002 }),
+  ],
+  pictures: [
+    unreadItem("3:801", { event_type: "new_media", album_id: 701, media_ids: [801, 802] }),
+  ],
+  documents: [],
+  administration: [],
+  file_scanning: [],
+});
 
 /**
  * What is unread in every area the overview of what is unread shows: the posts, pictures and
  * thread of `UNREAD`, and a parents' meeting, a change of the timetable, a vacation request and a
  * document.
  */
-export const EVERY_UNREAD = {
-  unread: {
-    ...UNREAD.unread,
-    calendar: [
-      unreadItem("5:4711", {
-        event_type: "invited_to_school_home_meeting",
-        event_id: 4711,
-        child_id: 1001,
-      }),
-    ],
-    schedule: [unreadItem("6:1", { event_type: "substitute_added", child_id: 1001 })],
-    presence: [
-      unreadItem("7:91", {
-        event_type: "vacation_response_required",
-        vacation_request_id: 91,
-        child_id: 1002,
-      }),
-    ],
-    documents: [
-      unreadItem("8:31", { event_type: "new_or_updated_secure_document", document_id: 31 }),
-    ],
-  },
-};
+export const EVERY_UNREAD = counted({
+  ...UNREAD.unread,
+  calendar: [
+    unreadItem("5:4711", {
+      event_type: "invited_to_school_home_meeting",
+      event_id: 4711,
+      child_id: 1001,
+    }),
+  ],
+  schedule: [unreadItem("6:1", { event_type: "substitute_added", child_id: 1001 })],
+  presence: [
+    unreadItem("7:91", {
+      event_type: "vacation_response_required",
+      vacation_request_id: 91,
+      child_id: 1002,
+    }),
+  ],
+  documents: [
+    unreadItem("8:31", { event_type: "new_or_updated_secure_document", document_id: 31 }),
+  ],
+});
 
 /** How many notifications of messages are unread, as the overview's items of them tell it. */
 export const MESSAGE_NOTIFICATIONS = 2;
@@ -640,16 +643,21 @@ export function notificationOf(
   item: Record<string, unknown>,
   told: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  return {
+  const media = Array.isArray(item.media_ids) ? item.media_ids.length : 0;
+  const notification: Record<string, unknown> = {
     ...item,
     time: null,
     title: null,
     event: null,
     occurrence: null,
-    unseen_count: null,
+    unseen_count: item.album_id === null || item.album_id === undefined ? 0 : Math.max(media, 1),
     vacation_request: null,
     thread: null,
     ...told,
+  };
+  return {
+    ...notification,
+    event: notification.event === null ? null : wireEvent(notification.event as Wire),
   };
 }
 
@@ -733,7 +741,6 @@ export function notificationItems(message: Record<string, unknown>): unknown {
   };
   return {
     kind,
-    clearable: kind !== "schedule" && kind !== "administration",
     notifications: items[kind] ?? [],
     message_notification_count: kind === "messages" ? MESSAGE_NOTIFICATIONS : null,
   };

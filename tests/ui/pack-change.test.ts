@@ -4,11 +4,21 @@ import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child, PackItem, WeekData } from "../../src/core/types.ts";
-import { PACK_TEXT_MAX } from "../../src/model/things.ts";
-import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
+import { DEFAULT_LIMITS } from "../../src/core/limits.ts";
+
+const PACK_TEXT_MAX = DEFAULT_LIMITS.pack_text;
+import { CONTRACT } from "../contract.ts";
+import {
+  infoAnswer,
+  lostCommand,
+  present,
+  rejectedWith,
+  wsError,
+  type FakeHass,
+} from "../fake-hass.ts";
 import { all, mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
+import { CHILDREN, packChange, packItem, packThing } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
@@ -39,9 +49,9 @@ function packed(child: Child): WeekData {
     ...scenarioNamed("thu-1000").data(child),
     pack: { [THURSDAY]: child.child_id === 1001 ? [...PACK] : [packItem("Madpakke")] },
     things: [
-      { name: "Idrætstaske", icon: "mdi:bag-personal" },
-      { name: "Madpakke", icon: null },
-      { name: "Drikkedunk", icon: "mdi:bottle-soda-outline" },
+      packThing("Idrætstaske", "mdi:bag-personal", false),
+      packThing("Madpakke", null, false),
+      packThing("Drikkedunk", "mdi:bottle-soda-outline", false),
     ],
   };
 }
@@ -169,7 +179,7 @@ describe("the window that changes what is brought", () => {
       OVERVIEW,
       "thu-1000",
       options({
-        week: (child) => ({ ...packed(child), things: [{ name: "Madpakke", icon: null }] }),
+        week: (child) => ({ ...packed(child), things: [packThing("Madpakke", null)] }),
       }),
     );
     await tap(card, EDIT);
@@ -383,6 +393,18 @@ describe("the window that changes what is brought", () => {
     expect(find(card, "dialog .pack-pick-done").disabled).toBe(true);
     await type(card, "dialog .pack-name", ` ${"x".repeat(PACK_TEXT_MAX)} `);
     expect(find(card, "dialog .pack-pick-done").disabled).toBe(false);
+  });
+
+  it("limits_come_from_info: shapes the name by the bound Aula Connect tells", async () => {
+    const { card } = await mount(
+      OVERVIEW,
+      "thu-1000",
+      options({ info: () => ({ ...infoAnswer(), limits: { ...CONTRACT.limits, pack_text: 12 } }) }),
+    );
+    await tap(card, EDIT);
+    await tap(card, "dialog .pack-add-line", "Tilføj til dagen");
+    const input = find<HTMLInputElement>(card, "dialog .pack-name", undefined, HTMLInputElement);
+    expect(input.maxLength).toBe(12);
   });
 
   it("adds to what a thing holds", async () => {
@@ -666,7 +688,7 @@ describe("a thing added in the window", () => {
   });
   const swimming = (child: Child): WeekData => ({
     ...packed(child),
-    things: [...packed(child).things, { name: "Svømmetaske", icon: "mdi:bag-personal" }],
+    things: [...packed(child).things, packThing("Svømmetaske", "mdi:bag-personal")],
   });
   const answer = (pack: readonly PackItem[], idle: readonly number[] = []) => ({
     children: [{ child_id: 1001, pack, idle }],
@@ -1000,10 +1022,7 @@ describe("the icon of a thing typed", () => {
       options({
         week: (child) => ({
           ...packed(child),
-          used: [
-            { name: "Kastanjer", icon: "mdi:camera-outline" },
-            { name: "Kage", icon: null },
-          ],
+          used: [packThing("Kastanjer", "mdi:camera-outline"), packThing("Kage", null)],
         }),
       }),
     );
@@ -1020,10 +1039,7 @@ describe("the icon of a thing typed", () => {
       options({
         week: (child) => ({
           ...packed(child),
-          used: [
-            { name: "Kastanjer", icon: "mdi:camera-outline" },
-            { name: "Drikkedunk", icon: null },
-          ],
+          used: [packThing("Kastanjer", "mdi:camera-outline"), packThing("Drikkedunk", null)],
         }),
       }),
     );
@@ -1172,10 +1188,7 @@ describe("the icon of a thing on the list", () => {
   it("offers the icons given before first, and names an icon from outside the set by its name", async () => {
     const used = (child: Child): WeekData => ({
       ...brought("mdi:rocket-launch")(child),
-      used: [
-        { name: "Glimmer", icon: null },
-        { name: "Telt", icon: "mdi:tent" },
-      ],
+      used: [packThing("Glimmer", null), packThing("Telt", "mdi:tent")],
     });
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: used }));
     await tap(card, EDIT);

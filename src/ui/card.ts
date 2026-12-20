@@ -1037,7 +1037,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       this.#earlier = earlier;
       this.aula.configChanged();
     }
-    const ctx = viewContext(hass, new Date(), this.aula.timeZone);
+    const ctx = viewContext(hass, new Date(), this.aula.timeZone, this.aula.snapshot?.limits);
     this.#kept = false;
     return html`<ha-card>
       <div class="aula" lang=${ctx.lang}>

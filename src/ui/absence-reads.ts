@@ -79,7 +79,6 @@ export class AbsenceReader {
             entry: asked,
             data: requests.data,
           })),
-          today,
         ),
         requestErrors: children.flatMap(({ requests }) =>
           requests.error !== undefined && requests.data === undefined ? [requests.error] : [],

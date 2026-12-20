@@ -5,14 +5,7 @@
  */
 
 import { isWeekend, startOfWeek, weekNumber } from "../core/dates.ts";
-import type {
-  Birthday,
-  CalendarEvent,
-  Day,
-  Lesson,
-  PackChange,
-  PackContent,
-} from "../core/types.ts";
+import type { Birthday, CalendarEvent, Day, Lesson, PackChange, PackThing } from "../core/types.ts";
 import { isWholeDay, spanOn, type DayView, type EventSpan } from "./days.ts";
 import type { ChildDays } from "./facts.ts";
 import {
@@ -128,9 +121,9 @@ export interface DayContent {
   /** The changes to what is brought that apply on the day. */
   readonly changes: readonly PackChange[];
   /** The family's things, to choose from. */
-  readonly things: readonly PackContent[];
+  readonly things: readonly PackThing[];
   /** The things typed in the child's changes, newest first, to choose from again. */
-  readonly used: readonly PackContent[];
+  readonly used: readonly PackThing[];
   /** The subjects of the lessons held, each once. */
   readonly subjects: readonly SubjectLabel[];
   /** Names subjects. */
@@ -148,9 +141,9 @@ export interface ContentRules {
   /** The changes to what the child brings that apply on a day of its data. */
   readonly changes: readonly PackChange[];
   /** The family's things, to choose from. */
-  readonly things: readonly PackContent[];
+  readonly things: readonly PackThing[];
   /** The things typed in the child's changes, newest first, to choose from again. */
-  readonly used: readonly PackContent[];
+  readonly used: readonly PackThing[];
   /** Whether the school has a week plan. */
   readonly weekPlan: boolean;
   /** The child's dates as Aula Connect tells them. */
@@ -167,7 +160,7 @@ export function importantOf(view: DayView, rules: ContentRules): NoteView[] {
   return inTimetableOrder(
     view.notes.filter(isImportant).map((note) => noteView(note, rules.namer)),
     (note) => note.subject?.key,
-    view.lessons.map((lesson) => rules.namer(lesson.title).key),
+    view.lessons.map((lesson) => lesson.subject_key),
   );
 }
 
@@ -198,7 +191,11 @@ export function dayContent(
       : {
           kind: "lesson",
           block: entry.block,
-          subject: namer(entry.block.lesson.title),
+          subject: namer(
+            entry.block.lesson.title,
+            entry.block.lesson.subject_key,
+            entry.block.lesson.support,
+          ),
           also: [],
           time: isToday ? lessonTime(entry.block, now) : undefined,
           status: status(entry.block.lesson.status),

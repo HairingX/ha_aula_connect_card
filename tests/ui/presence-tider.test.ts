@@ -5,7 +5,7 @@ import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import { valuesOf } from "../../src/model/presence.ts";
 import type { ListedChange } from "../../src/core/types.ts";
-import { placedDay } from "../../src/ui/presence.ts";
+import { nextShownDay, placedDay, type DayRow } from "../../src/ui/presence.ts";
 import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { present, type FakeHass } from "../fake-hass.ts";
 import { listed, type ListedFields } from "../fixtures/listed.ts";
@@ -539,26 +539,20 @@ describe("Tider's row of a child with two changes listed on its day", () => {
   });
 });
 
-describe("a plan change listed from a weekend", () => {
-  it("is placed on the Monday after it, and on none once it has ended", () => {
-    expect(placedDay({ from: "2026-10-31", to: null }, TODAY)).toBe("2026-11-02");
-    expect(placedDay({ from: "2026-10-31", to: "2026-11-01" }, TODAY)).toBeUndefined();
-    expect(placedDay({ from: null, to: null }, TODAY)).toBeUndefined();
+describe("a listed change of a child's times", () => {
+  it("is placed on the first date from today Aula Connect tells it covers, and on none past them", () => {
+    const about = {
+      from: "2026-10-26",
+      to: null,
+      days: ["2026-10-26", "2026-11-02", "2026-11-09"],
+    };
+    expect(placedDay(about, TODAY)).toBe("2026-11-02");
+    expect(placedDay({ ...about, days: ["2026-10-26"] }, TODAY)).toBeUndefined();
+    expect(placedDay({ from: "2026-10-31", to: null }, TODAY)).toBeUndefined();
   });
 });
 
 describe("a listed series of a child's times", () => {
-  it("is placed on the first day of it from today, by how it repeats, and on none past its end", () => {
-    expect(placedDay({ from: "2026-10-26", to: null, repeat: "weekly" }, TODAY)).toBe("2026-11-02");
-    expect(placedDay({ from: "2026-10-19", to: null, repeat: "every_2_weeks" }, TODAY)).toBe(
-      "2026-11-02",
-    );
-    expect(placedDay({ from: "2026-10-26", to: "2026-10-30", repeat: "weekly" }, TODAY)).toBe(
-      undefined,
-    );
-    expect(placedDay({ from: "2026-10-31", to: null, repeat: "weekly" }, TODAY)).toBeUndefined();
-  });
-
   it("marks only the days it covers, and keeps no other day from being changed", async () => {
     const { card, hass } = await presence();
     list(
@@ -589,5 +583,58 @@ describe("a listed series of a child's times", () => {
     });
     await tap(card, row(1001, TODAY));
     expect(texts(card, "dialog .check-again button")).toEqual([]);
+  });
+});
+
+describe("a listed change on a week browsed to", () => {
+  it("listed_change_shown_on_a_browsed_day_by_listed", async () => {
+    const FAR = "2026-11-10";
+    const { card, hass } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          return {
+            ...plans,
+            days: (plans.days as Record<string, unknown>[]).map((day) =>
+              day.date === FAR && message.child_id === IDA.child_id
+                ? { ...day, listed: ["u-far"] }
+                : day,
+            ),
+          };
+        },
+      }),
+    });
+    list(hass, {
+      id: "u-far",
+      command: "plan/save",
+      children: [IDA.child_id],
+      about: { from: null, to: null },
+    });
+    await settled(card);
+    await tap(card, ".kg-more-weeks");
+    await tap(card, ".kg-more-weeks");
+    expect(texts(card, ".kg-week-head")).toContain("Uge 46 9.–13. november");
+    expect(all(card, `${row(1001, FAR)} .kg-row-mark`)).toHaveLength(1);
+    expect(all(card, `${row(1001, "2026-11-11")} .kg-row-mark`)).toHaveLength(0);
+    expect(all(card, `${row(1002, FAR)} .kg-row-mark`)).toHaveLength(0);
+  });
+});
+
+describe("the next day Times shows", () => {
+  const told = (attends: boolean | undefined) => (): readonly DayRow[] => [
+    {
+      item: { hidden: false },
+      fact: attends === undefined ? undefined : { attends },
+    } as unknown as DayRow,
+  ];
+
+  it("is the first a child attends, as its dates tell, a weekend too", () => {
+    const rows = (day: string): readonly DayRow[] =>
+      told(day === "2026-11-01" ? true : day < "2026-11-01" ? false : undefined)();
+    expect(nextShownDay(rows, FRIDAY)).toBe("2026-11-01");
+  });
+
+  it("is the day after where no date tells one, never a weekday worked out by the cards", () => {
+    expect(nextShownDay(told(undefined), FRIDAY)).toBe("2026-10-31");
   });
 });

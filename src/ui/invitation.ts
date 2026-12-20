@@ -30,14 +30,11 @@ import type {
 import { dayAt } from "../model/details.ts";
 import {
   answerDraft,
-  answerProblem,
   answerRequest,
   asksNumbers,
   asksScope,
   freeTimes,
   ownTime,
-  PARTICIPANTS_MAX,
-  roomFor,
   timeKey,
   type AnswerDraft,
 } from "../model/invitation.ts";
@@ -215,7 +212,7 @@ function numbersText(draft: AnswerDraft, ctx: ViewContext): string {
 
 function sendText(details: EventDetails, draft: AnswerDraft, ctx: ViewContext): string {
   const { t } = ctx;
-  if (draft.answer === null || answerProblem(details, draft) !== undefined) return t("answerSend");
+  if (draft.answer === null) return t("answerSend");
   const scope = asksScope(details)
     ? [t(draft.scope === "series" ? "answerSeriesShort" : "answerOnceShort")]
     : [];
@@ -251,7 +248,7 @@ function counter(
       class="icon-button"
       type="button"
       aria-label=${ctx.t("answerMore", { what })}
-      ?disabled=${busy || value >= PARTICIPANTS_MAX}
+      ?disabled=${busy || value >= ctx.limits.participants}
       @click=${() => {
         set(value + 1);
       }}
@@ -270,9 +267,9 @@ function numbersField(
 ): TemplateResult {
   const { t } = ctx;
   const left =
-    participants.max !== null && participants.free !== null
+    participants.max !== null && participants.max_answer !== null
       ? html`<p class="field-help">
-          ${t("placesLeft", { n: participants.free, max: participants.max })}
+          ${t("placesLeft", { n: participants.max_answer, max: participants.max })}
         </p>`
       : nothing;
   return html`<div class="field">
@@ -303,20 +300,6 @@ function numbersField(
   </div>`;
 }
 
-function problemLine(details: EventDetails, draft: AnswerDraft, ctx: ViewContext): unknown {
-  const problem = answerProblem(details, draft);
-  if (problem !== "none" && problem !== "room") return nothing;
-  return html`<p class="window-note" role="alert">
-    ${icon("mdi:information-outline")}<span
-      >${
-        problem === "none"
-          ? ctx.t("answerProblemNone")
-          : ctx.t("answerProblemRoom", { n: String(roomFor(details)) })
-      }</span
-    >
-  </p>`;
-}
-
 function answerPart(
   target: EventActTarget,
   step: AnswerStep,
@@ -336,7 +319,7 @@ function answerPart(
   step.closed = step.closed === true && unsure(step.error);
   if (!step.done && !step.closed && (step.held !== undefined || listed.length > 0))
     step.open = true;
-  const answered = details.answer === "accepted" || details.answer === "declined";
+  const { answered } = details;
   if (!step.open && (answered || step.done || step.closed)) {
     return html`<div class="event-act">
       ${step.done ? doneLine(t("answerSent")) : stepFailure(state, step, ctx, eventChangeErrorText(step.error, t))}
@@ -409,7 +392,6 @@ function answerPart(
           ])
         : nothing
     }
-    ${problemLine(details, draft, ctx)}
     ${stepFailure(state, step, ctx, eventChangeErrorText(step.error, t))}
     ${listedNotes(state, listed, ctx, step)} ${windowWait(state, t, step)}
     <div class="window-actions">
@@ -432,7 +414,9 @@ function answerPart(
       <button
         class="filled-button"
         type="button"
-        ?disabled=${held(step) || answerProblem(details, draft) !== undefined}
+        ?disabled=${
+          held(step) || draft.answer === null || (asksScope(details) && draft.scope === null)
+        }
         aria-disabled=${go.disabled}
         aria-describedby=${go.describedBy}
         @click=${go.click(send)}

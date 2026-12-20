@@ -7,10 +7,17 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
-import { areaNamed, areaOf, clearedCount, itemPath } from "../../src/model/notifications.ts";
+import { notificationKindsOf } from "../../src/core/limits.ts";
+import { areaNamed, clearedCount, clearedKinds, itemPath } from "../../src/model/notifications.ts";
 import { UNREAD_KINDS, type NotificationItem, type Read } from "../../src/core/types.ts";
 import { unreadOf } from "../../src/core/api.ts";
-import { present, sendingOffContract, wsError } from "../fake-hass.ts";
+import {
+  infoAnswer,
+  NOTIFICATION_KINDS,
+  present,
+  sendingOffContract,
+  wsError,
+} from "../fake-hass.ts";
 import {
   EVERY_UNREAD,
   notificationItems,
@@ -67,12 +74,13 @@ function asked(calls: readonly (readonly unknown[])[], kind: string): Record<str
 
 async function mountOn(
   address: string,
-  options: { children?: readonly Child[]; commands?: Commands } = {},
+  options: { children?: readonly Child[]; commands?: Commands; info?: () => unknown } = {},
 ) {
   history.replaceState(null, "", address);
   const mounted = await mount(NOTIFICATIONS, "thu-1000", {
     children: options.children ?? SEEING,
     commands: options.commands ?? commands(),
+    ...(options.info ? { info: options.info } : {}),
   });
   await settled(mounted.card);
   return mounted;
@@ -101,7 +109,7 @@ describe("the overview of what is unread", () => {
       "Komme/gå 1",
       "Beskeder 1",
       "Overblik 2",
-      "Galleri 1",
+      "Galleri 2",
       "Dokumenter 1",
     ]);
     expect(texts(card, ".notif-clear button")).toEqual(["Ryd alle notifikationer"]);
@@ -374,6 +382,16 @@ describe("clearing notifications", () => {
     expect(all(area, ".notif-clear")).toEqual([]);
   });
 
+  it("clearable_comes_from_info: offers clearing only of a kind Aula Connect tells is clearable", async () => {
+    const kinds = { ...NOTIFICATION_KINDS, pictures: { clearable: false, clears: [] } };
+    const info = () => ({ ...infoAnswer(), notification_kinds: kinds });
+    const { card: pictures } = await mountOn("/aula/notifications?area=pictures", { info });
+    expect(all(pictures, ".notif-clear")).toEqual([]);
+    unmountAll();
+    const { card: posts } = await mountOn("/aula/notifications?area=posts", { info });
+    expect(texts(posts, ".notif-clear button")).toEqual(["Ryd notifikationer for Overblik"]);
+  });
+
   it("says clearing Aula did not take was not done, and offers it again", async () => {
     const { card } = await mountOn("/aula/notifications?area=pictures", {
       commands: commands({
@@ -545,7 +563,6 @@ describe("clearing notifications", () => {
       commands: commands({
         "aula_connect/notification/list": (message) => ({
           kind: message.kind,
-          clearable: false,
           notifications: [],
           message_notification_count: 0,
         }),
@@ -574,7 +591,6 @@ describe("clearing notifications", () => {
       commands: commands({
         "aula_connect/notification/list": () => ({
           kind: "documents",
-          clearable: false,
           notifications: [
             notificationOf(unreadItem("8:31", { document_id: 31 }), { title: "Samtykke" }),
           ],
@@ -593,7 +609,7 @@ describe("the overview card", () => {
       config: { tabs: false },
       commands: commands(),
     });
-    expect(texts(card, ".ov-tile")).toContain("8 Notifikationer");
+    expect(texts(card, ".ov-tile")).toContain("9 Notifikationer");
     await tap(card, ".ov-tile", "Notifikationer");
     expect(location.pathname).toBe("/lovelace/notifications");
     unmountAll();
@@ -611,7 +627,6 @@ describe("what is unread as the card reads it", () => {
     const answer = await fetchNotificationItems(
       () =>
         Promise.resolve({
-          clearable: true,
           message_notification_count: -3,
           notifications: [
             {
@@ -645,7 +660,7 @@ describe("what is unread as the card reads it", () => {
     ]);
     await expect(
       fetchNotificationItems(() => Promise.resolve(null), "entry-a", "posts"),
-    ).resolves.toEqual({ clearable: false, notifications: 0, items: [] });
+    ).resolves.toEqual({ notifications: 0, items: [] });
     await expect(clearNotifications(() => Promise.resolve(null), "entry-a")).resolves.toEqual({
       cleared: 0,
       threads_unread: null,
@@ -692,12 +707,15 @@ describe("what is unread as the card reads it", () => {
     expect(itemPath(named, "schedule", all, paths)).toBe("week?aula=event-5");
   });
 
-  it("knows each area by its name in the address, and counts what clearing one part clears", () => {
+  it("knows each area by its name in the address, and counts what clearing one kind clears", () => {
     expect(areaNamed("pictures")?.kind).toBe("pictures");
     expect(areaNamed("nothing")).toBeUndefined();
-    expect(areaOf("file_scanning").part).toBe("overview");
+    const kinds = notificationKindsOf(NOTIFICATION_KINDS);
+    expect(clearedKinds(kinds, "file_scanning")).toEqual(["posts", "file_scanning"]);
     const unread = unreadOf(EVERY_UNREAD);
-    expect(clearedCount(unread, "file_scanning", 2)).toBe(3);
-    expect(clearedCount(unread, "messages", 2)).toBe(2);
+    expect(clearedCount(unread, kinds, "file_scanning", 2)).toBe(
+      unread.counts.posts + unread.counts.file_scanning,
+    );
+    expect(clearedCount(unread, kinds, "messages", 2)).toBe(2);
   });
 });

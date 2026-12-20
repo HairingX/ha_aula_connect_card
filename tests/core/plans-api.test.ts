@@ -56,15 +56,15 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       start: "2026-10-26",
       end: "2026-11-02",
       days: [
-        { date: "2026-10-29", plan: THURSDAYS_PLAN, locked: null },
-        { date: "2026-10-30", plan: FRIDAY_PLAN, locked: "vacation" },
+        { date: "2026-10-29", plan: THURSDAYS_PLAN, locked: null, listed: [] },
+        { date: "2026-10-30", plan: FRIDAY_PLAN, locked: "vacation", listed: [] },
       ],
       types: ["picked_up_by", "send_home"],
       fields: { entry: true, exit: false, spare_time: true },
       custody: true,
       pickup: {
-        parents: [{ name: "Lise Testesen", relation: "Mor" }],
-        others: [{ id: 501, name: "Mormor Grethe" }],
+        parents: [{ key: "lise testesen", name: "Lise Testesen", relation: "Mor" }],
+        others: [{ id: 501, key: "mormor grethe", name: "Mormor Grethe" }],
       },
       often: {
         entry: used(["08:00", "07:45", "07:30", "07:15", "07:00", "06:45"]),
@@ -94,7 +94,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
           ],
           types: ["send_home", "teleport"],
           pickup: {
-            parents: [{ name: "Uden relation" }, {}],
+            parents: [{ key: "uden relation", name: "Uden relation" }, { name: "Uden nøgle" }, {}],
             others: [{ id: "502", name: "Nabo" }, { id: 503 }],
           },
           often: {
@@ -128,12 +128,16 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             outside_opening_hours: false,
           },
           locked: "unsupported",
+          listed: [],
         },
       ],
       types: ["send_home"],
       fields: { entry: false, exit: false, spare_time: false },
       custody: false,
-      pickup: { parents: [{ name: "Uden relation", relation: "" }], others: [] },
+      pickup: {
+        parents: [{ key: "uden relation", name: "Uden relation", relation: "" }],
+        others: [],
+      },
       often: { entry: [], exit: [], picked_up_by: [] },
     });
   });
@@ -185,6 +189,7 @@ describe("the changes to a child's coming and going", () => {
     spare_time: null,
     repeat: "weekly",
     repeat_to: null,
+    scope: null,
   };
 
   const { repeat_to: repeatEnd, ...REQUEST_SENT_REST } = REQUEST;

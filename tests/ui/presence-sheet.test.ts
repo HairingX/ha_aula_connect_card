@@ -192,7 +192,7 @@ describe("who collects", () => {
     expect(who(card).getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("searches the contact lists from two letters, and adds a name not saved before saving", async () => {
+  it("searches the contact lists from two letters, and sends a name not saved in the times alone", async () => {
     const { card, hass } = await presence({
       children: READING_CONTACTS,
       commands: commands({
@@ -211,18 +211,9 @@ describe("who collects", () => {
     expect(texts(card, "dialog .kg-option-hint")[0]).toBe("Alma Hansen");
     await tap(card, "dialog .kg-option", "Kim Hansen");
     expect(who(card).value).toBe("Alma Hansens familie");
-    expect(texts(card, "#kg-who-help")).toEqual([
-      "Skriv for at søge i klassernes kontaktlister. Ny henteansvarlig: tilføjes i Aula for Ida, når du gemmer.",
-    ]);
+    expect(texts(card, "#kg-who-help")).toEqual(["Skriv for at søge i klassernes kontaktlister."]);
     await save(card);
-    expect(sent(hass, "pickup/create")).toEqual([
-      {
-        type: "aula_connect/pickup/create",
-        entry_id: "entry-a",
-        child_ids: [1001],
-        name: "Alma Hansens familie",
-      },
-    ]);
+    expect(sent(hass, "pickup/create")).toEqual([]);
     expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Alma Hansens familie" });
     expect(snack(card)).toBe("Gemt for Ida i dag.");
   });
@@ -250,100 +241,9 @@ describe("who collects", () => {
     await key(card, "Enter");
     expect(who(card).value).toBe("ulla");
   });
-
-  it("keeps the saving for the name, and reads it back by its listed change where Aula did not answer", async () => {
-    let addCode: string | undefined = "home_assistant_error";
-    const { card, hass } = await presence({
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          if (addCode !== undefined)
-            throw Object.assign(wsError(addCode, "No"), {
-              translation_placeholders: { unsettled_id: "u-own" },
-            });
-          return { after_error: false };
-        },
-        "aula_connect/unsettled/check": () => ({ result: "done" }),
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await search(card, "Faster Ruth");
-    await key(card, "Enter");
-    expect(texts(card, "dialog .kg-foot .field-help")).toEqual([
-      "Tilføjes i Aula for Ida, når du gemmer.",
-    ]);
-    await save(card);
-    expect(texts(card, "dialog .kg-result")[0]).toContain("Faster Ruth");
-    expect(sent(hass, "plan/save")).toEqual([]);
-    addCode = "outcome_unknown";
-    await save(card);
-    expect(texts(card, "dialog .kg-result .alert")).toContain(
-      "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt.",
-    );
-    addCode = undefined;
-    await tap(card, "dialog .kg-result .check-again button", "Tjek igen");
-    await settled(card);
-    expect(sent(hass, "unsettled/check")).toEqual([
-      { type: "aula_connect/unsettled/check", unsettled_id: "u-own" },
-    ]);
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(2);
-    expect(sent(hass, "plan/save")[0]).toMatchObject({ exit_with: "Faster Ruth" });
-  });
-
-  for (const code of ["not_allowed", "invalid_format"])
-    it(`says the name's add refused as ${code} as refused, not as Aula out of reach`, async () => {
-      const { card, hass } = await presence({
-        commands: commands({
-          "aula_connect/pickup/create": () => {
-            throw wsError(code, "Refused");
-          },
-        }),
-      });
-      await tap(card, row(1001, TODAY));
-      await search(card, "Faster Ruth");
-      await key(card, "Enter");
-      await save(card);
-      expect(texts(card, "dialog .kg-result .alert")).toEqual([
-        "Aula afviste Faster Ruth for Ida, så ingen tider er sendt. Ret navnet, eller prøv i Aula.",
-      ]);
-      expect(sent(hass, "plan/save")).toEqual([]);
-    });
 });
 
-describe("a name's add or a series' delete refused with a key Aula Connect words", () => {
-  for (const [code, refusal, said] of [
-    [
-      "home_assistant_error",
-      "login_expired",
-      "Faster Ruth kunne ikke tilføjes for Ida, så ingen tider er sendt. Login til Aula er udløbet. Log ind igen med MitID i Aula Connect.",
-    ],
-    [
-      "service_validation_error",
-      "no_custody",
-      "Faster Ruth kunne ikke tilføjes for Ida, så ingen tider er sendt. Kun en forælder med forældremyndighed over barnet kan ændre dette i Aula.",
-    ],
-    [
-      "not_found",
-      "entry_not_loaded",
-      "Faster Ruth kunne ikke tilføjes for Ida, så ingen tider er sendt. Aula Connects login er ikke indlæst lige nu. Prøv igen, når Aula Connect er startet.",
-    ],
-  ] as const)
-    it(`says the name's add refused as ${refusal} in the key's words`, async () => {
-      const { card, hass } = await presence({
-        commands: commands({
-          "aula_connect/pickup/create": () => {
-            throw wsError(code, "Refused", refusal);
-          },
-        }),
-      });
-      await tap(card, row(1001, TODAY));
-      await search(card, "Faster Ruth");
-      await key(card, "Enter");
-      await save(card);
-      expect(texts(card, "dialog .kg-result .alert")).toEqual([said]);
-      expect(sent(hass, "plan/save")).toEqual([]);
-    });
-
+describe("a series' delete refused with a key Aula Connect words", () => {
   for (const [code, refusal, said] of [
     [
       "home_assistant_error",
@@ -375,7 +275,7 @@ describe("a name's add or a series' delete refused with a key Aula Connect words
 });
 
 describe("who collects, for no one saved", () => {
-  it("asks for a name, and adds one for the children that have it not", async () => {
+  it("asks for a name, and sends one the children have not in their times", async () => {
     const { card, hass } = await presence({
       commands: commands({
         "aula_connect/plan/subscribe": (message) =>
@@ -396,17 +296,18 @@ describe("who collects, for no one saved", () => {
     list.dispatchEvent(press);
     expect(press.defaultPrevented).toBe(true);
     await write(card, "#kg-entry", "08:00");
-    await save(card);
-    expect(who(card).getAttribute("aria-invalid")).toBe("true");
-    expect(texts(card, "#kg-who-error")).toHaveLength(1);
     await tap(card, "dialog .face-choice", "Ida");
     await search(card, "Mormor");
     await tap(card, "dialog .kg-option", "Mormor Grethe");
-    expect(texts(card, "#kg-who-help")).toEqual(["Tilføjes for Oskar, når du gemmer."]);
+    expect(texts(card, "#kg-who-help")).toEqual([""]);
     await save(card);
-    expect(sent(hass, "pickup/create")).toMatchObject([
-      { child_ids: [1002], name: "Mormor Grethe" },
-    ]);
+    expect(sent(hass, "pickup/create")).toEqual([]);
+    expect(sent(hass, "plan/save").map(({ child_id, exit_with }) => [child_id, exit_with])).toEqual(
+      [
+        [1001, "Mormor Grethe"],
+        [1002, "Mormor Grethe"],
+      ],
+    );
   });
 });
 
@@ -437,7 +338,7 @@ describe("going home with another child", () => {
     let answer: () => unknown = () => {
       throw wsError("home_assistant_error", "Down");
     };
-    const { card } = await presence({
+    const { card, hass } = await presence({
       commands: commands({ "aula_connect/go_home_with/list": () => answer() }),
     });
     await tap(card, row(1001, TODAY));
@@ -450,7 +351,31 @@ describe("going home with another child", () => {
     expect(windowText(card)).toContain("Ida");
     expect(find(card, "#kg-with-1001", undefined, HTMLSelectElement).disabled).toBe(true);
     await save(card);
-    expect(texts(card, "dialog .kg-summary")[0]).toContain("Ida");
+    expect(sent(hass, "plan/save")[0]).toMatchObject({
+      exit_type: "go_home_with",
+      exit_with: null,
+    });
+  });
+
+  it("says Aula Connect's refusal of no one chosen at the child's own list", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("service_validation_error", "x", "plan_field_missing", {
+            field: "exit_with",
+          });
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Gå hjem med");
+    await save(card);
+    expect(texts(card, "#kg-with-1001-error")).toEqual([
+      "Intet blev sendt: angiv hvem der henter barnet eller går hjem med det.",
+    ]);
+    expect(
+      find(card, "#kg-with-1001", undefined, HTMLSelectElement).getAttribute("aria-invalid"),
+    ).toBe("true");
   });
 
   it("waits for the list", async () => {
@@ -488,17 +413,8 @@ describe("more about the day", () => {
     expect(texts(card, "#kg-comment-help")).toEqual(["16 af 250 tegn"]);
     await tap(card, "dialog .kg-remove");
     expect(texts(card, "#kg-comment-help")).toEqual(["Fjernes for Ida. 0 af 250 tegn"]);
-    await write(card, "#kg-comment", "x".repeat(251));
-    await save(card);
-    expect(sent(hass, "plan/save")).toEqual([]);
-    expect(texts(card, "#kg-comment-error")).toHaveLength(1);
-    expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
-      "true",
-    );
+    expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("maxlength")).toBe("250");
     await write(card, "#kg-comment", "Hentes tidligt");
-    expect(find(card, "#kg-comment", undefined, HTMLElement).getAttribute("aria-invalid")).toBe(
-      "false",
-    );
     await tap(card, "dialog .kg-step-done");
     expect(rowValue(card, "comment")).toEqual(["Hentes tidligt"]);
     await openStep(card, "spare");

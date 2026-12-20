@@ -17,6 +17,7 @@ import { translator } from "../../src/core/i18n.ts";
 import type { CalendarEvent, Child, Day, EventDetails } from "../../src/core/types.ts";
 import { CONTRACT } from "../contract.ts";
 import { CHILDREN, EVENT_DETAILS, MEETING, weekData } from "../fixtures/week.ts";
+import { wireEvent } from "../fixtures/wire.ts";
 import {
   fakeHass,
   FakeConnection,
@@ -112,13 +113,13 @@ describe("reading what the API sends", () => {
 
 describe("checkApi", () => {
   it("returns the change groups Aula Connect tells, none where it tells none", async () => {
-    await expect(checkApi(() => Promise.resolve(infoAnswer()))).resolves.toEqual({
+    await expect(checkApi(() => Promise.resolve(infoAnswer()))).resolves.toMatchObject({
       changeGroups: CONTRACT.groups,
       timeZone: "Europe/Copenhagen",
     });
     await expect(
       checkApi(() => Promise.resolve({ ...infoAnswer(), change_groups: null })),
-    ).resolves.toEqual({ changeGroups: {}, timeZone: "Europe/Copenhagen" });
+    ).resolves.toMatchObject({ changeGroups: {}, timeZone: "Europe/Copenhagen" });
   });
 
   it("asks for the integration to be updated where Aula Connect answers no API at all", async () => {
@@ -149,7 +150,6 @@ describe("subscribeWeek", () => {
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
     const send = (message: unknown): void => connection.subscriptions[0]?.callback(message);
     send({
-      week_plan: false,
       start: "2026-10-26",
       end: "2026-11-09",
       lessons: [],
@@ -161,7 +161,10 @@ describe("subscribeWeek", () => {
     expect(callback.mock.calls).toEqual([
       [
         {
-          week_plan: false,
+          weeks: [
+            { start: "2026-10-26", plan: "none" },
+            { start: "2026-11-02", plan: "none" },
+          ],
           start: "2026-10-26",
           end: "2026-11-09",
           lessons: [],
@@ -176,7 +179,7 @@ describe("subscribeWeek", () => {
       ],
       [
         {
-          week_plan: true,
+          weeks: [],
           start: "2026-10-26",
           end: "2026-11-09",
           lessons: [],
@@ -192,7 +195,7 @@ describe("subscribeWeek", () => {
     ]);
   });
 
-  it("shows a part Aula Connect could not read as none", async () => {
+  it("keeps a part Aula Connect could not read as not read", async () => {
     const connection = new FakeConnection();
     const callback = vi.fn();
     await subscribeWeek(connection, IDA, RANGE, callback, vi.fn());
@@ -204,7 +207,7 @@ describe("subscribeWeek", () => {
       birthdays: null,
     });
     expect(callback).toHaveBeenCalledWith(
-      expect.objectContaining({ lessons: [], events: [], tasks: [], birthdays: [] }),
+      expect.objectContaining({ lessons: null, events: null, tasks: null, birthdays: null }),
     );
   });
 
@@ -216,6 +219,7 @@ describe("subscribeWeek", () => {
     const start = "2026-10-29T08:00:00+01:00";
     const end = "2026-10-29T08:45:00+01:00";
     connection.subscriptions[0]?.callback({
+      weeks: [{ start: "2026-10-26", plan: "drafted" }, { plan: "published" }],
       lessons: [
         { id: 1, start, end, title: "DAN", teachers: ["Karen Lund", 3], location: 7 },
         { id: 2, start, end, title: null },
@@ -231,6 +235,7 @@ describe("subscribeWeek", () => {
       birthdays: [{ date: "2026-10-30", name: "Alma" }, { date: "2026-10-30" }],
     });
     expect(callback.mock.calls[0]?.[0]).toMatchObject({
+      weeks: [{ start: "2026-10-26", plan: null }],
       lessons: [
         {
           id: 1,
@@ -324,7 +329,7 @@ describe("eventId", () => {
 
 describe("fetchEvent", () => {
   it("asks aula_connect/event for the child's event, and gives Aula's answer", async () => {
-    const callWS = vi.fn(() => Promise.resolve({ event: EVENT_DETAILS[4711] }));
+    const callWS = vi.fn(() => Promise.resolve({ event: wireEvent(present(EVENT_DETAILS[4711])) }));
     const details = await fetchEvent(callWS, IDA, MEETING, 4711);
     expect(callWS).toHaveBeenCalledWith({
       type: "aula_connect/event/get",
@@ -332,7 +337,7 @@ describe("fetchEvent", () => {
       child_id: 1001,
       event_id: 4711,
     });
-    const { children, id, ...told } = EVENT_DETAILS[4711] ?? {};
+    const { children, id, ...told } = wireEvent(present(EVENT_DETAILS[4711]));
     expect(children).toHaveLength(1);
     expect(id).toBe(4711);
     expect(details).toEqual(told);
@@ -357,6 +362,9 @@ describe("fetchEvent", () => {
       response_required: false,
       deadline: null,
       deadline_passed: false,
+      overdue: false,
+      answered: false,
+      awaits_answer: false,
       answer: null,
       answered_at: null,
       booked: null,
@@ -427,7 +435,7 @@ describe("fetchEvent", () => {
 
 describe("fetchEventById", () => {
   it("asks aula_connect/event by the event's id alone, and gives the event and those invited", async () => {
-    const callWS = vi.fn(() => Promise.resolve({ event: EVENT_DETAILS[4711] }));
+    const callWS = vi.fn(() => Promise.resolve({ event: wireEvent(present(EVENT_DETAILS[4711])) }));
     const found = await fetchEventById(callWS, "entry-a", 4711);
     expect(callWS).toHaveBeenCalledWith({
       type: "aula_connect/event/get",
@@ -436,7 +444,9 @@ describe("fetchEventById", () => {
     });
     expect(found.event).toEqual({ ...MEETING });
     expect(found.details.title).toBe(MEETING.title);
-    expect(found.invited).toEqual([{ child_id: 1001, booked: EVENT_DETAILS[4711]?.booked }]);
+    expect(found.invited).toEqual([
+      { child_id: 1001, booked: EVENT_DETAILS[4711]?.booked, needs_booking: false },
+    ]);
   });
 
   it("leaves empty what the answer lacks, and every invited child without an id", async () => {
@@ -456,7 +466,7 @@ describe("fetchEventById", () => {
       location: null,
       occurrence: null,
     });
-    expect(found.invited).toEqual([{ child_id: 1002, booked: null }]);
+    expect(found.invited).toEqual([{ child_id: 1002, booked: null, needs_booking: false }]);
     await expect(fetchEventById(() => Promise.resolve(null), "entry-a", 5)).resolves.toMatchObject({
       invited: [],
     });

@@ -33,7 +33,12 @@ describe("the window that deletes a name, the child's plans no longer read", () 
     } as unknown as CardState;
     openDeletePickup(
       state,
-      { name: "Mormor Grethe", relation: null, items: [{ child: IDA, entry: IDA, id: 501 }] },
+      {
+        key: "mormor grethe",
+        name: "Mormor Grethe",
+        relation: null,
+        items: [{ child: IDA, entry: IDA, id: 501 }],
+      },
       new Set([IDA.entry_id]),
       "pickup|Mormor Grethe",
       () => [{ child: IDA, entry: IDA, data: undefined }],
