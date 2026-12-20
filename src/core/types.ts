@@ -1270,8 +1270,11 @@ export const PLAN_LOCKS = [
   "no_custody",
 ] as const;
 
+/** Why a day cannot be planned, as Aula Connect refuses a save for it. */
+export type KnownPlanLock = (typeof PLAN_LOCKS)[number];
+
 /** Why a day cannot be planned; `unknown` for a reason the cards do not know. */
-export type PlanLock = (typeof PLAN_LOCKS)[number] | "unknown";
+export type PlanLock = KnownPlanLock | "unknown";
 
 /** Whom a way home names: a guardian, a name saved to fetch the child, or a child. */
 export type PersonKind = "guardian" | "pickup_name" | "child" | "unknown";

@@ -111,21 +111,18 @@ export function comboField(options: ComboOptions): TemplateResult {
       list.map((kid) => kid.name),
       ctx,
     );
-  const parents = new Map<
-    string,
-    { value: string; label: string; hint: string; kids: ComboKid[] }
-  >();
+  const parents = new Map<string, { label: string; hint: string; kids: ComboKid[] }>();
   const others = new Map<string, { label: string; kids: ComboKid[] }>();
   for (const kid of kids) {
     for (const parent of kid.data.pickup.parents) {
-      const found = parents.get(parent.key) ?? {
-        value: parentValue(parent),
+      // A guardian is offered once for each text Aula lists them by, as that text is what is sent.
+      const found = parents.get(parentValue(parent)) ?? {
         label: parent.name,
         hint: parent.relation,
         kids: [],
       };
       found.kids.push(kid);
-      parents.set(parent.key, found);
+      parents.set(parentValue(parent), found);
     }
     for (const other of kid.data.pickup.others) {
       const found = others.get(other.key) ?? { label: other.name, kids: [] };
@@ -135,9 +132,9 @@ export function comboField(options: ComboOptions): TemplateResult {
   }
   const can = (list: readonly ComboKid[]): string => t("kgCanCollect", { names: names(list) });
   const saved: Option[] = [
-    ...[...parents.values()].map((item) => ({
+    ...[...parents].map(([value, item]) => ({
       kind: "parent" as const,
-      value: item.value,
+      value,
       label: item.label,
       hint: [item.hint, can(item.kids)].filter(Boolean).join(" · "),
       relation: item.hint,

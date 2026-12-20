@@ -17,6 +17,7 @@ import {
   commands,
   FRIDAY,
   lines,
+  pickName,
   presence,
   row,
   save,
@@ -408,6 +409,37 @@ async function sendIdaHome(card: Card): Promise<void> {
   await write(card, "#kg-exit", "15:00");
   await save(card);
 }
+
+describe("who_is_shown_from_person, in what was written", () => {
+  it("says a guardian chosen by what they are, in the receipt and in a save not sent", async () => {
+    let fail = false;
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          if (fail) throw wsError("home_assistant_error", "Aula is down");
+          return { after_error: false };
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "15:00");
+    await save(card);
+    expect(texts(card, "dialog .kg-receipt-list li")).toEqual([
+      "I Ida i dag Kommer 08.00 · Hentes 15.00 af Mor",
+    ]);
+    await tap(card, "dialog .detail-close");
+    fail = true;
+    await tap(card, row(1001, FRIDAY));
+    await choose(card, "Hentes af");
+    await pickName(card, "Lise Testesen");
+    await write(card, "#kg-exit", "15:00");
+    await save(card);
+    await tap(card, "dialog .detail-close");
+    expect(texts(card, `${row(1001, FRIDAY)} .kg-row-line`).join(" ")).toContain(
+      "Hentes 15.00 af Mor",
+    );
+  });
+});
 
 describe("a day not saved", () => {
   it("stays in the sheet, then in the snackbar on every tab, and is offered again", async () => {

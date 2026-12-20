@@ -18,13 +18,24 @@ import { LOCKS, leaveText, repeatText, seriesText } from "../../src/ui/plan-line
 import { FakeConnection, present, sendingOffContract } from "../fake-hass.ts";
 import { presence as told } from "../fixtures/days.ts";
 import { todayOf } from "../fixtures/family.ts";
-import { mount } from "../fixtures/mount.ts";
-import { THURSDAYS_PLAN } from "../fixtures/plans.ts";
+import { all, mount } from "../fixtures/mount.ts";
+import { plansOf as fixturePlans, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN, local } from "../fixtures/week.ts";
-import { texts } from "./family-helpers.ts";
-import { TODAY, usePresenceTests } from "./presence-helpers.ts";
+import { root, tap, texts } from "./family-helpers.ts";
+import {
+  choose,
+  commands,
+  FRIDAY,
+  presence,
+  row,
+  save,
+  sent,
+  TODAY,
+  usePresenceTests,
+  write,
+} from "./presence-helpers.ts";
 
 usePresenceTests();
 
@@ -210,7 +221,7 @@ describe("unknown_is_shown_as_unknown", () => {
         child.child_id === IDA && date === TODAY ? { presence: told("unknown") } : undefined,
     });
     expect(texts(card, ".presence")[0]).toBe("Fremmøde ukendt");
-    expect(texts(card, ".ov-big").map(plain)).not.toContain("Kommer 08.00");
+    expect(plain(texts(card, ".ov-big")[0])).toBe("08.00–12.55");
   });
 
   it("says a date of a kind Aula Connect does not know is unknown, on its row of the week", async () => {
@@ -280,5 +291,94 @@ describe("unknown_is_shown_as_unknown on the timetable", () => {
       },
     });
     expect(texts(card, ".daybar + .sr li")).toContain("Engelsk 12.10–12.55, Status ukendt");
+  });
+});
+
+describe("a way home or a repeat Aula Connect does not know", () => {
+  // Ida's today as Aula Connect sends it, with what it does not know.
+  function idaToday(changes: Record<string, unknown>): ReturnType<typeof commands> {
+    return commands({
+      "aula_connect/plan/subscribe": (message) => {
+        const plans = fixturePlans(message);
+        const days = plans.days as Record<string, unknown>[];
+        return {
+          ...plans,
+          days: days.map((day) =>
+            message.child_id === IDA && day.date === TODAY && day.plan !== null
+              ? { ...day, plan: { ...(day.plan as object), ...changes } }
+              : day,
+          ),
+        };
+      },
+    });
+  }
+
+  it("says a day locked for a reason Aula Connect does not know, which cannot be planned", async () => {
+    sendingOffContract();
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = fixturePlans(message);
+          const days = plans.days as Record<string, unknown>[];
+          return message.child_id === IDA
+            ? {
+                ...plans,
+                days: days.map((day) => (day.date === FRIDAY ? { ...day, locked: "frozen" } : day)),
+              }
+            : plans;
+        },
+      }),
+    });
+    expect(texts(card, ".kg-coming-day li.kg-row")).toEqual([
+      "I Ida Låst af ukendt grund Kan ikke planlægges.",
+    ]);
+    expect(all(card, `button${row(IDA, FRIDAY)}`)).toHaveLength(0);
+  });
+
+  it("is not saved as none: the way home is chosen first", async () => {
+    const { card, hass } = await presence({ commands: idaToday({ exit_type: "unknown" }) });
+    await tap(card, row(IDA, TODAY));
+    await write(card, "#kg-entry", "07:45");
+    await save(card);
+    expect(sent(hass, "plan/save")).toEqual([]);
+    expect(texts(card, "dialog #kg-type-error")).toEqual([
+      "Hjemvejen i Aula er ukendt her. Vælg en for at gemme.",
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.id).toBe("kg-type");
+    await choose(card, "Send hjem");
+    await save(card);
+    expect(sent(hass, "plan/save").map((message) => message.exit_type)).toEqual(["send_home"]);
+  });
+
+  it("is not saved as never: the repeat of the series is chosen first", async () => {
+    const { card, hass } = await presence({ commands: idaToday({ repeat: "unknown" }) });
+    await tap(card, row(IDA, TODAY));
+    await tap(card, "dialog .kg-scope-toggle");
+    expect(texts(card, 'dialog .kg-step-row[data-step="repeat"] .kg-step-value')).toEqual([
+      "Gentages på ukendt vis",
+    ]);
+    await write(card, "#kg-entry", "07:45");
+    await save(card);
+    expect(sent(hass, "plan/save")).toEqual([]);
+    expect(all(card, "dialog .kg-repeat input:checked")).toHaveLength(0);
+    expect(texts(card, "dialog #kg-repeat-error")).toEqual([
+      "Gentagelsen i Aula er ukendt her. Vælg en for at gemme.",
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root(card).activeElement?.getAttribute("name")).toBe("kg-repeat");
+    await choose(card, "Hver uge");
+    await save(card);
+    expect(sent(hass, "plan/save").map((message) => message.repeat)).toEqual(["weekly"]);
+  });
+
+  it("is kept for the day alone, which repeats nothing", async () => {
+    const { card, hass } = await presence({ commands: idaToday({ repeat: "unknown" }) });
+    await tap(card, row(IDA, TODAY));
+    await write(card, "#kg-entry", "07:45");
+    await save(card);
+    expect(sent(hass, "plan/save").map((message) => [message.repeat, message.scope])).toEqual([
+      ["never", "day"],
+    ]);
   });
 });

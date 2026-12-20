@@ -14,7 +14,7 @@ import type {
   Child,
   Day,
   HassConnection,
-  PlanLock,
+  KnownPlanLock,
   PlanRepeat,
   PlanRequest,
 } from "../core/types.ts";
@@ -81,7 +81,7 @@ export interface PlanRecord {
   /** Whether the connection to Home Assistant was down or lost, rather than Aula not reached. */
   readonly lost: boolean;
   /** Why Aula Connect said the day cannot be planned, for a day `locked`; else undefined. */
-  readonly lock: PlanLock | undefined;
+  readonly lock: KnownPlanLock | undefined;
   /**
    * What a save of what is written for it touches: its day, or the series from it, which it is
    * kept for, apart from the day's own record, as long as a day of it is left; undefined where it

@@ -324,7 +324,7 @@ function plannable(row: DayRow): boolean {
 
 /** Returns the plan a record says was written for a child's day. */
 function writtenPlan(record: PlanRecord, on: PlanOn, day: Day): Plan {
-  return planOf(requestOf(effective(record.values, {}, on.data), day, record.scope));
+  return planOf(requestOf(effective(record.values, {}, on.data), day, record.scope), on.data);
 }
 
 /** Returns what a record says was written, in a line. */

@@ -28,8 +28,7 @@ import {
 import type { TextKey, Translate } from "../core/i18n.ts";
 import { glue } from "../core/text.ts";
 import type { Child, Day } from "../core/types.ts";
-import type { LessonStatus } from "../model/blocks.ts";
-import type { Fact, TimedEvent } from "../model/blocks.ts";
+import type { Fact, LessonStatus, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
 import type { DetailTarget } from "../model/details.ts";
 import { eventKey } from "../model/days.ts";

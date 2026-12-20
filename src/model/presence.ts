@@ -18,6 +18,7 @@ import type {
   PlansData,
   PlanType,
 } from "../core/types.ts";
+import { parentValue } from "./plans.ts";
 
 /** A day of a series changed alone, or the series from it. */
 export type PlanScope = "day" | "series";
@@ -234,19 +235,45 @@ export function requestOf(values: PlanValues, day: Day, scope: PlanScope | undef
   };
 }
 
-// Whom a way home written names: its text alone, as Aula Connect has not read it yet.
-function writtenPerson(text: string): Person {
-  return { text, name: null, relation: null, group: null, kind: null, pickup_id: null, key: null };
+// Whom a way home written names: the guardian or the name saved the form offered by that text,
+// else the text alone, as Aula Connect has not read it yet.
+function writtenPerson(text: string, data: PlansData): Person {
+  const none = { group: null, pickup_id: null };
+  const parent = data.pickup.parents.find((found) => parentValue(found) === text);
+  if (parent)
+    return {
+      ...none,
+      text,
+      name: parent.name,
+      relation: parent.relation,
+      kind: "guardian",
+      key: parent.key,
+    };
+  const other = data.pickup.others.find((found) => found.name === text);
+  if (other)
+    return {
+      ...none,
+      text,
+      name: other.name,
+      relation: null,
+      kind: "pickup_name",
+      pickup_id: other.id,
+      key: other.key,
+    };
+  return { ...none, text, name: null, relation: null, kind: null, key: null };
 }
 
-/** Returns the plan a request saves, as Aula Connect sends a plan; what Aula adds is unset. */
-export function planOf(request: PlanRequest): Plan {
+/**
+ * Returns the plan a request saves for a child, as Aula Connect sends a plan; what Aula adds is
+ * unset.
+ */
+export function planOf(request: PlanRequest, data: PlansData): Plan {
   return {
     id: null,
     exit_type: request.exit_type,
     entry: request.entry,
     exit: request.exit,
-    exit_with: request.exit_with === null ? null : writtenPerson(request.exit_with),
+    exit_with: request.exit_with === null ? null : writtenPerson(request.exit_with, data),
     self_decider_start: request.self_decider_start,
     self_decider_end: request.self_decider_end,
     comment: request.comment,

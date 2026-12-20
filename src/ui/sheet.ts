@@ -76,7 +76,7 @@ import {
   type GoHomeWith,
   type Plan,
   type PlanDay,
-  type PlanLock,
+  type KnownPlanLock,
   type PlanOverlap,
   type PlanRepeat,
   type PlanRequest,
@@ -195,9 +195,20 @@ interface Kid {
   readonly own: PlanValues;
   readonly scope: PlanScope | undefined;
   readonly values: PlanValues;
+  /** The fields Aula holds a value of the cards do not know in, and the form has not set. */
+  readonly unchosen: readonly Unchosen[];
   readonly changed: boolean;
   readonly hours: { readonly open: string; readonly close: string } | undefined;
 }
+
+/** A field of the sheet that may hold a value of Aula the form cannot write. */
+type Unchosen = "type" | "repeat";
+
+/** What is said of a field whose value in Aula the form cannot write, until one is chosen. */
+const UNCHOSEN: Readonly<Record<Unchosen, TextKey>> = {
+  type: "kgTypeUnknownChoose",
+  repeat: "kgRepeatUnknownChoose",
+};
 
 /** The step that deletes a child's series, and whether it is shown in place of the form. */
 interface Deleting {
@@ -243,7 +254,7 @@ const STEP_LABELS: Readonly<Record<StepKey, TextKey>> = {
 
 /** The step a field is in; undefined for a field of the day itself. */
 function stepOf(field: string): StepKey | undefined {
-  if (field === "repeatTo") return "repeat";
+  if (field === "repeatTo" || field === "repeat") return "repeat";
   return field.startsWith("spare") ? "spare" : undefined;
 }
 
@@ -302,8 +313,8 @@ interface ReceiptLine {
   readonly name: string;
   /** Where its save is while the sheet saves; none once saved. */
   readonly state?: "waiting" | "saving" | undefined;
-  /** The plan saved, with what the child's plans say of how it goes home; none for a delete. */
-  readonly saved?: { readonly plan: Plan; readonly data: PlansData };
+  /** The plan saved; none for a delete. */
+  readonly saved?: { readonly plan: Plan };
 }
 
 /** What the sheet says was done, once every change it sent is done. */
@@ -426,6 +437,16 @@ class Sheet {
                     ? ctx.t("kgCheckFirst")
                     : undefined;
         const chosen = lock === undefined && on !== undefined && this.#chosen.has(child.child_id);
+        // Aula's way home or repeat the form cannot write is chosen anew rather than saved as none.
+        const unchosen: Unchosen[] = [
+          ...(plan?.exit_type === "unknown" && values.type === null ? (["type"] as const) : []),
+          ...(plan?.repeat === "unknown" &&
+          scope !== "day" &&
+          record === undefined &&
+          this.#touched.repeat === undefined
+            ? (["repeat"] as const)
+            : []),
+        ];
         const changed =
           on !== undefined &&
           !sameRequest(
@@ -446,15 +467,26 @@ class Sheet {
           own,
           scope,
           values,
+          unchosen,
           changed,
           hours,
         };
       });
   }
 
+  // A child's problems: a value of Aula the form cannot write, until one is chosen, then a refusal.
+  #problems(kid: Ready, ctx: ViewContext): Problem[] {
+    const unchosen = kid.unchosen.map((field): Problem => ({
+      field,
+      key: UNCHOSEN[field],
+      values: {},
+    }));
+    return [...unchosen, ...this.#refused(kid, ctx)];
+  }
+
   // A refusal of what was written for a child is shown at the field it names, while the child's
   // values are those refused.
-  #problems(kid: Ready, ctx: ViewContext): Problem[] {
+  #refused(kid: Ready, ctx: ViewContext): Problem[] {
     const { record } = kid;
     if (record?.error === undefined || JSON.stringify(record.values) !== JSON.stringify(kid.values))
       return [];
@@ -1368,11 +1400,12 @@ class Sheet {
       return times.size === 1 ? [...times].join("") : t("kgEach");
     }
     const repeating = chosen.filter((kid) => kid.scope !== "day");
-    const repeat = common<PlanRepeat | undefined>(
-      repeating.map((kid) => pick(kid).repeat),
+    const repeat = common<PlanRepeat | "unknown" | undefined>(
+      repeating.map((kid) => (kid.unchosen.includes("repeat") ? "unknown" : pick(kid).repeat)),
       undefined,
     );
     if (repeat === undefined) return t("kgEach");
+    if (repeat === "unknown") return capitalize(t("planRepeatUnknown"), ctx.language);
     if (repeat === "never") return t("kgOnlyThisDay");
     const to = common(
       repeating.map((kid) => pick(kid).repeatTo),
@@ -1983,7 +2016,7 @@ class Sheet {
   ): TemplateResult {
     const { t } = ctx;
     const repeatValue = common<PlanRepeat | undefined>(
-      repeating.map((kid) => kid.values.repeat),
+      repeating.map((kid) => (kid.unchosen.includes("repeat") ? undefined : kid.values.repeat)),
       undefined,
     );
     const alone = chosen.filter((kid) => kid.scope === "day");
@@ -2017,6 +2050,7 @@ class Sheet {
             <span>${t(REPEAT_CHOICES[value])}</span>
           </label>`,
       )}
+      ${this.#errors(shown("repeat"), ctx, "kg-repeat-error")}
       ${repeatValue !== undefined && repeatValue !== "never" ? this.#end(repeating, repeatValue, shown, ctx) : nothing}
     </fieldset>`;
   }
@@ -2609,7 +2643,7 @@ class Sheet {
     this.#finished.set(kid.child.child_id, {
       child: kid.child,
       name: kid.name,
-      saved: { plan: planOf(request), data: kid.on.data },
+      saved: { plan: planOf(request, kid.on.data) },
     });
   }
 
@@ -2629,7 +2663,7 @@ class Sheet {
       this.#finished.set(kid.child.child_id, {
         child: kid.child,
         name: kid.name,
-        saved: { plan: planOf(request), data: on.data },
+        saved: { plan: planOf(request, on.data) },
       });
     }
     if (saved.length > 0) this.#closeIfDone(ctx);
@@ -2708,7 +2742,7 @@ class Sheet {
       child: kid.child,
       name: kid.name,
       state: "waiting",
-      saved: { plan: planOf(request), data: kid.on.data },
+      saved: { plan: planOf(request, kid.on.data) },
     }));
     const progress = (kid: Ready, state: ReceiptLine["state"]): void => {
       this.#progress = this.#progress?.map((line) =>
@@ -3043,7 +3077,7 @@ const DELETE_FAILED: FailKeys = {
   failed: "kgDeleteNotDeletedShort",
 };
 
-const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {
+const LOCKED_TEXTS: Readonly<Record<KnownPlanLock, TextKey>> = {
   past: "kgLockedPast",
   weekend: "kgLockedWeekend",
   vacation: "kgLockedVacation",
@@ -3051,7 +3085,6 @@ const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {
   no_custody: "kgLockedNoCustody",
   too_far: "kgLockedTooFar",
   unsupported: "kgLockedUnsupported",
-  unknown: "kgLockedUnknown",
 };
 
 const REPEAT_CHOICES: Readonly<Record<PlanRepeat, TextKey>> = {
@@ -3062,7 +3095,7 @@ const REPEAT_CHOICES: Readonly<Record<PlanRepeat, TextKey>> = {
 
 // A field's own control has the focus where it is a problem.
 function focusOf(field: string): string {
-  return `#kg-${field}`;
+  return field === "repeat" ? 'input[name="kg-repeat"]' : `#kg-${field}`;
 }
 
 /** Returns the text of a problem of the sheet: a refusal as worded, else the sheet's own words. */

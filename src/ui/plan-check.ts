@@ -23,7 +23,7 @@ import {
   type Child,
   type Day,
   type Plan,
-  type PlanLock,
+  type KnownPlanLock,
   type PlanRequest,
 } from "../core/types.ts";
 import { seriesCovers } from "../model/presence.ts";
@@ -75,7 +75,7 @@ export function reasonOf(failure: Failure): FailReason | undefined {
 }
 
 /** Returns why Aula Connect said a day cannot be planned, where it said so. */
-export function lockOf(failure: Failure): PlanLock | undefined {
+export function lockOf(failure: Failure): KnownPlanLock | undefined {
   if (failure.code !== "service_validation_error") return undefined;
   return PLAN_LOCKS.find((lock) => failure.key === `plan_day_${lock}`);
 }

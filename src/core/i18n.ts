@@ -1598,6 +1598,14 @@ const TEXTS = {
     "Choose how the day ends to set the time it ends.",
     "Vælg, hvordan dagen slutter, for at sætte tiden for den.",
   ],
+  kgTypeUnknownChoose: [
+    "The way home in Aula is unknown here. Choose one to save.",
+    "Hjemvejen i Aula er ukendt her. Vælg en for at gemme.",
+  ],
+  kgRepeatUnknownChoose: [
+    "The repeat in Aula is unknown here. Choose one to save.",
+    "Gentagelsen i Aula er ukendt her. Vælg en for at gemme.",
+  ],
   kgSpare: ["Spare-time activity", "Fritidsaktivitet"],
   kgStepFix: ["Needs a look", "Skal rettes"],
   kgStepDone: ["Done", "Færdig"],
@@ -1764,10 +1772,6 @@ const TEXTS = {
   kgLockedUnsupported: [
     "Not saved for {name}: {day} can only be planned in Aula.",
     "Ikke gemt for {name}: {day} kan kun planlægges i Aula.",
-  ],
-  kgLockedUnknown: [
-    "Not saved for {name}: {day} cannot be planned, for a reason unknown.",
-    "Ikke gemt for {name}: {day} kan ikke planlægges, af ukendt grund.",
   ],
   kgTimesNotSent: [
     "Not saved for {name}: {owner} times were not sent.",

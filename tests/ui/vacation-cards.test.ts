@@ -7,7 +7,7 @@ import { reloadSelection, rememberSender, selection } from "../../src/core/selec
 import type { Change, Child } from "../../src/core/types.ts";
 import { requestGroups } from "../../src/model/absence.ts";
 import { requestLine } from "../../src/ui/vacation-requests.ts";
-import { present, wsError } from "../fake-hass.ts";
+import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { todayFacts, withRequestsListed } from "../fixtures/days.ts";
 import { all, mount, text, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
@@ -351,6 +351,40 @@ describe("the vacation requests in the Ferie/fri card", () => {
     await tap(card, "dialog .filled-button", "Send svar");
     expect(sent(hass.callWS.mock, "vacation_request/answer")[0]?.days).toEqual([
       { date: "2026-10-30", is_coming: true },
+    ]);
+  });
+
+  it("says a day locked for a reason Aula Connect does not know cannot be answered", async () => {
+    sendingOffContract();
+    const started = {
+      ...present(REQUESTS.vacation_requests[1]),
+      id: 94,
+      missing_answer: true,
+      start: "2026-11-02",
+      end: "2026-11-04",
+      days: ["2026-11-02", "2026-11-03"].map((date, index) => ({
+        date,
+        is_coming: null,
+        entry: null,
+        exit: null,
+        locked: index === 0 ? "frozen" : null,
+      })),
+    };
+    const { card } = await mountVacation("thu-1000", {
+      today: todayOf,
+      commands: commands({
+        "aula_connect/vacation_request/list": (message) =>
+          message.child_id === OSKAR.child_id
+            ? { vacation_requests: [started] }
+            : { vacation_requests: [] },
+      }),
+    });
+    await tap(card, ".family-row", "Ferien");
+    expect(
+      all(card, "dialog .answer-day").map((row) => present(row.querySelector("button")).disabled),
+    ).toEqual([true, false]);
+    expect(texts(card, "dialog .answer-day .field-help")).toEqual([
+      "Kan ikke besvares, af ukendt grund",
     ]);
   });
 
