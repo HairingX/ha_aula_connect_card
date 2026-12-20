@@ -10,7 +10,6 @@ import {
   childKey,
   type Child,
   type DayRange,
-  type PickupParent,
   type Plan,
   type PlanDay,
   type PlansData,
@@ -121,9 +120,4 @@ export function pickupGroups(children: readonly ChildPickup[]): PickupGroup[] {
         id: other.id,
       });
   return [...groups.values()];
-}
-
-/** Returns how a parent is named among those who may collect a child, as Aula's list holds it. */
-export function parentValue(parent: PickupParent): string {
-  return parent.relation === "" ? parent.name : `${parent.name} (${parent.relation})`;
 }

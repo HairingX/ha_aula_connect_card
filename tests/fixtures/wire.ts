@@ -304,6 +304,10 @@ export function wirePlans(data: Wire, message: Wire = {}, listing: readonly Wire
       parents: wireList(pickup.parents ?? [], (parent) => ({
         relation: null,
         key: keyOf(parent.name),
+        text:
+          typeof parent.relation === "string" && parent.relation !== ""
+            ? `${String(parent.name)} (${parent.relation})`
+            : parent.name,
         ...parent,
       })),
       others: wireList(pickup.others ?? [], (other) => ({ key: keyOf(other.name), ...other })),

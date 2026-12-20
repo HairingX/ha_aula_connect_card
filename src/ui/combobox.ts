@@ -12,7 +12,6 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import type { ViewContext } from "../core/context.ts";
 import { SEARCHING_MS, STATUS_PAUSE_MS } from "./records.ts";
 import type { ContactChild, PlansData } from "../core/types.ts";
-import { parentValue } from "../model/plans.ts";
 import { joinSentences, possessive } from "./plan-lines.ts";
 import { icon, listOf } from "./primitives.ts";
 
@@ -116,13 +115,13 @@ export function comboField(options: ComboOptions): TemplateResult {
   for (const kid of kids) {
     for (const parent of kid.data.pickup.parents) {
       // A guardian is offered once for each text Aula lists them by, as that text is what is sent.
-      const found = parents.get(parentValue(parent)) ?? {
+      const found = parents.get(parent.text) ?? {
         label: parent.name,
         hint: parent.relation,
         kids: [],
       };
       found.kids.push(kid);
-      parents.set(parentValue(parent), found);
+      parents.set(parent.text, found);
     }
     for (const other of kid.data.pickup.others) {
       const found = others.get(other.key) ?? { label: other.name, kids: [] };

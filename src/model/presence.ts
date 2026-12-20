@@ -18,7 +18,6 @@ import type {
   PlansData,
   PlanType,
 } from "../core/types.ts";
-import { parentValue } from "./plans.ts";
 
 /** A day of a series changed alone, or the series from it. */
 export type PlanScope = "day" | "series";
@@ -239,7 +238,7 @@ export function requestOf(values: PlanValues, day: Day, scope: PlanScope | undef
 // else the text alone, as Aula Connect has not read it yet.
 function writtenPerson(text: string, data: PlansData): Person {
   const none = { group: null, pickup_id: null };
-  const parent = data.pickup.parents.find((found) => parentValue(found) === text);
+  const parent = data.pickup.parents.find((found) => found.text === text);
   if (parent)
     return {
       ...none,

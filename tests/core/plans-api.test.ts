@@ -74,7 +74,14 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       fields: { entry: true, exit: false, spare_time: true },
       custody: true,
       pickup: {
-        parents: [{ key: "lise testesen", name: "Lise Testesen", relation: "Mor" }],
+        parents: [
+          {
+            key: "lise testesen",
+            name: "Lise Testesen",
+            relation: "Mor",
+            text: "Lise Testesen (Mor)",
+          },
+        ],
         others: [{ id: 501, key: "mormor grethe", name: "Mormor Grethe" }],
       },
       often: {
@@ -106,7 +113,12 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
           ],
           types: ["send_home", "teleport"],
           pickup: {
-            parents: [{ key: "uden relation", name: "Uden relation" }, { name: "Uden nøgle" }, {}],
+            parents: [
+              { key: "uden relation", name: "Uden relation", text: "Uden relation" },
+              { key: "uden tekst", name: "Uden tekst" },
+              { name: "Uden nøgle" },
+              {},
+            ],
             others: [{ id: "502", name: "Nabo" }, { id: 503 }],
           },
           often: {
@@ -148,7 +160,9 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       fields: { entry: false, exit: false, spare_time: false },
       custody: false,
       pickup: {
-        parents: [{ key: "uden relation", name: "Uden relation", relation: "" }],
+        parents: [
+          { key: "uden relation", name: "Uden relation", relation: "", text: "Uden relation" },
+        ],
         others: [],
       },
       often: { entry: [], exit: [], picked_up_by: [] },
