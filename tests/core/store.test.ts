@@ -897,6 +897,7 @@ describe("the API Aula Connect speaks", () => {
     [{ ...infoAnswer(), api: 2 }, "dashboard"],
     [{ ...infoAnswer(), api: 0 }, "integration"],
     [{ ...infoAnswer(), revision: 0 }, "integration"],
+    [{ ...infoAnswer(), revision: 1 }, "integration"],
     [{}, "integration"],
   ])("lists nothing where it answers %j, naming the %s to update", async (info, outdated) => {
     const { connection, store, holdInfo } = setup();
@@ -1080,6 +1081,56 @@ describe("the children's days", () => {
       [1001, "2026-11-09"],
       [1002, "2026-11-09"],
       [1002, "2026-10-08"],
+    ]);
+  });
+
+  it("asks only the end of a break ending beyond the range, and nothing for a weekend", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [], onChange: vi.fn(), days: true });
+    await settle();
+    const [ida, oskar] = dayOn(connection);
+    const autumn = { start: "2026-10-29", end: "2026-11-16", weekend: false, name: "Ferie" };
+    ida?.callback({
+      ...daysFrom("2026-10-26", (date) => date < "2026-10-29"),
+      days: daysFrom("2026-10-26", (date) => date < "2026-10-29").days.map((day) =>
+        String(day.date) < "2026-10-29" ? day : { ...day, kind: "closed", days_off: autumn },
+      ),
+    });
+    const weekend = { start: "2026-10-31", end: "2026-11-02", weekend: true, name: null };
+    oskar?.callback({
+      ...daysFrom("2026-10-26", SCHOOL),
+      days: daysFrom("2026-10-26", SCHOOL).days.map((day) =>
+        day.attends === false ? { ...day, days_off: weekend } : day,
+      ),
+    });
+    await settle();
+    expect(
+      dayOn(connection).map((item) => [
+        item.message.child_id,
+        item.message.start,
+        item.message.end,
+      ]),
+    ).toEqual([
+      [1001, "2026-10-26", "2026-11-09"],
+      [1002, "2026-10-26", "2026-11-09"],
+      [1001, "2026-11-16", "2026-11-17"],
+    ]);
+  });
+
+  it("asks the further days where a break's end is not known and nothing after today is attended", async () => {
+    const { connection, store } = setup();
+    store.watch({ children: [1001], onChange: vi.fn(), days: true });
+    await settle();
+    const sent = daysFrom("2026-10-26", (date) => date < "2026-10-29");
+    const open = { start: "2026-10-29", end: null, weekend: false, name: null };
+    dayOn(connection)[0]?.callback({
+      ...sent,
+      days: sent.days.map((day) => (day.attends === false ? { ...day, days_off: open } : day)),
+    });
+    await settle();
+    expect(dayOn(connection).map((item) => [item.message.start, item.message.end])).toEqual([
+      ["2026-10-26", "2026-11-09"],
+      ["2026-11-09", "2026-11-30"],
     ]);
   });
 

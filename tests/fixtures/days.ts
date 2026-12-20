@@ -75,6 +75,86 @@ function attendsOf(kind: unknown): boolean | null {
   return typeof kind !== "string" || kind === "unknown" ? null : ATTENDING.has(kind);
 }
 
+// The runs of days off a test tells as they are, never worked out again from the dates beside them.
+const TOLD_RUNS = new WeakSet<object>();
+
+/** Returns a run of days off a test tells of a date, kept as told beside any other date. */
+export function toldRun(run: {
+  start: string | null;
+  end: string | null;
+  weekend: boolean | null;
+  name: string | null;
+}): Wire {
+  const told = { ...run };
+  TOLD_RUNS.add(told);
+  return told;
+}
+
+// A date alone: a run of its own, neither of its bounds known.
+function aloneRun(date: string, attends: boolean | null): Wire | null {
+  if (attends !== false) return null;
+  return { start: null, end: null, weekend: isWeekend(date) ? null : false, name: null };
+}
+
+// The name covering most of a run's dates, as Aula Connect names it: ties go to the one covering
+// the earliest date, then a closed period before a holiday, then the text.
+function runName(run: readonly Wire[]): string | null {
+  const named = new Map<string, { count: number; first: string; rank: number; text: string }>();
+  for (const day of run) {
+    const closure = (day.institution as Wire | undefined)?.closure as Wire | null | undefined;
+    const names: [string, number][] = [];
+    if (closure?.reason === "closed_period" && typeof closure.name === "string")
+      names.push([closure.name.trim(), 0]);
+    const holiday = day.holiday as Wire | null | undefined;
+    if (typeof holiday?.title === "string") names.push([holiday.title.trim(), 1]);
+    for (const [text, rank] of names) {
+      if (text === "") continue;
+      const key = `${String(rank)}|${text}`;
+      const known = named.get(key);
+      if (known) known.count++;
+      else named.set(key, { count: 1, first: String(day.date), rank, text });
+    }
+  }
+  const [best] = [...named.values()].sort(
+    (a, b) =>
+      b.count - a.count ||
+      a.first.localeCompare(b.first) ||
+      a.rank - b.rank ||
+      a.text.localeCompare(b.text),
+  );
+  return best?.text ?? null;
+}
+
+/**
+ * Returns consecutive dates with the run of days off each is in, as Aula Connect works it out of
+ * their `attends`: a bound is known where the date beside the run is attended, and a run told
+ * stays as told.
+ */
+export function withRuns(days: readonly Wire[]): Wire[] {
+  const result = days.map((day) => ({ ...day }));
+  for (let first = 0; first < result.length; first++) {
+    if (result[first]?.attends !== false) continue;
+    let last = first;
+    while (result[last + 1]?.attends === false) last++;
+    const run = result.slice(first, last + 1);
+    const start = result[first - 1]?.attends === true ? String(result[first]?.date) : null;
+    const end = result[last + 1]?.attends === true ? String(result[last + 1]?.date) : null;
+    const weekday = run.some((day) => !isWeekend(String(day.date)));
+    const made = {
+      start,
+      end,
+      weekend: weekday ? false : start !== null && end !== null ? true : null,
+      name: runName(run),
+    };
+    for (const day of run) {
+      const told = day.days_off;
+      if (!(typeof told === "object" && told !== null && TOLD_RUNS.has(told))) day.days_off = made;
+    }
+    first = last;
+  }
+  return result;
+}
+
 // The events that are no school: holidays, and the registration of a child's vacation.
 const NOT_SCHOOL = ["holiday", "presence_holiday", "vacation_registration"];
 
@@ -105,6 +185,7 @@ export function childDay(
     date,
     kind,
     attends: attendsOf(kind),
+    days_off: aloneRun(date, attendsOf(kind)),
     institution: { open: null, hours: null, closure: null },
     holiday: null,
     vacation: null,
@@ -122,7 +203,7 @@ export function daysEvent(range: DayRange, day: (date: string) => Wire): Wire {
   return {
     start: range.start,
     end: range.end,
-    days: Array.from({ length: count }, (_, index) => day(addDays(range.start, index))),
+    days: withRuns(Array.from({ length: count }, (_, index) => day(addDays(range.start, index)))),
   };
 }
 
@@ -387,7 +468,7 @@ export function daysWith(data: WeekData | undefined, range: DayRange, told: Days
   const before = days.filter((day) => String(day.date) < told.date && day.attends === true).at(-1);
   return {
     ...event,
-    days: days.map((day) => (day === before ? { ...day, ...told.facts?.before } : day)),
+    days: withRuns(days.map((day) => (day === before ? { ...day, ...told.facts?.before } : day))),
   };
 }
 

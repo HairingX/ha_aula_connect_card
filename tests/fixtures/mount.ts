@@ -23,6 +23,7 @@ import {
   todayFacts,
   toldByPlans,
   toldDay,
+  withRuns,
   type OpeningTold,
   type TodayTold,
 } from "./days.ts";
@@ -38,6 +39,10 @@ export type Card = HTMLElement & {
 };
 
 const mounted: Card[] = [];
+
+// How far before and beyond a range a child's runs of days off are worked out, in days.
+const RUN_BEFORE = 21;
+const RUN_AHEAD = 63;
 
 /** Options of a mount. */
 export interface MountOptions {
@@ -108,17 +113,19 @@ export async function mount(
     if (options.holdDays === true) return undefined;
     const range = { start: String(message.start), end: String(message.end) };
     const told = facts(child);
-    const event = daysWith(weeksOver(range, weekOf), range, {
+    // The runs of days off reach beyond the range, as Aula Connect reads as far as they go.
+    const wide = { start: addDays(range.start, -RUN_BEFORE), end: addDays(range.end, RUN_AHEAD) };
+    const event = daysWith(weeksOver(wide, weekOf), wide, {
       date,
       ...(told === undefined ? {} : { facts: told }),
       ...openingOf(opening, message),
       told: plannedOf(plans, message, date),
     });
     return {
-      ...event,
-      days: (event.days as Wire[]).map((day) =>
-        toldDay(day, options.day?.(child, String(day.date))),
-      ),
+      ...range,
+      days: withRuns(
+        (event.days as Wire[]).map((day) => toldDay(day, options.day?.(child, String(day.date)))),
+      ).filter((day) => String(day.date) >= range.start && String(day.date) < range.end),
     };
   };
   const hass = fakeHass({

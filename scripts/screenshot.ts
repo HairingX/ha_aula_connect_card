@@ -1555,6 +1555,13 @@ const SETS: Record<string, () => Shot[]> = {
           }),
         ),
       ),
+      // The Christmas holiday, the children back on different days.
+      shot("overview", "christmas", 380, {
+        children: 2,
+        today: () => ({}),
+        answers: { "aula_connect/vacation_request/list": { vacation_requests: [] } },
+        tag: "break",
+      }),
       shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
       shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
       shot("overview", "thu-1000", 1920, { ...INVITED, tag: "attention-invitations" }),

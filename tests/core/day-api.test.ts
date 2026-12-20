@@ -138,6 +138,60 @@ describe("a child's days", () => {
     expect(day?.presence).toMatchObject({ state: null, phase: null, check_in: null });
   });
 
+  it("reads the run of days off each date is in, and none where the child attends", () => {
+    const [weekend] = events("aula_connect/day/subscribe", "S13 a plain weekend");
+    const plain = childDaysOf(weekend, { start: "2026-12-11", end: "2026-12-15" }).days;
+    expect(plain.map((day) => day.days_off)).toEqual([
+      null,
+      { start: "2026-12-12", end: "2026-12-14", weekend: true, name: null },
+      { start: "2026-12-12", end: "2026-12-14", weekend: true, name: null },
+      null,
+    ]);
+    const [christmas] = events(
+      "aula_connect/day/subscribe",
+      "S14 a closed period ending ahead of the dates asked for",
+    );
+    const run = childDaysOf(christmas, { start: "2026-12-18", end: "2026-12-23" }).days;
+    expect(run.at(-1)?.days_off).toEqual({
+      start: "2026-12-19",
+      end: "2027-01-05",
+      weekend: false,
+      name: "Juleferie",
+    });
+  });
+
+  it("reads a run of days off it cannot read as none, off strict mode", () => {
+    sendingOffContract();
+    const read = (days_off: unknown) =>
+      childDaysOf(
+        { days: [{ date: "2026-12-19", days_off }] },
+        { start: "2026-12-19", end: "2026-12-20" },
+      ).days[0]?.days_off;
+    expect(read("Juleferie")).toBeNull();
+    expect(read({ start: "2026-12-19", end: "2027-01-05", weekend: false })).toBeNull();
+    expect(read(undefined)).toBeNull();
+    expect(read({ start: "19-12", end: 5, weekend: "no", name: 7 })).toEqual({
+      start: null,
+      end: null,
+      weekend: null,
+      name: null,
+    });
+  });
+
+  it("refuses a run of days off with a key the contract lacks, read strictly", () => {
+    const [christmas] = events(
+      "aula_connect/day/subscribe",
+      "S14 a closed period ending ahead of the dates asked for",
+    ) as { days: { days_off: unknown }[] }[];
+    const days = (christmas?.days ?? []).map((day) => ({
+      ...day,
+      days_off: day.days_off === null ? null : { ...(day.days_off as object), length: 17 },
+    }));
+    expect(() => childDaysOf({ days }, { start: "2026-12-18", end: "2026-12-23" })).toThrow(
+      "Aula Connect sent a run of days off outside its API",
+    );
+  });
+
   it("reads an event that is no object as the range asked, without a date", () => {
     sendingOffContract();
     expect(childDaysOf(null, { start: "2026-12-14", end: "2026-12-21" })).toEqual({

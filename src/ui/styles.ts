@@ -4549,6 +4549,44 @@ export const family = css`
     align-items: center;
     gap: var(--aula-space-2);
   }
+  /* A break the children are in or go into: its name once, and a line for each run of it. */
+  .ov-break {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    padding: var(--aula-space-3);
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-faint);
+  }
+  .ov-break-title {
+    font-size: var(--aula-font-l);
+    font-weight: var(--aula-bold);
+  }
+  .ov-break-line {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-1);
+  }
+  .ov-break-when {
+    color: var(--aula-text-2);
+    font-size: var(--aula-font-s);
+  }
+  .ov-break-bar {
+    display: block;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--aula-fill-muted);
+    overflow: hidden;
+  }
+  .ov-break-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--aula-accent);
+  }
+  .ov-break-back {
+    font-weight: var(--aula-medium);
+  }
   /* What awaits an answer, between the children and the pages: Aula's request, said once. */
   .ov-band {
     display: flex;

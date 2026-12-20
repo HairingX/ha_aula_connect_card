@@ -411,6 +411,18 @@ export const SCENARIOS: readonly Scenario[] = [
     "2026-12-28",
   ),
   scenario(
+    "christmas",
+    "Sunday 20 December: the Christmas holiday, Ida back on 5 January and Oskar on 11 January",
+    "2026-12-20",
+    "10:00",
+    (child) =>
+      child.child_id === IDA.child_id
+        ? christmasWeeks(weekData, "2027-01-04")
+        : christmasWeeks(oskarData, "2027-01-10"),
+    "2026-12-14",
+    [IDA, OSKAR_ELSEWHERE],
+  ),
+  scenario(
     "thu-0715-3child",
     "Thursday 07:15: today, three children",
     "2026-10-29",
@@ -497,6 +509,27 @@ function saturdayLesson(data: WeekData): WeekData {
         status: null,
       }),
     ],
+  };
+}
+
+/**
+ * Returns five weeks from Monday 14 December 2026 with the Christmas holiday from Saturday 19
+ * December to `last`, and no school then.
+ */
+function christmasWeeks(data: (monday: string) => WeekData, last: string): WeekData {
+  const first = "2026-12-19";
+  const before = without(data("2026-12-14"), first, last);
+  const after = data("2027-01-04");
+  const later = (day: string): boolean => day > last;
+  return {
+    ...before,
+    weeks: [...held(before.weeks), ...held(after.weeks)],
+    end: after.end,
+    lessons: [
+      ...held(before.lessons),
+      ...held(after.lessons).filter((lesson) => later(lesson.start.slice(0, 10))),
+    ],
+    events: [...held(before.events), allDay("jul", "Juleferie", "holiday", first, last)],
   };
 }
 

@@ -514,17 +514,27 @@ export class AulaStore {
   }
 
   /**
-   * Adds a child's dates to what is wanted: the range; the days beyond it, where none of it after
-   * today is attended; the watcher's days beyond the range; and the days before today, where the
-   * watcher asks for them or the range holds none of them attended, until they are read once.
+   * Adds a child's dates to what is wanted: the range; the end of a break of its from today on
+   * that ends beyond it, else the days beyond it, where none of it after today is attended; the
+   * watcher's days beyond the range; and the days before today, where the watcher asks for them or
+   * the range holds none of them attended, until they are read once.
    */
   #wantDays(result: Map<Key, Wanted>, child: Child, watcher: Watcher): void {
     const key = childKey(child);
     result.set(daysKey(key), { child, range: this.#range });
     const today = localTime(new Date(), this.#zone).day;
     const held = this.#days.get(daysKey(key))?.data?.days;
-    // Asked before today is over, so that the next date attended is held once it is.
-    if (held?.every((day) => day.date <= today || day.attends !== true) === true) {
+    // Aula Connect follows a break to its end, so that the date it ends on is all there is to ask.
+    const end = held
+      ?.map((day) =>
+        day.date >= today && day.days_off?.weekend === false ? day.days_off.end : null,
+      )
+      .find((day) => day !== null && day >= this.#range.end);
+    if (end != null) {
+      const after = { start: end, end: addDays(end, 1) };
+      result.set(daysKey(key, after), { child, range: after });
+    } else if (held?.every((day) => day.date <= today || day.attends !== true) === true) {
+      // Asked before today is over, so that the next date attended is held once it is.
       const further = { start: this.#range.end, end: addDays(this.#range.end, FURTHER_DAYS) };
       result.set(daysKey(key, further), { child, range: further });
     }

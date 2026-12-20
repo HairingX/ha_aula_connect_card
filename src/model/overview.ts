@@ -10,7 +10,7 @@ import type { ViewContext } from "../core/context.ts";
 import { addDays, instant, localTime, startOfWeek } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { CalendarEvent, Child, ChildDay, Day, Plan } from "../core/types.ts";
+import type { CalendarEvent, Child, ChildDay, Day, DaysOff, Plan } from "../core/types.ts";
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
 import { eventKey, type DayView } from "./days.ts";
 import { lastAttended } from "./facts.ts";
@@ -151,6 +151,14 @@ export type ComingItem =
       readonly children: readonly Child[];
     };
 
+/** A run of days off, and the children it is theirs. */
+export interface DaysOffLine {
+  /** The children whose run it is, in the order shown. */
+  readonly children: readonly Child[];
+  /** The run, as Aula Connect tells it. */
+  readonly fact: DaysOff;
+}
+
 /** The overview. */
 export interface OverviewView {
   /** The children. */
@@ -161,6 +169,11 @@ export interface OverviewView {
   readonly sameDay: Day | undefined;
   /** The days the overview can be browsed to, and the one it was browsed to; none where no child has a day that matters. */
   readonly browse: OverviewDays | undefined;
+  /**
+   * The break the children are in or go into, one line per run: of the children's focus, or of
+   * the break browsed to; undefined where there is none.
+   */
+  readonly daysOff: { readonly lines: readonly DaysOffLine[] } | undefined;
   /** What is coming the next seven days, from today. */
   readonly coming: readonly ComingItem[];
   /** How many important notes not ticked done are for the next seven days. */
@@ -410,14 +423,48 @@ function hasContent(view: DayView): boolean {
   );
 }
 
+// Whether no child shown attends a date, each holding it, and one of them is in a break on it.
+function breakOn(bases: readonly ChildBasis[], day: Day): boolean {
+  const dates = bases.map((basis) => basis.dates.get(day));
+  return (
+    dates.every((date) => date !== undefined && date.attends !== true) &&
+    dates.some((date) => date?.days_off?.weekend === false)
+  );
+}
+
+// Each stretch of consecutive dates from `first` to `last` that is a break, by its dates, at the
+// date it is stepped to: today where it holds today, else its first date. A stretch is found by
+// its dates alone, as a range let go may hold other runs of them than the range subscribed.
+function breakSteps(
+  bases: readonly ChildBasis[],
+  ctx: ViewContext,
+  first: Day,
+  last: Day,
+): Map<Day, Day[]> {
+  const steps = new Map<Day, Day[]>();
+  let stretch: Day[] = [];
+  const close = (): void => {
+    const [start] = stretch;
+    if (start !== undefined) steps.set(stretch.includes(ctx.today) ? ctx.today : start, stretch);
+    stretch = [];
+  };
+  for (let day = first; day <= last; day = addDays(day, 1)) {
+    if (breakOn(bases, day)) stretch.push(day);
+    else close();
+  }
+  close();
+  return steps;
+}
+
 // The days from Monday this week to the first date attended after its Sunday, or the latest day
 // that matters where it is later, that hold something: what the data has of them, or a plan or a
-// check-in of the date; and the days that matter, `natural`, in order.
+// check-in of the date; and the days that matter, `natural`, in order. A break is one day of them,
+// its step, whatever its dates hold.
 function browseDays(
   bases: readonly ChildBasis[],
   ctx: ViewContext,
   natural: readonly Day[],
-): Day[] {
+): { readonly days: Day[]; readonly steps: ReadonlySet<Day> } {
   const first = startOfWeek(ctx.today);
   const sunday = addDays(first, 6);
   const after = bases
@@ -436,7 +483,36 @@ function browseDays(
         days.add(day.date);
     }
   }
-  return [...days].sort();
+  const steps = breakSteps(bases, ctx, first, last);
+  for (const [step, stretch] of steps) {
+    for (const day of stretch) days.delete(day);
+    days.add(step);
+    // A step forward from a break goes to the earliest end of its runs.
+    const [end] = stretch
+      .flatMap((day) => bases.map((basis) => basis.dates.get(day)?.days_off?.end ?? ""))
+      .filter((end) => end !== "")
+      .sort();
+    if (end !== undefined) days.add(end);
+  }
+  return { days: [...days].sort(), steps: new Set(steps.keys()) };
+}
+
+// The runs of a break, one line per run, the children with equal runs on one line.
+function daysOffLines(runs: readonly [Child, DaysOff | undefined][]): DaysOffLine[] {
+  const lines: { children: Child[]; fact: DaysOff }[] = [];
+  for (const [child, fact] of runs) {
+    if (fact === undefined) continue;
+    const same = lines.find(
+      (line) =>
+        line.fact.start === fact.start &&
+        line.fact.end === fact.end &&
+        line.fact.weekend === fact.weekend &&
+        line.fact.name === fact.name,
+    );
+    if (same) same.children.push(child);
+    else lines.push({ children: [child], fact });
+  }
+  return lines;
 }
 
 function browsedReason(day: Day, today: Day): Focus["reason"] {
@@ -461,7 +537,8 @@ export function overviewView(
   const together = natural.length <= 1;
   // Where the children's days that matter differ, the days are browsed from the earliest.
   const [now] = natural;
-  const days = now === undefined ? [] : browseDays(found.bases, ctx, natural);
+  const { days, steps } =
+    now === undefined ? { days: [], steps: new Set<Day>() } : browseDays(found.bases, ctx, natural);
   const shown =
     browsed !== undefined && !(together && browsed === now) && days.includes(browsed)
       ? browsed
@@ -469,10 +546,20 @@ export function overviewView(
   const bases =
     shown === undefined
       ? found.bases
-      : found.bases.map((basis) => ({
-          ...basis,
-          focus: { ...basis.focus, day: shown, reason: browsedReason(shown, ctx.today) },
-        }));
+      : found.bases.map((basis) => {
+          const fact = basis.dates.get(shown)?.days_off;
+          return {
+            ...basis,
+            focus: {
+              ...basis.focus,
+              day: shown,
+              reason: browsedReason(shown, ctx.today),
+              daysOff:
+                steps.has(shown) && fact?.weekend === false ? { on: shown, fact } : undefined,
+            },
+          };
+        });
+  const lines = daysOffLines(bases.map((basis) => [basis.child, basis.focus.daysOff?.fact]));
   const list = snapshot.children.list ?? [];
   const several = new Set(bases.map((basis) => basis.child.institution_name)).size > 1;
   const children = bases.map((basis) =>
@@ -492,6 +579,7 @@ export function overviewView(
     missing,
     sameDay: focused.size === 1 ? shared : undefined,
     browse: now === undefined ? undefined : { days, now, shared: together, browsed: shown },
+    daysOff: lines.length === 0 ? undefined : { lines },
     coming: items,
     importantSoon,
     size: 4 + 4 * children.length + Math.min(items.length, 6),

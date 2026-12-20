@@ -168,6 +168,20 @@ describe("formatting", () => {
     expect(formatDayRange("2026-12-21", "2026-12-21", "da", "short")).toBe("21.\u00a0dec.");
   });
 
+  it("leaves the years out of a range over New Year where asked", () => {
+    const plain = (text: string): string =>
+      text.replace(/\u2060/g, "").replace(/[\u202f\u2009\u00a0]/g, " ");
+    expect(plain(formatDayRange("2026-12-19", "2027-01-04", "da", "short", false))).toBe(
+      "19. dec.–4. jan.",
+    );
+    expect(plain(formatDayRange("2026-12-19", "2027-01-04", "en", "short", false))).toBe(
+      "Dec 19 – Jan 4",
+    );
+    expect(plain(formatDayRange("2026-12-19", "2027-01-04", "da", "short"))).toBe(
+      "19. dec. 2026–4. jan. 2027",
+    );
+  });
+
   it("formats a time in the time zone, in 24 or 12 hours", () => {
     const morning = new Date("2026-10-29T07:05:00Z");
     const format = (language: string, zone: string, amPm: boolean): string =>

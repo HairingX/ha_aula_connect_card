@@ -6,7 +6,7 @@
 
 import { childDaysOf, INSTITUTIONS_ZONE } from "../../src/core/api.ts";
 import { viewContext, type ViewContext } from "../../src/core/context.ts";
-import { localTime } from "../../src/core/dates.ts";
+import { addDays, localTime } from "../../src/core/dates.ts";
 import { DEFAULT_LIMITS, NO_NOTIFICATION_KINDS } from "../../src/core/limits.ts";
 import { daysKey, extraKey, rangeFor, type StoreSnapshot } from "../../src/core/store.ts";
 import {
@@ -14,6 +14,7 @@ import {
   type Child,
   type ChildKey,
   type DayRange,
+  type DaysData,
   type WeekData,
 } from "../../src/core/types.ts";
 import type { Focus } from "../../src/model/focus.ts";
@@ -23,12 +24,41 @@ import { weekDays } from "./days.ts";
 import type { Wire } from "./wire.ts";
 import type { Scenario } from "./scenarios.ts";
 
-/** Returns the snapshot a store holds once a scenario's data has come. */
+/**
+ * Returns a child's dates of a range as Aula Connect sends them of its data, the runs of days off
+ * reaching beyond the range; and the date a break ending beyond the range ends on, as the store
+ * asks it alone. `told` tells more of a date.
+ */
+function heldDays(
+  data: WeekData,
+  range: DayRange,
+  today: string,
+  told: (date: string) => Wire = () => ({}),
+): [DayRange, DaysData][] {
+  const wide = { start: addDays(range.start, -21), end: addDays(range.end, 63) };
+  const all = childDaysOf(weekDays(data, wide, told), wide).days;
+  const within = ({ start, end }: DayRange): DaysData => ({
+    start,
+    end,
+    days: all.filter((day) => day.date >= start && day.date < end),
+  });
+  const end = within(range)
+    .days.map((day) =>
+      day.date >= today && day.days_off?.weekend === false ? day.days_off.end : null,
+    )
+    .find((day) => day !== null && day >= range.end);
+  const after = end == null ? [] : [{ start: end, end: addDays(end, 1) }];
+  return [range, ...after].map((each) => [each, within(each)]);
+}
+
+/** Returns the snapshot a store holds once a scenario's data has come; `told` tells more of a date. */
 export function snapshotOf(
   item: Scenario,
   children: readonly Child[] = item.children,
+  told?: (child: Child, date: string) => Wire,
 ): StoreSnapshot {
-  const range = rangeFor(localTime(new Date(item.clock), item.zone).day);
+  const today = localTime(new Date(item.clock), item.zone).day;
+  const range = rangeFor(today);
   return {
     range,
     children: { list: item.children, error: undefined, refreshing: false },
@@ -39,15 +69,14 @@ export function snapshotOf(
       ]),
     ),
     days: new Map(
-      children.map((child) => [
-        daysKey(childKey(child)),
-        {
-          range,
-          data: childDaysOf(weekDays(item.data(child), range), range),
-          error: undefined,
-          stale: false,
-        },
-      ]),
+      children.flatMap((child) =>
+        heldDays(item.data(child), range, today, (date) => told?.(child, date) ?? {}).map(
+          ([held, data], index) => [
+            daysKey(childKey(child), index === 0 ? undefined : held),
+            { range: held, data, error: undefined, stale: false },
+          ],
+        ),
+      ),
     ),
     plans: new Map(),
     online: true,

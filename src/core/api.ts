@@ -49,6 +49,7 @@ import {
   type SickReportBlock,
   type SickRoute,
   type ChildDay,
+  type DaysOff,
   type DayKind,
   type DayPresence,
   type DaySchool,
@@ -125,8 +126,11 @@ import { limitsOf, notificationKindsOf, type Limits, type NotificationKinds } fr
 /** The major API of Aula Connect the cards speak. */
 export const API = 1;
 
-/** The revision of `API` the cards need: they send no command or field a lower one lacks. */
-export const REQUIRED_REVISION = 1;
+/**
+ * The revision of `API` the cards need: they send no command or field, and read no answer field, a
+ * lower one lacks.
+ */
+export const REQUIRED_REVISION = 2;
 
 let strict = false;
 
@@ -698,6 +702,28 @@ function daySchool(value: unknown): DaySchool | null {
   };
 }
 
+const DAYS_OFF_KEYS = ["start", "end", "weekend", "name"];
+
+function daysOff(value: unknown): DaysOff | null {
+  if (value === null) return null;
+  const item = fields(value);
+  const keys = item === undefined ? [] : Object.keys(item);
+  if (
+    item === undefined ||
+    keys.length !== DAYS_OFF_KEYS.length ||
+    !DAYS_OFF_KEYS.every((key) => keys.includes(key))
+  ) {
+    mend("a run of days off");
+    return null;
+  }
+  return {
+    start: dayOrNull(item.start),
+    end: dayOrNull(item.end),
+    weekend: maybe(item.weekend),
+    name: or(item.name, null),
+  };
+}
+
 function childDay(item: Fields): ChildDay | undefined {
   if (!text(item.date) || !isDay(item.date)) return undefined;
   const holiday = fields(item.holiday);
@@ -716,6 +742,7 @@ function childDay(item: Fields): ChildDay | undefined {
     planned: plan(item.planned),
     presence: dayPresence(item.presence),
     wrote: item.wrote === true,
+    days_off: daysOff(item.days_off),
   };
 }
 
