@@ -262,12 +262,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
   // day as it is now, such as a sick report taken back.
   #sheetItems: SheetChild[] = [];
 
-  #sheetHost(
-    view: FamilyView,
-    config: PresenceConfig,
-    records: PlanRecords,
-    today: Day,
-  ): SheetHost {
+  #sheetHost(view: FamilyView, config: PresenceConfig, records: PlanRecords): SheetHost {
     this.#sheetItems = this.#items(view);
     const contacts = sourceOf(view.children, "contacts");
     const sick = sickOptions(config);
@@ -276,7 +271,9 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
       records,
       snapshot: () => this.aula.snapshot,
       children: () => this.#sheetItems,
-      hours: this.#hours,
+      refreshHours: () => {
+        this.#hours.refresh();
+      },
       contacts: () =>
         contacts && {
           entry: contacts,
@@ -293,7 +290,6 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
           : undefined,
       sender: config.sender,
       root: () => this.renderRoot,
-      today: () => today,
     });
   }
 
@@ -304,7 +300,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     records: PlanRecords,
   ): TemplateResult {
     const { t } = ctx;
-    const host = this.#sheetHost(view, config, records, ctx.today);
+    const host = this.#sheetHost(view, config, records);
     const items = this.#items(view);
     const shown = items.filter((item) => !item.hidden);
     const listed = this.waiting.list();
@@ -388,7 +384,7 @@ export class AulaConnectPresenceCard extends AulaCard<PresenceConfig, FamilyView
     records: PlanRecords,
   ): TemplateResult {
     // A child reported sick may have its times of the coming days changed, as it stays home.
-    const host = this.#sheetHost(view, config, records, ctx.today);
+    const host = this.#sheetHost(view, config, records);
     const rows = rowsFor(this.#items(view), this.aula.snapshot, records, ctx.today, []);
     const sick = {
       ...sickOptions(config),

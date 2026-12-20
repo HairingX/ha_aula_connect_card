@@ -107,7 +107,8 @@ Agreed with the owner, and broken only where the owner has approved it:
   - An error is worded by its `translation_key`, with its placeholders, and by its code where the
     cards have no words for the key, never by its English `message`; `not_found` says by its key
     what was not found - the login not loaded, the child, the event, the thread, and so on.
-  - A value of an open enum the cards do not know is read as `unknown`; ids are integers; every key is there, null where it
+  - A value of a set the API names is read as its fallback - `other`, or `unknown` for a day's
+    facts - where it is none the cards know; ids are integers; every key is there, null where it
     could not be read. Every period's `end` is excluded - the weeks, the vacations, the requests,
     the closures, the overlap of a repeat - and the cards show its last day. A day `locked` as
     `weekend` is not shown; of the times used most, the cards offer four times and five names.
@@ -153,9 +154,10 @@ Agreed with the owner, and broken only where the owner has approved it:
     it, and for a meeting asked without a child, again with the first of the entry's children
     shown that it invites; with `occurrence` where it is known - the week's event's, the
     notification's or the address's - and again for the time first read. The window answers and
-    books with nothing chosen for the user: the answer, the numbers where Aula asks (at least one
-    where coming, no more than there is room for, 20 of each at most), the series' choice where
-    Aula offers it, the time; after `slot_taken` it says so and asks the event again.
+    books with nothing chosen for the user: the answer, the numbers where Aula asks (shaped by
+    `info`'s `limits.participants`, too few or too many being Aula Connect's refusal, worded as it
+    is), the series' choice where Aula offers it, the time; after `slot_taken` it says so and asks
+    the event again.
   - `aula_connect/sick/check` is asked when the sick window opens at its report step, for a route
     other than `none`, and again for another sender; the report waits for it.
     `aula_connect/plan/overlap/get` is asked when a day's window has a repeat or an end other than
@@ -182,9 +184,9 @@ Agreed with the owner, and broken only where the owner has approved it:
     itself after one failed, saying so with "Try again", and keeps them only while it is shown; a
     sensitive thread is never asked for. Contacts keeps other families' data only while it is
     shown, never in browser storage. The overview asks the unread items of a kind when it shows
-    the kind, and again when what is unread changes it; **Invitationer** are the invitations the
-    guardian may answer whose answer is `waiting`, and the meetings, their deadline not passed,
-    with a child shown that has no time booked, each event once, the first due first.
+    the kind, and again when what is unread changes it; **Invitationer** are the events Aula
+    Connect says await the guardian's answer (`awaits_answer`) or have a child shown that needs a
+    time (`needs_booking`), each event once, the first due first.
 - A post's, a message's, a week plan's note's and an event's description's text keep Aula's
   paragraphs, line breaks, bold, italic, underline, lists and links to the web, an email address
   or a phone number, and nothing else: the card parses the HTML into those alone and makes each

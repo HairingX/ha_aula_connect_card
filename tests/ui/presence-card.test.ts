@@ -220,12 +220,21 @@ describe("Tider", () => {
     forget();
     const { card: custody } = await presence({
       commands: commands({
-        "aula_connect/plan/subscribe": (message) => ({ ...plansOf(message), custody: false }),
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return {
+            ...plans,
+            custody: false,
+            days: days.map((day) => ({ ...day, locked: day.locked ?? "no_custody" })),
+          };
+        },
       }),
     });
-    expect(texts(custody, ".kg-tider > .kg-rows .kg-row-note")).toEqual([
-      "Kun en forælder med forældremyndighed kan planlægge tiderne.",
-      "Kun en forælder med forældremyndighed kan planlægge tiderne.",
+    expect(all(custody, ".kg-tider button.kg-row")).toHaveLength(0);
+    expect(texts(custody, ".kg-tider > .kg-rows .kg-row-line")).toEqual([
+      "Ingen forældremyndighed",
+      "Ingen forældremyndighed",
     ]);
     expect(all(custody, ".kg-tider > .kg-edit")).toHaveLength(0);
     unmountAll();

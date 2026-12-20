@@ -1,9 +1,9 @@
 /**
- * The sheet that changes Coming and going's times of a day, for one child or several at once: whom for,
- * how they go home and when, who collects them, and what more; each child's own value where they
- * differ. Saving sends each child whose plan changes once, one after the other, a new name who
- * collects first; how each went stays with the child's day until it is settled. Nothing is sent
- * without a tap, and nothing again by itself.
+ * The sheet that changes Coming and going's times of a day, for one child or several at once: whom
+ * for, how they go home and when, who collects them, and what more; each child's own value where
+ * they differ. Saving sends each child whose plan changes once, one after the other; how each went
+ * stays with the child's day until it is settled. Nothing is sent without a tap, and nothing again
+ * by itself.
  *
  * @packageDocumentation
  */
@@ -22,12 +22,13 @@ import {
   keyedText,
   NOT_READY,
   refusedAt,
+  errorKey,
   savePlan,
 } from "../core/api.ts";
 import type { Stacked, ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
-  addDays,
+  addYears,
   capitalize,
   formatDay,
   formatShortDate,
@@ -73,7 +74,6 @@ import {
   type ContactGroup,
   type Day,
   type GoHomeWith,
-  type OpeningHours,
   type Plan,
   type PlanDay,
   type PlanLock,
@@ -170,8 +170,6 @@ export interface SheetHost {
   children(): readonly SheetChild[];
   /** A child's coming and going of a day; undefined until it has come. */
   planOn(child: Child, day: Day): PlanOn | undefined;
-  /** A child's institution's hours of the days around a day. */
-  hours(child: Child, day: Day): Load<OpeningHours>;
   /** Reads the institutions' hours again. */
   refreshHours(): void;
   /** Where the contact lists come from; undefined where the user may read none. */
@@ -434,7 +432,9 @@ class Sheet {
             requestOf(values, this.#day, scope),
             requestOf(valuesOf(plan), this.#day, scope),
           );
-        const hours = on && this.#hoursOf(child);
+        const hours = on?.day.bounds
+          ? { open: on.day.bounds.earliest, close: on.day.bounds.latest }
+          : undefined;
         return {
           item,
           child,
@@ -452,21 +452,13 @@ class Sheet {
       });
   }
 
-  #hoursOf(child: Child): Kid["hours"] {
-    const found = this.#host.hours(child, this.#day).data?.days.find((d) => d.date === this.#day);
-    const hours = found?.institution.open === true ? found.institution.hours : null;
-    return hours?.open != null && hours.close != null
-      ? { open: hours.open, close: hours.close }
-      : undefined;
-  }
-
   // A refusal of what was written for a child is shown at the field it names, while the child's
   // values are those refused.
   #problems(kid: Ready, ctx: ViewContext): Problem[] {
     const { record } = kid;
     if (record?.error === undefined || JSON.stringify(record.values) !== JSON.stringify(kid.values))
       return [];
-    const named = refusedAt(record.error, "field");
+    const named = refusedAt(record.error, "field") ?? REFUSED_KEYS[errorKey(record.error) ?? ""];
     const field =
       named === undefined
         ? undefined
@@ -1838,6 +1830,7 @@ class Sheet {
             }
           : undefined,
       errors: [...new Set(errors.map((problem) => problemText(problem, ctx)))],
+      maxLength: ctx.limits.exit_with,
       busy: this.#saving,
       choose: (who) => {
         this.#touched = { ...this.#touched, who };
@@ -2109,7 +2102,7 @@ class Sheet {
     const value = common([...values], "");
     const raw = this.#raw.get("repeatTo");
     const week = weekNumber(this.#day);
-    const last = addDays(ctx.today, 365 * ctx.limits.plan_ahead_years);
+    const last = addYears(ctx.today, ctx.limits.plan_ahead_years);
     const shownDate = (day: Day): string =>
       new Intl.DateTimeFormat(ctx.language, {
         timeZone: "UTC",
@@ -2490,8 +2483,8 @@ class Sheet {
   }
 
   // What each child's save came to: kept with its day where surely not done, else followed by the
-  // sheet as Aula Connect lists it, with its Check again; the name's add the times waited for, and
-  // the series' delete that may have gone through, likewise.
+  // sheet as Aula Connect lists it, with its Check again; the series' delete that may have gone
+  // through, likewise.
   #results(kids: readonly Kid[], ctx: ViewContext): unknown {
     const { t } = ctx;
     const { state } = this.#host;
@@ -2691,9 +2684,10 @@ class Sheet {
     });
   }
 
-  // Each child is sent once, one after the other, each with a key of its own. A save surely not done is kept with its day, whether the sheet stays open or not;
-  // one that may have been done is Aula Connect's to list, and the sheet follows it while open.
-  // Nothing more is sent once the connection is down, as it could not be told whether it went.
+  // Each child is sent once, one after the other, each with a key of its own. A save surely not
+  // done is kept with its day, whether the sheet stays open or not; one that may have been done is
+  // Aula Connect's to list, and the sheet follows it while open. Nothing more is sent once the
+  // connection is down, as it could not be told whether it went.
   async #save(targets: readonly Ready[], ctx: ViewContext): Promise<void> {
     const { records, state } = this.#host;
     const { t } = ctx;
@@ -3031,6 +3025,12 @@ const REFUSED_FIELDS: Readonly<Partial<Record<string, string>>> = {
   spare_time: "spareStart",
   "spare_time.start": "spareStart",
   "spare_time.end": "spareEnd",
+};
+
+// The part of a plan a refusal that names no field is about.
+const REFUSED_KEYS: Readonly<Partial<Record<string, string>>> = {
+  pickup_name_length: "exit_with",
+  plan_go_home_with_unknown: "exit_with",
 };
 
 const DELETE_FAILED: FailKeys = {

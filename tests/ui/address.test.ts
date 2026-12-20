@@ -509,6 +509,16 @@ describe("a window opened from an address", () => {
           messages: THREAD_MESSAGES.messages,
         };
       if (message.thread_id === 608) return { messages: [] };
+      if (message.thread_id === 614)
+        return {
+          thread: { id: 614, subject: "Tom tråd", read: true, last_read: null, child_ids: [1001] },
+          messages: [],
+        };
+      if (message.thread_id === 613)
+        return {
+          thread: { id: 613, subject: "Ingen børn", read: true, last_read: null, child_ids: [] },
+          messages: THREAD_MESSAGES.messages,
+        };
       if (message.thread_id === 609) throw wsError("not_supported", "Sensitive");
       if (message.thread_id === 610) throw wsError("home_assistant_error", "Aula is down");
       if (message.thread_id === 612) throw wsError("not_found", "Not loaded", "entry_not_loaded");
@@ -520,21 +530,33 @@ describe("a window opened from an address", () => {
     expect(texts(card, "dialog .detail-title")).toEqual(["Gammel tråd"]);
     expect(windowText(card)).toContain("Oskar");
     expect(texts(card, "dialog .window-actions button")).toContain("Markér som læst");
+    unmountAll();
+    at("/aula/messages?aula=thread-613");
+    const none = await mountOn("messages", { commands });
+    expect(texts(none, "dialog .detail-title")).toEqual(["Ingen børn"]);
+    expect(windowText(none)).not.toContain("Oskar");
+    expect(windowText(none)).not.toContain("Ida");
+    unmountAll();
+    at("/aula/messages?aula=thread-614");
+    const empty = await mountOn("messages", { commands });
+    expect(texts(empty, "dialog .detail-title")).toEqual(["Tom tråd"]);
+    expect(empty.shadowRoot?.querySelectorAll("dialog .msg-list li:not(.msg-end)")).toHaveLength(0);
+    expect(texts(empty, "dialog .window-actions button")).toContain("Markér som ulæst");
     for (const [id, text] of [
       ["609", "Følsom"],
       ["610", "Aula kunne ikke læses lige nu"],
       ["611", "Ikke fundet"],
       ["612", "Aula Connects login er ikke indlæst lige nu"],
       ["x", "Ikke fundet"],
-      ["608", "Markér"],
+      ["608", "Kunne ikke hente fra Aula"],
     ] as const) {
       unmountAll();
-      // A thread Aula Connect sends without itself is outside its API, and read as none.
+      // A thread Aula Connect sends without itself is outside its API, and could not be read.
       if (id === "608") sendingOffContract();
       at(`/aula/messages?aula=thread-${id}`);
       const other = await mountOn("messages", { commands });
-      if (id === "608") expect(windowText(other)).not.toContain(text);
-      else expect(windowText(other)).toContain(text);
+      expect(windowText(other)).toContain(text);
+      if (id === "608") expect(windowText(other)).not.toContain("Markér");
     }
   });
 

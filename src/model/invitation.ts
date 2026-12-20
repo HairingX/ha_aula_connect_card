@@ -53,11 +53,6 @@ export function asksScope(details: EventDetails): boolean {
   return details.series?.can_answer_series === true;
 }
 
-/** Returns how many may come with the guardian's answer, as Aula Connect tells it; undefined without a limit. */
-export function roomFor(details: EventDetails): number | undefined {
-  return details.participants?.max_answer ?? undefined;
-}
-
 /**
  * Returns what an answer sends: the occurrence where it is for this time alone, or where Aula
  * lets the guardian answer for no more than it; the numbers only where Aula asks for them.

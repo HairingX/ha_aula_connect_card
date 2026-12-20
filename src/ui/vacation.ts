@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { addVacation, deleteVacation } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { addDays, formatDayRange, isDay } from "../core/dates.ts";
+import { addYears, formatDayRange, isDay } from "../core/dates.ts";
 import { rememberSender } from "../core/selection.ts";
 import type { Child, Vacation, VacationRequest } from "../core/types.ts";
 import type { RequestGroup, VacationFor, VacationGroup } from "../model/absence.ts";
@@ -187,7 +187,7 @@ function addWindow(
       ctx,
       stepAfterError(draft, t("afterVacationAdded"), t),
     );
-  const last = addDays(ctx.today, 365 * ctx.limits.vacation_years);
+  const last = addYears(ctx.today, ctx.limits.vacation_years);
   const valid = isDay(draft.start) && isDay(draft.end);
   const ready = valid && chosen.length > 0 && !held(draft);
   const go = whileOnline(state, WINDOW_WAIT);

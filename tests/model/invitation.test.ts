@@ -8,7 +8,6 @@ import {
   asksNumbers,
   freeTimes,
   ownTime,
-  roomFor,
   timeKey,
   waitingEvents,
 } from "../../src/model/invitation.ts";
@@ -54,17 +53,6 @@ describe("an answer to an invitation", () => {
     expect(asksNumbers(asked, { ...answerDraft(asked), answer: "declined" })).toBe(false);
     const none = await details({ participants: null });
     expect(asksNumbers(none, { ...answerDraft(none), answer: "accepted" })).toBe(false);
-  });
-
-  it("event_facts_are_shown_as_sent: the room left is Aula Connect's, without a limit none", async () => {
-    const asked = await details({
-      participants: { max: 60, taken: 58, max_answer: 7, adult_count: 1, child_count: null },
-    });
-    expect(roomFor(asked)).toBe(7);
-    const unlimited = await details({
-      participants: { max: null, taken: 3, max_answer: null, adult_count: null, child_count: null },
-    });
-    expect(roomFor(unlimited)).toBeUndefined();
   });
 
   it("sends the occurrence for this time alone, and the numbers only where they are asked", async () => {

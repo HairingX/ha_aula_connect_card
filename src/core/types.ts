@@ -792,8 +792,6 @@ export interface VacationDay {
   exit: string | null;
   /** Why the day cannot be answered; null where it can. */
   locked: RequestDayLock | null;
-  /** The times the day's answer is held to, both included; null where not told. */
-  bounds: Bounds | null;
 }
 
 /** Why one day of a vacation request cannot be answered. */
@@ -966,7 +964,7 @@ export interface ThreadsPage {
 /** A thread as `aula_connect/thread/get` tells it, and its newest messages, the newest first. */
 export interface ThreadPage {
   /** The thread: its id, subject, whether it is read, and the children it is about. */
-  thread: Pick<MessageThread, "id" | "subject" | "read" | "children"> | null;
+  thread: Pick<MessageThread, "id" | "subject" | "read" | "children">;
   /** Its newest messages. */
   messages: ThreadMessage[];
 }
@@ -1292,6 +1290,8 @@ export interface PlanDay {
   readonly plan: Plan | null;
   /** Why it cannot be planned; null where it can. */
   readonly locked: PlanLock | null;
+  /** The institution's hours of the day, both included, its times are held to; null for none. */
+  readonly bounds: Bounds | null;
   /** The ids of the listed changes of the child's times that cover it. */
   readonly listed: readonly string[];
 }

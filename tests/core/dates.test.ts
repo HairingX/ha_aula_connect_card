@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   addDays,
+  addYears,
   dayOf,
   dayPeriods,
   daysBetween,
@@ -35,6 +36,14 @@ function locale(fields: Partial<HassLocale>): HassLocale {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("addYears", () => {
+  it("is the same day years later, as Aula Connect counts a year ahead, the 28th for the 29th", () => {
+    expect(addYears("2027-03-01", 1)).toBe("2028-03-01");
+    expect(addYears("2028-02-29", 1)).toBe("2029-02-28");
+    expect(addYears("2026-12-20", 2)).toBe("2028-12-20");
+  });
 });
 
 describe("isDay", () => {

@@ -223,6 +223,19 @@ describe("the overview of what is unread", () => {
     const { card: gallery } = await mountOn("/aula/notifications?area=pictures");
     expect(texts(gallery, ".notif-item .news-by")).toEqual(["2 usete billeder"]);
     unmountAll();
+    const { card: counted } = await mountOn("/aula/notifications?area=pictures", {
+      commands: commands({
+        "aula_connect/notification/list": (message) => {
+          const list = notificationItems(message) as { notifications: Record<string, unknown>[] };
+          return {
+            ...list,
+            notifications: list.notifications.map((item) => ({ ...item, unseen_count: 1 })),
+          };
+        },
+      }),
+    });
+    expect(texts(counted, ".notif-item .news-by")).toEqual(["1 uset billede"]);
+    unmountAll();
     const { card: nothingRead } = await mountOn("/aula/notifications?area=posts", {
       children: SEEING.map((child) => ({ ...child, reads: ["day", "unread"] })),
     });

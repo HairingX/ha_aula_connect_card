@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
-import { wsError } from "../fake-hass.ts";
-import { OPENING_HOURS } from "../fixtures/family.ts";
+import { infoAnswer, wsError } from "../fake-hass.ts";
+import { CONTRACT } from "../contract.ts";
 import { all, unmountAll } from "../fixtures/mount.ts";
 import { plansOf, used } from "../fixtures/plans.ts";
 import {
@@ -180,6 +180,28 @@ describe("a time chosen", () => {
     );
   });
 
+  it("is held to the bounds Aula Connect sends with the day, not to the hours it read", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return {
+            ...plans,
+            days: days.map((day) =>
+              day.date === TODAY ? { ...day, bounds: { earliest: "07:15", latest: "16:15" } } : day,
+            ),
+          };
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "16:45");
+    expect(find(card, "#kg-exit", undefined, HTMLInputElement).value).toBe("16.15");
+    await write(card, "#kg-entry", "07:00");
+    expect(find(card, "#kg-entry", undefined, HTMLInputElement).value).toBe("07.15");
+  });
+
   it("for children of two institutions is held to the hours both keep open", async () => {
     for (const [ida, oskar] of [
       [
@@ -194,12 +216,14 @@ describe("a time chosen", () => {
       const hours = { 1001: ida, 1002: oskar };
       const { card } = await presence({
         commands: commands({
-          "aula_connect/opening_hours/get": (message) => {
-            const [opens, closes] = hours[message.child_id === 1001 ? 1001 : 1002];
+          "aula_connect/plan/subscribe": (message) => {
+            const [earliest, latest] = hours[message.child_id === 1001 ? 1001 : 1002];
+            const plans = plansOf(message);
+            const days = plans.days as Record<string, unknown>[];
             return {
-              ...OPENING_HOURS,
-              days: OPENING_HOURS.days.map((day) =>
-                day.closed ? day : { ...day, open: opens, close: closes },
+              ...plans,
+              days: days.map((day) =>
+                day.bounds ? { ...day, bounds: { earliest, latest } } : day,
               ),
             };
           },
@@ -287,6 +311,15 @@ describe("a time chosen", () => {
     expect(texts(card, "dialog .kg-changes li")).toEqual([
       "Bemærkninger: ”Tager cyklen med” → ingen",
     ]);
+  });
+
+  it("limits_come_from_info: shapes who collects by the bound Aula Connect tells", async () => {
+    const { card } = await presence({
+      info: () => ({ ...infoAnswer(), limits: { ...CONTRACT.limits, exit_with: 40 } }),
+    });
+    await tap(card, row(1001, TODAY));
+    await choose(card, "Hentes af");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).maxLength).toBe(40);
   });
 
   it("says a time only some of the children have as theirs alone", async () => {
@@ -495,6 +528,24 @@ describe("what was written for a day", () => {
       ["picked_up_by", null],
     ]);
     expect(texts(card, "#kg-exit-error")).toEqual(["Intet blev sendt: angiv tiden, barnet går."]);
+  });
+
+  it("says a refusal of the name who collects at that name, though it names no field", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("service_validation_error", "x", "pickup_name_length", {
+            min: "2",
+            max: "200",
+          });
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "15:00");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(texts(card, "#kg-who-error")).toHaveLength(1);
   });
 
   it("says a refusal of how the child goes home at that choice", async () => {

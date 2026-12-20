@@ -49,6 +49,10 @@ const TEXTS = {
     "Aula could not be read just now. Try again later.",
     "Aula kunne ikke læses lige nu. Prøv igen senere.",
   ],
+  weekTimetableUnread: [
+    "The timetable could not be read from Aula.",
+    "Skemaet kunne ikke hentes fra Aula.",
+  ],
   errorGeneric: ["Could not load from Aula: {message}", "Kunne ikke hente fra Aula: {message}"],
   errorConnection: [
     "Could not load from Aula: the connection to Home Assistant is down.",
@@ -161,10 +165,7 @@ const TEXTS = {
     { one: "{n} child", other: "{n} children" },
     { one: "{n} barn", other: "{n} børn" },
   ],
-  placesLeft: [
-    { one: "{n} place left of {max}", other: "{n} places left of {max}" },
-    { one: "{n} plads tilbage af {max}", other: "{n} pladser tilbage af {max}" },
-  ],
+  answerRoom: ["Up to {n} can come with your answer", "Op til {n} kan deltage med jeres svar"],
   answerScope: ["The answer is for", "Svaret gælder"],
   answerOnce: ["This time only", "Kun denne gang"],
   answerSeries: ["The whole series", "Hele serien"],

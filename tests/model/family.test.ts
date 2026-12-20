@@ -597,6 +597,19 @@ describe("vacations and vacation requests", () => {
     expect(openRequests([{ ...christmas, start: "2026-12-22" }, christmas])[0]).toBe(christmas);
   });
 
+  it("leaves out a request still awaiting an answer once every day of it is past", () => {
+    const over = {
+      ...christmas,
+      can_answer: false,
+      missing_answer: true,
+      days: christmas.days.map((day) => ({ ...day, locked: "today_or_past" as const })),
+    };
+    expect(openRequests([over])).toEqual([]);
+    const [first, ...rest] = over.days;
+    const ahead = { ...over, days: [...rest, { ...present(first), locked: null }] };
+    expect(openRequests([ahead])).toEqual([ahead]);
+  });
+
   it("answers only the days Aula Connect leaves open", () => {
     const locked = {
       ...christmas,

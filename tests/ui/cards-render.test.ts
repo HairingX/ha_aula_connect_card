@@ -274,6 +274,16 @@ describe("the week card's children", () => {
 });
 
 describe("the week card", () => {
+  it("says a week's timetable could not be read, showing what was, never loading on", async () => {
+    const { card } = await mount(WEEK, "thu-1000", {
+      config: { children: [1001] },
+      ...changed("thu-1000", (data) => ({ ...data, lessons: null })),
+    });
+    expect(all(card, '[aria-busy="true"]')).toEqual([]);
+    expect(texts(card, ".week .alert")[0]).toBe("Skemaet kunne ikke hentes fra Aula.");
+    expect(all(card, ".week .rows li").length).toBeGreaterThan(0);
+  });
+
   it("names what is on now first in today's weekend row", async () => {
     const { card } = await mount(WEEK, "sat-1000-birthday", { config: { children: [1001] } });
     expect(texts(card, ".weekend-row .weekend-item")[0]).toBe(

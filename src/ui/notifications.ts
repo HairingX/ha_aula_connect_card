@@ -144,7 +144,7 @@ function titleOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
 // When Aula last told of it, or how many of an album's pictures are unseen.
 function subOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
   if (area.kind === "pictures") {
-    return ctx.t("attnPictures", { n: Math.max(item.unseen, item.media_ids.length, 1) });
+    return ctx.t("attnPictures", { n: item.unseen });
   }
   const at = item.time === null ? undefined : instant(item.time);
   return at

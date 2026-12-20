@@ -1083,7 +1083,6 @@ function vacationDay(item: Fields): VacationDay | undefined {
     entry: time(item.entry),
     exit: time(item.exit),
     locked: REQUEST_LOCKS.find((known) => known === item.locked) ?? null,
-    bounds: bounds(item.bounds),
   };
 }
 
@@ -2417,17 +2416,17 @@ export async function fetchThread(
       }),
     ) ?? {};
   const thread = fields(answer.thread);
-  if (!thread || !isId(thread.id)) mend("a thread it cannot have");
+  // Without the thread nothing of it can be told: the read failed.
+  if (!thread || !isId(thread.id)) {
+    throw new Error("Aula Connect sent a thread it cannot have outside its API");
+  }
   return {
-    thread:
-      thread && isId(thread.id)
-        ? {
-            id: thread.id,
-            subject: or(thread.subject, ""),
-            read: thread.read !== false,
-            children: ids(thread.child_ids),
-          }
-        : null,
+    thread: {
+      id: thread.id,
+      subject: or(thread.subject, ""),
+      read: thread.read !== false,
+      children: ids(thread.child_ids),
+    },
     messages: items(answer.messages, threadMessage),
   };
 }
@@ -2786,6 +2785,7 @@ function planDay(item: Fields): PlanDay | undefined {
       typeof item.locked === "string"
         ? (PLAN_LOCKS.find((known) => known === item.locked) ?? "unsupported")
         : null,
+    bounds: bounds(item.bounds),
     listed: list(item.listed).filter(text),
   };
 }

@@ -561,7 +561,9 @@ nothing. It names no parent and no other child.
 
 - **An invitation** awaiting the guardian's answer has **Your answer** under its answer: **Attending**
   or **Not attending**, nothing chosen; where Aula asks how many come, the adults and the children,
-  from the guardian's earlier answer, at least one and no more than there is room for ("19 places left of 60"); and where it is one time of a series Aula lets the guardian answer as a whole,
+  from the guardian's earlier answer, with how many can come with the answer as Aula Connect tells
+  it ("Up to 19 can come with your answer"), too few or too many said as Aula Connect refuses
+  them; and where it is one time of a series Aula lets the guardian answer as a whole,
   **This time only** or **The whole series**, nothing chosen. Where it may be answered for this time
   alone, the answer is for this time alone. The one button names what it sends - "Send answer: Attending, 2 adults and 1 child" - and once Aula has it, the window says the answer was sent and
   offers **Change answer**, as it does for an invitation answered before, while Aula still takes an

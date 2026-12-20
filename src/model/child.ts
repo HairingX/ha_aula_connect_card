@@ -6,6 +6,7 @@
  */
 
 import { selectChildren } from "../core/children.ts";
+import { addDays } from "../core/dates.ts";
 import type { ViewContext } from "../core/context.ts";
 import { daysKey, type ChildData, type StoreSnapshot } from "../core/store.ts";
 import {
@@ -105,10 +106,17 @@ function daysOf(data: WeekData | undefined, range: DayRange, zone: string): DayV
 
 /**
  * Returns the Mondays of the weeks whose week plan is not in Aula yet, as Aula Connect tells it:
- * the institution has weekly plans, and none holds anything for the week.
+ * the institution has weekly plans, and none holds anything for the week. A week none of whose
+ * dates the child attends expects no plan, and is left out.
  */
-export function missingPlans(weeks: readonly WeekPlan[]): Set<Day> {
-  return new Set(weeks.filter((week) => week.plan === "empty").map((week) => week.start));
+export function missingPlans(weeks: readonly WeekPlan[], dates: ChildDays): Set<Day> {
+  const attended = (monday: Day): boolean =>
+    Array.from({ length: 7 }, (_, n) => addDays(monday, n)).some(
+      (day) => dates.get(day)?.attends === true,
+    );
+  return new Set(
+    weeks.filter((week) => week.plan === "empty" && attended(week.start)).map((week) => week.start),
+  );
 }
 
 /** Tells whether the institution has weekly plans: not where every week is told it has none. */
@@ -169,7 +177,7 @@ function rulesOf(
     used: entry?.data?.used ?? [],
     weekPlan: hasWeekPlans(weeks),
     dates,
-    planMissing: missingPlans(weeks),
+    planMissing: missingPlans(weeks, dates),
     zone,
   };
 }

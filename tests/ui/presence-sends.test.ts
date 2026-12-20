@@ -7,6 +7,7 @@ import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
@@ -193,7 +194,11 @@ describe("a save Aula Connect refused", () => {
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/opening_hours/get": () => new Promise(() => undefined),
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return { ...plans, days: days.map((day) => ({ ...day, bounds: null })) };
+        },
         "aula_connect/plan/save": () => {
           throw wsError("service_validation_error", "Not sent", "plan_outside_hours");
         },

@@ -182,6 +182,16 @@ afterEach(() => {
 });
 
 describe("answering an invitation", () => {
+  it("says how many can come with the answer as Aula Connect tells it, never as places left", async () => {
+    const full = { max: 10, taken: 10, max_answer: 2, adult_count: 2, child_count: 0 };
+    const told: Told = { events: { 4712: { answer: "accepted", participants: full } } };
+    const { card } = await openEvent(4712, told);
+    await tap(card, "dialog .event-act button", "Skift svar");
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    expect(windowText(card)).toContain("Op til 2 kan deltage med jeres svar");
+    expect(windowText(card)).not.toContain("tilbage");
+  });
+
   it("sends the answer chosen, with how many come, once, by the button that names it", async () => {
     const told: Told = { events: { 4712: {} } };
     const answered: { release: (value: unknown) => void } = { release: () => undefined };
@@ -202,7 +212,7 @@ describe("answering an invitation", () => {
     expect(sendButton(card).disabled).toBe(true);
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     expect(texts(card, "dialog .counter")).toEqual(["Voksne 0", "Børn 0"]);
-    expect(windowText(card)).toContain("19 pladser tilbage af 60");
+    expect(windowText(card)).toContain("Op til 19 kan deltage med jeres svar");
     expect(sendButton(card).disabled).toBe(false);
     const plus = (name: string): Promise<void> =>
       tap(card, `dialog .counter button[aria-label="Flere ${name}"]`);
@@ -259,7 +269,7 @@ describe("answering an invitation", () => {
     expect(texts(card, "dialog .counter")).toEqual(["Voksne 20", "Børn 0"]);
     expect(find(card, 'dialog .counter button[aria-label="Flere voksne"]').disabled).toBe(true);
     expect(find(card, 'dialog .counter button[aria-label="Færre børn"]').disabled).toBe(true);
-    expect(windowText(card)).not.toContain("pladser tilbage");
+    expect(windowText(card)).not.toContain("kan deltage med jeres svar");
     expect(sendButton(card).textContent.trim()).toBe("Send svar: Deltager, 20 voksne");
     await tap(card, "dialog .event-act .text-button", "Annullér");
     expect(texts(card, "dialog .event-act .window-actions button")).toEqual(["Skift svar"]);

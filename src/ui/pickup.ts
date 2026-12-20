@@ -355,7 +355,7 @@ export function openDeletePickup(
           nameChanges(
             state,
             items.map((item) => item.child.child_id),
-          ).filter((change) => change.title === null || change.title === group.name),
+          ),
           ctx,
           step,
         )}

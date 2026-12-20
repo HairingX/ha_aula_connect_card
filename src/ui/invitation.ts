@@ -267,10 +267,8 @@ function numbersField(
 ): TemplateResult {
   const { t } = ctx;
   const left =
-    participants.max !== null && participants.max_answer !== null
-      ? html`<p class="field-help">
-          ${t("placesLeft", { n: participants.max_answer, max: participants.max })}
-        </p>`
+    participants.max_answer !== null
+      ? html`<p class="field-help">${t("answerRoom", { n: participants.max_answer })}</p>`
       : nothing;
   return html`<div class="field">
     <span class="field-label">${t("answerParticipants")}</span>

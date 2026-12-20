@@ -288,7 +288,6 @@ describe("the commands that act", () => {
             entry: null,
             exit: null,
             locked: null,
-            bounds: null,
           },
         ],
       },

@@ -20,7 +20,6 @@ import {
   save,
   snack,
   TODAY,
-  sent,
   usePresenceTests,
   write,
 } from "./presence-helpers.ts";
@@ -107,7 +106,7 @@ describe("the overview's times", () => {
     expect(all(card, ".kg-elsewhere")).toHaveLength(0);
   });
 
-  it("follows a save whose answer was lost, its sheet reading the hours again where it is found outside them", async () => {
+  it("follows a save whose answer was lost, its sheet saying it was found outside the hours", async () => {
     let answer: Record<string, unknown> = { status: "preparing" };
     const { card, hass } = await overview({
       commands: commands({
@@ -123,7 +122,6 @@ describe("the overview's times", () => {
     await save(card);
     await tap(card, "dialog .kg-head .detail-close");
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "unsure" });
-    const asked = sent(hass, "opening_hours/get").length;
     answer = {
       status: "failed",
       error: {
@@ -138,7 +136,9 @@ describe("the overview's times", () => {
     await settled(card);
     expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({ status: "outside" });
     await tap(card, ".ov-plan .pack-edit");
-    expect(sent(hass, "opening_hours/get").length).toBeGreaterThan(asked);
+    expect(texts(card, "dialog .kg-result")).toEqual([
+      "Ikke gemt for Ida: Idas institution har nu åbent 06.30–17.00 torsdag 29. okt.",
+    ]);
   });
 
   it("shows in its sheet a child's day as it is now, such as a sick report taken back", async () => {

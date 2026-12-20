@@ -185,6 +185,28 @@ describe("the week card", () => {
     });
   });
 
+  it("says no week's plan is not in Aula yet where the child attends none of its days", () => {
+    const snapshot = changed("thu-1000", { notes: "2026-11-02" });
+    const days = new Map(
+      [...snapshot.days].map(([key, state]) => [
+        key,
+        state.data === undefined
+          ? state
+          : {
+              ...state,
+              data: {
+                ...state.data,
+                days: state.data.days.map((day) =>
+                  day.date >= "2026-11-02" ? { ...day, attends: false } : day,
+                ),
+              },
+            },
+      ]),
+    );
+    const [, nextWeek] = weeks("thu-1000", {}, { ...snapshot, days });
+    expect(nextWeek?.notYet).toBeUndefined();
+  });
+
   it("shows a Saturday with a lesson as a day of its own, with its hours", () => {
     const [thisWeek] = weeks("thu-1930-satlesson");
     expect(thisWeek?.rows.map(shape)).toEqual(["earlier 4", "focus 30 tomorrow", "day 31"]);

@@ -62,6 +62,8 @@ export interface ComboOptions {
     | undefined;
   /** The errors of the field, each a sentence. */
   readonly errors: readonly string[];
+  /** The longest name Aula Connect takes. */
+  readonly maxLength: number;
   /** Whether the sheet is saving, which disables the field. */
   readonly busy: boolean;
   /** Takes the name chosen as who collects. */
@@ -285,6 +287,7 @@ export function comboField(options: ComboOptions): TemplateResult {
         aria-activedescendant=${open && combo.active >= 0 ? id(combo.active) : nothing}
         aria-describedby="kg-who-help kg-who-error"
         aria-invalid=${options.errors.length > 0 ? "true" : "false"}
+        maxlength=${options.maxLength}
         .value=${combo.query ?? combo.left ?? options.value}
         ?disabled=${options.busy}
         @focus=${() => {

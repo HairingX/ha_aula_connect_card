@@ -111,6 +111,13 @@ export function addDays(day: Day, days: number): Day {
   return new Date(utc(day).getTime() + days * DAY_MS).toISOString().slice(0, 10);
 }
 
+/** Returns the same day `years` years after `day`, the 28th of February for the 29th. */
+export function addYears(day: Day, years: number): Day {
+  const year = String(Number(day.slice(0, 4)) + years).padStart(4, "0");
+  const after = `${year}${day.slice(4)}`;
+  return isDay(after) ? after : `${year}-02-28`;
+}
+
 /** Returns the weekday of a day, 0 for Sunday to 6 for Saturday. */
 export function weekday(day: Day): number {
   return utc(day).getUTCDay();

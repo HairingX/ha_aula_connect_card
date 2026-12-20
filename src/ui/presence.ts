@@ -13,6 +13,7 @@ import type { ViewContext } from "../core/context.ts";
 import { glue } from "../core/text.ts";
 import {
   addDays,
+  addYears,
   capitalize,
   daysBetween,
   formatDay,
@@ -319,13 +320,7 @@ function loaded(row: DayRow): row is LoadedRow {
 
 /** Tells whether a child's day may be planned through the entry it is saved through. */
 function plannable(row: DayRow): boolean {
-  return (
-    row.item.entry.allowed.includes("presence_plans") &&
-    row.on !== undefined &&
-    row.on.data.custody &&
-    row.on.day.locked === null &&
-    row.off === undefined
-  );
+  return row.item.entry.allowed.includes("presence_plans") && row.on?.day.locked === null;
 }
 
 /** Returns the plan a record says was written for a child's day. */
@@ -399,9 +394,8 @@ function rowText(row: LoadedRow, day: Day, ctx: ViewContext, actions: RowActions
       : online
         ? ` ${t("kgTapCheck")}`
         : "";
-  const lock = row.off ?? on.day.locked;
-  if (lock !== null) {
-    const locked = t(LOCKS[lock]);
+  if (on.day.locked !== null) {
+    const locked = t(LOCKS[row.off ?? on.day.locked]);
     // What was not saved, or a change listed, stays in sight on a day that cannot be planned.
     const note = record
       ? t(unconfirmed(record) ? "kgSnackUnsure" : "kgSnackNotSaved", {
@@ -770,7 +764,7 @@ function coming(
   const first = nextShownDay(view.rows, day);
   const later = records.filter((record) => record.day >= first);
   const weekOf = (monday: Day): number => Math.round(daysBetween(startOfWeek(first), monday) / 7);
-  const last = weekOf(startOfWeek(addDays(ctx.today, 365 * ctx.limits.plan_ahead_years)));
+  const last = weekOf(startOfWeek(addYears(ctx.today, ctx.limits.plan_ahead_years)));
   const unfolded = Math.min(view.weeks, last + 1);
   const marked = new Set(later.map((record) => weekOf(startOfWeek(record.day))));
   const weeks = [...new Set([...Array.from({ length: unfolded }, (_, n) => n), ...marked])].sort(
@@ -1025,8 +1019,8 @@ export interface HostParts {
   readonly snapshot: () => StoreSnapshot | undefined;
   /** The family's children, in the children's bar's order. */
   readonly children: () => readonly SheetChild[];
-  /** The institutions' hours, read by the period asked. */
-  readonly hours: Loads<OpeningHours>;
+  /** Reads the institutions' hours again. */
+  readonly refreshHours: () => void;
   /** Where the contact lists come from; undefined where the user may read none. */
   readonly contacts: () => ContactSource | undefined;
   /** Who is offered in the sick window, where sickness is reported from the card. */
@@ -1035,8 +1029,6 @@ export interface HostParts {
   readonly sender: string | undefined;
   /** The card's shadow root, where the sheet is rendered, to find its fields in. */
   readonly root: () => ShadowRoot;
-  /** The day that is today, by the card's clock. */
-  readonly today: () => Day;
 }
 
 /** Makes the host of the sheets a card opens. */
@@ -1047,10 +1039,7 @@ export function sheetHost(parts: HostParts): SheetHost {
     online: () => parts.snapshot()?.online !== false,
     children: parts.children,
     planOn: (child, day) => planOn(parts.snapshot(), child, day),
-    hours: (child, day) => hoursAround(parts.hours, parts.state.callWS, child, day, parts.today()),
-    refreshHours: () => {
-      parts.hours.refresh();
-    },
+    refreshHours: parts.refreshHours,
     contacts: parts.contacts,
     sick: parts.sick,
     sender: parts.sender,
@@ -1131,13 +1120,13 @@ export function dayTimes(row: DayRow, ctx: ViewContext): DayTimes | undefined {
   return {
     line: off === undefined ? goesHome(on.day.plan, on.data, ctx) : t(LOCKS[off]),
     why:
-      off !== undefined
-        ? t("kgCannotPlan")
-        : locked !== null
-          ? joinSentences([t(LOCKS[locked]), t("kgCannotPlan")])
-          : on.data.custody
-            ? undefined
-            : t("planNoCustody"),
+      locked !== null
+        ? off !== undefined
+          ? t("kgCannotPlan")
+          : joinSentences([t(LOCKS[locked]), t("kgCannotPlan")])
+        : on.data.custody
+          ? undefined
+          : t("planNoCustody"),
     opens: plannable(row) && record?.status !== "saving",
   };
 }

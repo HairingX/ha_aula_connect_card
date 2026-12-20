@@ -100,8 +100,6 @@ interface ThreadWindow {
   text: string;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
-  /** Whether the window knows whether the thread is read: it is listed, or Aula Connect told it. */
-  told: boolean;
   /** The oldest of the messages not yet read, as Aula Connect told it as the thread opened. */
   firstUnread: string | undefined;
 }
@@ -139,19 +137,15 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
 
 // A thread opened by its id is what Aula Connect tells of it, and its newest message.
 function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | undefined): void {
-  const known = thread ?? { ...open.item.thread, read: true };
   const at = time === undefined ? undefined : instant(time);
   open.item = {
     ...open.item,
-    thread: { ...open.item.thread, ...known, ...(time === undefined ? {} : { time }) },
-    unread: !known.read,
-    children: open.shown.filter(
-      (child) => known.children.length === 0 || known.children.includes(child.child_id),
-    ),
+    thread: { ...open.item.thread, ...thread, ...(time === undefined ? {} : { time }) },
+    unread: !thread.read,
+    children: open.shown.filter((child) => thread.children.includes(child.child_id)),
     ...(at ? { at } : {}),
   };
-  open.unread = !known.read;
-  open.told = thread !== null;
+  open.unread = !thread.read;
   open.found = true;
 }
 
@@ -349,8 +343,6 @@ function readPart(
     changed(item.thread.id, !open.unread);
   };
   follow(state, step);
-  // A read thread offers to be marked unread only once Aula Connect has told that it is read.
-  if (!unread && !open.told) return DONE;
   const go = whileOnline(state, WINDOW_WAIT);
   return {
     above: html`${stepFailure(state, step, ctx)}${listedNotes(
@@ -476,7 +468,6 @@ function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): 
     reply: { busy: false, error: undefined, done: false },
     text: "",
     unread: item.unread,
-    told: known,
     firstUnread: undefined,
   };
 }

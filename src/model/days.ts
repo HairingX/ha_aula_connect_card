@@ -23,6 +23,8 @@ export interface DayView {
   readonly day: Day;
   /** Whether the data covers the day; an unknown day is not yet loaded, not empty. */
   readonly known: boolean;
+  /** Whether Aula Connect could not read the day's lessons or events, so that it has none of them. */
+  readonly unread: boolean;
   /** The lessons, in the order they begin. */
   readonly lessons: readonly Lesson[];
   /** The week plan's notes for the day, as Meebook sends them. */
@@ -120,8 +122,8 @@ export function buildDays(data: WeekData | undefined, range: DayRange, zone: str
     const day = addDays(range.start, index);
     return {
       day,
-      // A day whose timetable could not be read is not known, never one without lessons.
-      known: data?.lessons != null && data.events !== null && data.start <= day && day < data.end,
+      known: data !== undefined && data.start <= day && day < data.end,
+      unread: data !== undefined && (data.lessons === null || data.events === null),
       lessons: [] as Lesson[],
       notes: [] as Task[],
       events: [] as CalendarEvent[],
