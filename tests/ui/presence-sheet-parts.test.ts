@@ -358,6 +358,41 @@ describe("who collects", () => {
     ]);
   });
 
+  it("offers a guardian once for each relation Aula lists them with, each for its own children", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          return message.child_id === 1002
+            ? {
+                ...plans,
+                pickup: {
+                  parents: [{ name: "Lise Testesen", relation: "Bonusmor" }],
+                  others: [],
+                },
+              }
+            : plans;
+        },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Hentes af");
+    const who = find(card, "#kg-who", undefined, HTMLInputElement);
+    who.dispatchEvent(new Event("focus"));
+    who.value = "Lise";
+    who.dispatchEvent(new Event("input"));
+    await settled(card);
+    expect(texts(card, "dialog .kg-option")).toEqual([
+      "Lise TestesenMor · Kan hente Ida",
+      "Lise TestesenBonusmor · Kan hente Oskar",
+      "Tilføj ”Lise” som henteansvarlig",
+    ]);
+    await tap(card, "dialog .kg-option", "Bonusmor");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe(
+      "Lise Testesen (Bonusmor)",
+    );
+  });
+
   it("says a field left empty for children collected by different people keeps each one's own", async () => {
     const { card } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");

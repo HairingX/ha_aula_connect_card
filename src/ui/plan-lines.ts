@@ -8,8 +8,7 @@
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate, formatWeekday } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
-import type { Day, Plan, PlanLock, PlansData, PlanType } from "../core/types.ts";
-import { parentValue } from "../model/plans.ts";
+import type { Day, Person, Plan, PlanLock, PlanType } from "../core/types.ts";
 import { clockSpan, clockText } from "./primitives.ts";
 
 /** Why a day cannot be planned, as a word. */
@@ -21,6 +20,7 @@ export const LOCKS: Readonly<Record<PlanLock, TextKey>> = {
   no_custody: "planLockNoCustody",
   too_far: "planLockTooFar",
   unsupported: "planLockUnsupported",
+  unknown: "planLockUnknown",
 };
 
 /** Each way home, as Aula names it. */
@@ -31,17 +31,20 @@ export const TYPES: Readonly<Record<PlanType, TextKey>> = {
   go_home_with: "planTypeGoHomeWith",
 };
 
-/** Returns who collects a child as the family says it: a parent by what they are, "Mor". */
-export function whoText(exitWith: string, data: PlansData): string {
-  const parent = data.pickup.parents.find((found) => parentValue(found) === exitWith);
-  return parent ? parent.relation || parent.name : exitWith;
+/**
+ * Returns whom a way home names as the family says it: a guardian by what they are, "Mor", anyone
+ * else by name, and Aula's text where Aula Connect found no name in it.
+ */
+export function whoText(person: Person): string {
+  if (person.kind === "guardian" && person.relation) return person.relation;
+  return person.name ?? person.text;
 }
 
 /** Returns how the child goes home by a plan, as "Hentes 15.30 af Mor"; undefined for nothing told. */
-export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string | undefined {
+export function leaveText(plan: Plan, ctx: ViewContext): string | undefined {
   const { t } = ctx;
   const at = plan.exit === null ? "" : clockText(plan.exit, ctx);
-  const name = plan.exit_with === null ? "" : whoText(plan.exit_with, data);
+  const name = plan.exit_with === null ? "" : whoText(plan.exit_with);
   switch (plan.exit_type) {
     case "picked_up_by":
       if (name === "") return at === "" ? t("planTypePickedUpBy") : t("planLeaves", { time: at });
@@ -56,6 +59,8 @@ export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string
       return at === "" ? t("planTypeSendHome") : t("planSentHome", { time: at });
     case "go_home_with":
       return name === "" ? t("planTypeGoHomeWith") : t("planGoesWith", { name, time: at }).trim();
+    case "unknown":
+      return at === "" ? t("planTypeUnknown") : t("planLeavesUnknown", { time: at });
     default:
       return at === "" ? undefined : t("planLeaves", { time: at });
   }
@@ -68,6 +73,7 @@ export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string
 export function repeatText(plan: Plan, ctx: ViewContext): string | undefined {
   const { t } = ctx;
   if (plan.repeat === "never") return undefined;
+  if (plan.repeat === "unknown") return t("planRepeatUnknown");
   const how =
     plan.repeat === "weekly"
       ? t("planEveryWeek")
@@ -84,6 +90,7 @@ export function repeatText(plan: Plan, ctx: ViewContext): string | undefined {
 /** Returns how a series repeats on its weekday, as "every Friday until Dec 18". */
 export function seriesText(plan: Plan, day: Day, ctx: ViewContext): string {
   const { t } = ctx;
+  if (plan.repeat === "unknown") return t("planRepeatUnknown");
   const weekday = formatWeekday(day, ctx.language);
   const how = t(plan.repeat === "weekly" ? "kgEvery" : "kgEveryOther", { day: weekday });
   return plan.repeat_to === null
@@ -92,11 +99,11 @@ export function seriesText(plan: Plan, day: Day, ctx: ViewContext): string {
 }
 
 /** Returns a day's plan in a line, as "Kommer 08.00 · Hentes 15.30 af Mor · hver uge". */
-export function planLine(plan: Plan, data: PlansData, ctx: ViewContext): string {
+export function planLine(plan: Plan, ctx: ViewContext): string {
   const { t } = ctx;
   return [
     plan.entry === null ? undefined : t("planComes", { time: clockText(plan.entry, ctx) }),
-    leaveText(plan, data, ctx),
+    leaveText(plan, ctx),
     plan.spare_time &&
       t("planSpareLine", { span: clockSpan(plan.spare_time.start, plan.spare_time.end, ctx) }),
     repeatText(plan, ctx),
@@ -107,8 +114,8 @@ export function planLine(plan: Plan, data: PlansData, ctx: ViewContext): string 
 }
 
 /** Returns a day's plan in a line, or that it has none: "Ingen tider". */
-export function dayLine(plan: Plan | null, data: PlansData, ctx: ViewContext): string {
-  const line = plan ? planLine(plan, data, ctx) : "";
+export function dayLine(plan: Plan | null, ctx: ViewContext): string {
+  const line = plan ? planLine(plan, ctx) : "";
   return line === "" ? ctx.t("planNone") : line;
 }
 

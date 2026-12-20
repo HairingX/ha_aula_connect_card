@@ -254,7 +254,7 @@ describe("the hours as the week card reads them", () => {
           institution: {
             open: null,
             hours: null,
-            closure: { reason: "", name: null, start: null, end: null },
+            closure: { reason: "unknown", name: null, start: null, end: null },
           },
         },
         { date: "2026-10-31", institution: { open: null, hours: null, closure: null } },

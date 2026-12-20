@@ -186,9 +186,13 @@ function summary(
   </span>`;
 }
 
-// A day the institution is closed is said on the day's row, as plainly as a holiday.
-function closedMark(day: Day, dates: ChildDays, ctx: ViewContext): unknown {
-  const found = dates.get(day)?.institution;
+// A day the institution is closed is said on the day's row, as plainly as a holiday, and a day of
+// a kind the cards do not know as unknown.
+function dayMark(day: Day, dates: ChildDays, ctx: ViewContext): unknown {
+  const told = dates.get(day);
+  if (told?.kind === "unknown")
+    return label(html`${icon("mdi:help-circle-outline")}${ctx.t("dayUnknown")}`, "unknown");
+  const found = told?.institution;
   if (found?.open !== false) return nothing;
   const name = found.closure?.name;
   return label(
@@ -223,7 +227,7 @@ function closedRow(
     <summary>
       ${dayColumn(row.day, ctx)}
       <h4 class="sr">${heading(row.day, ctx)}</h4>
-      ${summary(row, ctx, relationLabel(row, ctx), extra, closedMark(row.day, dates, ctx))}
+      ${summary(row, ctx, relationLabel(row, ctx), extra, dayMark(row.day, dates, ctx))}
       ${icon("mdi:chevron-down", "chevron")}
     </summary>
     ${open ? html`<div class="day-body">${blocks(row, child, ctx, state, children)}</div>` : nothing}
@@ -394,7 +398,7 @@ function weekRow(
           ${dayColumn(row.day, ctx)}
           <span class="hero-text">
             <h4>${openHeading(row, item.focus, ctx)}</h4>
-            ${span ? hours(span, ctx) : nothing} ${closedMark(row.day, dates, ctx)}
+            ${span ? hours(span, ctx) : nothing} ${dayMark(row.day, dates, ctx)}
             ${open ? nothing : line2(row, ctx)}
           </span>
           ${icon("mdi:chevron-down", "chevron")}

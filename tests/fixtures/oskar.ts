@@ -45,7 +45,7 @@ function note(
   monday: string,
   offset: number,
   id: number,
-  type: string,
+  type: Task["type"],
   subject: string,
   content: string,
 ): Task {

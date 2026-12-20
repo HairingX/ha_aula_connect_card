@@ -449,7 +449,7 @@ describe("a thread's window", () => {
     const [newest, ...rest] = THREAD_MESSAGES.messages;
     const answer = {
       ...THREAD_MESSAGES,
-      messages: [{ ...newest, kind: "other" }, ...rest],
+      messages: [{ ...newest, kind: "unknown" }, ...rest],
     };
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
@@ -786,12 +786,12 @@ describe("the messages as the card reads them", () => {
       messages: [
         {
           id: "a",
-          kind: "other",
+          kind: "unknown",
           time: "2026-10-29T08:00:00+01:00",
           html: "",
           from: { name: null, role: "", own: false },
           attachments: [
-            { name: "Brev.pdf", kind: "other", url: null },
+            { name: "Brev.pdf", kind: "unknown", url: null },
             { name: "Plan", kind: "link", url: "https://drive.example/plan" },
           ],
           unread: false,

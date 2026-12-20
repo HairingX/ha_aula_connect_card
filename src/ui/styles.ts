@@ -3209,7 +3209,8 @@ export const family = css`
     color: var(--aula-warning);
   }
   .presence.home,
-  .presence.away {
+  .presence.away,
+  .presence.unknown {
     background: none;
     box-shadow: inset 0 0 0 1px var(--aula-line);
     color: var(--aula-text-2);

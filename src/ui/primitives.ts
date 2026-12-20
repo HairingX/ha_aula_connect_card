@@ -28,7 +28,7 @@ import {
 import type { TextKey, Translate } from "../core/i18n.ts";
 import { glue } from "../core/text.ts";
 import type { Child, Day } from "../core/types.ts";
-import type { Fact, TimedEvent } from "../model/blocks.ts";
+import type { Fact, LessonStatus, TimedEvent } from "../model/blocks.ts";
 import type { ChildState } from "../model/child.ts";
 import type { DetailTarget } from "../model/details.ts";
 import { eventKey } from "../model/days.ts";
@@ -219,6 +219,12 @@ export function minis(faces: readonly Face[], ctx: ViewContext, cls = ""): Templ
     ></span
   >`;
 }
+
+/** A lesson's status in a word, and its mark. */
+export const LESSON_STATUSES: Readonly<Record<LessonStatus["kind"], readonly [TextKey, string]>> = {
+  substitute: ["substitute", "mdi:account-switch-outline"],
+  unknown: ["lessonStatusUnknown", "mdi:help-circle-outline"],
+};
 
 /** The icon of an event, by Aula's type. */
 export function eventIcon(type: string): string {

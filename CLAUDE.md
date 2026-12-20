@@ -107,11 +107,15 @@ Agreed with the owner, and broken only where the owner has approved it:
   - An error is worded by its `translation_key`, with its placeholders, and by its code where the
     cards have no words for the key, never by its English `message`; `not_found` says by its key
     what was not found - the login not loaded, the child, the event, the thread, and so on.
-  - A value of a set the API names is read as its fallback - `other`, or `unknown` for a day's
-    facts - where it is none the cards know; ids are integers; every key is there, null where it
-    could not be read. Every period's `end` is excluded - the weeks, the vacations, the requests,
-    the closures, the overlap of a repeat - and the cards show its last day. A day `locked` as
-    `weekend` is not shown; of the times used most, the cards offer four times and five names.
+  - A value of an open enum the cards do not know is read as `unknown`, as the contract's client
+    rule says, and shown as unknown; a way home or a repeat that is unknown is not saved as
+    another, as the user chooses one first. An event's type `other` is Aula's own, and stays a
+    value. Whom a plan names - who collects a child, or the child it goes home with - is read from
+    its `person`; a guardian of the pickup list is offered and sent by Aula's text of them, as
+    plan/save takes it. Ids are integers; every key is there, null where it could not be read.
+    Every period's `end` is excluded - the weeks, the vacations, the requests, the closures, the
+    overlap of a repeat - and the cards show its last day. A day `locked` as `weekend` is not
+    shown; of the times used most, the cards offer four times and five names.
   - The store subscribes each child's week, its dates (`aula_connect/day/subscribe`) and its coming
     and going for this week and next, its dates further on where none of them after today is
     attended, and the 21 days before today only for the last date the child attended - whether it
@@ -122,8 +126,8 @@ Agreed with the owner, and broken only where the owner has approved it:
     clock, as events come only on change, and subscribe again after a lost connection; a
     subscription that ends is made again where its entry is loaded.
   - Notes and birthdays come only from a week plan: without one the cards leave them out, and say
-    nothing of what is important. A lesson with a substitute says so; any other status says
-    nothing.
+    nothing of what is important. A lesson with a substitute says so, and one whose status is
+    unknown says that; any other status says nothing.
   - Every change is sent once, on a tap, through the entry the child's day, the plans or the
     event were read through, with `request_key`, a key of its own, new for every tap and for every
     item a retry sends again; the saves of what is brought, which keep theirs and are never asked

@@ -292,6 +292,7 @@ const LOCK_WORDS: Readonly<Record<RequestDayLock, TextKey>> = {
   today_or_past: "requestDayPast",
   closed: "requestDayClosed",
   deadline: "requestDeadlinePassed",
+  unknown: "requestDayUnknown",
 };
 
 // `items` are the children the row answers for; `named` names them where the day is one answer.

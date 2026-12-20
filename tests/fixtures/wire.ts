@@ -160,9 +160,27 @@ export function wireWeek(data: Wire, message: Wire = {}): Wire {
   };
 }
 
-/** Returns whom a way home names as Aula Connect sends it, from Aula's text alone. */
-export function wirePerson(text: string): Wire {
-  return { text, name: null, relation: null, group: null, kind: null, pickup_id: null, key: null };
+// The made-up guardians, by their names' identity, whom Aula Connect knows a way home's text as.
+const GUARDIANS = new Set(["lise testesen", "peter testesen"]);
+
+/**
+ * Returns whom a way home of `exitType` names as Aula Connect sends it, from Aula's text: the
+ * last part in parentheses is a guardian's relation, or a child's group.
+ */
+export function wirePerson(text: string, exitType: unknown = "picked_up_by"): Wire {
+  const told = /\(([^()]*)\)\s*$/.exec(text)?.[1] ?? null;
+  const name = text.replace(/\([^()]*\)\s*$/, "").trim();
+  const key = name.split(/\s+/).join(" ").toLowerCase();
+  const kind = exitType === "go_home_with" ? "child" : GUARDIANS.has(key) ? "guardian" : null;
+  return {
+    text,
+    name: name || null,
+    relation: kind === "guardian" ? told : null,
+    group: kind === "child" ? told : null,
+    kind,
+    pickup_id: null,
+    key: key || null,
+  };
 }
 
 // Aula's label of a series every two weeks: whether its first week's number is even.
@@ -189,7 +207,10 @@ export function wirePlan(plan: Wire): Wire {
     exit,
     leaves_by: plan.leaves_by ?? exit ?? deciderEnd,
     exit_type: plan.exit_type ?? plan.type ?? null,
-    exit_with: typeof withText === "string" ? wirePerson(withText) : null,
+    exit_with:
+      typeof withText === "string"
+        ? wirePerson(withText, plan.exit_type ?? plan.type)
+        : (withText ?? null),
     self_decider:
       deciderStart !== null && deciderEnd !== null
         ? { start: deciderStart, end: deciderEnd }

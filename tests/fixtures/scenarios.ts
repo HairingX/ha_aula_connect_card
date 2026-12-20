@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import type { Child, DayRange, Task, WeekData } from "../../src/core/types.ts";
+import type { CalendarEvent, Child, DayRange, Task, WeekData } from "../../src/core/types.ts";
 import { subjectKeyOf } from "./keys.ts";
 import { oskarData } from "./oskar.ts";
 import {
@@ -542,7 +542,7 @@ function reminders(data: WeekData): WeekData {
 }
 
 // Whole-day events every child's school has on Friday, after the school photo, and birthdays.
-const WHOLE_DAY: readonly [title: string, type: string][] = [
+const WHOLE_DAY: readonly [title: string, type: CalendarEvent["type"]][] = [
   ["Motionsdag", "event"],
   ["Tur til Naturcenter Vestskoven", "excursion"],
   ["Halloween-fest", "event"],
@@ -563,7 +563,7 @@ function crowded(data: WeekData, count: number, names: readonly string[]): WeekD
   };
 }
 
-function timed(id: string, title: string, start: string, end: string, type: string) {
+function timed(id: string, title: string, start: string, end: string, type: CalendarEvent["type"]) {
   return {
     id: idOf(id),
     start: local("2026-10-30", start),
@@ -576,7 +576,13 @@ function timed(id: string, title: string, start: string, end: string, type: stri
   };
 }
 
-function note(date: string, id: number, type: string, subject: string, content: string): Task {
+function note(
+  date: string,
+  id: number,
+  type: Task["type"],
+  subject: string,
+  content: string,
+): Task {
   return {
     id: String(id),
     date,

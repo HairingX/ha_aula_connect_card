@@ -37,10 +37,10 @@ function drawnBlocks(blocks: readonly BlockId[]): BlockId[] {
   return [...new Set(blocks.map((id) => (id === "pack" ? "task" : id)))];
 }
 
-/** A lesson's status as shown: a substitute teacher. */
+/** A lesson's status as shown: a substitute teacher, or a status the cards do not know. */
 export interface LessonStatus {
-  /** A substitute teacher. */
-  readonly kind: "substitute";
+  /** A substitute teacher, or a status not known. */
+  readonly kind: "substitute" | "unknown";
 }
 
 /** A row of a day's timetable with lessons: one, or back-to-back ones that are the same. */

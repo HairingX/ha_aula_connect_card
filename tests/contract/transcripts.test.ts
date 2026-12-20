@@ -168,7 +168,7 @@ describe("the integration's transcripts, read by the cards", () => {
         const range = event as { start: string; end: string };
         for (const day of childDaysOf(event, range).days) {
           const presence = presenceOf(day, ctx);
-          const tile = tileOf(day, undefined, ctx);
+          const tile = tileOf(day, ctx);
           const words = [
             ...(presence ? [da(presence.key, { time: presence.time ?? "" })] : []),
             ...(tile.closure ? [da("closedNamed", { name: tile.closure })] : []),

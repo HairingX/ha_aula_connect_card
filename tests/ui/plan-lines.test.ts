@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Plan, PlansData } from "../../src/core/types.ts";
+import type { Person, Plan } from "../../src/core/types.ts";
 import {
   dayLine,
   hoursLine,
@@ -13,41 +13,36 @@ import {
   whoText,
 } from "../../src/ui/plan-lines.ts";
 import { clockSpan, clockText, readClock } from "../../src/ui/primitives.ts";
-import { plansOf, THURSDAYS_PLAN } from "../fixtures/plans.ts";
+import { THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 
 const scenario = scenarioNamed("thu-1000");
 const DA = contextOf(scenario);
 const EN = contextOf(scenario, "en");
-const DATA = plansOf({
-  child_id: 1001,
-  start: "2026-10-26",
-  end: "2026-10-31",
-}) as unknown as PlansData;
 const TODAY = "2026-10-29";
+
+// Whom a way home names, as Aula Connect tells it of Aula's text "Name (what)".
+function person(text: string, kind: Person["kind"]): Person {
+  const [, name = text, told = null] = /^(.*?)\s*(?:\(([^()]*)\))?$/.exec(text) ?? [];
+  return {
+    text,
+    name,
+    relation: kind === "guardian" || kind === "pickup_name" ? told : null,
+    group: kind === "child" ? told : null,
+    kind,
+    pickup_id: kind === "pickup_name" ? 501 : null,
+    key: name.toLowerCase(),
+  };
+}
 
 function plan(changes: Partial<Plan>): Plan {
   return { ...THURSDAYS_PLAN, ...changes };
 }
 
 describe("a plan in a line", () => {
-  it("says who collects a parent by what they are, and a parent without a relation by name", () => {
-    expect(whoText("Lise Testesen (Mor)", DATA)).toBe("Mor");
-    const nameless: PlansData = {
-      ...DATA,
-      pickup: {
-        parents: [{ name: "Lise Testesen", relation: "", key: "lise testesen" }],
-        others: [],
-      },
-    };
-    expect(whoText("Lise Testesen", nameless)).toBe("Lise Testesen");
-    expect(whoText("Mormor Grethe", DATA)).toBe("Mormor Grethe");
-  });
-
   it("says how a child goes home, with what is told of it", () => {
-    const leave = (changes: Partial<Plan>): string | undefined =>
-      leaveText(plan(changes), DATA, DA);
+    const leave = (changes: Partial<Plan>): string | undefined => leaveText(plan(changes), DA);
     expect(leave({})).toBe("Hentes 15.30 af Mor");
     expect(leave({ exit: null })).toBe("Hentes af Mor");
     expect(leave({ exit_with: null })).toBe("Går 15.30");
@@ -56,7 +51,7 @@ describe("a plan in a line", () => {
     expect(leave({ exit_type: "send_home", exit: null })).toBe("Send hjem");
     expect(leave({ exit_type: "send_home" })).toBe("Sendes hjem 15.30");
     expect(leave({ exit_type: "go_home_with", exit_with: null })).toBe("Gå hjem med");
-    expect(leave({ exit_type: "go_home_with", exit_with: "Viggo Holm" })).toBe(
+    expect(leave({ exit_type: "go_home_with", exit_with: person("Viggo Holm", "child") })).toBe(
       "Går hjem med Viggo Holm 15.30",
     );
     expect(leave({ exit_type: null })).toBe("Går 15.30");
@@ -73,13 +68,36 @@ describe("a plan in a line", () => {
   });
 
   it("joins what is told, and says a day with none", () => {
-    expect(planLine(plan({ entry: null, outside_opening_hours: true }), DATA, DA)).toBe(
+    expect(planLine(plan({ entry: null, outside_opening_hours: true }), DA)).toBe(
       "Hentes 15.30 af Mor · hver uge til 17.\u00a0dec. · Uden for åbningstiden",
     );
-    expect(dayLine(null, DATA, DA)).toBe("Ingen tider");
+    expect(dayLine(null, DA)).toBe("Ingen tider");
+    expect(dayLine(plan({ entry: null, exit_type: null, exit: null, repeat: "never" }), DA)).toBe(
+      "Ingen tider",
+    );
+  });
+});
+
+describe("who_is_shown_from_person", () => {
+  it("says a guardian by what they are, a child or a name saved by its name, and else Aula's text", () => {
+    expect(whoText(person("Lise Testesen (Mor)", "guardian"))).toBe("Mor");
+    expect(whoText({ ...person("Lise Testesen", "guardian"), relation: null })).toBe(
+      "Lise Testesen",
+    );
+    expect(whoText(person("Oliver Jensen (3.A)", "child"))).toBe("Oliver Jensen");
+    expect(whoText(person("Mormor Grethe (Mormor)", "pickup_name"))).toBe("Mormor Grethe");
+    expect(whoText(person("Nabo Hans", null))).toBe("Nabo Hans");
+    expect(whoText({ ...person("(?)", null), name: null })).toBe("(?)");
+  });
+
+  it("says who collects and whom a child goes home with from the person told", () => {
+    expect(leaveText(plan({}), DA)).toBe("Hentes 15.30 af Mor");
     expect(
-      dayLine(plan({ entry: null, exit_type: null, exit: null, repeat: "never" }), DATA, DA),
-    ).toBe("Ingen tider");
+      leaveText(
+        plan({ exit_type: "go_home_with", exit_with: person("Oliver Jensen (3.A)", "child") }),
+        DA,
+      ),
+    ).toBe("Går hjem med Oliver Jensen 15.30");
   });
 });
 

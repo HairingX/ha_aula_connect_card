@@ -115,6 +115,7 @@ export function comboField(options: ComboOptions): TemplateResult {
   const others = new Map<string, { label: string; kids: ComboKid[] }>();
   for (const kid of kids) {
     for (const parent of kid.data.pickup.parents) {
+      // A guardian is offered once for each text Aula lists them by, as that text is what is sent.
       const found = parents.get(parentValue(parent)) ?? {
         label: parent.name,
         hint: parent.relation,

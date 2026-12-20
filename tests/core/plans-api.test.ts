@@ -85,7 +85,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
     });
   });
 
-  it("reads what it does not know as nothing, or as a lock it cannot name", () => {
+  it("reads a value of a set it does not know as unknown, and what is missing as nothing", () => {
     sendingOffContract();
     expect(
       plansOf(
@@ -123,7 +123,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
           date: "2026-10-31",
           plan: {
             id: null,
-            exit_type: null,
+            exit_type: "unknown",
             entry: null,
             exit: null,
             exit_with: null,
@@ -131,7 +131,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             self_decider_end: null,
             comment: null,
             spare_time: null,
-            repeat: "never",
+            repeat: "unknown",
             in_series: false,
             repeat_from: null,
             repeat_to: null,
@@ -139,7 +139,7 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             leaves_by: null,
             outside_opening_hours: false,
           },
-          locked: "unsupported",
+          locked: "unknown",
           bounds: null,
           listed: [],
         },
@@ -153,6 +153,15 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       },
       often: { entry: [], exit: [], picked_up_by: [] },
     });
+  });
+
+  it("reads a series without its repeat as repeating in a way unknown", () => {
+    sendingOffContract();
+    const read = plansOf(
+      { days: [{ date: "2026-10-31", plan: { series: { start: "2026-10-31" } } }] },
+      RANGE,
+    );
+    expect(read.days[0]?.plan?.repeat).toBe("unknown");
   });
 
   it("takes nothing it does not know: the range asked, no days, nothing offered, no custody", () => {

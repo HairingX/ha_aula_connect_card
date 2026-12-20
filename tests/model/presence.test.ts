@@ -19,6 +19,7 @@ import {
 } from "../../src/model/presence.ts";
 import { FRIDAY_PLAN, plansOf as fixture, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { wirePlans } from "../fixtures/wire.ts";
+import { present } from "../fake-hass.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
 
@@ -119,10 +120,19 @@ describe("a day's values", () => {
       valuesOf({ ...FRIDAY_PLAN, spare_time: { start: "13:00", end: "14:00", comment: null } }),
     ).toMatchObject({ spareComment: "" });
     expect(
-      valuesOf({ ...THURSDAYS_PLAN, exit_type: "go_home_with", exit_with: "Alma" }),
+      valuesOf({
+        ...THURSDAYS_PLAN,
+        exit_type: "go_home_with",
+        exit_with: { ...present(THURSDAYS_PLAN.exit_with), text: "Alma", kind: "child" },
+      }),
     ).toMatchObject({
       who: "",
       with: "Alma",
+    });
+    expect(valuesOf({ ...THURSDAYS_PLAN, exit_type: "unknown", repeat: "unknown" })).toMatchObject({
+      type: null,
+      who: "",
+      repeat: "never",
     });
     expect(valuesOf({ ...THURSDAYS_PLAN, exit_with: null })).toMatchObject({ who: "" });
     expect(NONE).toMatchObject({ type: null, repeat: "never", spare: false, repeatTo: "" });
@@ -253,9 +263,46 @@ describe("a value of several children", () => {
 describe("a plan made from what is saved", () => {
   it("tells no time the child leaves by, as only Aula Connect tells it", () => {
     const request = requestOf(valuesOf(FRIDAY_PLAN), "2026-10-30", undefined);
-    expect(planOf(request).leaves_by).toBeNull();
+    expect(planOf(request, IDA).leaves_by).toBeNull();
     expect(
-      planOf(requestOf(values({ spare: true }), "2026-10-30", undefined)).spare_time,
+      planOf(requestOf(values({ spare: true }), "2026-10-30", undefined), IDA).spare_time,
     ).toBeNull();
+  });
+});
+
+describe("who_is_shown_from_person, of a plan written", () => {
+  it("names a guardian or a name saved as the pickup list holds them, and anyone else by the text", () => {
+    const written = (who: string): ReturnType<typeof planOf>["exit_with"] =>
+      planOf(
+        requestOf(values({ type: "picked_up_by", exit: "15:30", who }), "2026-10-30", undefined),
+        IDA,
+      ).exit_with;
+    expect(written("Lise Testesen (Mor)")).toEqual({
+      text: "Lise Testesen (Mor)",
+      name: "Lise Testesen",
+      relation: "Mor",
+      group: null,
+      kind: "guardian",
+      pickup_id: null,
+      key: "lise testesen",
+    });
+    expect(written("Mormor Grethe")).toEqual({
+      text: "Mormor Grethe",
+      name: "Mormor Grethe",
+      relation: null,
+      group: null,
+      kind: "pickup_name",
+      pickup_id: 501,
+      key: "mormor grethe",
+    });
+    expect(written("Faster Inge")).toEqual({
+      text: "Faster Inge",
+      name: null,
+      relation: null,
+      group: null,
+      kind: null,
+      pickup_id: null,
+      key: null,
+    });
   });
 });

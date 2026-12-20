@@ -386,7 +386,7 @@ export function idOf(word: string): number {
 export function allDay(
   id: string | number,
   title: string,
-  type: string,
+  type: CalendarEvent["type"],
   first: string,
   last: string,
 ): CalendarEvent {

@@ -1176,6 +1176,12 @@ login it reads that kind through, your own first.
 The dashboard speaks Aula Connect's websocket API 1, as Aula Connect's
 [`docs/websocket-api.md`](https://github.com/HairingX/ha_aula_connect/blob/main/docs/websocket-api.md)
 describes it. Every period's `end` is the day after its last, and the dashboard shows the last.
+A value Aula Connect sends that the dashboard does not know is read as `unknown`, as the API's
+client rule says, and shown as unknown: **Presence unknown**, **Day unknown** on the week's day,
+**Status unknown** on a lesson, **Way home unknown**, **Locked, reason unknown**, **Answer
+unknown**; a way home or a repeat that is unknown is not saved as another until one is chosen.
+Who collects a child and the child it goes home with are read from the `person` Aula Connect
+sends: a guardian by their relation, anyone else by the name, else as Aula wrote it.
 
 - `aula_connect/info`, first on every connection and again after every reconnect: where Aula
   Connect speaks another API, or is older than the dashboard needs, the dashboard says which to

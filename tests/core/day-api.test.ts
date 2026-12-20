@@ -149,7 +149,7 @@ describe("a child's days", () => {
 });
 
 describe("plan_parsed_into_the_old_internal_fields", () => {
-  it("reads the shared plan as the cards hold a plan: its way home's text, its series' days", () => {
+  it("reads the shared plan as the cards hold a plan: its way home's person, its series' days", () => {
     const [event] = events("aula_connect/day/subscribe", S11);
     const { days } = childDaysOf(event, { start: "2026-12-07", end: "2026-12-14" });
     expect(days[0]?.planned).toEqual({
@@ -157,7 +157,15 @@ describe("plan_parsed_into_the_old_internal_fields", () => {
       exit_type: "go_home_with",
       entry: "07:45",
       exit: "14:00",
-      exit_with: "Oliver Jensen (3.A)",
+      exit_with: {
+        text: "Oliver Jensen (3.A)",
+        name: "Oliver Jensen",
+        relation: null,
+        group: "3.A",
+        kind: "child",
+        pickup_id: null,
+        key: "oliver jensen",
+      },
       self_decider_start: null,
       self_decider_end: null,
       comment: null,

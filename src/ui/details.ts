@@ -26,6 +26,7 @@ import {
   aula,
   icon,
   label,
+  LESSON_STATUSES,
   listOf,
   loading,
   segments,
@@ -61,7 +62,8 @@ const ANSWERS: Readonly<Record<EventAnswerRead, readonly [TextKey, string]>> = {
   declined: ["answerDeclined", "mdi:close-circle-outline"],
   waiting: ["answerWaiting", "mdi:help-circle-outline"],
   tentative: ["answerTentative", "mdi:help-circle-outline"],
-  other: ["answerOther", "mdi:reply-outline"],
+  blocked: ["answerBlocked", "mdi:cancel"],
+  unknown: ["answerUnknown", "mdi:help-circle-outline"],
 };
 
 function dayText(day: Day, ctx: ViewContext): string {
@@ -93,7 +95,10 @@ function lesson(
       ? [
           row(
             t("change"),
-            label(html`${icon("mdi:account-switch-outline")}${t("substitute")}`, "warning"),
+            label(
+              html`${icon(LESSON_STATUSES[status.kind][1])}${t(LESSON_STATUSES[status.kind][0])}`,
+              "warning",
+            ),
           ),
         ]
       : []),

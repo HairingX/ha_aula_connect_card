@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { StoreSnapshot } from "../../src/core/store.ts";
+import type { CalendarEvent } from "../../src/core/types.ts";
 import { TIMETABLE_FIRST } from "../../src/model/blocks.ts";
 import {
   extraWeeks,
@@ -259,7 +260,7 @@ describe("the week card", () => {
     const entry = snapshot.data.get(key);
     if (!entry?.data) throw new Error("no data");
     const base = without(entry.data, "2026-10-31", "2026-11-01");
-    const football = {
+    const football: CalendarEvent = {
       id: "f",
       start: local("2026-11-01", "10:00"),
       end: local("2026-11-01", "12:00"),
