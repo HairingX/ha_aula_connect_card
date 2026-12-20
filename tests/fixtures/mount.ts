@@ -109,8 +109,9 @@ export async function mount(
     // The coming and going is answered by a test's commands alone.
     if (message.type === "aula_connect/plan/subscribe") return undefined;
     const child = present(children.find((known) => known.child_id === message.child_id));
-    const weekOf = (start: string) =>
-      options.week ? options.week(child, start) : item.data(child);
+    // A scenario's data is the same for every week asked, and costly to make for each of them.
+    const data = options.week ? undefined : item.data(child);
+    const weekOf = (start: string) => (options.week ? options.week(child, start) : data);
     if (message.type !== "aula_connect/day/subscribe") return weekOf(String(message.start));
     if (options.holdDays === true) return undefined;
     const range = { start: String(message.start), end: String(message.end) };

@@ -220,9 +220,15 @@ export function weekDays(
   more: (date: string) => Wire = () => ({}),
 ): Wire {
   const timetable = (data?.lessons?.length ?? 0) > 0;
+  // Each lesson's date is worked out once, as a range may span many weeks.
+  const dated = (data?.lessons ?? []).map((lesson) => ({
+    lesson,
+    date: dayOf(new Date(lesson.start), ZONE),
+  }));
   return daysEvent(range, (date) => {
-    const lessons = (data?.lessons ?? [])
-      .filter((lesson) => dayOf(new Date(lesson.start), ZONE) === date)
+    const lessons = dated
+      .filter((each) => each.date === date)
+      .map((each) => each.lesson)
       .sort((a, b) => a.start.localeCompare(b.start));
     const holiday = (data?.events ?? []).find(
       (event) =>
