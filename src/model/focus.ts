@@ -1,15 +1,15 @@
 /**
- * The focus day: the school day that matters now. It is today, when today is a school day, until
- * the children's day is over; from then, and on days without school, it is the next school day.
- * One rule serves every card, per child, as two children's schools can have different holidays,
- * and a day ahead the child is off is never its next school day.
+ * The focus day: the date that matters now. It is today, when the child attends today, until the
+ * children's day is over; from then, and on dates the child does not attend, it is the next date
+ * Aula Connect tells it attends. One rule serves every card, per child, as two children's schools
+ * can have different holidays.
  *
  * @packageDocumentation
  */
 
-import { addDays, localTime } from "../core/dates.ts";
+import { addDays } from "../core/dates.ts";
 import type { Day } from "../core/types.ts";
-import { isSchoolDay, isTimetabled, NEVER_OFF, type DayView, type OffOf } from "./days.ts";
+import type { ChildDays } from "./facts.ts";
 
 /**
  * Why a day is in focus, as its title says: "I dag", "I morgen", or its weekday; `browsed` is
@@ -21,17 +21,17 @@ export type FocusReason = "today" | "tomorrow" | "next_school_day" | "browsed" |
 export interface Focus {
   /** The day it is now. */
   readonly today: Day;
-  /** The focus day; undefined when no known day is a school day. */
+  /** The focus day; undefined when no date told is attended. */
   readonly day: Day | undefined;
   /** Why the day is in focus; "none" without one. */
   readonly reason: FocusReason;
-  /** Whether today is over, so that the next school day matters. */
+  /** Whether today is over, so that the next date attended matters. */
   readonly todayOver: boolean;
-  /** Whether the data has today, as it has not before it has come. */
+  /** Whether today's date is told, as it is not before it has come. */
   readonly known: boolean;
-  /** The last day looked at: today while today is not known. */
+  /** The last date looked at: today while today is not told. */
   readonly horizon: Day;
-  /** The days from today passed over to reach the focus day, or up to the horizon. */
+  /** The dates from today passed over to reach the focus day, or up to the horizon. */
   readonly skipped: readonly Day[];
 }
 
@@ -39,22 +39,18 @@ export interface Focus {
 export interface FocusInput {
   /** The day it is now. */
   readonly today: Day;
-  /** Whether today is over, so that the next school day matters. */
+  /** Whether today is over, so that the next date attended matters. */
   readonly todayOver: boolean;
-  /** The days of the range, in order. */
-  readonly days: readonly DayView[];
-  /** Why the child is off on a day after today, where it is; never off where left out. */
-  readonly off?: OffOf;
+  /** The child's dates as Aula Connect tells them. */
+  readonly dates: ChildDays;
 }
 
 /**
- * Chooses the focus day: the first known school day from today, passing over today once it is
- * over, and every later day the child is off. Friday once over, Saturday and Sunday therefore
- * focus the Monday after.
+ * Chooses the focus day: the first date from today Aula Connect tells the child attends, passing
+ * over today once it is over. A date whose attendance is not known is passed over as well.
  */
-export function chooseFocus({ today, todayOver, days, off = NEVER_OFF }: FocusInput): Focus {
-  const first = days.findIndex((view) => view.day === today);
-  if (first < 0 || days[first]?.known !== true) {
+export function chooseFocus({ today, todayOver, dates }: FocusInput): Focus {
+  if (!dates.has(today)) {
     return {
       today,
       day: undefined,
@@ -65,36 +61,18 @@ export function chooseFocus({ today, todayOver, days, off = NEVER_OFF }: FocusIn
       skipped: [],
     };
   }
-  const timetabled = isTimetabled(days);
   const skipped: Day[] = [];
   let horizon = today;
-  for (const view of days.slice(first)) {
-    if (!view.known) break;
-    horizon = view.day;
-    // Today is the children's while any child's day goes on: the day off says it is closed.
-    const school = isSchoolDay(view, timetabled, view.day === today ? NEVER_OFF : off);
-    if (school && !(view.day === today && todayOver)) {
+  for (let day = today; dates.has(day); day = addDays(day, 1)) {
+    horizon = day;
+    if (dates.get(day)?.attends === true && !(day === today && todayOver)) {
       const reason =
-        view.day === today
-          ? "today"
-          : view.day === addDays(today, 1)
-            ? "tomorrow"
-            : "next_school_day";
-      return { today, day: view.day, reason, todayOver, known: true, horizon, skipped };
+        day === today ? "today" : day === addDays(today, 1) ? "tomorrow" : "next_school_day";
+      return { today, day, reason, todayOver, known: true, horizon, skipped };
     }
-    skipped.push(view.day);
+    skipped.push(day);
   }
   return { today, day: undefined, reason: "none", todayOver, known: true, horizon, skipped };
-}
-
-/** Chooses the focus day at an instant, in the time zone times are shown in. */
-export function focusAt(
-  now: Date,
-  zone: string,
-  todayOver: boolean,
-  days: readonly DayView[],
-): Focus {
-  return chooseFocus({ today: localTime(now, zone).day, todayOver, days });
 }
 
 /** How long after a touch the focus day stays as it was, so it never changes under a finger. */

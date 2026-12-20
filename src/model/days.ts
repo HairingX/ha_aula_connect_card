@@ -1,11 +1,10 @@
 /**
- * A child's data as days: what is on each day of the range, which days are holidays, which the
- * child is off, and which are school days.
+ * A child's data as days: what is on each day of the range.
  *
  * @packageDocumentation
  */
 
-import { addDays, dayOf, daysBetween, instant, isDay, isWeekend } from "../core/dates.ts";
+import { addDays, dayOf, daysBetween, instant, isDay } from "../core/dates.ts";
 import type {
   Birthday,
   CalendarEvent,
@@ -13,11 +12,10 @@ import type {
   DayRange,
   Lesson,
   PackItem,
-  PlanDay,
   Task,
   WeekData,
 } from "../core/types.ts";
-import type { DayHours } from "./hours.ts";
+import type { ChildDays } from "./facts.ts";
 
 /** Everything on one day. */
 export interface DayView {
@@ -29,19 +27,13 @@ export interface DayView {
   readonly lessons: readonly Lesson[];
   /** The week plan's notes for the day, as Meebook sends them. */
   readonly notes: readonly Task[];
-  /** The events on the day: all-day ones first, holidays first among them, then by start. */
+  /** The events on the day: all-day ones first, then by start. */
   readonly events: readonly CalendarEvent[];
   /** The birthdays on the day. */
   readonly birthdays: readonly Birthday[];
   /** What the child brings, as Aula Connect works it out. */
   readonly pack: readonly PackItem[];
 }
-
-/** The event types that make a day a holiday when they cover it all day. */
-export const HOLIDAY_TYPES: readonly string[] = ["holiday", "presence_holiday"];
-
-/** The event types that are not school: holidays, and the registration of a child's vacation. */
-export const NOT_SCHOOL_TYPES: readonly string[] = [...HOLIDAY_TYPES, "vacation_registration"];
 
 /**
  * Returns what names an event among those listed: its id, and the day of its time where it
@@ -51,19 +43,10 @@ export function eventKey(event: Pick<CalendarEvent, "id" | "occurrence">): strin
   return event.occurrence ? `${String(event.id)}-${event.occurrence}` : String(event.id);
 }
 
-/** Tells whether an event makes the days it covers holidays. */
-export function isHolidayEvent(event: CalendarEvent): boolean {
-  return event.all_day && HOLIDAY_TYPES.includes(event.type);
-}
-
-/** Tells whether an event is something at school, which makes a weekday a school day. */
-export function isSchoolEvent(event: CalendarEvent): boolean {
-  return !NOT_SCHOOL_TYPES.includes(event.type);
-}
-
-/** Returns the holiday event covering a day, if any. */
-export function holidayOf(view: DayView): CalendarEvent | undefined {
-  return view.events.find(isHolidayEvent);
+/** Returns the holiday event Aula Connect tells covers a day, where the day has it. */
+export function holidayOf(view: DayView, dates: ChildDays): CalendarEvent | undefined {
+  const id = dates.get(view.day)?.holiday?.event_id;
+  return id === undefined ? undefined : view.events.find((event) => event.id === id);
 }
 
 /** Returns the days an event is on, from its first to its last, in a time zone. */
@@ -124,11 +107,7 @@ function startTime(item: { start: string }): number {
 }
 
 function eventOrder(a: CalendarEvent, b: CalendarEvent): number {
-  return (
-    Number(b.all_day) - Number(a.all_day) ||
-    Number(isHolidayEvent(b)) - Number(isHolidayEvent(a)) ||
-    startTime(a) - startTime(b)
-  );
+  return Number(b.all_day) - Number(a.all_day) || startTime(a) - startTime(b);
 }
 
 /**
@@ -163,49 +142,7 @@ export function buildDays(data: WeekData | undefined, range: DayRange, zone: str
   return days;
 }
 
-/** Tells whether any known day of the range has a lesson: whether the school keeps its timetable in Aula. */
-export function isTimetabled(days: readonly DayView[]): boolean {
-  return days.some((view) => view.known && view.lessons.length > 0);
-}
-
 /** Tells whether a day has lessons. */
 export function heldLessons(view: DayView): boolean {
   return view.lessons.length > 0;
-}
-
-/** Why a child is off on a day: its institution is closed, or the child is on vacation. */
-export type DayOff = "closed" | "vacation";
-
-/** Returns why a child is off on a day; undefined where it is not. */
-export type OffOf = (day: Day) => DayOff | undefined;
-
-/** A child never off. */
-export const NEVER_OFF: OffOf = () => undefined;
-
-/**
- * Returns why a child is off on `day`, by its coming and going that day and its institution's
- * hours: on vacation, or closed, where either tells it. A weekend's hours closed are no closure.
- */
-export function dayOff(
-  day: Day,
-  planned: PlanDay | undefined,
-  hours: DayHours | undefined,
-): DayOff | undefined {
-  if (planned?.locked === "vacation") return "vacation";
-  if (planned?.locked === "closed") return "closed";
-  return hours?.closed === true && !isWeekend(day) ? "closed" : undefined;
-}
-
-/**
- * Tells whether a day is a school day. A day the child is off, by `off`, never is; else lessons
- * decide; a holiday, a Saturday or a Sunday without them is not one. Where the school keeps its
- * timetable in Aula, a weekday without lessons is one when it has a week-plan note or a school
- * event, as a camp, trip or sports day has; where it does not, every weekday is.
- */
-export function isSchoolDay(view: DayView, timetabled: boolean, off: OffOf = NEVER_OFF): boolean {
-  if (off(view.day) !== undefined) return false;
-  if (heldLessons(view)) return true;
-  if (holidayOf(view) !== undefined || isWeekend(view.day)) return false;
-  const event = view.events.some(isSchoolEvent);
-  return !timetabled || view.notes.length > 0 || event;
 }

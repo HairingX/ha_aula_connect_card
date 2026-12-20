@@ -40,8 +40,12 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, FamilyV
     return resolveImportantConfig(raw);
   }
 
-  protected override view(snapshot: StoreSnapshot, config: CommonConfig): FamilyView {
-    return familyView(snapshot, config.children);
+  protected override view(
+    snapshot: StoreSnapshot,
+    config: CommonConfig,
+    ctx: ViewContext,
+  ): FamilyView {
+    return familyView(snapshot, config.children, ctx.today);
   }
 
   // After ten minutes without a touch on a wall, every area is shown again.

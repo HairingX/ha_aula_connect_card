@@ -129,7 +129,7 @@ import {
   readClock,
   whenText,
 } from "./primitives.ts";
-import { reportable, SickWindow, undoable, type SickTarget } from "./sick.ts";
+import { reportable, SickWindow, undoAllowed, type SickTarget } from "./sick.ts";
 
 /** A child of the family as the sheet may offer it. */
 export interface SheetChild {
@@ -475,8 +475,9 @@ class Sheet {
 
   #hoursOf(child: Child): Kid["hours"] {
     const found = this.#host.hours(child, this.#day).data?.days.find((d) => d.date === this.#day);
-    return found && !found.closed && found.open !== null && found.close !== null
-      ? { open: found.open, close: found.close }
+    const hours = found?.institution.open === true ? found.institution.hours : null;
+    return hours?.open != null && hours.close != null
+      ? { open: hours.open, close: hours.close }
       : undefined;
   }
 
@@ -723,7 +724,7 @@ class Sheet {
           t("kgDiscardKeeps", {
             name: possessive(kid.name, ctx),
             day,
-            line: dayLine(kid.on.day.plan, kid.on.data, this.#day, ctx),
+            line: dayLine(kid.on.day.plan, kid.on.data, ctx),
           }),
         )
       : others.length > 0
@@ -816,7 +817,7 @@ class Sheet {
                             name: possessive(name, ctx),
                             day: formatWeekdayShortDate(this.#day, ctx.language),
                           })
-                        : dayLine(saved.plan, saved.data, this.#day, ctx)
+                        : dayLine(saved.plan, saved.data, ctx)
                     }</span
                   >
                 </span>
@@ -1024,7 +1025,7 @@ class Sheet {
 
   #sickChips(kids: readonly Kid[], ctx: ViewContext): unknown {
     if (this.#day !== ctx.today || this.#host.sick() === undefined) return nothing;
-    const sick = kids.filter((kid) => kid.item.family.today?.sick.sick_today === true);
+    const sick = kids.filter((kid) => kid.item.family.child.sick_report?.reported === true);
     if (sick.length === 0) return nothing;
     const online = this.#host.online();
     return html`<ul class="kg-sick">
@@ -1035,7 +1036,7 @@ class Sheet {
               >${kid.name} · ${ctx.t("sickToday")}</span
             >
             ${
-              undoable(kid.item.family)
+              undoAllowed(kid.item.family)
                 ? html`<button
                     class="text-button"
                     type="button"
@@ -3050,7 +3051,7 @@ class Sheet {
           <p class="detail-meta">${kid.name}, ${formatDay(this.#day, ctx.language)}</p>
         </div>
       </header>
-      <p>${t("kgDeleteSays", { name, day, line: planLine(plan, kid.on.data, this.#day, ctx) })}</p>
+      <p>${t("kgDeleteSays", { name, day, line: planLine(plan, kid.on.data, ctx) })}</p>
       <p class="window-note">${t("kgCannotUndo")}</p>
       ${step.busy ? html`<p class="window-note">${t("kgDeletingNow", { name })}</p>` : nothing}
       ${
@@ -3174,6 +3175,7 @@ const LOCKED_TEXTS: Readonly<Record<PlanLock, TextKey>> = {
   weekend: "kgLockedWeekend",
   vacation: "kgLockedVacation",
   closed: "kgLockedClosed",
+  no_custody: "kgLockedNoCustody",
   too_far: "kgLockedTooFar",
   unsupported: "kgLockedUnsupported",
 };

@@ -6,7 +6,7 @@
  */
 
 import type { ViewContext } from "../core/context.ts";
-import { formatShortDate, formatWeekday, weekNumber } from "../core/dates.ts";
+import { formatShortDate, formatWeekday } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Day, Plan, PlanLock, PlansData, PlanType } from "../core/types.ts";
 import { parentValue } from "../model/plans.ts";
@@ -18,6 +18,7 @@ export const LOCKS: Readonly<Record<PlanLock, TextKey>> = {
   weekend: "planLockWeekend",
   vacation: "planLockVacation",
   closed: "planLockClosed",
+  no_custody: "planLockNoCustody",
   too_far: "planLockTooFar",
   unsupported: "planLockUnsupported",
 };
@@ -60,16 +61,21 @@ export function leaveText(plan: Plan, data: PlansData, ctx: ViewContext): string
   }
 }
 
-/** Returns how a plan repeats, as "every week until Dec 18"; undefined for one day alone. */
-export function repeatText(plan: Plan, day: Day, ctx: ViewContext): string | undefined {
+/**
+ * Returns how a plan repeats, as "every week until Dec 18", the weeks of one every two weeks as
+ * Aula names them; undefined for one day alone.
+ */
+export function repeatText(plan: Plan, ctx: ViewContext): string | undefined {
   const { t } = ctx;
   if (plan.repeat === "never") return undefined;
   const how =
     plan.repeat === "weekly"
       ? t("planEveryWeek")
-      : weekNumber(day) % 2 === 0
+      : plan.parity === "even"
         ? t("planEvenWeeks")
-        : t("planOddWeeks");
+        : plan.parity === "odd"
+          ? t("planOddWeeks")
+          : t("planEvery2Weeks");
   return plan.repeat_to === null
     ? how
     : `${how} ${t("planRepeatUntil", { day: formatShortDate(plan.repeat_to, ctx.language) })}`;
@@ -86,14 +92,14 @@ export function seriesText(plan: Plan, day: Day, ctx: ViewContext): string {
 }
 
 /** Returns a day's plan in a line, as "Kommer 08.00 · Hentes 15.30 af Mor · hver uge". */
-export function planLine(plan: Plan, data: PlansData, day: Day, ctx: ViewContext): string {
+export function planLine(plan: Plan, data: PlansData, ctx: ViewContext): string {
   const { t } = ctx;
   return [
     plan.entry === null ? undefined : t("planComes", { time: clockText(plan.entry, ctx) }),
     leaveText(plan, data, ctx),
     plan.spare_time &&
       t("planSpareLine", { span: clockSpan(plan.spare_time.start, plan.spare_time.end, ctx) }),
-    repeatText(plan, day, ctx),
+    repeatText(plan, ctx),
     plan.outside_opening_hours ? t("planOutside") : undefined,
   ]
     .filter((part): part is string => part !== undefined && part !== null)
@@ -101,8 +107,8 @@ export function planLine(plan: Plan, data: PlansData, day: Day, ctx: ViewContext
 }
 
 /** Returns a day's plan in a line, or that it has none: "Ingen tider". */
-export function dayLine(plan: Plan | null, data: PlansData, day: Day, ctx: ViewContext): string {
-  const line = plan ? planLine(plan, data, day, ctx) : "";
+export function dayLine(plan: Plan | null, data: PlansData, ctx: ViewContext): string {
+  const line = plan ? planLine(plan, data, ctx) : "";
   return line === "" ? ctx.t("planNone") : line;
 }
 

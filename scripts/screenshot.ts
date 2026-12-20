@@ -62,7 +62,18 @@ import {
   VACATIONS,
 } from "../tests/fixtures/family.ts";
 import { GO_HOME_WITH, plansOf } from "../tests/fixtures/plans.ts";
-import { type Wire, wireChild, wirePlans, wireToday, wireWeek } from "../tests/fixtures/wire.ts";
+import { type Wire, wireChild, wirePlans, wireWeek } from "../tests/fixtures/wire.ts";
+import {
+  daysWith,
+  listedVacations,
+  sickChecked,
+  todayFacts,
+  toldByPlans,
+  wireOpening,
+  wireVacations,
+  type OpeningTold,
+  type TodayTold,
+} from "../tests/fixtures/days.ts";
 import {
   EVENT_DETAILS,
   local,
@@ -181,7 +192,7 @@ interface Shot {
   /** Buttons in the window to tap, options of a list to choose, or fields to type into, in order, after it opened. */
   readonly then?: readonly (string | Typed)[];
   /** The children's day as it is now, when not the made-up one. */
-  readonly today?: (child: Child) => Record<string, unknown>;
+  readonly today?: (child: Child) => TodayTold;
   /** What `aula_connect/event` answers, by the event's id, over the made-up events. */
   readonly events?: Readonly<Record<number, unknown>>;
   /** What commands answer, over the made-up answers, as `answers` in the page has them. */
@@ -1289,7 +1300,7 @@ function family(width: number): Shot[] {
       ...SICK_ONLY,
       today: (child) => ({
         ...familyToday(child),
-        sick: { route: "aula", today: true, since: "2026-10-28", wrote_yesterday: true },
+        sick: { route: "aula", sick_today: true, since: "2026-10-28", wrote_yesterday: true },
       }),
       dialog: SICK,
       then: [IDA_SICK],
@@ -1318,7 +1329,7 @@ function family(width: number): Shot[] {
           planned_exit: null,
           exit_with: null,
         },
-        sick: { route: "aula", today: false, since: "2026-10-28", wrote_yesterday: false },
+        sick: { route: "aula", sick_today: false, since: "2026-10-28", wrote_yesterday: false },
       }),
       tag: "sick-yesterday",
     }),
@@ -1383,7 +1394,7 @@ function family(width: number): Shot[] {
         vacation_requests_pending: 1,
         sick: {
           route: "aula",
-          today: child.child_id === 1002,
+          sick_today: child.child_id === 1002,
           since: null,
           wrote_yesterday: false,
         },
@@ -1397,7 +1408,7 @@ function family(width: number): Shot[] {
         ...familyToday(child),
         sick: {
           route: "aula",
-          today: child.child_id === 1002,
+          sick_today: child.child_id === 1002,
           since: null,
           wrote_yesterday: false,
         },
@@ -1872,8 +1883,8 @@ interface Mount {
   answers: Readonly<Record<string, unknown>>;
   /** How many milliseconds a command's answer is held back, by its type. */
   delays: Readonly<Record<string, number>>;
-  /** Each child's day as it is now, by its key. */
-  today: Readonly<Record<string, unknown>>;
+  /** Each child's dates for weeks around this one, by its key; a range is cut from them. */
+  days: Readonly<Record<string, { readonly days: readonly { readonly date: string }[] }>>;
   /** Each child's coming and going for a year from this week, by its id; a range is cut from it. */
   plans: Readonly<Record<string, { readonly days: readonly { readonly date: string }[] }>>;
   /** Home Assistant's entities' states. */
@@ -1882,6 +1893,21 @@ interface Mount {
   language: string;
   locale: string;
   zone: string;
+}
+
+// What a shot answers over the made-up answers, in the shapes Aula Connect sends.
+function answered(answers: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(answers).map(([key, answer]) => {
+      const type = key.replace(/[#@:].*$/, "");
+      const fields = answer as Wire;
+      if (type === "aula_connect/opening_hours/get") return [key, wireOpening(answer)];
+      if (type === "aula_connect/vacation/list" && answer) return [key, wireVacations(fields)];
+      if (type === "aula_connect/sick/check" && answer && !("sick_report" in fields))
+        return [key, sickChecked(fields)];
+      return [key, answer];
+    }),
+  );
 }
 
 /** Runs in the page: a fake hass whose connection answers the expected range, and the card. */
@@ -1979,9 +2005,15 @@ function mount(arg: Mount): void {
           }, 0);
           return Promise.resolve(() => Promise.resolve());
         }
-        if (message.type === "aula_connect/today/subscribe") {
+        if (message.type === "aula_connect/day/subscribe") {
+          const start = String(message.start);
+          const end = String(message.end);
           setTimeout(() => {
-            callback(arg.today[key]);
+            callback({
+              start,
+              end,
+              days: arg.days[key]?.days.filter((day) => day.date >= start && day.date < end) ?? [],
+            });
           }, 0);
           return Promise.resolve(() => Promise.resolve());
         }
@@ -2219,7 +2251,9 @@ const failed: string[] = [];
 for (const item of shots) {
   const scenario = scenarioNamed(item.scenario);
   const children = scenario.children.slice(0, item.children);
-  const range = rangeFor(localTime(new Date(scenario.clock), scenario.zone).day);
+  const today = localTime(new Date(scenario.clock), scenario.zone).day;
+  const range = rangeFor(today);
+  const opening = (item.answers?.["aula_connect/opening_hours/get"] ?? OPENING_HOURS) as unknown;
   if (range.start !== scenario.monday)
     throw new Error(`${scenario.id}: the store would ask for ${range.start}`);
   const context = await browser.newContext({
@@ -2261,8 +2295,9 @@ for (const item of shots) {
       children: item.children === 1 ? children.map((child) => child.child_id) : [],
       ...item.config,
     },
-    children: scenario.children.map((child) =>
-      wireChild(
+    children: scenario.children.map((listed) => {
+      const child = { ...listed, ...todayFacts((item.today ?? familyToday)(listed), today).child };
+      return wireChild(
         item.shared
           ? { ...child, own: false, reads: item.shared, allowed: [] }
           : {
@@ -2278,8 +2313,8 @@ for (const item of shots) {
                 ...(item.allow ?? []).filter((change): change is Change => change !== "contacts"),
               ],
             },
-      ),
-    ),
+      );
+    }),
     data: Object.fromEntries(
       children.map((child) => {
         const data = scenario.data(child);
@@ -2319,20 +2354,15 @@ for (const item of shots) {
         version: "0.0.0",
         change_groups: CONTRACT.groups,
         deprecated: [],
+        time_zone: "Europe/Copenhagen",
       },
       "aula_connect/child/thread/list": THREADS,
-      "aula_connect/sick/check": {
-        route: "aula",
-        child_found: true,
-        same_institution: true,
-        sick_today: false,
-        would_send: null,
-      },
+      "aula_connect/sick/check": sickChecked({ route: "aula" }),
       "aula_connect/sick/report": { route: "aula" },
       "aula_connect/sick/undo": { route: "aula" },
-      "aula_connect/vacation/list": VACATIONS,
-      // Ida has no vacation: she is at school while Oskar is on his.
-      "aula_connect/vacation/list#1001": { vacations: [] },
+      "aula_connect/vacation/list": listedVacations(VACATIONS, REQUESTS),
+      // Ida has no vacation of her own: she is at school while Oskar is on his.
+      "aula_connect/vacation/list#1001": listedVacations({ vacations: [] }, REQUESTS),
       "aula_connect/vacation/create": null,
       "aula_connect/vacation/delete": null,
       "aula_connect/vacation_request/list": REQUESTS,
@@ -2357,7 +2387,7 @@ for (const item of shots) {
       "aula_connect/thread/reply": { read: true },
       "aula_connect/contact_group/subscribe": CONTACT_GROUPS,
       "aula_connect/contact_group/get": CONTACTS,
-      "aula_connect/opening_hours/get": OPENING_HOURS,
+      "aula_connect/opening_hours/get": wireOpening(opening),
       "aula_connect/post/mark_seen": { notifications_deleted: 1 },
       "aula_connect/vacation_request/answer": null,
       "aula_connect/plan/overlap/get": { overlap: null },
@@ -2370,14 +2400,27 @@ for (const item of shots) {
       "aula_connect/meeting/book": { booked: true },
       "aula_connect/meeting/move": { moved: true },
       "aula_connect/meeting/decline": { declined: true },
-      ...item.answers,
+      ...answered(item.answers ?? {}),
     },
     delays: item.delays ?? {},
-    today: Object.fromEntries(
-      scenario.children.map((child) => [
-        childKey(child),
-        wireToday((item.today ?? familyToday)(child)),
-      ]),
+    days: Object.fromEntries(
+      scenario.children.map((child) => {
+        const year = plansOf({
+          child_id: child.child_id,
+          start: scenario.monday,
+          end: addDays(scenario.monday, 7 * 54),
+        }) as { days: { date: string; plan: Wire | null }[] };
+        const around = { start: addDays(scenario.monday, -28), end: addDays(scenario.monday, 56) };
+        return [
+          childKey(child),
+          daysWith(scenario.data(child), around, {
+            date: today,
+            facts: todayFacts((item.today ?? familyToday)(child), today),
+            opening: opening as OpeningTold,
+            told: toldByPlans(year, {}, today),
+          }) as { days: { date: string }[] },
+        ];
+      }),
     ),
     plans: Object.fromEntries(
       scenario.children.map((child) => [

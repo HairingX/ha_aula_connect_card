@@ -26,13 +26,15 @@ import { rememberSender } from "../core/selection.ts";
 import type {
   Change,
   Child,
+  ChildDay,
   ListedChange,
   SickCheck,
   Thread,
   ThreadList,
-  TodayData,
+  SickReport,
 } from "../core/types.ts";
 import type { ActionConfig, SickThread } from "../config/family.ts";
+import { lastAttended } from "../model/facts.ts";
 import { allowing, senderOf, type FamilyChild, type FamilyView } from "../model/family.ts";
 import type { Address } from "./address.ts";
 import type { CardState, ModalRender, Opening } from "./card.ts";
@@ -148,13 +150,14 @@ export function reportable(target: SickTarget): boolean {
   return may(target.family, "sick_reports") || may(target.family, "messages");
 }
 
-/** Tells whether a child's sick report may be undone: one sent to Aula, through an entry allowing it. */
-export function undoable(family: FamilyChild): boolean {
-  return family.today?.sick.route === "aula" && may(family, "sick_reports");
+/** Tells whether a child's sick report can be taken back, as Aula Connect tells it, through an entry allowing it. */
+export function undoAllowed(family: FamilyChild): boolean {
+  return family.child.sick_report?.can_undo === true && may(family, "sick_reports");
 }
 
-function since(today: TodayData | undefined, ctx: ViewContext): string | undefined {
-  const day = today?.sick.since;
+// The first day of the sickness today is in, where it began before today.
+function since(today: ChildDay | undefined, ctx: ViewContext): string | undefined {
+  const day = today?.presence.state === "sick" ? today.presence.since : null;
   return day && day < ctx.today ? day : undefined;
 }
 
@@ -182,11 +185,13 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
   const { family } = target;
   const writes = may(family, "messages");
   const mode =
-    family.today?.sick.sick_today === true || !may(family, "sick_reports") ? "write" : "report";
-  // A family that wrote the day before, or whose child was ill before today, has written
-  // already: the message is left out until asked for.
-  const wroteAlready =
-    family.today?.sick.wrote_yesterday === true || (family.today?.sick.since ?? null) !== null;
+    family.child.sick_report?.reported === true || !may(family, "sick_reports")
+      ? "write"
+      : "report";
+  // A family that wrote on the last date the child attended, or whose child was ill then, has
+  // written already: the message is left out until asked for.
+  const before = lastAttended(family.dates, ctx.today);
+  const wroteAlready = before?.wrote === true || before?.presence.state === "sick";
   const flow: Flow = {
     mode,
     entry: senderOf(family, target.sender, mode === "write" ? "messages" : "sick_reports"),
@@ -239,7 +244,7 @@ function item(state: CardState, target: SickTarget, ctx: ViewContext): Item {
       },
     );
   };
-  const checks = may(family, "sick_reports") && (family.today?.sick.route ?? "none") !== "none";
+  const checks = may(family, "sick_reports") && (family.child.sick_route ?? "none") !== "none";
   // An answer for an entry no longer chosen is left unshown.
   const check = (): void => {
     if (!checks || flow.mode !== "report" || flow.checked === flow.entry) return;
@@ -464,14 +469,23 @@ function foundOf(flow: Flow): SickCheck | undefined {
   return check !== undefined && !("error" in check) ? check : undefined;
 }
 
-// Whether the child is sick today: reported in this window, or by its day or the check, and not
-// taken back since.
-function isSickToday({ flow, target }: Item): boolean {
-  const found = foundOf(flow);
-  return (
-    flow.reported ||
-    ((target.family.today?.sick.sick_today === true || found?.sick_today === true) && !flow.undone)
-  );
+// Whether the child can be reported sick, or the report taken back, now: as the entry reporting it
+// tells it since a report was sent or taken back here, else as the check found it.
+function reportOf({ flow, target }: Item): SickReport | null {
+  const entry = target.family.entries.find((each) => each.entry_id === flow.entry.entry_id);
+  const told = (entry ?? flow.entry).sick_report;
+  return flow.reported || flow.undone ? told : (foundOf(flow)?.sick_report ?? told);
+}
+
+// Whether the child stands reported sick: reported in this window, or as Aula Connect tells it,
+// and not taken back here since.
+function reportedNow(current: Item): boolean {
+  return current.flow.reported || (reportOf(current)?.reported === true && !current.flow.undone);
+}
+
+// Whether the report can be taken back, as Aula Connect tells it, through an entry allowing it.
+function canUndo(current: Item): boolean {
+  return reportOf(current)?.can_undo === true && may(current.target.family, "sick_reports");
 }
 
 function part(
@@ -486,16 +500,14 @@ function part(
   const { family } = target;
   const { child, today } = family;
   const name = state.face(child).name;
-  const route = today?.sick.route ?? "none";
+  const route = foundOf(flow)?.route ?? child.sick_route ?? "none";
   const reports = may(family, "sick_reports");
   const writes = may(family, "messages");
   const check = flow.check;
-  const found = foundOf(flow);
-  const sickToday = isSickToday(current);
+  const sickToday = reportedNow(current);
   const reporting = flow.mode === "report" && reports;
-  // The check speaks for this moment: a route it finds none on, or a child it cannot find, is no report.
-  const cannot =
-    route === "none" || (found !== undefined && (found.route === "none" || !found.child_found));
+  // The check speaks for this moment, else the entry: a child that cannot be reported is no report.
+  const cannot = route === "none" || reportOf(current)?.can_report === false;
   const report = reporting && !sickToday && !cannot;
   // Until the check answers, and where it fails, the report waits: it may not reach the child.
   let summary: unknown = nothing;
@@ -503,7 +515,7 @@ function part(
   if (sickToday)
     summary = doneLine(
       t("sickDone", { name }),
-      undoable(family) ? undoButton(current, busy, state, ctx, undo) : nothing,
+      canUndo(current) ? undoButton(current, busy, state, ctx, undo) : nothing,
     );
   else if (reporting && !cannot) {
     if (check !== undefined && "error" in check) summary = apiError(check.error, t);
@@ -550,7 +562,7 @@ function part(
         </p>`
       : nothing
   }${
-    !report && today?.sick.wrote_yesterday
+    !report && lastAttended(family.dates, ctx.today)?.wrote === true
       ? html`<p class="info-line">
           ${icon("mdi:message-check-outline")}<span>${t("wroteYesterday")}</span>
         </p>`
@@ -595,7 +607,7 @@ function concerns(state: CardState, current: Item, ctx: ViewContext): ListedChan
     ...state.waiting.concerning({
       commands: ["sick/report", "sick/undo"],
       children: [current.target.family.child.child_id],
-      about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
+      about: (about) => meetsDays(about, ctx.today, ctx.today),
     }),
     ...state.waiting.concerning({
       commands: ["thread/reply"],
@@ -738,12 +750,12 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
     const targets = offered.filter(reportable);
     const target = targets.find((found) => found.family.child.child_id === win.chosen);
     let current: Item | undefined;
-    // What a child can be reported by, and how, is told by its day: until it has come, the
-    // child waits.
+    // What a child can be reported by, and how, is told by its day, and whether it was written
+    // about by the last date it attended: until both have come, the child waits.
     const waiting =
       target !== undefined &&
       !items.has(target.family.child.child_id) &&
-      target.family.today === undefined &&
+      (target.family.today === undefined || target.family.earlierComing) &&
       target.family.error === undefined;
     if (target && !waiting) {
       const id = target.family.child.child_id;
@@ -752,9 +764,9 @@ function sickWindow(state: CardState): (offered: readonly SickTarget[]) => Modal
       const came = current?.target.family.today === undefined && target.family.today !== undefined;
       if (!current || (came && !win.busy)) {
         current = item(state, target, ctx);
-        items.set(id, current);
         if (current.flow.withMessage) current.loadThreads();
-      }
+      } else current = { ...current, target };
+      items.set(id, current);
       current.check();
       hold(current);
     }
@@ -884,14 +896,14 @@ function doneWindow(
   const sentIn = message.done ? message.thread : undefined;
   // Tried and not done, the message failed or is being sent again.
   const failed = message.done ? undefined : message.thread;
-  const sickToday = isSickToday(current);
+  const sickToday = reportedNow(current);
   return html`${head(t("reportSickTitle"), [day], [], ctx, close)}
     ${stepFailure(state, flow.report, ctx)}
     ${
       sickToday
         ? doneLine(
             t("sickDone", { name }),
-            undoable(target.family) ? undoButton(current, busy, state, ctx, undo) : nothing,
+            canUndo(current) ? undoButton(current, busy, state, ctx, undo) : nothing,
           )
         : nothing
     }
@@ -966,17 +978,14 @@ function comingTimes(target: SickTarget, ctx: ViewContext): unknown {
 function sickState(family: FamilyChild, ctx: ViewContext): string | undefined {
   const { t } = ctx;
   if (family.today === undefined) return family.error === undefined ? t("loading") : undefined;
-  if (!family.today.sick.sick_today) return t("notSick");
+  if (family.child.sick_report?.reported !== true) return t("notSick");
   const earlier = since(family.today, ctx);
   return earlier ? t("sickSince", { day: formatDay(earlier, ctx.language) }) : undefined;
 }
 
 /** Shows a label saying a child is reported sick today, where it is. */
-export function sickLabel(
-  family: { readonly today: TodayData | undefined },
-  ctx: ViewContext,
-): unknown {
-  return family.today?.sick.sick_today
+export function sickLabel(family: { readonly child: Child }, ctx: ViewContext): unknown {
+  return family.child.sick_report?.reported === true
     ? label(html`${icon("mdi:thermometer")}${ctx.t("sickToday")}`, "warning")
     : nothing;
 }

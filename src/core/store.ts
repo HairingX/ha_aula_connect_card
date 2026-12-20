@@ -2,7 +2,7 @@
  * The data every card on a page shares: one store per websocket connection lists the children
  * and holds one subscription per child for this week and next, whatever the number of cards and
  * previews that show the child, and one per child for other days a card browses to; the same for
- * the children's coming and going, where a card shows it. Data is kept in memory only, never in the browser's storage, as a
+ * the children's dates and their coming and going, where a card shows them. Data is kept in memory only, never in the browser's storage, as a
  * shared screen must not keep a child's data.
  *
  * @packageDocumentation
@@ -16,12 +16,13 @@ import {
   checkApi,
   subscribeChildren,
   sendThrough,
+  subscribeDays,
   subscribePlans,
-  subscribeToday,
   subscribeWeek,
+  INSTITUTIONS_ZONE,
 } from "./api.ts";
 import { selectChildren } from "./children.ts";
-import { addDays, localTime, startOfWeek, timeZone } from "./dates.ts";
+import { addDays, localTime, startOfWeek } from "./dates.ts";
 import { entriesCollection, type Entries } from "./feeds.ts";
 import { rememberChildren, rememberSubjects } from "./memory.ts";
 import {
@@ -32,10 +33,10 @@ import {
   type ChildKey,
   type Day,
   type DayRange,
+  type DaysData,
   type HassConnection,
   type HomeAssistant,
   type PlansData,
-  type TodayData,
   type Unsubscribe,
   type WeekData,
 } from "./types.ts";
@@ -69,12 +70,26 @@ export function extraKey(key: ChildKey, days: DayRange): ExtraKey {
   return `${key}@${days.start}/${days.end}`;
 }
 
-/** The key of a child's day as it is now: `todayKey(childKey)`. */
-export type TodayKey = `${ChildKey}#today`;
+/** How many days a child's dates are asked for beyond the range, where none of it after today is attended. */
+export const FURTHER_DAYS = 21;
 
-/** Returns the key a child's day as it is now is subscribed by. */
-export function todayKey(key: ChildKey): TodayKey {
-  return `${key}#today`;
+/** How many days before today a child's dates are read once, for the last date attended. */
+export const EARLIER_DAYS = 21;
+
+/** Returns the days before `today` a child's dates are read once for. */
+export function earlierRange(today: Day): DayRange {
+  return { start: addDays(today, -EARLIER_DAYS), end: today };
+}
+
+/**
+ * The key of a child's dates: `daysKey(childKey)` for this week and next, and
+ * `daysKey(childKey, days)` for other days.
+ */
+export type DaysKey = `${ChildKey}#days` | `${ChildKey}#days@${Day}/${Day}`;
+
+/** Returns the key a child's dates are held by: for `days`, else this week and next. */
+export function daysKey(key: ChildKey, days?: DayRange): DaysKey {
+  return days ? `${key}#days@${days.start}/${days.end}` : `${key}#days`;
 }
 
 /**
@@ -88,14 +103,14 @@ export function plansKey(key: ChildKey, days?: DayRange): PlansKey {
   return days ? `${key}#plans@${days.start}/${days.end}` : `${key}#plans`;
 }
 
-type Key = ChildKey | ExtraKey | TodayKey | PlansKey;
+type Key = ChildKey | ExtraKey | DaysKey | PlansKey;
 
 function childOf(key: Key): ChildKey {
   return key.replace(/[@#].*/, "") as ChildKey;
 }
 
-function isToday(key: Key): key is TodayKey {
-  return key.endsWith("#today");
+function isDays(key: Key): key is DaysKey {
+  return key.includes("#days");
 }
 
 function isPlans(key: Key): key is PlansKey {
@@ -138,14 +153,16 @@ export interface StoreSnapshot {
   readonly children: ChildrenState;
   /** Each child's data, by its key, and the data of other days by their `extraKey`. */
   readonly data: ReadonlyMap<ChildKey | ExtraKey, ChildData>;
-  /** Each child's day as it is now, by its key, for the children a card wants it of. */
-  readonly today: ReadonlyMap<ChildKey, TodayState>;
+  /** Each child's dates, by its `daysKey`, for the children a card wants them of. */
+  readonly days: ReadonlyMap<DaysKey, DaysState>;
   /** Each child's coming and going, by its `plansKey`, for the children a card wants it of. */
   readonly plans: ReadonlyMap<PlansKey, PlansState>;
   /** Whether the connection to Home Assistant is up, as far as the store has been told. */
   readonly online: boolean;
   /** The change groups of each command, as Aula Connect last told them; none before it has. */
   readonly changeGroups: ChangeGroups;
+  /** The time zone Aula Connect counts days in, which today is of. */
+  readonly timeZone: string;
 }
 
 /** A child's coming and going in a range. */
@@ -162,12 +179,16 @@ export interface PlansState {
   readonly received?: number;
 }
 
-/** A child's day as it is now. */
-export interface TodayState {
+/** A child's dates in a range. */
+export interface DaysState {
+  /** The range subscribed for. */
+  readonly range: DayRange;
   /** The last data; undefined until it has come. */
-  readonly data: TodayData | undefined;
+  readonly data: DaysData | undefined;
   /** Why the subscription was refused. */
   readonly error: unknown;
+  /** Whether the data is being renewed. */
+  readonly stale: boolean;
 }
 
 /** What a card watches. */
@@ -176,8 +197,10 @@ export interface WatchOptions {
   readonly children: readonly number[];
   /** Days beyond the range the card also shows, for its children, at most 21. */
   readonly extra?: DayRange | undefined;
-  /** Whether the card also shows the children's day as it is now. */
-  readonly today?: boolean;
+  /** Whether the card also shows the children's dates: this week and next, and its days beyond. */
+  readonly days?: boolean;
+  /** Whether the card also shows what the dates before today tell, read once. */
+  readonly earlier?: boolean;
   /** Whether the card also shows the children's coming and going this week and next. */
   readonly plans?: boolean;
   /** Other days the card shows the children's coming and going of, each at most 21. */
@@ -190,7 +213,8 @@ interface Watcher {
   /** The child ids wanted; every child when empty. */
   readonly children: readonly number[];
   readonly extra: DayRange | undefined;
-  readonly today: boolean;
+  readonly days: boolean;
+  readonly earlier: boolean;
   readonly plans: boolean;
   readonly planDays: readonly DayRange[];
   readonly onChange: () => void;
@@ -199,12 +223,16 @@ interface Watcher {
 interface Wanted {
   readonly child: Child;
   readonly range: DayRange;
+  /** Whether it is read once, then let go of. */
+  readonly once?: boolean;
 }
 
 interface Subscription {
   readonly range: DayRange;
   /** Whether it is for other days than the range, which it keeps when the range moves. */
   readonly extra: boolean;
+  /** Whether it is ended once its first event has come, its data kept as it came. */
+  readonly once: boolean;
   /** False once the subscription ended, was replaced or was lost: nothing of it counts then. */
   alive: boolean;
   /**
@@ -229,7 +257,7 @@ export class AulaStore {
   readonly #watchers = new Set<Watcher>();
   readonly #subscriptions = new Map<Key, Subscription>();
   readonly #data = new Map<ChildKey | ExtraKey, ChildData>();
-  readonly #today = new Map<ChildKey, TodayState>();
+  readonly #days = new Map<DaysKey, DaysState>();
   readonly #plans = new Map<PlansKey, PlansState>();
   #list: Child[] | undefined;
   #listError: unknown;
@@ -265,12 +293,15 @@ export class AulaStore {
   #online = true;
   #changeGroups: ChangeGroups = {};
 
-  /** Makes the store of `connection`, sending commands with `callWS` and keeping days in `zone`. */
-  constructor(connection: HassConnection, callWS: CallWS, zone: string) {
+  /**
+   * Makes the store of `connection`, sending commands with `callWS` and keeping days in the time
+   * zone Aula Connect counts them in.
+   */
+  constructor(connection: HassConnection, callWS: CallWS) {
     this.#connection = connection;
     this.#callWS = callWS;
-    this.#zone = zone;
-    this.#range = rangeFor(localTime(new Date(), zone).day);
+    this.#zone = INSTITUTIONS_ZONE;
+    this.#range = rangeFor(localTime(new Date(), this.#zone).day);
   }
 
   /** What the store holds now; the same object until something changes. */
@@ -279,20 +310,18 @@ export class AulaStore {
       range: this.#range,
       children: { list: this.#list, error: this.#listError, refreshing: this.#refreshing },
       data: new Map(this.#data),
-      today: new Map(this.#today),
+      days: new Map(this.#days),
       plans: new Map(this.#plans),
       online: this.#online,
       changeGroups: this.#changeGroups,
+      timeZone: this.#zone,
     };
     return this.#snapshotCache;
   }
 
-  /** Takes the newest `callWS` and the time zone days are kept in. */
-  configure(callWS: CallWS, zone: string): void {
+  /** Takes the newest `callWS`. */
+  configure(callWS: CallWS): void {
     this.#callWS = callWS;
-    if (zone === this.#zone) return;
-    this.#zone = zone;
-    this.touch(new Date());
   }
 
   /**
@@ -321,7 +350,8 @@ export class AulaStore {
     return this.#add({
       children: [...options.children],
       extra: options.extra,
-      today: options.today ?? false,
+      days: options.days ?? false,
+      earlier: options.earlier ?? false,
       plans: options.plans ?? false,
       planDays: options.planDays ?? [],
       onChange: options.onChange,
@@ -431,7 +461,13 @@ export class AulaStore {
   };
 
   #markStale(key: Key): void {
-    if (isToday(key)) return;
+    if (isDays(key)) {
+      const days = this.#days.get(key);
+      if (!days || days.stale) return;
+      this.#days.set(key, { ...days, stale: true });
+      this.#changed();
+      return;
+    }
     if (isPlans(key)) {
       const plans = this.#plans.get(key);
       if (!plans || plans.stale) return;
@@ -452,7 +488,7 @@ export class AulaStore {
       for (const child of selectChildren(this.#list, watcher.children).shown) {
         const key = childKey(child);
         result.set(key, { child, range: this.#range });
-        if (watcher.today) result.set(todayKey(key), { child, range: this.#range });
+        if (watcher.days) this.#wantDays(result, child, watcher);
         if (watcher.plans) result.set(plansKey(key), { child, range: this.#range });
         for (const days of watcher.planDays)
           result.set(plansKey(key, days), { child, range: days });
@@ -463,10 +499,32 @@ export class AulaStore {
     return result;
   }
 
+  /**
+   * Adds a child's dates to what is wanted: the range; the days beyond it, where none of it after
+   * today is attended; the watcher's days beyond the range; and the days before today, where the
+   * watcher asks for them or the range holds none of them attended, until they are read once.
+   */
+  #wantDays(result: Map<Key, Wanted>, child: Child, watcher: Watcher): void {
+    const key = childKey(child);
+    result.set(daysKey(key), { child, range: this.#range });
+    const today = localTime(new Date(), this.#zone).day;
+    const held = this.#days.get(daysKey(key))?.data?.days;
+    // Asked before today is over, so that the next date attended is held once it is.
+    if (held?.every((day) => day.date <= today || day.attends !== true) === true) {
+      const further = { start: this.#range.end, end: addDays(this.#range.end, FURTHER_DAYS) };
+      result.set(daysKey(key, further), { child, range: further });
+    }
+    if (watcher.extra) result.set(daysKey(key, watcher.extra), { child, range: watcher.extra });
+    const earlier = earlierRange(today);
+    const behind = held?.some((day) => day.date < today && day.attends === true) === false;
+    if ((watcher.earlier || behind) && this.#days.get(daysKey(key, earlier))?.data === undefined)
+      result.set(daysKey(key, earlier), { child, range: earlier, once: true });
+  }
+
   /** Brings the subscriptions in line with what the watchers want and the range. */
   #reconcile(): void {
     const wanted = this.#wanted();
-    for (const [key, { child, range }] of wanted) {
+    for (const [key, { child, range, once = false }] of wanted) {
       const current = this.#subscriptions.get(key);
       if (current && sameRange(current.range, range)) {
         clearTimeout(current.linger);
@@ -474,7 +532,8 @@ export class AulaStore {
         continue;
       }
       if (current) this.#end(key, current);
-      if (this.#listed && !this.#missing.has(childOf(key))) this.#subscribe(key, child, range);
+      if (this.#listed && !this.#missing.has(childOf(key)))
+        this.#subscribe(key, child, range, once);
     }
     for (const [key, subscription] of this.#subscriptions) {
       if (wanted.has(key)) continue;
@@ -489,21 +548,22 @@ export class AulaStore {
     if (this.#idle()) this.#detach();
   }
 
-  #subscribe(key: Key, child: Child, range: DayRange): void {
+  #subscribe(key: Key, child: Child, range: DayRange, once: boolean): void {
     const subscription: Subscription = {
       range,
       extra: key.includes("@"),
+      once,
       alive: true,
       retry: false,
       unsubscribe: Promise.resolve(undefined),
       linger: undefined,
     };
     this.#subscriptions.set(key, subscription);
-    if (isToday(key)) {
-      this.#subscribeToday(key, child, subscription);
+    this.#markStale(key);
+    if (isDays(key)) {
+      this.#subscribeDays(key, child, range, subscription);
       return;
     }
-    this.#markStale(key);
     if (isPlans(key)) {
       this.#subscribePlans(key, child, range, subscription);
       return;
@@ -542,16 +602,20 @@ export class AulaStore {
     });
   }
 
-  #subscribeToday(key: TodayKey, child: Child, subscription: Subscription): void {
-    const owner = childOf(key);
-    subscription.unsubscribe = subscribeToday(
+  #subscribeDays(key: DaysKey, child: Child, range: DayRange, subscription: Subscription): void {
+    subscription.unsubscribe = subscribeDays(
       this.#connection,
       child,
+      range,
       (data) => {
         if (!subscription.alive) return;
-        this.#today.set(owner, { data, error: undefined });
+        this.#days.set(key, { range, data, error: undefined, stale: false });
         this.#changed();
         if (this.#refused.delete(key)) this.#retry();
+        // Read once, the days before today are let go of: a past range keeps Aula read.
+        if (subscription.once) this.#end(key, subscription);
+        // Where none of the range is attended, the days beyond it are asked for.
+        this.#reconcile();
       },
       () => {
         this.#ended(key, subscription);
@@ -560,9 +624,15 @@ export class AulaStore {
       if (subscription.alive) {
         subscription.alive = false;
         subscription.retry = true;
-        this.#today.set(owner, { data: this.#today.get(owner)?.data, error });
-        this.#refused.add(key);
+        const current = this.#days.get(key);
+        this.#days.set(key, {
+          range,
+          data: current?.data,
+          error,
+          stale: current?.data !== undefined,
+        });
         this.#changed();
+        this.#refused.add(key);
         this.#retry();
       }
       return undefined;
@@ -610,7 +680,7 @@ export class AulaStore {
     this.#subscriptions.delete(key);
     // An unsubscribe that fails, or of a subscription that was never made, changes nothing.
     void subscription.unsubscribe.then((unsubscribe) => unsubscribe?.()).catch(() => undefined);
-    this.#markStale(key);
+    if (!subscription.once) this.#markStale(key);
   }
 
   // The integration ends a subscription when its entry is unloaded, and when the child's device is
@@ -655,11 +725,15 @@ export class AulaStore {
     }
     this.#listing++;
     const subscription: Promise<Unsubscribe | undefined> = checkApi(this.#callWS)
-      .then(({ changeGroups }) => {
+      .then(({ changeGroups, timeZone }) => {
         // A listing a newer one replaced while the API was asked subscribes to nothing.
         if (this.#childSubscription !== subscription) return undefined;
         // Told before the children are listed, so that every window has them once it shows.
         this.#changeGroups = changeGroups;
+        if (timeZone !== this.#zone) {
+          this.#zone = timeZone;
+          this.touch(new Date());
+        }
         return subscribeChildren(this.#connection, (children) => {
           if (this.#childSubscription !== subscription) return;
           this.#latest = children;
@@ -775,7 +849,7 @@ export class AulaStore {
       this.#list = children;
       this.#refreshing = false;
       for (const key of [...this.#data.keys()]) if (!keys.has(childOf(key))) this.#data.delete(key);
-      for (const key of [...this.#today.keys()]) if (!keys.has(key)) this.#today.delete(key);
+      for (const key of [...this.#days.keys()]) if (!keys.has(childOf(key))) this.#days.delete(key);
       for (const key of [...this.#plans.keys()])
         if (!keys.has(childOf(key))) this.#plans.delete(key);
     }
@@ -810,17 +884,13 @@ export class AulaStore {
 
 const stores = new WeakMap<HassConnection, AulaStore>();
 
-/**
- * Returns the store of `hass`'s connection, made on first use, configured with `hass`'s
- * `callWS` and the time zone the user sees times in.
- */
+/** Returns the store of `hass`'s connection, made on first use, configured with `hass`'s `callWS`. */
 export function storeFor(hass: HomeAssistant): AulaStore {
   const callWS = sendThrough(hass);
-  const zone = timeZone(hass);
   let store = stores.get(hass.connection);
-  if (store) store.configure(callWS, zone);
+  if (store) store.configure(callWS);
   else {
-    store = new AulaStore(hass.connection, callWS, zone);
+    store = new AulaStore(hass.connection, callWS);
     stores.set(hass.connection, store);
   }
   return store;

@@ -25,7 +25,7 @@ export function schoolClock(
   ctx: ViewContext,
   mark?: ClockMark,
 ): TemplateResult {
-  const face = clockFace(clockOf(start, ctx.zone), clockOf(end, ctx.zone), ctx.minute);
+  const face = clockFace(clockOf(start, ctx.dayZone), clockOf(end, ctx.dayZone), ctx.minute);
   const line = (angle: number, from: number, to: number, cls: string): TemplateResult => {
     const [inner, outer] = [pointAt(angle, from), pointAt(angle, to)];
     return svg`<line class=${cls} x1=${inner.x} y1=${inner.y} x2=${outer.x} y2=${outer.y}></line>`;

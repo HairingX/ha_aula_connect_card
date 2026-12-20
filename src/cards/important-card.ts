@@ -27,6 +27,7 @@ export class AulaConnectImportantCard
   /** The card's styles. */
   static override styles = base + blocks + weekStyles + family;
   protected override browsesWeeks = true;
+  protected override wantsDays = true;
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {

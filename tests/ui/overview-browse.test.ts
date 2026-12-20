@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../../src/index.ts";
 import { IDLE_RESET_MS } from "../../src/model/focus.ts";
 import type { Child } from "../../src/core/types.ts";
+import type { TodayTold } from "../fixtures/days.ts";
 import { todayOf } from "../fixtures/family.ts";
 import { mount, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
@@ -24,6 +25,11 @@ function oskarOffMonday(child: Child, start: string): unknown {
   if (child.child_id !== OSKAR) return data;
   const off = without(data, MONDAY, MONDAY);
   return { ...off, events: [...off.events, allDay("fri", "Fridag", "holiday", MONDAY, MONDAY)] };
+}
+
+// Oskar's Monday as Aula Connect tells it of his holiday, the institution open or not.
+function oskarHolidayMonday(child: Child, date: string) {
+  return child.child_id === OSKAR && date === MONDAY ? { kind: "holiday" } : undefined;
 }
 
 function title(card: Card): string | undefined {
@@ -172,10 +178,9 @@ describe("browsing the overview's days", () => {
   });
 
   it("does not say a child sick today is sick on a day gone by", async () => {
-    const sick = (child: Child): Record<string, unknown> => {
+    const sick = (child: Child): TodayTold => {
       const day = todayOf(child);
-      const was = day.sick as Record<string, unknown>;
-      return child.child_id === IDA ? { ...day, sick: { ...was, sick_today: true } } : day;
+      return child.child_id === IDA ? { ...day, sick: { ...day.sick, sick_today: true } } : day;
     };
     const { card } = await presence({ tag: OVERVIEW, today: sick });
     expect(texts(card, ".ov-sick")).toHaveLength(1);
@@ -197,6 +202,7 @@ describe("browsing the overview's days", () => {
       today: todayOf,
       commands: commands(),
       week: oskarOffMonday,
+      day: oskarHolidayMonday,
     });
     expect(title(card)).toBeUndefined();
     expect(texts(card, ".ov-small .is-day")).toEqual(["Mandag 2. november", "Tirsdag 3. november"]);
@@ -209,6 +215,7 @@ describe("browsing the overview's days", () => {
       today: todayOf,
       commands: commands(),
       week: oskarOffMonday,
+      day: oskarHolidayMonday,
     });
     await tap(card, '[data-detail="day-next"]');
     expect(title(card)).toBe("Mandag 2. november");
@@ -235,16 +242,7 @@ describe("browsing the overview's days", () => {
   it("goes with › past a day off for every child to the first school day after Sunday", async () => {
     const { card } = await presence({
       tag: OVERVIEW,
-      commands: commands({
-        "aula_connect/plan/subscribe": (message) => {
-          const plans = plansOf(message);
-          const days = plans.days as Record<string, unknown>[];
-          return {
-            ...plans,
-            days: days.map((day) => (day.date === MONDAY ? { ...day, locked: "closed" } : day)),
-          };
-        },
-      }),
+      day: (_child, date) => (date === MONDAY ? { kind: "closed" } : undefined),
     });
     expect(await walk(card, "next")).toEqual([
       "I dag torsdag 29. oktober",
@@ -274,6 +272,7 @@ describe("browsing the overview's days", () => {
       today: todayOf,
       commands: commands(),
       week: oskarOffMonday,
+      day: oskarHolidayMonday,
     });
     await tap(card, '[data-detail="day-previous"]');
     expect(title(card)).toBe("I dag lørdag 31. oktober");

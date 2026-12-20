@@ -7,6 +7,7 @@ import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { emptyText } from "../../src/ui/blocks.ts";
 import { present } from "../fake-hass.ts";
+import { weekDates } from "../fixtures/days.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -27,7 +28,7 @@ const content = dayContent(
     things: [],
     used: [],
     weekPlan: true,
-    timetabled: true,
+    dates: weekDates(item.data(present(CHILDREN[0])), { start: "2026-10-26", end: "2026-11-09" }),
     planMissing: new Set<string>(),
     zone: ZONE,
   },

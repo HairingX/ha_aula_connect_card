@@ -7,6 +7,7 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { OpeningHours } from "../../src/core/types.ts";
 import { hoursPeriod, hoursView } from "../../src/model/hours.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
+import { wireOpening, type OpeningTold } from "../fixtures/days.ts";
 import { OPENING_HOURS } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN } from "../fixtures/week.ts";
@@ -81,7 +82,7 @@ describe("the week card's opening hours", () => {
   });
 
   it("says today is closed and why, and marks a closure that has begun", async () => {
-    const hours: OpeningHours = {
+    const hours: OpeningTold = {
       closed_days: [
         { name: "Efterårsferie", start: "2026-10-26", end: "2026-10-31" },
         { name: "", start: "2026-11-04", end: "2026-11-05" },
@@ -124,7 +125,7 @@ describe("the week card's opening hours", () => {
   });
 
   it("leaves out a day Aula tells nothing of, and says when a week has none", async () => {
-    const hours: OpeningHours = { closed_days: [], days: [open("2026-10-26")] };
+    const hours: OpeningTold = { closed_days: [], days: [open("2026-10-26")] };
     const { card } = await mount(WEEK, "thu-1000", {
       commands: { "aula_connect/opening_hours/get": () => hours },
     });
@@ -188,11 +189,14 @@ describe("the hours as the week card reads them", () => {
     expect(hoursPeriod("2026-11-01")).toEqual({ start: "2026-10-26", end: "2026-11-08" });
   });
 
-  it("put children together only where their institution tells the same hours", () => {
-    const other = { ...OPENING_HOURS, closed_days: [] };
+  it("put children together only where their institution tells the same hours", async () => {
+    const read = (told: OpeningTold): Promise<OpeningHours> =>
+      fetchOpeningHours(() => Promise.resolve(wireOpening(told)), IDA, "2026-10-26", "2026-11-08");
+    const first = await read(OPENING_HOURS);
+    const other = await read({ ...OPENING_HOURS, closed_days: [] });
     const view = hoursView(
       [
-        { child: IDA, data: OPENING_HOURS },
+        { child: IDA, data: first },
         { child: OSKAR, data: other },
         { child: { ...OSKAR, child_id: 3 }, data: other },
       ],
@@ -217,11 +221,14 @@ describe("the hours as the week card reads them", () => {
             { name: "Forkert", start: "2026-11-06", end: "senere" },
           ],
           days: [
-            { date: "2026-10-29", closed: false, open: "6:30", close: "17:00:00" },
-            { date: "2026-10-30", closed: true, open: "06:30", close: "16:00" },
-            { date: "2026-10-31", open: "ni", close: 12 },
-            { date: "fredag", closed: false },
-            { closed: true },
+            {
+              date: "2026-10-29",
+              institution: { open: true, hours: { open: "06:30", close: "17:00", kind: "new" } },
+            },
+            { date: "2026-10-30", institution: { open: "no", hours: 3, closure: { name: 4 } } },
+            { date: "2026-10-31" },
+            { date: "fredag", institution: null },
+            { institution: null },
           ],
         }),
       IDA,
@@ -234,9 +241,23 @@ describe("the hours as the week card reads them", () => {
         { name: "", start: "2026-11-06", end: "2026-11-06" },
       ],
       days: [
-        { date: "2026-10-29", closed: false, open: "06:30", close: "17:00" },
-        { date: "2026-10-30", closed: true, open: null, close: null },
-        { date: "2026-10-31", closed: false, open: null, close: null },
+        {
+          date: "2026-10-29",
+          institution: {
+            open: true,
+            hours: { open: "06:30", close: "17:00", kind: "unknown" },
+            closure: null,
+          },
+        },
+        {
+          date: "2026-10-30",
+          institution: {
+            open: null,
+            hours: null,
+            closure: { reason: "", name: null, start: null, end: null },
+          },
+        },
+        { date: "2026-10-31", institution: { open: null, hours: null, closure: null } },
       ],
     });
     await expect(

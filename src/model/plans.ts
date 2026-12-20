@@ -72,7 +72,7 @@ export function plannedDays(
 
 /** Tells whether a plan is one of a series, which a day can be changed apart from. */
 export function inSeries(plan: Plan | null): plan is Plan & { readonly id: number } {
-  return plan !== null && plan.repeat !== "never" && plan.id !== null;
+  return plan !== null && plan.in_series && plan.id !== null;
 }
 
 /** A person who may collect children, with the children they may collect. */

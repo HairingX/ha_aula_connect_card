@@ -58,7 +58,7 @@ export class AbsenceReader {
     const children = items.map((item): ChildAbsence<C> => {
       const id = String(item.child.child_id);
       const asked = senderOf(item, sender, "vacation_requests");
-      const pending = item.today?.vacation_requests_pending ?? 0;
+      const pending = item.child.vacation_requests_pending ?? 0;
       const requests = this.#requests.get(
         `${asked.entry_id}|${id}`,
         `${String(pending)}|${today}`,

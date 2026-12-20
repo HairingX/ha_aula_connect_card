@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 
+import { INSTITUTIONS_ZONE } from "../core/api.ts";
 import { onMinute } from "../core/clock.ts";
 import { settingsKey } from "../core/context.ts";
 import { storeFor, type AulaStore, type StoreSnapshot } from "../core/store.ts";
@@ -22,8 +23,10 @@ export interface Wanted {
   readonly children: readonly number[];
   /** The days beyond the store's range the card shows. */
   readonly extra: DayRange | undefined;
-  /** Whether it shows the children's day as it is now. */
-  readonly today: boolean;
+  /** Whether it shows the children's dates as Aula Connect tells them. */
+  readonly days: boolean;
+  /** Whether it shows what the dates before today tell. */
+  readonly earlier: boolean;
   /** Whether it shows the children's coming and going this week and next. */
   readonly plans: boolean;
   /** Other days it shows the children's coming and going of. */
@@ -75,6 +78,11 @@ export class AulaController {
     return this.#store?.snapshot;
   }
 
+  /** The time zone the institutions' days are dated in: the store's, else the usual one. */
+  get timeZone(): string {
+    return this.#store?.snapshot.timeZone ?? INSTITUTIONS_ZONE;
+  }
+
   /**
    * Takes Home Assistant's state. Tells whether the card must render again: for a new connection,
    * or other language, time format or time zone. Home Assistant sets a new `hass` on every change
@@ -121,13 +129,14 @@ export class AulaController {
       return;
     }
     const previous = this.#release;
-    const { children, extra, today, plans, planDays } = wanted;
+    const { children, extra, days, earlier, plans, planDays } = wanted;
     this.#extra = beyond(wanted);
     // Watching before letting go keeps a child both want from lingering or resubscribing.
     this.#release = store.watch({
       children,
       extra,
-      today,
+      days,
+      earlier,
       plans,
       planDays,
       onChange: () => {

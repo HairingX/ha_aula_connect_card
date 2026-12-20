@@ -37,16 +37,23 @@ import {
   EVENT_ANSWERS,
   type HassConnection,
   type Lesson,
-  type Presence,
-  PRESENCE_STATUSES,
   type Read,
   type Right,
   type SickCheck,
+  type SickReport,
   type SickRoute,
+  type ChildDay,
+  type DayKind,
+  type DayPresence,
+  type DaySchool,
+  type DaysData,
+  type HoursKind,
+  type InstitutionDay,
+  type PresencePhase,
+  type PresenceState,
   type Task,
   type Thread,
   type ThreadList,
-  type TodayData,
   type Unsubscribe,
   type Vacation,
   type VacationDay,
@@ -75,13 +82,13 @@ import {
   type Pickup,
   type Plan,
   type PlanDay,
-  type PlanPresence,
   type PlanOverlap,
   type PlanRequest,
   type PlanOften,
   type PlanUsed,
   type PlansData,
   type SpareTime,
+  type WeekParity,
   type Post,
   type PostAttachment,
   type VacationRequest,
@@ -326,6 +333,15 @@ function child(value: unknown): Child | undefined {
     own: item.own === true,
     reads: READS.filter((read) => read === "day" || rights.includes(READ_RIGHTS[read])),
     allowed: CHANGES.filter((change) => rights.includes(CHANGE_RIGHTS[change])),
+    registers_presence: maybe(item.registers_presence),
+    sick_route:
+      item.sick_route === null || item.sick_route === undefined ? null : route(item.sick_route),
+    sick_report: sickReport(item.sick_report),
+    vacation_requests_pending:
+      typeof item.vacation_requests_pending === "number"
+        ? count(item.vacation_requests_pending)
+        : null,
+    timetable: maybe(item.timetable),
   };
 }
 
@@ -357,7 +373,12 @@ export class ApiMismatch extends Error {
 export interface ApiInfo {
   /** The change groups of each command that changes Aula. */
   readonly changeGroups: ChangeGroups;
+  /** The time zone of every day and time of day Aula Connect sends or takes. */
+  readonly timeZone: string;
 }
+
+/** The time zone Aula Connect counts the institutions' days in, where it does not tell one. */
+export const INSTITUTIONS_ZONE = "Europe/Copenhagen";
 
 /**
  * Asks Aula Connect which API it speaks, as the first command of a connection, and returns what it
@@ -374,6 +395,7 @@ export async function checkApi(callWS: CallWS): Promise<ApiInfo> {
   if (api < API || revision < REQUIRED_REVISION) throw new ApiMismatch("integration");
   const told = fields(answer.change_groups) ?? {};
   return {
+    timeZone: or(answer.time_zone, INSTITUTIONS_ZONE),
     changeGroups: Object.fromEntries(
       Object.entries(told).flatMap(([command, groups]) =>
         Array.isArray(groups) ? [[command, groups.filter(text)]] : [],
@@ -483,58 +505,176 @@ function time(value: unknown): string | null {
   );
 }
 
-function presence(value: unknown): Presence | null {
-  const item = fields(value);
-  if (!item) return null;
-  return {
-    status: PRESENCE_STATUSES.find((known) => known === item.status) ?? "other",
-    check_in: time(item.check_in),
-    check_out: time(item.check_out),
-    planned_entry: time(item.planned_entry),
-    planned_exit: time(item.planned_exit),
-    exit_with: or(item.exit_with, null),
-  };
-}
-
 // A route Aula Connect may add is one the cards do not know, as `other`.
 function route(value: unknown): SickRoute {
   return SICK_ROUTES.find((known) => known === value) ?? "other";
 }
 
-function today(value: unknown): TodayData {
-  const item = fields(value) ?? {};
-  const sick = fields(item.sick) ?? {};
+const maybe = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+
+function sickReport(value: unknown): SickReport | null {
+  const item = fields(value);
+  if (!item) return null;
   return {
-    presence: presence(item.presence),
-    sick: {
-      route: route(sick.route),
-      sick_today: sick.sick_today === true,
-      since: or(sick.since, null),
-      wrote_yesterday: sick.wrote_yesterday === true,
-    },
-    vacation_requests_pending: count(item.vacation_requests_pending),
+    reported: item.reported === true,
+    can_report: item.can_report === true,
+    cannot_report: or(item.cannot_report, null),
+    can_undo: item.can_undo === true,
+  };
+}
+
+// A value of a set the cards do not know is read as unknown; null stays null.
+function known<T extends string>(values: readonly T[], value: unknown): T | "unknown" | null {
+  if (value === null || value === undefined) return null;
+  return values.find((each) => each === value) ?? "unknown";
+}
+
+const DAY_KINDS: readonly DayKind[] = [
+  "vacation",
+  "school",
+  "closed",
+  "open",
+  "weekend",
+  "holiday",
+  "no_school",
+  "weekday",
+];
+
+const PRESENCE_STATES: readonly PresenceState[] = [
+  "upcoming",
+  "not_arrived",
+  "did_not_come",
+  "present",
+  "sleeping",
+  "field_trip",
+  "spare_time_activity",
+  "physical_placement",
+  "gone",
+  "sick",
+  "absent",
+  "vacation",
+  "off",
+  "not_registered",
+];
+
+const PRESENCE_PHASES: readonly PresencePhase[] = [
+  "expected",
+  "in_care",
+  "gone",
+  "not_coming",
+  "none",
+];
+
+const HOURS_KINDS: readonly HoursKind[] = ["general", "specific", "default"];
+
+function institutionDay(value: unknown): InstitutionDay {
+  const item = fields(value) ?? {};
+  const hours = fields(item.hours);
+  const closure = fields(item.closure);
+  return {
+    open: maybe(item.open),
+    hours: hours
+      ? {
+          open: time(hours.open),
+          close: time(hours.close),
+          kind: known(HOURS_KINDS, hours.kind) ?? "unknown",
+        }
+      : null,
+    closure: closure
+      ? {
+          reason: or(closure.reason, ""),
+          name: or(closure.name, null),
+          start: or(closure.start, null),
+          end: lastDay(closure.end),
+        }
+      : null,
+  };
+}
+
+function dayPresence(value: unknown): DayPresence {
+  const item = fields(value) ?? {};
+  const location = fields(item.location);
+  return {
+    state: known(PRESENCE_STATES, item.state),
+    phase: known(PRESENCE_PHASES, item.phase),
+    since: or(item.since, null),
+    check_in: time(item.check_in),
+    check_out: time(item.check_out),
+    location:
+      location && text(location.name)
+        ? {
+            name: location.name,
+            description: or(location.description, null),
+            icon: or(location.icon, null),
+          }
+        : null,
+    comment: or(item.comment, null),
+  };
+}
+
+function daySchool(value: unknown): DaySchool | null {
+  const item = fields(value);
+  if (!item) return null;
+  return {
+    lessons: count(item.lessons),
+    cancelled: count(item.cancelled),
+    unknown: count(item.unknown),
+    start: or(item.start, null),
+    end: or(item.end, null),
+  };
+}
+
+function childDay(item: Fields): ChildDay | undefined {
+  if (!text(item.date) || !isDay(item.date)) return undefined;
+  const holiday = fields(item.holiday);
+  const covering = fields(item.vacation);
+  return {
+    date: item.date,
+    kind: known(DAY_KINDS, item.kind),
+    attends: maybe(item.attends),
+    institution: institutionDay(item.institution),
+    holiday:
+      holiday && isId(holiday.event_id) && text(holiday.title)
+        ? { event_id: holiday.event_id, title: holiday.title }
+        : null,
+    vacation: (covering && vacation(covering)) ?? null,
+    school: daySchool(item.school),
+    planned: plan(item.planned),
+    presence: dayPresence(item.presence),
+    wrote: item.wrote === true,
+  };
+}
+
+/** Returns a child's days of what `aula_connect/day/subscribe` sends. */
+export function childDaysOf(message: unknown, range: DayRange): DaysData {
+  const item = fields(message) ?? {};
+  return {
+    start: or(item.start, range.start),
+    end: or(item.end, range.end),
+    days: items(item.days, childDay),
   };
 }
 
 /**
- * Subscribes to a child's day as it is now: the presence, the sickness and the vacation requests
- * awaiting an answer. `onData` gets it whenever the integration reads it anew; `onEnded` is
- * called instead when the integration ends the subscription, and nothing follows.
+ * Subscribes to a child's dates in a range, every fact of each as Aula Connect tells it. `onData`
+ * gets the whole range on every change; `onEnded` is called instead when the integration ends the
+ * subscription, and nothing follows.
  *
  * @throws The websocket error when the subscription is refused.
  */
-export function subscribeToday(
+export function subscribeDays(
   connection: HassConnection,
   child: Child,
-  onData: (data: TodayData) => void,
+  range: DayRange,
+  onData: (data: DaysData) => void,
   onEnded: () => void,
 ): Promise<Unsubscribe> {
   return connection.subscribeMessage(
     (message) => {
       if (fields(message)?.ended === true) onEnded();
-      else onData(today(message));
+      else onData(childDaysOf(message, range));
     },
-    { type: "aula_connect/today/subscribe", entry_id: child.entry_id, child_id: child.child_id },
+    { ...about(child, "day/subscribe"), start: range.start, end: range.end },
     { resubscribe: false },
   );
 }
@@ -563,12 +703,20 @@ const anId = (value: unknown): value is string | number =>
 const isId = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1;
 
+const nullableId = (value: unknown): number | null => (isId(value) ? value : null);
+
 // A command about one of an entry's children.
 function about(child: Child, type: string): ChangeMessage {
   return { type: `aula_connect/${type}`, entry_id: child.entry_id, child_id: child.child_id };
 }
 
-const maybe = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+// A check that tells nothing lets nothing be reported or taken back.
+const NO_SICK_REPORT: SickReport = {
+  reported: false,
+  can_report: false,
+  cannot_report: null,
+  can_undo: false,
+};
 
 /**
  * Asks the integration whether a child can be reported sick now, and along which route; it sends
@@ -580,9 +728,7 @@ export async function checkSick(callWS: CallWS, child: Child): Promise<SickCheck
   const item = fields(await callWS(about(child, "sick/check"))) ?? {};
   return {
     route: route(item.route),
-    child_found: item.child_found === true,
-    same_institution: maybe(item.same_institution),
-    sick_today: maybe(item.sick_today),
+    sick_report: sickReport(item.sick_report) ?? NO_SICK_REPORT,
   };
 }
 
@@ -677,18 +823,22 @@ export function sickReplyMessage(
 
 function vacation(item: Fields): Vacation | undefined {
   const end = lastDay(item.end);
-  if (!anId(item.id) || !text(item.start) || end === null) return undefined;
+  if (!text(item.start) || !isDay(item.start) || end === null) return undefined;
   return {
-    id: item.id,
+    source: or(item.source, ""),
+    vacation_id: nullableId(item.vacation_id),
+    vacation_request_id: nullableId(item.vacation_request_id),
     start: item.start,
     end,
+    title: or(item.title, null),
     comment: or(item.comment, ""),
-    editable: item.editable !== false,
+    editable: item.editable === true,
   };
 }
 
 /**
- * Lists the vacations registered for a child.
+ * Lists a child's vacations: the family's registrations, and the runs of its vacation requests'
+ * days answered not coming, in order of their first day.
  *
  * @throws The websocket error.
  */
@@ -2247,13 +2397,7 @@ function closedDays(item: Fields): ClosedDays | undefined {
 
 function openingDay(item: Fields): OpeningDay | undefined {
   if (!text(item.date) || !isDay(item.date)) return undefined;
-  const closed = item.closed === true;
-  return {
-    date: item.date,
-    closed,
-    open: closed ? null : time(item.open),
-    close: closed ? null : time(item.close),
-  };
+  return { date: item.date, institution: institutionDay(item.institution) };
 }
 
 /**
@@ -2337,8 +2481,6 @@ export async function fetchContacts(
   );
   return items(answer?.children, contactChild);
 }
-
-const nullableId = (value: unknown): number | null => (isId(value) ? value : null);
 
 function unreadItem(item: Fields): UnreadItem | undefined {
   if (!text(item.key)) return undefined;
@@ -2469,24 +2611,31 @@ function spareTime(value: unknown): SpareTime | null {
   return start && end ? { start, end, comment: or(item?.comment, null) } : null;
 }
 
+const PARITIES: readonly WeekParity[] = ["even", "odd"];
+
+// A plan as the cards hold it: its way home's person by Aula's text, its series by its days.
 function plan(value: unknown): Plan | null {
   const item = fields(value);
   if (!item) return null;
+  const person = fields(item.exit_with);
+  const self = fields(item.self_decider);
+  const series = fields(item.series);
   return {
     id: nullableId(item.id),
     exit_type: PLAN_TYPES.find((known) => known === item.exit_type) ?? null,
     entry: time(item.entry),
     exit: time(item.exit),
-    exit_with: or(item.exit_with, null),
-    self_decider_start: time(item.self_decider_start),
-    self_decider_end: time(item.self_decider_end),
+    exit_with: person ? or(person.text, null) : null,
+    self_decider_start: time(self?.start),
+    self_decider_end: time(self?.end),
     comment: or(item.comment, null),
     spare_time: spareTime(item.spare_time),
-    repeat: PLAN_REPEATS.find((known) => known === item.repeat) ?? "never",
-    repeat_from: or(item.repeat_start, null),
-    repeat_to: lastDay(item.repeat_end),
-    entry_is_default: item.entry_is_default === true,
-    exit_is_default: item.exit_is_default === true,
+    repeat: PLAN_REPEATS.find((known) => known === series?.repeat) ?? "never",
+    in_series: text(series?.start) && isDay(series.start),
+    repeat_from: or(series?.start, null),
+    repeat_to: lastDay(series?.end),
+    parity: PARITIES.find((known) => known === series?.parity) ?? null,
+    leaves_by: time(item.leaves_by),
     outside_opening_hours: item.outside_opening_hours === true,
   };
 }
@@ -2496,19 +2645,11 @@ function planDay(item: Fields): PlanDay | undefined {
   return {
     date: item.date,
     plan: plan(item.plan),
-    presence: planPresence(item.presence),
     locked:
       typeof item.locked === "string"
         ? (PLAN_LOCKS.find((known) => known === item.locked) ?? "unsupported")
         : null,
   };
-}
-
-function planPresence(value: unknown): PlanPresence | null {
-  const item = fields(value);
-  const came = time(item?.check_in);
-  const went = time(item?.check_out);
-  return came === null && went === null ? null : { check_in: came, check_out: went };
 }
 
 function pickup(value: unknown): Pickup {

@@ -15,7 +15,7 @@ import { translator } from "../../src/core/i18n.ts";
 import type { CallWS, PlanRequest } from "../../src/core/types.ts";
 import { FRIDAY, FRIDAY_PLAN, THURSDAYS, THURSDAYS_PLAN, used } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
-import { FakeConnection, present, sendingOffContract, wsError } from "../fake-hass.ts";
+import { FakeConnection, present, sendingOffContract, wirePlans, wsError } from "../fake-hass.ts";
 
 const t = translator("en");
 const IDA = present(CHILDREN[0]);
@@ -29,23 +29,13 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
   it("takes the days' plans, the types and fields offered, the custody and who may collect", () => {
     expect(
       plansOf(
-        {
+        wirePlans({
           start: "2026-10-26",
           end: "2026-11-02",
           days: [
-            {
-              date: "2026-10-29",
-              plan: THURSDAYS,
-              presence: { check_in: "07:32", check_out: null },
-              locked: null,
-            },
-            {
-              date: "2026-10-30",
-              plan: FRIDAY,
-              presence: { check_in: null, check_out: null },
-              locked: "vacation",
-            },
-            { date: "2026-10-31", plan: null, presence: null, locked: "weekend" },
+            { date: "2026-10-29", plan: THURSDAYS, locked: null },
+            { date: "2026-10-30", plan: FRIDAY, locked: "vacation" },
+            { date: "2026-10-31", plan: null, locked: "weekend" },
           ],
           types: ["send_home", "picked_up_by"],
           fields: { entry: true, exit: false, spare_time: true },
@@ -59,20 +49,15 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             exit: used(["15:30"]),
             picked_up_by: used(["Mormor Grethe"]),
           },
-        },
+        }),
         RANGE,
       ),
     ).toEqual({
       start: "2026-10-26",
       end: "2026-11-02",
       days: [
-        {
-          date: "2026-10-29",
-          plan: THURSDAYS_PLAN,
-          presence: { check_in: "07:32", check_out: null },
-          locked: null,
-        },
-        { date: "2026-10-30", plan: FRIDAY_PLAN, presence: null, locked: "vacation" },
+        { date: "2026-10-29", plan: THURSDAYS_PLAN, locked: null },
+        { date: "2026-10-30", plan: FRIDAY_PLAN, locked: "vacation" },
       ],
       types: ["picked_up_by", "send_home"],
       fields: { entry: true, exit: false, spare_time: true },
@@ -97,8 +82,11 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
           days: [
             {
               date: "2026-10-31",
-              plan: { exit_type: "teleport", repeat: "daily", spare_time: { start: "13:00" } },
-              presence: { check_in: "late", check_out: "15:47" },
+              plan: {
+                exit_type: "teleport",
+                series: { repeat: "daily" },
+                spare_time: { start: "13:00" },
+              },
               locked: "moon",
             },
             { date: "29/10", plan: null },
@@ -121,7 +109,6 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
       days: [
         {
           date: "2026-10-31",
-          presence: { check_in: null, check_out: "15:47" },
           plan: {
             id: null,
             exit_type: null,
@@ -133,10 +120,11 @@ describe("a child's coming and going, as Aula Connect sends it", () => {
             comment: null,
             spare_time: null,
             repeat: "never",
+            in_series: false,
             repeat_from: null,
             repeat_to: null,
-            entry_is_default: false,
-            exit_is_default: false,
+            parity: null,
+            leaves_by: null,
             outside_opening_hours: false,
           },
           locked: "unsupported",

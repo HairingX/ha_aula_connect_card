@@ -38,6 +38,8 @@ export interface Contract {
   readonly limits: Readonly<Record<string, number>>;
   /** The placeholders each translation key carries, by name. */
   readonly placeholders: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** The definitions its commands share, by name: an enum's values among them. */
+  readonly $defs: Readonly<Record<string, { readonly enum?: readonly string[] }>>;
 }
 
 /** The contract the card is held to. */

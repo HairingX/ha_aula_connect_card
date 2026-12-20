@@ -10,25 +10,17 @@ import type { ViewContext } from "../core/context.ts";
 import { addDays, instant, localTime, startOfWeek } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type {
-  CalendarEvent,
-  Child,
-  Day,
-  Plan,
-  PlanDay,
-  PlansData,
-  TodayData,
-} from "../core/types.ts";
+import type { CalendarEvent, Child, ChildDay, Day, Plan, PlansData } from "../core/types.ts";
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
-import { eventKey, isSchoolDay, type DayOff, type DayView } from "./days.ts";
-import { entriesOf } from "./family.ts";
+import { eventKey, type DayView } from "./days.ts";
+import { lastAttended } from "./facts.ts";
+import { earlierComing, entriesOf } from "./family.ts";
 import {
   childBases,
   dayIn,
   type ChildBasis,
   type ChildState,
   type Hold,
-  type HoursOf,
   type ViewOptions,
 } from "./child.ts";
 import type { Focus } from "./focus.ts";
@@ -82,9 +74,11 @@ export interface OverviewChild {
    * until the child can be shown, or without a week plan.
    */
   readonly next: readonly DayContent[];
-  /** The child's day as it is now, once it has come. */
-  readonly today: TodayData | undefined;
-  /** The child's presence today, where the institution registers one. */
+  /** The child's today as Aula Connect tells it, once it has come. */
+  readonly today: ChildDay | undefined;
+  /** Whether the dates before today that tell the last date it attended are still on their way. */
+  readonly earlierComing: boolean;
+  /** The child's presence: of the focus day gone by, or of today beside today or a day ahead. */
   readonly presence: PresenceView | undefined;
   /** Where the child is in the focus day, and the times it is to come and go. */
   readonly tile: TileView;
@@ -111,8 +105,14 @@ export interface ClockMark {
 export interface TileView {
   /** Where the child is in the day. */
   readonly phase: TilePhase;
-  /** Why the child is off on the day, where it is: then no plan nor time it is to come or go. */
-  readonly off: DayOff | undefined;
+  /** Whether the date is closed or a vacation, as Aula Connect tells it: then no plan nor time. */
+  readonly off: "closed" | "vacation" | undefined;
+  /** The name of what closes the institution, such as "Juleferie"; null where none is told. */
+  readonly closure: string | null;
+  /** When the institution closes on the date, "HH:MM"; null where it tells none. */
+  readonly close: string | null;
+  /** Whether the institution's hours are changed for the date, as Aula marks them. */
+  readonly changed: boolean;
   /** The day's plan, as Coming and going has it; null for none, none read, or a day off. */
   readonly plan: Plan | null;
   /** The child's coming and going it is read from, which names who collects it. */
@@ -121,8 +121,6 @@ export interface TileView {
   readonly entry: string | undefined;
   /** When the child is to go, "HH:MM". */
   readonly exit: string | undefined;
-  /** Who collects the child, as Aula's day says it; undefined where a plan says it. */
-  readonly exitWith: string | undefined;
   /** When the child came, "HH:MM". */
   readonly checkIn: string | undefined;
   /** When the child went, "HH:MM". */
@@ -203,115 +201,91 @@ function minutes(clock: string): number {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 }
 
+function view(kind: PresenceKind, key: TextKey, time?: string | null): PresenceView {
+  return { kind, key, time: time ?? undefined };
+}
+
 /**
- * Returns a child's presence in a word or two. A child reported sick is sick; one sick the school
- * day before is asked about until it is checked in or today is over; one not checked in is late
- * once the time it was to come has passed, until today is over; otherwise the institution's own
- * status says, with the time it came or went.
+ * Returns a child's presence on a date in a word or two, from the state Aula Connect tells. On
+ * today, a child sick the last date it attended is asked about while it is still expected, until
+ * today is over; one expected is late once the time it was to come has passed.
  */
 export function presenceOf(
-  data: TodayData | undefined,
+  day: ChildDay | undefined,
   ctx: ViewContext,
   todayOver = false,
+  before?: ChildDay,
 ): PresenceView | undefined {
-  if (data === undefined) return undefined;
-  const view = (kind: PresenceKind, key: TextKey, time?: string | null): PresenceView => ({
-    kind,
-    key,
-    time: time ?? undefined,
-  });
-  if (data.sick.sick_today) return view("sick", "presenceSick");
-  const presence = data.presence;
+  if (day === undefined) return undefined;
+  const { state, phase, check_in: checkIn, check_out: checkOut } = day.presence;
+  const today = day.date === ctx.today && !todayOver;
+  // Asked until the child is seen to come or to be away, as where no presence is registered.
   if (
-    data.sick.since !== null &&
-    !presence?.check_in &&
-    (presence?.status ?? "not_present") === "not_present" &&
-    !todayOver
+    today &&
+    before?.presence.state === "sick" &&
+    (phase === "expected" || phase === "none" || phase === null)
   )
     return view("ask", "presenceSickYesterday");
-  if (presence === null) return undefined;
-  switch (presence.status) {
-    case "not_present":
-      if (presence.check_out) return view("home", "presenceGone", presence.check_out);
-      return presence.planned_entry && !todayOver && ctx.minute >= minutes(presence.planned_entry)
-        ? view("late", "presenceNotIn")
-        : undefined;
+  switch (state) {
     case "sick":
       return view("sick", "presenceSick");
-    case "reported_absent":
+    case "absent":
       return view("away", "presenceAbsent");
+    case "vacation":
+      return view("away", "presenceVacation");
+    case "did_not_come":
+      return view("away", "presenceDidNotCome");
     case "field_trip":
       return view("away", "presenceTrip");
-    case "sleeping":
-      return view("here", "presenceSleeping");
     case "spare_time_activity":
       return view("away", "presenceActivity");
-    case "checked_out":
-      return view("home", "presenceGone", presence.check_out);
-    // A status the cards cannot read tells only that the child came, where it did.
-    case "other":
-      return presence.check_in ? view("here", "presenceArrived", presence.check_in) : undefined;
+    case "sleeping":
+      return view("here", "presenceSleeping");
+    case "physical_placement":
+      return view("here", "presencePlacement");
+    case "present":
+      return checkIn ? view("here", "presenceArrived", checkIn) : view("here", "presenceHere");
+    case "gone":
+      return checkOut ? view("home", "presenceGone", checkOut) : view("home", "presenceLeft");
+    case "not_arrived": {
+      const entry = day.planned?.entry;
+      return today && entry && ctx.minute >= minutes(entry)
+        ? view("late", "presenceNotIn")
+        : undefined;
+    }
     default:
-      return presence.check_in
-        ? view("here", "presenceArrived", presence.check_in)
-        : view("here", "presenceHere");
+      return undefined;
   }
 }
 
-// A day gone by says only what was kept of it: when the child came and went.
-function keptPresence(tile: TileView): PresenceView | undefined {
-  if (tile.checkOut !== undefined)
-    return { kind: "home", key: "presenceGone", time: tile.checkOut };
-  return tile.checkIn === undefined
-    ? undefined
-    : { kind: "here", key: "presenceArrived", time: tile.checkIn };
-}
-
-// Away from the institution on a trip or at an activity, a child is still in its day.
-const THERE = new Set<string | null>(["present", "field_trip", "sleeping", "spare_time_activity"]);
-
 /**
- * Returns where a child is in a day and when it comes and goes: today by Aula's day as it is now,
- * another day by what was kept of it; the times by the day's plan, else by Aula's day, and none on
- * a day the child is off, `off`.
+ * Returns where a child is in a date and when it comes and goes, from what Aula Connect tells of
+ * the date: none of the times on a date it is closed or on vacation.
  */
 export function tileOf(
-  day: Day | undefined,
-  data: TodayData | undefined,
-  planned: { readonly day: PlanDay | undefined; readonly plans: PlansData | undefined },
+  day: ChildDay | undefined,
+  plans: PlansData | undefined,
   ctx: ViewContext,
-  off?: DayOff,
 ): TileView {
-  const today = day === ctx.today;
-  const now = today ? (data?.presence ?? null) : null;
-  const kept = planned.day?.presence ?? null;
-  const checkIn = (today ? now?.check_in : kept?.check_in) ?? undefined;
-  const checkOut = (today ? now?.check_out : kept?.check_out) ?? undefined;
-  const status = now?.status ?? null;
+  const kind = day?.kind ?? null;
+  const off = kind === "closed" || kind === "vacation" ? kind : undefined;
+  const presence = day?.presence;
+  const checkIn = presence?.check_in ?? undefined;
+  const checkOut = presence?.check_out ?? undefined;
   const phase: TilePhase =
-    checkOut !== undefined || status === "checked_out"
-      ? "gone"
-      : checkIn !== undefined || THERE.has(status)
-        ? "here"
-        : "coming";
-  // A plan says the whole of the day's coming and going; Aula's day says it only without one. A
-  // day off keeps the plan of its series, which it does not follow.
-  const plan = off === undefined ? (planned.day?.plan ?? null) : null;
-  const told =
-    off !== undefined
-      ? { entry: null, exit: null }
-      : (plan ?? { entry: now?.planned_entry ?? null, exit: now?.planned_exit ?? null });
-  const entry = told.entry ?? undefined;
-  const exit = told.exit ?? undefined;
+    presence?.phase === "gone" ? "gone" : presence?.phase === "in_care" ? "here" : "coming";
+  const plan = off === undefined ? (day?.planned ?? null) : null;
+  const entry = plan?.entry ?? undefined;
+  const exit = plan?.exit ?? undefined;
   const stayed =
     checkIn !== undefined && checkOut !== undefined
       ? Math.max(0, minutes(checkOut) - minutes(checkIn))
       : undefined;
-  // The clock marks what is waited for: the child, where its day registers one, then going home.
+  // The clock marks what is waited for today: the child, while it is expected, then going home.
   const mark: ClockMark | undefined =
-    now === null
+    day?.date !== ctx.today
       ? undefined
-      : phase === "coming" && entry !== undefined
+      : presence?.phase === "expected" && entry !== undefined
         ? { time: entry, kind: ctx.minute >= minutes(entry) ? "late" : "due" }
         : phase === "here" && exit !== undefined
           ? { time: exit, kind: "home" }
@@ -319,11 +293,13 @@ export function tileOf(
   return {
     phase,
     off,
+    closure: off === "closed" ? (day?.institution.closure?.name ?? null) : null,
+    close: day?.institution.hours?.close ?? null,
+    changed: day?.institution.hours?.kind === "specific",
     plan,
-    plans: planned.plans,
+    plans,
     entry,
     exit,
-    exitWith: plan === null && off === undefined ? (now?.exit_with ?? undefined) : undefined,
     checkIn,
     checkOut,
     stayed,
@@ -361,18 +337,13 @@ function childOf(
     basis.state.kind === "ready" && view
       ? dayContent(view, basis.rules, ctx.now, basis.focus.reason === "today")
       : undefined;
-  const today = snapshot.today.get(basis.key)?.data;
+  const today = basis.dates.get(ctx.today);
   const from = basis.focus.day ?? ctx.today;
   const plans = plansFor(snapshot, basis.child)?.data;
   const hoursToday = schoolHours(dayIn(basis, ctx.today)?.lessons ?? []);
   const day = basis.focus.day;
-  const tile = tileOf(
-    day,
-    today,
-    { day: plans?.days.find((found) => found.date === day), plans },
-    ctx,
-    day === undefined ? undefined : basis.off(day),
-  );
+  const shown = day === undefined ? undefined : basis.dates.get(day);
+  const tile = tileOf(shown, plans, ctx);
   return {
     basis,
     child: basis.child,
@@ -383,13 +354,15 @@ function childOf(
     upcoming: importantFrom(basis, ctx.today),
     next: nextDays(basis, from, ctx),
     today,
-    // A day gone by has what was kept of it, and a day ahead browsed to has nothing yet.
+    earlierComing: earlierComing(snapshot, basis.child, basis.dates, ctx.today),
+    // A day gone by has its own presence, a day ahead browsed to has none yet, and a day ahead in
+    // focus has today's beside it.
     presence:
       day !== undefined && day < ctx.today
-        ? keptPresence(tile)
+        ? presenceOf(shown, ctx)
         : basis.focus.reason === "browsed" || (basis.focus.reason === "tomorrow" && browsed)
           ? undefined
-          : presenceOf(today, ctx, basis.focus.todayOver),
+          : presenceOf(today, ctx, basis.focus.todayOver, lastAttended(basis.dates, ctx.today)),
     tile,
     hoursToday,
     entries: entriesOf(list, basis.child.child_id),
@@ -438,12 +411,11 @@ function hasContent(view: DayView): boolean {
   );
 }
 
-// The days from Monday this week to the first school day after its Sunday, or the latest day that
-// matters where it is later, that hold something: what the data has of them, or what was kept of
-// the child's coming and going; and the days that matter, `natural`, in order.
+// The days from Monday this week to the first date attended after its Sunday, or the latest day
+// that matters where it is later, that hold something: what the data has of them, or a plan or a
+// check-in of the date; and the days that matter, `natural`, in order.
 function browseDays(
   bases: readonly ChildBasis[],
-  snapshot: StoreSnapshot,
   ctx: ViewContext,
   natural: readonly Day[],
 ): Day[] {
@@ -451,20 +423,18 @@ function browseDays(
   const sunday = addDays(first, 6);
   const after = bases
     .flatMap((basis) =>
-      basis.days.filter(
-        (view) =>
-          view.known && view.day > sunday && isSchoolDay(view, basis.rules.timetabled, basis.off),
-      ),
+      [...basis.dates.values()].filter((day) => day.date > sunday && day.attends === true),
     )
-    .map((view) => view.day)
+    .map((day) => day.date)
     .sort()[0];
   const last = natural.reduce((latest, day) => (day > latest ? day : latest), after ?? sunday);
   const days = new Set<Day>(natural);
   const within = (day: Day): boolean => day >= first && day <= last;
   for (const basis of bases) {
     for (const view of basis.days) if (within(view.day) && hasContent(view)) days.add(view.day);
-    for (const day of plansFor(snapshot, basis.child)?.data?.days ?? []) {
-      if (within(day.date) && (day.plan !== null || day.presence !== null)) days.add(day.date);
+    for (const day of basis.dates.values()) {
+      if (within(day.date) && (day.planned !== null || day.presence.check_in !== null))
+        days.add(day.date);
     }
   }
   return [...days].sort();
@@ -483,17 +453,16 @@ export function overviewView(
   options: ViewOptions,
   ctx: ViewContext,
   hold: Hold,
-  hours?: HoursOf,
   browsed?: Day,
 ): OverviewView {
-  const found = childBases(snapshot, options, ctx, hold, hours);
+  const found = childBases(snapshot, options, ctx, hold);
   const { missing } = found;
   // A child whose day that matters is not known yet keeps no other from sharing theirs.
   const natural = [...new Set(found.bases.flatMap((basis) => basis.focus.day ?? []))].sort();
   const together = natural.length <= 1;
   // Where the children's days that matter differ, the days are browsed from the earliest.
   const [now] = natural;
-  const days = now === undefined ? [] : browseDays(found.bases, snapshot, ctx, natural);
+  const days = now === undefined ? [] : browseDays(found.bases, ctx, natural);
   const shown =
     browsed !== undefined && !(together && browsed === now) && days.includes(browsed)
       ? browsed

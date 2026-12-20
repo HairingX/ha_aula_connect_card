@@ -189,10 +189,14 @@ describe("the overview's child", () => {
       ...weekData(start),
       lessons: [],
       birthdays: [],
-      events: [allDay("h", "Ferie", "holiday", start, plusDays(start, 13))],
+      events: [
+        allDay(Number(start.replace(/-/g, "")), "Ferie", "holiday", start, plusDays(start, 13)),
+      ],
     });
     const { card } = await overview({
       week: (child, start) => (child.child_id === 1001 ? holiday(start) : weekData(start)),
+      // Aula Connect tells each of Ida's dates a holiday, her institution closed for it too.
+      day: (child) => (child.child_id === 1001 ? { kind: "holiday" } : undefined),
     });
     await tap(card, '[data-detail="child|1001"]');
     expect(titles(card)).toEqual(["Ida i dag"]);

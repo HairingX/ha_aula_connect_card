@@ -2,14 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { resolveOverviewConfig } from "../../src/config/family.ts";
 import { reloadSelection, rememberSender } from "../../src/core/selection.ts";
-import { extraKey, type StoreSnapshot } from "../../src/core/store.ts";
+import { childDaysOf } from "../../src/core/api.ts";
+import { daysKey, extraKey, rangeFor, type StoreSnapshot } from "../../src/core/store.ts";
 import {
   childKey,
   type Child,
-  type Plan,
-  type Presence,
-  type SickState,
-  type TodayData,
+  type ChildDay,
   type VacationDay,
   type VacationRequest,
 } from "../../src/core/types.ts";
@@ -26,7 +24,16 @@ import {
   vacationValid,
 } from "../../src/model/vacation.ts";
 import { REQUESTS, SECOND_ENTRY, todayOf } from "../fixtures/family.ts";
-import { THURSDAYS_PLAN } from "../fixtures/plans.ts";
+import {
+  daysWith,
+  NOT_READ,
+  presence,
+  readDay,
+  sentPlan,
+  todayFacts,
+  type TodayTold,
+} from "../fixtures/days.ts";
+import type { Wire } from "../fixtures/wire.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf, noHold, snapshotOf } from "../fixtures/snapshot.ts";
 import { allDay, CHILDREN, local, weekData } from "../fixtures/week.ts";
@@ -35,44 +42,24 @@ import { present } from "../fake-hass.ts";
 const [IDA, OSKAR] = CHILDREN as [Child, Child];
 const OPTIONS = resolveOverviewConfig({});
 
-function withToday(snapshot: StoreSnapshot, today: (child: Child) => unknown): StoreSnapshot {
-  return {
-    ...snapshot,
-    today: new Map(
-      CHILDREN.map((child) => [
-        childKey(child),
-        { data: today(child) as TodayData, error: undefined },
-      ]),
-    ),
-  };
+function withToday(snapshot: StoreSnapshot, today: (child: Child) => TodayTold): StoreSnapshot {
+  const date = "2026-10-29";
+  const list = snapshot.children.list ?? [];
+  const children = list.map((child) => ({ ...child, ...todayFacts(today(child), date).child }));
+  const days = new Map(snapshot.days);
+  for (const child of children) {
+    const key = daysKey(childKey(child));
+    const range = days.get(key)?.range ?? rangeFor(date);
+    const facts = todayFacts(today(child), date);
+    const event = daysWith(snapshot.data.get(childKey(child))?.data, range, { date, facts });
+    days.set(key, { range, data: childDaysOf(event, range), error: undefined, stale: false });
+  }
+  return { ...snapshot, children: { ...snapshot.children, list: children }, days };
 }
 
-/** A child's day as it is now, with what a test sets. */
-interface TodayFields {
-  presence?: Partial<Presence> | null;
-  sick?: Partial<SickState>;
-  vacation_requests_pending?: number;
-}
-
-function today(fields: TodayFields = {}): TodayData {
-  const presence: Presence | null =
-    fields.presence === null
-      ? null
-      : {
-          status: "present",
-          check_in: null,
-          check_out: null,
-          planned_entry: null,
-          planned_exit: null,
-          exit_with: null,
-          ...fields.presence,
-        };
-  return {
-    vacation_requests_pending: 0,
-    ...fields,
-    sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false, ...fields.sick },
-    presence,
-  };
+/** A date of today with what a test tells of it, its kind a school day's. */
+function today(fields: Wire = {}): ChildDay {
+  return readDay("2026-10-29", { kind: "school", ...fields });
 }
 
 describe("the family", () => {
@@ -83,22 +70,23 @@ describe("the family", () => {
       { ...base, children: { ...base.children, list: [...CHILDREN, ...SECOND_ENTRY] } },
       todayOf,
     );
-    const view = familyView(snapshot, []);
+    const view = familyView(snapshot, [], "2026-10-29");
     expect(view.children.map((family) => [family.child.child_id, family.entries.length])).toEqual([
       [1001, 2],
       [1002, 2],
     ]);
-    expect(view.children[0]?.today?.vacation_requests_pending).toBe(0);
+    expect(view.children[0]?.child.vacation_requests_pending).toBe(0);
+    expect(view.children[0]?.today?.presence.state).toBe("present");
     expect(view.size).toBe(3);
-    expect(familyView(snapshotOf(item), [1002, 4004])).toMatchObject({
-      children: [{ child: OSKAR, today: undefined, error: undefined }],
+    expect(familyView(snapshotOf(item), [1002, 4004], "2026-10-29")).toMatchObject({
+      children: [{ child: OSKAR, today: { date: "2026-10-29" }, error: undefined }],
       missing: [4004],
     });
     const empty = {
       ...snapshotOf(item),
       children: { list: undefined, error: undefined, refreshing: false },
     };
-    expect(familyView(empty, []).children).toEqual([]);
+    expect(familyView(empty, [], "2026-10-29").children).toEqual([]);
   });
 
   it("acts as the guardian named, else the one acted as last, else the first", () => {
@@ -140,189 +128,195 @@ describe("a child's presence", () => {
     expect(clockOf("later", ctx.zone)).toBe("00:00");
   });
 
-  it.each<[string, TodayFields, object | undefined]>([
-    ["nothing without the day", {}, undefined],
-    [
-      "sick when reported sick",
-      { sick: { route: "aula", sick_today: true, since: null, wrote_yesterday: false } },
-      { kind: "sick", key: "presenceSick" },
-    ],
-    ["nothing without a presence", { presence: null }, undefined],
+  it.each<[string, Wire | undefined, object | undefined]>([
+    ["nothing without the date", undefined, undefined],
+    ["nothing where nothing is read", { presence: NOT_READ }, undefined],
     [
       "gone home",
-      { presence: { status: "not_present", check_out: "14:10" } },
+      { presence: presence("gone", { check_in: "07:05", check_out: "14:10" }) },
       { kind: "home", key: "presenceGone", time: "14:10" },
     ],
     [
       "late once the time it was to come has passed",
-      { presence: { status: "not_present", planned_entry: "07:45" } },
+      { presence: presence("not_arrived"), planned: sentPlan({ entry: "07:45" }) },
       { kind: "late", key: "presenceNotIn" },
     ],
-    ["nothing while it is not yet late", { presence: { status: "not_present" } }, undefined],
-    [
-      "sick by the institution",
-      { presence: { status: "sick" } },
-      { kind: "sick", key: "presenceSick" },
-    ],
-    [
-      "absent",
-      { presence: { status: "reported_absent" } },
-      { kind: "away", key: "presenceAbsent" },
-    ],
+    ["nothing while it is not yet late", { presence: presence("not_arrived") }, undefined],
+    ["nothing while it is upcoming", { presence: presence("upcoming") }, undefined],
+    ["sick", { presence: presence("sick") }, { kind: "sick", key: "presenceSick" }],
+    ["absent", { presence: presence("absent") }, { kind: "away", key: "presenceAbsent" }],
+    ["on vacation", { presence: presence("vacation") }, { kind: "away", key: "presenceVacation" }],
     [
       "here since it came",
-      { presence: { status: "present", check_in: "07:05" } },
+      { presence: presence("present", { check_in: "07:05" }) },
       { kind: "here", key: "presenceArrived", time: "07:05" },
     ],
-    ["on a trip", { presence: { status: "field_trip" } }, { kind: "away", key: "presenceTrip" }],
-    ["sleeping", { presence: { status: "sleeping" } }, { kind: "here", key: "presenceSleeping" }],
+    ["on a trip", { presence: presence("field_trip") }, { kind: "away", key: "presenceTrip" }],
+    ["sleeping", { presence: presence("sleeping") }, { kind: "here", key: "presenceSleeping" }],
     [
       "at an activity",
-      { presence: { status: "spare_time_activity" } },
+      { presence: presence("spare_time_activity") },
       { kind: "away", key: "presenceActivity" },
     ],
     [
-      "here for another status",
-      { presence: { status: "physical_placement" } },
-      { kind: "here", key: "presenceHere" },
+      "placed elsewhere",
+      { presence: presence("physical_placement") },
+      { kind: "here", key: "presencePlacement" },
     ],
     [
-      "nothing for a status it does not know, before it came",
-      { presence: { status: "other" } },
+      "nothing for a state it does not know, whatever times it has",
+      { presence: presence("unknown", { check_in: "07:10" }) },
       undefined,
     ],
     [
-      "here since it came, for a status it does not know",
-      { presence: { status: "other", check_in: "07:10" } },
-      { kind: "here", key: "presenceArrived", time: "07:10" },
-    ],
-    [
-      "gone home by its status",
-      { presence: { status: "checked_out", check_out: "15:00" } },
-      { kind: "home", key: "presenceGone", time: "15:00" },
-    ],
-    [
       "gone home without a time",
-      { presence: { status: "checked_out" } },
-      { kind: "home", key: "presenceGone", time: undefined },
+      { presence: presence("gone") },
+      { kind: "home", key: "presenceLeft", time: undefined },
     ],
   ])("is %s", (_name, fields, expected) => {
-    const data = Object.keys(fields).length === 0 ? undefined : today(fields);
-    const presence = presenceOf(data, ctx);
-    if (expected === undefined) expect(presence).toBeUndefined();
-    else expect(presence).toMatchObject(expected);
+    const found = presenceOf(fields === undefined ? undefined : today(fields), ctx);
+    if (expected === undefined) expect(found).toBeUndefined();
+    else expect(found).toMatchObject(expected);
+  });
+
+  it("is not gone home while Aula Connect says it is expected, a time it went or not", () => {
+    const coming = today({
+      presence: presence("not_arrived", { check_out: "14:10" }),
+      planned: sentPlan({ entry: "07:45" }),
+    });
+    expect(presenceOf(coming, ctx)).toMatchObject({ kind: "late" });
+    expect(tileOf(coming, undefined, ctx)).toMatchObject({ phase: "coming" });
   });
 
   it("is late only once the time it was to come has passed, and until today is over", () => {
     const early = contextOf(scenarioNamed("thu-0715"));
-    const coming = today({ presence: { status: "not_present", planned_entry: "07:45" } });
+    const coming = today({
+      presence: presence("not_arrived"),
+      planned: sentPlan({ entry: "07:45" }),
+    });
     expect(presenceOf(coming, early)).toBeUndefined();
     expect(presenceOf(coming, ctx)).toMatchObject({ kind: "late" });
     expect(presenceOf(coming, ctx, true)).toBeUndefined();
-    expect(presenceOf(today({ presence: { status: "present" } }), after)).toMatchObject({
+    expect(presenceOf(today({ presence: presence("present") }), after)).toMatchObject({
       kind: "here",
       key: "presenceHere",
       time: undefined,
     });
   });
+
+  it("asks about a child sick the last date it attended while it is still expected today", () => {
+    const sick = readDay("2026-10-28", { kind: "school", presence: presence("sick") });
+    const expected = today({ presence: presence("not_arrived") });
+    expect(presenceOf(expected, ctx, false, sick)).toMatchObject({ kind: "ask" });
+    expect(presenceOf(today({ presence: NOT_READ }), ctx, false, sick)).toMatchObject({
+      kind: "ask",
+    });
+    expect(presenceOf(expected, ctx, true, sick)).toBeUndefined();
+    expect(presenceOf(today({ presence: presence("present") }), ctx, false, sick)).toMatchObject({
+      kind: "here",
+    });
+  });
+});
+
+describe("did_not_come_is_worded_from_state", () => {
+  it("says a child did not come where Aula Connect says so, never from its times", () => {
+    const ctx = contextOf(scenarioNamed("thu-1530"));
+    const past = readDay("2026-10-28", { kind: "school", presence: presence("did_not_come") });
+    expect(presenceOf(past, ctx)).toMatchObject({ kind: "away", key: "presenceDidNotCome" });
+    const notRead = readDay("2026-10-28", { kind: "school", presence: NOT_READ });
+    expect(presenceOf(notRead, ctx)).toBeUndefined();
+  });
 });
 
 describe("a child's tile", () => {
   const ctx = contextOf(scenarioNamed("thu-1000"));
-  const day = "2026-10-29";
-  const none = { day: undefined, plans: undefined };
-  const planned = (fields: Partial<Plan>, date: string = day) => ({
-    day: { date, plan: { ...THURSDAYS_PLAN, ...fields }, presence: null, locked: null },
-    plans: undefined,
-  });
 
   it("waits for a child to come, marking the clock late once its time has passed", () => {
-    const tile = tileOf(
-      day,
-      today({ presence: { status: "not_present", planned_entry: "07:45" } }),
-      none,
-      ctx,
-    );
-    expect(tile).toMatchObject({ phase: "coming", entry: "07:45", plan: null });
+    const coming = today({
+      presence: presence("not_arrived"),
+      planned: sentPlan({ entry: "07:45" }),
+    });
+    const tile = tileOf(coming, undefined, ctx);
+    expect(tile).toMatchObject({ phase: "coming", entry: "07:45" });
     expect(tile.mark).toEqual({ time: "07:45", kind: "late" });
     const early = contextOf(scenarioNamed("thu-0715"));
-    expect(
-      tileOf(
-        day,
-        today({ presence: { status: "not_present", planned_entry: "07:45" } }),
-        none,
-        early,
-      ).mark,
-    ).toEqual({ time: "07:45", kind: "due" });
+    expect(tileOf(coming, undefined, early).mark).toEqual({ time: "07:45", kind: "due" });
   });
 
-  it("waits for a child there to go home by its plan over Aula's day, marking when", () => {
-    const data = today({
-      presence: { status: "present", check_in: "07:05", planned_exit: "15:30", exit_with: "Mor" },
+  it("waits for a child there to go home by its plan, marking when", () => {
+    const there = today({
+      presence: presence("present", { check_in: "07:05" }),
+      planned: sentPlan({ exit: "16:00" }),
     });
-    expect(tileOf(day, data, none, ctx)).toMatchObject({
+    expect(tileOf(there, undefined, ctx)).toMatchObject({
       phase: "here",
-      exit: "15:30",
-      exitWith: "Mor",
-      mark: { time: "15:30", kind: "home" },
-    });
-    expect(tileOf(day, data, planned({ exit: "16:00" }), ctx)).toMatchObject({
       exit: "16:00",
       mark: { time: "16:00", kind: "home" },
     });
-    expect(tileOf(day, today({ presence: { status: "present" } }), none, ctx).mark).toBeUndefined();
+    expect(tileOf(today({ presence: presence("present") }), undefined, ctx).mark).toBeUndefined();
   });
 
-  it("tells no time to come or go, collector or plan on a day the child is off", () => {
-    const data = today({
-      presence: { status: "present", check_in: "07:05", planned_exit: "15:30", exit_with: "Mor" },
+  it("tells no time to come or go or plan on a date the child is off, and the closure's name", () => {
+    const closed = today({
+      kind: "closed",
+      institution: {
+        open: false,
+        hours: null,
+        closure: { reason: "closed_period", name: "Juleferie", start: null, end: null },
+      },
+      planned: sentPlan({ entry: "08:00", exit: "16:00" }),
     });
-    for (const planning of [none, planned({ exit: "16:00" })]) {
-      expect(tileOf(day, data, planning, ctx, "closed")).toMatchObject({
-        off: "closed",
-        plan: null,
-        entry: undefined,
-        exit: undefined,
-        exitWith: undefined,
-        mark: undefined,
+    expect(tileOf(closed, undefined, ctx)).toMatchObject({
+      off: "closed",
+      closure: "Juleferie",
+      plan: null,
+      entry: undefined,
+      exit: undefined,
+      mark: undefined,
+    });
+    expect(tileOf(today({ kind: "vacation" }), undefined, ctx)).toMatchObject({
+      off: "vacation",
+      closure: null,
+    });
+  });
+
+  it("says when the institution closes, and whether its hours are changed for the date", () => {
+    const hours = (kind: string) =>
+      today({
+        institution: { open: true, hours: { open: "06:30", close: "13:00", kind }, closure: null },
       });
-    }
+    expect(tileOf(hours("specific"), undefined, ctx)).toMatchObject({
+      close: "13:00",
+      changed: true,
+    });
+    expect(tileOf(hours("general"), undefined, ctx)).toMatchObject({
+      close: "13:00",
+      changed: false,
+    });
   });
 
   it("says how long a child gone home was there, and marks nothing", () => {
-    const tile = tileOf(
-      day,
-      today({ presence: { status: "checked_out", check_in: "07:32", check_out: "14:47" } }),
-      none,
-      ctx,
-    );
-    expect(tile).toMatchObject({ phase: "gone", stayed: 435, mark: undefined });
-    expect(
-      tileOf(day, today({ presence: { status: "checked_out" } }), none, ctx).stayed,
-    ).toBeUndefined();
-  });
-
-  it("reads another day by what was kept of it, and marks no clock without Aula's day", () => {
-    const tomorrow = "2026-10-30";
-    const kept = {
-      day: {
-        date: tomorrow,
-        plan: null,
-        presence: { check_in: "07:10", check_out: "15:00" },
-        locked: null,
-      },
-      plans: undefined,
-    };
-    expect(tileOf(tomorrow, today({ presence: { status: "present" } }), kept, ctx)).toMatchObject({
+    const gone = today({ presence: presence("gone", { check_in: "07:32", check_out: "14:47" }) });
+    expect(tileOf(gone, undefined, ctx)).toMatchObject({
       phase: "gone",
-      stayed: 470,
+      stayed: 435,
       mark: undefined,
     });
-    expect(tileOf(tomorrow, undefined, planned({ entry: "08:00" }, tomorrow), ctx)).toMatchObject({
+    expect(tileOf(today({ presence: presence("gone") }), undefined, ctx).stayed).toBeUndefined();
+  });
+
+  it("marks no clock on another date", () => {
+    const tomorrow = readDay("2026-10-30", {
+      kind: "school",
+      presence: presence("upcoming"),
+      planned: sentPlan({ entry: "08:00" }),
+    });
+    expect(tileOf(tomorrow, undefined, ctx)).toMatchObject({
       phase: "coming",
       entry: "08:00",
       mark: undefined,
     });
+    expect(tileOf(undefined, undefined, ctx)).toMatchObject({ phase: "coming", plan: null });
   });
 });
 
@@ -383,15 +377,54 @@ describe("the overview", () => {
 
   it("has no shared day when the children's days differ, and nothing while they load", () => {
     const item = scenarioNamed("thu-1530");
-    const snapshot = snapshotOf(item);
-    const loading = { ...snapshot, data: new Map([...snapshot.data].slice(0, 1)) };
+    const gone = withToday(snapshotOf(item), () => ({
+      presence: { status: "checked_out", check_in: "07:50", check_out: "14:35" },
+    }));
+    // Oskar has no school on Friday, so the children's next days differ.
+    const oskar = daysKey(childKey(OSKAR));
+    const told = present(gone.days.get(oskar));
+    const days = present(told.data).days.map((day) =>
+      day.date === "2026-10-30" ? { ...day, kind: "no_school" as const, attends: false } : day,
+    );
+    const snapshot = {
+      ...gone,
+      days: new Map(gone.days).set(oskar, { ...told, data: { ...present(told.data), days } }),
+    };
+    expect(overviewView(snapshot, OPTIONS, contextOf(item), noHold).sameDay).toBeUndefined();
+    const [first] = snapshot.data.keys();
+    const loading = {
+      ...snapshot,
+      data: new Map([...snapshot.data].slice(0, 1)),
+      days: new Map([...snapshot.days].filter(([key]) => key.startsWith(`${String(first)}#`))),
+    };
     const view = overviewView(loading, OPTIONS, contextOf(item), noHold);
-    expect(view.sameDay).toBeUndefined();
     expect(view.children[1]).toMatchObject({
       content: undefined,
       today: undefined,
       presence: undefined,
     });
+  });
+
+  it("browses to this week's Sunday where no date after it is attended", () => {
+    const item = scenarioNamed("thu-1000");
+    const snapshot = withToday(snapshotOf(item), todayOf);
+    const days = new Map(
+      [...snapshot.days].map(([key, told]) => [
+        key,
+        {
+          ...told,
+          data: {
+            ...present(told.data),
+            days: present(told.data).days.map((day) =>
+              day.date > "2026-11-01" ? { ...day, kind: "vacation" as const, attends: false } : day,
+            ),
+          },
+        },
+      ]),
+    );
+    const view = overviewView({ ...snapshot, days }, OPTIONS, contextOf(item), noHold);
+    expect(view.browse?.days.at(-1)).toBe("2026-10-31");
+    expect(view.browse?.days.every((day) => day <= "2026-11-01")).toBe(true);
   });
 
   it("shows an event of several days once, on its first day in the week", () => {

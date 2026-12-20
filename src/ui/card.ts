@@ -180,6 +180,8 @@ interface Modal {
   render: ModalRender;
   /** The address the page names it by, where the card owns its kind. */
   address: Address | undefined;
+  /** The kind of window it is, where it was opened by one. */
+  readonly kind: Address["kind"] | undefined;
   /** Takes in another address, where the window shows more than one. */
   readonly follows: Follows | undefined;
   /** Told when the window goes, but not when its card is made anew on the same page. */
@@ -215,6 +217,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   readonly #opened = new Map<string, boolean>();
   readonly #cut = new Map<string, boolean>();
   #modal: Modal | undefined;
+  #earlier = false;
   /** The windows under the open one, each opened from the one before, the first from the card. */
   readonly #behind: Modal[] = [];
   /** Whether a window is being opened over the open one. */
@@ -260,7 +263,8 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
         this.config && {
           children: this.config.children,
           extra: this.extraDays(this.config),
-          today: this.wantsToday,
+          days: this.wantsDays,
+          earlier: this.wantsEarlier(),
           plans: this.wantsPlans,
           planDays: this.planDays(),
         },
@@ -294,8 +298,15 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** The days beyond the store's range the card shows: none unless browsed elsewhere. */
   protected extraDays: (config: Config) => DayRange | undefined = () => undefined;
 
-  /** Whether the card shows the children's day as it is now: presence and sickness. */
-  protected wantsToday = false;
+  /** Whether the card shows the children's dates: what each is, and the child's presence on it. */
+  protected wantsDays = false;
+
+  /**
+   * Whether the card shows what the dates before today tell: what was written on them, which the
+   * sick window says.
+   */
+  protected wantsEarlier = (): boolean =>
+    [...this.#behind, this.#modal].some((opened) => opened?.kind === "sick");
 
   /** Whether the card shows the children's coming and going this week and next. */
   protected wantsPlans = false;
@@ -768,7 +779,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     if (below) {
       // A window over another leaves the page's address naming the one under it.
       this.#behind.push(below);
-      this.#modal = { key, render, address: undefined, follows, closed };
+      this.#modal = { key, render, address: undefined, kind: address?.kind, follows, closed };
       this.#focusTitle = true;
       this.requestUpdate();
       return;
@@ -779,7 +790,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       writeAddress(named, !(this.#modal !== undefined && onMarkedStep()));
     else if (!named) dropAddress();
     this.#goneAll();
-    this.#modal = { key, render, address: named, follows, closed };
+    this.#modal = { key, render, address: named, kind: address?.kind, follows, closed };
     this.requestUpdate();
   }
 
@@ -1020,7 +1031,13 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     const { config } = this;
     const hass = this.#hassValue;
     if (!config || !hass) return nothing;
-    const ctx = viewContext(hass, new Date());
+    // The window open decides whether the dates before today are read: once a day, while it is open.
+    const earlier = this.wantsEarlier();
+    if (earlier !== this.#earlier) {
+      this.#earlier = earlier;
+      this.aula.configChanged();
+    }
+    const ctx = viewContext(hass, new Date(), this.aula.timeZone);
     this.#kept = false;
     return html`<ha-card>
       <div class="aula" lang=${ctx.lang}>

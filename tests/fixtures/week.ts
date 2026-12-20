@@ -34,6 +34,18 @@ export const EVERY_CHANGE: readonly Change[] = [
   "presence_plans",
 ];
 
+/**
+ * What Aula Connect tells of a child's day beside the child itself: it registers presence, is
+ * reported sick through Aula, can be reported now and has no vacation request open.
+ */
+export const CHILD_FACTS = {
+  registers_presence: true,
+  sick_route: "aula",
+  sick_report: { reported: false, can_report: true, cannot_report: null, can_undo: false },
+  vacation_requests_pending: 0,
+  timetable: true,
+} as const satisfies Partial<Child>;
+
 /** Two made-up children at a made-up school. */
 export const CHILDREN: Child[] = [
   {
@@ -47,6 +59,7 @@ export const CHILDREN: Child[] = [
     allowed: EVERY_CHANGE,
     own: true,
     reads: BASIC_READS,
+    ...CHILD_FACTS,
   },
   {
     entry_id: "entry-a",
@@ -59,6 +72,7 @@ export const CHILDREN: Child[] = [
     allowed: EVERY_CHANGE,
     own: true,
     reads: BASIC_READS,
+    ...CHILD_FACTS,
   },
 ];
 

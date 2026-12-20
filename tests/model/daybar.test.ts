@@ -5,6 +5,7 @@ import { barLessons, dayBar } from "../../src/model/daybar.ts";
 import { buildDays } from "../../src/model/days.ts";
 import { subjectNamer } from "../../src/model/subjects.ts";
 import { present } from "../fake-hass.ts";
+import { weekDates } from "../fixtures/days.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, ZONE } from "../fixtures/week.ts";
 
@@ -19,7 +20,7 @@ describe("the bar's lessons", () => {
     things: [],
     used: [],
     weekPlan: true,
-    timetabled: true,
+    dates: weekDates(item.data(present(CHILDREN[0])), RANGE),
     planMissing: new Set<string>(),
     zone: ZONE,
   };
@@ -126,7 +127,7 @@ describe("how a lesson at another's time goes into it", () => {
         things: [],
         used: [],
         weekPlan: true,
-        timetabled: true,
+        dates: weekDates(item.data(present(CHILDREN[0])), RANGE),
         planMissing: new Set<string>(),
         zone: ZONE,
       },
@@ -218,7 +219,7 @@ describe("the day's bar", () => {
       things: [],
       used: [],
       weekPlan: true,
-      timetabled: true,
+      dates: weekDates(item.data(present(CHILDREN[0])), RANGE),
       planMissing: new Set<string>(),
       zone: ZONE,
     },

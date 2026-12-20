@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { CalendarEvent, Task } from "../../src/core/types.ts";
+import type { CalendarEvent } from "../../src/core/types.ts";
 import {
   buildDays,
-  dayOff,
   eventDays,
   holidaySpan,
-  isSchoolDay,
+  holidayOf,
   type DayView,
 } from "../../src/model/days.ts";
+import type { ChildDays } from "../../src/model/facts.ts";
 import { present } from "../fake-hass.ts";
+import { childDay } from "../fixtures/days.ts";
 import { allDay, idOf, local, weekData, ZONE } from "../fixtures/week.ts";
 
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
@@ -27,18 +28,6 @@ function day(fields: Partial<DayView>): DayView {
   };
 }
 
-const note: Task = {
-  id: 1,
-  date: "2026-10-27",
-  type: "comment",
-  title: null,
-  content: "Tur",
-  subject: "",
-  group: "",
-  author: "",
-  done: false,
-};
-
 function event(type: string): CalendarEvent {
   return allDay("e", "Begivenhed", type, "2026-10-27", "2026-10-27");
 }
@@ -51,7 +40,7 @@ describe("the days of the range", () => {
     expect(buildDays(undefined, RANGE, ZONE).every((view) => !view.known)).toBe(true);
   });
 
-  it("put all-day events first, holidays first among them, then the rest by start", () => {
+  it("put all-day events first, in the calendar's order, then the rest by start", () => {
     const data = weekData("2026-10-26");
     const events: CalendarEvent[] = [
       {
@@ -76,7 +65,7 @@ describe("the days of the range", () => {
       allDay("h", "Fridag", "holiday", "2026-10-27", "2026-10-27"),
     ];
     const tuesday = buildDays({ ...data, events }, RANGE, ZONE)[1];
-    expect(tuesday?.events.map((item) => item.id)).toEqual([idOf("h"), idOf("a"), "s", "t"]);
+    expect(tuesday?.events.map((item) => item.id)).toEqual([idOf("a"), idOf("h"), "s", "t"]);
   });
 
   it("put an event that ends at midnight on its own day only, and leave out what cannot be read", () => {
@@ -116,67 +105,23 @@ describe("the days of the range", () => {
   });
 });
 
-describe("school days", () => {
-  it("are days with lessons, whatever else is on", () => {
-    const [first] = weekData("2026-10-26").lessons;
-    if (!first) throw new Error("no lesson");
-    expect(isSchoolDay(day({ day: "2026-10-31", lessons: [first] }), true)).toBe(true);
-    expect(isSchoolDay(day({ lessons: [first], events: [event("holiday")] }), true)).toBe(true);
+describe("a date's holiday", () => {
+  it("is the calendar's event Aula Connect names for the date, whatever type it has", () => {
+    const view = day({ events: [event("holiday"), { ...event("event"), id: 42 }] });
+    const dates = new Map([
+      [
+        "2026-10-27",
+        childDay("2026-10-27", { kind: "holiday", holiday: { event_id: 42, title: "Fri" } }),
+      ],
+    ]) as unknown as ChildDays;
+    expect(holidayOf(view, dates)?.id).toBe(42);
   });
 
-  it("are not holidays, weekends or registered vacations without lessons", () => {
-    expect(isSchoolDay(day({ events: [event("holiday")], notes: [note] }), true)).toBe(false);
-    expect(isSchoolDay(day({ events: [event("presence_holiday")] }), false)).toBe(false);
-    expect(isSchoolDay(day({ day: "2026-10-31", notes: [note] }), true)).toBe(false);
-    expect(isSchoolDay(day({ events: [event("vacation_registration")] }), true)).toBe(false);
-  });
-
-  it("are weekdays with a note or a school event, where the school keeps its timetable in Aula", () => {
-    expect(isSchoolDay(day({ notes: [note] }), true)).toBe(true);
-    expect(isSchoolDay(day({ events: [event("excursion")] }), true)).toBe(true);
-    expect(isSchoolDay(day({ birthdays: [{ date: "2026-10-27", name: "Alma" }] }), true)).toBe(
-      false,
+  it("is none where Aula Connect names none, a holiday event in the calendar or not", () => {
+    const dates = new Map([["2026-10-27", childDay("2026-10-27", { kind: "school" })]]);
+    expect(holidayOf(day({ events: [event("holiday")] }), dates as unknown as ChildDays)).toBe(
+      undefined,
     );
-    expect(isSchoolDay(day({}), true)).toBe(false);
-  });
-
-  it("are every weekday with a lesson", () => {
-    const [first] = weekData("2026-10-26").lessons;
-    if (!first) throw new Error("no lesson");
-    expect(isSchoolDay(day({ lessons: [first] }), true)).toBe(true);
-  });
-
-  it("are every weekday where the school keeps no timetable in Aula", () => {
-    expect(isSchoolDay(day({}), false)).toBe(true);
-  });
-
-  it("are never a day the child is off, lessons or not", () => {
-    const [first] = weekData("2026-10-26").lessons;
-    if (!first) throw new Error("no lesson");
-    expect(isSchoolDay(day({ lessons: [first] }), true, () => "closed")).toBe(false);
-    expect(isSchoolDay(day({}), false, () => "vacation")).toBe(false);
-  });
-});
-
-describe("a child's days off", () => {
-  const planned = (locked: "closed" | "vacation" | "past" | null) => ({
-    date: "2026-10-27",
-    plan: null,
-    presence: null,
-    locked,
-  });
-  const hours = (closed: boolean) => ({ closed, name: "", close: null, early: false });
-
-  it("are the days Coming and going cannot plan as closed or a vacation", () => {
-    expect(dayOff("2026-10-27", planned("vacation"), hours(false))).toBe("vacation");
-    expect(dayOff("2026-10-27", planned("closed"), undefined)).toBe("closed");
-    expect(dayOff("2026-10-27", planned("past"), undefined)).toBeUndefined();
-    expect(dayOff("2026-10-27", planned(null), undefined)).toBeUndefined();
-  });
-
-  it("are the weekdays the institution's hours say it is closed, but no weekend", () => {
-    expect(dayOff("2026-10-27", undefined, hours(true))).toBe("closed");
-    expect(dayOff("2026-10-27", undefined, hours(false))).toBeUndefined();
-    expect(dayOff("2026-10-31", undefined, hours(true))).toBeUndefined();
+    expect(holidayOf(day({ events: [event("holiday")] }), new Map())).toBeUndefined();
   });
 });

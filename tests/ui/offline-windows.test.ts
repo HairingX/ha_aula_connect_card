@@ -17,6 +17,7 @@ import {
   VACATIONS,
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
+import type { TodayTold } from "../fixtures/days.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { CHILDREN, EVERY_CHANGE, packChange, packItem } from "../fixtures/week.ts";
 import { root, settled, tap, type } from "./family-helpers.ts";
@@ -44,7 +45,7 @@ const EVERY: Child[] = CHILDREN.map((child) => ({
   allowed: [...EVERY_CHANGE, "read_messages", "event_answers", "clear_notifications"],
 }));
 
-function sickToday(child: Child): unknown {
+function sickToday(child: Child): TodayTold {
   return {
     ...todayOf(child),
     sick: {
@@ -478,12 +479,13 @@ async function waiting(window: Opened): Promise<string[]> {
   return off;
 }
 
+// Each test mounts every window in turn, longer than the default timeout under a full run.
 describe("every window that can send a change, the connection down while it is open", () => {
   it("turns each button that sends or checks off, described by a note in the window", async () => {
     const off: string[] = [];
     for (const window of WINDOWS) off.push(...(await waiting(window)));
     expect(off).toEqual([]);
-  });
+  }, 30_000);
 });
 
 /** Opens `window` and returns each id given to more than one element of the card. */
@@ -502,7 +504,7 @@ describe("every window that can send a change", () => {
     const found: string[] = [];
     for (const window of WINDOWS) found.push(...(await twice(window)));
     expect(found).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("Uge with a change of what is brought listed under this week and next", () => {

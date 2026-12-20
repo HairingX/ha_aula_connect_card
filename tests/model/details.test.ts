@@ -4,7 +4,7 @@ import type { EventAnswerRead, EventDetails } from "../../src/core/types.ts";
 import type { LessonRow } from "../../src/model/blocks.ts";
 import { detailView, eventDetail, lessonDetail, type EventLoad } from "../../src/model/details.ts";
 import type { SubjectLabel } from "../../src/model/subjects.ts";
-import { local, MEETING, ZONE } from "../fixtures/week.ts";
+import { CHILD_FACTS, local, MEETING, ZONE } from "../fixtures/week.ts";
 
 const ENGLISH: SubjectLabel = {
   name: "Engelsk",
@@ -259,6 +259,7 @@ describe("an event's window", () => {
             picture_entity: null,
             guardian: "",
             own: true,
+            ...CHILD_FACTS,
             reads: [],
             allowed: [],
           },

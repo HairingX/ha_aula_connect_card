@@ -4,6 +4,7 @@ import {
   ChangeFailed,
   addPackChanges,
   addVacation,
+  childDaysOf,
   childrenOf,
   deleteVacation,
   errorText,
@@ -16,9 +17,12 @@ import {
   withRequest,
 } from "../../src/core/api.ts";
 import { translator } from "../../src/core/i18n.ts";
+import { presenceOf, tileOf } from "../../src/model/overview.ts";
 import type { CallWS, Child, PackChangeItem } from "../../src/core/types.ts";
 import { transcript } from "../contract.ts";
 import { fakeHass, present, replaying } from "../fake-hass.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { contextOf } from "../fixtures/snapshot.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 
 const t = translator("en");
@@ -51,7 +55,7 @@ describe("the integration's transcripts, read by the cards", () => {
     const [event] = events("aula_connect/plan/subscribe", "a week of plans");
     const plans = plansOf(event, { start: "2026-12-28", end: "2027-01-04" });
     expect(plans.days.map((day) => [day.date, day.locked, day.plan?.repeat ?? null])).toEqual([
-      ["2026-12-28", null, null],
+      ["2026-12-28", null, "never"],
       ["2026-12-29", null, "weekly"],
       ["2026-12-30", "vacation", "never"],
       ["2026-12-31", "closed", null],
@@ -76,7 +80,9 @@ describe("the integration's transcripts, read by the cards", () => {
       replayed("aula_connect/vacation/list", "vacations listed and added"),
       ALMA,
     );
-    expect(listed).toMatchObject([{ id: 7, start: "2027-07-05", end: "2027-07-23" }]);
+    expect(listed).toMatchObject([
+      { source: "registered", vacation_id: 7, start: "2027-07-05", end: "2027-07-23" },
+    ]);
     const create = replayed("aula_connect/vacation/create", "vacations listed and added");
     await expect(
       addVacation(withRequest(create, "vacation-2"), "entry-a", [11], "2027-07-05", "2027-07-23", "Fri"),
@@ -150,5 +156,45 @@ describe("the integration's transcripts, read by the cards", () => {
     expect(answers[0]).toMatchObject({
       changes: [{ kind: "replace", thing: "Indesko", replaces: "Idrætstaske" }],
     });
+  });
+
+  it("words every date of the day scenarios as Aula Connect tells it, adding no fact of its own", () => {
+    const ctx = contextOf(scenarioNamed("thu-1000"));
+    const da = translator("da");
+    // What the cards say of each date: its presence, and the closure that closes it.
+    const said = new Map<string, string[]>();
+    for (const name of Object.keys(transcript("aula_connect/day/subscribe")).sort()) {
+      events("aula_connect/day/subscribe", name).forEach((event, index) => {
+        const range = event as { start: string; end: string };
+        for (const day of childDaysOf(event, range).days) {
+          const presence = presenceOf(day, ctx);
+          const tile = tileOf(day, undefined, ctx);
+          const words = [
+            ...(presence ? [da(presence.key, { time: presence.time ?? "" })] : []),
+            ...(tile.closure ? [da("closedNamed", { name: tile.closure })] : []),
+          ];
+          said.set(`${name} #${String(index)} ${day.date}`, words);
+          if (name.startsWith("S1 ") && day.date === "2026-12-19") {
+            expect([tile.plan, tile.entry, tile.exit]).toEqual([null, undefined, undefined]);
+          }
+        }
+      });
+    }
+    const where = (text: string): string[] =>
+      [...said].filter(([, words]) => words.includes(text)).map(([key]) => key);
+    expect(where("Lukket: Juleferie")).toEqual([
+      "S1 a closed Saturday with Friday's times carried #0 2026-12-19",
+      "S1 a closed Saturday with Friday's times carried #0 2026-12-20",
+      "S8 a weekday holiday in a closed period #0 2026-12-22",
+    ]);
+    expect(where("Gået 15:31").map((key) => key.split(" #")[0])).toEqual([
+      "S2 to S4 a Monday before check-in, checked in and gone",
+      "S2 to S4 a Monday before check-in, checked in and gone",
+    ]);
+    expect(where("Gået 15:31")).not.toContain(
+      "S2 to S4 a Monday before check-in, checked in and gone #0 2026-12-14",
+    );
+    expect(said.get("S12 past dates #0 2026-12-03")).toEqual(["Ikke kommet"]);
+    expect(said.get("S9 the presence module is off #0 2026-12-14")).toEqual([]);
   });
 });

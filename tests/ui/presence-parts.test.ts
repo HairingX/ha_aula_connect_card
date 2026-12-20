@@ -16,7 +16,7 @@ import {
   type RowActions,
 } from "../../src/ui/presence.ts";
 import { PlanRecords, type PlanRecord } from "../../src/ui/records.ts";
-import { present } from "../fake-hass.ts";
+import { present, wirePlans } from "../fake-hass.ts";
 import { plansOf as fixture, THURSDAYS_PLAN } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
@@ -26,7 +26,7 @@ const CTX = contextOf(scenarioNamed("thu-1000"));
 const TODAY = "2026-10-29";
 const [IDA, OSKAR] = [present(CHILDREN[0]), present(CHILDREN[1])];
 const RANGE = { start: "2026-10-26", end: "2026-11-09" };
-const DATA: PlansData = plansOf(fixture({ child_id: 1001, ...RANGE }), RANGE);
+const DATA: PlansData = plansOf(wirePlans(fixture({ child_id: 1001, ...RANGE })), RANGE);
 
 function record(child: Child, day: string, changes: Partial<PlanRecord> = {}): PlanRecord {
   return {
@@ -140,6 +140,7 @@ describe("the overview's times", () => {
         data: on.data,
         day: { ...on.day, plan: plan && { ...THURSDAYS_PLAN, ...plan } },
       },
+      fact: undefined,
       off: undefined,
       record: undefined,
       listed: undefined,

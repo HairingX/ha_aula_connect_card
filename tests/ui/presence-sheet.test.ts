@@ -5,7 +5,7 @@ import { toggleChild } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { present, wsError } from "../fake-hass.ts";
 import { CONTACT_GROUPS, CONTACTS, todayOf } from "../fixtures/family.ts";
-import { all, type Card } from "../fixtures/mount.ts";
+import { all, answerDays, type Card } from "../fixtures/mount.ts";
 import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -1135,11 +1135,8 @@ describe("the sheet and sickness", () => {
     await tap(card, "dialog dialog .filled-button");
     await vi.advanceTimersByTimeAsync(0);
     expect(root(card).activeElement?.textContent.trim()).toBe("Færdig");
-    for (const item of hass.connection.active) {
-      if (item.message.type !== "aula_connect/today/subscribe") continue;
-      const child = CHILDREN.find((known) => known.child_id === item.message.child_id);
-      if (child) item.callback(todayOf(child));
-    }
+    // Aula Connect lists the child anew, its report taken back, and its day with it.
+    answerDays(hass, "thu-1000", todayOf);
     await settled(card);
     expect(all(card, "dialog [data-undo]")).toHaveLength(0);
     await tap(card, "dialog dialog .filled-button", "Færdig");

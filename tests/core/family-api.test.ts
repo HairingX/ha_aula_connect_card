@@ -12,13 +12,12 @@ import {
   fetchVacations,
   replyMessage,
   reportSick,
-  subscribeToday,
   undoSick,
 } from "../../src/core/api.ts";
 import { addDays } from "../../src/core/dates.ts";
 import { translator } from "../../src/core/i18n.ts";
 import type { CallWS } from "../../src/core/types.ts";
-import { READ_THREADS, REQUESTS, THREADS, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { READ_THREADS, REQUESTS, THREADS, VACATIONS } from "../fixtures/family.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { FakeConnection, present, sendingOffContract, wireChild, wsError } from "../fake-hass.ts";
 
@@ -65,68 +64,6 @@ describe("the children's listing", () => {
   });
 });
 
-describe("subscribeToday", () => {
-  it("subscribes to a child's day as it is now, not renewed on reconnect", async () => {
-    const connection = new FakeConnection();
-    const onData = vi.fn();
-    const onEnded = vi.fn();
-    await subscribeToday(connection, IDA, onData, onEnded);
-    const [subscription] = connection.subscriptions;
-    expect(subscription?.message).toEqual({
-      type: "aula_connect/today/subscribe",
-      entry_id: "entry-a",
-      child_id: 1001,
-    });
-    expect(subscription?.options).toEqual({ resubscribe: false });
-    subscription?.callback(todayOf(IDA));
-    expect(onData).toHaveBeenCalledWith({
-      presence: {
-        status: "present",
-        check_in: "07:05",
-        check_out: null,
-        planned_entry: "07:00",
-        planned_exit: "15:30",
-        exit_with: "Mor",
-      },
-      sick: { route: "aula", sick_today: false, since: null, wrote_yesterday: false },
-      vacation_requests_pending: 0,
-    });
-    subscription?.callback({ ended: true });
-    expect(onEnded).toHaveBeenCalledOnce();
-  });
-
-  it("reads what it does not know as nothing, or as another value", async () => {
-    sendingOffContract();
-    const connection = new FakeConnection();
-    const onData = vi.fn();
-    await subscribeToday(connection, IDA, onData, vi.fn());
-    const callback = present(connection.subscriptions[0]).callback;
-    callback(null);
-    expect(onData).toHaveBeenLastCalledWith({
-      presence: null,
-      sick: { route: "other", sick_today: false, since: null, wrote_yesterday: false },
-      vacation_requests_pending: 0,
-    });
-    callback({
-      presence: { status: "teleported", check_in: "7:05:30", check_out: "late", exit_with: 3 },
-      sick: { route: "email", sick_today: true, since: "2026-10-28", wrote_yesterday: true },
-      vacation_requests_pending: -1,
-    });
-    expect(onData).toHaveBeenLastCalledWith({
-      presence: {
-        status: "other",
-        check_in: "07:05",
-        check_out: null,
-        planned_entry: null,
-        planned_exit: null,
-        exit_with: null,
-      },
-      sick: { route: "other", sick_today: true, since: "2026-10-28", wrote_yesterday: true },
-      vacation_requests_pending: 0,
-    });
-  });
-});
-
 describe("the commands that act", () => {
   it("reports a child sick, and takes it back", async () => {
     const callWS = answering({ route: "aula" });
@@ -139,37 +76,31 @@ describe("the commands that act", () => {
   });
 
   it("checks whether a child can be reported sick, sending only the check", async () => {
-    const answer = {
+    const callWS = answering({
       route: "tabulex",
-      child_found: true,
-      same_institution: false,
-      sick_today: true,
-    };
-    const callWS = answering(answer);
-    await expect(checkSick(callWS, IDA)).resolves.toEqual(answer);
+      sick_report: {
+        reported: false,
+        can_report: false,
+        cannot_report: "other_institution",
+        can_undo: false,
+      },
+    });
+    await expect(checkSick(callWS, IDA)).resolves.toMatchObject({ route: "tabulex" });
     expect(callWS.mock.calls).toEqual([
       [{ type: "aula_connect/sick/check", entry_id: "entry-a", child_id: 1001 }],
     ]);
   });
 
-  it("takes a check it cannot read as finding no child along a route it does not know", async () => {
+  it("takes a check it cannot read as one that may report nothing, along a route it does not know", async () => {
     sendingOffContract();
-    const unknown = {
+    const nothing = {
       route: "other",
-      child_found: false,
-      same_institution: null,
-      sick_today: null,
+      sick_report: { reported: false, can_report: false, cannot_report: null, can_undo: false },
     };
-    await expect(checkSick(answering(null), IDA)).resolves.toEqual(unknown);
-    await expect(
-      checkSick(
-        answering({ route: "fax", child_found: "yes", same_institution: 1, sick_today: "no" }),
-        IDA,
-      ),
-    ).resolves.toEqual(unknown);
-    await expect(
-      checkSick(answering({ route: "aula", child_found: true, sick_today: false }), IDA),
-    ).resolves.toEqual({ ...unknown, route: "aula", child_found: true, sick_today: false });
+    await expect(checkSick(answering(null), IDA)).resolves.toEqual(nothing);
+    await expect(checkSick(answering({ route: "fax", sick_report: "no" }), IDA)).resolves.toEqual(
+      nothing,
+    );
   });
 
   it("gives the check's error", async () => {
@@ -253,9 +184,16 @@ describe("the commands that act", () => {
   });
 
   it("lists, adds and deletes vacations, each by its last day", async () => {
-    const callWS = answering({ vacations: VACATIONS.vacations });
+    const sent = VACATIONS.vacations.map(({ id, ...vacation }) => ({
+      source: "registered",
+      vacation_id: id,
+      vacation_request_id: null,
+      title: null,
+      ...vacation,
+    }));
+    const callWS = answering({ vacations: sent });
     await expect(fetchVacations(callWS, OSKAR)).resolves.toEqual(
-      VACATIONS.vacations.map((vacation) => ({ ...vacation, end: addDays(vacation.end, -1) })),
+      sent.map((vacation) => ({ ...vacation, end: addDays(vacation.end, -1) })),
     );
     await addVacation(callWS, "entry-a", [1001, 1002], "2026-12-21", "2026-12-23", "Jul");
     await deleteVacation(callWS, "entry-a", 71);
@@ -280,15 +218,24 @@ describe("the commands that act", () => {
       fetchVacations(
         answering({
           vacations: [
-            { id: "a", start: "2026-12-01", end: "2026-12-02" },
-            { id: 1 },
-            { id: 2, start: "2026-12-01", end: "later" },
+            { vacation_id: "a", start: "2026-12-01", end: "2026-12-02" },
+            { vacation_id: 1 },
+            { vacation_id: 2, start: "2026-12-01", end: "later" },
           ],
         }),
         OSKAR,
       ),
     ).resolves.toEqual([
-      { id: "a", start: "2026-12-01", end: "2026-12-01", comment: "", editable: true },
+      {
+        source: "",
+        vacation_id: null,
+        vacation_request_id: null,
+        start: "2026-12-01",
+        end: "2026-12-01",
+        title: null,
+        comment: "",
+        editable: false,
+      },
     ]);
   });
 

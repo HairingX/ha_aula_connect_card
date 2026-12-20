@@ -22,7 +22,6 @@ import {
   fakeHass,
   lostCommand,
   wirePlans,
-  wireToday,
   wirePackChange,
   wireWeek,
   rejectedWith,
@@ -59,6 +58,8 @@ import {
 } from "../fixtures/family.ts";
 import { UNREAD_KINDS } from "../../src/core/types.ts";
 import { GO_HOME_WITH, plansOf } from "../fixtures/plans.ts";
+import { daysWith, todayFacts, wireOpening } from "../fixtures/days.ts";
+import type { Wire } from "../fixtures/wire.ts";
 import { coverageProblems } from "../global-setup.ts";
 
 interface Examples {
@@ -329,17 +330,39 @@ describe("the fixtures", () => {
         { thing: { name: "Kastanjer", icon: "mdi:leaf" } },
       ],
       ...CHILDREN.flatMap((child): [string, "event", unknown][] => [
-        ["aula_connect/today/subscribe", "event", wireToday(todayOf(child))],
-        ["aula_connect/today/subscribe", "event", wireToday(goneHomeOf(child))],
+        ...[todayOf(child), goneHomeOf(child)].map((told): [string, "event", unknown] => [
+          "aula_connect/day/subscribe",
+          "event",
+          daysWith(weekData(week.start), week, {
+            date: week.start,
+            facts: todayFacts(told, week.start),
+            opening: OPENING_HOURS,
+          }),
+        ]),
         [
           "aula_connect/plan/subscribe",
           "event",
           wirePlans(plansOf({ child_id: child.child_id, ...week }), week),
         ],
       ]),
-      ["aula_connect/vacation/list", "result", VACATIONS],
+      [
+        "aula_connect/vacation/list",
+        "result",
+        {
+          vacations: VACATIONS.vacations.map((vacation) => ({
+            source: "registered",
+            vacation_id: vacation.id,
+            vacation_request_id: null,
+            start: vacation.start,
+            end: vacation.end,
+            title: null,
+            comment: vacation.comment,
+            editable: vacation.editable,
+          })),
+        },
+      ],
       ["aula_connect/vacation_request/list", "result", REQUESTS],
-      ["aula_connect/opening_hours/get", "result", OPENING_HOURS],
+      ["aula_connect/opening_hours/get", "result", wireOpening(OPENING_HOURS)],
       ["aula_connect/go_home_with/list", "result", GO_HOME_WITH],
       ...Object.values(EVENT_DETAILS).map((event): [string, "result", unknown] => [
         "aula_connect/event/get",
@@ -371,12 +394,51 @@ describe("the fixtures", () => {
     }
   });
 
+  it("refuse every field a child's day facts replaced", () => {
+    expect(refusalOf({ type: "aula_connect/today/subscribe", entry_id: "e", child_id: 1 })).toEqual({
+      code: "unknown_command",
+      message: "Unknown command.",
+    });
+    const plans = wirePlans(plansOf({ child_id: 1001, start: week.start, end: week.end }), week);
+    const kept = {
+      ...plans,
+      days: (plans.days as Wire[]).map((day) => ({
+        ...day,
+        presence: { check_in: "07:10", check_out: null },
+      })),
+    };
+    const hours = wireOpening(OPENING_HOURS) as Wire;
+    const closedFlag = {
+      ...hours,
+      days: (hours.days as Wire[]).map((day) => ({ ...day, closed: false })),
+    };
+    const unsourced = { vacations: [{ id: 1, start: week.start, end: week.end, comment: "" }] };
+    const oldSick = { route: "aula", child_found: true, same_institution: true, sick_today: false };
+    const refused: [string, "result" | "event", unknown][] = [
+      ["aula_connect/plan/subscribe", "event", kept],
+      ["aula_connect/opening_hours/get", "result", closedFlag],
+      ["aula_connect/vacation/list", "result", unsourced],
+      ["aula_connect/sick/check", "result", oldSick],
+    ];
+    for (const [type, part, payload] of refused) {
+      expect(() => {
+        checkAnswer(type, part, payload);
+      }, type).toThrow(/outside the contract/);
+    }
+  });
+
   it("are not mended where they hold what Aula Connect never sends", () => {
     const [ida] = CHILDREN as [Child];
-    const day = todayOf(ida);
-    const odd = { ...day, presence: { ...(day.presence as object), status: 3 } };
+    const days = daysWith(weekData(week.start), week, {
+      date: week.start,
+      facts: todayFacts(todayOf(ida), week.start),
+    });
+    const odd = {
+      ...days,
+      days: (days.days as Wire[]).map((day) => ({ ...day, presence_status: 3 })),
+    };
     expect(() => {
-      checkAnswer("aula_connect/today/subscribe", "event", wireToday(odd));
+      checkAnswer("aula_connect/day/subscribe", "event", odd);
     }).toThrow(/outside the contract/);
     const lessons = weekData(week.start).lessons.map((lesson) => ({
       ...lesson,

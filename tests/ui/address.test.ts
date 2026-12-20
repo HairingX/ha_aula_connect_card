@@ -28,7 +28,7 @@ import {
   VACATIONS,
 } from "../fixtures/family.ts";
 import { sendingOffContract, wsError } from "../fake-hass.ts";
-import { mount, unmountAll, type Card } from "../fixtures/mount.ts";
+import { mount, unmountAll, type Card, type MountOptions } from "../fixtures/mount.ts";
 import {
   CHILDREN,
   EVENT_DETAILS,
@@ -85,12 +85,15 @@ async function mountOn(
     scenario?: string;
     config?: Record<string, unknown>;
     commands?: Commands;
+    today?: MountOptions["today"];
+    holdDays?: boolean;
   } = {},
 ): Promise<Card> {
   const { card } = await mount(`aula-connect-${tag}-card`, options.scenario ?? "thu-1000", {
     children: options.children ?? READING,
     commands: options.commands ?? COMMANDS,
-    today: todayOf,
+    today: options.today ?? todayOf,
+    ...(options.holdDays === undefined ? {} : { holdDays: options.holdDays }),
     ...(options.config ? { config: options.config } : {}),
   });
   await settled(card);
@@ -730,23 +733,23 @@ describe("a window opened from an address", () => {
     unmountAll();
     at("/aula?aula=presence-1001");
     const presence = await mountOn("overview", {
-      commands: { ...COMMANDS, "aula_connect/today/subscribe": refused },
+      commands: {
+        ...COMMANDS,
+        "aula_connect/day/subscribe": () => {
+          throw wsError("not_found", "Child not found", "child_not_found");
+        },
+      },
     });
     expect(windowText(presence)).toContain("Det kunne ikke hentes fra Aula lige nu.");
     unmountAll();
     at("/aula?aula=presence-1001");
     const none = await mountOn("overview", {
-      commands: {
-        ...COMMANDS,
-        "aula_connect/today/subscribe": () => ({ presence: null, vacation_requests_pending: 0 }),
-      },
+      today: (child) => ({ ...todayOf(child), presence: null }),
     });
     expect(windowText(none)).toContain("Institutionen registrerer ikke fremmøde for barnet i dag.");
     unmountAll();
     at("/aula?aula=presence-1001");
-    const waiting = await mountOn("overview", {
-      commands: { ...COMMANDS, "aula_connect/today/subscribe": () => undefined },
-    });
+    const waiting = await mountOn("overview", { holdDays: true });
     expect(open(waiting)).toBe(false);
   });
 

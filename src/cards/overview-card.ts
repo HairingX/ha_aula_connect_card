@@ -11,7 +11,7 @@ import { fetchNotificationItems, fetchOpeningHours } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { addDays } from "../core/dates.ts";
 import { selection } from "../core/selection.ts";
-import type { StoreSnapshot } from "../core/store.ts";
+import { daysKey, type StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
   type Child,
@@ -23,10 +23,10 @@ import {
   type Vacation,
 } from "../core/types.ts";
 import { resolveOverviewConfig, type OverviewConfig } from "../config/family.ts";
-import { answeredAway, vacationGroups, vacationOn } from "../model/absence.ts";
-import type { Hold, HoursOf } from "../model/child.ts";
+import { vacationGroups, vacationOn } from "../model/absence.ts";
+import type { Hold } from "../model/child.ts";
 import { sourceOf, sourcesOf } from "../model/family.ts";
-import { closedBetween, dayHours, hoursPeriod } from "../model/hours.ts";
+import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
 import { areaCounts } from "../model/notifications.ts";
@@ -102,7 +102,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     this.#browsed = undefined;
   }
 
-  protected override wantsToday = true;
+  protected override wantsDays = true;
   protected override wantsPlans = true;
 
   protected override resolve(raw: unknown): OverviewConfig {
@@ -115,7 +115,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     ctx: ViewContext,
     hold: Hold,
   ): OverviewView {
-    return overviewView(snapshot, config, ctx, hold, this.#hoursOn(ctx), this.#browsed);
+    return overviewView(snapshot, config, ctx, hold, this.#browsed);
   }
 
   protected override content(
@@ -232,7 +232,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
             openChild(item, this, options, `child|${String(id)}`);
           };
         }
-        return this.aula.snapshot?.today.get(childKey(item.child))?.error === undefined
+        return this.aula.snapshot?.days.get(daysKey(childKey(item.child)))?.error === undefined
           ? "wait"
           : "addressUnavailable";
       }
@@ -264,7 +264,9 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         child: item.child,
         entries: item.entries,
         today: item.today,
+        dates: item.basis.dates,
         error: undefined,
+        earlierComing: item.earlierComing,
         showsInstitution: item.showsInstitution,
       },
       entry: item.child,
@@ -293,7 +295,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       today: () => ctx.today,
     });
     // The overview's times say what was not saved; a change Aula Connect lists is its own line.
-    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, [], this.#hoursOn(ctx));
+    const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, []);
     const online = this.aula.snapshot?.online !== false;
     const actions = {
       online,
@@ -433,14 +435,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     return view.children.map(({ child }) => ({ child, ...this.#hoursOf(child, ctx) }));
   }
 
-  // What each child's institution tells of its hours on a day, as far as it has been read.
-  #hoursOn(ctx: ViewContext): HoursOf {
-    return (child, day) => {
-      const { data } = this.#hoursOf(child, ctx);
-      return data && dayHours(data, day);
-    };
-  }
-
   #hoursOf(child: Child, ctx: ViewContext) {
     const { start, end } = hoursPeriod(ctx.today);
     return this.#hours.get(`${child.entry_id}|${String(child.child_id)}`, ctx.today, () =>
@@ -462,9 +456,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       ctx.today,
     );
     const ongoing = new Map<number, Vacation>();
-    const vacations = children.map(({ family, entry, load, answers }) => {
-      const registered = load.data ?? [];
-      const away = [...registered, ...answeredAway(answers, registered)];
+    const vacations = children.map(({ family, entry, load }) => {
+      const away = load.data ?? [];
       const now = vacationOn(away, view.browse?.browsed ?? ctx.today);
       if (now) ongoing.set(family.child.child_id, now);
       return { child: family.child, entry, data: away };
@@ -480,7 +473,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         : (key) => {
             openAddVacation(
               this,
-              allowed.map((item) => ({ ...item, family: { ...item.family, error: undefined } })),
+              allowed.map((item) => ({
+                ...item,
+                family: { ...item.family, dates: item.family.basis.dates, error: undefined },
+              })),
               key,
               parts.changed,
             );
@@ -490,7 +486,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       requests: parts.requests.filter((group) => group.missing),
       requestsFailed: children.some(
         ({ family, requests }) =>
-          (family.today?.vacation_requests_pending ?? 0) > 0 &&
+          (family.child.vacation_requests_pending ?? 0) > 0 &&
           requests.data === undefined &&
           requests.error !== undefined,
       ),

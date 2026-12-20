@@ -29,6 +29,9 @@ import {
 
 usePresenceTests();
 
+// The Wednesday Coming and going cannot plan, the institutions closed.
+const CLOSED = "2026-11-04";
+
 describe("Komme/gå's tabs", () => {
   it("are Tider, Fravær and Henteansvarlige, moved between by the arrow keys", async () => {
     const { card } = await presence();
@@ -154,19 +157,11 @@ describe("Tider", () => {
   it("names a closed day by the institution's closed days, and the hours where children's differ", async () => {
     const { card } = await presence({
       commands: commands({
-        "aula_connect/plan/subscribe": (message) => {
-          const answer = plansOf(message);
-          const days = answer.days as Record<string, unknown>[];
-          return {
-            ...answer,
-            days: days.map((day) => (day.date === FRIDAY ? { ...day, locked: "closed" } : day)),
-          };
-        },
         "aula_connect/opening_hours/get": (message) =>
           message.child_id === 1001
             ? {
                 ...OPENING_HOURS,
-                closed_days: [{ name: "Planlægningsdag", start: FRIDAY, end: addDays(FRIDAY, 1) }],
+                closed_days: [{ name: "Planlægningsdag", start: CLOSED, end: addDays(CLOSED, 1) }],
               }
             : {
                 ...OPENING_HOURS,
@@ -176,8 +171,17 @@ describe("Tider", () => {
               },
       }),
     });
-    expect(texts(card, ".kg-coming-day p")[0]).toBe("Lukket – Planlægningsdag");
     await tap(card, ".kg-more-weeks");
+    const closed = all(card, ".kg-coming-day").find((day) =>
+      day.textContent.includes("Onsdag 4.\u00a0november"),
+    );
+    expect(
+      closed
+        ?.querySelector("p")
+        ?.textContent.replace(/\u2060/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    ).toBe("Lukket – Planlægningsdag");
     expect(texts(card, ".kg-coming-day .kg-hours")).toEqual([
       "Åbent: Ida 06.30–17.00 · Oskar 07.00–16.30",
     ]);
@@ -244,6 +248,27 @@ describe("Tider", () => {
     });
     expect(texts(away, `.kg-coming-day li.kg-row`)).toEqual([
       "I Ida Ferie/fri Kan ikke planlægges.",
+    ]);
+    unmountAll();
+    forget();
+    const { card: noCustody } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const answer = plansOf(message);
+          const days = answer.days as Record<string, unknown>[];
+          return message.child_id === 1001
+            ? {
+                ...answer,
+                days: days.map((day) =>
+                  day.date === FRIDAY ? { ...day, locked: "no_custody" } : day,
+                ),
+              }
+            : answer;
+        },
+      }),
+    });
+    expect(texts(noCustody, `.kg-coming-day li.kg-row`)).toEqual([
+      "I Ida Ingen forældremyndighed Kan ikke planlægges.",
     ]);
   });
 

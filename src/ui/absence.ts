@@ -12,11 +12,11 @@ import { undoSick } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { capitalize, formatDay } from "../core/dates.ts";
 import { ABSENCE_ICON } from "../config/family.ts";
-import { answeredAway, vacationGroups } from "../model/absence.ts";
+import { vacationGroups } from "../model/absence.ts";
 import { allowing, senderOf, type FamilyChild } from "../model/family.ts";
 import type { CardState } from "./card.ts";
 import { apiErrors, icon, label, loading, minis } from "./primitives.ts";
-import { undoable, type SickOptions, type SickWindow } from "./sick.ts";
+import { undoAllowed, type SickOptions, type SickWindow } from "./sick.ts";
 import {
   follow,
   held,
@@ -56,7 +56,7 @@ export function openUndoSick(
     const listed = state.waiting.concerning({
       commands: ["sick/undo"],
       children: [family.child.child_id],
-      about: (about) => meetsDays(about, ctx.aulaToday, ctx.aulaToday),
+      about: (about) => meetsDays(about, ctx.today, ctx.today),
     });
     const go = whileOnline(state, WINDOW_WAIT);
     const day = capitalize(formatDay(ctx.today, ctx.language), ctx.language);
@@ -112,9 +112,9 @@ function sickRow(
   const go = whileOnline(state);
   const { t } = ctx;
   const face = state.face(family.child);
-  const since = family.today?.sick.since;
+  const since = family.today?.presence.since;
   const key = `sick-undo|${String(family.child.child_id)}`;
-  const canUndo = undoable(family);
+  const canUndo = undoAllowed(family);
   return html`<li class="family-row">
     ${minis([face], ctx, "family-faces")}
     <span class="family-text">
@@ -173,14 +173,14 @@ export function renderAbsence(
   const allowed = children.filter(({ entry }) => entry.allowed.includes("vacations"));
   const waiting = children.some(({ load }) => load.data === undefined && load.error === undefined);
   const groups = vacationGroups(
-    children.map(({ family, entry, load, answers }) => ({
+    children.map(({ family, entry, load }) => ({
       child: family.child,
       entry,
-      data: load.data && [...load.data, ...answeredAway(answers, load.data)],
+      data: load.data,
     })),
     ctx.today,
   );
-  const ill = families.filter((family) => family.today?.sick.sick_today === true);
+  const ill = families.filter((family) => family.child.sick_report?.reported === true);
   const failed = children.flatMap(({ load }) =>
     load.error !== undefined && load.data === undefined ? [load.error] : [],
   );

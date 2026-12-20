@@ -34,6 +34,7 @@ import {
   type ViewOptions,
 } from "./child.ts";
 import { eventKey, heldLessons, holidayOf, holidaySpan, type DayView } from "./days.ts";
+import type { ChildDays } from "./facts.ts";
 import type { Focus } from "./focus.ts";
 import { covers } from "./pack.ts";
 import type { SubjectNamer } from "./subjects.ts";
@@ -152,6 +153,8 @@ export interface WeekChildView {
   readonly focus: Focus;
   /** The weeks shown. */
   readonly weeks: readonly WeekSection[];
+  /** The child's dates as Aula Connect tells them. */
+  readonly dates: ChildDays;
 }
 
 /** The week card's view. */
@@ -216,7 +219,7 @@ function week(
   // A holiday's days without lessons are one row, unless the holiday is over.
   const holidays = new Map<Day, CalendarEvent>();
   for (const view of views) {
-    const holiday = holidayOf(view);
+    const holiday = holidayOf(view, basis.dates);
     if (holiday && view.lessons.length === 0) holidays.set(view.day, holiday);
   }
   // Every time of a repeating holiday has the event's id: each is a holiday of its own.
@@ -368,7 +371,13 @@ export function weekCardView(
         }
       }
     }
-    return { child: basis.child, state: basis.state, focus: basis.focus, weeks };
+    return {
+      child: basis.child,
+      state: basis.state,
+      focus: basis.focus,
+      weeks,
+      dates: basis.dates,
+    };
   });
   return {
     children,

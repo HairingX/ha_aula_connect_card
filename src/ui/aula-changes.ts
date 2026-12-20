@@ -79,12 +79,12 @@ function listedWhat(change: ListedChange, ctx: ViewContext, naming: Naming): str
     case "sick/undo":
       return t(change.command === "sick/report" ? "kgChangeSick" : "kgChangeUndo", {
         name: names,
-        day: onDay(ctx, about.from ?? ctx.aulaToday),
+        day: onDay(ctx, about.from ?? ctx.today),
       });
     case "vacation/create":
       return t("kgChangeVacation", {
         names,
-        days: days(ctx, about.from ?? ctx.aulaToday, about.to ?? ctx.aulaToday),
+        days: days(ctx, about.from ?? ctx.today, about.to ?? ctx.today),
       });
     case "vacation/delete":
       return about.from !== null && about.to !== null

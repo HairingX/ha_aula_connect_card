@@ -39,7 +39,7 @@ describe("the rest of today", () => {
   it("leaves out all-day events unless it is told to name them", () => {
     const friday = present(days[4]);
     expect(todayRest(friday, at("2026-10-30", "14:00"), ZONE)).toBeUndefined();
-    const fact = { kind: "event" as const, event: present(friday.events[0]) };
+    const fact = { kind: "event" as const, event: present(friday.events[0]), holiday: false };
     expect(todayRest(friday, at("2026-10-30", "14:00"), ZONE, [fact])?.facts).toEqual([fact]);
   });
 

@@ -4,6 +4,7 @@ import "../../src/index.ts";
 import { MINUTE_MS, TICK_DELAY_MS } from "../../src/core/clock.ts";
 import { setLook } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
+import type { TodayTold } from "../fixtures/days.ts";
 import { goneHomeOf, todayOf } from "../fixtures/family.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { plansOf, THURSDAYS } from "../fixtures/plans.ts";
@@ -37,11 +38,9 @@ function idaPlan(fields: Record<string, unknown> | null) {
 
 // Ida's day as it is now, with `presence` over her own.
 function ida(presence: Record<string, unknown>) {
-  return (child: Child): Record<string, unknown> => {
+  return (child: Child): TodayTold => {
     const day = todayOf(child);
-    return child.child_id === IDA
-      ? { ...day, presence: { ...(day.presence as Record<string, unknown>), ...presence } }
-      : day;
+    return child.child_id === IDA ? { ...day, presence: { ...day.presence, ...presence } } : day;
   };
 }
 
