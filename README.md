@@ -1181,7 +1181,8 @@ client rule says, and shown as unknown: **Presence unknown**, **Day unknown** on
 **Status unknown** on a lesson, **Way home unknown**, **Locked, reason unknown**, **Answer
 unknown**; a way home or a repeat that is unknown is not saved as another until one is chosen.
 Who collects a child and the child it goes home with are read from the `person` Aula Connect
-sends: a guardian by their relation, anyone else by the name, else as Aula wrote it.
+sends: a guardian by their relation, anyone else by the name, else as Aula wrote it. A guardian
+chosen to collect a child is sent by the `text` Aula Connect gives of them.
 
 - `aula_connect/info`, first on every connection and again after every reconnect: where Aula
   Connect speaks another API, or is older than the dashboard needs, the dashboard says which to

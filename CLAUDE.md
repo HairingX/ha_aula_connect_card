@@ -111,8 +111,8 @@ Agreed with the owner, and broken only where the owner has approved it:
     rule says, and shown as unknown; a way home or a repeat that is unknown is not saved as
     another, as the user chooses one first. An event's type `other` is Aula's own, and stays a
     value. Whom a plan names - who collects a child, or the child it goes home with - is read from
-    its `person`; a guardian of the pickup list is offered and sent by Aula's text of them, as
-    plan/save takes it. Ids are integers; every key is there, null where it could not be read.
+    its `person`; a guardian of the pickup list is offered and sent by the `text` Aula Connect gives
+    of them. Ids are integers; every key is there, null where it could not be read.
     Every period's `end` is excluded - the weeks, the vacations, the requests, the closures, the
     overlap of a repeat - and the cards show its last day. A day `locked` as `weekend` is not
     shown; of the times used most, the cards offer four times and five names.

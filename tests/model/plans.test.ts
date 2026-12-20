@@ -3,14 +3,7 @@ import { describe, expect, it } from "vitest";
 import { plansOf } from "../../src/core/api.ts";
 import { plansKey, type StoreSnapshot } from "../../src/core/store.ts";
 import { childKey, type PlanDay, type PlansData } from "../../src/core/types.ts";
-import {
-  inSeries,
-  mostUsed,
-  parentValue,
-  pickupGroups,
-  plannedDays,
-  plansFor,
-} from "../../src/model/plans.ts";
+import { inSeries, mostUsed, pickupGroups, plannedDays, plansFor } from "../../src/model/plans.ts";
 import { sentPlan } from "../fixtures/days.ts";
 import { plansOf as fixture } from "../fixtures/plans.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
@@ -163,15 +156,6 @@ describe("who may collect the children", () => {
       ["mormor grethe", "Mormor  Grethe", [501, 601]],
       ["mormor grethe (nabo)", "Mormor Grethe", [602]],
     ]);
-  });
-
-  it("names a parent as Aula's list does", () => {
-    expect(parentValue({ name: "Lise Testesen", relation: "Mor", key: "lise testesen" })).toBe(
-      "Lise Testesen (Mor)",
-    );
-    expect(parentValue({ name: "Lise Testesen", relation: "", key: "lise testesen" })).toBe(
-      "Lise Testesen",
-    );
   });
 });
 

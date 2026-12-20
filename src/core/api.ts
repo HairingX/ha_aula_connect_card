@@ -2842,8 +2842,13 @@ function pickup(value: unknown): Pickup {
   const item = fields(value) ?? {};
   return {
     parents: items(item.parents, (parent) =>
-      text(parent.name) && text(parent.key)
-        ? { name: parent.name, relation: or(parent.relation, ""), key: parent.key }
+      text(parent.name) && text(parent.key) && text(parent.text)
+        ? {
+            name: parent.name,
+            relation: or(parent.relation, ""),
+            key: parent.key,
+            text: parent.text,
+          }
         : undefined,
     ),
     others: items(item.others, (other) =>

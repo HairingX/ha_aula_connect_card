@@ -1378,6 +1378,8 @@ export interface PickupParent {
   readonly relation: string;
   /** Their name's identity, as Aula Connect keys it. */
   readonly key: string;
+  /** How Aula names them to collect the child, as a plan holds them and plan/save takes them. */
+  readonly text: string;
 }
 
 /** Someone else the family has named to collect the child. */

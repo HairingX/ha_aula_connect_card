@@ -358,6 +358,36 @@ describe("who collects", () => {
     ]);
   });
 
+  it("offers and sends a guardian by the text Aula Connect gives of them", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          return {
+            ...plans,
+            pickup: {
+              parents: [
+                { name: "Lise Testesen", relation: "Mor", text: "Lise Testesen (Mor i Aula)" },
+              ],
+              others: [],
+            },
+          };
+        },
+      }),
+    });
+    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
+    await choose(card, "Hentes af");
+    const who = find(card, "#kg-who", undefined, HTMLInputElement);
+    who.dispatchEvent(new Event("focus"));
+    who.value = "Lise";
+    who.dispatchEvent(new Event("input"));
+    await settled(card);
+    await tap(card, "dialog .kg-option", "Mor");
+    expect(find(card, "#kg-who", undefined, HTMLInputElement).value).toBe(
+      "Lise Testesen (Mor i Aula)",
+    );
+  });
+
   it("offers a guardian once for each relation Aula lists them with, each for its own children", async () => {
     const { card } = await presence({
       commands: commands({
