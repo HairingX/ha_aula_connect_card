@@ -137,9 +137,41 @@ describe("who may collect the children", () => {
     ]);
   });
 
+  it("pickup_people_group_by_key: one person for each key Aula Connect gives a name, whatever its words", () => {
+    const named = (data: PlansData, others: PlansData["pickup"]["others"]): PlansData => ({
+      ...data,
+      pickup: { parents: [], others },
+    });
+    const groups = pickupGroups([
+      {
+        child: IDA,
+        entry: IDA,
+        data: named(IDA_DATA, [{ id: 501, name: "Mormor  Grethe", key: "mormor grethe" }]),
+      },
+      {
+        child: OSKAR,
+        entry: OSKAR,
+        data: named(OSKAR_DATA, [
+          { id: 601, name: "mormor grethe", key: "mormor grethe" },
+          { id: 602, name: "Mormor Grethe", key: "mormor grethe (nabo)" },
+        ]),
+      },
+    ]);
+    expect(
+      groups.map((group) => [group.key, group.name, group.items.map((item) => item.id)]),
+    ).toEqual([
+      ["mormor grethe", "Mormor  Grethe", [501, 601]],
+      ["mormor grethe (nabo)", "Mormor Grethe", [602]],
+    ]);
+  });
+
   it("names a parent as Aula's list does", () => {
-    expect(parentValue({ name: "Lise Testesen", relation: "Mor" })).toBe("Lise Testesen (Mor)");
-    expect(parentValue({ name: "Lise Testesen", relation: "" })).toBe("Lise Testesen");
+    expect(parentValue({ name: "Lise Testesen", relation: "Mor", key: "lise testesen" })).toBe(
+      "Lise Testesen (Mor)",
+    );
+    expect(parentValue({ name: "Lise Testesen", relation: "", key: "lise testesen" })).toBe(
+      "Lise Testesen",
+    );
   });
 });
 

@@ -16,7 +16,6 @@ import {
   choose,
   commands,
   FRIDAY,
-  pickName,
   presence,
   row,
   save,
@@ -354,31 +353,6 @@ describe("the sheet's checks", () => {
     expect(all(card, "dialog[open]")).toHaveLength(1);
   });
 
-  it("says once, for every child, a name whose add may have gone", async () => {
-    const { card } = await presence({
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          throw unknownListed();
-        },
-      }),
-    });
-    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    await choose(card, "Hentes af");
-    const who = find(card, "#kg-who", undefined, HTMLInputElement);
-    who.dispatchEvent(new Event("focus"));
-    who.value = "Faster Ruth";
-    who.dispatchEvent(new Event("input"));
-    await settled(card);
-    who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled(card);
-    await write(card, "#kg-entry", "08:00");
-    await write(card, "#kg-exit", "15:00");
-    await save(card);
-    expect(texts(card, "dialog .kg-result .alert")).toEqual([
-      "Det kan ikke ses, om Faster Ruth blev tilføjet for Ida og Oskar. Ingen tider er sendt.",
-    ]);
-  });
-
   it("says a day still not known after a check, and that it is saved once found so", async () => {
     const results = ["unknown", "done"];
     const { card } = await presence({
@@ -473,19 +447,17 @@ describe("the sheet's fields", () => {
     ]);
   });
 
-  it("keeps a mixed time where it is emptied, asks how a child goes home, and counts the errors", async () => {
+  it("keeps a mixed time where it is emptied, and sends what is written, held to the hours", async () => {
     const { card, hass } = await presence();
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await write(card, "#kg-entry", "");
     await tap(card, "dialog .face-choice", "Ida");
-    await write(card, "#kg-entry", "08:00");
-    await tap(card, "dialog .kg-save");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(root(card).activeElement?.id).toBe("kg-type");
-    await tap(card, "dialog .face-choice", "Ida");
     await write(card, "#kg-entry", "18:00");
-    expect(texts(card, "dialog .kg-summary")[0]).toContain("fejl mere");
-    expect(sent(hass, "plan/save")).toHaveLength(0);
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    expect(
+      sent(hass, "plan/save").map(({ child_id, exit_type, entry }) => [child_id, exit_type, entry]),
+    ).toEqual([[1002, null, "17:00"]]);
   });
 
   it("says a series in odd weeks, an overlap with its end, and a family of one", async () => {
@@ -632,73 +604,6 @@ describe("the sheet's saves", () => {
     expect(records.all(TODAY).map((each) => each.day)).toEqual(["2026-11-05"]);
   });
 
-  it("say a new name Aula answered with an error is added all the same", async () => {
-    const { card } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => ({ after_error: true }),
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await choose(card, "Hentes af");
-    await pickName(card, "Faster Ruth");
-    await write(card, "#kg-exit", "15:00");
-    await save(card);
-    await settled(card);
-    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
-    expect(texts(card, "dialog .kg-receipt .window-note")).toEqual([
-      "Aula svarede med en fejl, men Faster Ruth er tilføjet.",
-    ]);
-    expect(snack(card)).toBe(
-      "Gemt for Ida i dag. Aula svarede med en fejl, men Faster Ruth er tilføjet.",
-    );
-  });
-
-  it("say a new name Aula answered with an error is added, though the times then fail", async () => {
-    const { card } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => ({ after_error: true }),
-        "aula_connect/plan/save": () => {
-          throw wsError("home_assistant_error", "Down");
-        },
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await choose(card, "Hentes af");
-    await pickName(card, "Faster Ruth");
-    await write(card, "#kg-exit", "15:00");
-    await save(card);
-    await settled(card);
-    expect(texts(card, "dialog .kg-result p").join(" ")).toContain(
-      "Aula svarede med en fejl, men Faster Ruth er tilføjet.",
-    );
-  });
-
-  it("keep the name added where the times then fail, and offer saving again", async () => {
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/plan/save": () => {
-          throw wsError("home_assistant_error", "Down");
-        },
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    const who = find(card, "#kg-who", undefined, HTMLInputElement);
-    who.dispatchEvent(new Event("focus"));
-    who.value = "Faster Ruth";
-    who.dispatchEvent(new Event("input"));
-    await settled(card);
-    who.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled(card);
-    await save(card);
-    expect(texts(card, "dialog .kg-save")).toEqual(["Gem igen i dag"]);
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-    expect(sent(hass, "plan/save")).toHaveLength(2);
-  });
-
   it("offer a way home with another child not in the child's list as it is", async () => {
     const { card } = await presence({
       commands: commands({
@@ -793,19 +698,36 @@ describe("an error of the sheet", () => {
 
   it("is spoken with the field focus moves to", async () => {
     const { card } = await presence();
-    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    await write(card, "#kg-entry", "");
-    await tap(card, "dialog .face-choice", "Ida");
-    await write(card, "#kg-entry", "08:00");
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-entry", "8 om morgenen");
     await tap(card, "dialog .kg-save");
     await vi.advanceTimersByTimeAsync(0);
-    const type = root(card).activeElement;
-    expect(type?.id).toBe("kg-type");
-    expect(spoken(card, type)).toEqual(texts(card, "#kg-type-error"));
-    expect(spoken(card, type)).toHaveLength(1);
+    const entry = root(card).activeElement;
+    expect(entry?.id).toBe("kg-entry");
+    expect(spoken(card, entry)).toContain(texts(card, "#kg-entry-error")[0]);
   });
 
-  it("is spoken with the children chosen and the activity's remark", async () => {
+  it("is Aula Connect's refusal, said with what it names", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/save": () => {
+          throw wsError("service_validation_error", "x", "plan_times_order", {
+            first: "entry",
+            then: "exit",
+            date: TODAY,
+          });
+        },
+      }),
+    });
+    await tap(card, row(1001, TODAY));
+    await write(card, "#kg-exit", "07:00");
+    await save(card);
+    expect(texts(card, "dialog .kg-result").join(" ")).toContain(
+      "Intet blev sendt: tiden, barnet kommer skal være før tiden, barnet går.",
+    );
+  });
+
+  it("is spoken with the children chosen, the activity's remark held to its length", async () => {
     const { card } = await presence();
     await tap(card, row(1001, TODAY));
     await write(card, "#kg-entry", "08:00");
@@ -816,14 +738,11 @@ describe("an error of the sheet", () => {
     await settled(card);
     await write(card, "#kg-spareStart", "13:00");
     await write(card, "#kg-spareEnd", "14:00");
-    await write(card, "#kg-spareComment", "x".repeat(251));
-    await tap(card, "dialog .kg-save");
-    const remark = spoken(card, root(card).querySelector("#kg-spareComment"));
-    expect(remark).toEqual(["1 tegn for meget."]);
-    expect(
-      find(card, "#kg-spareComment", undefined, HTMLElement).getAttribute("aria-invalid"),
-    ).toBe("true");
+    await write(card, "#kg-spareComment", "Svømning");
+    const remark = find(card, "#kg-spareComment", undefined, HTMLElement);
+    expect(remark.getAttribute("maxlength")).toBe("250");
     await tap(card, "dialog .kg-step-back");
+    await write(card, "#kg-entry", "8 om morgenen");
     await tap(card, "dialog .face-choice", "Ida");
     expect(spoken(card, root(card).querySelector("#kg-for"))).toEqual(["Vælg mindst ét barn."]);
   });

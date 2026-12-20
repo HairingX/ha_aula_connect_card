@@ -124,7 +124,7 @@ describe("a day the institution is closed or the child is on vacation, on the ov
     expect(windowText(card)).not.toContain("08.15");
   });
 
-  it("says in the child's window that a day closed with its plan open is closed, with nothing to edit", async () => {
+  it("says in the child's window that a day closed with its plan open is closed, offering its times to edit", async () => {
     const { card } = await mount(OVERVIEW, "thu-1930", {
       today: todayOf,
       day: offFriday("closed"),
@@ -136,7 +136,7 @@ describe("a day the institution is closed or the child is on vacation, on the ov
     expect(texts(card, ".ov-plan")).toEqual([]);
     await tap(card, '[data-detail="child|1001"]');
     expect(texts(card, "dialog .child-times")).toEqual(["Lukket"]);
-    expect(card.shadowRoot?.querySelector('dialog [data-detail^="child-plan|"]')).toBeNull();
+    expect(card.shadowRoot?.querySelector('dialog [data-detail^="child-plan|"]')).not.toBeNull();
   });
 
   it("shows a child off today its next date attended, while the other child's today goes on", async () => {

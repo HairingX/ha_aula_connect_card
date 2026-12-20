@@ -77,7 +77,7 @@ describe("an important note", () => {
         return {
           ...data,
           tasks: [
-            ...data.tasks.filter((task) => task.date !== "2026-10-30"),
+            ...(data.tasks ?? []).filter((task) => task.date !== "2026-10-30"),
             note(901, null, "Husk madpakke."),
             note(902, "Glosetest", ""),
           ],
@@ -112,7 +112,7 @@ describe("an important note", () => {
         return {
           ...data,
           tasks: [
-            ...data.tasks.filter((task) => task.date !== "2026-10-30"),
+            ...(data.tasks ?? []).filter((task) => task.date !== "2026-10-30"),
             note(901, "task"),
             note(902, "comment"),
           ],

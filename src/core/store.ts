@@ -24,6 +24,12 @@ import {
 import { selectChildren } from "./children.ts";
 import { addDays, localTime, startOfWeek } from "./dates.ts";
 import { entriesCollection, type Entries } from "./feeds.ts";
+import {
+  DEFAULT_LIMITS,
+  NO_NOTIFICATION_KINDS,
+  type Limits,
+  type NotificationKinds,
+} from "./limits.ts";
 import { rememberChildren, rememberSubjects } from "./memory.ts";
 import {
   childKey,
@@ -163,6 +169,10 @@ export interface StoreSnapshot {
   readonly changeGroups: ChangeGroups;
   /** The time zone Aula Connect counts days in, which today is of. */
   readonly timeZone: string;
+  /** The bounds Aula Connect holds requests to, as it last told them. */
+  readonly limits: Limits;
+  /** Each kind of what is unread, as Aula Connect last told it; none clearable before it has. */
+  readonly notificationKinds: NotificationKinds;
 }
 
 /** A child's coming and going in a range. */
@@ -292,6 +302,8 @@ export class AulaStore {
   #listQueued = false;
   #online = true;
   #changeGroups: ChangeGroups = {};
+  #limits: Limits = DEFAULT_LIMITS;
+  #notificationKinds: NotificationKinds = NO_NOTIFICATION_KINDS;
 
   /**
    * Makes the store of `connection`, sending commands with `callWS` and keeping days in the time
@@ -315,6 +327,8 @@ export class AulaStore {
       online: this.#online,
       changeGroups: this.#changeGroups,
       timeZone: this.#zone,
+      limits: this.#limits,
+      notificationKinds: this.#notificationKinds,
     };
     return this.#snapshotCache;
   }
@@ -574,7 +588,7 @@ export class AulaStore {
       range,
       (data) => {
         if (!subscription.alive) return;
-        rememberSubjects(data.lessons.map((lesson) => lesson.title));
+        rememberSubjects((data.lessons ?? []).map((lesson) => lesson.title));
         this.#data.set(key, { range, data, error: undefined, stale: false });
         this.#changed();
         if (this.#refused.delete(key)) this.#retry();
@@ -725,11 +739,13 @@ export class AulaStore {
     }
     this.#listing++;
     const subscription: Promise<Unsubscribe | undefined> = checkApi(this.#callWS)
-      .then(({ changeGroups, timeZone }) => {
+      .then(({ changeGroups, timeZone, limits, notificationKinds }) => {
         // A listing a newer one replaced while the API was asked subscribes to nothing.
         if (this.#childSubscription !== subscription) return undefined;
         // Told before the children are listed, so that every window has them once it shows.
         this.#changeGroups = changeGroups;
+        this.#limits = limits;
+        this.#notificationKinds = notificationKinds;
         if (timeZone !== this.#zone) {
           this.#zone = timeZone;
           this.touch(new Date());

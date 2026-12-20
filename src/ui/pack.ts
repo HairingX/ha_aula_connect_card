@@ -29,19 +29,19 @@ import type {
   PackContent,
   PackItem,
   PackPreview,
+  PackThing,
   PackWhere,
 } from "../core/types.ts";
 import type { DayContent } from "../model/blocks.ts";
 import {
   addedAt,
   addThings,
-  broughtKey,
-  changeEnd,
   editBrings,
   editKey,
   editOf,
   packPeriod,
   presentAt,
+  samePlace,
   swapFor,
   takeOut,
   thingIcon,
@@ -51,7 +51,7 @@ import {
   type PackUntil,
 } from "../model/pack.ts";
 import type { SubjectLabel, SubjectNamer } from "../model/subjects.ts";
-import { iconSuggestions, PACK_TEXT_MAX, packIcon, thingKey } from "../model/things.ts";
+import { iconSuggestions, packIcon, typedKey } from "../model/things.ts";
 import type { CardState } from "./card.ts";
 import { iconChoice } from "./icon-choice.ts";
 import { Loads, type Load } from "./loads.ts";
@@ -89,7 +89,7 @@ export function canChange(child: Child): boolean {
 
 /** Returns the days a change applies to the child, as "Kun fredag 12. dec." or "Fra 1. nov.". */
 export function changeDates(change: PackChange, ctx: ViewContext): string {
-  const end = changeEnd(change);
+  const end = change.until;
   if (end === change.from)
     return ctx.t("packOnly", { day: formatWeekdayShortDate(change.from, ctx.language) });
   if (end === null) return ctx.t("packFrom", { day: formatShortDate(change.from, ctx.language) });
@@ -270,8 +270,8 @@ interface Draft extends Step {
   iconing: string | undefined;
   /** Whether every icon is offered on that line, rather than the few likely. */
   allIcons: boolean;
-  /** The subjects added to it from the day's other lessons, by the timetable's text. */
-  lessons: string[];
+  /** The subjects added to it from the day's other lessons. */
+  lessons: SubjectLabel[];
   until: PackUntil;
   /** The last day, where the changes last to a date; empty until one is given. */
   date: string;
@@ -353,8 +353,7 @@ function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
     );
     loads.push(load);
     const own = load.data?.children.find((child) => child.child_id === opened.child_id);
-    if (own !== undefined)
-      holds = new Map(own.pack.map((item) => [thingKey(item.name), item.contents]));
+    if (own !== undefined) holds = new Map(own.pack.map((item) => [item.key, item.contents]));
   }
   const others = new Map<string, Child[]>();
   for (const child of chosen)
@@ -379,9 +378,9 @@ function look(scope: PackScope, draft: Draft, chosen: readonly Child[]): Look {
           if (quiet.has(JSON.stringify(edit))) idle.push({ child: kid, edit });
       }
     }
-  const told = new Map(scope.content.view.pack.map((item) => [thingKey(item.name), item.contents]));
+  const told = new Map(scope.content.view.pack.map((item) => [item.key, item.contents]));
   return {
-    holdsOf: (name) => holds?.get(thingKey(name)) ?? told.get(thingKey(name)),
+    holdsOf: (name) => holds?.get(typedKey(name)) ?? told.get(typedKey(name)),
     idle,
     loading: loads.some((load) => load.loading),
     failed: loads.some((load) => !load.loading && load.error !== undefined),
@@ -407,7 +406,7 @@ interface Part {
 }
 
 /** Returns the day's list in parts: the day's own first, then each subject that brings something, then the lessons added. */
-function parts(content: DayContent, lessons: readonly string[]): Part[] {
+function parts(content: DayContent, lessons: readonly SubjectLabel[]): Part[] {
   const day: PackItem[] = [];
   const subjects = new Map<string, { subject: SubjectLabel; items: PackItem[] }>();
   const part = (subject: SubjectLabel): PackItem[] => {
@@ -417,7 +416,7 @@ function parts(content: DayContent, lessons: readonly string[]): Part[] {
   };
   for (const row of content.pack)
     (row.subject === undefined ? day : part(row.subject)).push(...row.items);
-  for (const raw of lessons) part(content.namer(raw));
+  for (const subject of lessons) part(subject);
   return [
     { where: DAY, subject: undefined, items: day },
     ...[...subjects.values()].map(({ subject, items }) => ({
@@ -454,8 +453,8 @@ export function openPackChange(
     keys: new Map(),
     count: 0,
     picking: undefined,
-    focus: thing === undefined ? undefined : `out|${thingKey(thing)}`,
-    at: thing === undefined ? undefined : thingKey(thing),
+    focus: thing === undefined ? undefined : `out|${typedKey(thing)}`,
+    at: thing === undefined ? undefined : typedKey(thing),
     busy: false,
     error: undefined,
     done: false,
@@ -610,14 +609,15 @@ function focusOnce(draft: Draft, id: string): DirectiveResult {
  * standard, which has its own, and only where the window's change or a kept change brings it.
  */
 function iconable(content: DayContent, name: string, edited: boolean): boolean {
-  const key = thingKey(name);
-  if (key === "" || content.things.some((thing) => thingKey(thing.name) === key)) return false;
-  return edited || content.changes.some((change) => broughtKey(change) === key);
+  const key = typedKey(name);
+  const known = [...content.things, ...content.used].find((thing) => thing.key === key);
+  if (key === "" || known?.icon_settable === false) return false;
+  return edited || content.changes.some((change) => change.thing_key === key);
 }
 
 /** Returns the key of the line of the thing `name` at a place. */
 function lineKey(where: PackWhere, name: string): string {
-  return `${where.kind}|${where.name ?? ""}|${thingKey(name)}`;
+  return `${where.kind}|${where.name ?? ""}|${typedKey(name)}`;
 }
 
 /**
@@ -711,9 +711,9 @@ function holding(
   if (holds === undefined) return { inline: nothing, below: nothing };
   const inside: PackWhere = { kind: "thing", name };
   const adds = addedAt(draft.edits, inside);
-  const id = `add|thing|${thingKey(name)}`;
+  const id = `add|thing|${typedKey(name)}`;
   const title = ctx.t("packAddThing", { name });
-  if (holds.length === 0 && adds.length === 0 && draft.at !== thingKey(name))
+  if (holds.length === 0 && adds.length === 0 && draft.at !== typedKey(name))
     return {
       inline: html`<button
         class="icon-button pack-in"
@@ -788,7 +788,7 @@ function thingRow(
     ${t("packUndo")}
   </button>`;
   if (edit?.kind === "remove") {
-    const swap = `swap|${thingKey(name)}`;
+    const swap = `swap|${typedKey(name)}`;
     return html`<li class="pack-line gone">
       <span class="pack-line-lead">${icon(packIcon(name, line.icon))}</span
       ><span class="pack-line-text"
@@ -815,9 +815,9 @@ function thingRow(
   const edited =
     edit ??
     (line.added
-      ? addedAt(draft.edits, where).find((added) => editKey(added) === thingKey(name))
+      ? addedAt(draft.edits, where).find((added) => editKey(added) === typedKey(name))
       : undefined);
-  const key = thingKey(brings.name);
+  const key = typedKey(brings.name);
   const kept = draft.icons.get(key);
   const shown = edited !== undefined ? edited.icon : kept !== undefined ? kept.icon : line.icon;
   const look = lineIcon(
@@ -845,7 +845,7 @@ function thingRow(
     holdsOf === undefined
       ? { inline: nothing, below: nothing }
       : holding(brings.name, scope, draft, ctx, busy, holdsOf);
-  const out = `out|${thingKey(name)}`;
+  const out = `out|${typedKey(name)}`;
   const end =
     edit !== undefined
       ? undo
@@ -871,7 +871,7 @@ function thingRow(
             ${focusOnce(draft, out)}
             @click=${() => {
               draft.edits = takeOut(draft.edits, where, name);
-              draft.focus = `swap|${thingKey(name)}`;
+              draft.focus = `swap|${typedKey(name)}`;
               update();
             }}
           >
@@ -949,7 +949,7 @@ function pickerView(
           .filter((subject) => !shown.has(packKey(subject)))
           .map((subject) =>
             choice(false, false, aula(subject.name, ctx), () => {
-              draft.lessons = [...draft.lessons, subject.raw];
+              draft.lessons = [...draft.lessons, subject];
               draft.picking = undefined;
               draft.focus = `add|subject|${packKey(subject)}`;
               update();
@@ -964,15 +964,18 @@ function pickerView(
   const there = new Set([
     ...(pick.where.kind === "thing"
       ? (holdsOf(pick.title) ?? [])
-      : presentAt(pick.where, content.view.pack)
-    ).map((item) => thingKey(item.name)),
+      : presentAt(
+          content.view.pack,
+          parts(content, draft.lessons).find((part) => samePlace(part.where, pick.where))?.subject
+            ?.key,
+        )
+    ).map((item) => typedKey(item.name)),
     ...addedAt(draft.edits, pick.where).map(editKey),
-    thingKey(pick.name),
+    typedKey(pick.name),
   ]);
-  const offered: PackContent[] = [];
+  const offered: PackThing[] = [];
   for (const thing of [...content.things, ...content.used]) {
-    const key = thingKey(thing.name);
-    if (there.has(key) || offered.some((known) => thingKey(known.name) === key)) continue;
+    if (there.has(thing.key) || offered.some((known) => known.key === thing.key)) continue;
     offered.push(thing);
   }
   const typed = pick.typed.trim();
@@ -989,8 +992,7 @@ function pickerView(
       content.used,
     ),
   }));
-  const newThing =
-    typed !== "" && !content.things.some((thing) => thingKey(thing.name) === thingKey(typed));
+  const newThing = typed !== "" && !content.things.some((thing) => thing.key === typedKey(typed));
   const title = swapping
     ? t("packSwapFor", { name: pick.title })
     : pick.where.kind === "day"
@@ -999,7 +1001,7 @@ function pickerView(
         ? t("packAddThing", { name: pick.title })
         : t("packAddSubject", { subject: pick.title });
   const ready =
-    typed.length <= PACK_TEXT_MAX && (swapping ? chosen.length === 1 : chosen.length > 0);
+    typed.length <= ctx.limits.pack_text && (swapping ? chosen.length === 1 : chosen.length > 0);
   return html`${top}
     <h3 class="pack-pick-title" id="pack-pick" tabindex="-1" ${ref(focusDone)}>${title}</h3>
     <p class="window-note">${t(swapping ? "packChooseOne" : "packChooseMany")}</p>
@@ -1034,7 +1036,7 @@ function pickerView(
         class="text-input pack-name"
         type="text"
         autocomplete="off"
-        maxlength=${PACK_TEXT_MAX}
+        maxlength=${ctx.limits.pack_text}
         .value=${pick.typed}
         @input=${(event: Event) => {
           pick.typed = (event.target as HTMLInputElement).value;

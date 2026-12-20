@@ -105,9 +105,7 @@ export function messagesView(
       at,
       unread: !thread.read || (known?.unread ?? false),
       entry: known?.entry ?? load.entry,
-      children: shown.filter(
-        (child) => thread.children.length === 0 || thread.children.includes(child.child_id),
-      ),
+      children: shown.filter((child) => thread.children.includes(child.child_id)),
       ...(page === undefined ? {} : { page }),
     });
   }

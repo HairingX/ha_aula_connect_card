@@ -19,20 +19,23 @@ const tuesdayOnly = (add: Partial<WeekData>): WeekData => {
   const empty = without(fortnight, "2026-10-27", "2026-10-27");
   return {
     ...empty,
-    events: [...empty.events, ...(add.events ?? [])],
-    tasks: [...empty.tasks, ...(add.tasks ?? [])],
+    events: [...(empty.events ?? []), ...(add.events ?? [])],
+    tasks: [...(empty.tasks ?? []), ...(add.tasks ?? [])],
   };
 };
 const noLessons: WeekData = { ...fortnight, lessons: [] };
 const saturdayLesson: WeekData = {
   ...fortnight,
   lessons: [
-    ...fortnight.lessons,
+    ...(fortnight.lessons ?? []),
     {
       id: "s",
       start: local("2026-10-31", "09:00"),
       end: local("2026-10-31", "10:30"),
       title: "IDR",
+      subject_key: "idræt",
+      held: true,
+      support: false,
       teachers: [],
       location: null,
       status: null,
@@ -48,6 +51,7 @@ const importantTuesday = tuesdayOnly({
       title: null,
       content: "Læs s. 12.",
       subject: "Dansk",
+      subject_key: "dansk",
       group: "3.B",
       author: "",
       done: false,
@@ -243,7 +247,10 @@ const ROWS: Row[] = [
     local("2026-11-01", "18:00"),
     {
       ...noLessons,
-      events: [...noLessons.events, allDay("f", "Fridag", "holiday", "2026-11-02", "2026-11-02")],
+      events: [
+        ...(noLessons.events ?? []),
+        allDay("f", "Fridag", "holiday", "2026-11-02", "2026-11-02"),
+      ],
     },
     true,
     ZONE,

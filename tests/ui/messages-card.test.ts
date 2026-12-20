@@ -11,7 +11,7 @@ import {
 } from "../../src/core/api.ts";
 import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
-import type { Child, MessageThread } from "../../src/core/types.ts";
+import type { Child, MessageThread, ThreadMessage } from "../../src/core/types.ts";
 import { messagesView } from "../../src/model/messages.ts";
 import { firstUnread } from "../../src/ui/messages.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
@@ -109,7 +109,10 @@ describe("the messages", () => {
       children: [IDA],
       commands: commands({
         "aula_connect/thread/subscribe": () => ({
-          threads: [{ ...MESSAGE_THREADS.threads[1], child_ids: [] }, MESSAGE_THREADS.threads[0]],
+          threads: [
+            { ...MESSAGE_THREADS.threads[1], child_ids: [IDA.child_id] },
+            MESSAGE_THREADS.threads[0],
+          ],
           more: false,
         }),
       }),
@@ -297,25 +300,21 @@ describe("a thread's window", () => {
     vi.restoreAllMocks();
   });
 
-  it("draws no line where the thread is read, read to its newest message, or not told", () => {
+  it("draws the line above the oldest message Aula Connect says is unread, and none where none is", () => {
     const page = { thread: { id: 1, subject: "", read: false, children: [] }, messages: [] };
-    const messages = [{ id: "m3" }, { id: "m2" }, { id: "m1" }].map((message) => ({
-      ...message,
-      kind: "message" as const,
-      time: "",
-      html: "",
-      from: { name: null, role: "", own: false },
-      attachments: [],
-    }));
-    expect(firstUnread({ ...page, messages, lastRead: "m2" })).toBe("m3");
-    expect(firstUnread({ ...page, messages, lastRead: "m3" })).toBeUndefined();
-    expect(firstUnread({ ...page, messages, lastRead: null })).toBe("m1");
-    expect(firstUnread({ ...page, messages, lastRead: "m0" })).toBe("m1");
-    expect(firstUnread({ ...page, messages, lastRead: undefined })).toBeUndefined();
-    expect(
-      firstUnread({ ...page, thread: { ...page.thread, read: true }, messages, lastRead: "m2" }),
-    ).toBeUndefined();
-    expect(firstUnread({ ...page, thread: null, messages, lastRead: "m2" })).toBeUndefined();
+    const messages = (unread: string[]): ThreadMessage[] =>
+      ["m3", "m2", "m1"].map((id) => ({
+        id,
+        kind: "message" as const,
+        time: "",
+        html: "",
+        from: { name: null, role: "", own: false },
+        attachments: [],
+        unread: unread.includes(id),
+      }));
+    expect(firstUnread({ ...page, messages: messages(["m3"]) })).toBe("m3");
+    expect(firstUnread({ ...page, messages: messages(["m3", "m2", "m1"]) })).toBe("m1");
+    expect(firstUnread({ ...page, messages: messages([]) })).toBeUndefined();
   });
 
   it("lists what is attached to a message, opening what Aula has available, a document in Aula", async () => {
@@ -431,7 +430,9 @@ describe("a thread's window", () => {
     }));
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
-      commands: commands({ "aula_connect/thread/get": () => ({ messages: roles }) }),
+      commands: commands({
+        "aula_connect/thread/get": () => ({ thread: THREAD_MESSAGES.thread, messages: roles }),
+      }),
     });
     await tap(card, '[data-detail="thread|602"]');
     await settled(card);
@@ -670,6 +671,26 @@ describe("a thread's window", () => {
 });
 
 describe("the messages as the card reads them", () => {
+  it("lists a thread only for the children it names, and none that names no child", () => {
+    const [first] = LISTED as [MessageThread];
+    const view = messagesView(
+      [
+        {
+          entry: IDA,
+          data: [
+            { ...first, id: 1, children: [] },
+            { ...first, id: 2, children: [OSKAR.child_id] },
+          ],
+          error: undefined,
+          loading: false,
+        },
+      ],
+      "Europe/Copenhagen",
+      [IDA, OSKAR],
+    );
+    expect(view.items.map((item) => [item.thread.id, item.children])).toEqual([[2, [OSKAR]]]);
+  });
+
   it("shows a thread two logins share once, unread where either has not read it", () => {
     const [first] = LISTED as [MessageThread];
     const view = messagesView(
@@ -695,7 +716,7 @@ describe("the messages as the card reads them", () => {
 
   it("keeps each login's threads in Aula's order, and weaves two logins' together by time", () => {
     const [first] = LISTED as [MessageThread];
-    const at = (id: number, time: string) => ({ ...first, id, time, children: [] });
+    const at = (id: number, time: string) => ({ ...first, id, time, children: [IDA.child_id] });
     const view = messagesView(
       [
         {
@@ -743,6 +764,7 @@ describe("the messages as the card reads them", () => {
       fetchThread(
         () =>
           Promise.resolve({
+            thread: { id: 1, read: true, child_ids: [] },
             messages: [
               {
                 id: "a",
@@ -760,8 +782,7 @@ describe("the messages as the card reads them", () => {
         1,
       ),
     ).resolves.toEqual({
-      thread: null,
-      lastRead: undefined,
+      thread: { id: 1, subject: "", read: true, children: [] },
       messages: [
         {
           id: "a",
@@ -773,6 +794,7 @@ describe("the messages as the card reads them", () => {
             { name: "Brev.pdf", kind: "other", url: null },
             { name: "Plan", kind: "link", url: "https://drive.example/plan" },
           ],
+          unread: false,
         },
       ],
     });
@@ -788,19 +810,13 @@ describe("the messages as the card reads them", () => {
     ).resolves.toEqual({
       thread: { id: 7, subject: "", read: false, children: [1001] },
       messages: [],
-      lastRead: "m2",
     });
-    await expect(
-      fetchThread(() => Promise.resolve({ thread: { id: 7, last_read: null } }), "entry-a", 7),
-    ).resolves.toMatchObject({ lastRead: null });
     await expect(
       fetchThread(() => Promise.resolve({ thread: { id: "7" } }), "entry-a", 7),
-    ).resolves.toMatchObject({ thread: null });
-    await expect(fetchThread(() => Promise.resolve(null), "entry-a", 7)).resolves.toEqual({
-      thread: null,
-      messages: [],
-      lastRead: undefined,
-    });
+    ).rejects.toThrow("a thread it cannot have");
+    await expect(fetchThread(() => Promise.resolve(null), "entry-a", 7)).rejects.toThrow(
+      "a thread it cannot have",
+    );
     await expect(
       markThreadRead(() => Promise.resolve({ changed: true }), "entry-a", 1),
     ).resolves.toEqual({ marked: true, afterError: false });

@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { clearNotifications, fetchNotificationItems } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
+import type { NotificationKinds } from "../core/limits.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type {
   Child,
@@ -24,10 +25,8 @@ import {
   areaCounts,
   areaOf,
   clearedCount,
-  clearsMessages,
-  PARTS,
+  clearedKinds,
   type Area,
-  type AulaPart,
 } from "../model/notifications.ts";
 import type { CardState } from "./card.ts";
 import type { Load } from "./loads.ts";
@@ -79,6 +78,8 @@ export interface NotificationsInput {
   readonly pathOf: (item: NotificationItem, kind: UnreadKind) => string | undefined;
   /** Whether the login lets the user clear Aula's notifications. */
   readonly clears: boolean;
+  /** What clearing each kind's notifications does, as Aula Connect tells it. */
+  readonly kinds: NotificationKinds;
   /** Shows an area, or with undefined every area. */
   readonly choose: (area: Area | undefined) => void;
   /** Opens the window that clears an area's part of Aula, or with undefined every part. */
@@ -91,7 +92,7 @@ function areas(input: NotificationsInput, unread: Unread, ctx: ViewContext): Tem
   const { t } = ctx;
   const counts = areaCounts(unread);
   if (counts.length === 0) return html`<p class="empty">${t("notificationsNone")}</p>`;
-  const clearable = counts.some(({ area }) => area.part !== undefined);
+  const clearable = counts.some(({ area }) => input.kinds[area.kind].clearable);
   return html`<ul class="news-list">
       ${counts.map(
         ({ area, count }) =>
@@ -143,7 +144,7 @@ function titleOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
 // When Aula last told of it, or how many of an album's pictures are unseen.
 function subOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
   if (area.kind === "pictures") {
-    return ctx.t("attnPictures", { n: Math.max(item.unseen, item.media_ids.length, 1) });
+    return ctx.t("attnPictures", { n: item.unseen });
   }
   const at = item.time === null ? undefined : instant(item.time);
   return at
@@ -209,7 +210,7 @@ function areaItems(
       ${listed.map((item) => itemRow(item, area, input, state, ctx))}
     </ul>
     ${
-      input.clears && area.part !== undefined
+      input.clears && input.kinds[area.kind].clearable
         ? html`<div class="notif-clear">
             <button
               class="text-button"
@@ -219,7 +220,7 @@ function areaItems(
                 input.clear(area.kind);
               }}
             >
-              ${t("clearArea", { area: t(PARTS[area.part]) })}
+              ${t("clearArea", { area: t(area.name) })}
             </button>
           </div>`
         : nothing
@@ -253,7 +254,7 @@ export function renderNotifications(
 
 /** What a clearing clears: the parts of Aula, and how many unread notifications. */
 interface Clearing {
-  readonly parts: readonly AulaPart[];
+  readonly kinds: readonly UnreadKind[];
   readonly count: number;
 }
 
@@ -271,18 +272,17 @@ interface ClearWindow {
   cleared: Cleared | undefined;
 }
 
-// The parts of Aula clearing touches: the kind's, or every part with something unread.
-function partsOf(kind: UnreadKind | undefined, unread: Unread, messages: number): AulaPart[] {
-  if (kind !== undefined) {
-    return [areaOf(kind).part].filter((part): part is AulaPart => part !== undefined);
-  }
-  const parts = new Set<AulaPart>();
-  for (const [each, items] of Object.entries(unread) as [UnreadKind, readonly unknown[]][]) {
-    const { part } = areaOf(each);
-    const some = each === "messages" ? messages > 0 : items.length > 0;
-    if (part !== undefined && some) parts.add(part);
-  }
-  return [...parts];
+// The kinds clearing names: of those it clears, the one chosen and every other with something
+// unread.
+function namedKinds(
+  kinds: NotificationKinds,
+  kind: UnreadKind | undefined,
+  unread: Unread,
+  messages: number,
+): UnreadKind[] {
+  return clearedKinds(kinds, kind).filter(
+    (each) => each === kind || (each === "messages" ? messages : unread.counts[each]) > 0,
+  );
 }
 
 /**
@@ -295,6 +295,7 @@ function partsOf(kind: UnreadKind | undefined, unread: Unread, messages: number)
 export function openClear(
   state: CardState,
   entry: Child,
+  kinds: NotificationKinds,
   kind: UnreadKind | undefined,
   unread: () => Unread | undefined,
   messages: number | undefined,
@@ -303,7 +304,7 @@ export function openClear(
   const open: ClearWindow = {
     step: { busy: false, error: undefined, done: false },
     sent: undefined,
-    messages: clearsMessages(kind) ? messages : 0,
+    messages: clearedKinds(kinds, kind).includes("messages") ? messages : 0,
     messagesError: undefined,
     cleared: undefined,
   };
@@ -330,10 +331,13 @@ export function openClear(
       held(step) || cleared
         ? open.sent
         : now && known !== undefined
-          ? { parts: partsOf(kind, now, known), count: clearedCount(now, kind, known) }
+          ? {
+              kinds: namedKinds(kinds, kind, now, known),
+              count: clearedCount(now, kinds, kind, known),
+            }
           : undefined;
     const names = listOf(
-      (shown?.parts ?? []).map((part) => t(PARTS[part])),
+      (shown?.kinds ?? []).map((each) => t(areaOf(each).name)),
       ctx,
     );
     const listed = state.waiting.concerning({
@@ -360,12 +364,12 @@ export function openClear(
             ? nothing
             : html`<ul class="notif-facts">
                 ${
-                  shown.parts.length > 0
+                  shown.kinds.length > 0
                     ? html`<li>${t("clearWhat", { areas: names })}</li>
                         <li>${t("clearKeeps")}</li>`
                     : nothing
                 }
-                ${shown.parts.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
+                ${shown.kinds.includes("messages") ? html`<li>${t("clearThreads")}</li>` : nothing}
               </ul>`
       }
       ${stepFailure(state, step, ctx)}

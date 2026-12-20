@@ -7,7 +7,7 @@ import type { Child, PackChange, PackItem, WeekData } from "../../src/core/types
 import { lostCommand, present, rejectedWith, wsError } from "../fake-hass.ts";
 import { all, mount, unmountAll, type MountOptions } from "../fixtures/mount.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
-import { CHILDREN, packChange, packItem } from "../fixtures/week.ts";
+import { CHILDREN, packChange, packItem, packThing } from "../fixtures/week.ts";
 import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
@@ -54,7 +54,7 @@ function packed(changes: readonly PackChange[] = CHANGES): (child: Child) => Wee
   return (child) => ({
     ...scenarioNamed("thu-1000").data(child),
     ...(child.child_id === 1001 ? { pack: { [THURSDAY]: [...PACK] }, changes: [...changes] } : {}),
-    things: [{ name: "Idrætstaske", icon: "mdi:bag-personal" }],
+    things: [packThing("Idrætstaske", "mdi:bag-personal")],
   });
 }
 
@@ -129,7 +129,7 @@ describe("a thing's window", () => {
   });
 
   it("says the days a change lasts to, where a later change ends it", async () => {
-    const ended = packChange("c4", { from: "2026-10-01", to: null, ends: "2026-11-30" });
+    const ended = packChange("c4", { from: "2026-10-01", to: null, until: "2026-11-30" });
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: packed([ended]) }));
     await tap(card, ".nx-pack .nx-chip-more");
     expect(texts(card, "dialog .pack-change-sub")).toEqual([

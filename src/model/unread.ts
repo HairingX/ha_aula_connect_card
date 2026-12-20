@@ -7,9 +7,9 @@
 
 import type { Unread } from "../core/types.ts";
 
-/** Returns how many posts are unread: each post once, however many of its notifications wait. */
+/** Returns how many posts are unread, as Aula Connect counts them. */
 export function unreadPosts(unread: Unread | undefined): number {
-  return new Set(unread?.posts.flatMap((item) => item.post_id ?? [])).size;
+  return unread?.counts.posts ?? 0;
 }
 
 /**
@@ -20,9 +20,9 @@ export function unseenAlbums(unread: Unread | undefined): number {
   return unread?.pictures.length ?? 0;
 }
 
-/** Returns how many messages are unread, as Aula Connect counts them: once per item. */
+/** Returns how many messages are unread, as Aula Connect counts them. */
 export function unreadMessages(unread: Unread | undefined): number {
-  return unread?.messages.length ?? 0;
+  return unread?.counts.messages ?? 0;
 }
 
 /** Returns the ids of the threads unread by their own read mark. */

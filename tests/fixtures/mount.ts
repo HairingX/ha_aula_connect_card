@@ -27,7 +27,7 @@ import {
   type TodayTold,
 } from "./days.ts";
 import { scenarioNamed } from "./scenarios.ts";
-import { EVENT_DETAILS } from "./week.ts";
+import { EVENT_DETAILS, held } from "./week.ts";
 
 /** A card element as Home Assistant sees it. */
 export type Card = HTMLElement & {
@@ -195,12 +195,18 @@ function weeksOver(range: DayRange, weekOf: (start: string) => unknown): WeekDat
       ...all,
       start: all.start < week.start ? all.start : week.start,
       end: all.end > week.end ? all.end : week.end,
-      lessons: [...all.lessons, ...week.lessons.filter((each) => !all.lessons.includes(each))],
-      events: [
-        ...all.events,
-        ...week.events.filter((each) => !all.events.some((e) => e.id === each.id)),
+      lessons: [
+        ...held(all.lessons),
+        ...held(week.lessons).filter((each) => !held(all.lessons).includes(each)),
       ],
-      tasks: [...all.tasks, ...week.tasks.filter((each) => !all.tasks.includes(each))],
+      events: [
+        ...held(all.events),
+        ...held(week.events).filter((each) => !held(all.events).some((e) => e.id === each.id)),
+      ],
+      tasks: [
+        ...held(all.tasks),
+        ...held(week.tasks).filter((each) => !held(all.tasks).includes(each)),
+      ],
     }),
     first,
   );

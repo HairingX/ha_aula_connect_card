@@ -21,7 +21,7 @@ function week(child: Child): WeekData {
   if (child.child_id !== IDA) return data;
   return {
     ...data,
-    tasks: data.tasks.map((task, index): Task => ({ ...task, done: index === 0 })),
+    tasks: (data.tasks ?? []).map((task, index): Task => ({ ...task, done: index === 0 })),
     pack: {
       [THURSDAY]: [packItem("Idrætstaske", { subject: "IDR" }), packItem("Madpakke")],
     },

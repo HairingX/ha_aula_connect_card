@@ -366,7 +366,12 @@ describe("reading the posts", () => {
 
   it("keeps each login's posts in Aula's order, and weaves two logins' together by time", () => {
     const post = present(READ_POSTS[0]);
-    const at = (id: number, time: string): Post => ({ ...post, id, time, children: [] });
+    const at = (id: number, time: string): Post => ({
+      ...post,
+      id,
+      time,
+      children: [IDA.child_id, OSKAR.child_id],
+    });
     const view = newsView(
       [
         {
@@ -401,15 +406,17 @@ describe("reading the posts", () => {
     ).toEqual([]);
   });
 
-  it("takes a post that names no child as for every child", () => {
-    const post: Post = { ...present(READ_POSTS[2]), children: [] };
-    const [item] = newsView(
-      [{ entry: IDA, data: [post], error: undefined, loading: false }],
-      "Europe/Copenhagen",
-      [IDA, OSKAR],
-      "2026-10-29",
-    ).items;
-    expect(item?.children).toEqual([IDA, OSKAR]);
+  it("takes a post for the children Aula Connect names alone, and shows none it names no child for", () => {
+    const post: Post = { ...present(READ_POSTS[2]), children: [OSKAR.child_id] };
+    const view = (children: number[]) =>
+      newsView(
+        [{ entry: IDA, data: [{ ...post, children }], error: undefined, loading: false }],
+        "Europe/Copenhagen",
+        [IDA, OSKAR],
+        "2026-10-29",
+      ).items;
+    expect(view([OSKAR.child_id])[0]?.children).toEqual([OSKAR]);
+    expect(view([])).toEqual([]);
   });
 
   it("marks a post important only from its first day important to its last, as Aula does", () => {

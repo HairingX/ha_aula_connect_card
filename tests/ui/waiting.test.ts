@@ -4,7 +4,7 @@ import type { Child, ListedAbout } from "../../src/core/types.ts";
 import { listedOpens, listedWords, type Naming } from "../../src/ui/aula-changes.ts";
 import {
   concerning,
-  covers,
+  aboutDay,
   meetsDays,
   settled,
   Waiting,
@@ -197,31 +197,20 @@ describe("the listed changes that concern a window", () => {
     expect(meetsDays({ from: null, to: null }, "2026-10-31", "2026-11-02")).toBe(true);
   });
 
-  it("cover a series' days alone, by how it repeats from its first, to its end", () => {
-    const weekly: ListedAbout = { from: "2026-10-26", to: "2026-11-16", repeat: "weekly" };
-    expect(
-      ["2026-10-26", "2026-10-29", "2026-11-02", "2026-11-09", "2026-11-23"].map((day) =>
-        covers(weekly, day),
-      ),
-    ).toEqual([true, false, true, true, false]);
-    const other: ListedAbout = { from: "2026-10-26", to: null, repeat: "every_2_weeks" };
-    expect(
-      ["2026-10-19", "2026-11-02", "2026-11-09", "2027-03-01"].map((day) => covers(other, day)),
-    ).toEqual([false, false, true, true]);
-    const once: ListedAbout = { from: "2026-10-26", to: null, repeat: "never" };
-    expect(["2026-10-26", "2026-10-27", "2026-11-02"].map((day) => covers(once, day))).toEqual([
+  it("is about the dates Aula Connect tells it covers, and every day without days", () => {
+    const weekly: ListedAbout = {
+      from: "2026-10-26",
+      to: null,
+      repeat: "weekly",
+      days: ["2026-10-26", "2026-11-02"],
+    };
+    expect(["2026-10-26", "2026-10-29", "2026-11-02"].map((day) => aboutDay(weekly, day))).toEqual([
       true,
       false,
-      false,
+      true,
     ]);
-  });
-
-  it("cover every day from the first to the last where no repeat is told, and every day without days", () => {
-    const days: ListedAbout = { from: "2026-10-28", to: "2026-10-30" };
-    expect(
-      ["2026-10-27", "2026-10-28", "2026-10-29", "2026-10-31"].map((day) => covers(days, day)),
-    ).toEqual([false, true, true, false]);
-    expect(covers({ from: null, to: null }, "2026-10-29")).toBe(true);
+    expect(aboutDay({ from: "2026-10-26", to: null }, "2026-10-26")).toBe(false);
+    expect(aboutDay({ from: null, to: null }, "2026-10-29")).toBe(true);
   });
 });
 

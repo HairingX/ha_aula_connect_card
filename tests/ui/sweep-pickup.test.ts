@@ -373,80 +373,13 @@ async function planWithName(
 }
 
 describe("a day's plan naming a new name", () => {
-  it("adds the name, then saves the times, each once", async () => {
+  it("saves the times naming it once, adding no name apart", async () => {
     const { card, hass, views } = await planWithName({});
     clean(views);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-    expect(sent(hass, "plan/save")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toEqual([]);
+    expect(sent(hass, "plan/save").map((message) => message.exit_with)).toEqual(["Faster Ruth"]);
     expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
     expect(snack(card)).toBe("Gemt for Ida i dag.");
-  });
-
-  it("waits for a slow add before it saves the times", async () => {
-    const holds: Held[] = [];
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({ "aula_connect/pickup/create": held(holds) }),
-    });
-    await tap(card, row(1001, TODAY));
-    await choose(card, "Hentes af");
-    await pickName(card, "Faster Ruth");
-    await write(card, "#kg-exit", "15:00");
-    const frames = recordFrames(card);
-    await tap(card, "dialog .kg-save");
-    await flush(card);
-    expect(sent(hass, "plan/save")).toEqual([]);
-    expect(all(card, "dialog .kg-save")).toHaveLength(0);
-    present(holds[0]).resolve({ after_error: false });
-    await flush(card);
-    clean(frames.stop());
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-    expect(sent(hass, "plan/save")).toHaveLength(1);
-    expect(texts(card, "dialog .kg-receipt-title")).toEqual(["Gemt i Aula"]);
-  });
-
-  for (const [code, said] of [
-    [
-      "home_assistant_error",
-      "Faster Ruth kunne ikke tilføjes for Ida: Aula kunne ikke nås, så intet blev sendt.",
-    ],
-    ["not_done", "Faster Ruth blev ikke tilføjet for Ida. Ingen tider er sendt."],
-  ] as const)
-    it(`sends no times where the add is refused with ${code}, and offers both again`, async () => {
-      const { card, hass, views } = await planWithName({
-        "aula_connect/pickup/create": () => {
-          throw failing(code);
-        },
-      });
-      clean(views);
-      expect(windowText(card)).toContain(said);
-      expect(sent(hass, "plan/save")).toEqual([]);
-      expect(texts(card, "dialog .kg-save")).toEqual(["Gem igen i dag"]);
-      expect(disabled(card, "dialog .kg-save")).toBe(false);
-      expect(snack(card)).toBe("Ikke gemt for Ida i dag");
-    });
-
-  it("holds the times while the add is not known, until Tjek igen finds it not done", async () => {
-    const { card, hass, views } = await planWithName({
-      "aula_connect/pickup/create": () => {
-        throw failing("outcome_unknown", { unsettled_id: "u-own" });
-      },
-      "aula_connect/unsettled/check": () => ({ result: "not_done", found: {} }),
-    });
-    clean(views);
-    expect(windowText(card)).toContain("Det kan ikke ses, om Faster Ruth blev tilføjet for Ida.");
-    expect(disabled(card, "dialog .kg-save")).toBe(true);
-    await tap(card, "dialog .kg-save");
-    await flush(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-    expect(sent(hass, "plan/save")).toEqual([]);
-    expect(windowText(card)).toContain(
-      "Kan gemmes, når det er tjekket, om Faster Ruth blev tilføjet.",
-    );
-    await tap(card, "dialog .check-again button", "Tjek igen");
-    await flush(card);
-    expect(windowText(card)).toContain("Faster Ruth blev ikke tilføjet for Ida.");
-    expect(disabled(card, "dialog .kg-save")).toBe(false);
   });
 
   for (const [code, said] of [
@@ -456,51 +389,29 @@ describe("a day's plan naming a new name", () => {
     ],
     ["not_done", "Idas tider er ikke gemt. Aula har dagen, som den var."],
   ] as const)
-    it(`says the name added and the times not, where the save is refused with ${code}, adding it once`, async () => {
+    it(`says the times not saved, where the save is refused with ${code}, and offers them again`, async () => {
       const { card, hass, views } = await planWithName({
         "aula_connect/plan/save": () => {
           throw failing(code);
         },
       });
       clean(views);
-      expect(windowText(card)).toContain("Faster Ruth er tilføjet som henteansvarlig for Ida.");
       expect(windowText(card)).toContain(said);
       await tap(card, "dialog .kg-save");
       await flush(card);
-      expect(sent(hass, "pickup/create")).toHaveLength(1);
+      expect(sent(hass, "pickup/create")).toEqual([]);
       expect(sent(hass, "plan/save")).toHaveLength(2);
     });
 
-  it("says the name added and the times held where the save is not known", async () => {
+  it("says the times held where the save is not known", async () => {
     const { card, hass, views } = await planWithName({
       "aula_connect/plan/save": () => {
         throw failing("outcome_unknown", { unsettled_id: "u-own" });
       },
     });
     clean(views);
-    expect(windowText(card)).toContain("Faster Ruth er tilføjet som henteansvarlig for Ida.");
     expect(windowText(card)).toContain("så det kan ikke ses, om Idas tider i dag blev gemt.");
     expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-  });
-
-  it("says it in English", async () => {
-    const { card } = await presence({
-      language: "en",
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          throw failing("outcome_unknown", { unsettled_id: "u-own" });
-        },
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await choose(card, "Collected by");
-    await pickName(card, "Faster Ruth");
-    await write(card, "#kg-exit", "15:00");
-    await tap(card, "dialog .kg-save");
-    await flush(card);
-    expect(windowText(card)).toContain("It cannot be seen whether Faster Ruth was added for Ida.");
-    expect(windowText(card)).not.toMatch(/ ikke | blev |Tjek igen|Gem igen/);
+    expect(sent(hass, "pickup/create")).toEqual([]);
   });
 });

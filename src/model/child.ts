@@ -6,8 +6,8 @@
  */
 
 import { selectChildren } from "../core/children.ts";
+import { addDays } from "../core/dates.ts";
 import type { ViewContext } from "../core/context.ts";
-import { startOfWeek } from "../core/dates.ts";
 import { daysKey, type ChildData, type StoreSnapshot } from "../core/store.ts";
 import {
   childKey,
@@ -16,6 +16,7 @@ import {
   type Day,
   type DayRange,
   type WeekData,
+  type WeekPlan,
 } from "../core/types.ts";
 import type { ContentRules } from "./blocks.ts";
 import { buildDays, type DayView } from "./days.ts";
@@ -104,31 +105,23 @@ function daysOf(data: WeekData | undefined, range: DayRange, zone: string): DayV
 }
 
 /**
- * Returns the Mondays of the weeks whose week plan is not in Aula yet: a week the data covers,
- * with a date the child attends, and no note on any of its days. A week without school expects no
- * plan.
+ * Returns the Mondays of the weeks whose week plan is not in Aula yet, as Aula Connect tells it:
+ * the institution has weekly plans, and none holds anything for the week. A week none of whose
+ * dates the child attends expects no plan, and is left out.
  */
-export function missingPlans(
-  days: readonly DayView[],
-  weekPlan: boolean,
-  dates: ChildDays,
-): Set<Day> {
-  const missing = new Set<Day>();
-  if (!weekPlan) return missing;
-  const weeks = new Map<Day, DayView[]>();
-  for (const view of days) {
-    if (!view.known) continue;
-    const week = startOfWeek(view.day);
-    weeks.set(week, [...(weeks.get(week) ?? []), view]);
-  }
-  for (const [week, views] of weeks) {
-    if (
-      views.some((view) => dates.get(view.day)?.attends === true) &&
-      views.every((view) => view.notes.length === 0)
-    )
-      missing.add(week);
-  }
-  return missing;
+export function missingPlans(weeks: readonly WeekPlan[], dates: ChildDays): Set<Day> {
+  const attended = (monday: Day): boolean =>
+    Array.from({ length: 7 }, (_, n) => addDays(monday, n)).some(
+      (day) => dates.get(day)?.attends === true,
+    );
+  return new Set(
+    weeks.filter((week) => week.plan === "empty" && attended(week.start)).map((week) => week.start),
+  );
+}
+
+/** Tells whether the institution has weekly plans: not where every week is told it has none. */
+export function hasWeekPlans(weeks: readonly WeekPlan[]): boolean {
+  return weeks.length === 0 || weeks.some((week) => week.plan !== "none");
 }
 
 /**
@@ -164,28 +157,27 @@ export function childBases(
     } else if (!focus.known)
       state = refused === undefined ? { kind: "loading" } : { kind: "error", error: refused };
     else state = { kind: "ready", stale: entry.stale, error: entry.error };
-    const rules = rulesOf(days, dates, entry, namer, ctx.zone);
+    const rules = rulesOf(dates, entry, namer, ctx.zone);
     return { child, key, state, days, focus, dates, rules };
   });
   return { bases, missing };
 }
 
 function rulesOf(
-  days: readonly DayView[],
   dates: ChildDays,
   entry: ChildData | undefined,
   namer: SubjectNamer,
   zone: string,
 ): ContentRules {
-  const weekPlan = entry?.data?.week_plan ?? true;
+  const weeks = entry?.data?.weeks ?? [];
   return {
     namer,
     changes: entry?.data?.changes ?? [],
     things: entry?.data?.things ?? [],
     used: entry?.data?.used ?? [],
-    weekPlan,
+    weekPlan: hasWeekPlans(weeks),
     dates,
-    planMissing: missingPlans(days, weekPlan, dates),
+    planMissing: missingPlans(weeks, dates),
     zone,
   };
 }
@@ -201,7 +193,7 @@ export function basisFor(
   zone: string,
 ): ChildBasis {
   const days = daysOf(entry?.data, range, zone);
-  return { ...basis, days, rules: rulesOf(days, basis.dates, entry, basis.rules.namer, zone) };
+  return { ...basis, days, rules: rulesOf(basis.dates, entry, basis.rules.namer, zone) };
 }
 
 /** Returns a day of a child's range. */

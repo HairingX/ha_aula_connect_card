@@ -8,7 +8,7 @@ import {
   PACK_ICON_SET,
   PACK_ICONS,
   packIcon,
-  thingKey,
+  typedKey,
 } from "../../src/model/things.ts";
 
 // An icon's name as @mdi/js exports it: "mdi:shoe-sneaker" is mdiShoeSneaker.
@@ -21,8 +21,8 @@ function exported(name: string): string {
 }
 
 describe("a thing to bring", () => {
-  it("is known by its name, whatever its case and the spaces around it", () => {
-    expect(thingKey(" Idrætstaske ")).toBe(thingKey("idrætstaske"));
+  it("typed is known by its name, whatever its case and the spaces around it", () => {
+    expect(typedKey(" Idrætstaske ")).toBe(typedKey("idrætstaske"));
   });
 
   it("has the icon Aula Connect sends, else one by a word in its name, else a bag", () => {

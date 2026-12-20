@@ -69,6 +69,9 @@ import { placeRegion, padForSnackbar, settleFocus } from "../ui/presence-dom.ts"
 import { sickOptions } from "../ui/sick.ts";
 import { base, blocks, details, family, next, presence } from "../ui/styles.ts";
 
+// The overview reads no institution's hours of its own: a day's bounds come with its plans.
+const KEEP_HOURS = (): void => undefined;
+
 /** The overview. */
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
@@ -77,7 +80,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   readonly #link = new RecordsLink(() => {
     this.requestUpdate();
   });
-  readonly #sheetHours = this.loads<OpeningHours>();
   // An open sheet reads the children as the card last rendered them, so that it shows a child's
   // day as it is now, such as a sick report taken back.
   #sheetItems: SheetChild[] = [];
@@ -256,9 +258,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     Pick<ChildLinks, "times"> & { readonly open: ChildLinks["plan"] } {
     const records = this.#link.of(this.connection);
     // A save that may have gone through is followed wherever Coming and going's days are shown.
-    followSaves(this, records, ctx, () => {
-      this.#sheetHours.refresh();
-    });
+    followSaves(this, records, ctx, KEEP_HOURS);
     this.#sheetItems = view.children.map((item) => ({
       family: {
         child: item.child,
@@ -280,7 +280,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       records,
       snapshot: () => this.aula.snapshot,
       children: () => this.#sheetItems,
-      hours: this.#sheetHours,
+      refreshHours: KEEP_HOURS,
       contacts: () =>
         contacts && {
           entry: contacts,
@@ -292,7 +292,6 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       sick: () => this.#sheetItems.map(({ family: child }) => ({ family: child, ...sick })),
       sender: config.sender,
       root: () => this.renderRoot,
-      today: () => ctx.today,
     });
     // The overview's times say what was not saved; a change Aula Connect lists is its own line.
     const rows = rowsFor(items, this.aula.snapshot, records, ctx.today, []);

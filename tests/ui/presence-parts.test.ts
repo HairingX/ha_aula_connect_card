@@ -185,13 +185,13 @@ describe("the overview's times", () => {
     );
   });
 
-  it("says the day is closed by the hours alone beside a record, and offers no Edit", () => {
+  it("says a closed day closed beside a record, and offers Edit where its plan is not locked", () => {
     const written = record(IDA, TODAY);
     const box = shown(
       overviewTimes(row({}, { record: written, off: "closed" }), TODAY, CTX, actions(true), show),
     );
-    expect(plain(box)).toBe("I Aula nu: Lukket Ikke gemt: Sendes hjem 15.00");
-    expect(box.querySelector(".pack-edit")).toBeNull();
+    expect(plain(box)).toBe("I Aula nu: Lukket Ikke gemt: Sendes hjem 15.00 Ret");
+    expect(box.querySelector(".pack-edit")).not.toBeNull();
   });
 
   it("says no times beside a record where Aula has none or the record says none", () => {

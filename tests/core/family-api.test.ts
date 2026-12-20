@@ -260,7 +260,10 @@ describe("the commands that act", () => {
             id: 4,
             start: "2026-12-01",
             end: "2026-12-02",
-            days: [{ date: 3 }, { date: "2026-12-01", is_coming: "yes" }],
+            days: [
+              { date: 3 },
+              { date: "2026-12-01", is_coming: "yes", bounds: { earliest: "06:30" } },
+            ],
           },
         ],
       }),
@@ -274,9 +277,19 @@ describe("the commands that act", () => {
         end: "2026-12-01",
         deadline: null,
         missing_answer: false,
+        deadline_passed: false,
         note: "",
         times_required: false,
-        days: [{ date: "2026-12-01", is_coming: null, entry: null, exit: null }],
+        can_answer: false,
+        days: [
+          {
+            date: "2026-12-01",
+            is_coming: null,
+            entry: null,
+            exit: null,
+            locked: null,
+          },
+        ],
       },
     ]);
   });
@@ -287,7 +300,7 @@ describe("the commands that act", () => {
       { date: "2026-12-21", is_coming: true, entry: "08:00", exit: "15:00" },
       { date: "2026-12-22", is_coming: false, entry: "08:00", exit: "15:00" },
       { date: "2026-12-23", is_coming: true, entry: null, exit: null },
-    ];
+    ].map((day) => ({ ...day, locked: null, bounds: null }));
     await answerVacationRequest(callWS, OSKAR, 91, days, "  Tak  ");
     await answerVacationRequest(callWS, OSKAR, 91, days.slice(1, 2), " ");
     expect(callWS.mock.calls).toEqual([

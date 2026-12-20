@@ -24,7 +24,10 @@ function oskarOffMonday(child: Child, start: string): unknown {
   const data = weekData(start);
   if (child.child_id !== OSKAR) return data;
   const off = without(data, MONDAY, MONDAY);
-  return { ...off, events: [...off.events, allDay("fri", "Fridag", "holiday", MONDAY, MONDAY)] };
+  return {
+    ...off,
+    events: [...(off.events ?? []), allDay("fri", "Fridag", "holiday", MONDAY, MONDAY)],
+  };
 }
 
 // Oskar's Monday as Aula Connect tells it of his holiday, the institution open or not.

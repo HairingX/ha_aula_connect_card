@@ -4,23 +4,22 @@ import { fetchEventById } from "../../src/core/api.ts";
 import type { EventById, EventDetails, NotificationItem } from "../../src/core/types.ts";
 import {
   answerDraft,
-  answerProblem,
   answerRequest,
   asksNumbers,
   freeTimes,
   ownTime,
-  roomFor,
   timeKey,
   waitingEvents,
 } from "../../src/model/invitation.ts";
 import { present } from "../fake-hass.ts";
+import { wireEvent } from "../fixtures/wire.ts";
 import { CHILDREN, EVENT_DETAILS, local } from "../fixtures/week.ts";
 
 const [IDA, OSKAR] = CHILDREN as [(typeof CHILDREN)[0], (typeof CHILDREN)[0]];
 
 async function read(id: number, more: Record<string, unknown> = {}): Promise<EventById> {
   return fetchEventById(
-    () => Promise.resolve({ event: { ...EVENT_DETAILS[id], ...more } }),
+    () => Promise.resolve({ event: wireEvent({ ...EVENT_DETAILS[id], ...more }) }),
     "entry-a",
     id,
   );
@@ -54,28 +53,6 @@ describe("an answer to an invitation", () => {
     expect(asksNumbers(asked, { ...answerDraft(asked), answer: "declined" })).toBe(false);
     const none = await details({ participants: null });
     expect(asksNumbers(none, { ...answerDraft(none), answer: "accepted" })).toBe(false);
-  });
-
-  it("waits for an answer, the series' choice, someone to come and room for them", async () => {
-    const asked = await details({
-      series: { occurrence: "2026-10-30", can_answer_series: true },
-      participants: { max: 60, taken: 58, free: 2, adult_count: 1, child_count: null },
-    });
-    const draft = answerDraft(asked);
-    expect(answerProblem(asked, draft)).toBe("answer");
-    expect(answerProblem(asked, { ...draft, answer: "declined" })).toBe("scope");
-    const coming = { ...draft, answer: "accepted" as const, scope: "once" as const };
-    expect(answerProblem(asked, { ...coming, adults: 0 })).toBe("none");
-    expect(roomFor(asked)).toBe(3);
-    expect(answerProblem(asked, { ...coming, adults: 2, children: 1 })).toBeUndefined();
-    expect(answerProblem(asked, { ...coming, adults: 2, children: 2 })).toBe("room");
-    const unlimited = await details({
-      participants: { max: null, taken: 3, free: null, adult_count: null, child_count: null },
-    });
-    expect(roomFor(unlimited)).toBeUndefined();
-    expect(
-      answerProblem(unlimited, { ...answerDraft(unlimited), answer: "accepted", adults: 20 }),
-    ).toBeUndefined();
   });
 
   it("sends the occurrence for this time alone, and the numbers only where they are asked", async () => {
@@ -173,15 +150,35 @@ describe("what waits for the family in the calendar", () => {
     expect(waiting[1]?.children).toEqual([]);
   });
 
-  it("leaves out what is answered or booked, past its deadline, or not to be answered here", async () => {
+  it("event_facts_are_shown_as_sent: waits only where Aula Connect says an answer or a time is awaited", async () => {
+    const told = await read(4712, { answer: "accepted", awaits_answer: true });
+    const untold = await read(4712, { awaits_answer: false });
+    const meeting = await read(4711, {
+      deadline_passed: false,
+      children: [
+        { child_id: 1001, booked: null, needs_booking: false },
+        { child_id: 1002, booked: null, needs_booking: true },
+      ],
+    });
+    const waiting = waitingEvents(
+      [item(4712, told), item(4714, untold), item(4711, meeting)],
+      CHILDREN,
+    );
+    expect(waiting.map((found) => [found.id, found.kind])).toEqual([
+      [4711, "book"],
+      [4712, "answer"],
+    ]);
+    expect(waiting[0]?.children).toEqual([OSKAR]);
+  });
+
+  it("leaves out what is answered or booked, past its deadline, or not to be answered", async () => {
     const answered = await read(4712, { answer: "accepted" });
     const closed = await read(4712, { can_answer: false });
     const booked = await read(4711, { deadline_passed: false });
     const late = await read(4711, { children: [{ child_id: 1001, booked: null }] });
-    const quiet = await read(4712, { response_required: false });
     expect(
       waitingEvents(
-        [answered, closed, booked, late, quiet].map((event, index) => item(index + 1, event)),
+        [answered, closed, booked, late].map((event, index) => item(index + 1, event)),
         CHILDREN,
       ),
     ).toEqual([]);

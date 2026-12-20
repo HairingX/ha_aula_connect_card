@@ -9,18 +9,12 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import { addVacation, deleteVacation } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
-import { addDays, formatDayRange } from "../core/dates.ts";
+import { addYears, formatDayRange, isDay } from "../core/dates.ts";
 import { rememberSender } from "../core/selection.ts";
 import type { Child, Vacation, VacationRequest } from "../core/types.ts";
 import type { RequestGroup, VacationFor, VacationGroup } from "../model/absence.ts";
 import { vacationGroups, vacationKey } from "../model/absence.ts";
 import type { FamilyChild } from "../model/family.ts";
-import {
-  COMMENT_MAX,
-  VACATION_AHEAD_DAYS,
-  vacationProblem,
-  vacationValid,
-} from "../model/vacation.ts";
 import type { Address } from "./address.ts";
 import type { CardState, Opening } from "./card.ts";
 import type { Load } from "./loads.ts";
@@ -159,18 +153,6 @@ export function openAddVacation(
   );
 }
 
-const PROBLEMS = { past: "vacationPast", order: "vacationOrder", ahead: "vacationAhead" } as const;
-
-// Nothing is said of the days while they can be sent; where they cannot, why.
-function daysProblem(draft: Draft, ctx: ViewContext): unknown {
-  const problem = vacationProblem(draft.start, draft.end, ctx.today);
-  return problem === undefined
-    ? nothing
-    : html`<p class="window-note" role="alert">
-        ${icon("mdi:information-outline")}<span>${ctx.t(PROBLEMS[problem])}</span>
-      </p>`;
-}
-
 function addWindow(
   draft: Draft,
   children: readonly ChildVacations[],
@@ -205,8 +187,8 @@ function addWindow(
       ctx,
       stepAfterError(draft, t("afterVacationAdded"), t),
     );
-  const last = addDays(ctx.today, VACATION_AHEAD_DAYS);
-  const valid = vacationValid(draft.start, draft.end, ctx.today);
+  const last = addYears(ctx.today, ctx.limits.vacation_years);
+  const valid = isDay(draft.start) && isDay(draft.end);
   const ready = valid && chosen.length > 0 && !held(draft);
   const go = whileOnline(state, WINDOW_WAIT);
   // Once it is registered for some, the rest is registered for the same days.
@@ -246,14 +228,13 @@ function addWindow(
       ${date("start", t("vacationFrom"), ctx.today)}
       ${date("end", t("vacationTo"), draft.start === "" ? ctx.today : draft.start)}
     </div>
-    ${daysProblem(draft, ctx)}
     <div class="field">
       <label class="field-label" for="vacation-comment">${t("commentLabel")}</label>
       <textarea
         id="vacation-comment"
         class="text-input"
         rows="2"
-        maxlength=${COMMENT_MAX}
+        maxlength=${ctx.limits.comment}
         .value=${draft.comment}
         ?disabled=${fixed}
         @input=${(event: Event) => {
@@ -262,7 +243,7 @@ function addWindow(
         }}
       ></textarea>
       <span class="field-count" aria-live="polite"
-        >${t("commentCount", { n: draft.comment.length })}</span
+        >${t("commentCount", { n: draft.comment.length, max: ctx.limits.comment })}</span
       >
     </div>
     ${

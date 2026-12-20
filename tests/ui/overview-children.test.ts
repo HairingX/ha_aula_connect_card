@@ -39,7 +39,10 @@ function week(
     if (child.child_id !== IDA) return data;
     return {
       ...data,
-      tasks: data.tasks.map((task): Task => ({ ...task, done: done.includes(Number(task.id)) })),
+      tasks: (data.tasks ?? []).map((task): Task => ({
+        ...task,
+        done: done.includes(Number(task.id)),
+      })),
       pack: {
         [THURSDAY]: pack.map((thing) => ({ ...thing, packed: packed.includes(thing.name) })),
       },
@@ -367,7 +370,7 @@ describe("the overview in rows", () => {
       const data = week()(child);
       return {
         ...data,
-        tasks: data.tasks
+        tasks: (data.tasks ?? [])
           .map((task): Task => (task.id === "7" ? { ...task, date: "2026-11-05" } : task))
           .filter((task) => task.date === THURSDAY || task.date === "2026-11-05"),
       };
@@ -421,7 +424,7 @@ describe("the overview's board, the children's own", () => {
           const data = week({ done: [3, 7, 10] })(child);
           return {
             ...data,
-            tasks: data.tasks.map((task) => {
+            tasks: (data.tasks ?? []).map((task) => {
               if (task.id === "3") return { ...task, subject: "" };
               if (task.id === "7") return { ...task, subject: "", title: null, content: "" };
               return task;
@@ -568,7 +571,7 @@ describe("the overview's heads and odd days", () => {
       const data = week()(child);
       return {
         ...data,
-        tasks: data.tasks.map((task): Task => {
+        tasks: (data.tasks ?? []).map((task): Task => {
           if (task.id === "3") return { ...task, subject: "", title: null };
           if (task.id === "7") return { ...task, subject: "", title: "Glosetest", content: "" };
           return task;

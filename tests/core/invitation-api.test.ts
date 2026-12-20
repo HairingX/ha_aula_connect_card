@@ -38,7 +38,7 @@ describe("what Aula Connect tells of answering an event", () => {
       answering({
         ...EVENT_DETAILS[4712],
         answer_options: ["declined", "tentative", "accepted", 3],
-        participants: { max: 60, taken: 41.6, free: -2, adult_count: 2, child_count: "1" },
+        participants: { max: 60, taken: 41.6, max_answer: -2, adult_count: 2, child_count: "1" },
         series: { occurrence: "2026-10-30", can_answer_series: true },
       }),
       IDA,
@@ -50,7 +50,7 @@ describe("what Aula Connect tells of answering an event", () => {
     expect(details.participants).toEqual({
       max: 60,
       taken: 41,
-      free: null,
+      max_answer: null,
       adult_count: 2,
       child_count: null,
     });
@@ -68,7 +68,7 @@ describe("what Aula Connect tells of answering an event", () => {
     expect(details.participants).toEqual({
       max: null,
       taken: null,
-      free: null,
+      max_answer: null,
       adult_count: null,
       child_count: null,
     });
@@ -114,6 +114,7 @@ describe("what Aula Connect tells of answering an event", () => {
           free: 2,
           blocked: true,
           own: true,
+          bookable: false,
         },
       ],
     });

@@ -7,50 +7,19 @@ import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { contextOf } from "../fixtures/snapshot.ts";
 
 const CTX = contextOf(scenarioNamed("thu-1000"));
-const DAY = "2026-10-29";
-
-function plain(text: string): string {
-  return text.replace(/\u2060/g, "").replace(/\u00a0/g, " ");
-}
 
 describe("a problem of the sheet", () => {
-  it("is said with its times, days and way home as the user reads them", () => {
-    expect(
-      plain(
-        problemText(
-          {
-            field: "exit",
-            key: "kgOutsideHours",
-            values: { name: "Ida", open: "06:30", close: "17:00" },
-          },
-          DAY,
-          CTX,
-        ),
-      ),
-    ).toBe("Idas institution har åbent 06.30–17.00 torsdag 29. okt.");
+  it("is said as Aula Connect's refusal words it, else in the sheet's own words", () => {
     expect(
       problemText(
-        { field: "entry", key: "kgEntryOrder", values: { name: "Ida", exit: "send_home" } },
-        DAY,
+        { field: "exit", key: "kgRefusedFor", values: {}, text: "Intet blev sendt." },
         CTX,
       ),
-    ).toBe("Kommer kl. skal være før Sendes hjem kl.");
-    expect(
-      plain(problemText({ field: "repeatTo", key: "kgEndBefore", values: { day: DAY } }, DAY, CTX)),
-    ).toBe("Slutdatoen kan ikke være før torsdag 29. okt.");
-    expect(
-      plain(
-        problemText(
-          { field: "repeatTo", key: "kgEndFar", values: { day: "2027-10-29" } },
-          DAY,
-          CTX,
-        ),
-      ),
-    ).toBe("Slutdatoen kan højst være fredag 29. okt., et år frem.");
-    expect(problemText({ field: "repeatTo", key: "kgDateFormat", values: {} }, DAY, CTX)).toBe(
+    ).toBe("Intet blev sendt.");
+    expect(problemText({ field: "repeatTo", key: "kgDateFormat", values: {} }, CTX)).toBe(
       "Skriv datoen som 18.12 eller 18.12.2026.",
     );
-    expect(problemText({ field: "exit", key: "kgTimeFormat", values: {} }, DAY, CTX)).toBe(
+    expect(problemText({ field: "exit", key: "kgTimeFormat", values: {} }, CTX)).toBe(
       "Skriv tiden som 14.30.",
     );
   });

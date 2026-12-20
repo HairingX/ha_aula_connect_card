@@ -45,6 +45,7 @@ export interface WeekBrowser extends CardState {
   browse(step: -1 | 0 | 1): void;
 }
 import {
+  alert,
   apiError,
   aula,
   childState,
@@ -458,7 +459,8 @@ function week(
         ? apiError(section.error, t)
         : section.loading
           ? loading(t)
-          : html`<ol class="rows">
+          : html`${section.unread ? alert("error", t("weekTimetableUnread")) : nothing}
+              <ol class="rows">
                 ${section.rows.map((item) => html`<li>${weekRow(item, child, ctx, state, children, dates)}</li>`)}
               </ol>
               ${weekChanges(section, child, ctx, state)}`

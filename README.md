@@ -561,7 +561,9 @@ nothing. It names no parent and no other child.
 
 - **An invitation** awaiting the guardian's answer has **Your answer** under its answer: **Attending**
   or **Not attending**, nothing chosen; where Aula asks how many come, the adults and the children,
-  from the guardian's earlier answer, at least one and no more than there is room for ("19 places left of 60"); and where it is one time of a series Aula lets the guardian answer as a whole,
+  from the guardian's earlier answer, with how many can come with the answer as Aula Connect tells
+  it ("Up to 19 can come with your answer"), too few or too many said as Aula Connect refuses
+  them; and where it is one time of a series Aula lets the guardian answer as a whole,
   **This time only** or **The whole series**, nothing chosen. Where it may be answered for this time
   alone, the answer is for this time alone. The one button names what it sends - "Send answer: Attending, 2 adults and 1 child" - and once Aula has it, the window says the answer was sent and
   offers **Change answer**, as it does for an invitation answered before, while Aula still takes an
@@ -677,20 +679,20 @@ A day of a series is changed for that day alone, as most often: the head says "T
 every child chosen whose day is one, **Serien ✎**, and the head says "From Thursday, Oct 29, every Thursday until Dec 17"; a tap again goes back to the day. The step **Repeat** then offers **Delete Ida's repeat from Thursday, Oct 29**, which deletes the series from that day on, in a step of
 its own, while nothing is written. A plan on its own day is never deleted, only changed, as in Aula. Where a
 repeat or its end is changed, the sheet asks Aula whether it overlaps times saved before, and says
-so before the tap: "The repeat overlaps times already saved for Ida, from Thursday, Nov 12 to Thursday, Dec 17. If you save, they are overwritten." Its one button says what it does: **Save today**, **Save for Ida and Oskar today**, **Save Ida's series from Thursday, Oct 29**, or **Save for Ida and overwrite from Thursday, Nov 12** Where something is missing or wrong, the field says what, as
-Aula checks it, and the focus goes to the first.
+so before the tap: "The repeat overlaps times already saved for Ida, from Thursday, Nov 12 to Thursday, Dec 17. If you save, they are overwritten." Its one button says what it does: **Save today**, **Save for Ida and Oskar today**, **Save Ida's series from Thursday, Oct 29**, or **Save for Ida and overwrite from Thursday, Nov 12** The sheet sends what is written, checking nothing
+first but that a time can be read as one: where Aula Connect refuses it, the field it names says
+why ("Nothing was sent: give the time the child goes."), and **Save** waits for a change.
 
 ![The children saved one after the other](docs/presence-thu-1000-380-light-blue-en-US-2child-sheet-saving.png)
 
-The children are saved one after the other, a new name who collects first, each with a `request`
-key of its own. Meanwhile the sheet keeps one view, **Saving in Aula**: the same lines, each child
+The children are saved one after the other, each with a `request` key of its own; a new name who
+collects goes with the times, as Aula Connect adds it with them. Meanwhile the sheet keeps one view, **Saving in Aula**: the same lines, each child
 **Waiting**, **Saving** or **✓ Gemt**, which become **Saved in Aula** once all are, and **Close**, as
 the saves go on with the sheet closed. The note says what was saved and from when: "Saved for Ida and Oskar every Thursday from today." What was surely not saved is kept for that day, in Home
 Assistant's connection, whether the sheet is closed or not, until a save of it succeeds, it is
 discarded or its day is over: its row says what Aula has now and what was not saved ("In Aula now: Collected 3:30 PM by Mum. Not saved: Sent home 3:00 PM"), and opens the sheet with what was written.
-The sheet says why it was not saved: Aula could not be reached, Aula did not do it, a name who
-collects was not added and the times were not sent, another change held them until it was settled,
-Aula refused it, or the institution's hours changed. A series not saved is kept on the first day
+The sheet says why it was not saved: Aula could not be reached, Aula did not do it, another change
+held them until it was settled, Aula refused it, or the institution's hours changed. A series not saved is kept on the first day
 from today it covers, as long as a day of it is left: at midnight it moves on to the next, and
 what was said of the day it was on - a lock, the institution's hours, Aula refusing it - is not
 said of the day it moves to: there its times are said not sent, and **Save** sends them. It is kept
@@ -702,21 +704,19 @@ are shown, its tap is asked of Aula Connect by its `request_key`, with how long 
 once connected, until it answers: done, the day is said saved and is gone; never had (`not_sent`),
 nothing was sent, and the times are kept as not saved, offered again; too old for Aula Connect to
 tell (`forgotten`), the times are kept as not confirmed ("Not confirmed for Ida: it was too long ago to see whether Ida's times today were saved. Look in Aula before you save them again."), offered
-again; listed (`unsettled`), that listed change is followed. A save, a
-series' delete or a name's add that cannot be seen to have gone through is listed by Aula Connect,
+again; listed (`unsettled`), that listed change is followed. A save or a
+series' delete that cannot be seen to have gone through is listed by Aula Connect,
 and followed by its id, the sheet saying it in the listing's own words with its **Check again**,
 which reads it back by that id alone and sends nothing. Found done, it is said done ("Saved for Ida today.", or "Aula answered with an error, but the times are saved." where Aula answered with an error);
-found not done, the times are kept as not saved and **Save** sends them again. Times places every change of the times Aula Connect lists on
-each of its days Times shows, for each child of it - a series' by how Aula Connect says it repeats,
-from its first day to its end - and the row says it, with its mark; a day it does not cover is
+found not done, the times are kept as not saved and **Save** sends them again. Times shows every change of the times Aula Connect lists on
+each day Aula Connect lists it on, for each child of it, in the weeks browsed to too, and the row
+says it, with its mark; a day it does not cover is
 neither marked nor kept from being changed: a tap opens the sheet where the day can be planned, which says it with its
 **Check again**, and else reads it back, a day that cannot be planned included; while it reads, the
 row says so. The card holds nothing back itself: a save, an add or a delete that clashes with a
 change Aula Connect lists is refused by it (`unsettled`), and the sheet follows that change
 instead, as its own, offering the save again once that change is settled. One series' delete is
-followed at a time: while one cannot be seen to have gone, the sheet offers no other. A name's add
-the times wait for that cannot be seen to have gone holds **Save** ("Can be saved once it is checked whether Aunt Ruth was added."), with its **Check again**, so that the name is never added twice:
-found added, **Save** sends the times alone; found not added, or never sent, it sends both again. Closing the
+followed at a time: while one cannot be seen to have gone, the sheet offers no other. Closing the
 sheet asks before discarding what no save has tried, and **Discard what you wrote for …** discards
 what was kept.
 
@@ -814,13 +814,16 @@ and goes where the institution asks for them, and a comment, for every child it 
 once: each day says whom its answer is for. Where the children's times differ, or one of them
 does not come, **Set for each child** splits that day into one answer for each child, and **One answer for all** joins it again. **Send answer** sends each child's answer once, in turn, saying first for whom;
 where one fails, the answers after it wait, the window says why, and sends again only those not sent. Every child's days stay
-shown, with whom each is for, while they are sent. Where every day is answered and a time is
-missing, cannot be read as a time - "Write the time as 2:30 PM.", as every time field says - or
-the child leaves before it comes, the window says so by **Send answer**. Days gone by
-are not answered, and after the deadline nothing is.
+shown, with whom each is for, while they are sent. The answer is sent as it is written, a day
+left unanswered left out: where Aula Connect refuses it - a time missing, the child leaving before
+it comes - the day it names says why ("Nothing was sent: give the times of this day."). Only a
+time that cannot be read is said first: "Write the time as 2:30 PM.", as every time field says. A
+day Aula Connect locks is not answered, and says why ("Today or gone by: Aula takes an answer from
+tomorrow", "The institution is closed"); after the deadline nothing is.
 
-**Register vacation** registers a vacation for the children chosen, from a first day from today to
-a last day within a year, with a comment of up to 250 characters, and once registered says for
+**Register vacation** registers a vacation for the children chosen, from its first day to its last,
+with a comment of up to 250 characters; where Aula Connect refuses the days - a first day gone by,
+a last day before it, or more than a year ahead - the window says why. Once registered, it says for
 whom and which days; **Day off today** opens it
 for today; where it is for one child alone, its head names the child. A vacation is deleted once
 confirmed, for the children chosen of those it is for.
@@ -834,7 +837,7 @@ children whose entry does; otherwise they are not offered.
 ![Pickup people](docs/presence-thu-1000-380-light-blue-en-US-2child-pickup.png)
 
 **Pickup people** lists who may collect the children: the parents first, by their relation, then
-the others the family added, each once with the faces of the children it may collect. **Add pickup person** adds a name, 2 to 100 characters, for the children chosen, all of them at first;
+the others the family added, each once with the faces of the children it may collect. **Add pickup person** adds a name as it is written - where Aula Connect refuses its length, the window says it: "Nothing was sent: a name has 2 to 100 characters." - for the children chosen, all of them at first;
 the trash can by one of the others deletes it, for the children chosen of those it may collect.
 Each is sent once, through each guardian's login once, with a `request` key of its own, and where
 one fails, the window says what Aula Connect found reading it back and offers again only what is

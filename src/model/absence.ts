@@ -74,13 +74,10 @@ export interface ChildReads<T> {
  * Returns the requests that can still be answered, one group for each request asked of one child
  * or several: those awaiting an answer first, then by their first day.
  */
-export function requestGroups(
-  reads: readonly ChildReads<VacationRequest>[],
-  today: Day,
-): RequestGroup[] {
+export function requestGroups(reads: readonly ChildReads<VacationRequest>[]): RequestGroup[] {
   const groups = new Map<string, { group: RequestGroup; items: RequestFor[] }>();
   for (const { child, entry, data } of reads) {
-    for (const request of openRequests(data ?? [], today)) {
+    for (const request of openRequests(data ?? [])) {
       const same = [
         request.title,
         request.start,

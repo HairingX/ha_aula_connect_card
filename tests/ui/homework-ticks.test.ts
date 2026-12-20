@@ -20,7 +20,10 @@ function week(done: readonly string[] = []) {
     if (child.child_id !== IDA) return data;
     return {
       ...data,
-      tasks: data.tasks.map((task): Task => ({ ...task, done: done.includes(String(task.id)) })),
+      tasks: (data.tasks ?? []).map((task): Task => ({
+        ...task,
+        done: done.includes(String(task.id)),
+      })),
     };
   };
 }

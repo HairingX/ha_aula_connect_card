@@ -98,7 +98,7 @@ describe("a name added, listed by the plans, then deleted in Aula", () => {
     expect(sent(hass, "pickup/create")).toHaveLength(2);
   });
 
-  it("is added again before the times naming it are saved", async () => {
+  it("is sent only in the times naming it, Aula Connect adding it again", async () => {
     const { card, hass } = await listedThenGone();
     await tap(card, "#kg-tab-times");
     await tap(card, row(1001, TODAY));
@@ -106,8 +106,8 @@ describe("a name added, listed by the plans, then deleted in Aula", () => {
     await tap(card, "dialog .kg-save");
     await settled(card);
     await settled(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(2);
-    expect(sent(hass, "plan/save")).toHaveLength(1);
+    expect(sent(hass, "pickup/create")).toHaveLength(1);
+    expect(sent(hass, "plan/save").map((message) => message.exit_with)).toEqual([RUTH]);
   });
 });
 
@@ -143,27 +143,30 @@ describe("a name deleted, no longer listed, then added again in Aula", () => {
   });
 });
 
-describe("a name's add Aula Connect refused before sending it", () => {
-  for (const [outcome, said] of [
-    ["unsettled", "Den samme ændring er sendt før, og det kan endnu ikke ses, om den gik igennem."],
-    ["not_written", "Aula Connect kunne ikke notere ændringen, så intet blev sendt. Prøv igen."],
-  ] as const)
-    it(`says it as every window does where it is ${outcome}, sending no times`, async () => {
-      const { card, hass } = await presence({
-        commands: commands({ "aula_connect/pickup/create": outcomes([outcome]) }),
-      });
-      await tap(card, ".kg-segment", "I dag");
-      await tap(card, ".kg-edit-all");
-      await choose(card, "Hentes af");
-      await pickName(card, RUTH);
-      await write(card, "#kg-exit", "15:00");
-      await write(card, "#kg-entry", "08:00");
-      await tap(card, "dialog .kg-save");
-      await settled(card);
-      await vi.advanceTimersByTimeAsync(SAY_MS);
-      expect(windowText(card)).toContain(said);
-      expect(sent(hass, "plan/save")).toEqual([]);
-    });
+describe("a new name written in a day's window", () => {
+  it("a_new_pickup_name_is_sent_only_in_plan_save, for every child it is written for", async () => {
+    const { card, hass } = await presence({ commands: commands() });
+    await tap(card, ".kg-segment", "I dag");
+    await tap(card, ".kg-edit-all");
+    await choose(card, "Hentes af");
+    await pickName(card, RUTH);
+    await write(card, "#kg-exit", "15:00");
+    await write(card, "#kg-entry", "08:00");
+    await tap(card, "dialog .kg-save");
+    await settled(card);
+    await vi.advanceTimersByTimeAsync(SAY_MS);
+    expect(sent(hass, "pickup/create")).toEqual([]);
+    expect(
+      sent(hass, "plan/save").map((message) => [
+        message.child_id,
+        message.exit_type,
+        message.exit_with,
+      ]),
+    ).toEqual([
+      [1001, "picked_up_by", RUTH],
+      [1002, "picked_up_by", RUTH],
+    ]);
+  });
 });
 
 /** Saves the open window collected by `RUTH`, its results left in sight. */
@@ -191,7 +194,7 @@ async function pushPlans(card: Card, hass: FakeHass, plans: Commands[string]): P
   await settled(card);
 }
 
-describe("a name's add from a day's sheet not confirmed, listed by the plans, then deleted", () => {
+describe("a name written in a day's window, listed by the plans, then deleted", () => {
   it("leaves the child's day open to change", async () => {
     let others = IDA_PICKUP.others;
     const listing = idaListing(() => others);
@@ -199,7 +202,6 @@ describe("a name's add from a day's sheet not confirmed, listed by the plans, th
       config: { children: [1001] },
       commands: commands({
         "aula_connect/plan/subscribe": listing.plans,
-        "aula_connect/pickup/create": outcomes(["unknown"]),
         "aula_connect/pickup/delete": () => ({ after_error: false }),
       }),
     });

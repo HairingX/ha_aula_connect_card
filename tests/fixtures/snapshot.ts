@@ -7,6 +7,7 @@
 import { childDaysOf, INSTITUTIONS_ZONE } from "../../src/core/api.ts";
 import { viewContext, type ViewContext } from "../../src/core/context.ts";
 import { localTime } from "../../src/core/dates.ts";
+import { DEFAULT_LIMITS, NO_NOTIFICATION_KINDS } from "../../src/core/limits.ts";
 import { daysKey, extraKey, rangeFor, type StoreSnapshot } from "../../src/core/store.ts";
 import {
   childKey,
@@ -52,6 +53,8 @@ export function snapshotOf(
     online: true,
     changeGroups: CONTRACT.groups,
     timeZone: INSTITUTIONS_ZONE,
+    limits: DEFAULT_LIMITS,
+    notificationKinds: NO_NOTIFICATION_KINDS,
   };
 }
 

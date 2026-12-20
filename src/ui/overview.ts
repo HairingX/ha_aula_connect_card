@@ -37,7 +37,7 @@ import type {
   PresenceView,
   TileView,
 } from "../model/overview.ts";
-import { subjectKey, type SubjectLabel } from "../model/subjects.ts";
+import type { SubjectLabel } from "../model/subjects.ts";
 import { subjectColor, subjectLabel, type BarAxis } from "./blocks.ts";
 import { renderAttention, renderAttentionStrip, type AttentionView } from "./attention.ts";
 import type { CardState } from "./card.ts";
@@ -191,7 +191,7 @@ export const SUBJECT_ICONS: Readonly<Record<string, string>> = {
 
 /** Returns a subject's icon on the board. */
 export function subjectIcon(subject: SubjectLabel): string {
-  return SUBJECT_ICONS[subjectKey(subject.name)] ?? "mdi:book-outline";
+  return SUBJECT_ICONS[subject.key] ?? "mdi:book-outline";
 }
 
 /** Returns a day's heading among the important: "I morgen · 30. okt.", or its weekday. */

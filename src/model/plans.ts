@@ -1,6 +1,6 @@
 /**
- * Coming and going: a child's coming and going as Aula Connect sends it, the limits Aula sets on a plan,
- * and the people who may collect the children.
+ * Coming and going: a child's coming and going as Aula Connect sends it, and the people who may
+ * collect the children.
  *
  * @packageDocumentation
  */
@@ -16,18 +16,6 @@ import {
   type PlansData,
   type PlanUsed,
 } from "../core/types.ts";
-
-/** How many weeks ahead of this week a child's coming and going can be planned: a year. */
-export const PLAN_AHEAD_WEEKS = 52;
-
-/** The most a plan's comment, or its spare-time activity's, may hold. */
-export const PLAN_COMMENT_MAX = 250;
-
-/** The fewest characters a name that may collect a child has. */
-export const PICKUP_NAME_MIN = 2;
-
-/** The most characters a name that may collect a child has. */
-export const PICKUP_NAME_MAX = 100;
 
 /**
  * Returns the values several children's days were planned with, each once, the most used across
@@ -77,6 +65,8 @@ export function inSeries(plan: Plan | null): plan is Plan & { readonly id: numbe
 
 /** A person who may collect children, with the children they may collect. */
 export interface PickupGroup {
+  /** Their name's identity, as Aula Connect keys it. */
+  readonly key: string;
   /** Their name. */
   readonly name: string;
   /** What they are to the children, for a parent; null for one the family named. */
@@ -100,30 +90,32 @@ export interface ChildPickup {
 }
 
 /**
- * Returns the people who may collect the children, each once with every child they may collect:
- * the parents first, then the names the family has added, in the order Aula sends them.
+ * Returns the people who may collect the children, each once with every child they may collect,
+ * by the key Aula Connect gives their name: the parents first, then the names the family has
+ * added, in the order Aula sends them.
  */
 export function pickupGroups(children: readonly ChildPickup[]): PickupGroup[] {
   const groups = new Map<string, PickupGroup & { items: PickupGroup["items"][number][] }>();
   const add = (
+    kind: string,
     key: string,
     name: string,
     relation: string | null,
   ): PickupGroup["items"][number][] => {
-    const group = groups.get(key) ?? { name, relation, items: [] };
-    groups.set(key, group);
+    const group = groups.get(`${kind}|${key}`) ?? { key, name, relation, items: [] };
+    groups.set(`${kind}|${key}`, group);
     return group.items;
   };
   for (const { child, entry, data } of children)
     for (const parent of data?.pickup.parents ?? [])
-      add(`p|${parent.name}|${parent.relation}`, parent.name, parent.relation).push({
+      add("p", parent.key, parent.name, parent.relation).push({
         child,
         entry,
         id: null,
       });
   for (const { child, entry, data } of children)
     for (const other of data?.pickup.others ?? [])
-      add(`o|${other.name.toLocaleLowerCase()}`, other.name, null).push({
+      add("o", other.key, other.name, null).push({
         child,
         entry,
         id: other.id,

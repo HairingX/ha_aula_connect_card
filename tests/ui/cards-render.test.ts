@@ -149,6 +149,7 @@ describe("abbreviations", () => {
       config: { children: [1001] },
       ...changed("thu-1010", (data) => ({
         ...data,
+        weeks: data.weeks.map((week) => ({ ...week, plan: "empty" as const })),
         tasks: [],
         pack: { "2026-10-29": [packItem("Idrætstøj", { subject: "IDR" })] },
       })),
@@ -202,9 +203,19 @@ describe("lessons at the very same time", () => {
       config: { children: [1001] },
       ...changed("thu-1010", (data) => ({
         ...data,
-        lessons: data.lessons.flatMap((lesson) =>
+        lessons: (data.lessons ?? []).flatMap((lesson) =>
           lesson.start.startsWith("2026-10-29")
-            ? [lesson, { ...lesson, id: Number(lesson.id) * 100 + 2, title: "2Lær", teachers: [] }]
+            ? [
+                lesson,
+                {
+                  ...lesson,
+                  id: Number(lesson.id) * 100 + 2,
+                  title: "2Lær",
+                  subject_key: "2lærere",
+                  support: true,
+                  teachers: [],
+                },
+              ]
             : [lesson],
         ),
       })),
@@ -230,7 +241,7 @@ describe("the school day card's blocks", () => {
       ...changed("thu-1930", (data) => ({
         ...data,
         events: [
-          ...data.events,
+          ...(data.events ?? []),
           {
             id: 701,
             start: "2026-10-30T17:00:00+01:00",
@@ -263,6 +274,16 @@ describe("the week card's children", () => {
 });
 
 describe("the week card", () => {
+  it("says a week's timetable could not be read, showing what was, never loading on", async () => {
+    const { card } = await mount(WEEK, "thu-1000", {
+      config: { children: [1001] },
+      ...changed("thu-1000", (data) => ({ ...data, lessons: null })),
+    });
+    expect(all(card, '[aria-busy="true"]')).toEqual([]);
+    expect(texts(card, ".week .alert")[0]).toBe("Skemaet kunne ikke hentes fra Aula.");
+    expect(all(card, ".week .rows li").length).toBeGreaterThan(0);
+  });
+
   it("names what is on now first in today's weekend row", async () => {
     const { card } = await mount(WEEK, "sat-1000-birthday", { config: { children: [1001] } });
     expect(texts(card, ".weekend-row .weekend-item")[0]).toBe(
@@ -278,7 +299,7 @@ describe("the week card", () => {
       clock: "2026-11-01T18:00:00+01:00",
       ...changed("sat-1000-birthday", (data) => ({
         ...data,
-        events: data.events.filter((event) => !weekend(event)),
+        events: (data.events ?? []).filter((event) => !weekend(event)),
       })),
     });
     await open(card, ".fold");
@@ -383,7 +404,7 @@ describe("the week card", () => {
       ...changed("sun-1800", (data) => ({
         ...data,
         events: [
-          ...data.events,
+          ...(data.events ?? []),
           {
             id: 702,
             start: "2026-11-01T10:00:00+01:00",
@@ -423,7 +444,10 @@ describe("the week card", () => {
       config: { children: [1001] },
       ...changed("thu-1000", (data) => ({
         ...data,
-        tasks: data.tasks.filter((task) => task.date < "2026-11-02"),
+        weeks: data.weeks.map((week) =>
+          week.start < "2026-11-02" ? week : { ...week, plan: "empty" as const },
+        ),
+        tasks: (data.tasks ?? []).filter((task) => task.date < "2026-11-02"),
       })),
     });
     expect(texts(card, ".week-section .not-yet")).toEqual([
@@ -768,7 +792,7 @@ describe("rarer days", () => {
       config: { children: [1001] },
       ...changed("fri-1400", (data) => ({
         ...data,
-        tasks: data.tasks.filter((task) => task.date !== "2026-11-02"),
+        tasks: (data.tasks ?? []).filter((task) => task.date !== "2026-11-02"),
       })),
     });
     expect(texts(card, ".focus-day .empty")).toEqual([]);
@@ -804,7 +828,11 @@ describe("rarer days", () => {
       config: { children: [1001], subject_names: [{ aula: "IDR", name: "IDR" }] },
       ...changed("thu-0715", (data) => ({
         ...data,
-        lessons: data.lessons.map((lesson) => ({ ...lesson, location: null, teachers: [] })),
+        lessons: (data.lessons ?? []).map((lesson) => ({
+          ...lesson,
+          location: null,
+          teachers: [],
+        })),
       })),
     });
     present(
@@ -827,6 +855,7 @@ describe("rarer days", () => {
       title,
       content,
       subject: "",
+      subject_key: null,
       group: "",
       author: "",
       done: false,
@@ -836,7 +865,7 @@ describe("rarer days", () => {
       ...changed("thu-1930", (data) => ({
         ...data,
         tasks: [
-          ...data.tasks,
+          ...(data.tasks ?? []),
           note(901, "comment", null, "Husk regntøj til turen."),
           note(902, "task", "Projekt", "Skriv en side."),
         ],
@@ -900,8 +929,11 @@ describe("several events and birthdays", () => {
       config: { children: [1001] },
       ...changed("thu-1010", (data) => ({
         ...data,
-        events: [...data.events, allDay("w1", "Motionsdag", "event", "2026-10-30", "2026-10-30")],
-        birthdays: [...data.birthdays, { date: "2026-10-30", name: "Bo" }],
+        events: [
+          ...(data.events ?? []),
+          allDay("w1", "Motionsdag", "event", "2026-10-30", "2026-10-30"),
+        ],
+        birthdays: [...(data.birthdays ?? []), { date: "2026-10-30", name: "Bo" }],
       })),
     });
     const friday = ".day-row:not(.focus-day)";
@@ -934,7 +966,7 @@ describe("several events and birthdays", () => {
       ...changed("thu-1930", (data) => ({
         ...data,
         events: [
-          ...data.events,
+          ...(data.events ?? []),
           {
             id: 703,
             start: local("2026-10-29", "10:00"),
@@ -957,8 +989,8 @@ describe("several events and birthdays", () => {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
-        lessons: data.lessons.filter((lesson) => !lesson.start.startsWith("2026-10-30")),
-        events: data.events.filter((event) => !event.start.startsWith("2026-10-30")),
+        lessons: (data.lessons ?? []).filter((lesson) => !lesson.start.startsWith("2026-10-30")),
+        events: (data.events ?? []).filter((event) => !event.start.startsWith("2026-10-30")),
       })),
     });
     expect(text(card, '[data-block="timetable"]')).toContain("Intet skema i Aula.");
@@ -969,8 +1001,11 @@ describe("several events and birthdays", () => {
       config: { children: [1001] },
       ...changed("thu-1930", (data) => ({
         ...data,
-        events: [...data.events, allDay("f1", "Fridag", "holiday", "2026-10-30", "2026-10-30")],
-        birthdays: data.birthdays.filter((birthday) => birthday.date !== "2026-10-30"),
+        events: [
+          ...(data.events ?? []),
+          allDay("f1", "Fridag", "holiday", "2026-10-30", "2026-10-30"),
+        ],
+        birthdays: (data.birthdays ?? []).filter((birthday) => birthday.date !== "2026-10-30"),
       })),
     });
     expect(texts(card, ".focus-day .day-body .facts > li")).toEqual(["Fridag"]);
@@ -986,7 +1021,7 @@ describe("several events and birthdays", () => {
       ...changed("thu-1010", (data) => ({
         ...data,
         events: [
-          ...data.events.filter((event) => !event.start.startsWith("2026-10-30")),
+          ...(data.events ?? []).filter((event) => !event.start.startsWith("2026-10-30")),
           {
             ...allDay("w1", "Motionsdag", "event", "2026-10-30", "2026-10-30"),
             location: "Skolegården",
@@ -1003,7 +1038,7 @@ describe("several events and birthdays", () => {
       ...changed("thu-1930", (data) => ({
         ...data,
         events: [
-          ...data.events.filter((event) => !event.start.startsWith("2026-10-30")),
+          ...(data.events ?? []).filter((event) => !event.start.startsWith("2026-10-30")),
           {
             id: 704,
             start: local("2026-10-29", "20:00"),

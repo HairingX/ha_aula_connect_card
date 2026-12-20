@@ -6,7 +6,8 @@
  */
 
 import type { Task, WeekData } from "../../src/core/types.ts";
-import { events, plusDays, timetable, type Subjects } from "./week.ts";
+import { subjectKeyOf } from "./keys.ts";
+import { events, plusDays, timetable, weekPlans, type Subjects } from "./week.ts";
 
 const SUBJECTS: Subjects = {
   DAN: [["Henrik Bach"], "C21"],
@@ -55,6 +56,7 @@ function note(
     title: null,
     content,
     subject,
+    subject_key: subjectKeyOf(subject),
     group: "6.A",
     author: "Henrik Bach",
     done: false,
@@ -64,7 +66,7 @@ function note(
 /** Returns Oskar's fortnight from Monday `monday`. */
 export function oskarData(monday: string): WeekData {
   return {
-    week_plan: true,
+    weeks: weekPlans(monday, plusDays(monday, 14)),
     start: monday,
     end: plusDays(monday, 14),
     lessons: timetable(monday, 14, WEEK, SLOTS, SUBJECTS),

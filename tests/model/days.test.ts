@@ -19,6 +19,7 @@ function day(fields: Partial<DayView>): DayView {
   return {
     day: "2026-10-27",
     known: true,
+    unread: false,
     lessons: [],
     notes: [],
     events: [],
@@ -38,6 +39,19 @@ describe("the days of the range", () => {
     expect(days).toHaveLength(14);
     expect(days.filter((view) => view.known).map((view) => view.day)).toHaveLength(7);
     expect(buildDays(undefined, RANGE, ZONE).every((view) => !view.known)).toBe(true);
+  });
+
+  it("are known but unread where the lessons or events could not be read, and hold none of them", () => {
+    const data = { ...weekData("2026-10-26"), end: "2026-11-02" };
+    const unread = { lessons: null, events: null, tasks: null, birthdays: null };
+    const days = buildDays({ ...data, ...unread }, RANGE, ZONE).filter((view) => view.known);
+    expect(days).toHaveLength(7);
+    expect(days.every((view) => view.unread)).toBe(true);
+    expect(days.flatMap((view) => [...view.lessons, ...view.events, ...view.notes])).toEqual([]);
+    const noEvents = buildDays({ ...data, events: null }, RANGE, ZONE);
+    expect(noEvents.filter((view) => view.known).every((view) => view.unread)).toBe(true);
+    expect(noEvents.flatMap((view) => view.lessons).length).toBeGreaterThan(0);
+    expect(buildDays(data, RANGE, ZONE).some((view) => view.unread)).toBe(false);
   });
 
   it("put all-day events first, in the calendar's order, then the rest by start", () => {
@@ -89,13 +103,16 @@ describe("the days of the range", () => {
 
   it("leave out a lesson whose start cannot be read", () => {
     const data = weekData("2026-10-26");
-    const [lesson] = data.lessons;
+    const [lesson] = data.lessons ?? [];
     const days = buildDays(
-      { ...data, lessons: [...data.lessons, { ...present(lesson), id: "x", start: "soon" }] },
+      {
+        ...data,
+        lessons: [...(data.lessons ?? []), { ...present(lesson), id: "x", start: "soon" }],
+      },
       RANGE,
       ZONE,
     );
-    expect(days.flatMap((view) => view.lessons).length).toBe(data.lessons.length);
+    expect(days.flatMap((view) => view.lessons).length).toBe((data.lessons ?? []).length);
   });
 
   it("give a holiday whose dates cannot be read the day it covers", () => {

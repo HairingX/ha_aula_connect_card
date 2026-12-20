@@ -9,6 +9,7 @@
 import { plansOf as parsePlans } from "../../src/core/api.ts";
 import { addDays, isWeekend } from "../../src/core/dates.ts";
 import type { Day, Plan } from "../../src/core/types.ts";
+import { OPENING_HOURS } from "./family.ts";
 import { wirePlans } from "./wire.ts";
 
 /** Ida's weekly Thursday: comes at 8:00, collected at 15:30 by her mother, until Christmas. */
@@ -104,6 +105,15 @@ export const OSKAR_PICKUP = {
 
 const TODAY = "2026-10-29";
 
+// The institution's hours a day's times are held to: the made-up hours, 17.00 or Friday's 16.00
+// beyond them, and none on a closed day.
+function boundsOf(day: Day): { earliest: string; latest: string } | null {
+  const told = OPENING_HOURS.days.find((item) => item.date === day);
+  if (told) return told.open && told.close ? { earliest: told.open, latest: told.close } : null;
+  const friday = new Date(`${day}T12:00:00Z`).getUTCDay() === 5;
+  return { earliest: "06:30", latest: friday ? "16:00" : "17:00" };
+}
+
 function lockOf(day: Day): string | null {
   if (day < TODAY) return "past";
   if (day === "2026-11-04") return "closed";
@@ -140,7 +150,7 @@ export function plansOf(message: Record<string, unknown>): Record<string, unknow
           ? { check_in: "07:10", check_out: "15:20" }
           : { check_in: "07:50", check_out: "14:35" }
         : null;
-    days.push({ date: day, plan, presence, locked: lockOf(day) });
+    days.push({ date: day, plan, presence, locked: lockOf(day), bounds: boundsOf(day) });
   }
   return {
     start,

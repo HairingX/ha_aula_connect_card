@@ -7,6 +7,7 @@
  */
 
 import type {
+  PackThing,
   Birthday,
   CalendarEvent,
   Change,
@@ -17,7 +18,36 @@ import type {
   PackItem,
   Task,
   WeekData,
+  WeekPlan,
+  WeekPlanStatus,
 } from "../../src/core/types.ts";
+import { addDays, startOfWeek } from "../../src/core/dates.ts";
+import { subjectKeyOf, SUPPORT_KEY, thingKeyOf } from "./keys.ts";
+
+/** Returns each week a range from `start` to the day before `end` meets, with its weekly plan. */
+export function weekPlans(
+  start: string,
+  end: string,
+  plan: WeekPlanStatus | null = "published",
+): WeekPlan[] {
+  const weeks: WeekPlan[] = [];
+  for (let monday = startOfWeek(start); monday < end; monday = addDays(monday, 7))
+    weeks.push({ start: monday, plan });
+  return weeks;
+}
+
+/** Returns a lesson as Aula Connect sends it, held, its subject's key made from its title. */
+export function lessonOf(
+  lesson: Omit<Lesson, "subject_key" | "held" | "support"> & Partial<Lesson>,
+): Lesson {
+  const key = subjectKeyOf(lesson.title);
+  return { subject_key: key, held: true, support: key === SUPPORT_KEY, ...lesson };
+}
+
+/** Returns what a part of a week holds, none where it could not be read. */
+export function held<T>(part: readonly T[] | null): T[] {
+  return [...(part ?? [])];
+}
 
 /** What every login is read for, where its options allow neither the messages nor the contact lists. */
 export const BASIC_READS: readonly Read[] = ["day", "news", "gallery"];
@@ -121,9 +151,12 @@ export function timetable(
         start: local(day, start),
         end: local(day, end),
         title,
+        subject_key: subjectKeyOf(title),
         teachers,
         location: room,
         status: status(day, slot),
+        held: true,
+        support: subjectKeyOf(title) === SUPPORT_KEY,
       });
     });
   }
@@ -190,6 +223,7 @@ function note(
     title,
     content,
     subject,
+    subject_key: subjectKeyOf(subject),
     group: "3.B",
     author: "Karen Lund",
     done: false,
@@ -312,7 +346,7 @@ export function birthdays(monday: string): Birthday[] {
  */
 export function weekData(monday: string): WeekData {
   return {
-    week_plan: true,
+    weeks: weekPlans(monday, plusDays(monday, 14)),
     start: monday,
     end: plusDays(monday, 14),
     lessons: lessons(monday),
@@ -331,10 +365,10 @@ export function without(data: WeekData, first: string, last: string): WeekData {
   const outside = (day: string): boolean => day < first || day > last;
   return {
     ...data,
-    lessons: data.lessons.filter((lesson) => outside(lesson.start.slice(0, 10))),
-    events: data.events.filter((event) => outside(event.start.slice(0, 10))),
-    tasks: data.tasks.filter((task) => outside(task.date)),
-    birthdays: data.birthdays.filter((birthday) => outside(birthday.date)),
+    lessons: held(data.lessons).filter((lesson) => outside(lesson.start.slice(0, 10))),
+    events: held(data.events).filter((event) => outside(event.start.slice(0, 10))),
+    tasks: held(data.tasks).filter((task) => outside(task.date)),
+    birthdays: held(data.birthdays).filter((birthday) => outside(birthday.date)),
   };
 }
 
@@ -376,7 +410,10 @@ export function holidayFortnight(monday: string): WeekData {
   const data = without(weekData(monday), "2026-10-10", "2026-10-18");
   return {
     ...data,
-    events: [...data.events, allDay("h42", "Efterårsferie", "holiday", "2026-10-10", "2026-10-18")],
+    events: [
+      ...held(data.events),
+      allDay("h42", "Efterårsferie", "holiday", "2026-10-10", "2026-10-18"),
+    ],
   };
 }
 
@@ -524,15 +561,24 @@ export function seeingUnread(children: readonly Child[]): Child[] {
 
 /** Returns a thing to bring, as Aula Connect sends it: for the day, holding nothing, unchanged. */
 export function packItem(name: string, more: Partial<PackItem> = {}): PackItem {
+  const subject = more.subject ?? null;
   return {
     name,
+    key: thingKeyOf(name),
     icon: null,
-    subject: null,
+    subject,
+    subject_key: subject === null ? null : subjectKeyOf(subject),
+    change_ids: [],
     contents: [],
     changed: false,
     packed: false,
     ...more,
   };
+}
+
+/** Returns a thing of the family's, as Aula Connect lists it, its icon settable unless told. */
+export function packThing(name: string, icon: string | null, settable = true): PackThing {
+  return { name, key: thingKeyOf(name), icon, icon_settable: settable };
 }
 
 /** Returns a change made by Lise from `from` alone: slippers ("Indesko") in place of shoes ("Sko") in the PE bag. */
@@ -542,7 +588,7 @@ export function packChange(id: string, more: Partial<PackChange> = {}): PackChan
     children: [1001],
     from: "2026-10-30",
     to: "2026-10-30",
-    ends: null,
+    until: more.to === undefined ? "2026-10-30" : more.to,
     kind: "replace",
     where: { kind: "thing", name: "Idrætstaske" },
     thing: "Indesko",
@@ -551,6 +597,9 @@ export function packChange(id: string, more: Partial<PackChange> = {}): PackChan
     author: "Lise Testesen",
     created: "2026-10-28T19:00:00+01:00",
     ...more,
+    thing_key: more.thing_key ?? (more.thing === null ? null : thingKeyOf(more.thing ?? "Indesko")),
+    replaces_key:
+      more.replaces_key ?? (more.replaces === null ? null : thingKeyOf(more.replaces ?? "Sko")),
   };
 }
 

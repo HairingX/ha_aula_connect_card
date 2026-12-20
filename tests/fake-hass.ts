@@ -33,13 +33,18 @@ import { listed } from "./fixtures/listed.ts";
 import {
   wireChild,
   wireList,
+  unreadCounts,
+  wireEvent,
   wireListed,
+  wireRequests,
+  wireThreadPage,
   wirePlans,
   wireWeek,
   type Wire,
 } from "./fixtures/wire.ts";
 
 export {
+  unreadCounts,
   wireChild,
   wireListed,
   wirePackChange,
@@ -151,7 +156,9 @@ function translated(type: string, error: unknown): unknown {
 
 // Encodes what a test gives as the cards read it the way Aula Connect sends it; what is sent
 // already as Aula Connect sends it passes as it is.
-const ENCODERS: Readonly<Record<string, (data: Wire, message: Wire) => Wire>> = {
+const ENCODERS: Readonly<
+  Record<string, (data: Wire, message: Wire, listing: readonly Wire[]) => Wire>
+> = {
   "aula_connect/week/subscribe": wireWeek,
   "aula_connect/plan/subscribe": wirePlans,
   // A week a test gives for a child's dates tells them as a made-up week would.
@@ -162,6 +169,9 @@ const ENCODERS: Readonly<Record<string, (data: Wire, message: Wire) => Wire>> = 
           end: String(message.end),
         })
       : data,
+  // What is unread is counted as Aula Connect counts it, where a test tells no counts.
+  "aula_connect/unread/subscribe": (data) =>
+    "unread" in data && !("counts" in data) ? { ...data, counts: unreadCounts(data.unread) } : data,
   "aula_connect/unsettled/subscribe": (data) => ({
     ...data,
     changes: wireList(data.changes, (change) =>
@@ -170,10 +180,10 @@ const ENCODERS: Readonly<Record<string, (data: Wire, message: Wire) => Wire>> = 
   }),
 };
 
-function encoded(type: string, event: unknown, message: Wire): unknown {
+function encoded(type: string, event: unknown, message: Wire, listing: readonly Wire[]): unknown {
   const encode = ENCODERS[type];
   return encode && typeof event === "object" && event !== null && !Array.isArray(event)
-    ? encode(event as Wire, message)
+    ? encode(event as Wire, message, listing)
     : event;
 }
 
@@ -255,14 +265,27 @@ export class FakeConnection {
       });
       return Promise.resolve(unsubscribe);
     }
-    // Every event the fake sends, a test's own included, is held to the contract.
+    // Every event the fake sends, a test's own included, is held to the contract. A child's plans
+    // tell the listed changes that cover each date, and are sent again where those change.
+    let last: { event: unknown; sent: string } | undefined;
     const checked = (event: unknown): void => {
-      const sent = encoded(type, event, message);
+      const sent = encoded(type, event, message, this.#listing);
       held(() => {
         checkAnswer(type, "event", sent);
       });
+      if (type === "aula_connect/plan/subscribe") last = { event, sent: JSON.stringify(sent) };
+      if (type === "aula_connect/unsettled/subscribe") {
+        this.#listing = ((sent as Wire).changes ?? []) as Wire[];
+        for (const replan of this.#replans) replan();
+      }
       callback(sent);
     };
+    if (type === "aula_connect/plan/subscribe")
+      this.#replans.add(() => {
+        if (last === undefined || unsubscribe.mock.calls.length > 0) return;
+        const again = encoded(type, last.event, message, this.#listing);
+        if (JSON.stringify(again) !== last.sent) checked(last.event);
+      });
     (toChildren ? this.childFollowers : this.subscriptions).push({
       message,
       options,
@@ -308,6 +331,10 @@ export class FakeConnection {
 
   /** What Aula Connect lists to the user as not settled, as the fake keeps it. */
   unsettled: ListedChange[] = [];
+
+  // What was last listed as not settled, as sent, and how each child's plans are sent again.
+  #listing: readonly Wire[] = [];
+  readonly #replans = new Set<() => void>();
 
   /** Sends what is listed as not settled to every subscription of it. */
   listUnsettled(): void {
@@ -467,8 +494,23 @@ export function infoAnswer(): Record<string, unknown> {
     change_groups: CONTRACT.groups,
     deprecated: [],
     time_zone: "Europe/Copenhagen",
+    limits: CONTRACT.limits,
+    notification_kinds: NOTIFICATION_KINDS,
   };
 }
+
+/** Each kind of what is unread as Aula Connect tells it in `aula_connect/info`. */
+export const NOTIFICATION_KINDS = {
+  calendar: { clearable: true, clears: ["calendar"] },
+  schedule: { clearable: false, clears: [] },
+  presence: { clearable: true, clears: ["presence"] },
+  messages: { clearable: true, clears: ["messages"] },
+  posts: { clearable: true, clears: ["posts", "file_scanning"] },
+  pictures: { clearable: true, clears: ["pictures"] },
+  documents: { clearable: true, clears: ["documents"] },
+  administration: { clearable: false, clears: [] },
+  file_scanning: { clearable: true, clears: ["posts", "file_scanning"] },
+} as const;
 
 /** Returns a fake `hass` in Danish with times in Copenhagen's time zone unless told otherwise. */
 export function fakeHass(options: FakeHassOptions = {}): FakeHass {
@@ -509,7 +551,7 @@ export function fakeHass(options: FakeHassOptions = {}): FakeHass {
       const event = options.events?.[Number(message.event_id)];
       return event === undefined
         ? Promise.reject(wsError("not_found", "Event not found", "event_not_found"))
-        : Promise.resolve({ event });
+        : Promise.resolve({ event: wireEvent(event as Wire) });
     }
     const command = options.commands?.[String(message.type)];
     if (command) {
@@ -656,6 +698,10 @@ function completed(type: string, result: unknown): unknown {
     return sickChecked(fields);
   if (type === "aula_connect/opening_hours/get") return wireOpening(result);
   if (type === "aula_connect/vacation/list" && fields) return wireVacations(fields);
+  if (type === "aula_connect/vacation_request/list" && fields) return wireRequests(fields);
+  if (type === "aula_connect/thread/get" && fields) return wireThreadPage(fields);
+  if (type === "aula_connect/event/get" && fields?.event)
+    return { ...fields, event: wireEvent(fields.event as Wire) };
   if (type === "aula_connect/request/get" && fields) {
     const error = fields.error as Wire | null | undefined;
     return {

@@ -5,7 +5,6 @@ import { valuesOf } from "../../src/model/presence.ts";
 import { padForSnackbar, placeRegion } from "../../src/ui/presence-dom.ts";
 import {
   firstDay,
-  hasName,
   PlanRecords,
   recordsFor,
   SAY_MS,
@@ -119,11 +118,6 @@ describe("Komme/gå's memory", () => {
     ]);
     records.hide(records.all("2026-10-29"));
     expect(records.all("2026-10-29").every((each) => each.hidden)).toBe(true);
-  });
-
-  it("finds a name whatever its case and spacing", () => {
-    expect(hasName([{ name: "Mormor Grethe" }], " mormor grethe ")).toBe(true);
-    expect(hasName([{ name: "Mormor Grethe" }], "Morfar")).toBe(false);
   });
 
   it("is one for each connection", () => {

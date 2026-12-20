@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { EventAnswerRead, EventDetails } from "../../src/core/types.ts";
+import type { EventDetails } from "../../src/core/types.ts";
 import type { LessonRow } from "../../src/model/blocks.ts";
 import { detailView, eventDetail, lessonDetail, type EventLoad } from "../../src/model/details.ts";
 import type { SubjectLabel } from "../../src/model/subjects.ts";
@@ -23,6 +23,9 @@ const ROW: LessonRow = {
       start: local("2026-10-29", "12:10"),
       end: local("2026-10-29", "12:55"),
       title: "ENG",
+      subject_key: "engelsk",
+      held: null,
+      support: false,
       teachers: [" Tina Rask ", "", "Bo Vang"],
       location: " B14 ",
       status: "substitute",
@@ -55,6 +58,9 @@ const DETAILS: EventDetails = {
   response_required: true,
   deadline: local("2026-12-25", "23:00"),
   deadline_passed: true,
+  overdue: true,
+  answered: false,
+  awaits_answer: false,
   answer: null,
   answered_at: null,
   booked: {
@@ -175,12 +181,12 @@ describe("an event's window", () => {
     expect(eventDetail(MEETING, loaded({ location: "Kantinen" }), ZONE).location).toBe("Kantinen");
   });
 
-  it("says the guardian has not answered where Aula asks for an answer", () => {
-    expect(eventDetail(MEETING, loaded(), ZONE).answer).toEqual({
+  it("event_facts_are_shown_as_sent: the answer, whether the deadline is overdue and the creator", () => {
+    expect(eventDetail(MEETING, loaded(), ZONE).answer).toBeUndefined();
+    expect(eventDetail(MEETING, loaded({ answer: "waiting" }), ZONE).answer).toEqual({
       value: "waiting",
       at: undefined,
     });
-    expect(eventDetail(MEETING, loaded({ response_required: false }), ZONE).answer).toBeUndefined();
     expect(
       eventDetail(
         MEETING,
@@ -188,32 +194,15 @@ describe("an event's window", () => {
         ZONE,
       ).answer,
     ).toEqual({ value: "accepted", at: { at: local("2026-12-20", "18:03"), day: "2026-12-20" } });
+    const passed = (details: Partial<EventDetails>): boolean | undefined =>
+      eventDetail(MEETING, loaded(details), ZONE).deadline?.passed;
+    expect(passed({ overdue: true, answer: "accepted" })).toBe(true);
+    expect(passed({ overdue: false, deadline_passed: true, answer: null })).toBe(false);
+    expect(
+      eventDetail(MEETING, loaded({ creator: { name: "A Parent", role: "guardian" } }), ZONE)
+        .creator,
+    ).toEqual({ name: "A Parent", role: "guardian" });
   });
-
-  it("says a deadline passed only where no answer was given by it", () => {
-    const passed = (
-      answer: EventAnswerRead | null,
-      response_required = true,
-    ): boolean | undefined =>
-      eventDetail(MEETING, loaded({ answer, response_required }), ZONE).deadline?.passed;
-    expect(passed(null)).toBe(true);
-    expect(passed("waiting")).toBe(true);
-    expect(passed(null, false)).toBe(true);
-    expect(passed("accepted")).toBe(false);
-    expect(passed("declined")).toBe(false);
-    expect(eventDetail(MEETING, loaded({ deadline_passed: false }), ZONE).deadline?.passed).toBe(
-      false,
-    );
-  });
-
-  it.each(["guardian", "child", "early-student", "middle-late-student"])(
-    "never names a creator who is a %s",
-    (role) => {
-      expect(
-        eventDetail(MEETING, loaded({ creator: { name: "A Parent", role } }), ZONE).creator,
-      ).toBeUndefined();
-    },
-  );
 
   it("counts no one where Aula invites no one, and leaves out a deadline it has not", () => {
     const view = eventDetail(

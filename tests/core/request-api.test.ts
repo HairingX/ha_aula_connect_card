@@ -235,6 +235,7 @@ describe("the user's listed changes", () => {
       album_id: null,
       vacation_request_id: null,
       kind: null,
+      days: ["2026-11-09", "2026-11-10"],
     },
     fingerprint: "abc",
     child_ids: [1001, 1002],
@@ -265,6 +266,7 @@ describe("the user's listed changes", () => {
           request_id: null,
           kind: null,
           repeat: null,
+          days: ["2026-11-09", "2026-11-10"],
         },
         fingerprint: "abc",
         children: [1001, 1002],
@@ -341,6 +343,7 @@ describe("the user's listed changes", () => {
       about: {
         from: null,
         to: null,
+        days: [],
       },
       fingerprint: "u2",
       children: [],

@@ -27,7 +27,7 @@ import { all, mount, text, unmountAll, type Card } from "../fixtures/mount.ts";
 import { presence, type TodayTold } from "../fixtures/days.ts";
 import { scenarioNamed } from "../fixtures/scenarios.ts";
 import { snapshotOf } from "../fixtures/snapshot.ts";
-import { allDay, CHILDREN, local, plusDays, weekData } from "../fixtures/week.ts";
+import { allDay, CHILDREN, local, plusDays, weekData, weekPlans } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 import { sentOf } from "./outcome-helpers.ts";
 
@@ -376,7 +376,7 @@ describe("the overview", () => {
       today: todayOf,
       week: (_child, start) => {
         const data = weekData(start);
-        return { ...data, tasks: data.tasks.filter((task) => task.date !== "2026-10-29") };
+        return { ...data, tasks: (data.tasks ?? []).filter((task) => task.date !== "2026-10-29") };
       },
     });
     expect(all(card, "dialog .due-day.is-first.is-later")).toHaveLength(1);
@@ -475,7 +475,7 @@ describe("the overview", () => {
       week: (child) => {
         const data = scenarioNamed("thu-1000").data(child);
         return child.child_id === 1001
-          ? { ...data, events: [...data.events, party("2026-10-30"), party("2026-11-02")] }
+          ? { ...data, events: [...(data.events ?? []), party("2026-10-30"), party("2026-11-02")] }
           : data;
       },
     });
@@ -572,7 +572,7 @@ function bare(monday: string, plan: boolean, events = false): Record<string, unk
   return {
     ...data,
     lessons: [],
-    week_plan: plan,
+    weeks: weekPlans(monday, plusDays(monday, 14), plan ? "published" : "none"),
     tasks: plan ? data.tasks : [],
     events: events ? data.events : [],
     birthdays: [],
@@ -714,8 +714,8 @@ describe("the overview's other days", () => {
           ? {
               ...data,
               tasks: [
-                ...data.tasks,
-                { ...data.tasks[0], id: "x1", subject: "", title: "Madpakke", content: "" },
+                ...(data.tasks ?? []),
+                { ...(data.tasks ?? [])[0], id: "x1", subject: "", title: "Madpakke", content: "" },
               ],
             }
           : data;

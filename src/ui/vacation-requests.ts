@@ -8,8 +8,9 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
-import { actionErrorText, answerVacationRequest } from "../core/api.ts";
+import { actionErrorText, answerVacationRequest, errorText, refusedAt } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
+import type { TextKey } from "../core/i18n.ts";
 import {
   capitalize,
   formatDayRange,
@@ -17,15 +18,9 @@ import {
   formatWeekdayShortDate,
 } from "../core/dates.ts";
 import { rememberSender } from "../core/selection.ts";
-import type { Day, VacationDay } from "../core/types.ts";
+import type { Day, RequestDayLock, VacationDay } from "../core/types.ts";
 import type { RequestFor, RequestGroup } from "../model/absence.ts";
-import {
-  answerableDays,
-  answerProblem,
-  answerReady,
-  REQUEST_COMMENT_MAX,
-  deadlinePassed,
-} from "../model/vacation.ts";
+import { answerableDays } from "../model/vacation.ts";
 import type { CardState } from "./card.ts";
 import {
   sendStep,
@@ -155,7 +150,7 @@ export function openRequestGroup(
   const remember = (item: RequestFor): void => {
     rememberSender(item.entry.child_id, item.entry.entry_id);
   };
-  const send = (today: Day): void => {
+  const send = (): void => {
     answer.busy = true;
     answer.sending = items.filter((item) => !stepOf(answer, item).done);
     state.requestUpdate();
@@ -171,7 +166,7 @@ export function openRequestGroup(
               callWS,
               item.entry,
               item.request.id,
-              answerableDays(daysFor(answer, item), today),
+              answerableDays(daysFor(answer, item), item.request),
               answer.comment,
             ),
           () => {
@@ -292,6 +287,13 @@ function dayChoices(
     }`;
 }
 
+// Why a day of a request cannot be answered, as Aula Connect tells it.
+const LOCK_WORDS: Readonly<Record<RequestDayLock, TextKey>> = {
+  today_or_past: "requestDayPast",
+  closed: "requestDayClosed",
+  deadline: "requestDeadlinePassed",
+};
+
 // `items` are the children the row answers for; `named` names them where the day is one answer.
 function dayRow(
   day: DayAnswer,
@@ -299,6 +301,8 @@ function dayRow(
   named: boolean,
   times: boolean,
   locked: boolean,
+  lock: RequestDayLock | null,
+  refused: unknown,
   ctx: ViewContext,
   state: CardState,
 ): TemplateResult {
@@ -317,12 +321,13 @@ function dayRow(
   };
   const split = day.split;
   const together = split === undefined && named;
-  const toggled = items.length > 1 && !locked;
+  const shut = locked || lock !== null;
+  const toggled = items.length > 1 && !shut;
   return html`<li class="answer-day">
     <span class="answer-date">${date}</span>
     ${
       split === undefined
-        ? dayChoices(day.shared, date, times, locked, ctx, state)
+        ? dayChoices(day.shared, date, times, shut, ctx, state)
         : html`<ul class="answer-split">
             ${split
               .filter((own) => items.includes(own.item))
@@ -332,7 +337,7 @@ function dayRow(
                   <span class="answer-who"
                     >${faceImage(face, "mini")}<span>${face.name}</span></span
                   >
-                  ${dayChoices(own.day, `${date}: ${face.name}`, times, locked, ctx, state)}
+                  ${dayChoices(own.day, `${date}: ${face.name}`, times, shut, ctx, state)}
                 </li>`;
               })}
           </ul>`
@@ -368,6 +373,12 @@ function dayRow(
           </span>`
         : nothing
     }
+    ${lock === null || locked ? nothing : html`<p class="field-help">${t(LOCK_WORDS[lock])}</p>`}
+    ${
+      refused === undefined
+        ? nothing
+        : html`<p class="field-error" role="alert">${errorText(refused, t)}</p>`
+    }
   </li>`;
 }
 
@@ -378,7 +389,7 @@ function requestWindow(
   ctx: ViewContext,
   close: () => void,
   state: CardState,
-  send: (today: Day) => void,
+  send: () => void,
 ): TemplateResult {
   const go = whileOnline(state, WINDOW_WAIT);
   const { t } = ctx;
@@ -429,26 +440,25 @@ function requestWindow(
         <button class="filled-button" type="button" @click=${close}>${t("close2")}</button>
       </div>`;
   }
-  const passed = deadlinePassed(first.request, ctx.today);
-  const locked = passed || answer.busy;
+  const passed = first.request.deadline_passed;
+  const locked = !first.request.can_answer || answer.busy;
   const times = first.request.times_required;
   const waiting = items.filter((item) => !stepOf(answer, item).done);
   // While sending, every child's answers stay as they were sent, the sent ones too.
   const rows = answer.busy ? answer.sending : waiting;
+  // A time that cannot be read is not sent; anything else is sent as it is, for Aula Connect to judge.
+  const problem = times && unreadable(answer, ctx) ? "kgTimeFormat" : undefined;
+  // An answer holds one day at least, as Aula Connect takes no empty one.
+  const some = waiting.every((item) =>
+    answerableDays(daysFor(answer, item), item.request).some((day) => day.is_coming !== null),
+  );
   const ready =
-    waiting.every((item) => answerReady(daysFor(answer, item), times, ctx.today)) &&
-    !waiting.some((item) => held(stepOf(answer, item)));
-  const problems = waiting.map((item) => answerProblem(daysFor(answer, item), times, ctx.today));
-  // A day not answered yet is plain to see; what keeps the answer back once all are, is not.
-  const problem = problems.includes("unanswered")
-    ? undefined
-    : times && unreadable(answer, ctx)
-      ? "kgTimeFormat"
-      : problems.includes("times")
-        ? "answerTimesMissing"
-        : problems.includes("order")
-          ? "answerTimesOrder"
-          : undefined;
+    problem === undefined && some && !waiting.some((item) => held(stepOf(answer, item)));
+  // A refusal of one day is shown at that day.
+  const refusedOn = (date: string): unknown =>
+    waiting
+      .map((item) => stepOf(answer, item).error)
+      .find((error) => refusedAt(error, "date") === date);
   return html`${top} ${note}
     ${
       passed
@@ -472,7 +482,17 @@ function requestWindow(
       }
       <ul class="answer-days">
         ${answer.days.map((day) =>
-          dayRow(day, rows, items.length > 1, times, locked || day.date < ctx.today, ctx, state),
+          dayRow(
+            day,
+            rows,
+            items.length > 1,
+            times,
+            locked,
+            first.request.days.find((told) => told.date === day.date)?.locked ?? null,
+            refusedOn(day.date),
+            ctx,
+            state,
+          ),
         )}
       </ul>
     </div>
@@ -482,7 +502,7 @@ function requestWindow(
         id="answer-comment"
         class="text-input"
         rows="2"
-        maxlength=${REQUEST_COMMENT_MAX}
+        maxlength=${ctx.limits.vacation_request_comment}
         .value=${answer.comment}
         ?disabled=${locked}
         @input=${(event: Event) => {
@@ -551,7 +571,7 @@ function requestWindow(
         aria-disabled=${go.disabled}
         aria-describedby=${go.describedBy}
         @click=${go.click(() => {
-          send(ctx.today);
+          send();
         })}
       >
         ${answer.busy ? t("sending") : t("sendAnswer")}

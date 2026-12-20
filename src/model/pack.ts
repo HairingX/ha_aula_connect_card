@@ -12,10 +12,11 @@ import type {
   PackChangeItem,
   PackContent,
   PackItem,
+  PackThing,
   PackWhere,
 } from "../core/types.ts";
-import { builtInKey, type SubjectLabel, type SubjectNamer } from "./subjects.ts";
-import { guessIcon, thingKey } from "./things.ts";
+import type { SubjectLabel, SubjectNamer } from "./subjects.ts";
+import { guessIcon, typedKey } from "./things.ts";
 
 /** The things to bring for one of the day's subjects, or for the day itself. */
 export interface PackRow {
@@ -25,19 +26,16 @@ export interface PackRow {
   readonly items: readonly PackItem[];
 }
 
-/**
- * Returns the key a subject's things are matched by: its built-in subject's, never a name the
- * configuration gives it; empty for the day itself.
- */
+/** Returns the key Aula Connect gives a subject's things; empty for the day itself. */
 export function packKey(subject: SubjectLabel | undefined): string {
-  return subject === undefined ? "" : builtInKey(subject.raw);
+  return subject === undefined ? "" : subject.key;
 }
 
 /** Returns a day's things in rows, one for each subject in turn, in the order they come. */
 export function packRows(items: readonly PackItem[], namer: SubjectNamer): PackRow[] {
   const rows: { subject: SubjectLabel | undefined; items: PackItem[] }[] = [];
   for (const item of items) {
-    const subject = item.subject === null ? undefined : namer(item.subject);
+    const subject = item.subject === null ? undefined : namer(item.subject, item.subject_key);
     const last = rows.at(-1);
     if (last !== undefined && packKey(last.subject) === packKey(subject)) last.items.push(item);
     else rows.push({ subject, items: [item] });
@@ -49,52 +47,31 @@ export function packRows(items: readonly PackItem[], namer: SubjectNamer): PackR
 export function heldSubjects(lessons: readonly Lesson[], namer: SubjectNamer): SubjectLabel[] {
   const subjects = new Map<string, SubjectLabel>();
   for (const lesson of lessons) {
-    const subject = namer(lesson.title);
-    const key = builtInKey(subject.raw);
-    if (!subjects.has(key)) subjects.set(key, subject);
+    const subject = namer(lesson.title, lesson.subject_key, lesson.support);
+    if (!subjects.has(subject.key)) subjects.set(subject.key, subject);
   }
   return [...subjects.values()];
 }
 
-/** Returns the last day a change applies to the child; null while it applies until further notice. */
-export function changeEnd(change: PackChange): Day | null {
-  return change.ends ?? change.to;
-}
-
-/** Tells whether a change applies to the child on a day from `first` to `last`, both included. */
+/**
+ * Tells whether a change applies to the child on a day from `first` to `last`, both included, by
+ * its first day and the last Aula Connect tells it applies.
+ */
 export function covers(change: PackChange, first: Day, last: Day): boolean {
-  const end = changeEnd(change);
-  return change.from <= last && (end === null || first <= end);
+  return change.from <= last && (change.until === null || first <= change.until);
 }
 
-/** Returns the key of the thing a change brings, empty for a removal, which brings none. */
-export function broughtKey(change: PackChange): string {
-  return change.kind === "remove" ? "" : thingKey(change.thing ?? "");
+/** Returns the changes Aula Connect tells touched a thing of the day: brought it, or changed what it holds. */
+export function touching(changes: readonly PackChange[], item: PackItem): PackChange[] {
+  return changes.filter((change) => item.change_ids.includes(change.id));
 }
 
 /**
- * Returns the changes that touched a thing: those that brought it in a subject or for the day, and
- * those that changed what it holds.
+ * Returns what is brought now for the subject of `subjectKey`, or every thing of the day where it
+ * is undefined.
  */
-export function touching(changes: readonly PackChange[], name: string): PackChange[] {
-  const key = thingKey(name);
-  return changes.filter((change) =>
-    change.where.kind === "thing"
-      ? thingKey(change.where.name ?? "") === key
-      : broughtKey(change) === key,
-  );
-}
-
-/** Returns what is brought now for a subject, or every thing of the day; at a thing, nothing. */
-export function presentAt(where: PackWhere, items: readonly PackItem[]): PackContent[] {
-  if (where.kind === "thing") return [];
-  const subject = where.kind === "subject" ? builtInKey(where.name ?? "") : undefined;
-  return items
-    .filter(
-      (item) =>
-        subject === undefined || (item.subject !== null && builtInKey(item.subject) === subject),
-    )
-    .map((item) => ({ name: item.name, icon: item.icon }));
+export function presentAt(items: readonly PackItem[], subjectKey?: string): PackItem[] {
+  return items.filter((item) => subjectKey === undefined || item.subject_key === subjectKey);
 }
 
 /** How long the changes of a save last: the day shown alone, always, or to a date. */
@@ -116,21 +93,21 @@ export function packPeriod(until: PackUntil, date: string, from: Day): PackPerio
 }
 
 /**
- * Returns the icon a thing is brought with: the one `chosen`, else the one it was brought with
- * before (`used`), else one guessed by its name; none for a thing of the standard (`things`), which
- * has its own.
+ * Returns the icon a thing is brought with: none where Aula Connect tells a change bringing it
+ * carries none, as a thing of the standard has its own; else the one `chosen`, else the one it was
+ * brought with before (`used`), else one guessed by its name.
  */
 export function thingIcon(
   name: string,
   chosen: string | null | undefined,
-  things: readonly PackContent[],
-  used: readonly PackContent[],
+  things: readonly PackThing[],
+  used: readonly PackThing[],
 ): string | null {
-  const key = thingKey(name);
-  if (key === "" || things.some((thing) => thingKey(thing.name) === key)) return null;
+  const key = typedKey(name);
+  const known = [...things, ...used].find((thing) => thing.key === key);
+  if (key === "" || known?.icon_settable === false) return null;
   if (chosen !== undefined) return chosen;
-  const before = used.find((thing) => thingKey(thing.name) === key);
-  return before === undefined ? guessIcon(key) : before.icon;
+  return known === undefined ? guessIcon(key) : known.icon;
 }
 
 /** Tells whether two places of the standard are the same. */
@@ -148,9 +125,12 @@ export function editTakes(edit: PackChangeItem): string {
   return edit.replaces ?? "";
 }
 
-/** Returns the key of the thing a change is about: the thing it adds, else the thing it takes away. */
+/**
+ * Returns the key of the thing a change made in the window is about: the thing it adds, else the
+ * thing it takes away.
+ */
 export function editKey(edit: PackChangeItem): string {
-  return thingKey(edit.kind === "add" ? editBrings(edit) : editTakes(edit));
+  return typedKey(edit.kind === "add" ? editBrings(edit) : editTakes(edit));
 }
 
 /** Returns the change among `edits` that takes away, or swaps, the thing `name` at a place. */
@@ -159,7 +139,7 @@ export function editOf(
   where: PackWhere,
   name: string,
 ): PackChangeItem | undefined {
-  const key = thingKey(name);
+  const key = typedKey(name);
   return edits.find(
     (edit) => edit.kind !== "add" && samePlace(edit.where, where) && editKey(edit) === key,
   );
@@ -185,7 +165,7 @@ export function undoEdit(
   where: PackWhere,
   name: string,
 ): PackChangeItem[] {
-  const key = thingKey(name);
+  const key = typedKey(name);
   return edits.filter((edit) => !samePlace(edit.where, where) || editKey(edit) !== key);
 }
 
@@ -211,7 +191,7 @@ export function addThings(
   const there = new Set(addedAt(edits, where).map(editKey));
   const added: PackChangeItem[] = [];
   for (const thing of things) {
-    const key = thingKey(thing.name);
+    const key = typedKey(thing.name);
     if (key === "" || there.has(key)) continue;
     there.add(key);
     added.push({ kind: "add", where, thing: thing.name, replaces: null, icon: thing.icon });

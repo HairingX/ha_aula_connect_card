@@ -7,13 +7,13 @@ import { recordsFor, type PlanRecord } from "../../src/ui/records.ts";
 import { lostCommand, present, rejectedWith, wsError, type FakeHass } from "../fake-hass.ts";
 import { all, type Card } from "../fixtures/mount.ts";
 import { REQUESTS, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { plansOf } from "../fixtures/plans.ts";
 import { CHILDREN } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts } from "./family-helpers.ts";
 import {
   choose,
   allowing,
   commands,
-  pickName,
   presence,
   row,
   save,
@@ -194,7 +194,11 @@ describe("a save Aula Connect refused", () => {
     const { card } = await presence({
       config: { children: [1001] },
       commands: commands({
-        "aula_connect/opening_hours/get": () => new Promise(() => undefined),
+        "aula_connect/plan/subscribe": (message) => {
+          const plans = plansOf(message);
+          const days = plans.days as Record<string, unknown>[];
+          return { ...plans, days: days.map((day) => ({ ...day, bounds: null })) };
+        },
         "aula_connect/plan/save": () => {
           throw wsError("service_validation_error", "Not sent", "plan_outside_hours");
         },
@@ -285,210 +289,22 @@ describe("a save refused with a key Aula Connect words", () => {
     });
 });
 
-describe("a name who collects", () => {
-  it("is added again where it was never added, though the times were sent without it", async () => {
-    let addFails = true;
-    let saveFails = true;
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          if (addFails) throw wsError("home_assistant_error", "Down");
-          return { after_error: false };
-        },
-        "aula_connect/plan/save": () => {
-          if (saveFails) throw wsError("home_assistant_error", "Down");
-          return { after_error: false };
-        },
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    await choose(card, "Send hjem");
-    await write(card, "#kg-exit", "15:00");
-    await save(card);
-    addFails = false;
-    saveFails = false;
-    await choose(card, "Hentes af");
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(2);
-    expect(sent(hass, "plan/save").at(-1)).toMatchObject({ exit_with: "Faster Ruth" });
-  });
-
-  it("is added once for each entry and name, never empty, and not again where it was added", async () => {
-    let failFor: string | undefined = "entry-b";
+describe("a name who collects, new to a child", () => {
+  it("is sent in each child's times alone, through the child's entry", async () => {
     const oskar = { ...OSKAR, entry_id: "entry-b" };
-    const { card, hass } = await presence({
-      children: [IDA, oskar],
-      commands: commands({
-        "aula_connect/pickup/create": (message) => {
-          if (message.entry_id === failFor) throw wsError("home_assistant_error", "Down");
-          return { after_error: false };
-        },
-      }),
-    });
+    const { card, hass } = await presence({ children: [IDA, oskar], commands: commands() });
     const records = recordsFor(hass.connection);
     records.set(pickedUpBy(IDA, "Faster Ruth"));
     records.set(pickedUpBy(oskar, "Onkel Bo"));
     await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
     await save(card);
-    expect(sent(hass, "pickup/create")).toMatchObject([
-      { entry_id: "entry-a", child_ids: [1001], name: "Faster Ruth" },
-      { entry_id: "entry-b", child_ids: [1002], name: "Onkel Bo" },
-    ]);
-    expect(sent(hass, "plan/save")).toEqual([]);
-    expect(result(card)).toContain("Ikke gemt for Ida: Idas tider blev ikke sendt.");
-    failFor = undefined;
-    await save(card);
-    expect(sent(hass, "pickup/create").slice(2)).toMatchObject([
-      { entry_id: "entry-b", child_ids: [1002], name: "Onkel Bo" },
-    ]);
-    expect(sent(hass, "plan/save")).toHaveLength(2);
-  });
-});
-
-describe("a name who collects as the connection drops", () => {
-  it("is not sent after the connection went, nor the times", async () => {
-    const link: { hass?: FakeHass } = {};
-    const oskar = { ...OSKAR, entry_id: "entry-b" };
-    const { card, hass } = await presence({
-      children: [IDA, oskar],
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          present(link.hass).connection.emit("disconnected");
-          return { after_error: false };
-        },
-      }),
-    });
-    link.hass = hass;
-    const records = recordsFor(hass.connection);
-    records.set(pickedUpBy(IDA, "Faster Ruth"));
-    records.set(pickedUpBy(oskar, "Onkel Bo"));
-    await tap(card, ".kg-tider > .kg-edit .kg-edit-all");
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-    expect(sent(hass, "plan/save")).toEqual([]);
-    expect(recordsFor(hass.connection).get(OSKAR, TODAY)).toMatchObject({
-      status: "notSent",
-      reason: "stopped",
-    });
-    expect(status(hass, IDA)).toBe("notSent");
-    expect(result(card)).toBe(
-      "Faster Ruth er tilføjet som henteansvarlig for Ida. " +
-        "Ikke gemt for Ida: forbindelsen til Home Assistant er afbrudt, så Idas tider blev ikke sendt. | " +
-        "Onkel Bo blev ikke tilføjet for Oskar: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
+    expect(sent(hass, "pickup/create")).toEqual([]);
+    expect(sent(hass, "plan/save").map(({ entry_id, exit_with }) => [entry_id, exit_with])).toEqual(
+      [
+        ["entry-a", "Faster Ruth"],
+        ["entry-b", "Onkel Bo"],
+      ],
     );
-  });
-
-  it("says whether it may have gone, as the connection was lost or was already down", async () => {
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          throw lostCommand();
-        },
-        "aula_connect/unsettled/check": () => ({ result: "not_done" }),
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({
-      status: "notSent",
-      reason: "stopped",
-    });
-    expect(result(card)).toBe(
-      "Forbindelsen til Home Assistant blev afbrudt, så det kan ikke ses, om Faster Ruth blev tilføjet for Ida. Ingen tider er sendt. Tjek igen",
-    );
-    await tap(card, "dialog .check-again button");
-    await settled(card);
-    recordsFor(hass.connection).delete(IDA, TODAY);
-    await settled(card);
-    hass.connection.connected = false;
-    await pickName(card, "Moster Ane");
-    await save(card);
-    expect(recordsFor(hass.connection).get(IDA, TODAY)).toMatchObject({
-      status: "notSent",
-      reason: "stopped",
-    });
-    expect(result(card)).toBe(
-      "Moster Ane blev ikke tilføjet for Ida: forbindelsen til Home Assistant er afbrudt, så intet blev sendt.",
-    );
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-  });
-});
-
-describe("a name's add whose answer was lost, found done", () => {
-  it("is said added once", async () => {
-    const { card, hass } = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": () => {
-          throw lostCommand();
-        },
-        "aula_connect/unsettled/check": () => ({ result: "done" }),
-      }),
-    });
-    await tap(card, row(1001, TODAY));
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    await tap(card, "dialog .check-again button");
-    await settled(card);
-    expect(sent(hass, "unsettled/check")).toHaveLength(1);
-    expect(result(card).split("Faster Ruth er tilføjet")).toHaveLength(2);
-  });
-});
-
-describe("the times waiting for a name's add that may have gone", () => {
-  async function lostAdd(found: "done" | "not_done") {
-    const mounted = await presence({
-      config: { children: [1001] },
-      commands: commands({
-        "aula_connect/pickup/create": (message) => {
-          if (message.name === "Faster Ruth") throw lostCommand();
-          return { after_error: false };
-        },
-        "aula_connect/unsettled/check": () => ({ result: found }),
-      }),
-    });
-    const { card } = mounted;
-    await tap(card, row(1001, TODAY));
-    await pickName(card, "Faster Ruth");
-    await save(card);
-    return mounted;
-  }
-
-  it("are not offered while the add is not settled, its Tjek igen shown", async () => {
-    const { card, hass } = await lostAdd("not_done");
-    expect(texts(card, "dialog .kg-held .check-again button")).toEqual(["Tjek igen"]);
-    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("true");
-    expect(texts(card, "#kg-save-note")).toEqual([
-      "Kan gemmes, når det er tjekket, om Faster Ruth blev tilføjet.",
-    ]);
-    await pickName(card, "Moster Ane");
-    await tap(card, "dialog .kg-save");
-    await settled(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-  });
-
-  it("are offered again with the add once it is found not done", async () => {
-    const { card, hass } = await lostAdd("not_done");
-    await tap(card, "dialog .check-again button");
-    await settled(card);
-    expect(find(card, "dialog .kg-save").getAttribute("aria-disabled")).toBe("false");
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(2);
-  });
-
-  it("go alone once the add is found done", async () => {
-    const { card, hass } = await lostAdd("done");
-    await tap(card, "dialog .check-again button");
-    await settled(card);
-    await save(card);
-    expect(sent(hass, "pickup/create")).toHaveLength(1);
-    expect(sent(hass, "plan/save")).toHaveLength(1);
   });
 });
 

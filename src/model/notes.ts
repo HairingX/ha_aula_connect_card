@@ -37,7 +37,7 @@ export function noteView(note: Task, namer: SubjectNamer): NoteView {
   const title = note.title?.trim();
   return {
     note,
-    subject: subject === "" ? undefined : namer(subject),
+    subject: subject === "" ? undefined : namer(subject, note.subject_key),
     title: title === undefined || title === "" ? undefined : title,
     text: htmlToText(note.content),
   };

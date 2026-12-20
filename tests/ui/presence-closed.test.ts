@@ -4,12 +4,13 @@ import "../../src/index.ts";
 import { recordsFor } from "../../src/ui/records.ts";
 import { OPENING_HOURS } from "../fixtures/family.ts";
 import { plansOf } from "../fixtures/plans.ts";
-import { all } from "../fixtures/mount.ts";
+import { all, unmountAll } from "../fixtures/mount.ts";
 import { find, settled, tap, texts } from "./family-helpers.ts";
 import {
   commands,
   FRIDAY,
   presence,
+  row,
   sent,
   usePresenceTests,
   type Commands,
@@ -79,6 +80,29 @@ const CLOSED_FRIDAY = {
 function segments(card: Awaited<ReturnType<typeof presence>>["card"]): string[] {
   return all(card, ".kg-segment").map((button) => plain(button.textContent).trim());
 }
+
+describe("whether a day may be planned", () => {
+  it("follows its coming and going's lock, whatever kind of day it is", async () => {
+    const { card } = await presence({ day: off("vacation", [1001]) });
+    await tap(card, ".kg-segment", "I morgen");
+    expect(all(card, `button${row(1001, FRIDAY)}`)).toHaveLength(1);
+    expect(find(card, row(1001, FRIDAY)).textContent).not.toContain("Kan ikke planlægges");
+    unmountAll();
+    const { card: locked } = await presence({ commands: friday("vacation", [1001]) });
+    await tap(locked, ".kg-segment", "I morgen");
+    expect(all(locked, `button${row(1001, FRIDAY)}`)).toEqual([]);
+  });
+
+  it("follows the lock alone where Aula Connect says the guardian has no custody", async () => {
+    const { card } = await presence({
+      commands: commands({
+        "aula_connect/plan/subscribe": (message) => ({ ...plansOf(message), custody: false }),
+      }),
+    });
+    await tap(card, ".kg-segment", "I morgen");
+    expect(all(card, `button${row(1001, FRIDAY)}`)).toHaveLength(1);
+  });
+});
 
 describe("a day every child shown is off, in Times", () => {
   it("is passed over as the next school day on the switch", async () => {

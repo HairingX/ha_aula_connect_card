@@ -7,6 +7,7 @@
 
 import { localTime, timeZone, useAmPm } from "./dates.ts";
 import { cardLanguage, translator, type Translate } from "./i18n.ts";
+import { DEFAULT_LIMITS, type Limits } from "./limits.ts";
 import type { Day, HassLocale, HomeAssistant } from "./types.ts";
 
 /** The user's settings and the time now. */
@@ -29,6 +30,8 @@ export interface ViewContext {
   readonly today: Day;
   /** The minutes since `today`'s midnight on the clock in `dayZone`. */
   readonly minute: number;
+  /** The bounds Aula Connect holds requests to, which the inputs are shaped by. */
+  readonly limits: Limits;
   /**
    * Where the window shown was opened from another window: going back to that one, as it was
    * left, and closing every window. Undefined for a window opened from the card itself.
@@ -49,8 +52,16 @@ function locale(hass: HomeAssistant): HassLocale {
   return { ...hass.locale, language: hass.locale.language || hass.language };
 }
 
-/** Returns the view context of `hass` at `now`, today being of `dayZone`'s clock. */
-export function viewContext(hass: HomeAssistant, now: Date, dayZone: string): ViewContext {
+/**
+ * Returns the view context of `hass` at `now`, today being of `dayZone`'s clock, with the bounds
+ * Aula Connect told.
+ */
+export function viewContext(
+  hass: HomeAssistant,
+  now: Date,
+  dayZone: string,
+  limits: Limits = DEFAULT_LIMITS,
+): ViewContext {
   const zone = timeZone(hass);
   const { day, minute } = localTime(now, dayZone);
   const settings = locale(hass);
@@ -64,6 +75,7 @@ export function viewContext(hass: HomeAssistant, now: Date, dayZone: string): Vi
     dayZone,
     today: day,
     minute,
+    limits,
   };
 }
 

@@ -141,12 +141,13 @@ describe("how a lesson at another's time goes into it", () => {
     start: string,
     end: string,
     names = subjectNamer([]),
+    support = false,
   ): LessonRow => {
     const first = rows.find((row): row is LessonRow => row.kind === "lesson");
     if (!first) throw new Error("no lesson");
     return {
       ...first,
-      subject: names(title),
+      subject: names(title, null, support),
       also: [],
       block: {
         ...first.block,
@@ -166,7 +167,7 @@ describe("how a lesson at another's time goes into it", () => {
 
   it("joins a second teacher into every lesson it overlaps, however far it runs", () => {
     const rows = content();
-    expect(lanes([...rows, lesson(rows, "2Lær", "08:30", "10:30")])).toEqual([
+    expect(lanes([...rows, lesson(rows, "2Lær", "08:30", "10:30", undefined, true)])).toEqual([
       ["Matematik, 2 lærere", "Dansk, 2 lærere", "Dansk, 2 lærere", "Engelsk", "Historie"],
     ]);
   });
@@ -196,14 +197,16 @@ describe("how a lesson at another's time goes into it", () => {
       lanes([
         ...content(names),
         lesson(rows, "Tysk", "08:00", "08:45", names),
-        lesson(rows, "2Lær", "08:00", "08:45", names),
+        lesson(rows, "2Lær", "08:00", "08:45", names, true),
       ]),
     ).toEqual([["Matematik", "Dansk", "Dansk", "Engelsk", "Historie"], ["Tysk"], ["2 lærere"]]);
   });
 
   it("keeps a second teacher with no lesson to join as a lesson of its own", () => {
     const rows = content();
-    expect(lanes([lesson(rows, "2Lær", "14:00", "15:00")])).toEqual([["2 lærere"]]);
+    expect(lanes([lesson(rows, "2Lær", "14:00", "15:00", undefined, true)])).toEqual([
+      ["2 lærere"],
+    ]);
   });
 });
 

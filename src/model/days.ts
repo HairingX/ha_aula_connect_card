@@ -23,6 +23,8 @@ export interface DayView {
   readonly day: Day;
   /** Whether the data covers the day; an unknown day is not yet loaded, not empty. */
   readonly known: boolean;
+  /** Whether Aula Connect could not read the day's lessons or events, so that it has none of them. */
+  readonly unread: boolean;
   /** The lessons, in the order they begin. */
   readonly lessons: readonly Lesson[];
   /** The week plan's notes for the day, as Meebook sends them. */
@@ -121,6 +123,7 @@ export function buildDays(data: WeekData | undefined, range: DayRange, zone: str
     return {
       day,
       known: data !== undefined && data.start <= day && day < data.end,
+      unread: data !== undefined && (data.lessons === null || data.events === null),
       lessons: [] as Lesson[],
       notes: [] as Task[],
       events: [] as CalendarEvent[],
@@ -130,19 +133,19 @@ export function buildDays(data: WeekData | undefined, range: DayRange, zone: str
   });
   if (!data) return days;
   const byDay = new Map(days.map((view) => [view.day, view]));
-  for (const lesson of [...data.lessons].sort((a, b) => startTime(a) - startTime(b))) {
+  for (const lesson of [...(data.lessons ?? [])].sort((a, b) => startTime(a) - startTime(b))) {
     const begins = instant(lesson.start);
     if (begins) byDay.get(dayOf(begins, zone))?.lessons.push(lesson);
   }
-  for (const event of [...data.events].sort(eventOrder)) {
+  for (const event of [...(data.events ?? [])].sort(eventOrder)) {
     for (const day of eventDays(event, zone)) byDay.get(day)?.events.push(event);
   }
-  for (const note of data.tasks) byDay.get(note.date)?.notes.push(note);
-  for (const birthday of data.birthdays) byDay.get(birthday.date)?.birthdays.push(birthday);
+  for (const note of data.tasks ?? []) byDay.get(note.date)?.notes.push(note);
+  for (const birthday of data.birthdays ?? []) byDay.get(birthday.date)?.birthdays.push(birthday);
   return days;
 }
 
-/** Tells whether a day has lessons. */
+/** Tells whether a day has a lesson Aula Connect says is held. */
 export function heldLessons(view: DayView): boolean {
-  return view.lessons.length > 0;
+  return view.lessons.some((lesson) => lesson.held === true);
 }

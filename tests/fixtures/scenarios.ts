@@ -6,6 +6,7 @@
  */
 
 import type { Child, DayRange, Task, WeekData } from "../../src/core/types.ts";
+import { subjectKeyOf } from "./keys.ts";
 import { oskarData } from "./oskar.ts";
 import {
   allDay,
@@ -25,6 +26,9 @@ import {
   without,
   ZONE,
   type Subjects,
+  held,
+  lessonOf,
+  weekPlans,
 } from "./week.ts";
 
 /** A moment to show. */
@@ -74,7 +78,7 @@ const EMMA_SUBJECTS: Subjects = {
 /** Returns Emma's fortnight from Monday `monday`: short days, with sports on Thursday. */
 export function emmaData(monday: string): WeekData {
   return {
-    week_plan: true,
+    weeks: weekPlans(monday, plusDays(monday, 14)),
     start: monday,
     end: plusDays(monday, 14),
     lessons: timetable(
@@ -104,6 +108,7 @@ export function emmaData(monday: string): WeekData {
         title: null,
         content: "Vi synger for de andre klasser. Husk blokfløjte.",
         subject: "Musik",
+        subject_key: subjectKeyOf("Musik"),
         group: "1.A",
         author: "Sofie Nørgaard",
         done: false,
@@ -167,7 +172,10 @@ export const SCENARIOS: readonly Scenario[] = [
       const empty = without(data, "2026-10-27", "2026-10-27");
       return {
         ...empty,
-        events: [...empty.events, allDay("m1", "Motionsdag", "event", "2026-10-27", "2026-10-27")],
+        events: [
+          ...held(empty.events),
+          allDay("m1", "Motionsdag", "event", "2026-10-27", "2026-10-27"),
+        ],
       };
     }),
   ),
@@ -196,8 +204,18 @@ export const SCENARIOS: readonly Scenario[] = [
     "19:30",
     fortnight(
       "2026-10-26",
-      (data) => ({ ...data, week_plan: false, tasks: [], birthdays: [] }),
-      (data) => ({ ...data, week_plan: false, tasks: [], birthdays: [] }),
+      (data) => ({
+        ...data,
+        weeks: weekPlans(data.start, data.end, "none"),
+        tasks: [],
+        birthdays: [],
+      }),
+      (data) => ({
+        ...data,
+        weeks: weekPlans(data.start, data.end, "none"),
+        tasks: [],
+        birthdays: [],
+      }),
     ),
   ),
   scenario(
@@ -209,7 +227,10 @@ export const SCENARIOS: readonly Scenario[] = [
       const closed = without(data, "2026-11-02", "2026-11-02");
       return {
         ...closed,
-        events: [...closed.events, allDay("f1", "Fridag", "holiday", "2026-11-02", "2026-11-02")],
+        events: [
+          ...held(closed.events),
+          allDay("f1", "Fridag", "holiday", "2026-11-02", "2026-11-02"),
+        ],
       };
     }),
     "2026-10-26",
@@ -246,7 +267,7 @@ export const SCENARIOS: readonly Scenario[] = [
       return {
         ...closed,
         events: [
-          ...closed.events,
+          ...held(closed.events),
           allDay(
             "lh",
             "Kristi himmelfartsferie og planlægningsdage",
@@ -300,7 +321,7 @@ export const SCENARIOS: readonly Scenario[] = [
     fortnight("2026-10-26", (data) => ({
       ...data,
       events: [
-        ...data.events,
+        ...held(data.events),
         timed("t1", "Morgensang i salen", "08:00", "08:20", "event"),
         timed("t2", "Tandlæge", "09:30", "10:00", "event"),
         timed("t3", "Bibliotek med 3.B", "11:00", "11:45", "excursion"),
@@ -313,7 +334,10 @@ export const SCENARIOS: readonly Scenario[] = [
     "Thursday 19:30: Ida's parent–teacher meetings and a party on Friday afternoon",
     "2026-10-29",
     "19:30",
-    fortnight("2026-10-26", (data) => ({ ...data, events: [...data.events, MEETING, PARTY] })),
+    fortnight("2026-10-26", (data) => ({
+      ...data,
+      events: [...held(data.events), MEETING, PARTY],
+    })),
   ),
   scenario(
     "thu-1930-two-teachers",
@@ -322,7 +346,7 @@ export const SCENARIOS: readonly Scenario[] = [
     "19:30",
     fortnight("2026-10-26", (data) => ({
       ...data,
-      lessons: data.lessons.flatMap((lesson) =>
+      lessons: held(data.lessons).flatMap((lesson) =>
         lesson.start.startsWith("2026-10-30") && lesson.start < "2026-10-30T10:00"
           ? [lesson, { ...lesson, id: Number(lesson.id) * 100 + 2, title: "2Lær", teachers: [] }]
           : [lesson],
@@ -337,7 +361,7 @@ export const SCENARIOS: readonly Scenario[] = [
     fortnight("2026-10-26", (data) => ({
       ...data,
       tasks: [
-        ...data.tasks,
+        ...held(data.tasks),
         {
           ...note("2026-10-30", 221, "comment", "Historie", LONG_PLAN),
           title: "Tur til skoven",
@@ -378,7 +402,10 @@ export const SCENARIOS: readonly Scenario[] = [
       );
       return {
         ...away,
-        events: [...away.events, allDay("jul", "Juleferie", "holiday", "2026-12-19", "2027-01-03")],
+        events: [
+          ...held(away.events),
+          allDay("jul", "Juleferie", "holiday", "2026-12-19", "2027-01-03"),
+        ],
       };
     },
     "2026-12-28",
@@ -404,8 +431,11 @@ export const SCENARIOS: readonly Scenario[] = [
     "10:00",
     fortnight("2026-10-26", (data) => ({
       ...data,
-      birthdays: [...data.birthdays, { date: "2026-10-31", name: "Karl" }],
-      events: [...data.events, allDay("we", "Spejdertur", "event", "2026-10-31", "2026-11-01")],
+      birthdays: [...held(data.birthdays), { date: "2026-10-31", name: "Karl" }],
+      events: [
+        ...held(data.events),
+        allDay("we", "Spejdertur", "event", "2026-10-31", "2026-11-01"),
+      ],
     })),
   ),
   scenario(
@@ -418,7 +448,7 @@ export const SCENARIOS: readonly Scenario[] = [
       return {
         ...away,
         events: [
-          ...away.events,
+          ...held(away.events),
           {
             id: 801,
             start: local("2026-11-03", "08:00"),
@@ -456,8 +486,8 @@ function saturdayLesson(data: WeekData): WeekData {
   return {
     ...data,
     lessons: [
-      ...data.lessons,
-      {
+      ...held(data.lessons),
+      lessonOf({
         id: 802,
         start: local("2026-10-31", "09:00"),
         end: local("2026-10-31", "12:00"),
@@ -465,7 +495,7 @@ function saturdayLesson(data: WeekData): WeekData {
         teachers: ["Jonas Berg Vestergaard"],
         location: "HAL - Idrætshal",
         status: null,
-      },
+      }),
     ],
   };
 }
@@ -480,7 +510,7 @@ function holiday(
   const away = without(data(monday), first, last);
   return {
     ...away,
-    events: [...away.events, allDay(`h-${last}`, "Efterårsferie", "holiday", first, last)],
+    events: [...held(away.events), allDay(`h-${last}`, "Efterårsferie", "holiday", first, last)],
   };
 }
 
@@ -489,7 +519,7 @@ function reminders(data: WeekData): WeekData {
   const fri = "2026-10-30";
   return {
     ...data,
-    tasks: data.tasks
+    tasks: held(data.tasks)
       .filter((task) => task.date !== fri)
       .concat([
         note(
@@ -525,9 +555,9 @@ function crowded(data: WeekData, count: number, names: readonly string[]): WeekD
   );
   return {
     ...data,
-    events: [...data.events, ...extra],
+    events: [...held(data.events), ...extra],
     birthdays: [
-      ...data.birthdays.filter((birthday) => birthday.date !== "2026-10-30"),
+      ...held(data.birthdays).filter((birthday) => birthday.date !== "2026-10-30"),
       ...names.map((name) => ({ date: "2026-10-30", name })),
     ],
   };
@@ -554,6 +584,7 @@ function note(date: string, id: number, type: string, subject: string, content: 
     title: null,
     content,
     subject,
+    subject_key: subjectKeyOf(subject),
     group: "3.B",
     author: "Karen Lund",
     done: false,
@@ -562,7 +593,11 @@ function note(date: string, id: number, type: string, subject: string, content: 
 
 /** Removes the notes from `first` on: a week plan not yet in Aula. */
 function noPlanFrom(first: string): (data: WeekData) => WeekData {
-  return (data) => ({ ...data, tasks: data.tasks.filter((task) => task.date < first) });
+  return (data) => ({
+    ...data,
+    weeks: data.weeks.map((week) => (week.start < first ? week : { ...week, plan: "empty" })),
+    tasks: held(data.tasks).filter((task) => task.date < first),
+  });
 }
 
 // Friday 30 October with long names, many notes, a long link and abbreviations in the notes.
@@ -570,10 +605,10 @@ function stress(data: WeekData): WeekData {
   const fri = "2026-10-30";
   return {
     ...data,
-    lessons: data.lessons
+    lessons: held(data.lessons)
       .filter((lesson) => !lesson.start.startsWith(fri))
       .concat([
-        {
+        lessonOf({
           id: 803,
           start: local(fri, "08:00"),
           end: local(fri, "09:30"),
@@ -581,8 +616,8 @@ function stress(data: WeekData): WeekData {
           teachers: ["Karen Lund"],
           location: "Fællesrummet ved indskolingen (bygning C, 1. sal)",
           status: "substitute",
-        },
-        {
+        }),
+        lessonOf({
           id: 804,
           start: local(fri, "10:05"),
           end: local(fri, "11:35"),
@@ -590,8 +625,8 @@ function stress(data: WeekData): WeekData {
           teachers: ["Lars Krogh"],
           location: "Sløjd",
           status: null,
-        },
-        {
+        }),
+        lessonOf({
           id: 805,
           start: local(fri, "12:10"),
           end: local(fri, "13:40"),
@@ -599,9 +634,9 @@ function stress(data: WeekData): WeekData {
           teachers: ["Pia Sand"],
           location: "B12",
           status: null,
-        },
+        }),
       ]),
-    tasks: data.tasks
+    tasks: held(data.tasks)
       .filter((task) => task.date !== fri)
       .concat([
         note(
@@ -648,7 +683,7 @@ function stress(data: WeekData): WeekData {
           "Vi ser filmen. Husk madpakke – vi spiser i klassen. Tag gerne en pude med.",
         ),
       ]),
-    events: data.events.concat([
+    events: held(data.events).concat([
       {
         id: 806,
         start: fri,
@@ -666,7 +701,10 @@ function holidayOskar(monday: string): WeekData {
   const data = without(oskarData(monday), "2026-10-10", "2026-10-18");
   return {
     ...data,
-    events: [...data.events, allDay("h42", "Efterårsferie", "holiday", "2026-10-10", "2026-10-18")],
+    events: [
+      ...held(data.events),
+      allDay("h42", "Efterårsferie", "holiday", "2026-10-10", "2026-10-18"),
+    ],
   };
 }
 

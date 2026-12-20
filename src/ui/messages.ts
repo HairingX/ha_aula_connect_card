@@ -100,20 +100,13 @@ interface ThreadWindow {
   text: string;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
-  /** Whether the window knows whether the thread is read: it is listed, or Aula Connect told it. */
-  told: boolean;
-  /** The oldest of the messages not yet read, by the thread's read mark as it opened. */
+  /** The oldest of the messages not yet read, as Aula Connect told it as the thread opened. */
   firstUnread: string | undefined;
 }
 
-/**
- * The oldest message of a page not yet read: the one after the message the thread was read to,
- * or the oldest on the page where that is further back or none was.
- */
-export function firstUnread({ thread, messages, lastRead }: ThreadPage): string | undefined {
-  if (!thread || thread.read || lastRead === undefined) return undefined;
-  const at = messages.findIndex((message) => message.id === lastRead);
-  return messages[(at < 0 ? messages.length : at) - 1]?.id;
+/** The oldest message of a page, the newest first, that Aula Connect says is not read. */
+export function firstUnread({ messages }: ThreadPage): string | undefined {
+  return messages.findLast((message) => message.unread)?.id;
 }
 
 function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
@@ -144,19 +137,15 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
 
 // A thread opened by its id is what Aula Connect tells of it, and its newest message.
 function found(open: ThreadWindow, thread: ThreadPage["thread"], time: string | undefined): void {
-  const known = thread ?? { ...open.item.thread, read: true };
   const at = time === undefined ? undefined : instant(time);
   open.item = {
     ...open.item,
-    thread: { ...open.item.thread, ...known, ...(time === undefined ? {} : { time }) },
-    unread: !known.read,
-    children: open.shown.filter(
-      (child) => known.children.length === 0 || known.children.includes(child.child_id),
-    ),
+    thread: { ...open.item.thread, ...thread, ...(time === undefined ? {} : { time }) },
+    unread: !thread.read,
+    children: open.shown.filter((child) => thread.children.includes(child.child_id)),
     ...(at ? { at } : {}),
   };
-  open.unread = !known.read;
-  open.told = thread !== null;
+  open.unread = !thread.read;
   open.found = true;
 }
 
@@ -354,8 +343,6 @@ function readPart(
     changed(item.thread.id, !open.unread);
   };
   follow(state, step);
-  // A read thread offers to be marked unread only once Aula Connect has told that it is read.
-  if (!unread && !open.told) return DONE;
   const go = whileOnline(state, WINDOW_WAIT);
   return {
     above: html`${stepFailure(state, step, ctx)}${listedNotes(
@@ -481,7 +468,6 @@ function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): 
     reply: { busy: false, error: undefined, done: false },
     text: "",
     unread: item.unread,
-    told: known,
     firstUnread: undefined,
   };
 }

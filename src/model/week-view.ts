@@ -131,6 +131,8 @@ export interface WeekSection {
   readonly relation: number;
   /** Whether the data does not cover it yet: it is loading, not empty. */
   readonly loading: boolean;
+  /** Whether its lessons or events could not be read, so that its days show only the rest. */
+  readonly unread: boolean;
   /** Why its data could not be had, when it could not. */
   readonly error: unknown;
   /** Its rows, in date order after the folded days. */
@@ -200,6 +202,7 @@ function week(
     error: undefined,
     changes: rules.changes.filter((change) => covers(change, start, addDays(start, 6))),
     namer: rules.namer,
+    unread: views.some((view) => view.unread),
   };
   if (views.some((view) => !view.known)) {
     return { ...section, error, loading: true, rows: [], notYet: undefined };

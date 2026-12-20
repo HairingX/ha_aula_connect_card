@@ -182,6 +182,16 @@ afterEach(() => {
 });
 
 describe("answering an invitation", () => {
+  it("says how many can come with the answer as Aula Connect tells it, never as places left", async () => {
+    const full = { max: 10, taken: 10, max_answer: 2, adult_count: 2, child_count: 0 };
+    const told: Told = { events: { 4712: { answer: "accepted", participants: full } } };
+    const { card } = await openEvent(4712, told);
+    await tap(card, "dialog .event-act button", "Skift svar");
+    await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
+    expect(windowText(card)).toContain("Op til 2 kan deltage med jeres svar");
+    expect(windowText(card)).not.toContain("tilbage");
+  });
+
   it("sends the answer chosen, with how many come, once, by the button that names it", async () => {
     const told: Told = { events: { 4712: {} } };
     const answered: { release: (value: unknown) => void } = { release: () => undefined };
@@ -202,9 +212,8 @@ describe("answering an invitation", () => {
     expect(sendButton(card).disabled).toBe(true);
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
     expect(texts(card, "dialog .counter")).toEqual(["Voksne 0", "Børn 0"]);
-    expect(windowText(card)).toContain("19 pladser tilbage af 60");
-    expect(windowText(card)).toContain("Skriv, hvor mange der deltager: mindst én.");
-    expect(sendButton(card).disabled).toBe(true);
+    expect(windowText(card)).toContain("Op til 19 kan deltage med jeres svar");
+    expect(sendButton(card).disabled).toBe(false);
     const plus = (name: string): Promise<void> =>
       tap(card, `dialog .counter button[aria-label="Flere ${name}"]`);
     await plus("voksne");
@@ -260,7 +269,7 @@ describe("answering an invitation", () => {
     expect(texts(card, "dialog .counter")).toEqual(["Voksne 20", "Børn 0"]);
     expect(find(card, 'dialog .counter button[aria-label="Flere voksne"]').disabled).toBe(true);
     expect(find(card, 'dialog .counter button[aria-label="Færre børn"]').disabled).toBe(true);
-    expect(windowText(card)).not.toContain("pladser tilbage");
+    expect(windowText(card)).not.toContain("kan deltage med jeres svar");
     expect(sendButton(card).textContent.trim()).toBe("Send svar: Deltager, 20 voksne");
     await tap(card, "dialog .event-act .text-button", "Annullér");
     expect(texts(card, "dialog .event-act .window-actions button")).toEqual(["Skift svar"]);
@@ -310,19 +319,30 @@ describe("answering an invitation", () => {
     ]);
   });
 
-  it("says there is no room for as many as chosen", async () => {
+  it("sends as many as chosen, and says Aula Connect's refusal where there is no room", async () => {
     const told: Told = {
       events: {
         4712: { participants: { max: 60, taken: 60, free: 0, adult_count: 1, child_count: 0 } },
       },
     };
-    const { card } = await openEvent(4712, told);
+    const { card, hass } = await openEvent(4712, told, {
+      commands: {
+        "aula_connect/event/answer": () => {
+          throw wsError("service_validation_error", "x", "event_participants_too_many", {
+            room: "1",
+          });
+        },
+      },
+    });
     await tap(card, '[aria-labelledby="answer-choice"] .choice', "Deltager");
-    expect(windowText(card)).not.toContain("Der er kun");
-    expect(sendButton(card).disabled).toBe(false);
     await tap(card, 'dialog .counter button[aria-label="Flere børn"]');
-    expect(windowText(card)).toContain("Der er kun 1 plads tilbage.");
-    expect(sendButton(card).disabled).toBe(true);
+    expect(sendButton(card).disabled).toBe(false);
+    sendButton(card).click();
+    await settled(card);
+    await settled(card);
+    expect(calls(hass, "event/answer")).toHaveLength(1);
+    expect(windowText(card)).toContain("Intet blev sendt: der er kun plads til 1 mere.");
+    expect(sendButton(card).disabled).toBe(false);
   });
 
   it("says an answer Aula did not take was not given, and offers it again", async () => {
@@ -1027,7 +1047,7 @@ describe("a repeating event from the week", () => {
     const data = scenarioNamed("thu-1930-meeting").data(child);
     return {
       ...data,
-      events: data.events.map((event) =>
+      events: (data.events ?? []).map((event) =>
         event.id === 4712 ? { ...event, occurrence: SHOWN } : event,
       ),
     };
@@ -1062,14 +1082,14 @@ describe("a repeating event from the week", () => {
       config: { children: [1001] },
       week: (child) => {
         const data = repeating(child);
-        const party = present(data.events.find((event) => event.id === 4712));
+        const party = present((data.events ?? []).find((event) => event.id === 4712));
         const next = {
           ...party,
           start: local(NEXT, "15:00"),
           end: local(NEXT, "17:00"),
           occurrence: NEXT,
         };
-        return { ...data, events: [...data.events, next] };
+        return { ...data, events: [...(data.events ?? []), next] };
       },
       setup: byOccurrence,
     });
@@ -1132,7 +1152,6 @@ describe("the overview", () => {
       }),
       "aula_connect/notification/list": (message) => ({
         kind: message.kind,
-        clearable: true,
         notifications: items(),
         message_notification_count: 0,
       }),

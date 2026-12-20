@@ -42,12 +42,10 @@ describe("translator", () => {
 
   it("ends a sentence on a value written short with one full stop", () => {
     const da = translator("da");
-    expect(da("kgEndBefore", { day: "tor. 5. nov." })).toBe(
-      "Slutdatoen kan ikke være før tor. 5. nov.",
+    expect(da("kgSavedFor", { names: "Ida", day: "tor. 5. nov." })).toBe(
+      "Gemt for Ida tor. 5. nov.",
     );
-    expect(da("kgEndBefore", { day: "5 November" })).toBe(
-      "Slutdatoen kan ikke være før 5 November.",
-    );
+    expect(da("kgSavedFor", { names: "Ida", day: "5 November" })).toBe("Gemt for Ida 5 November.");
   });
 });
 
