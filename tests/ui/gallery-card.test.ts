@@ -846,7 +846,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
   });
 
-  it("leaves a touch on a video to its controls, and steps by a swipe beside it, never zooming it", async () => {
+  it("steps by a swipe on a video, playing or not, and never zooms it", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -855,8 +855,6 @@ describe("an album's window", () => {
     sized(card, 400, 300);
     const video = { selector: " video" };
     await twice(card, video);
-    vi.advanceTimersByTime(DOUBLE_TAP);
-    await settled(card);
     pointer(card, "pointerdown", { ...video, x: 150 });
     pointer(card, "pointerdown", { ...video, x: 250, id: 2 });
     pointer(card, "pointermove", { ...video, x: 350, id: 2 });
@@ -867,20 +865,18 @@ describe("an album's window", () => {
     present(root(card).querySelector("dialog .viewer-stage")).dispatchEvent(wheel);
     await settled(card);
     expect(wheel.defaultPrevented).toBe(false);
-    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
-    // Dragged along its seek bar, it does not step.
     await swipeOn(card, -200, 0, video);
-    expect(texts(card, "dialog .viewer-count")).toEqual(["Video 3 af 5"]);
-    pointer(card, "pointerdown", { x: 150 });
-    pointer(card, "pointerdown", { x: 250, id: 2 });
-    pointer(card, "pointermove", { x: 350, id: 2 });
-    pointer(card, "pointerup", { x: 350, id: 2 });
-    pointer(card, "pointerup", { x: 150 });
-    await settled(card);
-    expect(all(card, "dialog .viewer-stage.is-zoomed")).toEqual([]);
-    await swipeOn(card, -200, 0);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 4 af 5"]);
+    await swipeOn(card, 200, 0);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Video 3 af 5"]);
+    touchOnce(card, video);
+    await tap(card, "dialog .viewer-stage video");
+    expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
+    await swipeOn(card, 200, 0, video);
+    expect(texts(card, "dialog .viewer-count")).toEqual(["Billede 2 af 5"]);
+    // What the video hid as it played is over the picture again.
+    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
   });
 
   it("keeps a zoomed picture within its edges when the screen is turned, and lets go when it closes", async () => {
@@ -1087,7 +1083,7 @@ describe("an album's window", () => {
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
   });
 
-  it("hides what is over the picture on a tap, and shows it again on the next, but not for a video's", async () => {
+  it("hides what is over the picture on a tap, and shows it again on the next", async () => {
     const { card } = await mount(GALLERY, "thu-1000", { commands: commands() });
     await tap(card, ALBUM_ONE);
     await settled(card);
@@ -1110,15 +1106,6 @@ describe("an album's window", () => {
     expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
     expect(all(card, "dialog .viewer-stage.is-zoomed")).toHaveLength(1);
     await once(card);
-    await tap(card, 'dialog [aria-label="Næste"]');
-    await tap(card, 'dialog [aria-label="Næste"]');
-    expect(all(card, "dialog video")).toHaveLength(1);
-    await once(card, { selector: " video" });
-    expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
-    // Beside the video, as where there is no picture, a tap waits for no second.
-    touchOnce(card);
-    await settled(card);
-    expect(all(card, "dialog.viewer.is-bare")).toHaveLength(1);
     await tap(card, 'dialog .viewer-bar [aria-label="Alle billeder"]');
     await tap(card, "dialog .gallery-thumb");
     expect(all(card, "dialog.viewer.is-bare")).toEqual([]);
@@ -1314,7 +1301,7 @@ describe("an album's window", () => {
       await settled(card);
     };
     const media = (attribute: string) =>
-      root(card).querySelector("dialog .viewer-media")?.getAttribute(attribute);
+      root(card).querySelector("dialog .viewer-stage :is(img, video)")?.getAttribute(attribute);
     await tap(card, "dialog .gallery-thumb");
     expect(media("poster")).toBeNull();
     await next();

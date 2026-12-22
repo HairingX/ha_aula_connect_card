@@ -161,9 +161,14 @@ export class Zoom {
     this.second = false;
   }
 
-  /** Takes a pointer coming down on the stage; one on a video is the video's own, for its controls. */
+  /** Whether the last finger or mouse moved the picture before it was lifted, and so was no tap. */
+  get dragged(): boolean {
+    return this.moved;
+  }
+
+  /** Takes a pointer coming down on the stage. */
   down(event: PointerEvent, hooks: Hooks): void {
-    if (event.button !== 0 || event.target instanceof HTMLVideoElement) return;
+    if (event.button !== 0) return;
     const stage = event.currentTarget as Element;
     const picture = stage.querySelector(".viewer-media");
     const point = { x: event.clientX, y: event.clientY };

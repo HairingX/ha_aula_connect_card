@@ -4165,6 +4165,50 @@ export const family = css`
     transition: transform 0.2s ease;
     animation: viewer-in 0.2s ease-out;
   }
+  .viewer-media:has(> video) {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .viewer-media > video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .viewer-play {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    pointer-events: none;
+  }
+  .viewer-play ha-icon {
+    --mdc-icon-size: 44px;
+    width: 44px;
+    height: 44px;
+    color: inherit;
+  }
+  .viewer-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-2);
+    font-size: var(--aula-font-s);
+    font-variant-numeric: tabular-nums;
+  }
+  .viewer-controls input {
+    flex: 1;
+    min-width: 0;
+    height: var(--aula-target);
+    margin: 0;
+    accent-color: #fff;
+    cursor: pointer;
+  }
   .viewer-media.is-from-next {
     animation-name: viewer-from-next;
   }

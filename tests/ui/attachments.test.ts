@@ -142,7 +142,7 @@ describe("what is attached to a post", () => {
     await tap(card, "dialog .viewer-step.is-next");
     expect(location.search).toBe("?aula=postfile-9001-a3");
     expect(root(card).querySelector("dialog video")?.getAttribute("src")).toBe(fileAt("a3"));
-    expect(media(card, "poster")).toBe("/small/3");
+    expect(root(card).querySelector("dialog video")?.getAttribute("poster")).toBe("/small/3");
     const save = present(root(card).querySelector("dialog.viewer a[download]"));
     expect([save.getAttribute("href"), save.getAttribute("download")]).toEqual([
       fileAt("a3"),

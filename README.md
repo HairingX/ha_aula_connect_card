@@ -940,7 +940,9 @@ the **i** key, shows what Aula tells of the picture, in a sheet under it on a ph
 beside it on a wide screen: the album, its title and description, when it was added, by whom, and
 every child tagged, by name.
 **Download** saves the picture or
-the video, as it was added to Aula. A video the browser cannot play says so, and can still be
+the video, as it was added to Aula. A tap plays a video, and a tap while it plays shows or hides
+what is over it: at its foot it is played and paused, moved in by a slider, and its sound turned
+off. A swipe steps from it as from a picture. A video the browser cannot play says so, and can still be
 saved. **Full screen** hides the browser too, where it lets a page do so. As Aula does, where they allow it, opening an album tells Aula it was
 opened, which takes away its own notifications that it was shared or had pictures added, and
 opening an unseen picture tells Aula it was seen; nothing else is marked seen by being shown. An
