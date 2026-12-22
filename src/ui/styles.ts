@@ -4189,6 +4189,39 @@ export const family = css`
       transform: translateX(-15%);
     }
   }
+  /* A PDF's pages under each other, scrolled both ways once zoomed; two fingers are the box's own. */
+  .pdf-box {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+    background: #2b2b2d;
+    outline: none;
+  }
+  .pdf-pages {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--aula-space-2);
+    width: calc(min(100%, 960px) * var(--pdf-zoom, 1));
+    margin: 0 auto;
+    padding: calc(var(--aula-target) + max(var(--aula-space-4), env(safe-area-inset-top))) 0
+      env(safe-area-inset-bottom);
+  }
+  .pdf-page {
+    background: #fff;
+  }
+  .pdf-page canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .viewer.is-pdf .viewer-bar {
+    padding-bottom: var(--aula-space-2);
+    background: rgba(0, 0, 0, 0.75);
+  }
   .viewer-stage.is-zoomed .viewer-media {
     cursor: grab;
   }
@@ -4235,6 +4268,12 @@ export const family = css`
     color: #fff;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+  }
+  a.viewer-button {
+    text-decoration: none;
+  }
+  .viewer-button:disabled {
+    opacity: 0.4;
   }
   .viewer-button ha-icon {
     color: inherit;
@@ -4544,8 +4583,57 @@ export const family = css`
     padding: 0;
     list-style: none;
   }
+  .attached-media {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: var(--aula-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .attached-media:has(> :only-child) {
+    grid-template-columns: minmax(0, 260px);
+  }
+  .attached-media + .news-files {
+    margin-top: var(--aula-space-2);
+  }
+  .attached-open,
+  .attached-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .attached-open {
+    min-height: var(--aula-target);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--aula-accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .attached-save {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--aula-target);
+    height: var(--aula-target);
+    border-radius: 50%;
+    color: var(--aula-accent);
+  }
+  .news-files a {
+    color: var(--aula-accent);
+  }
+  .news-files audio {
+    flex: 1 0 100%;
+    min-width: 0;
+    height: 40px;
+  }
   .news-files li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--aula-space-2);
   }

@@ -880,6 +880,8 @@ a child Aula lets the guardian plan for.
 
 ![The news feed](docs/news-thu-1000-380-light-blue-en-US-2child.png)
 
+![A post with pictures and a letter attached](docs/news-thu-1000-380-light-blue-en-US-2child-attached.png)
+
 **News** shows the newest posts of Aula's news feed ("Overview") for the
 login the news comes through, in Aula's order - two logins' posts woven together by their time,
 each list kept in its order: each post's day, title, first words and
@@ -887,8 +889,13 @@ author, **Unread** on a post Aula counts unread, and **Important** on one marked
 it is, from its first day important to its last, as Aula shows it. Where the page shows more than one child, each post shows the faces and names
 of the children Aula relates it to; a child hidden in the
 children's bar hides the posts for it alone. A tap opens the post whole: its
-text, its last day important in its **Important** mark, its files, which open in Aula's own storage, and the groups it
-is shared with. Aula Connect keeps the posts for every screen alike: it reads them from Aula when
+text, its last day important in its **Important** mark, what is attached to it, and the groups it
+is shared with. Its pictures and videos are shown small under the text, and a tap opens one over
+the post as an album's does, stepping between the post's. A PDF opens over the post too, its pages
+under each other, and two fingers or the buttons at the top make it larger. A sound is played where
+it stands. **Download** beside a file, and at the top of what is opened, saves it to the device; a
+file of another kind, such as a Word document, can only be saved. The phone's back button goes back
+to the post. Nothing leaves the dashboard: Aula Connect reads a file from Aula when it is opened. Aula Connect keeps the posts for every screen alike: it reads them from Aula when
 the first screen shows them, and again only when Aula tells of a new post while one does, never at
 an interval, and sends each change to every screen; **Refresh**, at the top, has them read from Aula
 now. A post is unread while Aula counts it so; its window then has **Mark as read**, which tells Aula you have
@@ -933,8 +940,8 @@ the **i** key, shows what Aula tells of the picture, in a sheet under it on a ph
 beside it on a wide screen: the album, its title and description, when it was added, by whom, and
 every child tagged, by name.
 **Download** saves the picture or
-the video; where Aula's storage keeps the page from reading it, it opens on its own, to be saved
-from there. **Full screen** hides the browser too, where it lets a page do so. As Aula does, where they allow it, opening an album tells Aula it was
+the video, as it was added to Aula. A video the browser cannot play says so, and can still be
+saved. **Full screen** hides the browser too, where it lets a page do so. As Aula does, where they allow it, opening an album tells Aula it was
 opened, which takes away its own notifications that it was shared or had pictures added, and
 opening an unseen picture tells Aula it was seen; nothing else is marked seen by being shown. An
 album an address names that is no longer among the newest is read by its id. **Waiting for you** counts the albums with pictures unseen, as Aula counts its gallery, as the overview's **Pictures** tile does where `tabs` is off. Aula's
@@ -955,9 +962,10 @@ message, each list kept in its order - where Aula Connect lets you read them - e
 the newest message's first words, the children it is about and who started it; **Unread** on a thread you have not read, and **Sensitive** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
 when, by name, as Aula shows it - **You** for you - and what Aula notes,
-such as recipients changed. Under a message is what is attached to it - a file, a picture, a
-link - and a tap opens it, while Aula has it available at an address of the web, an email address
-or a phone number; a document of Aula's own says it opens in Aula. An unread thread has a line saying **Unread** above the first message
+such as recipients changed. Under a message is what is attached to it: its
+pictures, videos, sounds, PDFs and other files, shown, opened and saved as a post's are, stepping
+between those of the same message. A link opens in the browser, where it is an address of the web,
+an email address or a phone number; a document of Aula's own says it opens in Aula. An unread thread has a line saying **Unread** above the first message
 you have not read, as Aula marks it, and opens there; any other opens at the newest message. At its foot, staying there while the
 conversation scrolls, **Write to everyone in the thread…** takes a reply, and **Send reply to all**
 sends it, once, to everyone in the thread, where Aula Connect's options allow replying; where it fails, what was written stays to be sent again.
@@ -1148,9 +1156,9 @@ login it reads that kind through, your own first.
 
 | Window                            | Page             | Address                                                                       |
 | --------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
-| A post                            | News             | `?aula=post-<post>`                                                           |
+| A post, a file attached to it     | News             | `?aula=post-<post>`, `?aula=postfile-<post>-<file>`                           |
 | An album, a picture in it         | Pictures         | `?aula=album-<album>`, `?aula=picture-<album>-<id>`                           |
-| A thread                          | Messages         | `?aula=thread-<thread>`                                                       |
+| A thread, a file attached in it   | Messages         | `?aula=thread-<thread>`, `?aula=threadfile-<thread>-<file>`                   |
 | An event or a lesson              | Week             | `?aula=event-<id>`, with `?week=` its week; one time of a series `-<day>` too |
 | A vacation request                | Coming and going | `?aula=request-<id>`, the guardian's answer's id                              |
 | Reporting sick, Ferie/fri         | Coming and going | `?aula=sick`, `?aula=vacation`                                                |

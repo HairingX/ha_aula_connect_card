@@ -4,6 +4,8 @@ import { gzipSync } from "node:zlib";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { PDF_FILES } from "./src/ui/pdf-library.ts";
+
 const version = process.env.CARD_VERSION ?? "0.0.0";
 
 /**
@@ -131,6 +133,33 @@ function shortKeys(): Plugin {
   };
 }
 
+const PDF_LIBRARY = "node_modules/pdfjs-dist";
+
+/**
+ * What draws a PDF, by the name it has beside the bundle: read only once a PDF is opened, so it
+ * is no part of the bundle. The decoders are those of the pictures scanners write.
+ */
+export const PDF_ASSETS: Readonly<Record<string, string>> = {
+  [PDF_FILES.library]: `${PDF_LIBRARY}/legacy/build/pdf.min.mjs`,
+  [PDF_FILES.worker]: `${PDF_LIBRARY}/legacy/build/pdf.worker.min.mjs`,
+  "jbig2.wasm": `${PDF_LIBRARY}/wasm/jbig2.wasm`,
+  "openjpeg.wasm": `${PDF_LIBRARY}/wasm/openjpeg.wasm`,
+  "qcms_bg.wasm": `${PDF_LIBRARY}/wasm/qcms_bg.wasm`,
+};
+
+/** Puts what draws a PDF beside the bundle, as its own files. */
+function pdfFiles(): Plugin {
+  return {
+    name: "aula:pdf-files",
+    apply: "build",
+    generateBundle() {
+      for (const [fileName, from] of Object.entries(PDF_ASSETS)) {
+        this.emitFile({ type: "asset", fileName, source: readFileSync(from) });
+      }
+    },
+  };
+}
+
 /** The most the bundle may weigh: as it is served, and gzipped at zlib's default level. */
 export interface Budget {
   /** Bytes as served. */
@@ -140,7 +169,7 @@ export interface Budget {
 }
 
 /** The card's budget, in bytes; growth beyond it fails the build. */
-export const BUDGET: Budget = { raw: 580_000, gzip: 175_000 };
+export const BUDGET: Budget = { raw: 610_000, gzip: 185_000 };
 
 /** Returns a line for each limit of the budget the code is over; none when it fits. */
 export function overBudget(code: string, budget: Budget): string[] {
@@ -173,7 +202,7 @@ export default defineConfig({
   define: {
     __CARD_VERSION__: JSON.stringify(version),
   },
-  plugins: [minifyStyles(), collapse(), shortKeys(), budget(BUDGET)],
+  plugins: [minifyStyles(), collapse(), shortKeys(), pdfFiles(), budget(BUDGET)],
   build: {
     lib: {
       entry: "src/index.ts",

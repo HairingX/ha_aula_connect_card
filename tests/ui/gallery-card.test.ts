@@ -8,9 +8,8 @@ import { forget } from "../../src/core/memory.ts";
 import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { galleryView } from "../../src/model/gallery.ts";
-import { saveFile } from "../../src/ui/gallery.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
-import { ALBUM, ALBUMS, mediaOf, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
+import { ALBUM, ALBUMS, fileAt, mediaOf, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -573,9 +572,7 @@ describe("an album's window", () => {
     step("next").click();
     await settled(card);
     expect(texts(card, "dialog .viewer-count")).toEqual(["Video 3 af 5"]);
-    expect(root(card).querySelector("dialog video")?.getAttribute("src")).toBe(
-      "https://media.example/video.mp4",
-    );
+    expect(root(card).querySelector("dialog video")?.getAttribute("src")).toBe(fileAt("c3"));
     step("next").click();
     await settled(card);
     expect(texts(card, "dialog .gallery-tagged > span:not(.ov-minis)")).toEqual(["Ida og Oskar"]);
@@ -1322,109 +1319,35 @@ describe("an album's window", () => {
     expect(media("poster")).toBeNull();
     await next();
     expect(media("src")).toBe("https://media.example/3s.jpg");
-    expect(all(card, 'dialog [aria-label="Hent"]')).toEqual([]);
+    expect(all(card, "dialog a[download]")).toEqual([]);
     await next();
     expect(media("poster")).toBe("https://media.example/4s.jpg");
   });
 
-  it("saves a picture's file, or opens it where Aula's storage does not let it be read", async () => {
+  it("saves a picture's and a video's file from Home Assistant's own address", async () => {
     const files = {
       ...ALBUM,
       media_count: 2,
       media: [
-        mediaOf({
-          id: 1,
-          large: "https://media.example/1l.jpg",
-          url: "https://media.example/a/sø.jpg?x=1",
-        }),
-        mediaOf({ id: 2, video: true, url: "https://media.example/v?id=2" }),
+        mediaOf({ id: 7, url: "/api/aula_connect/picture/a/7?authSig=x" }),
+        mediaOf({ id: 8, video: true, url: "https://media.example/8", file: fileAt("8") }),
       ],
     };
-    const saved: string[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      saved.push(this.download);
-    });
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) =>
-        Promise.resolve(
-          url.includes("?id=2")
-            ? { ok: false, status: 403 }
-            : { ok: true, blob: () => Promise.resolve(new Blob(["x"])) },
-        ),
-      ),
-    );
     const { card } = await mount(GALLERY, "thu-1000", {
       commands: commands({ "aula_connect/album/get": () => files }),
     });
     await tap(card, ALBUM_ONE);
     await settled(card);
     await tap(card, "dialog .gallery-thumb");
-    await tap(card, 'dialog [aria-label="Hent"]');
-    await settled(card);
-    expect(saved).toEqual(["sø.jpg"]);
-    present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
-    await settled(card);
-    await tap(card, 'dialog [aria-label="Hent"]');
-    await settled(card);
-    expect(opened).toHaveBeenCalledWith("https://media.example/v?id=2", "_blank", "noopener");
-    expect(saved).toEqual(["sø.jpg"]);
-    vi.unstubAllGlobals();
-    click.mockRestore();
-    opened.mockRestore();
-  });
-
-  it("opens no file where it cannot be read whose address is not one a link may lead to", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.reject(new TypeError("not fetched"))),
-    );
-    await saveFile("javascript:alert(1)", "x.jpg");
-    expect(opened).not.toHaveBeenCalled();
-    await saveFile("https://media.example/a.jpg", "a.jpg");
-    expect(opened).toHaveBeenCalledWith("https://media.example/a.jpg", "_blank", "noopener");
-    vi.unstubAllGlobals();
-    opened.mockRestore();
-  });
-
-  it("names a file without a name by the picture's id", async () => {
-    const saved: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      saved.push(this.download);
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob(["x"])) })),
-    );
-    const named = {
-      ...ALBUM,
-      media_count: 2,
-      media: [
-        mediaOf({ id: 7, url: "https://media.example/file" }),
-        mediaOf({ id: 8, video: true, url: "https://media.example/clip" }),
-      ],
+    const saves = (): (string | null)[] => {
+      const link = present(root(card).querySelector("dialog a[download]"));
+      return [link.getAttribute("href"), link.getAttribute("download")];
     };
-    const { card } = await mount(GALLERY, "thu-1000", {
-      commands: commands({ "aula_connect/album/get": () => named }),
-    });
-    await tap(card, ALBUM_ONE);
-    await settled(card);
-    await tap(card, "dialog .gallery-thumb");
-    await tap(card, 'dialog [aria-label="Hent"]');
-    await settled(card);
+    expect(saves()).toEqual(["/api/aula_connect/picture/a/7?authSig=x", "aula-7.jpg"]);
     present(root(card).querySelector<HTMLButtonElement>("dialog .viewer-step.is-next")).click();
     await settled(card);
-    await tap(card, 'dialog [aria-label="Hent"]');
-    await settled(card);
-    expect(saved).toEqual(["aula-7.jpg", "aula-8.mp4"]);
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    expect(saves()).toEqual([fileAt("8"), "aula-8.mp4"]);
+    expect(root(card).querySelector("dialog video")?.getAttribute("src")).toBe(fileAt("8"));
   });
 
   it("goes to full screen and back where the browser lets it", async () => {
@@ -1805,7 +1728,7 @@ describe("the gallery as the card reads it", () => {
           time: null,
           thumbnail: null,
           large: null,
-          url: null,
+          file: null,
           by: null,
           tagged: ["Bo"],
           children: [1001],

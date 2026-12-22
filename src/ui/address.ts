@@ -32,9 +32,11 @@ export const MARK = "aulaConnectWindow";
  */
 const ARITY = {
   post: 1,
+  postfile: 2,
   album: 1,
   picture: 2,
   thread: 1,
+  threadfile: 2,
   request: 1,
   sick: 0,
   vacation: 0,
@@ -45,7 +47,8 @@ const ARITY = {
 } as const;
 
 /**
- * A kind of window with an address: a post, an album, a picture, a thread, an event or a lesson,
+ * A kind of window with an address: a post, an album, a picture, a thread, what is attached to a
+ * post or in a thread, an event or a lesson,
  * a vacation request, reporting sick, registering a vacation, a child's important notes, its
  * institution's hours, its presence, and a contact.
  */

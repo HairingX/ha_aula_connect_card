@@ -888,16 +888,26 @@ export interface VacationRequest {
   days: VacationDay[];
 }
 
-/** What is attached to a post: a file, a picture or a video. */
-export interface PostAttachment {
+/** What an attachment of a post or a message is. */
+export const ATTACHMENT_KINDS = ["file", "media", "link", "document", "unknown"] as const;
+
+/** What an attachment can be shown as; `file` can only be saved. */
+export const ATTACHMENT_FORMATS = ["picture", "video", "sound", "pdf", "file", "unknown"] as const;
+
+/** What is attached to a post or a message. */
+export interface Attachment {
   /** Its name. */
   name: string;
-  /** Where it is, for a while: Aula's links to files expire. */
+  /** What it is; a post tells only whether it is a picture or a video, `media`, or a `file`. */
+  kind: (typeof ATTACHMENT_KINDS)[number];
+  /** What it can be shown as. */
+  format: (typeof ATTACHMENT_FORMATS)[number];
+  /** Its file, at Home Assistant's address; null where Aula does not keep it, or not here. */
+  file: string | null;
+  /** A small picture of a picture or a video, at Home Assistant's address. */
+  preview: string | null;
+  /** Where it opens on the web, for one without a file here; null where it does not. */
   url: string | null;
-  /** A small picture of it, for a picture or a video. */
-  thumbnail: string | null;
-  /** Whether it is a picture or a video. */
-  media: boolean;
 }
 
 /** A post in Aula's news feed. */
@@ -927,7 +937,7 @@ export interface Post {
   /** How many comments it has. */
   comments: number;
   /** What is attached to it. */
-  attachments: PostAttachment[];
+  attachments: Attachment[];
   /** The children it is for, by Aula's id, as Aula Connect names them. */
   children: number[];
 }
@@ -962,22 +972,6 @@ export interface MessageSender {
   own: boolean;
 }
 
-/** What can be attached to a message: a picture or a video is `media`; one not known is `unknown`. */
-export const ATTACHMENT_KINDS = ["file", "media", "link", "document", "unknown"] as const;
-
-/** What is attached to a message. */
-export interface MessageAttachment {
-  /** Its name. */
-  name: string;
-  /** What it is. */
-  kind: (typeof ATTACHMENT_KINDS)[number];
-  /**
-   * Where it opens, for a while, as Aula's links to files expire; null where it does not open
-   * here: a document, which opens in Aula alone, or one Aula does not have available.
-   */
-  url: string | null;
-}
-
 /**
  * What a message of a thread is: one written, edited or an automatic reply, one deleted, or a note
  * that people were added or removed; one not known is `unknown`.
@@ -1005,7 +999,7 @@ export interface ThreadMessage {
   /** Who wrote it. */
   from: MessageSender;
   /** What is attached to it. */
-  attachments: MessageAttachment[];
+  attachments: Attachment[];
   /** Whether it came after the newest message the guardian read the thread to. */
   unread: boolean;
 }
@@ -1060,8 +1054,8 @@ export interface Media {
   thumbnail: string | null;
   /** A picture of it at the size of a screen; for a video, a still. At Home Assistant's address. */
   large: string | null;
-  /** Its file: the picture in full at Home Assistant's address, or the video at Aula's, for a while. */
-  url: string | null;
+  /** Its file: the picture in full, or the video, at Home Assistant's address. */
+  file: string | null;
   /** Who put it in the album; null where Aula does not say. */
   by: string | null;
   /** The names of every child tagged in it. */

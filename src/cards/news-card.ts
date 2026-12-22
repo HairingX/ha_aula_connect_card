@@ -25,7 +25,7 @@ export const MAX_POSTS = 20;
 export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = ["post"] as const;
+  protected override windows = ["post", "postfile"] as const;
 
   /** Returns the card's size in a sections view: the section's whole width. */
   getGridOptions(): { columns: string; rows: string; min_columns: number; min_rows: number } {
@@ -84,9 +84,16 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
       const item = all.items.find((found) => String(found.post.id) === address.ids[0]);
       if (!item) return "addressGone";
       return () => {
-        openPost(item, all, this, `post|${String(item.post.id)}`, () => {
-          this.requestUpdate();
-        });
+        openPost(
+          item,
+          all,
+          this,
+          `post|${String(item.post.id)}`,
+          () => {
+            this.requestUpdate();
+          },
+          address.ids[1],
+        );
       };
     });
   }
