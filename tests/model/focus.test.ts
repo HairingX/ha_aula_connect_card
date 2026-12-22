@@ -570,13 +570,23 @@ describe("the days off where no date attended is held after them", () => {
     expect(focus.daysOff).toEqual({ on: "2026-12-20", fact: summer });
   });
 
-  it("sets the run whose end is beyond the dates held, before it is read", () => {
+  it("goes to the end of a run beyond the dates held, before that date has come", () => {
     const focus = chooseFocus({
       today: "2026-12-18",
       todayOver: true,
       dates: breakOnly(JULEFERIE, "2026-12-27"),
     });
-    expect([focus.day, focus.reason]).toEqual([undefined, "none"]);
+    expect([focus.day, focus.reason]).toEqual([JULEFERIE.end, "next_school_day"]);
     expect(focus.daysOff).toEqual({ on: "2026-12-19", fact: JULEFERIE });
+  });
+
+  it("names the end of a run tomorrow before that date has come", () => {
+    const end = "2026-12-22";
+    const focus = chooseFocus({
+      today: "2026-12-21",
+      todayOver: true,
+      dates: breakOnly({ ...JULEFERIE, end }, "2026-12-21"),
+    });
+    expect([focus.day, focus.reason, focus.daysOff]).toEqual([end, "tomorrow", undefined]);
   });
 });

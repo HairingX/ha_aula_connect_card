@@ -19,7 +19,7 @@ import type { WaitingEvent } from "../model/invitation.ts";
 import type { MessagesView } from "../model/messages.ts";
 import type { CardState } from "./card.ts";
 import { openThread } from "./messages.ts";
-import { agoText, aula, icon, listOf } from "./primitives.ts";
+import { agoText, aula, icon, listOf, loading } from "./primitives.ts";
 import { openRequestGroup, requestLine, requestTitle } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
 
@@ -41,6 +41,8 @@ export interface AttentionView {
   readonly unseenAlbums: number;
   /** The pages each kind goes on to, null for none. */
   readonly paths: Readonly<Record<AttentionKind, string | null>>;
+  /** Whether something that could wait is on its way for the first time. */
+  readonly coming: boolean;
   /** Called once a request is answered, so that the requests are read again. */
   readonly changed: (kind: "requests") => void;
 }
@@ -246,13 +248,14 @@ export function renderAttention(
 ): TemplateResult {
   const shown = groups(view, ctx, state);
   const total = shown.reduce((sum, group) => sum + group.count, 0);
+  const none = view.coming ? loading(ctx.t) : html`<p class="empty">${ctx.t("attnNone")}</p>`;
   return html`<section class="attn" aria-label=${ctx.t("attnTitle")}>
     <h3 class="block-head attn-head">
       ${icon(total > 0 ? "mdi:bell-alert-outline" : "mdi:bell-check-outline")}<span>${ctx.t("attnTitle")}</span>${total > 0 ? html`<span class="attn-count">${total}</span>` : nothing}
     </h3>
     ${
       total === 0
-        ? html`<p class="empty">${ctx.t("attnNone")}</p>`
+        ? none
         : shown.map(
             (group) =>
               html`<section class="attn-group" aria-label=${ctx.t(group.title)}>

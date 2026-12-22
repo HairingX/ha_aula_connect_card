@@ -214,6 +214,7 @@ describe("the homework and notes of a break's own days", () => {
       });
       const days = (): (string | undefined)[] => texts(card, ".nx-day-head").map(plain);
       const before = days();
+      const words = texts(card, ".ov-title, .presence");
       // One for each child; the date gone by is not among them.
       expect(before).toHaveLength(2);
       expect(before[0]).toContain("23. dec.");
@@ -224,6 +225,7 @@ describe("the homework and notes of a break's own days", () => {
       for (const { message, callback } of waiting) callback(hass.connection.respond?.(message));
       await settled(card);
       expect(days()).toEqual(before);
+      expect(texts(card, ".ov-title, .presence")).toEqual(words);
     },
   );
 
