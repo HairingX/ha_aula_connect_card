@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import { forget } from "../../src/core/memory.ts";
-import { reloadSelection } from "../../src/core/selection.ts";
+import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { present } from "../fake-hass.ts";
 import {
@@ -92,6 +92,25 @@ describe("what waits for the family", () => {
     expect(types).not.toContain("aula_connect/post/subscribe");
     expect(types).not.toContain("aula_connect/album/subscribe");
   });
+
+  it.each(["rows", "columns", "board"] as const)(
+    "stands with the tiles and what is coming on the overview in the look %s",
+    async (look) => {
+      setLook(look);
+      const { card } = await mount(OVERVIEW, "thu-1000", {
+        config: { tabs: false },
+        children: seeingUnread(MESSAGING),
+        today: pending,
+        commands: commands(),
+      });
+      expect(all(card, `.overview.look-${look}`)).toHaveLength(1);
+      expect(texts(card, ".attn-head")).toEqual(["Mangler jer5"]);
+      expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "1"]);
+      expect(all(card, ".ov-band")).toHaveLength(1);
+      expect(all(card, ".ov-tile").length).toBeGreaterThan(0);
+      expect(all(card, ".ov-coming")).toHaveLength(1);
+    },
+  );
 
   it("names each count on a narrow card with a word, said once with its count", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", {
@@ -325,6 +344,18 @@ describe("a login that belongs to another", () => {
     );
     await tap(card, ".attn .attn-row", "Juleferie");
     expect(all(card, "dialog .filled-button")).toEqual([]);
+  });
+
+  it("shows nothing unread on the board to a user it is not shared with", async () => {
+    setLook("board");
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      config: { tabs: false },
+      children: shared(["day"]),
+      commands: commands(),
+    });
+    expect(texts(card, ".ov-tile")).toHaveLength(3);
+    // A vacation request is of the children's days, which every user reads.
+    expect(texts(card, ".attn-group-head")).toEqual(["Ferieanmodninger1"]);
   });
 
   it("counts what is unread through the user's own login first, where the user has one", async () => {
