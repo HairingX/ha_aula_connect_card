@@ -73,7 +73,8 @@ function breakOf(focus: Omit<Focus, "daysOff">, dates: ChildDays): FocusDaysOff 
 /**
  * Chooses the focus day: the first date from today Aula Connect tells the child attends, passing
  * over today once it is over. A date whose attendance is not known is passed over as well; a date
- * in a run of days off whose end is told is passed over with the run, to its end.
+ * in a run of days off whose end is told is passed over with the run, to its end, which is chosen
+ * where it is not among the dates yet.
  */
 export function chooseFocus({ today, todayOver, dates }: FocusInput): Focus {
   if (!dates.has(today)) {
@@ -103,6 +104,12 @@ export function chooseFocus({ today, todayOver, dates }: FocusInput): Focus {
     const end = date?.days_off?.end ?? day;
     const next = end > day ? end : addDays(day, 1);
     for (; day < next; day = addDays(day, 1)) skipped.push(day);
+    // The end is told as a date attended, so it matters before what else it tells has come.
+    if (end === next && !dates.has(end)) {
+      const reason = end === addDays(today, 1) ? "tomorrow" : "next_school_day";
+      const focus = { today, day: end, reason, todayOver, known: true, horizon, skipped } as const;
+      return { ...focus, daysOff: breakOf(focus, dates) };
+    }
   }
   const none = {
     today,

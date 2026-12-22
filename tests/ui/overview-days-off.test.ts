@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import "../../src/index.ts";
+import { type Look, reloadSelection, setLook } from "../../src/core/selection.ts";
+import type { WeekData } from "../../src/core/types.ts";
+import { present } from "../fake-hass.ts";
 import { mount, unmountAll, type Card } from "../fixtures/mount.ts";
-import { local } from "../fixtures/week.ts";
-import { find, tap, texts } from "./family-helpers.ts";
+import { scenarioNamed } from "../fixtures/scenarios.ts";
+import { held, local } from "../fixtures/week.ts";
+import { find, settled, tap, texts } from "./family-helpers.ts";
 import { commands, usePresenceTests } from "./presence-helpers.ts";
 
 usePresenceTests();
@@ -174,6 +178,68 @@ describe("a break on the overview", () => {
       clock: local("2027-01-04", "10:00"),
     });
     expect([title(card), box(card)]).toEqual(["I morgen tirsdag 5. januar", []]);
+  });
+});
+
+describe("the homework and notes of a break's own days", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    reloadSelection();
+  });
+
+  // The children's weeks with a task on a date of the break, and on one of it gone by.
+  const week = (child: Parameters<ReturnType<typeof scenarioNamed>["data"]>[0]): WeekData => {
+    const data = scenarioNamed("christmas").data(child);
+    const [task] = held(data.tasks);
+    return {
+      ...data,
+      tasks: ["2026-12-19", "2026-12-23"].map((date) => ({ ...present(task), id: date, date })),
+    };
+  };
+
+  it.each<Look>(["board", "rows", "columns"])(
+    "stay as the day the children are back comes, in the look %s",
+    async (look) => {
+      setLook(look);
+      let back = false;
+      const isBack = (message: Record<string, unknown>): boolean =>
+        message.type === "aula_connect/day/subscribe" && String(message.start) >= "2027-01-05";
+      const { card, hass } = await mount(OVERVIEW, "christmas", {
+        week,
+        setup: ({ connection }) => {
+          const { respond } = connection;
+          connection.respond = (message) =>
+            isBack(message) && !back ? undefined : respond?.(message);
+        },
+      });
+      const days = (): (string | undefined)[] => texts(card, ".nx-day-head").map(plain);
+      const before = days();
+      const words = texts(card, ".ov-title, .presence");
+      // One for each child; the date gone by is not among them.
+      expect(before).toHaveLength(2);
+      expect(before[0]).toContain("23. dec.");
+      expect(texts(card, ".empty")).not.toContain("Ingen skoledage");
+      back = true;
+      const waiting = hass.connection.active.filter(({ message }) => isBack(message));
+      expect(waiting.length).toBeGreaterThan(0);
+      for (const { message, callback } of waiting) callback(hass.connection.respond?.(message));
+      await settled(card);
+      expect(days()).toEqual(before);
+      expect(texts(card, ".ov-title, .presence")).toEqual(words);
+    },
+  );
+
+  it("are on the break stepped to ahead, and not on the day the child is back", async () => {
+    const { card } = await mount(OVERVIEW, "christmas", {
+      config: { children: [IDA] },
+      clock: local("2026-12-15", "15:00"),
+      week,
+    });
+    while (title(card) !== "Lørdag 19. december") await tap(card, '[data-detail="day-next"]');
+    expect(texts(card, ".nx-day-head")).toHaveLength(2);
+    await tap(card, '[data-detail="day-next"]');
+    expect(title(card)).toBe("Tirsdag 5. januar");
+    expect(texts(card, ".nx-day-head")).toEqual([]);
   });
 });
 

@@ -7,6 +7,7 @@ import type { Child } from "../../src/core/types.ts";
 import { present } from "../fake-hass.ts";
 import {
   MESSAGE_THREADS,
+  OPENING_HOURS,
   REQUESTS,
   SECOND_ENTRY,
   THREAD_MESSAGES,
@@ -16,7 +17,7 @@ import {
   unreadWith,
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
-import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
+import { CHILDREN, seeingUnread, weekData } from "../fixtures/week.ts";
 import { settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
@@ -312,6 +313,76 @@ describe("what waits for the family", () => {
       "Ulæste opslag2",
       "Usete billeder1",
     ]);
+  });
+});
+
+describe("what is on its way", () => {
+  // Answers that come when the test says so.
+  const later = (answer: unknown): { readonly ask: () => unknown; readonly come: () => void } => {
+    const waiting: (() => void)[] = [];
+    return {
+      ask: () =>
+        new Promise((resolve) => {
+          waiting.push(() => {
+            resolve(answer);
+          });
+        }),
+      come: () => {
+        for (const each of waiting.splice(0)) each();
+      },
+    };
+  };
+  const LOADING = "Henter fra Aula…";
+
+  it.each([
+    ["the vacations", "aula_connect/vacation/list", { vacations: [] }],
+    ["the opening hours", "aula_connect/opening_hours/get", OPENING_HOURS],
+  ])("has nothing said to be coming before %s have come", async (_what, type, answer) => {
+    const { ask, come } = later(answer);
+    const { card } = await mount(OVERVIEW, "empty-tue", {
+      week: (_child, start) => ({ ...weekData(start), events: [], birthdays: [] }),
+      commands: commands({ "aula_connect/opening_hours/get": () => OPENING_HOURS, [type]: ask }),
+    });
+    expect(texts(card, ".ov-coming .empty")).toEqual([]);
+    expect(texts(card, ".ov-coming .status")).toEqual([LOADING]);
+    come();
+    await settled(card);
+    expect(texts(card, ".ov-coming .status")).toEqual([]);
+    expect(texts(card, ".ov-coming .empty")).toEqual(["Intet i kalenderen"]);
+  });
+
+  it("has nothing said to be coming before a child's week has come", async () => {
+    const { card } = await mount(OVERVIEW, "empty-tue", {
+      week: () => undefined,
+      commands: commands({ "aula_connect/opening_hours/get": () => OPENING_HOURS }),
+    });
+    expect(texts(card, ".ov-coming .status")).toEqual([LOADING]);
+  });
+
+  it("has nothing said not to wait before the requests have come", async () => {
+    const { ask, come } = later({ vacation_requests: [] });
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      commands: commands({ "aula_connect/vacation_request/list": ask }),
+    });
+    expect(texts(card, ".attn .status")).toEqual([LOADING]);
+    come();
+    await settled(card);
+    expect(texts(card, ".attn .status")).toEqual([]);
+    expect(texts(card, ".attn .empty")).toEqual(["Intet mangler"]);
+  });
+
+  it("has nothing said not to wait before what is unread has come", async () => {
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(CHILDREN),
+      commands: commands({
+        "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
+        "aula_connect/unread/subscribe": () => undefined,
+      }),
+    });
+    expect(texts(card, ".attn .status")).toEqual([LOADING]);
+    hass.connection.last("aula_connect/unread/subscribe").callback(unreadWith({}));
+    await settled(card);
+    expect(texts(card, ".attn .status")).toEqual([]);
   });
 });
 

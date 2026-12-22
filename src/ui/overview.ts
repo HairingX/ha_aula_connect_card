@@ -70,6 +70,7 @@ import {
   weekBreak,
   weekdayWord,
   whenText,
+  loading,
 } from "./primitives.ts";
 import { openSick, sickLabel, type SickOptions } from "./sick.ts";
 import { leaveText, whoText } from "./plan-lines.ts";
@@ -95,6 +96,8 @@ export interface AbsenceView {
   readonly coming: readonly VacationGroup[];
   /** Whether a child's vacations could not be read, and none had been. */
   readonly vacationsFailed: boolean;
+  /** Whether a child's vacations are on their way for the first time. */
+  readonly vacationsComing: boolean;
   /** Called once a request is answered, so that the requests are read again. */
   readonly answered: () => void;
 }
@@ -155,6 +158,8 @@ export interface OverviewOptions {
   readonly closed: readonly ClosedFor[];
   /** Whether a child's institution's hours could not be read, and none had been. */
   readonly hoursFailed: boolean;
+  /** Whether an institution's hours are on their way for the first time. */
+  readonly hoursComing: boolean;
   /**
    * Renders what was not saved of the coming and going of a child's day that matters, beside what
    * Aula has; `show` opens the child's window.
@@ -945,13 +950,20 @@ function comingList(
       row: closedRow(item, ctx, state),
     })),
   ].sort((a, b) => a.day.localeCompare(b.day));
+  const failed = options.absence.vacationsFailed || options.hoursFailed;
+  // Nothing is said to be coming only once all that could be has been read.
+  const reading =
+    options.absence.vacationsComing ||
+    options.hoursComing ||
+    view.children.some((item) => item.state.kind === "loading");
+  const none = reading ? loading(ctx.t) : html`<p class="empty">${ctx.t("comingNone")}</p>`;
   return html`<section class="ov-coming">
     <h3 class="block-head">
       ${icon("mdi:calendar-star-outline")}<span>${ctx.t("coming")}</span>
       <span class="quiet">${ctx.t("comingRange")}</span>
     </h3>
     ${
-      options.absence.vacationsFailed || options.hoursFailed
+      failed
         ? html`<p class="ov-band-note">
             ${icon("mdi:alert-circle-outline")}<span>${ctx.t("comingFailed")}</span>
           </p>`
@@ -959,9 +971,9 @@ function comingList(
     }
     ${
       rows.length === 0
-        ? options.absence.vacationsFailed || options.hoursFailed
+        ? failed
           ? nothing
-          : html`<p class="empty">${ctx.t("comingNone")}</p>`
+          : none
         : html`<ul class="ov-coming-list">
             ${rows.map(
               (item, index) =>

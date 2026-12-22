@@ -72,6 +72,11 @@ import { base, blocks, details, family, next, presence } from "../ui/styles.ts";
 // The overview reads no institution's hours of its own: a day's bounds come with its plans.
 const KEEP_HOURS = (): void => undefined;
 
+// Whether an answer is on its way for the first time.
+function isComing(load: { readonly data?: unknown; readonly error?: unknown }): boolean {
+  return load.data === undefined && load.error === undefined;
+}
+
 /** The overview. */
 export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewView> {
   /** The card's styles. */
@@ -136,8 +141,12 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     };
     // What is unread is counted, and listed by area, through the login it is read through.
     const unreadSource = sourceOf(view.children, "unread");
-    const allUnread =
-      unreadSource && this.feeds.get(this.connection, unreadSource.entry_id, "unread").data;
+    const unreadFeed =
+      unreadSource && this.feeds.get(this.connection, unreadSource.entry_id, "unread");
+    const allUnread = unreadFeed?.data;
+    const waitingRows = unreadSource
+      ? this.#invitations(view, unreadSource)
+      : { rows: [], coming: false };
     const area = (slug: string): string | null =>
       paths.notifications === null ? null : `${paths.notifications}?area=${slug}`;
     const messages = paths.messages === null ? undefined : this.#messages(view, ctx);
@@ -146,7 +155,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     const messagesUnread = messages ? this.#unread(view, "messages") : undefined;
     const threads = unreadThreads(messagesUnread);
     const messageCount = unreadMessages(messagesUnread);
-    const { absence, vacation } = this.#absence(view, config, ctx);
+    const { absence, vacation, requestsComing } = this.#absence(view, config, ctx);
     const { plan, elsewhere, times, open } = this.#presence(view, config, ctx);
     const links: ChildLinks = {
       current: (id) => this.#shown.get(id),
@@ -167,7 +176,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         : 0,
       attention: {
         requests: absence.requests,
-        invitations: unreadSource ? this.#invitations(view, unreadSource) : [],
+        invitations: waitingRows.rows,
         messages,
         unreadThreads: threads,
         unreadMessages: messageCount,
@@ -180,6 +189,10 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
           news: area("posts"),
           gallery: area("pictures"),
         },
+        coming:
+          requestsComing ||
+          waitingRows.coming ||
+          (unreadFeed !== undefined && isComing(unreadFeed)),
         changed: absence.answered,
       },
       contacts: reading("contacts"),
@@ -195,6 +208,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       hours: new Map(hours.flatMap(({ child, data }) => (data ? [[child.child_id, data]] : []))),
       closed: closedBetween(hours, ctx.today, addDays(ctx.today, AHEAD_DAYS - 1)),
       hoursFailed: hours.some(({ data, error }) => data === undefined && error !== undefined),
+      hoursComing: hours.some(isComing),
     };
     this.#shown.clear();
     for (const item of view.children) this.#shown.set(item.child.child_id, { item, options });
@@ -383,14 +397,17 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   // The calendar's unread items are read when they change, through the login what is unread is
   // read through; an invitation or a meeting waits while Aula Connect reads it so. Its window is
   // read through the same login, and the items are read again once a change in it is done.
-  #invitations(view: OverviewView, entry: Child): WaitingRow[] {
+  #invitations(
+    view: OverviewView,
+    entry: Child,
+  ): { readonly rows: WaitingRow[]; readonly coming: boolean } {
     const unread = this.feeds.get(this.connection, entry.entry_id, "unread").data?.calendar ?? [];
-    if (unread.length === 0) return [];
-    const items = this.#calendar.get(entry.entry_id, JSON.stringify(unread), () =>
+    if (unread.length === 0) return { rows: [], coming: false };
+    const load = this.#calendar.get(entry.entry_id, JSON.stringify(unread), () =>
       fetchNotificationItems(this.callWS, entry.entry_id, "calendar"),
-    ).data?.items;
-    return waitingEvents(
-      items ?? [],
+    );
+    const rows: WaitingRow[] = waitingEvents(
+      load.data?.items ?? [],
       view.children.map((item) => item.child),
     ).map((item) => ({
       item,
@@ -403,6 +420,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         });
       },
     }));
+    return { rows, coming: isComing(load) };
   }
 
   // With no login, the tile is left out.
@@ -447,7 +465,11 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     view: OverviewView,
     config: OverviewConfig,
     ctx: ViewContext,
-  ): { absence: AbsenceView; vacation: ChildLinks["vacation"] } {
+  ): {
+    absence: AbsenceView;
+    vacation: ChildLinks["vacation"];
+    requestsComing: boolean;
+  } {
     const { children, parts } = this.#absenceReads.read(
       view.children,
       config.sender,
@@ -492,13 +514,14 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
       vacationsFailed: children.some(
         ({ load }) => load.data === undefined && load.error !== undefined,
       ),
+      vacationsComing: children.some(({ load }) => isComing(load)),
       ongoing,
       coming: vacationGroups(vacations, ctx.today).filter(
         (group) => group.start > ctx.today && group.start <= last,
       ),
       answered: parts.answered,
     };
-    return { absence, vacation };
+    return { absence, vacation, requestsComing: children.some((item) => isComing(item.requests)) };
   }
 
   protected override emptySize(): number {
