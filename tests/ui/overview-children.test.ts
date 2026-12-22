@@ -387,14 +387,13 @@ describe("the overview in rows", () => {
   });
 });
 
-describe("the overview's board, the children's own", () => {
+describe("the overview's board", () => {
   beforeEach(() => {
     setLook("board");
   });
 
-  it("shows each child's day, things and homework, and nothing that is the family's", async () => {
+  it("shows each child's day, things and homework", async () => {
     const { card } = await mount(OVERVIEW, "thu-1000", options({ week: week({ done: [3] }) }));
-    expect(all(card, ".ov-aside, .ov-attention-strip, .ov-band")).toHaveLength(0);
     expect(all(card, ".ov-small")).toHaveLength(0);
     expect(texts(card, ".nx-panel .ov-big")[0]).toBe("Mor henter 15.30");
     expect(texts(card, ".nx-tile-name")).toEqual(["Idrætstaske", "Drikkedunk", "Madpakke"]);

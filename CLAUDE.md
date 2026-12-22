@@ -53,9 +53,11 @@ Agreed with the owner, and broken only where the owner has approved it:
   opened closes again by itself.
 - The overview shows, in Rows and Columns, each child's day with what to bring and the next
   school days' homework and notes, ticked - in Rows only the first of those days open and each
-  later one a line that opens on a tap, in Columns every one open; on Board the children's own
-  view - their day, what to pack and their homework - and nothing that is the family's: no
-  **Waiting for you**, no requests, no tiles and no **Coming up**.
+  later one a line that opens on a tap, in Columns every one open; on Board each child's
+  day, what to pack and its homework as large tiles. A look changes only how the children's day is
+  shown: **Waiting for you**, the requests, the tiles and **Coming up** are on every one. What a
+  shared screen must not show is kept from its user by Aula Connect's rights, never by the look nor
+  by a setting of the cards.
 - The dashboard's first page shows only what matters now; what needs the family comes to the
   overview and goes once it is done. When the children come and go, who may collect them,
   sickness, vacations and vacation requests are Coming and going, a page of their own with Aula's three

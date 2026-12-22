@@ -1642,6 +1642,9 @@ const SETS: Record<string, () => Shot[]> = {
     ...family(1216),
     shot("overview", "thu-1000", 1920, { ...WAITING, tag: "attention" }),
     shot("overview", "thu-1000", 1920, { ...SHARED, tag: "attention-shared" }),
+    ...([380, 800, 1920] as const).map((width) =>
+      shot("overview", "thu-1000", width, { ...WAITING, look: "board", tag: "attention-board" }),
+    ),
   ],
   phone,
   review: () => [
