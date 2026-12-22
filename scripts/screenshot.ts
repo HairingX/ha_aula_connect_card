@@ -58,6 +58,8 @@ import {
   unreadItem,
   notificationItems,
   notificationOf,
+  attachedOf,
+  fileAt,
   threadOf,
   UNREAD,
   VACATIONS,
@@ -93,7 +95,8 @@ interface Page {
   route(
     url: string,
     handler: (route: {
-      fulfill(response: { contentType: string; body: string }): Promise<void>;
+      request(): { url(): string };
+      fulfill(response: { contentType: string; body: string | Buffer }): Promise<void>;
     }) => Promise<void>,
   ): Promise<void>;
   goto(url: string): Promise<unknown>;
@@ -413,7 +416,7 @@ const DOUBLE_TAP: Gesture[] = [
 const NO_ORIGINAL = {
   ...ALBUM,
   media: ALBUM.media.map((media, index) =>
-    index === 0 ? { ...media, url: "https://original.invalid/1.jpg" } : media,
+    index === 0 ? { ...media, file: "https://original.invalid/1.jpg" } : media,
   ),
 };
 
@@ -455,7 +458,60 @@ const LONG_THREAD = {
   ],
 };
 
-// A thread whose newest message has a letter, a picture, a link and a document attached.
+// A letter of two pages, as a school attaches one, written as a PDF is.
+const LETTER = pdfOf([
+  ["Tur til skoven", "Fredag tager vi i skoven med hele klassen.", "Vi går fra skolen klokken 9."],
+  ["Husk", "Regnjakke, støvler og madpakke.", "Vi er tilbage klokken 13."],
+]);
+
+/** Returns a PDF of a page for each list of lines, the first line of each its heading. */
+function pdfOf(pages: readonly (readonly string[])[]): Buffer {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Count ${String(pages.length)} /Kids [${pages.map((_, index) => `${String(4 + 2 * index)} 0 R`).join(" ")}] >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...pages.flatMap((lines, index) => {
+      const text = lines
+        .map((line, at) =>
+          at === 0
+            ? `/F1 28 Tf 60 760 Td (${line}) Tj /F1 14 Tf 0 -20 Td`
+            : `0 -26 Td (${line}) Tj`,
+        )
+        .join("\n");
+      const stream = `BT ${text} ET`;
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${String(5 + 2 * index)} 0 R >>`,
+        `<< /Length ${String(stream.length)} >>\nstream\n${stream}\nendstream`,
+      ];
+    }),
+  ];
+  let body = "%PDF-1.4\n";
+  const starts = objects.map((object, index) => {
+    const start = body.length;
+    body += `${String(index + 1)} 0 obj\n${object}\nendobj\n`;
+    return start;
+  });
+  const table = starts.map((start) => `${String(start).padStart(10, "0")} 00000 n \n`).join("");
+  body += `xref\n0 ${String(objects.length + 1)}\n0000000000 65535 f \n${table}trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R >>\nstartxref\n${String(body.length)}\n%%EOF\n`;
+  return Buffer.from(body, "latin1");
+}
+
+// What is attached: pictures and a video of the album's, a letter, and a list to be saved.
+const ATTACHED = [
+  ...ALBUM.media.slice(0, 4).map((media, index) =>
+    attachedOf({
+      name: `Skovtur ${String(index + 1)}.${media.video ? "mp4" : "jpg"}`,
+      kind: "media",
+      format: media.video ? "video" : "picture",
+      preview: media.thumbnail,
+      file: media.file,
+    }),
+  ),
+  attachedOf({ name: "Forældrebrev uge 44.pdf", format: "pdf", file: fileAt("letter") }),
+  attachedOf({ name: "Pakkeliste.docx", file: fileAt("list") }),
+];
+
+// A thread whose newest message has pictures, a letter, a list, a link and a document attached.
 const ATTACHED_THREAD = {
   ...THREAD_MESSAGES,
   messages: THREAD_MESSAGES.messages.map((message, index) =>
@@ -463,28 +519,27 @@ const ATTACHED_THREAD = {
       ? {
           ...message,
           attachments: [
-            {
-              name: "Forældrebrev uge 44.pdf",
-              kind: "file",
-              url: "https://files.example/brev",
-              thumbnail: null,
-            },
-            {
-              name: "Skovtur.jpg",
-              kind: "media",
-              url: "https://files.example/skov",
-              thumbnail: null,
-            },
-            {
-              name: "Pakkeliste",
-              kind: "link",
-              url: "https://drive.example/liste",
-              thumbnail: null,
-            },
-            { name: "Referat af forældremøde", kind: "document", url: null, thumbnail: null },
+            ...ATTACHED,
+            attachedOf({ name: "Tilmelding", kind: "link", url: "https://drive.example/liste" }),
+            attachedOf({ name: "Referat af forældremøde", kind: "document" }),
           ],
         }
       : message,
+  ),
+};
+
+// The first post with the same attached to it, as a post's attachments tell of no kind.
+const ATTACHED_POST = {
+  posts: POSTS.posts.map((post, index) =>
+    index === 0
+      ? {
+          ...post,
+          attachments: ATTACHED.map(({ kind, ...attached }) => ({
+            ...attached,
+            media: kind === "media",
+          })),
+        }
+      : post,
   ),
 };
 
@@ -737,6 +792,26 @@ function phone(): Shot[] {
       dialog: '[data-detail="thread|601"]',
       tag: "thread-attachments",
     }),
+    ...[
+      { tag: "post-attachments" },
+      { then: ["dialog .attached-media .gallery-thumb"], tag: "post-picture" },
+      { then: ["dialog .attached-open"], wait: 1500, tag: "post-pdf" },
+      {
+        then: ["dialog .attached-open"],
+        // The first tap only waits for the letter to be opened.
+        touches: [{ ...TAP, after: 1500 }, { pinch: 2 }, { swipe: { x: 180, y: 300 } }],
+        wait: 1500,
+        tag: "post-pdf-pinched",
+      },
+    ].map((look) =>
+      shot("news", "thu-1000", tall, {
+        children: 2,
+        phone: "portrait",
+        answers: { "aula_connect/post/subscribe": ATTACHED_POST },
+        dialog: '[data-detail="post|9001"]',
+        ...look,
+      }),
+    ),
     shot("messages", "thu-1000", tall, {
       children: 2,
       phone: "portrait",
@@ -1504,6 +1579,12 @@ const SETS: Record<string, () => Shot[]> = {
         dialog: MEETING,
         then: [DECLINE_MEETING],
         tag: "meeting-decline",
+      }),
+      shot("news", "thu-1000", 380, {
+        children: 2,
+        answers: { "aula_connect/post/subscribe": ATTACHED_POST },
+        dialog: '[data-detail="post|9001"]',
+        tag: "attached",
       }),
       shot("children", "thu-1000", 380, { children: 2 }),
       shot("overview", "thu-1000", 380, { children: 2, tag: "rows" }),
@@ -2284,9 +2365,18 @@ for (const item of shots) {
   const tab = await context.newPage();
   await tab.clock.setFixedTime(new Date(scenario.clock));
   // A page of an origin of its own, as a dashboard is, keeps the history the cards' windows write.
-  await tab.route(`${DASHBOARD}/**`, (route) =>
-    route.fulfill({ contentType: "text/html", body: page(item) }),
-  );
+  await tab.route(`${DASHBOARD}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    const name = pathname.slice(pathname.lastIndexOf("/") + 1);
+    // The bundle, and what draws a PDF beside it, where HACS has a card's files.
+    if (pathname.startsWith("/hacsfiles/")) {
+      const contentType = name.endsWith(".js") ? "text/javascript" : "application/wasm";
+      return route.fulfill({ contentType, body: readFileSync(join("dist", name)) });
+    }
+    if (pathname.startsWith("/api/aula_connect/file/"))
+      return route.fulfill({ contentType: "application/pdf", body: LETTER });
+    return route.fulfill({ contentType: "text/html", body: page(item) });
+  });
   await tab.goto(`${DASHBOARD}/aula`);
   if (item.look !== undefined) {
     await tab.evaluate(
@@ -2297,8 +2387,14 @@ for (const item of shots) {
     );
   }
   await tab.addScriptTag({ content: shims, type: "module" });
-  await tab.addScriptTag({ content: bundle, type: "module" });
+  await tab.addScriptTag({
+    content: 'import "/hacsfiles/card/aula-connect-card.js";',
+    type: "module",
+  });
   const tag = CARDS[item.card];
+  await tab.waitForFunction((name) => customElements.get(name) !== undefined, tag, {
+    timeout: 10_000,
+  });
   await tab.evaluate(mount, {
     tag,
     config: {

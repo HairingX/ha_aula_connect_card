@@ -10,9 +10,10 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import { markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
-import { safeLink } from "../core/rich.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
 import { oneLine } from "../model/notes.ts";
+import type { Address } from "./address.ts";
+import { Attachments } from "./attachments.ts";
 import type { CardState } from "./card.ts";
 import {
   apiError,
@@ -143,6 +144,7 @@ function seenPart(
  * Opens a post's window: its text, what is attached to it and the groups it is shared with, and
  * the button that marks it seen, where a login allows it; nothing marks it seen but that button.
  * `key` is the opening button's `data-detail`, and `changed` is called once it is marked seen.
+ * `file` names what is attached to open over it.
  */
 export function openPost(
   item: NewsItem,
@@ -150,7 +152,10 @@ export function openPost(
   state: CardState,
   key: string,
   changed: () => void,
+  file?: string,
 ): void {
+  const window: Address = { kind: "post", ids: [String(item.post.id)] };
+  const attached = new Attachments(state, window, "postfile", () => [item.post.attachments]);
   const step: SeenStep = { busy: false, error: undefined, done: false, marked: new Set() };
   state.openModal(
     key,
@@ -163,37 +168,26 @@ export function openPost(
         ...(post.author ? [aula(post.author, ctx)] : []),
         ...(post.institution ? [aula(post.institution, ctx)] : []),
       ];
-      return modal(
+      return html`${modal(
         html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
         ${rich(post.html, ctx, "news-text")}
         ${section(
           ctx.t("newsAttachments"),
           [],
-          post.attachments.length === 0
-            ? nothing
-            : html`<ul class="news-files">
-                ${post.attachments.map((file) => {
-                  const href = safeLink(file.url);
-                  return html`<li>
-                    ${icon(file.media ? "mdi:image-outline" : "mdi:file-outline")}
-                    ${
-                      href
-                        ? html`<a href=${href} target="_blank" rel="noopener noreferrer"
-                            >${aula(file.name, ctx)}</a
-                          >`
-                        : aula(file.name, ctx)
-                    }
-                  </li>`;
-                })}
-              </ul>`,
+          post.attachments.length === 0 ? nothing : attached.list(post.attachments, ctx),
         )}
         ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
         ${seenPart(item, step, state, ctx, changed)}`,
         close,
-      );
+      )}${attached.over(ctx)}`;
     },
-    { kind: "post", ids: [String(item.post.id)] },
+    file === undefined ? window : attached.address(file),
+    (address) => attached.follows(address),
+    () => {
+      attached.leave();
+    },
   );
+  if (file !== undefined && !attached.openNamed(file)) state.readdress(window);
 }
 
 /**

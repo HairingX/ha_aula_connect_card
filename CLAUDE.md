@@ -195,6 +195,16 @@ Agreed with the owner, and broken only where the owner has approved it:
     the kind, and again when what is unread changes it; **Invitationer** are the events Aula
     Connect says await the guardian's answer (`awaits_answer`) or have a child shown that needs a
     time (`needs_booking`), each event once, the first due first.
+- What is attached to a post or a message, and an album's pictures, are shown in place by one viewer
+  (`src/ui/viewer.ts`), and saved by a plain link of Home Assistant's own origin with `download`:
+  Home Assistant's apps hand any other link to the browser. Aula Connect gives each file's address
+  and its `format`; the cards never tell a file by its name. A file's window is named in the page's
+  address by the key Aula Connect's address of it ends with.
+- PDFs are drawn by pdf.js, as the apps' own browsers show none, or only its first page, within a page. Its
+  library, its worker and its decoders are files of their own beside the bundle in `dist/`, copied
+  from the package unchanged by `vite.config.ts` and released with it, and read only when a PDF is
+  opened; the bundle's budget does not count them. Where they cannot be read, the window offers the
+  PDF to be saved.
 - A post's, a message's, a week plan's note's and an event's description's text keep Aula's
   paragraphs, line breaks, bold, italic, underline, lists and links to the web, an email address
   or a phone number, and nothing else: the card parses the HTML into those alone and makes each

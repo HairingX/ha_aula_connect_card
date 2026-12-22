@@ -19,11 +19,9 @@ import {
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
-import { safeLink } from "../core/rich.ts";
 import type {
   Child,
   ListedChange,
-  MessageAttachment,
   MessageThread,
   ThreadMessage,
   ThreadPage,
@@ -31,6 +29,7 @@ import type {
 import type { MessagesItem, MessagesView } from "../model/messages.ts";
 import { oneLine } from "../model/notes.ts";
 import type { Address } from "./address.ts";
+import { Attachments } from "./attachments.ts";
 import type { CardState } from "./card.ts";
 import {
   apiError,
@@ -102,6 +101,8 @@ interface ThreadWindow {
   unread: boolean;
   /** The oldest of the messages not yet read, as Aula Connect told it as the thread opened. */
   firstUnread: string | undefined;
+  /** What is attached in it to open once the messages have come, as the page's address names it. */
+  file: string | undefined;
 }
 
 /** The oldest message of a page, the newest first, that Aula Connect says is not read. */
@@ -109,7 +110,14 @@ export function firstUnread({ messages }: ThreadPage): string | undefined {
   return messages.findLast((message) => message.unread)?.id;
 }
 
-function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
+const windowAddress = (id: number): Address => ({ kind: "thread", ids: [String(id)] });
+
+function load(
+  item: MessagesItem,
+  open: ThreadWindow,
+  state: CardState,
+  attached?: Attachments,
+): void {
   fetchThread(state.callWS, item.entry.entry_id, item.thread.id, item.page).then(
     (page) => {
       const { thread, messages } = page;
@@ -117,6 +125,10 @@ function load(item: MessagesItem, open: ThreadWindow, state: CardState): void {
       open.messages = messages;
       open.firstUnread = firstUnread(page);
       open.error = undefined;
+      if (open.file !== undefined && attached?.openNamed(open.file) === false) {
+        state.readdress(windowAddress(item.thread.id));
+      }
+      open.file = undefined;
       state.requestUpdate();
     },
     (error: unknown) => {
@@ -157,7 +169,11 @@ const NOTES: Partial<Record<ThreadMessage["kind"], "messageDeleted" | "messageRe
   recipients_removed: "messageRecipients",
 };
 
-function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
+function messageRow(
+  message: ThreadMessage,
+  attached: Attachments,
+  ctx: ViewContext,
+): TemplateResult {
   const at = instant(message.time);
   const time = at
     ? `${agoText(dayOf(at, ctx.zone), ctx)} ${formatTime(at, ctx.language, ctx.zone, ctx.amPm)}`
@@ -175,31 +191,7 @@ function messageRow(message: ThreadMessage, ctx: ViewContext): TemplateResult {
     ${
       message.attachments.length === 0
         ? nothing
-        : html`<ul class="news-files msg-files">
-            ${message.attachments.map((attached) => attachmentRow(attached, ctx))}
-          </ul>`
-    }
-  </li>`;
-}
-
-const ATTACHMENT_ICONS: Readonly<Record<string, string>> = {
-  media: "mdi:image-outline",
-  link: "mdi:link-variant",
-  document: "mdi:file-document-outline",
-};
-
-// What is attached opens where Aula has it available, at an address of the web, an email address
-// or a phone number; a document opens in Aula alone.
-function attachmentRow(attached: MessageAttachment, ctx: ViewContext): TemplateResult {
-  const name = aula(attached.name, ctx);
-  const href = safeLink(attached.url);
-  return html`<li>
-    ${icon(ATTACHMENT_ICONS[attached.kind] ?? "mdi:file-outline")}
-    ${href ? html`<a href=${href} target="_blank" rel="noopener noreferrer">${name}</a>` : name}
-    ${
-      attached.kind === "document"
-        ? html`<span class="msg-files-note">${ctx.t("messageAttachmentInAula")}</span>`
-        : nothing
+        : html`<div class="msg-files">${attached.list(message.attachments, ctx)}</div>`
     }
   </li>`;
 }
@@ -415,8 +407,9 @@ export function openThread(
   state: CardState,
   key: string,
   changed: Changed,
+  file?: string,
 ): void {
-  openWindow(windowOf(item, true, []), view, state, key, changed);
+  openWindow(windowOf(item, true, [], file), view, state, key, changed);
 }
 
 /**
@@ -432,6 +425,7 @@ export function openThreadById(
   state: CardState,
   key: string,
   changed: Changed,
+  file?: string,
 ): void {
   const thread: MessageThread = {
     id: threadId,
@@ -452,10 +446,15 @@ export function openThreadById(
     entry,
     children: shown,
   };
-  openWindow(windowOf(item, false, shown), view, state, key, changed);
+  openWindow(windowOf(item, false, shown, file), view, state, key, changed);
 }
 
-function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): ThreadWindow {
+function windowOf(
+  item: MessagesItem,
+  known: boolean,
+  shown: readonly Child[],
+  file: string | undefined,
+): ThreadWindow {
   return {
     item,
     found: known,
@@ -469,6 +468,7 @@ function windowOf(item: MessagesItem, known: boolean, shown: readonly Child[]): 
     text: "",
     unread: item.unread,
     firstUnread: undefined,
+    file,
   };
 }
 
@@ -479,8 +479,11 @@ function openWindow(
   key: string,
   changed: Changed,
 ): void {
-  if (!open.item.thread.sensitive) load(open.item, open, state);
-  const address: Address = { kind: "thread", ids: [String(open.item.thread.id)] };
+  const address = windowAddress(open.item.thread.id);
+  const attached = new Attachments(state, address, "threadfile", () =>
+    (open.messages ?? []).map((message) => message.attachments),
+  );
+  if (!open.item.thread.sensitive) load(open.item, open, state, attached);
   state.openModal(
     key,
     (ctx, close) => {
@@ -532,7 +535,7 @@ function openWindow(
                       <span>${t("messageUnread")}</span>
                     </li>`
                   : nothing
-              }${messageRow(message, ctx)}`,
+              }${messageRow(message, attached, ctx)}`,
           )}
           <li
             class="msg-end"
@@ -541,13 +544,17 @@ function openWindow(
           ></li>
         </ol>`;
       }
-      return modal(
+      return html`${modal(
         html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close)} ${body}
         ${item.thread.sensitive ? nothing : actions(item, open, state, ctx, changed)}`,
         close,
-      );
+      )}${attached.over(ctx)}`;
     },
-    address,
+    open.file === undefined ? address : attached.address(open.file),
+    (named) => attached.follows(named),
+    () => {
+      attached.leave();
+    },
   );
 }
 

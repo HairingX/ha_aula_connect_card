@@ -20,6 +20,8 @@ import {
   SECOND_ENTRY,
   THREAD_MESSAGES,
   UNREAD as UNREAD_ITEMS,
+  attachedOf,
+  fileAt,
 } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE, seeingUnread } from "../fixtures/week.ts";
@@ -319,23 +321,14 @@ describe("a thread's window", () => {
 
   it("lists what is attached to a message, opening what Aula has available, a document in Aula", async () => {
     const attached = [
-      {
-        name: "Forældrebrev.pdf",
-        kind: "file",
-        url: "https://files.example/brev",
-        thumbnail: null,
-      },
-      {
-        name: "Tur.jpg",
-        kind: "media",
-        url: "https://files.example/tur",
-        thumbnail: "https://files.example/small",
-      },
-      { name: "Plan", kind: "link", url: "https://drive.example/plan", thumbnail: null },
-      { name: "Video.mp4", kind: "file", url: null, thumbnail: null },
-      { name: "Referat", kind: "document", url: null, thumbnail: null },
-      { name: "Skript", kind: "link", url: "javascript:alert(1)", thumbnail: null },
-      { name: "Data", kind: "file", url: "data:text/html,<p>x</p>", thumbnail: null },
+      attachedOf({ name: "Forældrebrev.pdf", format: "pdf", file: fileAt("b1") }),
+      attachedOf({ name: "Tur.jpg", kind: "media", format: "picture", file: fileAt("b2") }),
+      attachedOf({ name: "Plan", kind: "link", url: "https://drive.example/plan" }),
+      attachedOf({ name: "Skema.docx", file: fileAt("b3") }),
+      attachedOf({ name: "Video.mp4", format: "video" }),
+      attachedOf({ name: "Referat", kind: "document" }),
+      attachedOf({ name: "Skript", kind: "link", url: "javascript:alert(1)" }),
+      attachedOf({ name: "Data", url: "data:text/html,<p>x</p>" }),
     ];
     const [newest, ...older] = THREAD_MESSAGES.messages;
     const answer = {
@@ -349,26 +342,29 @@ describe("a thread's window", () => {
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
     expect(texts(card, "dialog .msg-files li")).toEqual([
+      "",
       "Forældrebrev.pdf",
-      "Tur.jpg",
       "Plan",
+      "Skema.docx",
       "Video.mp4",
       "Referat Åbnes i Aula",
       "Skript",
       "Data",
     ]);
     expect(all(card, "dialog .msg-files a").map((anchor) => anchor.getAttribute("href"))).toEqual([
-      "https://files.example/brev",
-      "https://files.example/tur",
+      fileAt("b1"),
       "https://drive.example/plan",
+      fileAt("b3"),
     ]);
     expect(
       all(card, "dialog .msg-files ha-icon").map((shown) => shown.getAttribute("icon")),
     ).toEqual([
-      "mdi:file-outline",
-      "mdi:image-outline",
+      "mdi:file-pdf-box",
+      "mdi:download",
       "mdi:link-variant",
       "mdi:file-outline",
+      "mdi:download",
+      "mdi:video-outline",
       "mdi:file-document-outline",
       "mdi:link-variant",
       "mdi:file-outline",
@@ -791,8 +787,22 @@ describe("the messages as the card reads them", () => {
           html: "",
           from: { name: null, role: "", own: false },
           attachments: [
-            { name: "Brev.pdf", kind: "unknown", url: null },
-            { name: "Plan", kind: "link", url: "https://drive.example/plan" },
+            {
+              name: "Brev.pdf",
+              kind: "file",
+              format: "unknown",
+              file: null,
+              preview: null,
+              url: null,
+            },
+            {
+              name: "Plan",
+              kind: "link",
+              format: "unknown",
+              file: null,
+              preview: null,
+              url: "https://drive.example/plan",
+            },
           ],
           unread: false,
         },

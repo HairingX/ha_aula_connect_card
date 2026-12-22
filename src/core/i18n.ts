@@ -348,6 +348,13 @@ const TEXTS = {
   galleryPictureLoading: ["Loading the picture …", "Henter billedet …"],
   galleryVideo: ["Video {n} of {total}", "Video {n} af {total}"],
   galleryNoPicture: ["Aula shows no picture of it", "Aula viser intet billede af det"],
+  viewerCannotShow: [
+    "It cannot be shown here. Download it instead.",
+    "Den kan ikke vises her. Hent den i stedet.",
+  ],
+  viewerLoading: ["Loading the document …", "Henter dokumentet …"],
+  viewerLarger: ["Zoom in", "Zoom ind"],
+  viewerSmaller: ["Zoom out", "Zoom ud"],
   galleryPrevious: ["Previous", "Forrige"],
   galleryNext: ["Next", "Næste"],
   galleryBack: ["All pictures", "Alle billeder"],

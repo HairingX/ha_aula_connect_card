@@ -8,7 +8,7 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Post } from "../../src/core/types.ts";
 import { newsView } from "../../src/model/news.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
-import { POSTS, UNREAD } from "../fixtures/family.ts";
+import { fileAt, POSTS, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -89,9 +89,9 @@ describe("the news feed", () => {
     await tap(card, ".detail-close");
     await tap(card, '[data-detail="post|9002"]');
     expect(windowText(card)).toContain("Vedhæftet tilmelding.pdf");
-    expect(find(card, "dialog .news-files a", undefined, HTMLAnchorElement).href).toBe(
-      "https://files.example.org/tilmelding.pdf",
-    );
+    expect(
+      find(card, "dialog .news-files a", undefined, HTMLAnchorElement).getAttribute("href"),
+    ).toBe(fileAt("a1"));
     expect(windowText(card)).not.toContain("Vigtigt");
   });
 
@@ -149,9 +149,11 @@ describe("the news feed", () => {
       important: true,
       important_end: null,
       attachments: [
-        { name: "billede.jpg", url: null, thumbnail: null, media: true },
-        { name: "skript", url: "javascript:alert(1)", thumbnail: null, media: false },
-        { name: "data", url: "data:text/html,<p>x</p>", thumbnail: null, media: false },
+        ...[
+          { name: "billede.jpg", url: null, media: true, format: "picture" },
+          { name: "skript", url: "javascript:alert(1)", media: false, format: "file" },
+          { name: "data", url: "data:text/html,<p>x</p>", media: false, format: "file" },
+        ].map((each) => ({ ...each, thumbnail: null, file: null, preview: null })),
       ],
     };
     const { card } = await mount(NEWS, "thu-1000", {
@@ -324,7 +326,7 @@ describe("reading the posts", () => {
           attachments: [
             { name: "a.pdf" },
             { url: "x" },
-            { name: "b.jpg", url: "u", thumbnail: "t", media: true },
+            { name: "b.jpg", url: "u", format: "picture", file: "f", preview: "p" },
           ],
         },
         { id: "2", time: "2026-10-29T08:00:00+01:00" },
@@ -346,8 +348,8 @@ describe("reading the posts", () => {
         groups: ["3.B"],
         comments: 0,
         attachments: [
-          { name: "a.pdf", url: null, thumbnail: null, media: false },
-          { name: "b.jpg", url: "u", thumbnail: "t", media: true },
+          { name: "a.pdf", kind: "file", format: "unknown", file: null, preview: null, url: null },
+          { name: "b.jpg", kind: "file", format: "picture", file: "f", preview: "p", url: "u" },
         ],
         children: [1001],
       },

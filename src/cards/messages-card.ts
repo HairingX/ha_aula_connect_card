@@ -24,7 +24,7 @@ import { base, blocks, details, family } from "../ui/styles.ts";
 export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = ["thread"] as const;
+  protected override windows = ["thread", "threadfile"] as const;
   readonly #readOn = new ReadOn(this);
   #unwatchForgotten: (() => void) | undefined;
 
@@ -116,13 +116,13 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
       const [first] = loads;
       if (first === undefined) return "addressNotShared";
       if (loads.some((load) => load.loading)) return "wait";
-      const [id = ""] = address.ids;
+      const [id = "", file] = address.ids;
       const all = messagesView(loads, ctx.zone, this.listedChildren());
       const item = all.items.find((found) => String(found.thread.id) === id);
       if (!item && !/^\d+$/.test(id)) return "addressGone";
       const changed = this.#changed;
       return () => {
-        if (item) openThread(item, all, this, `thread|${id}`, changed);
+        if (item) openThread(item, all, this, `thread|${id}`, changed, file);
         else
           openThreadById(
             first.entry,
@@ -132,6 +132,7 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
             this,
             `thread|${id}`,
             changed,
+            file,
           );
       };
     });

@@ -10,6 +10,24 @@ import { CHILDREN, EVENT_DETAILS } from "./week.ts";
 import { unreadCounts, wireEvent, type Wire } from "./wire.ts";
 import type { TodayTold } from "./days.ts";
 
+/** The address of an attached file, as Aula Connect signs it. */
+export function fileAt(key: string): string {
+  return `/api/aula_connect/file/entry-a/${key}?authSig=x`;
+}
+
+/** What is attached to a message as `aula_connect/thread/get` answers it, nothing said of it empty. */
+export function attachedOf(fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    kind: "file",
+    url: null,
+    thumbnail: null,
+    format: "file",
+    file: null,
+    preview: null,
+    ...fields,
+  };
+}
+
 const [IDA_CHILD] = CHILDREN as [Child, Child];
 
 /** Ida and Oskar as a second guardian's entry has them. */
@@ -241,6 +259,9 @@ export const POSTS = {
           url: "https://files.example.org/tilmelding.pdf",
           thumbnail: null,
           media: false,
+          format: "pdf",
+          file: fileAt("a1"),
+          preview: null,
         },
       ],
       child_ids: [1001],
@@ -355,6 +376,7 @@ export function mediaOf(fields: Record<string, unknown>): Record<string, unknown
     thumbnail: null,
     large: null,
     url: null,
+    file: fields.url ?? null,
     by: null,
     tagged: [],
     child_ids: [],
@@ -384,6 +406,7 @@ export const ALBUM = {
     large: picture(hue, shape),
     // The file is the picture at the size it was taken.
     url: video ? "https://media.example/video.mp4" : picture(hue, shape, [2400, 1800]),
+    file: video ? fileAt("c3") : picture(hue, shape, [2400, 1800]),
     by: index === 0 ? "Karen Lund" : null,
     tagged: index === 3 ? ["Ida Testesen", "Oskar Testesen", "Bo Sample"] : [],
     child_ids: tags,

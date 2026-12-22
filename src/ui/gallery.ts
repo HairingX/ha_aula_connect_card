@@ -5,7 +5,6 @@
  * @packageDocumentation
  */
 
-import { keyed } from "lit/directives/keyed.js";
 import { ref } from "lit/directives/ref.js";
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
@@ -20,7 +19,6 @@ import {
   formatTime,
   instant,
 } from "../core/dates.ts";
-import { safeLink } from "../core/rich.ts";
 import type { Album, Child, Media } from "../core/types.ts";
 import type { GalleryItem, GalleryView } from "../model/gallery.ts";
 import type { Address } from "./address.ts";
@@ -49,8 +47,16 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
+import {
+  leaveLook,
+  newLook,
+  picture,
+  viewer,
+  type Exhibit,
+  type Fact,
+  type Look,
+} from "./viewer.ts";
 import { head, modal } from "./window.ts";
-import { transformOf, Zoom, type Hooks } from "./zoom.ts";
 
 /** What an album's window holds while it is open. */
 interface AlbumWindow {
@@ -86,26 +92,11 @@ interface AlbumWindow {
   readonly marked: Set<string>;
   /** The picture to show large once it is read, by its id; undefined for none. */
   wanted: number | undefined;
-  /** How the one shown large is zoomed, and the fingers on it. */
-  zoom: Zoom;
+  /** How the one shown large is looked at. */
+  look: Look;
   /** Whether the next one is shown once the page on its way has come. */
   advance: boolean;
-  /** Whether what is over the picture is hidden, for the picture alone. */
-  bare: boolean;
-  /** Whether the picture's information is shown. */
-  info: boolean;
-  /** The side the one shown came in from, as a class; empty for none. */
-  entering: "" | "is-from-next" | "is-from-previous";
-  /** The large pictures already asked for ahead of being shown. */
-  preloaded: Set<string>;
-  /** The pictures whose file has come, and stays in place of their large one, or could not be read, by their id. */
-  originals: Map<number, "shown" | "failed">;
-  /** The addresses of the pictures shown that have come, or could not be read. */
-  loaded: Set<string>;
 }
-
-/** How far a finger moves for a swipe, in pixels. */
-const SWIPE = 50;
 
 /**
  * How long an album's pictures read are kept in memory, in milliseconds, from when its first page
@@ -397,39 +388,8 @@ function cameBack(open: AlbumWindow): (element: Element | undefined) => void {
   };
 }
 
-// The file's name is the last part of its address, where it has one.
-function fileName(url: string, media: Media): string {
-  const path = new URL(url, "https://aula.invalid/").pathname;
-  const last = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
-  return /\.[a-z0-9]{2,5}$/i.test(last)
-    ? last
-    : `aula-${String(media.id)}${media.video ? ".mp4" : ".jpg"}`;
-}
-
-/**
- * Saves a picture's or a video's file. Aula's storage may not let a page read it, as browsers keep
- * a page from reading another's files; then the file opens on its own, to be saved from there,
- * where its address is one of the web, an email address or a phone number.
- */
-export async function saveFile(url: string, name: string): Promise<void> {
-  try {
-    const answer = await fetch(url);
-    if (!answer.ok) throw new Error(String(answer.status));
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(await answer.blob());
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  } catch {
-    const safe = safeLink(url);
-    if (safe !== undefined) window.open(safe, "_blank", "noopener");
-  }
-}
-
-// The whole screen for one picture, as photo viewers have it: a tap shows or hides what is over
-// it, two fingers or a double tap zoom it, a swipe to the side steps through the album, following
-// the finger, a swipe up shows its information and a swipe down closes that, or the picture.
-function viewer(
+// The album's picture or video on the whole screen, stepping through the album as it is read.
+function large(
   media: Media,
   index: number,
   open: AlbumWindow,
@@ -441,89 +401,17 @@ function viewer(
   const { t } = ctx;
   const tagged = children.filter((child) => media.children.includes(child.child_id));
   const more = open.media.length < open.total;
-  const hasNext = index < open.media.length - 1 || more;
   // Past the last one read, the next page is read, once, and its first shown once it has come.
   const go = (to: number): void => {
-    open.zoom.reset();
-    open.entering = to < index ? "is-from-previous" : "is-from-next";
     if (to < open.media.length) show(open, to, item, state);
     else if (!open.busy) {
       open.advance = true;
       readPage(item, open, state);
     }
-    state.requestUpdate();
-  };
-  const back = (): void => {
-    leave(open);
-    state.stepBack(addressOf(item, undefined));
-    state.requestUpdate();
-  };
-  const showInfo = (shown: boolean): void => {
-    open.info = shown;
-    state.requestUpdate();
-  };
-  const hooks: Hooks = {
-    tap: () => {
-      open.bare = !open.bare;
-      state.requestUpdate();
-    },
-    swipe: (across, down) => {
-      if (Math.abs(down) > Math.abs(across)) {
-        if (down > SWIPE * 2) {
-          if (open.info) showInfo(false);
-          else back();
-        } else if (down < -SWIPE) showInfo(true);
-      } else if (across > SWIPE && index > 0) go(index - 1);
-      else if (across < -SWIPE && hasNext) go(index + 1);
-    },
-    settled: () => {
-      state.requestUpdate();
-    },
-  };
-  const { zoom } = open;
-  zoom.hooks = hooks;
-  const file = media.url;
-  // Zoomed, the picture's file shows more of it than the large picture made for the screen; once it
-  // has come, it stays, and where it could not be read, the large one stands in.
-  const original =
-    !file || media.video
-      ? undefined
-      : media.large === null || media.large === file
-        ? "shown"
-        : (open.originals.get(media.id) ?? "none");
-  const picture =
-    (zoom.zoomed && original !== "failed") || original === "shown"
-      ? (file ?? media.large)
-      : (media.large ?? file);
-  const shown = picture ?? media.thumbnail;
-  // The tile's picture stands in while the large one comes.
-  const standIn =
-    media.thumbnail && shown !== media.thumbnail
-      ? `background-image: url(${JSON.stringify(media.thumbnail)})`
-      : "";
-  const moved = transformOf(zoom.view);
-  const style = [standIn, moved && `transform: ${moved}`].filter(Boolean).join("; ") || nothing;
-  for (const near of [open.media[index + 1], open.media[index - 1]]) {
-    const url = near?.large;
-    if (url && !open.preloaded.has(url)) {
-      open.preloaded.add(url);
-      new Image().src = url;
-    }
-  }
-  const what = t(media.video ? "galleryVideo" : "galleryPicture", {
-    n: index + 1,
-    total: open.total,
-  });
-  // A wheel turns over the tile's picture standing in until the one shown has come.
-  const coming = !media.video && typeof shown === "string" && !open.loaded.has(shown);
-  const settle = (src: string, how: "shown" | "failed"): void => {
-    open.loaded.add(src);
-    if (src === file && open.originals.get(media.id) !== "shown") open.originals.set(media.id, how);
-    state.requestUpdate();
   };
   const at = media.time ? instant(media.time) : undefined;
   // What Aula wrote is marked as Danish; the time and the children's names are the card's own.
-  const facts: [string, unknown][] = [
+  const facts: Fact[] = [
     [t("galleryInfoAlbum"), aula(item.album.title, ctx)],
     [t("galleryInfoTitle"), media.title && aula(media.title, ctx)],
     [t("galleryInfoDescription"), media.description && aula(media.description, ctx)],
@@ -540,193 +428,62 @@ function viewer(
         : tagged.length > 0 && names(tagged, ctx),
     ],
   ];
-  return html`<dialog
-    class="viewer ${open.bare ? "is-bare" : ""} ${open.info ? "is-info" : ""}"
-    aria-label=${what}
-    @cancel=${(event: Event) => {
-      event.preventDefault();
-      if (open.info) showInfo(false);
-      else back();
-    }}
-    @keydown=${(event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft" && index > 0) go(index - 1);
-      if (event.key === "ArrowRight" && hasNext) go(index + 1);
-      if (event.key === "i") showInfo(!open.info);
-    }}
-  >
-    <div
-      class="viewer-stage ${zoom.zoomed ? "is-zoomed" : ""}"
-      @pointerdown=${(event: PointerEvent) => {
-        zoom.down(event, hooks);
-      }}
-      @pointermove=${(event: PointerEvent) => {
-        zoom.move(event);
-      }}
-      @pointerup=${(event: PointerEvent) => {
-        zoom.up(event, hooks);
-      }}
-      @pointercancel=${(event: PointerEvent) => {
-        zoom.up(event, hooks, true);
-      }}
-      @lostpointercapture=${(event: PointerEvent) => {
-        zoom.up(event, hooks, true);
-      }}
-      @gesturestart=${(event: Event) => {
-        zoom.gesture(event, hooks);
-      }}
-      @gesturechange=${(event: Event) => {
-        zoom.gesture(event, hooks);
-      }}
-      @gestureend=${(event: Event) => {
-        zoom.gesture(event, hooks);
-      }}
-      ${ref(zoom.watch)}
-      @wheel=${(event: WheelEvent) => {
-        zoom.wheel(event, hooks);
-      }}
-    >
-      ${keyed(
-        media.id,
-        media.video && media.url
-          ? html`<video
-              class="viewer-media ${open.entering}"
-              src=${media.url}
-              poster=${media.large ?? media.thumbnail ?? nothing}
-              controls
-              playsinline
-              preload="metadata"
-            ></video>`
-          : shown
-            ? html`<img
-                class="viewer-media ${open.entering}"
-                src=${shown}
-                alt=${media.description ?? ""}
-                draggable="false"
-                style=${style}
-                @load=${() => {
-                  settle(shown, "shown");
-                }}
-                @error=${() => {
-                  settle(shown, "failed");
-                }}
-              />`
-            : html`<p class="viewer-none">${t("galleryNoPicture")}</p>`,
-      )}
-    </div>
-    <div class="viewer-bar">
-      <button class="viewer-button" type="button" aria-label=${t("galleryBack")} @click=${back}>
-        ${icon("mdi:arrow-left")}
-      </button>
-      <span class="viewer-count">${what}</span>
-      <button
-        class="viewer-button ${open.info ? "is-on" : ""}"
-        type="button"
-        aria-label=${t("galleryInfo")}
-        aria-pressed=${open.info ? "true" : "false"}
-        @click=${() => {
-          showInfo(!open.info);
-        }}
-      >
-        ${icon("mdi:information-outline")}
-      </button>
-      ${
-        file
-          ? html`<button
-              class="viewer-button"
-              type="button"
-              aria-label=${t("galleryDownload")}
-              @click=${() => {
-                void saveFile(file, fileName(file, media));
-              }}
-            >
-              ${icon("mdi:download")}
-            </button>`
-          : nothing
-      }
-      ${
-        document.fullscreenEnabled
-          ? html`<button
-              class="viewer-button"
-              type="button"
-              aria-label=${t("galleryFullscreen")}
-              @click=${(event: Event) => {
-                const dialog = (event.currentTarget as HTMLElement).closest("dialog");
-                if (document.fullscreenElement) void document.exitFullscreen();
-                else void dialog?.requestFullscreen();
-              }}
-            >
-              ${icon("mdi:fullscreen")}
-            </button>`
-          : nothing
-      }
-    </div>
-    <button
-      class="viewer-button viewer-step is-previous"
-      type="button"
-      aria-label=${t("galleryPrevious")}
-      ?disabled=${index === 0}
-      @click=${() => {
-        go(index - 1);
-      }}
-    >
-      ${icon("mdi:chevron-left")}
-    </button>
-    <button
-      class="viewer-button viewer-step is-next"
-      type="button"
-      aria-label=${t("galleryNext")}
-      ?disabled=${!hasNext}
-      @click=${() => {
-        go(index + 1);
-      }}
-    >
-      ${icon("mdi:chevron-right")}
-    </button>
-    ${
-      open.info
-        ? html`<section class="viewer-info" aria-labelledby="viewer-info-title">
-            <header class="viewer-info-head">
-              <h2 id="viewer-info-title">${t("galleryInfo")}</h2>
-              <button
-                class="viewer-button"
-                type="button"
-                aria-label=${t("close")}
-                @click=${() => {
-                  showInfo(false);
-                }}
-              >
-                ${icon("mdi:close")}
-              </button>
-            </header>
-            <dl class="viewer-facts">
-              ${facts
-                .filter(([, value]) => Boolean(value))
-                .map(
-                  ([term, value]) =>
-                    html`<dt>${term}</dt>
-                      <dd>${value}</dd>`,
-                )}
-            </dl>
-          </section>`
-        : tagged.length > 0 || media.description
-          ? html`<p class="viewer-caption">
-              ${
-                tagged.length > 0
-                  ? html`<span class="gallery-tagged"
-                      >${minis(
-                        tagged.map((child) => state.face(child)),
-                        ctx,
-                      )}<span>${names(tagged, ctx)}</span></span
-                    >`
-                  : nothing
-              }
-              ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}
-            </p>`
-          : nothing
-    }
-    ${coming ? html`<span class="viewer-spinner" aria-hidden="true"></span>` : nothing}
-    <span class="sr" role="status">${coming ? t("galleryPictureLoading") : ""}</span>
-  </dialog>`;
+  const caption =
+    tagged.length > 0 || media.description
+      ? html`${
+          tagged.length > 0
+            ? html`<span class="gallery-tagged"
+                >${minis(
+                  tagged.map((child) => state.face(child)),
+                  ctx,
+                )}<span>${names(tagged, ctx)}</span></span
+              >`
+            : nothing
+        }
+        ${media.description ? html`<span>${aula(media.description, ctx)}</span>` : nothing}`
+      : undefined;
+  return viewer(
+    exhibit(media),
+    open.look,
+    {
+      what: t(media.video ? "galleryVideo" : "galleryPicture", { n: index + 1, total: open.total }),
+      near: [open.media[index + 1]?.large, open.media[index - 1]?.large],
+      previous:
+        index > 0
+          ? () => {
+              go(index - 1);
+            }
+          : undefined,
+      next:
+        index < open.media.length - 1 || more
+          ? () => {
+              go(index + 1);
+            }
+          : undefined,
+      back: () => {
+        leave(open);
+        state.stepBack(addressOf(item, undefined));
+        state.requestUpdate();
+      },
+      backLabel: t("galleryBack"),
+      facts,
+      caption,
+    },
+    state,
+    ctx,
+  );
+}
+
+function exhibit(media: Media): Exhibit {
+  return {
+    id: String(media.id),
+    video: media.video,
+    alt: media.description ?? "",
+    thumbnail: media.thumbnail,
+    large: media.large,
+    file: media.file,
+    name: `aula-${String(media.id)}${media.video ? ".mp4" : ".jpg"}`,
+  };
 }
 
 // Goes back from the picture shown large to the album's pictures.
@@ -734,11 +491,7 @@ function leave(open: AlbumWindow): void {
   // Left twice, by the button and by the step back it takes, it keeps the one shown.
   open.left = open.shown ?? open.left;
   open.shown = undefined;
-  open.zoom.reset();
-  open.info = false;
-  open.bare = false;
-  open.entering = "";
-  if (document.fullscreenElement) void document.exitFullscreen();
+  leaveLook(open.look);
 }
 
 // About a screen ahead, so that the next page has come before the pictures run out.
@@ -836,14 +589,8 @@ export function openAlbum(
     observer: undefined,
     seen: { busy: false, error: undefined, done: false },
     marked: new Set(),
-    zoom: new Zoom(),
+    look: newLook(),
     advance: false,
-    bare: false,
-    info: false,
-    entering: "",
-    preloaded: new Set(),
-    originals: new Map(),
-    loaded: new Set(),
     wanted: picture,
   };
   const albumKey = readKey(item);
@@ -866,7 +613,7 @@ export function openAlbum(
     open.media = was.media;
     open.total = was.total;
     open.pages = was.pages;
-    open.originals = was.originals;
+    open.look.originals = was.look.originals;
     if (!found) open.item = was.item;
     open.found = true;
     kept.open = open;
@@ -920,7 +667,7 @@ export function openAlbum(
       // keeps where it was scrolled to.
       const over =
         shown && open.shown !== undefined
-          ? viewer(shown, open.shown, open, item, children, state, ctx)
+          ? large(shown, open.shown, open, item, children, state, ctx)
           : nothing;
       return html`${modal(
         html`${head(aula(album.title, ctx), meta, count, ctx, close)}
@@ -1002,16 +749,6 @@ export function openAlbumById(
 
 // The grey album tiles that hold the place of the albums while they come.
 const SKELETONS = 6;
-
-// Marks a picture once it came or failed, so that the grey box under it stops shimmering.
-function settle(event: Event): void {
-  (event.currentTarget as HTMLElement).dataset.loaded = event.type === "load" ? "loaded" : "failed";
-}
-
-// A picture of a tile, read only once it comes near the screen.
-function picture(src: string): TemplateResult {
-  return html`<img src=${src} alt="" loading="lazy" @load=${settle} @error=${settle} />`;
-}
 
 /** Renders the gallery: the albums as tiles, the newest first, those with unseen pictures marked. */
 export function renderGallery(

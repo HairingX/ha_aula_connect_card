@@ -68,11 +68,11 @@ import {
   type VacationSource,
   type Album,
   type AlbumPage,
+  ATTACHMENT_FORMATS,
   ATTACHMENT_KINDS,
   MESSAGE_KINDS,
   type ClosedDays,
   type Media,
-  type MessageAttachment,
   type MessageThread,
   type ThreadMessage,
   type ThreadPage,
@@ -104,7 +104,7 @@ import {
   type SpareTime,
   type WeekParity,
   type Post,
-  type PostAttachment,
+  type Attachment,
   type VacationRequest,
   type WeekData,
   type Unread,
@@ -130,7 +130,7 @@ export const API = 1;
  * The revision of `API` the cards need: they send no command or field, and read no answer field, a
  * lower one lacks.
  */
-export const REQUIRED_REVISION = 2;
+export const REQUIRED_REVISION = 3;
 
 let strict = false;
 
@@ -2220,13 +2220,15 @@ export function eventErrorText(error: unknown, t: Translate): string {
   );
 }
 
-function attachment(item: Fields): PostAttachment | undefined {
+function attachment(item: Fields): Attachment | undefined {
   if (!text(item.name)) return undefined;
   return {
     name: item.name,
-    url: text(item.url) ? item.url : null,
-    thumbnail: text(item.thumbnail) ? item.thumbnail : null,
-    media: item.media === true,
+    kind: known(ATTACHMENT_KINDS, item.kind) ?? "file",
+    format: known(ATTACHMENT_FORMATS, item.format) ?? "unknown",
+    file: link(item.file),
+    preview: link(item.preview),
+    url: link(item.url),
   };
 }
 
@@ -2282,7 +2284,7 @@ function media(item: Fields): Media | undefined {
     time: link(item.time),
     thumbnail: link(item.thumbnail),
     large: link(item.large),
-    url: link(item.url),
+    file: link(item.file),
     by: link(item.by),
     tagged: list(item.tagged).filter((name): name is string => text(name) && name !== ""),
     children: ids(item.child_ids),
@@ -2395,15 +2397,6 @@ function messageThread(item: Fields): MessageThread | undefined {
   };
 }
 
-function messageAttachment(item: Fields): MessageAttachment | undefined {
-  if (!text(item.name)) return undefined;
-  return {
-    name: item.name,
-    kind: known(ATTACHMENT_KINDS, item.kind) ?? "unknown",
-    url: link(item.url),
-  };
-}
-
 function threadMessage(item: Fields): ThreadMessage | undefined {
   if (!text(item.id) || !text(item.time)) return undefined;
   const from = fields(item.from);
@@ -2417,7 +2410,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
       role: or(from?.role, ""),
       own: from?.own === true,
     },
-    attachments: items(item.attachments, messageAttachment),
+    attachments: items(item.attachments, attachment),
     unread: item.unread === true,
   };
 }
