@@ -1,7 +1,7 @@
 /**
  * The children's day on the overview. In rows and columns each child's day shows what to bring,
  * ticked as it is packed, and the next school days' homework, ticked as it is done, with their
- * notes. On the board it is the children's own view: their day, what to pack and their homework.
+ * notes. On the board each child has its day, what to pack and its homework as large tiles.
  *
  * @packageDocumentation
  */
@@ -423,7 +423,7 @@ function panel(
   </section>`;
 }
 
-/** Renders the children in the overview's look: rows, columns, or the children's board. */
+/** Renders the children in the overview's look: rows, columns, or the board. */
 export function renderChildren(
   view: OverviewView,
   ctx: ViewContext,

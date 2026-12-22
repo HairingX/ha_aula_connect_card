@@ -1,7 +1,7 @@
 /**
  * The overview: the day that matters now, each child's head with its presence today, and the
  * children's day in the look chosen; around them what waits for the family, the pages, and what
- * is coming the next week, all but on the board, which is the children's own.
+ * is coming the next week.
  *
  * @packageDocumentation
  */
@@ -1165,8 +1165,8 @@ export type ChildrenLook = (
 ) => unknown;
 
 /**
- * Renders the overview, its children by `look`. On the board it leaves out what is the family's:
- * what needs it, the pages and what is coming.
+ * Renders the overview, its children by `look`, with what needs the family, the pages and what is
+ * coming around them in every look.
  */
 export function renderOverview(
   view: OverviewView,
@@ -1183,14 +1183,6 @@ export function renderOverview(
       ctx,
     ),
   });
-  // The children's own board shows them their day alone.
-  if (options.look === "board")
-    return html`<section class="overview look-board" aria-label=${label}>
-      <div class="ov-main">
-        ${dayHeading(view, ctx, options)} ${daysOffBox(view, ctx)}
-        ${look(view, ctx, state, options, axis, bars)}
-      </div>
-    </section>`;
   // The children's day, and what needs the family, are the overview's own; the pages and what
   // is coming lead elsewhere, beside it where the card is wide.
   return html`<section class="overview look-${options.look}" aria-label=${label}>

@@ -415,7 +415,10 @@ it: a wall screen without that right shows the requests alone.
 | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | ![The row of what waits, on a phone](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-attention.png) | ![The unread threads, on a phone](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-attention-list.png) |
 
-Three looks, chosen in the children's bar:
+Three looks, chosen in the children's bar. A look changes only how each child's day is shown:
+**Waiting for you**, the requests, the tiles and **Coming up** are on every one. What a wall screen
+the children use must not show, such as the unread messages, is left out by signing the screen in
+as a user of its own, whom Aula Connect does not share it with:
 
 ![The overview in Rows](docs/overview-thu-1000-380-light-blue-en-US-2child-ticked.png)
 ![The overview in Columns](docs/overview-thu-1000-1216-light-blue-en-US-2child-columns-ticked.png)
@@ -427,12 +430,11 @@ Three looks, chosen in the children's bar:
   week plan has notes for, each day's homework as a card and the rest of its notes folded. On a
   wide screen in rows, the face and the name stand at the left, as wide as the longest name up
   to a limit, a longer one ending in "…", and the children's bars lined up beside them.
-- **Board** (`board`): the children's own view, made to be read and tapped on a wall: each
+- **Board** (`board`): made for the children to read and tap on a wall: each
   child's day, its subjects as tiles in the order of the day, a tap on one opening its lesson,
   what to pack as large tiles, each in its subject's colour and with its icon, ticked by a tap
   anywhere on them and folded into "All packed" once all is, and its homework and notes,
-  homework done on one green line. A child on a vacation is "Off today". Nothing of the family's
-  is on it: no **Waiting for you**, no requests, no tiles to the pages and no **Coming up**. With
+  homework done on one green line. A child on a vacation is "Off today". With
   `clock: analog` a clock beside the name marks the school hours on its rim, a mark across it at
   each end reaching in toward the hours, and shows the time now; a tap shows it large, and any
   tap closes it.
