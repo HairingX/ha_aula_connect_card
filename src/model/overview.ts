@@ -64,13 +64,13 @@ export interface OverviewChild {
   readonly focus: Focus;
   /** What the focus day holds; undefined until the child can be shown, or without one. */
   readonly content: DayContent | undefined;
-  /** The important notes from the focus day on, in the order of their days. */
+  /** The important notes from the focus day, or the break before it, on, in the order of their days. */
   readonly important: readonly ImportantDue[];
   /** The important notes from today on, in the order of their days. */
   readonly upcoming: readonly ImportantDue[];
   /**
-   * The next days the week plan has notes for, from the focus day on, at most `NEXT_DAYS`; none
-   * until the child can be shown, or without a week plan.
+   * The next days the week plan has notes for, from the focus day, or the break before it, on, at
+   * most `NEXT_DAYS`; none until the child can be shown, or without a week plan.
    */
   readonly next: readonly DayContent[];
   /** The child's today as Aula Connect tells it, once it has come. */
@@ -351,7 +351,8 @@ function childOf(
       ? dayContent(view, basis.rules, ctx.now, basis.focus.reason === "today")
       : undefined;
   const today = basis.dates.get(ctx.today);
-  const from = basis.focus.day ?? ctx.today;
+  // The days of a break are still ahead, however far on the day the child is back is.
+  const from = basis.focus.daysOff?.on ?? basis.focus.day ?? ctx.today;
   const hoursToday = schoolHours(dayIn(basis, ctx.today)?.lessons ?? []);
   const day = basis.focus.day;
   const shown = day === undefined ? undefined : basis.dates.get(day);

@@ -434,7 +434,9 @@ function gone(item: OverviewChild, ctx: ViewContext): boolean {
 /** Shows why a child's day cannot be shown yet, or that it has no school days ahead. */
 export function waiting(item: OverviewChild, ctx: ViewContext): unknown {
   if (item.state.kind !== "ready") return childState(item.state, ctx.t);
-  return item.focus.day === undefined
+  // Where the end of a break is told, the child has a school day ahead, whose date is on its way.
+  const back = item.focus.daysOff?.fact.end ?? undefined;
+  return item.focus.day === undefined && back === undefined
     ? html`<p class="empty">${ctx.t("noSchoolDays")}</p>`
     : childState(item.state, ctx.t);
 }
