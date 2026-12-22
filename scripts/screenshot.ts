@@ -528,6 +528,8 @@ const ATTACHED_THREAD = {
   ),
 };
 
+const ATTACHED_VIDEO = "dialog .attached-media li:nth-child(3) .gallery-thumb";
+
 // The first post with the same attached to it, as a post's attachments tell of no kind.
 const ATTACHED_POST = {
   posts: POSTS.posts.map((post, index) =>
@@ -795,6 +797,8 @@ function phone(): Shot[] {
     ...[
       { tag: "post-attachments" },
       { then: ["dialog .attached-media .gallery-thumb"], tag: "post-picture" },
+      { then: [ATTACHED_VIDEO], tag: "post-video" },
+      { then: [ATTACHED_VIDEO], touches: [{ swipe: { x: -200, y: 0 } }], tag: "post-video-swiped" },
       { then: ["dialog .attached-open"], wait: 1500, tag: "post-pdf" },
       {
         then: ["dialog .attached-open"],
@@ -2373,6 +2377,8 @@ for (const item of shots) {
       const contentType = name.endsWith(".js") ? "text/javascript" : "application/wasm";
       return route.fulfill({ contentType, body: readFileSync(join("dist", name)) });
     }
+    // A video never comes, and so stands at its still.
+    if (pathname === new URL(fileAt("c3"), DASHBOARD).pathname) return Promise.resolve();
     if (pathname.startsWith("/api/aula_connect/file/"))
       return route.fulfill({ contentType: "application/pdf", body: LETTER });
     return route.fulfill({ contentType: "text/html", body: page(item) });

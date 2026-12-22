@@ -11,6 +11,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 
 import type { ViewContext } from "../core/context.ts";
 import type { CardState } from "./card.ts";
+import { controlsOf, newFilm, play, videoOf, withVideo, type Film } from "./player.ts";
 import { icon } from "./primitives.ts";
 import { transformOf, Zoom, type Hooks } from "./zoom.ts";
 
@@ -42,6 +43,8 @@ export interface Look {
   info: boolean;
   /** Whether a video or a sound plays. */
   playing: boolean;
+  /** How far the video shown has come. */
+  film: Film;
   /** The side the one shown came in from, as a class; empty for none. */
   entering: "" | "is-from-next" | "is-from-previous";
   /** The large pictures already asked for ahead of being shown. */
@@ -85,6 +88,7 @@ export function newLook(): Look {
     bare: false,
     info: false,
     playing: false,
+    film: newFilm(),
     entering: "",
     preloaded: new Set(),
     originals: new Map(),
@@ -98,6 +102,7 @@ export function leaveLook(look: Look): void {
   look.info = false;
   look.bare = false;
   look.playing = false;
+  look.film = newFilm();
   look.entering = "";
   if (document.fullscreenElement) void document.exitFullscreen();
 }
@@ -153,7 +158,10 @@ function step(
 ): void {
   if (!go) return;
   look.zoom.reset();
+  // What a video hid as it played is shown again for the one stepped to.
+  if (look.playing) look.bare = false;
   look.playing = false;
+  look.film = newFilm(look.film.muted);
   look.entering = from;
   go();
   state.requestUpdate();
@@ -162,8 +170,9 @@ function step(
 /**
  * Shows a picture or a video on the whole screen: a tap shows or hides what is over it, two
  * fingers or a double tap zoom it, a swipe to the side steps to the one beside it, following the
- * finger, a swipe up shows its information and a swipe down closes that, or the picture. The
- * window stays open while a video plays.
+ * finger, a swipe up shows its information and a swipe down closes that, or the picture. A tap
+ * plays a video, and shows or hides what is over it while it plays; the window stays open
+ * meanwhile.
  */
 export function viewer(
   item: Exhibit,
@@ -187,8 +196,12 @@ export function viewer(
     look.info = shown && facts.length > 0;
     state.requestUpdate();
   };
+  const failed = look.originals.get(item.id) === "failed";
+  const film = item.video && file !== null && !failed;
   const hooks: Hooks = {
     tap: () => {
+      // The click that follows plays it.
+      if (film && !look.playing) return;
       look.bare = !look.bare;
       state.requestUpdate();
     },
@@ -209,7 +222,6 @@ export function viewer(
   if (look.playing) state.keep();
   // Zoomed, the picture's file shows more of it than the large picture made for the screen; once it
   // has come, it stays, and where it could not be read, a smaller one stands in.
-  const failed = look.originals.get(item.id) === "failed";
   const original =
     !failed &&
     (item.large === null || item.large === file || look.originals.get(item.id) === "shown");
@@ -232,32 +244,25 @@ export function viewer(
     }
   }
   // A wheel turns over the tile's picture standing in until the one shown has come.
-  const coming = !item.video && shown !== null && !look.loaded.has(shown);
+  const coming = item.video ? look.film.waiting : shown !== null && !look.loaded.has(shown);
   const came = (src: string, how: "shown" | "failed"): void => {
     look.loaded.add(src);
     if (src === file && look.originals.get(item.id) !== "shown") look.originals.set(item.id, how);
     state.requestUpdate();
   };
-  const plays = (playing: boolean) => (): void => {
-    look.playing = playing;
-    state.requestUpdate();
-  };
   let stage: TemplateResult;
-  if (item.video && file && !failed) {
-    stage = html`<video
-      class="viewer-media ${look.entering}"
-      src=${file}
-      poster=${item.large ?? item.thumbnail ?? nothing}
-      controls
-      playsinline
-      preload="metadata"
-      @play=${plays(true)}
-      @pause=${plays(false)}
-      @ended=${plays(false)}
-      @error=${() => {
+  if (film) {
+    stage = videoOf(
+      file,
+      item.large ?? item.thumbnail,
+      look.entering,
+      look,
+      () => {
+        look.film.waiting = false;
         came(file, "failed");
-      }}
-    ></video>`;
+      },
+      state,
+    );
   } else if (shown !== null && !(item.video && failed)) {
     stage = html`<img
       class="viewer-media ${look.entering}"
@@ -284,6 +289,8 @@ export function viewer(
       else back();
     }}
     @keydown=${(event: KeyboardEvent) => {
+      // The arrow keys move in a video from its slider.
+      if (event.target instanceof HTMLInputElement) return;
       if (event.key === "ArrowLeft") previous();
       if (event.key === "ArrowRight") next();
       if (event.key === "i") showInfo(!look.info);
@@ -314,6 +321,13 @@ export function viewer(
       }}
       @gestureend=${(event: Event) => {
         zoom.gesture(event, hooks);
+      }}
+      @click=${(event: MouseEvent) => {
+        if (!film || look.playing || zoom.dragged) return;
+        withVideo(event, (video) => {
+          look.bare = true;
+          play(video, look, state);
+        });
       }}
       ${ref(zoom.watch)}
       @wheel=${(event: WheelEvent) => {
@@ -401,11 +415,15 @@ export function viewer(
               )}
             </dl>
           </section>`
-        : around.caption === undefined
+        : around.caption === undefined && !film
           ? nothing
-          : html`<p class="viewer-caption">${around.caption}</p>`
+          : html`<div class="viewer-caption">
+              ${film ? controlsOf(look, state, ctx) : nothing} ${around.caption}
+            </div>`
     }
     ${coming ? html`<span class="viewer-spinner" aria-hidden="true"></span>` : nothing}
-    <span class="sr" role="status">${coming ? t("galleryPictureLoading") : ""}</span>
+    <span class="sr" role="status"
+      >${coming ? t(item.video ? "playerLoading" : "galleryPictureLoading") : ""}</span
+    >
   </dialog>`;
 }

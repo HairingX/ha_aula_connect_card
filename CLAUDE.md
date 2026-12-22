@@ -197,7 +197,8 @@ Agreed with the owner, and broken only where the owner has approved it:
     time (`needs_booking`), each event once, the first due first.
 - What is attached to a post or a message, and an album's pictures, are shown in place by one viewer
   (`src/ui/viewer.ts`), and saved by a plain link of Home Assistant's own origin with `download`:
-  Home Assistant's apps hand any other link to the browser. Aula Connect gives each file's address
+  Home Assistant's apps hand any other link to the browser. A video has controls of the cards' own
+  (`src/ui/player.ts`), never the browser's, which take every touch on it, a swipe too. Aula Connect gives each file's address
   and its `format`; the cards never tell a file by its name. A file's window is named in the page's
   address by the key Aula Connect's address of it ends with.
 - PDFs are drawn by pdf.js, as the apps' own browsers show none, or only its first page, within a page. Its
