@@ -13,6 +13,7 @@ import type { TextKey } from "../core/i18n.ts";
 import { LOOKS, selection, setLook, toggleChild, type Look } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import type { Child } from "../core/types.ts";
+import type { Origin } from "./address.ts";
 import type { CardState } from "./card.ts";
 import { faceImage, icon } from "./primitives.ts";
 
@@ -39,17 +40,40 @@ export function childrenBarView(snapshot: StoreSnapshot, ids: readonly number[])
   return { children: shown, missing, size: 2 };
 }
 
-/** Renders the children's bar; `looks` adds the switch between the overview's looks. */
+const ORIGIN_NAMES: Readonly<Record<Origin, TextKey>> = {
+  overview: "navOverview",
+  notifications: "navNotifications",
+};
+
+/**
+ * Renders the children's bar; `looks` adds the switch between the overview's looks, and `from` the
+ * way back to the page the user followed a link from.
+ */
 export function renderChildrenBar(
   view: ChildrenBarView,
   ctx: ViewContext,
   state: CardState,
   looks: boolean,
+  from?: Origin,
 ): TemplateResult {
   const { t } = ctx;
   const { hidden, look } = selection();
   const all = view.children.map((child) => child.child_id);
   return html`<section class="kids-bar" aria-label=${t("childrenBar")}>
+    ${
+      from === undefined
+        ? nothing
+        : html`<button
+            class="text-button kids-back"
+            type="button"
+            aria-label=${t("backTo", { page: t(ORIGIN_NAMES[from]) })}
+            @click=${() => {
+              history.back();
+            }}
+          >
+            ${icon("mdi:arrow-left")}<span>${t(ORIGIN_NAMES[from])}</span>
+          </button>`
+    }
     <div class="kid-faces">
       ${view.children.map((child) => {
         const shown = !hidden.includes(child.child_id);

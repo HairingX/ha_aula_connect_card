@@ -91,6 +91,8 @@ export interface ChildrenBarConfig extends CommonConfig {
   readonly people: readonly PersonFor[];
   /** Whether the bar has the switch between the overview's looks. */
   readonly lookSwitch: boolean;
+  /** Whether the pages are Home Assistant's tabs, which have no back arrow of its own. */
+  readonly tabs: boolean;
 }
 
 /** The overview's configuration. */
@@ -240,6 +242,7 @@ export function resolveChildrenConfig(config: unknown, lenient = false): Childre
     ...resolveCommon(raw, lenient),
     people: parsePeople(raw.people, lenient),
     lookSwitch: parseFlag(raw.look_switch, "look_switch"),
+    tabs: parseFlag(raw.tabs, "tabs"),
   };
 }
 

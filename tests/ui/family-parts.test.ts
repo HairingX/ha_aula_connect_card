@@ -19,7 +19,7 @@ describe("going to another view", () => {
     history.replaceState(null, "", "/aula/aula");
     const heard = vi.fn();
     window.addEventListener("location-changed", heard);
-    navigate("week");
+    navigate("week", "overview");
     window.removeEventListener("location-changed", heard);
     expect(location.pathname).toBe("/aula/week");
     expect(heard).toHaveBeenCalledOnce();

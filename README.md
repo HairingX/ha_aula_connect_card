@@ -391,16 +391,16 @@ stand in a column at the right, apart from the children.
 **Waiting for you** gathers what waits for the family: the vacation requests awaiting an answer, the
 invitations awaiting the guardian's answer and the meetings with a time still to book for a child
 shown (**Invitations**, each with its deadline, "Answer by Oct 29", the first due first), and
-the unread threads, the first three of each and a way to the page for the rest, and how many posts
-are unread and how many albums have pictures unseen, as Aula counts its gallery ("2 unread posts",
-"1 album with unseen pictures"), a tap going to their area
-of [Notifications](#notifications) (`notifications?area=posts`, `?area=pictures`).
+the unread threads, the unread posts and the albums with pictures unseen, as Aula counts its gallery,
+the first three of each and a way to the page for the rest: for the posts and the albums, their area
+of [Notifications](#notifications) (`notifications?area=posts`, `?area=pictures`). A post or an album
+opens on its own page, and closing it leads [back to the overview](#going-back).
 The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
-is read through: the overview reads neither the posts nor the albums to count them. On a wide
+is read through, and the titles from the same notifications: the overview reads neither the posts nor the albums. On a wide
 screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
 each with a word under it - **Vacation**, **Invitations**, **Messages**, **News**, **Pictures** -
 and its count, in one row that scrolls sideways where they do not fit, a tap on one opening its
-list, or the page of what is only counted. A request
+list, or the only one waiting at once. A request
 awaiting an answer is marked, as that is what must not be forgotten. A tap opens it - an invitation or a
 meeting the same window as from the week - and once it is answered, booked or read it is gone. The
 invitations and meetings are told by the calendar's unread notifications, read as
@@ -411,9 +411,9 @@ it: a wall screen without that right shows the requests alone.
 
 ![What waits, on a wall screen a login shares the children's days, the news and the pictures with](docs/overview-thu-1000-1920-light-blue-en-US-2child-attention-shared.png)
 
-| Waiting for you on a phone                                                                                            | Its list                                                                                                                |
-| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| ![The row of what waits, on a phone](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-attention.png) | ![The unread threads, on a phone](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-attention-list.png) |
+| Waiting for you on a phone                                                                                            | Its list                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| ![The row of what waits, on a phone](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-attention.png) | ![The unread posts, on a phone](docs/overview-thu-1000-358-light-blue-en-US-2child-phone-portrait-attention-list.png) |
 
 Three looks, chosen in the children's bar. A look changes only how each child's day is shown:
 **Waiting for you**, the requests, the tiles and **Coming up** are on every one. What a wall screen
@@ -475,7 +475,7 @@ takes the focus, and closing it gives the focus back to what was tapped.
 | An event of the whole day under the bar (**Skolefoto**)                      | Its window.                                                                                                                                                                 |
 | A thing to bring                                                             | [Its window](#things-to-bring), with what it holds for the child.                                                                                                           |
 | A vacation request                                                           | Its answer.                                                                                                                                                                 |
-| A row of **Waiting for you**                                                 | The request's, the invitation's, the meeting's or the thread's window; a count, its area of [Notifications](#notifications).                                                |
+| A row of **Waiting for you**                                                 | The request's, the invitation's, the meeting's or the thread's window; the post's or the album's, on its own page.                                                          |
 | A tile, where `tabs` is off                                                  | Its page.                                                                                                                                                                   |
 | An event in **Coming up**                                                    | Its window.                                                                                                                                                                 |
 | A day an institution is closed in **Coming up**                              | The institution's hours, that day marked.                                                                                                                                   |
@@ -497,6 +497,15 @@ opened the one going, and **X** closes them all. The sheet asks first where some
 would be lost, as it does when it closes. A window over another keeps the address of the one
 under it. Opening one never sends anything and never lets go of a change held for its answer;
 without a connection the windows open all the same, and their buttons that send wait for it.
+
+### Going back
+
+What leads to another page leads back again. Where a tap opens a window on another page - a post or an
+album from **Waiting for you**, an item from [Notifications](#notifications) - closing it, whichever way,
+goes back to where it was tapped. Where a tap leads to a page alone, as **Week** and **All that is
+important** do, the page has **← Overview**, or **← Notifications**, at the top. A page chosen in Home
+Assistant's tabs starts anew: closing a window there stays on the page. With `tabs: false` the arrow is
+Home Assistant's own.
 
 ### Important
 

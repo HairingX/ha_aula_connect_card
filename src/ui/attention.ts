@@ -1,7 +1,7 @@
 /**
  * What waits for the family, "Waiting for you": the vacation requests awaiting an answer, the
  * invitations awaiting an answer and the meetings with a time to book, the unread threads, and
- * how many posts are unread and pictures unseen. Beside the overview on a wide card, and
+ * the unread posts and the albums with pictures unseen. Beside the overview on a wide card, and
  * as a row of counts on a narrow one.
  *
  * @packageDocumentation
@@ -12,13 +12,16 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
+import type { NotificationItem, UnreadKind } from "../core/types.ts";
 import { ABSENCE_ICON, GALLERY_ICON, MESSAGES_ICON, NEWS_ICON } from "../config/family.ts";
 import type { RequestGroup } from "../model/absence.ts";
 import { dayAt } from "../model/details.ts";
 import type { WaitingEvent } from "../model/invitation.ts";
 import type { MessagesView } from "../model/messages.ts";
+import { areaOf } from "../model/notifications.ts";
 import type { CardState } from "./card.ts";
 import { openThread } from "./messages.ts";
+import { subOf, titleOf } from "./notifications.ts";
 import { agoText, aula, icon, listOf, loading } from "./primitives.ts";
 import { openRequestGroup, requestLine, requestTitle } from "./vacation-requests.ts";
 import { head, modal } from "./window.ts";
@@ -35,10 +38,10 @@ export interface AttentionView {
   readonly unreadThreads: ReadonlySet<number>;
   /** How many messages are unread. */
   readonly unreadMessages: number;
-  /** How many posts are unread. */
-  readonly unreadPosts: number;
-  /** How many pictures are unseen. */
-  readonly unseenAlbums: number;
+  /** The posts unread. */
+  readonly news: UnreadList;
+  /** The albums with pictures unseen. */
+  readonly gallery: UnreadList;
   /** The pages each kind goes on to, null for none. */
   readonly paths: Readonly<Record<AttentionKind, string | null>>;
   /** Whether something that could wait is on its way for the first time. */
@@ -55,6 +58,16 @@ export interface WaitingRow {
   readonly open: (key: string) => void;
 }
 
+/** What is unread of a kind whose items open on their own page. */
+export interface UnreadList {
+  /** How many are unread. */
+  readonly count: number;
+  /** Those with a window, each with the path that opens it; none until they have come. */
+  readonly items: readonly { readonly item: NotificationItem; readonly path: string }[];
+  /** Whether they are on their way for the first time. */
+  readonly coming: boolean;
+}
+
 /** A kind of what waits. */
 export type AttentionKind = "requests" | "invitations" | "messages" | "news" | "gallery";
 
@@ -65,6 +78,8 @@ interface Row {
   readonly key: string;
   readonly title: string;
   readonly sub: string;
+  /** Whether it opens on another page. */
+  readonly away?: boolean;
   readonly open: (key: string) => void;
 }
 
@@ -78,8 +93,10 @@ interface Group {
   readonly count: number;
   /** What says how many wait, where none of them is listed. */
   readonly counted: TextKey;
-  /** The rows of those that are listed; none for a kind only counted, which its page shows. */
+  /** The rows of those that are listed; none where only the count is known. */
   readonly rows: readonly Row[];
+  /** Whether the rows are on their way for the first time. */
+  readonly coming?: boolean;
 }
 
 // An invitation says when it is to be answered by; a meeting, for whom a time is to be booked.
@@ -95,6 +112,25 @@ function invitationLine(item: WaitingEvent, ctx: ViewContext, state: CardState):
     ctx,
   );
   return [t("attnBook", { names }), ...by].join(" · ");
+}
+
+// A post or an album opens on its own page, whose window leads back here once it closes.
+function unreadRows(
+  { items }: UnreadList,
+  kind: UnreadKind,
+  ctx: ViewContext,
+  state: CardState,
+): Row[] {
+  const area = areaOf(kind);
+  return items.map(({ item, path }) => ({
+    key: `unread|${path}`,
+    title: titleOf(item, area, ctx),
+    sub: subOf(item, area, ctx),
+    away: true,
+    open: () => {
+      state.navigate(path);
+    },
+  }));
 }
 
 function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[] {
@@ -158,21 +194,38 @@ function groups(view: AttentionView, ctx: ViewContext, state: CardState): Group[
       icon: NEWS_ICON,
       title: "attnNews",
       word: "navNews",
-      count: view.unreadPosts,
+      count: view.news.count,
       counted: "attnPosts",
-      rows: [],
+      rows: unreadRows(view.news, "posts", ctx, state),
+      coming: view.news.coming,
     },
     {
       kind: "gallery",
       icon: GALLERY_ICON,
       title: "attnGallery",
       word: "navGallery",
-      count: view.unseenAlbums,
+      count: view.gallery.count,
       counted: "attnAlbums",
-      rows: [],
+      rows: unreadRows(view.gallery, "pictures", ctx, state),
+      coming: view.gallery.coming,
     },
   ];
   return all.filter((group) => group.count > 0);
+}
+
+// Rows on their way keep their place, so that nothing under them moves once they are there.
+function comingRows(count: number): unknown {
+  return Array.from(
+    { length: Math.min(count, ATTENTION_ROWS) },
+    () =>
+      html`<li aria-hidden="true">
+        <span class="attn-row"
+          ><span class="attn-text"
+            ><span class="attn-title">&nbsp;</span><span class="attn-sub">&nbsp;</span></span
+          ></span
+        >
+      </li>`,
+  );
 }
 
 // A kind only counted says how many, and goes to its page on a tap.
@@ -205,7 +258,7 @@ function rowOf(row: Row, ctx: ViewContext, opener?: string): TemplateResult {
     <button
       class="attn-row ${/^(request|invite)\|/.test(row.key) ? "is-none" : ""}"
       type="button"
-      aria-haspopup="dialog"
+      aria-haspopup=${row.away ? nothing : "dialog"}
       data-detail=${opener ?? row.key}
       @click=${() => {
         row.open(opener ?? row.key);
@@ -265,17 +318,20 @@ export function renderAttention(
                 </h4>
                 <ul class="attn-list">
                   ${
-                    group.rows.length === 0
-                      ? counted(group, view, ctx, state)
-                      : group.rows.slice(0, ATTENTION_ROWS).map((row) => rowOf(row, ctx))
+                    group.coming
+                      ? comingRows(group.count)
+                      : group.rows.length === 0
+                        ? counted(group, view, ctx, state)
+                        : group.rows.slice(0, ATTENTION_ROWS).map((row) => rowOf(row, ctx))
                   }
                 </ul>
                 ${
-                  group.rows.length === 0
+                  group.rows.length === 0 && !group.coming
                     ? nothing
                     : more(
                         group,
-                        group.count - Math.min(group.rows.length, ATTENTION_ROWS),
+                        group.count -
+                          Math.min(group.coming ? group.count : group.rows.length, ATTENTION_ROWS),
                         view,
                         ctx,
                         state,
@@ -288,8 +344,8 @@ export function renderAttention(
 }
 
 /**
- * Renders what waits as a row of counts, one for each kind named by a word, that opens its list;
- * nothing where nothing waits.
+ * Renders what waits as a row of counts, one for each kind named by a word, that opens its list, or
+ * the only one waiting; nothing where nothing waits.
  */
 export function renderAttentionStrip(
   view: AttentionView,
@@ -303,17 +359,22 @@ export function renderAttentionStrip(
       const key = `attn|${group.kind}`;
       const title = ctx.t(group.title);
       const word = ctx.t(group.word);
+      const only = group.count === 1 ? group.rows[0] : undefined;
       // The label starts with the word shown, so that it is said once, and the count says what of.
       return html`<button
         class="attn-chip"
         type="button"
-        aria-haspopup="dialog"
+        aria-haspopup=${group.rows.length === 0 || (only?.away ?? false) ? nothing : "dialog"}
         aria-label=${`${word}: ${ctx.t(group.counted, { n: group.count })}`}
         data-detail=${key}
         @click=${() => {
           const path = view.paths[group.kind];
           if (group.rows.length === 0) {
             if (path !== null) state.navigate(path);
+            return;
+          }
+          if (only) {
+            only.open(key);
             return;
           }
           state.openModal(key, (inner, close) =>

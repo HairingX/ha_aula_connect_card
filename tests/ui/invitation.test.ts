@@ -1191,7 +1191,11 @@ describe("the overview", () => {
       "Halloween-fest i SFO Svar senest 29. okt.",
     ]);
     expect(all(card, '.attn .attn-row.is-none[data-detail^="invite|"]')).toHaveLength(2);
-    expect(calls(hass, "notification/list")).toEqual([
+    const lists = (): unknown[] =>
+      calls(hass, "notification/list").filter(
+        (message) => (message as Record<string, unknown>).kind === "calendar",
+      );
+    expect(lists()).toEqual([
       { type: "aula_connect/notification/list", entry_id: "entry-a", kind: "calendar" },
     ]);
     await tap(card, '.attn [data-detail="invite|4712"]');
@@ -1203,7 +1207,7 @@ describe("the overview", () => {
     await settled(card);
     await settled(card);
     expect(windowText(card)).toContain("Svaret er sendt.");
-    expect(calls(hass, "notification/list")).toHaveLength(2);
+    expect(lists()).toHaveLength(2);
     expect(texts(card, '.attn .attn-row[data-detail^="invite|"]')).toEqual([
       "Skole-hjem-samtaler 3.B Book en tid til Ida · Svar senest 23. okt.",
     ]);

@@ -289,6 +289,8 @@ const TEXTS = {
     "Ferien eller lukkedagene kunne ikke hentes",
   ],
   pages: ["Pages", "Sider"],
+  navOverview: ["Overview", "Overblik"],
+  backTo: ["Back to {page}", "Tilbage til {page}"],
   navImportant: ["Important", "Vigtigt"],
   navWeek: ["Week", "Uge"],
   navAbsence: ["Absence", "Fravær"],

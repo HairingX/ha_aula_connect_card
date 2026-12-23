@@ -31,6 +31,7 @@ type NotificationsView = FamilyView & { readonly kinds: NotificationKinds };
 export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, NotificationsView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
+  protected override readonly origin = "notifications";
   readonly #items = this.loads<NotificationItems>();
   /** The area the card last showed, as the page's address writes it. */
   #area: string | undefined;

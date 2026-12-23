@@ -2174,6 +2174,11 @@ export const family = css`
     justify-content: space-between;
     gap: var(--aula-space-2) var(--aula-space-4);
   }
+  .kids-bar > .kids-back {
+    flex: 0 0 100%;
+    justify-content: flex-start;
+    padding-inline: 0;
+  }
   .kid-faces {
     display: flex;
     flex-wrap: wrap;
