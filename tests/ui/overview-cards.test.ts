@@ -602,7 +602,7 @@ describe("the overview's other days", () => {
     expect(all(none, ".ov-big")).toEqual([]);
   });
 
-  it("says when a child has no school days", async () => {
+  it("says when a child has no school days, where none is told to be in a break", async () => {
     const holiday = (start: string): Record<string, unknown> => ({
       ...bare(start, false),
       events: [
@@ -611,8 +611,10 @@ describe("the overview's other days", () => {
     });
     const { card } = await mount(OVERVIEW, "thu-1000", {
       week: (child, start) => (child.child_id === 1001 ? holiday(start) : bare(start, false)),
+      noRuns: true,
     });
     expect(texts(card, ".ov-row .empty")).toEqual(["Ingen skoledage"]);
+    expect(texts(card, ".nx-away")).toEqual([]);
   });
 
   it("says when there is nothing in the calendar", async () => {

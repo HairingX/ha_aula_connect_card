@@ -1245,10 +1245,12 @@ export const blocks = css`
   .nx-chip-name {
     font-weight: var(--aula-medium);
   }
-  /* Clipped with a margin, as the line is trimmed to its capitals and would cut the descenders. */
+  /* Clipped with room above and below, as the line is trimmed to its capitals and would cut the
+     descenders; Safari has no clip margin. */
   .nx-chip-holds {
     overflow: clip;
-    overflow-clip-margin: 0.3em;
+    padding-block: 0.3em;
+    margin-block: -0.3em;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
     text-overflow: ellipsis;
@@ -2990,6 +2992,7 @@ export const family = css`
   .ov-title-row {
     display: flex;
     align-items: center;
+    min-height: 32px;
     gap: var(--aula-space-2);
   }
   .ov-title-row .ov-title {
@@ -4966,43 +4969,6 @@ export const family = css`
     gap: var(--aula-space-2);
   }
   /* A break the children are in or go into: its name once, and a line for each run of it. */
-  .ov-break {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-2);
-    padding: var(--aula-space-3);
-    border-radius: var(--aula-radius);
-    background: var(--aula-fill-faint);
-  }
-  .ov-break-title {
-    font-size: var(--aula-font-l);
-    font-weight: var(--aula-bold);
-  }
-  .ov-break-line {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-1);
-  }
-  .ov-break-when {
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-s);
-  }
-  .ov-break-bar {
-    display: block;
-    height: 6px;
-    border-radius: 3px;
-    background: var(--aula-fill-muted);
-    overflow: hidden;
-  }
-  .ov-break-bar > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--aula-accent);
-  }
-  .ov-break-back {
-    font-weight: var(--aula-medium);
-  }
   /* What awaits an answer, between the children and the pages: Aula's request, said once. */
   .ov-band {
     display: flex;
@@ -6221,11 +6187,13 @@ export const next = css`
     flex: none;
     font-weight: var(--aula-bold);
   }
-  /* Clipped with a margin, as the line is trimmed to its capitals and would cut the descenders. */
+  /* Clipped with room above and below, as the line is trimmed to its capitals and would cut the
+     descenders; Safari has no clip margin. */
   .nx-day-date {
     min-width: 0;
     overflow: clip;
-    overflow-clip-margin: 0.3em;
+    padding-block: 0.3em;
+    margin-block: -0.3em;
     color: var(--aula-text-2);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -6454,6 +6422,7 @@ export const next = css`
     margin-inline-start: auto;
   }
   .nx-away {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--aula-space-3);
@@ -6461,6 +6430,7 @@ export const next = css`
     padding: var(--aula-space-4);
     border-radius: 16px;
     background: var(--aula-fill-muted);
+    overflow: hidden;
   }
   .nx-away > ha-icon {
     --mdc-icon-size: 40px;
@@ -6476,5 +6446,30 @@ export const next = css`
   }
   .nx-away-until {
     color: var(--aula-text-2);
+  }
+  /* Along the tile's foot, so that it takes no height of its own. */
+  .nx-away-bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: var(--aula-line);
+  }
+  .nx-away-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--aula-accent);
+  }
+  .nx-child > .nx-away {
+    padding: var(--aula-space-2) var(--aula-space-3) calc(var(--aula-space-2) + 4px);
+    border-radius: var(--aula-radius);
+  }
+  .nx-child > .nx-away > ha-icon {
+    --mdc-icon-size: 24px;
+  }
+  .nx-child .nx-away-title {
+    font-size: var(--aula-font-m);
+  }
+  .nx-child .nx-away-until {
+    font-size: var(--aula-font-s);
   }
 `;

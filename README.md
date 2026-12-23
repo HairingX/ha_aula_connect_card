@@ -354,11 +354,12 @@ presence. Nothing more is read from Aula for it.
 ![The Christmas holiday on the overview, the children back on different days](docs/overview-christmas-380-light-blue-en-US-2child-break.png)
 
 During a break - days off holding a weekday, as Aula Connect tells them: a holiday, a planning
-day, a long weekend - a box above the children names it (**Juleferie**, or **Days off** where Aula
-names none) with its first and last day, **Day 2 of 17** with a bar of the days gone, and **Back
-Tuesday, January 5**; before it has started it says **From tomorrow**. Where its first day is not
+day, a long weekend - a tile in each child's day names it (**Juleferie**, or **Days off** where Aula
+names none) with **Day 2 of 17**, a bar of the days gone, and **Back Tuesday, Jan 5**, the day that
+child is back; before it has started it says **From tomorrow**. Where its first day is not
 known it leaves out the day and the bar, and where its end is not, it says **Back not known yet**.
-Children back on different days have a line each. A plain weekend has no box, nor has the day
+While Aula is asked when the break ends, what is known stands in the tile's place, and nothing moves
+as the answer comes. A plain weekend has no tile, nor has the day
 before the end, which shows the end as **Tomorrow**. Homework and notes the week plan has for the
 days of the break still to come are shown under each child, until their day has passed. With **‹ ›** a break is one step: back from
 the day the children are back goes to it, and forward from it to the first child's return.

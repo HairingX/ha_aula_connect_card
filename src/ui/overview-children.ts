@@ -20,13 +20,13 @@ import { packIcon } from "../model/things.ts";
 import { planNotes, renderDayBar, subjectColor, type BarAxis } from "./blocks.ts";
 import type { CardState } from "./card.ts";
 import {
+  awayTile,
   childHead,
   firstLessons,
   openChild,
   subjectIcon,
   subjectTile,
   vacationOf,
-  vacationText,
   waiting,
   type OverviewOptions,
 } from "./overview.ts";
@@ -262,7 +262,7 @@ function childSection(
   const children = view.children.map((shown) => shown.child);
   return html`<section class="${options.look === "rows" ? "ov-row" : "ov-col"} nx-child">
     ${childHead(item, ctx, state, options, { clock: false, shared: view.sameDay !== undefined, side: true, rest: true })}
-    ${waiting(item, ctx)}
+    ${awayTile(item.focus.daysOff?.fact, undefined, ctx)} ${waiting(item, ctx)}
     ${bar && !off ? html`<div class="ov-bar">${renderDayBar(bar, ctx, axis, { state, child: item.child, key: `bar|${String(item.child.child_id)}` })}</div>` : nothing}
     ${options.plan(item.child, (key) => {
       openChild(item, state, options, key);
@@ -400,14 +400,10 @@ function panel(
       plain: true,
       side: options.board.clock !== "analog",
     })}
+    ${awayTile(item.focus.daysOff?.fact, vacation, ctx)}
     ${
       vacation
-        ? html`<p class="nx-away">
-            ${icon("mdi:beach")}<span
-              ><span class="nx-away-title">${ctx.t("boardAway")}</span>
-              <span class="nx-away-until">${vacationText(vacation, ctx)}</span></span
-            >
-          </p>`
+        ? nothing
         : html`${waiting(item, ctx)}${
             content && content.timetable.length > 0
               ? html`<span class="board-head"

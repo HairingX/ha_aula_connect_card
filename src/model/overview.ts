@@ -10,7 +10,7 @@ import type { ViewContext } from "../core/context.ts";
 import { addDays, instant, localTime, startOfWeek } from "../core/dates.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { StoreSnapshot } from "../core/store.ts";
-import type { CalendarEvent, Child, ChildDay, Day, DaysOff, Plan } from "../core/types.ts";
+import type { CalendarEvent, Child, ChildDay, Day, Plan } from "../core/types.ts";
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
 import { eventKey, type DayView } from "./days.ts";
 import { lastAttended } from "./facts.ts";
@@ -151,14 +151,6 @@ export type ComingItem =
       readonly children: readonly Child[];
     };
 
-/** A run of days off, and the children it is theirs. */
-export interface DaysOffLine {
-  /** The children whose run it is, in the order shown. */
-  readonly children: readonly Child[];
-  /** The run, as Aula Connect tells it. */
-  readonly fact: DaysOff;
-}
-
 /** The overview. */
 export interface OverviewView {
   /** The children. */
@@ -169,11 +161,6 @@ export interface OverviewView {
   readonly sameDay: Day | undefined;
   /** The days the overview can be browsed to, and the one it was browsed to; none where no child has a day that matters. */
   readonly browse: OverviewDays | undefined;
-  /**
-   * The break the children are in or go into, one line per run: of the children's focus, or of
-   * the break browsed to; undefined where there is none.
-   */
-  readonly daysOff: { readonly lines: readonly DaysOffLine[] } | undefined;
   /** What is coming the next seven days, from today. */
   readonly coming: readonly ComingItem[];
   /** How many important notes not ticked done are for the next seven days. */
@@ -498,24 +485,6 @@ function browseDays(
   return { days: [...days].sort(), steps: new Set(steps.keys()) };
 }
 
-// The runs of a break, one line per run, the children with equal runs on one line.
-function daysOffLines(runs: readonly [Child, DaysOff | undefined][]): DaysOffLine[] {
-  const lines: { children: Child[]; fact: DaysOff }[] = [];
-  for (const [child, fact] of runs) {
-    if (fact === undefined) continue;
-    const same = lines.find(
-      (line) =>
-        line.fact.start === fact.start &&
-        line.fact.end === fact.end &&
-        line.fact.weekend === fact.weekend &&
-        line.fact.name === fact.name,
-    );
-    if (same) same.children.push(child);
-    else lines.push({ children: [child], fact });
-  }
-  return lines;
-}
-
 function browsedReason(day: Day, today: Day): Focus["reason"] {
   return day === today ? "today" : day === addDays(today, 1) ? "tomorrow" : "browsed";
 }
@@ -565,7 +534,6 @@ export function overviewView(
             },
           };
         });
-  const lines = daysOffLines(bases.map((basis) => [basis.child, basis.focus.daysOff?.fact]));
   const list = snapshot.children.list ?? [];
   const several = new Set(bases.map((basis) => basis.child.institution_name)).size > 1;
   const children = bases.map((basis) =>
@@ -585,7 +553,6 @@ export function overviewView(
     missing,
     sameDay: focused.size === 1 ? shared : undefined,
     browse: now === undefined ? undefined : { days, now, shared: together, browsed: shown },
-    daysOff: lines.length === 0 ? undefined : { lines },
     coming: items,
     importantSoon,
     size: 4 + 4 * children.length + Math.min(items.length, 6),

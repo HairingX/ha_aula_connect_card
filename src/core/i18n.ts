@@ -387,8 +387,6 @@ const TEXTS = {
   daysOffDay: ["Day {x} of {y}", "Dag {x} af {y}"],
   daysOffDayAlone: ["Day {x}", "Dag {x}"],
   daysOffFrom: ["From {day}", "Fra {day}"],
-  daysOffSince: ["Since {day}", "Siden {day}"],
-  daysOffUntil: ["Until {day}", "Til {day}"],
   daysOffBack: ["Back {day}", "Tilbage {day}"],
   daysOffBackUnknown: ["Back not known yet", "Tilbage vides ikke endnu"],
   newsUnread: ["Unread", "Ulæst"],

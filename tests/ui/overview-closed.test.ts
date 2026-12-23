@@ -98,10 +98,10 @@ describe("a day the institution is closed or the child is on vacation, on the ov
       day: offFriday("closed"),
       commands: friday("closed"),
     });
-    expect(texts(card, ".ov-break-title")).toEqual(["Fri"]);
+    expect(texts(card, ".nx-away-title")).toEqual(["Fri", "Fri"]);
     await tap(card, '[data-detail="day-previous"]');
     expect(title(card)).toBe("I morgen fredag 30. oktober");
-    expect(texts(card, ".ov-break-title")).toEqual(["Fri"]);
+    expect(texts(card, ".nx-away-title")).toEqual(["Fri", "Fri"]);
     expect(texts(card, ".ov-plan")).toEqual([]);
     expect(texts(card, ".ov-big").map(plain)).not.toContainEqual(
       expect.stringMatching(/Kommer|Hentes|Selv/),

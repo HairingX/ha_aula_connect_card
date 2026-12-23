@@ -14,7 +14,6 @@ import {
   capitalize,
   daysBetween,
   formatDay,
-  formatDayRange,
   formatShortDate,
   formatTime,
 } from "../core/dates.ts";
@@ -39,7 +38,6 @@ import type { ClosedFor } from "../model/hours.ts";
 import { dayBar, type DayBar } from "../model/daybar.ts";
 import type {
   ComingItem,
-  DaysOffLine,
   ImportantDue,
   OverviewChild,
   OverviewView,
@@ -439,7 +437,7 @@ function gone(item: OverviewChild, ctx: ViewContext): boolean {
 /** Shows why a child's day cannot be shown yet, or that it has no school days ahead. */
 export function waiting(item: OverviewChild, ctx: ViewContext): unknown {
   if (item.state.kind !== "ready") return childState(item.state, ctx.t);
-  return item.focus.day === undefined
+  return item.focus.day === undefined && item.focus.daysOff === undefined
     ? html`<p class="empty">${ctx.t("noSchoolDays")}</p>`
     : childState(item.state, ctx.t);
 }
@@ -1032,7 +1030,11 @@ function sharedTitle(day: Day, ctx: ViewContext): unknown {
 // day that matters once another is shown. Where each child is at a day of its own, the heading
 // names none, and › goes to the earliest of them, ‹ to the day before it.
 function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptions): unknown {
-  if (view.browse === undefined) return nothing;
+  // Its line is kept while the days are on their way, so that they push nothing down.
+  if (view.browse === undefined)
+    return view.children.some((item) => item.state.kind === "loading")
+      ? html`<div class="ov-title-row"></div>`
+      : nothing;
   const { days, now, shared, browsed } = view.browse;
   const shown = browsed ?? (shared ? now : undefined);
   const at = days.indexOf(shown ?? now);
@@ -1085,83 +1087,52 @@ function dayHeading(view: OverviewView, ctx: ViewContext, options: OverviewOptio
   </div>`;
 }
 
-// Where a break stands: its dates, from its first to its last, and how far into it today is.
-function daysOffWhen(fact: DaysOff, ctx: ViewContext): string[] {
-  const { t, language, today } = ctx;
-  const { start, end } = fact;
-  const last = end === null ? null : addDays(end, -1);
-  const ahead = start !== null && start > today;
-  const span =
-    start !== null && last !== null
-      ? formatDayRange(start, last, language, "short", false)
-      : last !== null
-        ? t("daysOffUntil", { day: formatShortDate(last, language) })
-        : start !== null && !ahead
-          ? t("daysOffSince", { day: formatShortDate(start, language) })
-          : undefined;
-  const x = start === null ? 0 : daysBetween(start, today) + 1;
+// Where a child stands in its break: how far into it today is, or when it starts, and when the
+// child is back.
+function breakWhen({ start, end }: DaysOff, ctx: ViewContext): string {
+  const { t, today } = ctx;
+  const back =
+    end === null ? t("daysOffBackUnknown") : t("daysOffBack", { day: whenText(end, ctx) });
+  if (start === null) return back;
+  const x = daysBetween(start, today) + 1;
   const progress =
-    start === null
-      ? undefined
-      : ahead
-        ? t("daysOffFrom", {
-            day: x === 0 ? whenText(start, ctx) : formatDay(start, language),
-          })
-        : end === null
-          ? t("daysOffDayAlone", { x })
-          : t("daysOffDay", { x, y: daysBetween(start, end) });
-  return [span, progress].filter((part): part is string => part !== undefined);
+    x <= 0
+      ? t("daysOffFrom", { day: whenText(start, ctx) })
+      : end === null
+        ? t("daysOffDayAlone", { x })
+        : t("daysOffDay", { x, y: daysBetween(start, end) });
+  return `${progress} · ${back}`;
 }
 
-// A run of a break: whose it is where that needs saying, its dates, a bar of the days gone where
-// both its ends are known, and the day the children are back.
-function daysOffLine(
-  line: DaysOffLine,
-  named: boolean,
-  title: string | undefined,
+/**
+ * Shows that a child is off, in one tile of the same height whatever is known of it: its break by
+ * its name, with a bar of the days gone where both its ends are known, else the vacation it is on
+ * today.
+ */
+export function awayTile(
+  fact: DaysOff | undefined,
+  vacation: Vacation | undefined,
   ctx: ViewContext,
-): TemplateResult {
-  const { start, end } = line.fact;
-  const who = named ? [names(line.children, ctx)] : [];
-  const parts = [...who, ...(title === undefined ? [] : [title]), ...daysOffWhen(line.fact, ctx)];
-  const done =
+): unknown {
+  const tile = (title: string, text: string, bar: unknown): TemplateResult =>
+    html`<p class="nx-away">
+      ${icon("mdi:beach")}<span
+        ><span class="nx-away-title">${title}</span>
+        <span class="nx-away-until">${text}</span></span
+      >${bar}
+    </p>`;
+  if (fact === undefined)
+    return vacation ? tile(ctx.t("boardAway"), vacationText(vacation, ctx), nothing) : nothing;
+  const { start, end } = fact;
+  const bar =
     start === null || end === null
-      ? undefined
-      : Math.max(0, daysBetween(start, ctx.today) + 1) / daysBetween(start, end);
-  return html`<p class="ov-break-line">
-    <span class="ov-break-when">${parts.join(" · ")}</span>
-    ${
-      done === undefined
-        ? nothing
-        : html`<span class="ov-break-bar" aria-hidden="true"
-            ><span style=${`width: ${String(done * 100)}%`}></span
-          ></span>`
-    }
-    <span class="ov-break-back"
-      >${
-        end === null
-          ? ctx.t("daysOffBackUnknown")
-          : ctx.t("daysOffBack", { day: formatDay(end, ctx.language) })
-      }</span
-    >
-  </p>`;
-}
-
-// The break the children are in or go into, named once where its runs share a name; each run a
-// line, naming its children where there are several or it is not every child's.
-function daysOffBox(view: OverviewView, ctx: ViewContext): unknown {
-  const lines = view.daysOff?.lines;
-  if (lines === undefined) return nothing;
-  const titles = [...new Set(lines.map((line) => line.fact.name ?? ctx.t("daysOff")))];
-  const [title] = titles;
-  const one = titles.length === 1;
-  const named = lines.length > 1 || lines[0]?.children.length !== view.children.length;
-  return html`<section class="ov-break" aria-label=${one ? title : ctx.t("daysOff")}>
-    ${one ? html`<h3 class="ov-break-title">${title}</h3>` : nothing}
-    ${lines.map((line) =>
-      daysOffLine(line, named, one ? undefined : (line.fact.name ?? ctx.t("daysOff")), ctx),
-    )}
-  </section>`;
+      ? nothing
+      : html`<span class="nx-away-bar" aria-hidden="true"
+          ><span
+            style=${`width: ${String(Math.max(0, (daysBetween(start, ctx.today) + 1) / daysBetween(start, end)) * 100)}%`}
+          ></span
+        ></span>`;
+  return tile(fact.name ?? ctx.t("daysOff"), breakWhen(fact, ctx), bar);
 }
 
 /** Renders the children of the overview in its look. */
@@ -1198,7 +1169,7 @@ export function renderOverview(
   return html`<section class="overview look-${options.look}" aria-label=${label}>
     <div class="ov-main">
       ${renderAttentionStrip(options.attention, ctx, state)} ${dayHeading(view, ctx, options)}
-      ${daysOffBox(view, ctx)} ${look(view, ctx, state, options, axis, bars)} ${options.elsewhere}
+      ${look(view, ctx, state, options, axis, bars)} ${options.elsewhere}
       ${requestBand(ctx, state, options)}
     </div>
     <div class="ov-aside">
