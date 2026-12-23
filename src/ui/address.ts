@@ -5,6 +5,10 @@
  * opened from an address adds none. Closing it takes away exactly the step it added, and only a
  * step that carries the mark.
  *
+ * A page a card's link goes to stands on a step that says which page the link is on. A window the
+ * link opens there is closed by going back over that step, to the page the link is on; a page the
+ * user chose in Home Assistant's tabs stands on a step that says nothing.
+ *
  * Each kind of window is opened from an address and written by the one card of the dashboard's
  * page that has it.
  *
@@ -25,6 +29,18 @@ export const AREA_PARAM = "area";
 
 /** The key of the mark on a step of the history a window added. */
 export const MARK = "aulaConnectWindow";
+
+/** The key of the page a card's link was followed from, on the steps of the page it leads to. */
+export const FROM = "aulaConnectFrom";
+
+/** The pages whose cards link to other pages. */
+const ORIGINS = ["overview", "notifications"] as const;
+
+/** A page whose cards link to other pages. */
+export type Origin = (typeof ORIGINS)[number];
+
+// The mark of a step a link added, in place of a window's own.
+const LINKED = "link";
 
 /**
  * How many ids each kind of window's address carries, but an event's: its id, and the occurrence
@@ -162,9 +178,34 @@ function withParam(name: string, value: string | undefined): string {
   return `${location.pathname}${search === "" ? "" : `?${search}`}${location.hash}`;
 }
 
-/** Tells whether the history's current step carries the cards' mark: a window added it. */
+function stateAt(key: string): unknown {
+  return (history.state as Record<string, unknown> | null)?.[key];
+}
+
+/**
+ * Tells whether the history's current step carries the cards' mark: a window added it, or a link
+ * that opens a window.
+ */
 export function onMarkedStep(): boolean {
-  return (history.state as Record<string, unknown> | null)?.[MARK] === true;
+  const mark = stateAt(MARK);
+  return mark === true || mark === LINKED;
+}
+
+/** Tells whether a link that opens a window added the history's current step. */
+export function onLinkedStep(): boolean {
+  return stateAt(MARK) === LINKED;
+}
+
+/** Returns the page the user followed a link from to the page shown; undefined where none was. */
+export function cameFrom(): Origin | undefined {
+  const from = stateAt(FROM);
+  return ORIGINS.find((origin) => origin === from);
+}
+
+/** Returns what the step of a link from `origin` to `url` says. */
+export function linkStep(origin: Origin, url: string): Record<string, unknown> {
+  const opens = new URL(url, location.href).searchParams.has(WINDOW_PARAM);
+  return { [FROM]: origin, ...(opens ? { [MARK]: LINKED } : {}) };
 }
 
 /**
@@ -173,7 +214,8 @@ export function onMarkedStep(): boolean {
  */
 export function writeAddress(address: Address, step: boolean): void {
   const url = withParam(WINDOW_PARAM, formatAddress(address));
-  if (step) history.pushState({ [MARK]: true }, "", url);
+  const from = cameFrom();
+  if (step) history.pushState({ [MARK]: true, ...(from ? { [FROM]: from } : {}) }, "", url);
   else history.replaceState(history.state, "", url);
 }
 

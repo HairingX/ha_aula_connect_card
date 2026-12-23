@@ -863,7 +863,7 @@ function phone(): Shot[] {
     shot("overview", "thu-1000", tall, {
       ...WAITING,
       phone: "portrait",
-      dialog: '.attn-chip[data-detail="attn|messages"]',
+      dialog: '.attn-chip[data-detail="attn|news"]',
       tag: "attention-list",
     }),
     shot("overview", "thu-1000", tall, { ...BAGGED, phone: "portrait", tag: "things" }),
@@ -1658,7 +1658,7 @@ const SETS: Record<string, () => Shot[]> = {
       shot("overview", "thu-1000", PHONE.width - 32, {
         ...WAITING,
         phone: "portrait",
-        dialog: '.attn-chip[data-detail="attn|messages"]',
+        dialog: '.attn-chip[data-detail="attn|news"]',
         tag: "attention-list",
       }),
       shot("important", "thu-1000", 380, { children: 2 }),

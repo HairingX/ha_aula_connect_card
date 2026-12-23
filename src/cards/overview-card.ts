@@ -16,25 +16,31 @@ import {
   childKey,
   type Child,
   type Day,
+  type NotificationItem,
   type NotificationItems,
   type OpeningHours,
   type Read,
   type Unread,
   type Vacation,
 } from "../core/types.ts";
-import { resolveOverviewConfig, type OverviewConfig } from "../config/family.ts";
+import {
+  DEFAULT_PATHS,
+  resolveOverviewConfig,
+  type OverviewConfig,
+  type Paths,
+} from "../config/family.ts";
 import { vacationGroups, vacationOn } from "../model/absence.ts";
 import type { Hold } from "../model/child.ts";
 import { sourceOf, sourcesOf } from "../model/family.ts";
 import { closedBetween, hoursPeriod } from "../model/hours.ts";
 import { messagesView, type MessagesView } from "../model/messages.ts";
 import { waitingEvents } from "../model/invitation.ts";
-import { areaCounts } from "../model/notifications.ts";
+import { areaCounts, itemPath } from "../model/notifications.ts";
 import { AHEAD_DAYS, overviewView, type OverviewView } from "../model/overview.ts";
 import { unreadMessages, unreadPosts, unreadThreads, unseenAlbums } from "../model/unread.ts";
 import { followSaves } from "../ui/plan-check.ts";
 import { AulaCard } from "../ui/card.ts";
-import type { WaitingRow } from "../ui/attention.ts";
+import type { UnreadList, WaitingRow } from "../ui/attention.ts";
 import { AbsenceReader } from "../ui/absence-reads.ts";
 import { aulaPending } from "../ui/aula-pending.ts";
 import { openEvent } from "../ui/event-window.ts";
@@ -92,6 +98,7 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
   readonly #absenceReads = new AbsenceReader(this.loads(), this.loads());
   readonly #hours = this.loads<OpeningHours>();
   readonly #calendar = this.loads<NotificationItems>();
+  readonly #listed = this.loads<NotificationItems>();
   // Each child the overview showed last, with what it was shown with, for the child's window.
   readonly #shown = new Map<number, { item: OverviewChild; options: OverviewOptions }>();
 
@@ -180,8 +187,8 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
         messages,
         unreadThreads: threads,
         unreadMessages: messageCount,
-        unreadPosts: posts,
-        unseenAlbums: pictures,
+        news: this.#unreadList(view, "news", posts, paths),
+        gallery: this.#unreadList(view, "gallery", pictures, paths),
         paths: {
           requests: config.paths.absence,
           invitations: area("calendar"),
@@ -444,6 +451,37 @@ export class AulaConnectOverviewCard extends AulaCard<OverviewConfig, OverviewVi
     return entry?.reads.includes("unread") === true
       ? this.feeds.get(this.connection, entry.entry_id, "unread").data
       : undefined;
+  }
+
+  // The unread posts or albums are listed while there are any, read anew as what is unread changes;
+  // one no longer unread goes at once, before the list has come again.
+  #unreadList(
+    view: OverviewView,
+    read: "news" | "gallery",
+    count: number,
+    paths: Paths,
+  ): UnreadList {
+    const entry = sourceOf(view.children, read);
+    const page = paths[read];
+    const kind = read === "news" ? "posts" : "pictures";
+    const unread = this.#unread(view, read)?.[kind];
+    if (!entry || !unread?.length || page === null) return { count, items: [], coming: false };
+    const load = this.#listed.get(`${entry.entry_id}|${kind}`, JSON.stringify(unread), () =>
+      fetchNotificationItems(this.callWS, entry.entry_id, kind),
+    );
+    const reads = new Set<Read>([read]);
+    // Aula may tell of a post more than once, as when it is changed: it is one row.
+    const items = new Map<string, NotificationItem>();
+    for (const item of load.data?.items ?? []) {
+      const path = itemPath(item, kind, reads, { ...DEFAULT_PATHS, [read]: page });
+      const still = unread.some((each) => each.key === item.key);
+      if (path !== undefined && still && !items.has(path)) items.set(path, item);
+    }
+    return {
+      count,
+      items: [...items].map(([path, item]) => ({ item, path })),
+      coming: isComing(load),
+    };
   }
 
   // A child's hours are read once a day, through the entry its day comes through, as every

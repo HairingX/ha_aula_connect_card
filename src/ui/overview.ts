@@ -1266,7 +1266,6 @@ export function openImportant(
                   class="filled-button"
                   type="button"
                   @click=${() => {
-                    close();
                     state.navigate(important);
                   }}
                 >

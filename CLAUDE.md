@@ -73,6 +73,9 @@ Agreed with the owner, and broken only where the owner has approved it:
 - The dashboard strategy `custom:aula-connect` is defined as soon as the bundle loads. Its pages are
   Home Assistant's own tabs, which carry no count: what is unread is counted in **Waiting for you**;
   `tabs: false` makes them subviews, reached from the overview's tiles.
+- A link to another page is followed by `navigate` of the card alone, on a step of the history that
+  says which page it came from: a window it opens leads back there as it closes, and the children's bar
+  has a way back on a page without one. A tab the user chose has neither.
 - The day that matters is today while any child's day goes on - until it is checked out, does not
   come, has had its last lesson where Coming and going is not used, or its institution closes - then
   the next school day; a break - a run of days off holding a weekday - is shown above it until the

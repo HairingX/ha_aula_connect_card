@@ -11,6 +11,7 @@ import type { ViewContext } from "../core/context.ts";
 import { setPeople } from "../core/selection.ts";
 import type { StoreSnapshot } from "../core/store.ts";
 import { resolveChildrenConfig, type ChildrenBarConfig } from "../config/family.ts";
+import { cameFrom } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
 import { childrenBarView, renderChildrenBar, type ChildrenBarView } from "../ui/children-bar.ts";
 import { base, family } from "../ui/styles.ts";
@@ -42,7 +43,13 @@ export class AulaConnectChildrenCard extends AulaCard<ChildrenBarConfig, Childre
     config: ChildrenBarConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    return renderChildrenBar(view, ctx, this, config.lookSwitch);
+    return renderChildrenBar(
+      view,
+      ctx,
+      this,
+      config.lookSwitch,
+      config.tabs ? cameFrom() : undefined,
+    );
   }
 
   protected override emptySize(): number {

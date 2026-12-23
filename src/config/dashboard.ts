@@ -34,7 +34,7 @@ export type SharedKey =
 
 /** The keys each card of the dashboard takes from the dashboard's configuration. */
 export const SHARED: Readonly<Record<string, readonly SharedKey[]>> = {
-  [CHILDREN_CARD]: ["people"],
+  [CHILDREN_CARD]: ["people", "tabs"],
   [OVERVIEW_CARD]: [
     "subject_names",
     "expand_abbreviations",

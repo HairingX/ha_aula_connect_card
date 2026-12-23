@@ -36,7 +36,9 @@ import {
   currentWeek,
   namesWeek,
   onAddress,
+  onLinkedStep,
   onMarkedStep,
+  type Origin,
   sameAddress,
   writeAddress,
   writeWeek,
@@ -189,6 +191,9 @@ interface Modal {
 }
 
 const NO_LOAD: EventLoad = { details: undefined, loading: false, error: undefined };
+
+/** How long Home Assistant may take to show another page, before a card still there is on it. */
+const LEAVING_MS = 500;
 
 // A screen reader, voice control or find-in-page opens a disclosure with a bare click or none.
 const INTERACTIONS = ["pointerdown", "keydown", "wheel", "click", "focusin"] as const;
@@ -587,10 +592,20 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     return { name: child.first_name, picture: picture(child.picture_entity) };
   }
 
-  /** Goes to another view of the dashboard, `path` relative to the dashboard unless it is absolute. */
+  /** The page the card is on, as a page it links to names it. */
+  protected readonly origin: Origin = "overview";
+
+  /**
+   * Goes to another view of the dashboard, `path` relative to the dashboard unless it is absolute.
+   * What the card has open closes, its step of the history becoming the view's, so that going back
+   * from the view leads to the card's page as it is without a window.
+   */
   navigate(path: string): void {
     this.#lastInteraction = Date.now();
-    navigate(path);
+    const ownStep = this.#base?.address !== undefined && onMarkedStep();
+    this.#goneAll();
+    this.requestUpdate();
+    navigate(path, this.origin, ownStep);
   }
 
   /** Returns the card's height in units of 50 pixels, roughly, for the masonry view. */
@@ -647,9 +662,28 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
     this.#week = this.browsesWeeks ? currentWeekText() : undefined;
   }
 
+  /** Runs out where the card is still on the page after its path changed. */
+  #leaving: ReturnType<typeof setTimeout> | undefined;
+
+  // A card whose page is left stays as it is until Home Assistant takes it away, as what it did
+  // for the next page's address would be seen for a moment; one still there after that is on a
+  // page whose path alone changed.
+  readonly #onAddress = (): void => {
+    clearTimeout(this.#leaving);
+    this.#leaving = undefined;
+    if (location.pathname === this.#path) {
+      this.#followAddress();
+      return;
+    }
+    this.#leaving = setTimeout(() => {
+      this.#path = location.pathname;
+      this.#followAddress();
+    }, LEAVING_MS);
+  };
+
   // The back and forward buttons close the window the address no longer names, unless it shows
   // what it names now, and open the one it names now.
-  readonly #onAddress = (): void => {
+  #followAddress(): void {
     this.#closing = undefined;
     this.#mendWeek();
     this.aula.configChanged();
@@ -660,7 +694,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
       else this.#goneAll();
     }
     this.requestUpdate();
-  };
+  }
 
   /** Whether the card left the page since it last rendered. */
   #offPage = false;
@@ -668,6 +702,7 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   /** Stops watching, and tracking touches and sizes. */
   disconnectedCallback(): void {
     this.#connected = false;
+    clearTimeout(this.#leaving);
     this.#listened?.unlisten();
     this.#listened = undefined;
     this.#watchReady();
@@ -893,6 +928,12 @@ export abstract class AulaCard<Config extends CardConfigBase, View extends CardV
   readonly #closeModal = (): void => {
     const opened = this.#base;
     if (!opened) return;
+    // The window stays until the page it was opened from is there, as the page under it, which the
+    // user never asked for, would else be seen for a moment.
+    if (onLinkedStep()) {
+      history.back();
+      return;
+    }
     this.#goneAll();
     // The step a window is on is taken away by its mark, whoever added it: a reload, the forward
     // button or another card handing it over leave no memory of who did. A browser leaves the

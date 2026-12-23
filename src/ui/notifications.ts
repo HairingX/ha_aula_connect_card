@@ -130,8 +130,8 @@ function areas(input: NotificationsInput, unread: Unread, ctx: ViewContext): Tem
     }`;
 }
 
-// What an item is: its title as Aula tells it, or what its kind's items are called.
-function titleOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
+/** Returns what an item is: its title as Aula tells it, or what its kind's items are called. */
+export function titleOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
   return (
     item.title ??
     item.event?.event.title ??
@@ -141,8 +141,8 @@ function titleOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
   );
 }
 
-// When Aula last told of it, or how many of an album's pictures are unseen.
-function subOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
+/** Returns when Aula last told of an item, or how many of an album's pictures are unseen. */
+export function subOf(item: NotificationItem, area: Area, ctx: ViewContext): string {
   if (area.kind === "pictures") {
     return ctx.t("attnPictures", { n: item.unseen });
   }
