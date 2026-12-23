@@ -360,8 +360,11 @@ child is back; before it has started it says **From tomorrow**. Where its first 
 known it leaves out the day and the bar, and where its end is not, it says **Back not known yet**.
 While Aula is asked when the break ends, what is known stands in the tile's place, and nothing moves
 as the answer comes. A plain weekend has no tile, nor has the day
-before the end, which shows the end as **Tomorrow**. Homework and notes the week plan has for the
-days of the break still to come are shown under each child, until their day has passed. With **‹ ›** a break is one step: back from
+before the end, which shows the end as **Tomorrow**. The homework the week plan has for the
+days of the break still to come is shown under each child, until its day has passed. The plan's other
+notes, such as "Christmas holiday" written on every day, are left out where no one has school, and
+are on the page **Week**; for a child on a vacation while its class has school, they are shown as on
+any day. With **‹ ›** a break is one step: back from
 the day the children are back goes to it, and forward from it to the first child's return.
 
 With `clock: analog`, the clock beside it marks the school hours on its rim and the time now, and

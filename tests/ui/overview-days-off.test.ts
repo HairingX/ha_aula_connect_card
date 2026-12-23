@@ -273,6 +273,62 @@ describe("the homework and notes of a break's own days", () => {
     expect(title(card)).toBe("Tirsdag 5. januar");
     expect(texts(card, ".nx-day-head")).toEqual([]);
   });
+
+  // The children's weeks with the plan's own note on each of six dates, and homework on one.
+  const DATES = ["21", "22", "23", "24", "25", "26"].map((day) => `2026-12-${day}`);
+  const HOMEWORK = "2026-12-23";
+  const noted = (child: Parameters<typeof week>[0]): WeekData => {
+    const data = scenarioNamed("christmas").data(child);
+    const [task] = held(data.tasks);
+    const note = { ...present(task), subject: "", subject_key: "", title: "Ugeplan" };
+    return {
+      ...data,
+      tasks: [
+        ...DATES.map((date) => ({ ...note, id: date, date, type: "comment" as const })),
+        { ...present(task), id: "homework", date: HOMEWORK, type: "task" as const },
+      ],
+    };
+  };
+
+  it.each<Look>(["board", "columns"])(
+    "leave out the plan's own notes where no one has school, never the homework, in the look %s",
+    async (look) => {
+      setLook(look);
+      const { card } = await mount(OVERVIEW, "christmas", {
+        config: { children: [IDA] },
+        week: noted,
+        day: (_child, date) => (DATES.includes(date) ? { school_day: false } : undefined),
+      });
+      expect(texts(card, ".nx-day-head").map(plain)).toEqual(["Onsdag 23. dec. 1 lektie"]);
+      expect(card.shadowRoot?.querySelectorAll(".nx-task")).toHaveLength(1);
+      expect(card.shadowRoot?.textContent).not.toContain("Ugeplan");
+    },
+  );
+
+  it.each([
+    ["goes on without a child on a vacation of its own", true],
+    ["is not known to be off", null],
+  ])("keep every note where the class %s", async (_name, school_day) => {
+    setLook("columns");
+    const { card } = await mount(OVERVIEW, "christmas", {
+      config: { children: [IDA] },
+      week: noted,
+      day: (_child, date) => (DATES.includes(date) ? { school_day } : undefined),
+    });
+    expect(texts(card, ".nx-day-head")).toHaveLength(5);
+    expect(card.shadowRoot?.textContent).toContain("Ugeplan");
+  });
+
+  it("keep every note where a child without lessons is cared for all the same", async () => {
+    setLook("columns");
+    const { card } = await mount(OVERVIEW, "christmas", {
+      config: { children: [IDA] },
+      week: noted,
+      day: (_child, date) =>
+        DATES.includes(date) ? { kind: "open", school_day: false } : undefined,
+    });
+    expect(texts(card, ".nx-day-head")).toHaveLength(5);
+  });
 });
 
 // A card's markup, without lit's markers, which differ from one render to the next.

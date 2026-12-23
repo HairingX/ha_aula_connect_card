@@ -13,7 +13,7 @@ import type { StoreSnapshot } from "../core/store.ts";
 import type { CalendarEvent, Child, ChildDay, Day, Plan } from "../core/types.ts";
 import { dayContent, importantOf, type DayContent } from "./blocks.ts";
 import { eventKey, type DayView } from "./days.ts";
-import { lastAttended } from "./facts.ts";
+import { lastAttended, type ChildDays } from "./facts.ts";
 import { earlierComing, entriesOf } from "./family.ts";
 import {
   childBases,
@@ -310,10 +310,24 @@ export function tileOf(day: ChildDay | undefined, ctx: ViewContext): TileView {
 /** How many of the next days with notes the overview shows. */
 export const NEXT_DAYS = 5;
 
+/**
+ * Returns a day without the plan's comments where the child is off and its school holds no lessons,
+ * as they then only name the break; with every note where the class goes on without the child, and
+ * where that is not known.
+ */
+function withoutBreakNotes(view: DayView, dates: ChildDays): DayView {
+  const date = dates.get(view.day);
+  return date?.attends === false && date.school_day === false
+    ? { ...view, notes: view.notes.filter((note) => note.type !== "comment") }
+    : view;
+}
+
 function nextDays(basis: ChildBasis, from: Day, ctx: ViewContext): DayContent[] {
   if (basis.state.kind !== "ready" || !basis.rules.weekPlan) return [];
   return basis.days
-    .filter((view) => view.day >= from && view.notes.length > 0)
+    .filter((view) => view.day >= from)
+    .map((view) => withoutBreakNotes(view, basis.dates))
+    .filter((view) => view.notes.length > 0)
     .slice(0, NEXT_DAYS)
     .map((view) => dayContent(view, basis.rules, ctx.now, view.day === ctx.today));
 }

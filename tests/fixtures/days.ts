@@ -75,6 +75,15 @@ function attendsOf(kind: unknown): boolean | null {
   return typeof kind !== "string" || kind === "unknown" ? null : ATTENDING.has(kind);
 }
 
+/**
+ * Returns whether the child's school holds lessons on a date of the kind told; not known on a
+ * vacation, which tells nothing of the class.
+ */
+function schoolDayOf(kind: unknown): boolean | null {
+  if (kind === "school") return true;
+  return kind === "weekend" || kind === "holiday" || kind === "no_school" ? false : null;
+}
+
 // The runs of days off a test tells as they are, never worked out again from the dates beside them.
 const TOLD_RUNS = new WeakSet<object>();
 
@@ -185,6 +194,7 @@ export function childDay(
     date,
     kind,
     attends: attendsOf(kind),
+    school_day: schoolDayOf(kind),
     days_off: aloneRun(date, attendsOf(kind)),
     institution: { open: null, hours: null, closure: null },
     holiday: null,
@@ -469,6 +479,7 @@ export function daysWith(data: WeekData | undefined, range: DayRange, told: Days
       institution,
       kind,
       attends: attendsOf(kind),
+      school_day: schoolDayOf(kind),
     };
   });
   const before = days.filter((day) => String(day.date) < told.date && day.attends === true).at(-1);
@@ -483,6 +494,7 @@ export function toldDay(day: Wire, told: Wire | undefined): Wire {
   if (told === undefined) return day;
   return {
     ...day,
+    ...(told.kind === undefined ? {} : { school_day: schoolDayOf(told.kind) }),
     ...told,
     ...(told.kind === undefined ? {} : { attends: attendsOf(told.kind) }),
   };

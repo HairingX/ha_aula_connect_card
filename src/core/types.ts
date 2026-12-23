@@ -758,6 +758,11 @@ export interface ChildDay {
   readonly kind: DayKind | null;
   /** Whether the child goes to school or its institution on the date; null where not known. */
   readonly attends: boolean | null;
+  /**
+   * Whether the child's school holds lessons on the date, whether or not the child attends; null
+   * where not known.
+   */
+  readonly school_day: boolean | null;
   /** The child's institution on the date. */
   readonly institution: InstitutionDay;
   /** A holiday of the calendar covering the date. */
