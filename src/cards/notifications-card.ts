@@ -22,6 +22,7 @@ import { currentArea, writeArea } from "../ui/address.ts";
 import { AulaCard } from "../ui/card.ts";
 import { openClear, renderNotifications } from "../ui/notifications.ts";
 import { turnedOff } from "../ui/primitives.ts";
+import { readHere, stillUnread } from "../ui/read-marks.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The children's view, and what clearing each kind of what is unread does, as Aula Connect tells it. */
@@ -75,17 +76,26 @@ export class AulaConnectNotificationsCard extends AulaCard<CommonConfig, Notific
   ): TemplateResult {
     const entry = sourceOf(view.children, "unread");
     if (entry === undefined) return turnedOff("notificationsOff", ctx.t);
-    const unread = this.feeds.get(this.connection, entry.entry_id, "unread");
+    const told = this.feeds.get(this.connection, entry.entry_id, "unread");
+    const unread = { ...told, data: stillUnread(told.data) };
     const { kinds } = view;
     const area = areaNamed(currentArea() ?? null);
     this.#area = area?.slug;
-    const now = area && unread.data?.[area.kind];
-    const items =
+    // Asked by what Aula Connect says is unread, as what was read here changes nothing in it yet.
+    const now = area && told.data?.[area.kind];
+    const load =
       area &&
       now &&
       this.#items.get(`${entry.entry_id}|${area.kind}`, JSON.stringify(now), () =>
         fetchNotificationItems(this.callWS, entry.entry_id, area.kind),
       );
+    const items = load && {
+      ...load,
+      data: load.data && {
+        ...load.data,
+        items: load.data.items.filter((item) => !readHere(item)),
+      },
+    };
     const reads = new Set<Read>(
       (["news", "gallery", "messages"] as const).filter(
         (read) => sourcesOf(view.children, read).length > 0,

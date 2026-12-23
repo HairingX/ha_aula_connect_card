@@ -170,7 +170,12 @@ describe("the gallery", () => {
       "Motionsdag",
       "Skolefoto",
     ]);
-    expect(texts(card, ".gallery-meta")).toEqual(["28. okt.", "16. okt."]);
+    expect(texts(card, ".gallery-meta > span")).toEqual([
+      "Karen Lund",
+      "28. okt.",
+      "Bo Holm",
+      "16. okt.",
+    ]);
     expect(texts(card, ".gallery-badge")).toEqual(["2 usete"]);
     expect(all(card, ".gallery-album.is-unread")).toHaveLength(1);
     expect(all(card, ".gallery-cover img")).toHaveLength(2);

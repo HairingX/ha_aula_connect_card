@@ -11,10 +11,56 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import type { ViewContext } from "../core/context.ts";
 import type { Day } from "../core/types.ts";
 import { icon, segments, tile } from "./primitives.ts";
+import { undoBar } from "./read-marks.ts";
 
 // The windows a press began within. A press that began within and ends outside, as a drag
 // selecting text does, gives a click on the dialog itself, which is no tap outside it.
 const pressedWithin = new WeakSet<EventTarget>();
+
+/**
+ * Lets a window that took another's place grow, or shrink, from the height that one had, where the
+ * browser animates and the user has not asked for less motion.
+ */
+export function grow(dialog: HTMLElement, from: number): void {
+  const to = dialog.offsetHeight;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (from === to || still || typeof dialog.animate !== "function") return;
+  dialog.animate([{ height: `${String(from)}px` }, { height: `${String(to)}px` }], {
+    duration: 260,
+    easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  });
+}
+
+/** How far a sheet's head is dragged down for the sheet to close, in pixels. */
+const DRAG_CLOSES = 80;
+
+// The finger dragging a sheet by its head: where it began, and the sheet.
+let drag: { readonly from: number; readonly dialog: HTMLElement } | undefined;
+
+function dragStart(event: TouchEvent): void {
+  const target = event.target as Element;
+  const [touch] = event.touches;
+  const byHead = target.closest(".detail-grab, .detail-head") && !target.closest("button, a");
+  drag =
+    touch && byHead && event.touches.length === 1
+      ? { from: touch.clientY, dialog: event.currentTarget as HTMLElement }
+      : undefined;
+}
+
+function dragMove(event: TouchEvent): void {
+  const [touch] = event.touches;
+  if (!drag || !touch) return;
+  drag.dialog.style.translate = `0 ${String(Math.max(0, touch.clientY - drag.from))}px`;
+}
+
+function dragEnd(event: TouchEvent, close: () => void): void {
+  const [touch] = event.changedTouches;
+  if (!drag || !touch) return;
+  const { from, dialog } = drag;
+  drag = undefined;
+  dialog.style.translate = "";
+  if (event.type === "touchend" && touch.clientY - from > DRAG_CLOSES) close();
+}
 
 /**
  * Gives the focus to `button`, a window's button that has just come on the page, as the one that
@@ -30,11 +76,12 @@ export function focusDone(button: Element | undefined): void {
 
 /**
  * Shows a window; `close` is called when it is asked to close, by Escape or a tap outside it that
- * also began there.
+ * also began there, or by dragging the head of a sheet down. `cls` says what kind of window it is,
+ * whose colour it has, and how large it is.
  */
-export function modal(content: unknown, close: () => void, style = ""): TemplateResult {
+export function modal(content: unknown, close: () => void, style = "", cls = ""): TemplateResult {
   return html`<dialog
-    class="detail"
+    class="detail ${cls}"
     aria-labelledby="detail-title"
     style=${style}
     @close=${close}
@@ -47,8 +94,17 @@ export function modal(content: unknown, close: () => void, style = ""): Template
       const within = pressedWithin.delete(tap.currentTarget as HTMLDialogElement);
       if (tap.target === tap.currentTarget && !within) close();
     }}
+    @touchstart=${dragStart}
+    @touchmove=${dragMove}
+    @touchend=${(event: TouchEvent) => {
+      dragEnd(event, close);
+    }}
+    @touchcancel=${(event: TouchEvent) => {
+      dragEnd(event, close);
+    }}
   >
-    <div class="detail-body">${content}</div>
+    <div class="detail-grab" aria-hidden="true"></div>
+    <div class="detail-body">${content}${undoBar()}</div>
   </dialog>`;
 }
 
@@ -81,8 +137,13 @@ export function section(
 export function backButton(ctx: ViewContext): unknown {
   const { stacked } = ctx;
   return stacked
-    ? html`<button class="detail-back text-button" type="button" @click=${stacked.back}>
-        ${icon("mdi:arrow-left")}<span>${ctx.t("kgBack")}</span>
+    ? html`<button
+        class="detail-back"
+        type="button"
+        aria-label=${ctx.t("kgBack")}
+        @click=${stacked.back}
+      >
+        ${icon("mdi:arrow-left")}
       </button>`
     : nothing;
 }
@@ -90,7 +151,8 @@ export function backButton(ctx: ViewContext): unknown {
 /**
  * Shows a window's head: **Tilbage** where it was opened from another window, its title over a
  * line of what it is, the button that closes it - and every window under it - and the marks under
- * it; `face` stands before the title, as a child's.
+ * it; `face` stands before the title, as a child's or its kind's tile, and `tools` before the button that
+ * closes it.
  */
 export function head(
   title: unknown,
@@ -99,6 +161,7 @@ export function head(
   ctx: ViewContext,
   close: () => void,
   face: unknown = nothing,
+  tools: unknown = nothing,
 ): TemplateResult {
   return html`<header class="detail-head">
       ${backButton(ctx)}${face}
@@ -106,6 +169,7 @@ export function head(
         <h2 id="detail-title" class="detail-title" tabindex="-1">${title}</h2>
         ${meta.length > 0 ? segments(meta, "detail-meta") : nothing}
       </div>
+      ${tools}
       <button
         class="detail-close"
         type="button"

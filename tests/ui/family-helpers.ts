@@ -4,6 +4,9 @@
  * @packageDocumentation
  */
 
+import { vi } from "vitest";
+
+import { UNDO_MS } from "../../src/ui/read-marks.ts";
 import { present } from "../fake-hass.ts";
 import type { Card } from "../fixtures/mount.ts";
 
@@ -67,4 +70,11 @@ export function windowText(card: Card): string {
     .replace(/⁠/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Closes the open window as the user does, and lets the time to take a read mark back pass. */
+export async function closeRead(card: Card): Promise<void> {
+  await tap(card, "dialog .detail-close");
+  await vi.advanceTimersByTimeAsync(UNDO_MS);
+  await settled(card);
 }

@@ -10,10 +10,12 @@ import { join } from "node:path";
 
 import { afterAll, afterEach, beforeEach, expect, inject } from "vitest";
 
+import { forgetReadMarks } from "../src/ui/read-marks.ts";
 import { SENT } from "./contract.ts";
 import { holdingToContract, REFUSALS, VIOLATIONS } from "./fake-hass.ts";
 
 beforeEach(() => {
+  forgetReadMarks();
   holdingToContract();
   history.replaceState(null, "", "/");
   REFUSALS.length = 0;

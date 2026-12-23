@@ -104,7 +104,7 @@ import {
   type Touched,
 } from "../model/presence.ts";
 import { openUndoSick } from "./absence.ts";
-import type { CardState, ModalRender } from "./card.ts";
+import type { CardState, Closed, ModalRender } from "./card.ts";
 import { comboField, searched, type Combo } from "./combobox.ts";
 import type { Load } from "./loads.ts";
 import { Loads } from "./loads.ts";
@@ -222,7 +222,7 @@ interface Deleting {
 interface Inner {
   readonly key: string;
   render: ModalRender;
-  readonly closed: (() => void) | undefined;
+  readonly closed: Closed | undefined;
 }
 
 /** A kid that can be saved: chosen, with its plans. */
@@ -393,7 +393,7 @@ class Sheet {
   closed(): void {
     this.#keep(this.#last);
     this.#open = false;
-    this.#inner?.closed?.();
+    this.#inner?.closed?.(true);
     this.#inner = undefined;
     this.#host.records.place(undefined);
   }
@@ -574,7 +574,7 @@ class Sheet {
     const back = (): void => {
       if (this.#inner !== inner) return;
       this.#inner = undefined;
-      inner.closed?.();
+      inner.closed?.(true);
       this.#host.records.leave(this.#host.root());
       this.#update();
       const undo = inner.key.startsWith(UNDO) ? [`[data-undo="${inner.key}"]`] : [];
@@ -955,13 +955,14 @@ class Sheet {
         ${
           this.#stacked
             ? html`<button
-                class="detail-back text-button"
+                class="detail-back"
                 type="button"
+                aria-label=${t("kgBack")}
                 @click=${() => {
                   this.#ask(kids);
                 }}
               >
-                ${icon("mdi:arrow-left")}<span>${t("kgBack")}</span>
+                ${icon("mdi:arrow-left")}
               </button>`
             : nothing
         }
@@ -1447,7 +1448,7 @@ class Sheet {
     >
       <div class="kg-step-head">
         <button class="text-button kg-step-back" type="button" @click=${back}>
-          ${icon("mdi:arrow-left")}<span>${t("kgBack")}</span>
+          ${icon("mdi:arrow-left")}
         </button>
         <h3 class="kg-section-title" id="kg-step-title" tabindex="-1">${t(STEP_LABELS[step])}</h3>
       </div>
@@ -2946,8 +2947,8 @@ class Sheet {
       about: (about) => aboutDay(about, this.#day),
     });
     return html`<header class="detail-head kg-head">
-        <button class="detail-back text-button" type="button" @click=${back}>
-          ${icon("mdi:arrow-left")}<span>${t("kgBack")}</span>
+        <button class="detail-back" type="button" aria-label=${t("kgBack")} @click=${back}>
+          ${icon("mdi:arrow-left")}
         </button>
         <div class="detail-titles">
           <h2 id="kg-title" class="detail-title" tabindex="-1">${t("kgDeleteTitle")}</h2>

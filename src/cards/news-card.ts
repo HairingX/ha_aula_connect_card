@@ -15,7 +15,8 @@ import { resolveImportantConfig } from "../config/family.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { newsView, type PostsLoad } from "../model/news.ts";
 import { AulaCard } from "../ui/card.ts";
-import { openPost, renderNews } from "../ui/news.ts";
+import { openPost, postSource, renderNews } from "../ui/news.ts";
+import { readPosts } from "../ui/read-marks.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
 /** The most posts the feed shows. */
@@ -49,10 +50,10 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
     _config: CommonConfig,
     ctx: ViewContext,
   ): TemplateResult {
-    const loads = sourcesOf(view.children, "news").map((entry) => ({
-      entry,
-      ...this.feeds.get(this.connection, entry.entry_id, "posts"),
-    }));
+    const loads = sourcesOf(view.children, "news").map((entry) => {
+      const feed = this.feeds.get(this.connection, entry.entry_id, "posts");
+      return { entry, ...feed, data: readPosts(feed.data) };
+    });
     this.#follow(loads, ctx);
     return renderNews(
       newsView(
@@ -85,8 +86,7 @@ export class AulaConnectNewsCard extends AulaCard<CommonConfig, FamilyView> {
       if (!item) return "addressGone";
       return () => {
         openPost(
-          item,
-          all,
+          postSource(item, all.several),
           this,
           `post|${String(item.post.id)}`,
           () => {

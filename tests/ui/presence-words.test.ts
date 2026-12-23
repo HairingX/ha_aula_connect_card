@@ -38,7 +38,7 @@ describe("the sheet in English", () => {
     await tap(card, "dialog .kg-scope-toggle");
     await tap(card, 'dialog .kg-step-row[data-step="repeat"]');
     await tap(card, "dialog .kg-delete-open");
-    expect(find(card, "dialog .detail-back").textContent.trim()).toBe("Back");
+    expect(find(card, "dialog .detail-back").getAttribute("aria-label")).toBe("Back");
   });
 
   it("says a verb that agrees with the children it names", async () => {

@@ -1186,11 +1186,11 @@ describe("the overview", () => {
     expect(texts(card, '.attn-chip[data-detail="attn|invitations"] .attn-chip-word')).toEqual([
       "Invitationer",
     ]);
-    expect(texts(card, '.attn .attn-row[data-detail^="invite|"]')).toEqual([
+    expect(texts(card, '.attn [data-detail^="invite|"]')).toEqual([
       "Skole-hjem-samtaler 3.B Book en tid til Ida · Svar senest 23. okt.",
       "Halloween-fest i SFO Svar senest 29. okt.",
     ]);
-    expect(all(card, '.attn .attn-row.is-none[data-detail^="invite|"]')).toHaveLength(2);
+    expect(all(card, '.attn [data-detail^="invite|"]')).toHaveLength(2);
     const lists = (): unknown[] =>
       calls(hass, "notification/list").filter(
         (message) => (message as Record<string, unknown>).kind === "calendar",
@@ -1208,7 +1208,7 @@ describe("the overview", () => {
     await settled(card);
     expect(windowText(card)).toContain("Svaret er sendt.");
     expect(lists()).toHaveLength(2);
-    expect(texts(card, '.attn .attn-row[data-detail^="invite|"]')).toEqual([
+    expect(texts(card, '.attn [data-detail^="invite|"]')).toEqual([
       "Skole-hjem-samtaler 3.B Book en tid til Ida · Svar senest 23. okt.",
     ]);
   });
@@ -1251,6 +1251,25 @@ describe("the overview", () => {
     });
   });
 
+  it("opens the invitation the page's address names once the invitations have come", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=event-4712");
+    const party: Fields = { ...EVENT_DETAILS[4712], participants: null };
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(ANSWERING),
+      today: todayOf,
+      setup: telling({ events: { 4712: { participants: null } } }),
+      commands: overviewCommands(
+        () => [notificationOf(present(CALENDAR[0]), { event: party })],
+        () => null,
+      ),
+    });
+    await settled(card);
+    await settled(card);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Halloween-fest i SFO"]);
+    await tap(card, "dialog .detail-close");
+    expect(location.search).toBe("");
+  });
+
   it("says an invitation without a deadline awaits an answer", async () => {
     const party = { ...EVENT_DETAILS[4712], deadline: null };
     const { card } = await mount(OVERVIEW, "thu-1000", {
@@ -1262,7 +1281,7 @@ describe("the overview", () => {
       ),
     });
     await settled(card);
-    expect(texts(card, '.attn .attn-row[data-detail^="invite|"] .attn-sub')).toEqual([
+    expect(texts(card, '.attn [data-detail^="invite|"] .news-by')).toEqual([
       "Venter på jeres svar",
     ]);
   });

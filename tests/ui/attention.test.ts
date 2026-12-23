@@ -6,9 +6,12 @@ import { reloadSelection, setLook } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { present, wsError } from "../fake-hass.ts";
 import {
+  ALBUM,
+  ALBUMS,
   MESSAGE_THREADS,
   notificationItems,
   OPENING_HOURS,
+  POSTS,
   REQUESTS,
   SECOND_ENTRY,
   THREAD_MESSAGES,
@@ -17,9 +20,10 @@ import {
   unreadItem,
   unreadWith,
 } from "../fixtures/family.ts";
-import { all, mount, unmountAll } from "../fixtures/mount.ts";
+import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread, weekData } from "../fixtures/week.ts";
-import { settled, tap, texts, windowText } from "./family-helpers.ts";
+import { forgetReadMarks } from "../../src/ui/read-marks.ts";
+import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
 
 const OVERVIEW = "aula-connect-overview-card";
 const MESSAGING: Child[] = CHILDREN.map((child) => ({
@@ -51,6 +55,17 @@ function repeating(message: Record<string, unknown>): unknown {
     .map((item) => ({ ...item, key: "2:9002" }));
   return { ...answer, notifications: [...answer.notifications, ...again] };
 }
+
+// What the overview reads once a post or an album, or their list, is opened.
+const READ_HERE: Commands = {
+  "aula_connect/post/subscribe": () => POSTS,
+  "aula_connect/album/subscribe": () => ALBUMS,
+  "aula_connect/album/get": () => ALBUM,
+  "aula_connect/album/mark_opened": () => ({ notifications_deleted: 0 }),
+  "aula_connect/post/mark_seen": () => ({ notifications_deleted: 1 }),
+};
+
+const address = (): string => `${location.pathname}${location.search}`;
 
 const pending = (child: Child): Record<string, unknown> => ({
   ...todayOf(child),
@@ -91,13 +106,13 @@ describe("what waits for the family", () => {
       "Ulæste opslag2",
       "Usete billeder1",
     ]);
-    expect(texts(card, ".attn .attn-title")).toEqual([
+    expect(texts(card, ".attn .news-title")).toEqual([
       "Juleferie",
-      "Tur til skoven fredag",
+      "Tur til skoven fredag, Ulæst",
       "2 ulæste opslag",
       "1 album med usete billeder",
     ]);
-    expect(texts(card, ".attn .attn-row.is-none .attn-title")).toEqual(["Juleferie"]);
+    expect(texts(card, ".attn .is-unread .news-title")).toEqual(["Tur til skoven fredag, Ulæst"]);
     expect(texts(card, ".attn-strip .attn-chip-count")).toEqual(["1", "1", "2", "1"]);
     const types = hass.connection.subscriptions.map(({ message }) => message.type);
     expect(types).not.toContain("aula_connect/post/subscribe");
@@ -171,9 +186,6 @@ describe("what waits for the family", () => {
       children: seeingUnread(MESSAGING),
       commands: commands(),
     });
-    await tap(card, '.attn [data-detail="thread|601"]');
-    await tap(card, "dialog .window-actions button", "Markér som læst");
-    expect(windowText(card)).toContain("Markeret som læst");
     hass.connection
       .last("aula_connect/unread/subscribe")
       .callback({ unread: { ...UNREAD.unread, messages: [] } });
@@ -190,7 +202,7 @@ describe("what waits for the family", () => {
       children: seeingUnread(CHILDREN),
       commands: commands(),
     });
-    await tap(card, ".attn .attn-row", "2 ulæste opslag");
+    await tap(card, ".attn .news-item", "2 ulæste opslag");
     expect(`${location.pathname}${location.search}`).toBe("/lovelace/notifications?area=posts");
     await tap(card, '.attn-chip[data-detail="attn|gallery"]');
     expect(`${location.pathname}${location.search}`).toBe("/lovelace/notifications?area=pictures");
@@ -201,7 +213,7 @@ describe("what waits for the family", () => {
       commands: commands(),
       config: { paths: { notifications: false } },
     });
-    expect(texts(nowhere, ".attn span.attn-row")).toEqual([
+    expect(texts(nowhere, ".attn .news-item.is-plain")).toEqual([
       "2 ulæste opslag",
       "1 album med usete billeder",
     ]);
@@ -216,8 +228,8 @@ describe("what waits for the family", () => {
       commands: commands({ "aula_connect/thread/subscribe": () => undefined }),
       config: { paths: { notifications: false } },
     });
-    expect(texts(card, ".attn .attn-title")).toContain("1 ulæst tråd");
-    expect(texts(card, ".attn span.attn-row")).toEqual([
+    expect(texts(card, ".attn .news-title")).toContain("1 ulæst tråd");
+    expect(texts(card, ".attn .news-item.is-plain")).toEqual([
       "2 ulæste opslag",
       "1 album med usete billeder",
     ]);
@@ -235,7 +247,7 @@ describe("what waits for the family", () => {
       }),
     });
     expect(texts(card, ".attn-group-head")).toEqual(["Ulæste beskeder2"]);
-    expect(texts(card, ".attn .attn-title")).toEqual(["Tur til skoven fredag"]);
+    expect(texts(card, ".attn .news-title")).toEqual(["Tur til skoven fredag, Ulæst"]);
   });
 
   it("opens a kind's list from its count, and a row from the list", async () => {
@@ -255,8 +267,11 @@ describe("what waits for the family", () => {
     });
     await tap(card, '.attn-chip[data-detail="attn|messages"]');
     expect(texts(card, "dialog .detail-title")).toEqual(["Ulæste beskeder"]);
-    expect(texts(card, "dialog .attn-title")).toEqual(["Tur til skoven fredag", "Lektiecafé"]);
-    await tap(card, "dialog .attn-row", "Tur");
+    expect(texts(card, "dialog .news-title")).toEqual([
+      "Tur til skoven fredag, Ulæst",
+      "Lektiecafé, Ulæst",
+    ]);
+    await tap(card, "dialog .news-item", "Tur");
     expect(texts(card, "dialog .detail-title")).toEqual(["Tur til skoven fredag"]);
   });
 
@@ -269,46 +284,133 @@ describe("what waits for the family", () => {
     expect(texts(card, "dialog .detail-title")).toEqual(["Tur til skoven fredag"]);
   });
 
-  it("lists the unread posts and the albums unseen, each opening its window on its page", async () => {
+  it("lists the unread posts and the albums unseen, each opening its window over the overview", async () => {
     history.replaceState(null, "", "/aula/aula");
     const { card, hass } = await mount(OVERVIEW, "thu-1000", {
       children: seeingUnread(CHILDREN),
       commands: commands({
+        ...READ_HERE,
         "aula_connect/vacation_request/list": () => ({ vacation_requests: [] }),
         "aula_connect/notification/list": repeating,
       }),
     });
-    expect(texts(card, '.attn-group[aria-label="Ulæste opslag"] .attn-title')).toEqual([
-      "Juleklip for hele skolen fredag",
-      "Kor for 3.-5. klasse",
+    expect(texts(card, '.attn-group[aria-label="Ulæste opslag"] .news-title')).toEqual([
+      "Juleklip for hele skolen fredag, Ulæst",
+      "Kor for 3.-5. klasse, Ulæst",
     ]);
-    expect(texts(card, '.attn-group[aria-label="Usete billeder"] .attn-text')).toEqual([
-      "Udflugt til skoven 2 usete billeder",
+    expect(texts(card, '.attn-group[aria-label="Usete billeder"] .news-main')).toEqual([
+      "Udflugt til skoven, Usete billeder 2 usete billeder",
     ]);
-    expect(all(card, ".attn .attn-row[aria-haspopup]")).toEqual([]);
     expect(
-      all(card, ".attn-chip").map((chip) => (chip as HTMLElement).getAttribute("aria-haspopup")),
-    ).toEqual(["dialog", null]);
-    const steps = history.length;
-    await tap(card, '.attn-chip[data-detail="attn|gallery"]');
-    expect(all(card, "dialog")).toEqual([]);
-    expect(`${location.pathname}${location.search}`).toBe("/aula/pictures?aula=album-701");
-    expect(history.length).toBe(steps + 1);
-    history.replaceState(null, "", "/aula/aula");
-    await tap(card, '.attn-chip[data-detail="attn|news"]');
-    expect(texts(card, "dialog .attn-title")).toEqual([
-      "Juleklip for hele skolen fredag",
-      "Kor for 3.-5. klasse",
-    ]);
-    await tap(card, "dialog .attn-row", "Kor");
-    expect(all(card, "dialog")).toEqual([]);
-    expect(`${location.pathname}${location.search}`).toBe("/aula/news?aula=post-9002");
+      all(card, ".attn .news-item, .attn-chip").map((each) => each.getAttribute("aria-haspopup")),
+    ).toEqual(["dialog", "dialog", "dialog", "dialog", "dialog"]);
+    const read = (): string[] =>
+      hass.connection.subscriptions
+        .map(({ message }) => String(message.type))
+        .filter((type) => /post|album/.test(type));
+    expect(read()).toEqual([]);
+    await tap(card, '.attn [data-detail="album|701"]');
+    expect(address()).toBe("/aula/aula?aula=album-701");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Udflugt til skoven"]);
+    await tap(card, "dialog .detail-close");
+    await tap(card, '.attn [data-detail="post|9001"]');
+    await settled(card);
+    expect(address()).toBe("/aula/aula?aula=post-9001");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Juleklip for hele skolen fredag"]);
+    expect(windowText(card)).toContain("Husk en saks");
     // One read goes from the list at once, whatever the list read anew still says.
     hass.connection
       .last("aula_connect/unread/subscribe")
       .callback(unreadWith({ posts: [unreadItem("1:9001", { post_id: 9001 })] }));
     await settled(card);
-    expect(texts(card, ".attn .attn-title")).toEqual(["Juleklip for hele skolen fredag"]);
+    expect(texts(card, ".attn .news-title")).toEqual(["Juleklip for hele skolen fredag, Ulæst"]);
+  });
+
+  it("opens a kind's list whole, and each of it in its place, the arrow and the browser's back going back to it", async () => {
+    history.replaceState(null, "", "/aula/aula");
+    const { card } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(CHILDREN),
+      commands: commands({ ...READ_HERE, "aula_connect/notification/list": repeating }),
+    });
+    const list = ["Juleklip for hele skolen fredag Vigtigt, Ulæst", "Kor for 3.-5. klasse, Ulæst"];
+    await tap(card, '.attn-chip[data-detail="attn|news"]');
+    await settled(card);
+    expect(address()).toBe("/aula/aula?aula=waiting-news");
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ulæste opslag"]);
+    expect(texts(card, "dialog .news-title")).toEqual(list);
+    expect(texts(card, "dialog .news-excerpt")).toHaveLength(2);
+    await tap(card, "dialog .news-item", "Kor");
+    expect(address()).toBe("/aula/aula?aula=post-9002");
+    expect(all(card, "dialog")).toHaveLength(1);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Kor for 3.-5. klasse"]);
+    find(card, "dialog .detail-back").click();
+    find(card, "dialog .detail-back").click();
+    await settled(card);
+    expect(address()).toBe("/aula/aula?aula=waiting-news");
+    // What was read is no longer among what waits.
+    expect(texts(card, "dialog .news-title")).toEqual(list.slice(0, 1));
+    await tap(card, "dialog .news-item", "Juleklip");
+    history.back();
+    await settled(card);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Ulæste opslag"]);
+    expect(texts(card, "dialog .empty")).toEqual(["Intet mangler"]);
+    history.back();
+    await settled(card);
+    expect(all(card, "dialog")).toEqual([]);
+    expect(address()).toBe("/aula/aula");
+  });
+
+  it("closes the list and what was opened from it as one, by the X, Escape and a tap outside", async () => {
+    history.replaceState(null, "", "/aula/aula");
+    for (const close of [
+      (card: Card) => {
+        find(card, "dialog .detail-close").click();
+      },
+      (card: Card) => {
+        find(card, "dialog", undefined, HTMLElement).click();
+      },
+      (card: Card) => {
+        find(card, "dialog", undefined, HTMLElement).dispatchEvent(new Event("close"));
+      },
+    ]) {
+      const { card } = await mount(OVERVIEW, "thu-1000", {
+        children: seeingUnread(CHILDREN),
+        commands: commands({ ...READ_HERE, "aula_connect/notification/list": repeating }),
+      });
+      await tap(card, '.attn-chip[data-detail="attn|news"]');
+      await settled(card);
+      await tap(card, "dialog .news-item", "Kor");
+      close(card);
+      await settled(card);
+      expect(all(card, "dialog")).toEqual([]);
+      expect(address()).toBe("/aula/aula");
+      unmountAll();
+      forget();
+      forgetReadMarks();
+    }
+  });
+
+  it("opens the albums' list, each with its pictures once the albums have come, and an album from it", async () => {
+    history.replaceState(null, "", "/aula/aula?aula=waiting-gallery");
+    const { card, hass } = await mount(OVERVIEW, "thu-1000", {
+      children: seeingUnread(CHILDREN),
+      commands: commands({
+        ...READ_HERE,
+        "aula_connect/album/subscribe": () => undefined,
+        "aula_connect/notification/list": repeating,
+      }),
+    });
+    await settled(card);
+    const come = hass.connection.last("aula_connect/album/subscribe").callback;
+    expect(texts(card, "dialog .gallery-title")).toEqual(["Udflugt til skoven"]);
+    expect(all(card, "dialog .gallery-album img")).toEqual([]);
+    come(ALBUMS);
+    await settled(card);
+    expect(all(card, "dialog .gallery-album img").length).toBeGreaterThan(0);
+    await tap(card, "dialog .gallery-album");
+    await settled(card);
+    expect(address()).toBe("/aula/aula?aula=album-701");
+    expect(texts(card, "dialog .detail-back")).toHaveLength(1);
   });
 
   it("keeps the rows' place while what is unread is on its way, and only counts it where it fails", async () => {
@@ -327,11 +429,11 @@ describe("what waits for the family", () => {
       }),
     });
     const group = '.attn-group[aria-label="Ulæste opslag"]';
-    expect(all(card, `${group} li[aria-hidden="true"] .attn-row`)).toHaveLength(3);
+    expect(all(card, `${group} li[aria-hidden="true"] .news-item`)).toHaveLength(3);
     expect(texts(card, `${group} .attn-more`)).toEqual(["+ 1 mere"]);
     fail(wsError("home_assistant_error", "no answer"));
     await settled(card);
-    expect(texts(card, `${group} .attn-title`)).toEqual(["4 ulæste opslag"]);
+    expect(texts(card, `${group} .news-title`)).toEqual(["4 ulæste opslag"]);
     expect(all(card, `${group} .attn-more`)).toEqual([]);
   });
 
@@ -344,7 +446,10 @@ describe("what waits for the family", () => {
       }),
       config: { paths: { news: false } },
     });
-    expect(texts(card, ".attn .attn-title")).toEqual(["2 ulæste opslag", "Udflugt til skoven"]);
+    expect(texts(card, ".attn .news-title")).toEqual([
+      "2 ulæste opslag",
+      "Udflugt til skoven, Usete billeder",
+    ]);
   });
 
   it("shows the first few of a kind, and a way to its page for the rest", async () => {
@@ -367,12 +472,14 @@ describe("what waits for the family", () => {
         "aula_connect/unread/subscribe": () => unread,
       }),
     });
-    expect(all(card, '.attn-group[aria-label="Ulæste beskeder"] .attn-row')).toHaveLength(3);
+    expect(all(card, '.attn-group[aria-label="Ulæste beskeder"] .news-item')).toHaveLength(3);
     await tap(card, '.attn-chip[data-detail="attn|messages"]');
-    expect(all(card, "dialog .attn-row")).toHaveLength(5);
+    expect(all(card, "dialog .news-item")).toHaveLength(5);
     expect(texts(card, "dialog .attn-more")).toEqual(["+ 1 mere"]);
     await tap(card, "dialog .detail-close");
     await tap(card, ".attn-more", "+ 3 mere");
+    expect(all(card, "dialog .news-item")).toHaveLength(5);
+    await tap(card, "dialog .attn-more", "+ 1 mere");
     expect(location.pathname).toBe("/lovelace/messages");
   });
 
@@ -381,7 +488,7 @@ describe("what waits for the family", () => {
       today: pending,
       commands: commands(),
     });
-    await tap(card, ".attn .attn-row", "Juleferie");
+    await tap(card, ".attn .news-item", "Juleferie");
     expect(windowText(card)).toContain("Ida og Oskar");
     for (const row of [1, 2, 3]) {
       present(
@@ -520,7 +627,7 @@ describe("a login that belongs to another", () => {
     expect(hass.connection.subscriptions.map(({ message }) => message.type)).not.toContain(
       "aula_connect/unread/subscribe",
     );
-    await tap(card, ".attn .attn-row", "Juleferie");
+    await tap(card, ".attn .news-item", "Juleferie");
     expect(all(card, "dialog .filled-button")).toEqual([]);
   });
 

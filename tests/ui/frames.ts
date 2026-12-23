@@ -17,7 +17,7 @@ export interface Frames {
 }
 
 /** How alike two views' make-up must be to be the same kind of view. */
-const ALIKE = 0.8;
+const ALIKE = 0.83;
 
 // The make-up of each view recorded, by the list of views, for `flashes`.
 const shapesOf = new WeakMap<readonly string[], Set<string>[]>();

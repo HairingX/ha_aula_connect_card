@@ -11,13 +11,7 @@ import { notificationKindsOf } from "../../src/core/limits.ts";
 import { areaNamed, clearedCount, clearedKinds, itemPath } from "../../src/model/notifications.ts";
 import { UNREAD_KINDS, type NotificationItem, type Read } from "../../src/core/types.ts";
 import { unreadOf } from "../../src/core/api.ts";
-import {
-  infoAnswer,
-  NOTIFICATION_KINDS,
-  present,
-  sendingOffContract,
-  wsError,
-} from "../fake-hass.ts";
+import { infoAnswer, present, sendingOffContract, wsError } from "../fake-hass.ts";
 import {
   EVERY_UNREAD,
   notificationItems,
@@ -25,6 +19,7 @@ import {
   UNREAD,
   unreadItem,
   unreadWith,
+  NOTIFICATION_KINDS,
 } from "../fixtures/family.ts";
 import { listing } from "../fixtures/listed.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";

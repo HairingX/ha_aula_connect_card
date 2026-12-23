@@ -63,6 +63,7 @@ import {
   threadOf,
   UNREAD,
   VACATIONS,
+  NOTIFICATION_KINDS,
 } from "../tests/fixtures/family.ts";
 import { GO_HOME_WITH, plansOf } from "../tests/fixtures/plans.ts";
 import { type Wire, wireChild, wirePlans, wireWeek } from "../tests/fixtures/wire.ts";
@@ -866,6 +867,30 @@ function phone(): Shot[] {
       dialog: '.attn-chip[data-detail="attn|news"]',
       tag: "attention-list",
     }),
+    // What waits opens in one window over the overview: a kind's list, and one of it in its place.
+    ...(["light", "dark"] as const).flatMap((theme) =>
+      [
+        { dialog: '.attn-chip[data-detail="attn|messages"]', tag: "waiting-messages" },
+        {
+          dialog: '.attn-chip[data-detail="attn|messages"]',
+          then: ['dialog [data-detail="list|thread|601"]'],
+          tag: "waiting-thread",
+        },
+        {
+          dialog: '.attn-chip[data-detail="attn|news"]',
+          then: ['dialog [data-detail^="list|post|"]'],
+          tag: "waiting-post",
+        },
+        {
+          dialog: '.attn-chip[data-detail="attn|news"]',
+          then: ['dialog [data-detail^="list|post|"]', "dialog .detail-back"],
+          tag: "waiting-back",
+        },
+        { dialog: '.attn-chip[data-detail="attn|gallery"]', tag: "waiting-gallery" },
+      ].map((look) =>
+        shot("overview", "thu-1000", tall, { ...WAITING, theme, phone: "portrait", ...look }),
+      ),
+    ),
     shot("overview", "thu-1000", tall, { ...BAGGED, phone: "portrait", tag: "things" }),
     shot("overview", "thu-1000", tall, {
       ...BAGGED,
@@ -2468,6 +2493,7 @@ for (const item of shots) {
         change_groups: CONTRACT.groups,
         deprecated: [],
         time_zone: "Europe/Copenhagen",
+        notification_kinds: NOTIFICATION_KINDS,
       },
       "aula_connect/child/thread/list": THREADS,
       "aula_connect/sick/check": sickChecked({ route: "aula" }),

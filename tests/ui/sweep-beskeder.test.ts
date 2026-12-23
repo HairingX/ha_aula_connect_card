@@ -9,7 +9,7 @@ import { listed } from "../fixtures/listed.ts";
 import { MESSAGE_THREADS, THREAD_MESSAGES, threadOf } from "../fixtures/family.ts";
 import { all, mount, unmountAll, type Card } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
-import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
+import { closeRead, find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { blanks, flashes, recordFrames } from "./frames.ts";
 import { after, checks, NOT_DONE, outcomes, sentOf, UNKNOWN } from "./outcome-helpers.ts";
 
@@ -135,7 +135,8 @@ describe("opening a thread, watched frame by frame", () => {
       await settled(card);
       clean(frames.stop());
       expect(all(card, "dialog .alert")).toHaveLength(1);
-      expect(all(card, "dialog .window-actions .filled-button:not([disabled])")).toEqual([]);
+      expect(all(card, "dialog .msg-send:not([disabled])")).toEqual([]);
+      await tap(card, "dialog .detail-close");
       unmountAll();
     }
   });
@@ -182,7 +183,7 @@ describe("a reply, through every answer", () => {
   it("is sent once on a fast answer, the window going from form to sent without flashing", async () => {
     const { card, hass } = await writing({});
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     const views = frames.stop();
     expect(views.length).toBeGreaterThan(1);
@@ -195,7 +196,7 @@ describe("a reply, through every answer", () => {
     const answer = later();
     const { card, hass } = await writing({ "aula_connect/thread/reply": () => answer.promise });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     const sending = present(button(card, "Sender til Aula"));
     expect(sending.disabled).toBe(true);
     expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).disabled).toBe(true);
@@ -229,7 +230,7 @@ describe("a reply, through every answer", () => {
       },
     });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     const views = frames.stop();
     expect(blanks(views)).toEqual([]);
@@ -247,7 +248,7 @@ describe("a reply, through every answer", () => {
     const answer = later();
     const { card } = await writing({ "aula_connect/thread/reply": () => answer.promise });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     answer.reject(wsError("home_assistant_error", "Down"));
     await settled(card);
     const views = frames.stop();
@@ -263,7 +264,7 @@ describe("a reply, through every answer", () => {
       "aula_connect/thread/reply": outcomes(["after"], { read: true }),
     });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     clean(frames.stop());
     expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
@@ -275,13 +276,13 @@ describe("a reply, through every answer", () => {
     const { card, hass } = await writing({
       "aula_connect/thread/reply": outcomes(["not_done", "ok"], { read: true }),
     });
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     expect(present(button(card, SEND)).disabled).toBe(false);
     expect(sentOf(hass, "thread/reply")).toHaveLength(1);
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     clean(frames.stop());
     expect(sentOf(hass, "thread/reply")).toHaveLength(2);
@@ -295,7 +296,7 @@ describe("a reply, through every answer", () => {
       "aula_connect/unsettled/check": checks(["unknown", "done"]),
     });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
     expect(present(button(card, SEND)).disabled).toBe(true);
@@ -315,7 +316,7 @@ describe("a reply, through every answer", () => {
       "aula_connect/thread/reply": outcomes(["unsettled"]),
     });
     await listOwn(card, hass, "thread/reply", 601);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     expect(present(button(card, SEND)).disabled).toBe(true);
     expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
@@ -327,7 +328,7 @@ describe("a reply, through every answer", () => {
     const { card } = await writing({
       "aula_connect/thread/reply": outcomes(["not_written"]),
     });
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     expect(present(button(card, SEND)).disabled).toBe(false);
     expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe(
@@ -342,7 +343,7 @@ describe("a reply, through every answer", () => {
       "aula_connect/request/get": () => ({ status: "done", result: { read: true } }),
     });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     await vi.advanceTimersByTimeAsync(1_000);
     await settled(card);
@@ -355,7 +356,7 @@ describe("a reply, through every answer", () => {
   it("closed while it sends and opened again: the late answer does not reach the new window", async () => {
     const answer = later();
     const { card, hass } = await writing({ "aula_connect/thread/reply": () => answer.promise });
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await tap(card, "dialog .detail-close");
     expect(windowText(card)).toBe("");
     await tap(card, '[data-detail="thread|601"]');
@@ -377,7 +378,7 @@ describe("a reply, through every answer", () => {
     );
     await type(card, "dialog textarea", "Yes.");
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions button", "Send reply to all");
+    await tap(card, "dialog .msg-send", "Send reply to all");
     answer.resolve({ read: true, after_error: true });
     await settled(card);
     const views = frames.stop();
@@ -389,28 +390,19 @@ describe("a reply, through every answer", () => {
   });
 });
 
-describe("marking a thread read or unread, through every answer", () => {
-  const READ = {
-    label: "Markér som læst",
-    command: "thread/mark_read",
-    thread: 601,
-    done: "Markeret som læst",
-  };
+describe("marking a thread unread, through every answer", () => {
   const UNREAD = {
     label: "Markér som ulæst",
     command: "thread/mark_unread",
     thread: 602,
     done: "Markeret som ulæst",
   };
-  const MARKS = [
-    ["read", READ],
-    ["unread", UNREAD],
-  ] as const;
+  const MARKS = [["unread", UNREAD]] as const;
 
   it.each(MARKS)("%s: fast, sent once, done without flashing", async (_name, mark) => {
     const { card, hass } = await opened({}, { thread: mark.thread });
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions .filled-button", mark.label);
+    await tap(card, "dialog .head-tool", mark.label);
     await settled(card);
     const views = frames.stop();
     expect(views.length).toBeGreaterThan(1);
@@ -428,7 +420,7 @@ describe("marking a thread read or unread, through every answer", () => {
         { thread: mark.thread },
       );
       const frames = recordFrames(card);
-      await tap(card, "dialog .window-actions .filled-button", mark.label);
+      await tap(card, "dialog .head-tool", mark.label);
       const sending = present(button(card, "Sender til Aula"));
       expect(sending.disabled).toBe(true);
       sending.click();
@@ -457,7 +449,7 @@ describe("marking a thread read or unread, through every answer", () => {
       { thread: mark.thread },
     );
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions .filled-button", mark.label);
+    await tap(card, "dialog .head-tool", mark.label);
     await settled(card);
     const views = frames.stop();
     expect(blanks(views)).toEqual([]);
@@ -474,7 +466,7 @@ describe("marking a thread read or unread, through every answer", () => {
       { thread: mark.thread },
     );
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions .filled-button", mark.label);
+    await tap(card, "dialog .head-tool", mark.label);
     await settled(card);
     clean(frames.stop());
     expect(windowText(card)).toContain(mark.done);
@@ -486,11 +478,11 @@ describe("marking a thread read or unread, through every answer", () => {
       { [`aula_connect/${mark.command}`]: outcomes(["not_done", "ok"], { changed: true }) },
       { thread: mark.thread },
     );
-    await tap(card, "dialog .window-actions .filled-button", mark.label);
+    await tap(card, "dialog .head-tool", mark.label);
     await settled(card);
     expect(texts(card, "dialog .alert")).toEqual([NOT_DONE]);
     const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions .filled-button", mark.label);
+    await tap(card, "dialog .head-tool", mark.label);
     await settled(card);
     clean(frames.stop());
     expect(sentOf(hass, mark.command)).toHaveLength(2);
@@ -508,7 +500,7 @@ describe("marking a thread read or unread, through every answer", () => {
         },
         { thread: mark.thread },
       );
-      await tap(card, "dialog .window-actions .filled-button", mark.label);
+      await tap(card, "dialog .head-tool", mark.label);
       await settled(card);
       expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
       expect(present(button(card, mark.label)).disabled).toBe(true);
@@ -530,7 +522,7 @@ describe("marking a thread read or unread, through every answer", () => {
       },
       { thread: mark.thread },
     );
-    await tap(card, "dialog .window-actions .filled-button", mark.label);
+    await tap(card, "dialog .head-tool", mark.label);
     await settled(card);
     await vi.advanceTimersByTimeAsync(1_000);
     await settled(card);
@@ -547,7 +539,7 @@ describe("marking a thread read or unread, through every answer", () => {
         { thread: mark.thread },
       );
       await listOwn(card, hass, mark.command, mark.thread);
-      await tap(card, "dialog .window-actions .filled-button", mark.label);
+      await tap(card, "dialog .head-tool", mark.label);
       await settled(card);
       expect(present(button(card, mark.label)).disabled).toBe(true);
       expect(texts(card, "dialog .check-again button")).toEqual(["Tjek igen"]);
@@ -651,10 +643,10 @@ describe("reading on in the threads, watched frame by frame", () => {
     await settled(card);
     clean(frames.stop());
     expect(sentOf(hass, "thread/list")).toHaveLength(2);
-    expect(texts(card, ".news-title").at(-1)).toBe("Ældre tråd Ulæst");
+    expect(texts(card, ".news-title").at(-1)).toBe("Ældre tråd, Ulæst");
   });
 
-  it("opens an older thread with its page, and marks it read with its page through a slow answer", async () => {
+  it("opens an older thread with its page, and marks it read with its page once closed", async () => {
     const answer = later();
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
@@ -667,15 +659,12 @@ describe("reading on in the threads, watched frame by frame", () => {
     await settled(card);
     await tap(card, '[data-detail="thread|604"]');
     await settled(card);
-    const frames = recordFrames(card);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    await closeRead(card);
     answer.resolve({ changed: true });
     await settled(card);
-    clean(frames.stop());
     expect(sentOf(hass, "thread/mark_read")).toEqual([
       { type: "aula_connect/thread/mark_read", entry_id: ENTRY, thread_id: 604, page: 1 },
     ]);
-    expect(windowText(card)).toContain("Markeret som læst");
   });
 });
 
@@ -684,7 +673,7 @@ describe("in between, deeper", () => {
     for (const outcome of ["not_done", "not_written"] as const) {
       const { card } = await opened({ "aula_connect/thread/reply": outcomes([outcome]) });
       await type(card, "dialog textarea", "Ja, regntøj.");
-      await tap(card, "dialog .window-actions button", SEND);
+      await tap(card, "dialog .msg-send", SEND);
       await settled(card);
       expect(find(card, "dialog textarea", undefined, HTMLTextAreaElement).value).toBe(
         "Ja, regntøj.",
@@ -699,7 +688,7 @@ describe("in between, deeper", () => {
       "aula_connect/request/get": () => ({ status: "not_sent" }),
     });
     await type(card, "dialog textarea", "Ja, regntøj.");
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     await vi.advanceTimersByTimeAsync(1_000);
     await settled(card);
@@ -707,7 +696,7 @@ describe("in between, deeper", () => {
       "Ja, regntøj.",
     );
     expect(present(button(card, SEND)).disabled).toBe(false);
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     await settled(card);
     expect(sentOf(hass, "thread/reply")).toHaveLength(2);
     expect(texts(card, "dialog .done-line")).toEqual(["Svaret er sendt til alle i tråden"]);
@@ -715,11 +704,14 @@ describe("in between, deeper", () => {
 
   it("checks once on Tjek igen while the check is slow, and then says what it found", async () => {
     const check = later();
-    const { card, hass } = await opened({
-      "aula_connect/thread/mark_read": outcomes(["unknown"]),
-      "aula_connect/unsettled/check": () => check.promise,
-    });
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
+    const { card, hass } = await opened(
+      {
+        "aula_connect/thread/mark_unread": outcomes(["unknown"]),
+        "aula_connect/unsettled/check": () => check.promise,
+      },
+      { thread: 602 },
+    );
+    await tap(card, "dialog .head-tool", "Markér som ulæst");
     await settled(card);
     const frames = recordFrames(card);
     await tap(card, "dialog .check-again button", "Tjek igen");
@@ -736,14 +728,13 @@ describe("in between, deeper", () => {
     hass.connection.listUnsettled();
     await settled(card);
     clean(frames.stop());
-    expect(windowText(card)).toContain("Markeret som læst");
+    expect(windowText(card)).toContain("Markeret som ulæst");
   });
 
   it("closed while a read mark sends and opened again, the late answer leaves the new window whole", async () => {
     const answer = later();
     const { card, hass } = await opened({ "aula_connect/thread/mark_read": () => answer.promise });
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
-    await tap(card, "dialog .detail-close");
+    await closeRead(card);
     await tap(card, '[data-detail="thread|601"]');
     await settled(card);
     const frames = recordFrames(card);
@@ -759,7 +750,7 @@ describe("in between, deeper", () => {
     const answer = later();
     const { card, hass } = await opened({ "aula_connect/thread/reply": () => answer.promise });
     await type(card, "dialog textarea", "Første.");
-    await tap(card, "dialog .window-actions button", SEND);
+    await tap(card, "dialog .msg-send", SEND);
     answer.resolve({ read: true });
     await settled(card);
     expect(sentOf(hass, "thread/reply").map((message) => message.text)).toEqual(["Første."]);

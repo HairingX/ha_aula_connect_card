@@ -9,7 +9,7 @@ import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import { MESSAGE_THREADS, THREAD_MESSAGES, threadOf } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
-import { settled, tap, texts, type } from "./family-helpers.ts";
+import { closeRead, settled, tap, texts, type } from "./family-helpers.ts";
 
 const MESSAGES = "aula-connect-messages-card";
 const READING: Child[] = CHILDREN.map((child) => ({
@@ -179,10 +179,10 @@ describe("reading on in the messages", () => {
     second.come();
     await settled(card);
     expect(texts(card, ".news-title")).toEqual([
-      "Tur til skoven fredag Ulæst",
+      "Tur til skoven fredag, Ulæst",
       "Forældremøde 3.B",
       "Samtale Følsom",
-      "Ældre tråd 604 Ulæst",
+      "Ældre tråd 604, Ulæst",
       "Ældre tråd 605",
     ]);
     expect(texts(card, ".read-on-end")).toEqual(["Ikke flere tråde"]);
@@ -342,7 +342,7 @@ describe("reading on in the messages", () => {
     expect(asked(hass.callWS.mock.calls)).toEqual([...started, ...started, ...started]);
   });
 
-  it("opens an older thread's window as any other's, and shows it read once marked read there", async () => {
+  it("opens an older thread's window as any other's, and shows it read once closed", async () => {
     const { card, hass } = await mount(MESSAGES, "thu-1000", {
       children: READING,
       commands: commands(true, [
@@ -360,8 +360,7 @@ describe("reading on in the messages", () => {
     expect(sent(hass.callWS.mock.calls, "thread/get")).toEqual([
       { type: "aula_connect/thread/get", entry_id: ENTRY, thread_id: 604, page: 1 },
     ]);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
-    await settled(card);
+    await closeRead(card);
     expect(all(card, '[data-detail="thread|604"].is-unread')).toEqual([]);
     expect(all(card, '[data-detail="thread|605"].is-unread')).toHaveLength(1);
   });
@@ -381,23 +380,21 @@ describe("reading on in the messages", () => {
     await settled(card);
     await tap(card, '[data-detail="thread|604"]');
     await settled(card);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
-    await settled(card);
-    await tap(card, "dialog .detail-close");
+    await closeRead(card);
     await tap(card, '[data-detail="thread|605"]');
     await settled(card);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
+    await tap(card, "dialog .head-tool", "Markér som ulæst");
     await settled(card);
     await tap(card, "dialog .detail-close");
     await tap(card, '[data-detail="thread|606"]');
     await settled(card);
     await type(card, "dialog textarea", "Tak");
-    await tap(card, "dialog .window-actions button", "Send svar til alle");
+    await tap(card, "dialog .msg-send", "Send svar til alle");
     await settled(card);
     await tap(card, "dialog .detail-close");
     await tap(card, '[data-detail="thread|602"]');
     await settled(card);
-    await tap(card, "dialog .window-actions .filled-button", "Markér som ulæst");
+    await tap(card, "dialog .head-tool", "Markér som ulæst");
     await settled(card);
     const asks = ["thread/get", "thread/mark_read", "thread/mark_unread", "thread/reply"].flatMap(
       (kind) =>
