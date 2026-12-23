@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import "../../src/index.ts";
 import type { Child } from "../../src/core/types.ts";
-import { lostCommand, present, wsError, type FakeHass } from "../fake-hass.ts";
-import { POSTS, REQUESTS, THREADS, todayOf, VACATIONS } from "../fixtures/family.ts";
+import { lostCommand, wsError, type FakeHass } from "../fake-hass.ts";
+import { REQUESTS, THREADS, todayOf, VACATIONS } from "../fixtures/family.ts";
 import { listing } from "../fixtures/listed.ts";
 import { all, mount, type Card } from "../fixtures/mount.ts";
-import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
+import { CHILDREN } from "../fixtures/week.ts";
 import { settled, tap, texts, type, windowText } from "./family-helpers.ts";
 import { blanks, flashes, recordFrames } from "./frames.ts";
 import { checks, sentOf } from "./outcome-helpers.ts";
@@ -18,12 +18,6 @@ const PRESENCE = "aula-connect-presence-card";
 const PRIMARY = "dialog .window-actions .filled-button";
 const CHECK = "dialog .check-again button";
 const [, OSKAR] = CHILDREN as [Child, Child];
-const EVERY: Child[] = CHILDREN.map((child) => ({
-  ...child,
-  reads: ["day", "unread", "news", "gallery", "messages", "contacts"],
-  allowed: [...EVERY_CHANGE, "read_messages", "event_answers", "clear_notifications"],
-}));
-
 const ABSENCE: Commands = {
   "aula_connect/vacation_request/list": (message) =>
     message.child_id === OSKAR.child_id ? REQUESTS : { vacation_requests: [] },
@@ -95,18 +89,6 @@ const WINDOWS: readonly Window[] = [
     open: [['[data-detail="vacation-add"]']],
     fill: (card) => type(card, 'dialog input[type="date"]', "2026-11-02"),
     send: [PRIMARY, "Meld ferie/fri"],
-  },
-  {
-    name: "a post's window",
-    command: "post/mark_seen",
-    mount: (answer, language) =>
-      mount("aula-connect-news-card", "thu-1000", {
-        children: EVERY,
-        ...(language === undefined ? {} : { language }),
-        commands: { "aula_connect/post/subscribe": () => POSTS, ...answer },
-      }),
-    open: [['[data-detail="post|9001"]']],
-    send: [PRIMARY, "Markér"],
   },
 ];
 
@@ -554,21 +536,6 @@ describe("a window closed while its answer is lost", () => {
       expect(sentOf(hass, window.command)).toHaveLength(1);
     },
   );
-});
-
-describe("a post's window, its subscription ended", () => {
-  it("leaves no unmade words while the login is loaded anew", async () => {
-    const window = present(WINDOWS[2]);
-    const { card, hass } = await opened(window, {});
-    const frames = framesOf(card, window);
-    hass.connection.last("aula_connect/post/subscribe").callback({ ended: true });
-    await settled(card);
-    hass.connection.reloaded(String(EVERY[0]?.entry_id));
-    await settled(card);
-    await settled(card);
-    const views = frames.stop();
-    expect(badWords(views)).toEqual([]);
-  });
 });
 
 describe("the connection lost again while Aula Connect makes a change ready", () => {

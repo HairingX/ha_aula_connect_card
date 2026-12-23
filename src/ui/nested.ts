@@ -5,12 +5,12 @@
  * @packageDocumentation
  */
 
-import type { CardState, ModalRender } from "./card.ts";
+import type { CardState, Closed, ModalRender } from "./card.ts";
 
 /** Where a window over another opens its own windows. */
 export interface NestedWindows {
   /** Opens a window; `closed` is called when it goes. */
-  open(key: string, render: ModalRender, closed: (() => void) | undefined): void;
+  open(key: string, render: ModalRender, closed: Closed | undefined): void;
   /** Gives the window the button `key` opened `render` in place of its own. */
   renew(key: string, render: ModalRender): void;
 }

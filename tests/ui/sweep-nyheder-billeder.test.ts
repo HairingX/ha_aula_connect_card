@@ -14,8 +14,6 @@ import { checks, outcomes, sentOf, UNKNOWN } from "./outcome-helpers.ts";
 
 const NEWS = "aula-connect-news-card";
 const GALLERY = "aula-connect-gallery-card";
-const BUTTON = "dialog .window-actions .filled-button";
-const POST = '[data-detail="post|9001"]';
 const ALBUM_ONE = '[data-detail="album|701"]';
 
 const BAD = /\bundefined\b|\bnull\b|\bNaN\b|\[object|\bkg[A-Z]\w+|\b[a-z]+_[a-z_]+\b|\{[a-z_]+\}/;
@@ -80,17 +78,6 @@ interface Flow {
 }
 
 const FLOWS: readonly Flow[] = [
-  {
-    name: "a post marked read",
-    tag: NEWS,
-    open: POST,
-    command: "post/mark_seen",
-    label: { da: "Markér som læst", en: "Mark as read" },
-    button: BUTTON,
-    done: { da: "Markeret som læst", en: "Marked as read" },
-    commands: { "aula_connect/post/subscribe": () => POSTS },
-    answer: { notifications_deleted: 1 },
-  },
   {
     name: "an album marked seen",
     tag: GALLERY,

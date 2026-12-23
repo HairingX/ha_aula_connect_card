@@ -47,6 +47,7 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
+import { kindClass, kindTile } from "./kinds.ts";
 import {
   leaveLook,
   newLook,
@@ -629,21 +630,33 @@ export function openAlbum(
   }
   showing.set(albumKey, open);
   const album = String(item.album.id);
+  const shell = `${kindClass("gallery")} is-item`;
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
       if (open.gone) {
         return modal(
-          html`${head(t("addressTitle"), [], [], ctx, close)}
+          html`${head(t("addressTitle"), [], [], ctx, close, kindTile("gallery"))}
             <p class="window-note">${t("addressGone")}</p>`,
           close,
+          "",
+          shell,
         );
       }
       if (!open.found) {
         return modal(
-          html`${head(t("navGallery"), [], [], ctx, close)}${pictures(open.item, open, state, ctx)}`,
+          html`${head(
+            open.item.album.title === "" ? t("navGallery") : aula(open.item.album.title, ctx),
+            [],
+            [],
+            ctx,
+            close,
+            kindTile("gallery"),
+          )}${pictures(open.item, open, state, ctx)}`,
           close,
+          "",
+          shell,
         );
       }
       const { item } = open;
@@ -670,7 +683,7 @@ export function openAlbum(
           ? large(shown, open.shown, open, item, children, state, ctx)
           : nothing;
       return html`${modal(
-        html`${head(aula(album.title, ctx), meta, count, ctx, close)}
+        html`${head(aula(album.title, ctx), meta, count, ctx, close, kindTile("gallery"))}
         ${album.description ? html`<p class="news-text">${aula(album.description, ctx)}</p>` : nothing}
         ${seenPart(item, open, state, ctx, changed)} ${pictures(item, open, state, ctx)}
         ${
@@ -687,6 +700,8 @@ export function openAlbum(
             : nothing
         }`,
         close,
+        "",
+        shell,
       )}${over}`;
     },
     picture === undefined
@@ -723,7 +738,7 @@ export function openAlbum(
 
 /**
  * Opens the window of an album by its id alone, read through a login, as for one no longer among
- * the newest; it says so where Aula has none.
+ * the newest; it says so where Aula has none. `title` is its title, where it is known.
  */
 export function openAlbumById(
   entry: Child,
@@ -733,10 +748,11 @@ export function openAlbumById(
   key: string,
   changed: () => void,
   picture?: number,
+  title = "",
 ): void {
   const album = {
     id: albumId,
-    title: "",
+    title,
     description: "",
     time: null,
     creator: null,
@@ -745,6 +761,59 @@ export function openAlbumById(
   };
   const item: GalleryItem = { album, day: null, unread: 0, entry, from: [] };
   openAlbum(item, children, state, key, changed, picture, false);
+}
+
+/**
+ * Shows an album as a tile: its newest pictures, its title and day, and how many are unseen; of
+ * one not read yet, what is known of it.
+ */
+export function albumTile(
+  item: GalleryItem | { readonly title: string; readonly unread: number },
+  ctx: ViewContext,
+  key: string,
+  open: () => void,
+): TemplateResult {
+  const whole = "album" in item ? item : undefined;
+  const { thumbnails, title, creator } =
+    "album" in item ? item.album : { thumbnails: [], title: item.title, creator: null };
+  const about = [
+    ...(creator ? [aula(creator, ctx)] : []),
+    ...(whole?.day ? [formatShortDate(whole.day, ctx.language)] : []),
+  ];
+  // Three pictures tell more of an album than one; two would leave a hole.
+  const covers = thumbnails.slice(0, thumbnails.length >= 3 ? 3 : 1);
+  return html`<button
+    class="gallery-album ${kindClass("gallery")} ${item.unread > 0 ? "is-unread" : ""}"
+    type="button"
+    aria-haspopup="dialog"
+    data-detail=${key}
+    @click=${open}
+  >
+    <span class="gallery-covers ${covers.length === 3 ? "is-several" : ""}"
+      >${
+        covers.length === 0
+          ? html`<span class="gallery-cover"
+              >${icon("mdi:image-multiple-outline", "gallery-none")}</span
+            >`
+          : covers.map((cover) => html`<span class="gallery-cover">${picture(cover)}</span>`)
+      }</span
+    >
+    <span class="gallery-about">
+      <span class="news-main"
+        ><span class="gallery-title">${aula(title, ctx)}</span>${
+          about.length > 0
+            ? html`<span class="gallery-meta"
+                >${about.map((part) => html`<span>${part}</span>`)}</span
+              >`
+            : nothing
+        }</span
+      >${
+        item.unread > 0
+          ? label(ctx.t("galleryUnread", { n: item.unread }), "gallery-badge")
+          : nothing
+      }
+    </span>
+  </button>`;
 }
 
 // The grey album tiles that hold the place of the albums while they come.
@@ -786,31 +855,10 @@ export function renderGallery(
     <ul class="gallery-albums">
       ${view.items.map((item) => {
         const key = `album|${String(item.album.id)}`;
-        const [cover] = item.album.thumbnails;
         return html`<li>
-          <button
-            class="gallery-album ${item.unread > 0 ? "is-unread" : ""}"
-            type="button"
-            aria-haspopup="dialog"
-            data-detail=${key}
-            @click=${() => {
-              openAlbum(item, children, state, key, changed);
-            }}
-          >
-            <span class="gallery-cover"
-              >${cover ? picture(cover) : icon("mdi:image-multiple-outline", "gallery-none")}${
-                item.unread > 0
-                  ? label(t("galleryUnread", { n: item.unread }), "warning gallery-badge")
-                  : nothing
-              }</span
-            >
-            <span class="gallery-title">${aula(item.album.title, ctx)}</span>
-            ${
-              item.day
-                ? html`<span class="gallery-meta">${formatShortDate(item.day, ctx.language)}</span>`
-                : nothing
-            }
-          </button>
+          ${albumTile(item, ctx, key, () => {
+            openAlbum(item, children, state, key, changed);
+          })}
         </li>`;
       })}
     </ul>

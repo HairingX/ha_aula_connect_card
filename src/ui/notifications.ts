@@ -29,6 +29,7 @@ import {
   type Area,
 } from "../model/notifications.ts";
 import type { CardState } from "./card.ts";
+import { itemContent, kindClass, kindOf, kindTile, writer } from "./kinds.ts";
 import type { Load } from "./loads.ts";
 import {
   agoText,
@@ -104,7 +105,7 @@ function areas(input: NotificationsInput, unread: Unread, ctx: ViewContext): Tem
                 input.choose(area);
               }}
             >
-              ${icon(ICONS[area.kind], "notif-icon")}
+              ${kindTile(kindOf(area.kind), ICONS[area.kind])}
               <span class="news-main"><span class="news-title">${t(area.name)}</span></span>
               <span class="attn-count">${count}</span>
               ${icon("mdi:chevron-right", "chevron-end")}
@@ -161,22 +162,30 @@ function itemRow(
 ): TemplateResult {
   const path = input.pathOf(item, area.kind);
   const sub = subOf(item, area, ctx);
-  const content = html`<span class="news-main">
-    <span class="news-title">${aula(titleOf(item, area, ctx), ctx)}</span>
-    ${sub ? html`<span class="news-by">${sub}</span>` : nothing}
-  </span>`;
+  const look = kindOf(area.kind);
+  const content = itemContent({
+    kind: look,
+    lead:
+      area.kind === "messages" && item.thread
+        ? writer(item.thread.from)
+        : kindTile(look, ICONS[area.kind]),
+    title: aula(titleOf(item, area, ctx), ctx),
+    by: sub ? html`<span class="news-by">${sub}</span>` : nothing,
+    end: path === undefined ? nothing : icon("mdi:chevron-right", "chevron-end"),
+  });
+  const cls = `news-item notif-item is-unread ${kindClass(look)}`;
   return html`<li>
     ${
       path === undefined
-        ? html`<div class="news-item notif-item is-plain">${content}</div>`
+        ? html`<div class="${cls} is-plain">${content}</div>`
         : html`<button
-            class="news-item notif-item"
+            class=${cls}
             type="button"
             @click=${() => {
               state.navigate(path);
             }}
           >
-            ${content}${icon("mdi:chevron-right", "chevron-end")}
+            ${content}
           </button>`
     }
   </li>`;
@@ -202,7 +211,9 @@ function areaItems(
         ${icon("mdi:chevron-left")}<span>${t("notificationsAll")}</span>
       </button>
     </div>
-    <h3 class="block-head notif-head">${icon(ICONS[area.kind])}<span>${t(area.name)}</span></h3>
+    <h3 class="block-head notif-head">
+      ${kindTile(kindOf(area.kind), ICONS[area.kind])}<span>${t(area.name)}</span>
+    </h3>
     ${items?.error !== undefined && !items.data ? apiError(items.error, t) : nothing}
     ${items?.loading !== false && !items?.data ? loading(t) : nothing}
     ${items?.data && listed.length === 0 ? html`<p class="empty">${t("notificationsNone")}</p>` : nothing}

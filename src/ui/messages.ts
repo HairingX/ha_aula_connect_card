@@ -1,7 +1,7 @@
 /**
  * The messages' template: the threads a line each, the unread marked, and a thread's messages in
- * its window, read as a conversation, with a reply to everyone in it and marking it read each on
- * its own button.
+ * its window, read as a conversation, with a reply to everyone in it; the user closing it marks it
+ * read.
  *
  * @packageDocumentation
  */
@@ -18,7 +18,7 @@ import {
 } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { dayOf, formatTime, instant } from "../core/dates.ts";
-import type { TextKey } from "../core/i18n.ts";
+import type { TextKey, Translate } from "../core/i18n.ts";
 import type {
   Child,
   ListedChange,
@@ -57,6 +57,8 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
+import { itemButton, kindClass, kindTile, writer } from "./kinds.ts";
+import { isRead, markRead, threadKey, unreadAgain } from "./read-marks.ts";
 import { rich } from "./rich.ts";
 import { head, modal } from "./window.ts";
 
@@ -89,8 +91,6 @@ interface ThreadWindow {
   messages: ThreadMessage[] | undefined;
   /** Why they could not be read. */
   error: unknown;
-  /** Marking the thread read. */
-  read: Step;
   /** Marking the thread unread. */
   unmark: Step;
   /** Replying to everyone in it. */
@@ -99,6 +99,8 @@ interface ThreadWindow {
   text: string;
   /** Whether the thread is unread, as far as the window knows. */
   unread: boolean;
+  /** Whether the user marked it unread here, so that leaving it does not mark it read. */
+  kept: boolean;
   /** The oldest of the messages not yet read, as Aula Connect told it as the thread opened. */
   firstUnread: string | undefined;
   /** What is attached in it to open once the messages have come, as the page's address names it. */
@@ -182,17 +184,20 @@ function messageRow(
   if (note) {
     return html`<li class="msg-note">${[ctx.t(note), time].filter(Boolean).join(" · ")}</li>`;
   }
-  return html`<li class="msg ${message.from.own ? "is-own" : ""}">
-    <span class="msg-head"
-      ><span class="msg-from">${aula(sender(message, ctx), ctx)}</span
-      ><span class="msg-time">${time}</span></span
-    >
-    ${rich(message.html, ctx, "msg-text")}
-    ${
-      message.attachments.length === 0
-        ? nothing
-        : html`<div class="msg-files">${attached.list(message.attachments, ctx)}</div>`
-    }
+  return html`<li class="msg-line ${message.from.own ? "is-own" : ""}">
+    ${message.from.own ? nothing : writer(message.from.name)}
+    <div class="msg ${message.from.own ? "is-own" : ""}">
+      <span class="msg-head"
+        ><span class="msg-from">${aula(sender(message, ctx), ctx)}</span
+        ><span class="msg-time">${time}</span></span
+      >
+      ${rich(message.html, ctx, "msg-text")}
+      ${
+        message.attachments.length === 0
+          ? nothing
+          : html`<div class="msg-files">${attached.list(message.attachments, ctx)}</div>`
+      }
+    </div>
   </li>`;
 }
 
@@ -202,7 +207,7 @@ interface Part {
   readonly action: unknown;
 }
 
-const DONE: Part = { above: nothing, action: nothing };
+const NONE: Part = { above: nothing, action: nothing };
 
 function done(text: string): TemplateResult {
   return html`<p class="done-line done-action">
@@ -237,7 +242,7 @@ function replyPart(
   changed: Changed,
 ): Part {
   const { t } = ctx;
-  if (!item.entry.allowed.includes("messages")) return DONE;
+  if (!item.entry.allowed.includes("messages")) return NONE;
   const step = open.reply;
   const replied = (): void => {
     open.text = "";
@@ -263,9 +268,11 @@ function replyPart(
     };
   }
   return {
-    above: html`<textarea
+    above: html`${stepFailure(state, step, ctx)}
+    ${listedNotes(state, listedIn(state, item, REPLIES), ctx, step, open.unmark)}`,
+    action: html`<textarea
         class="text-input msg-input"
-        rows="2"
+        rows="1"
         aria-label=${t("replyAllLabel")}
         placeholder=${t("replyAllPlaceholder")}
         .value=${open.text}
@@ -275,40 +282,43 @@ function replyPart(
           state.requestUpdate();
         }}
       ></textarea>
-      ${stepFailure(state, step, ctx)}
-      ${listedNotes(state, listedIn(state, item, REPLIES), ctx, step, open.read, open.unmark)}`,
-    action: html`<button
-      class="filled-button"
-      type="button"
-      ?disabled=${held(step) || open.messages === undefined || open.text.trim() === ""}
-      aria-disabled=${go.disabled}
-      aria-describedby=${go.describedBy}
-      @click=${go.click(() => {
-        run(
-          state,
-          step,
-          async (callWS) => {
-            const answer = await replyAll(
-              callWS,
-              item.entry.entry_id,
-              item.thread.id,
-              text,
-              item.page,
-            );
-            if (answer.read) open.unread = false;
-            return answer;
-          },
-          replied,
-        );
-      })}
-    >
-      ${icon("mdi:reply-all")}<span>${step.busy ? t("sending") : t("replyAllSend")}</span>
-    </button>`,
+      <button
+        class="msg-send"
+        type="button"
+        title=${t("replyAllSend")}
+        ?disabled=${held(step) || open.messages === undefined || open.text.trim() === ""}
+        aria-disabled=${go.disabled}
+        aria-describedby=${go.describedBy}
+        @click=${go.click(() => {
+          run(
+            state,
+            step,
+            async (callWS) => {
+              const answer = await replyAll(
+                callWS,
+                item.entry.entry_id,
+                item.thread.id,
+                text,
+                item.page,
+              );
+              if (answer.read) open.unread = false;
+              return answer;
+            },
+            replied,
+          );
+        })}
+      >
+        ${icon(step.busy ? "mdi:loading" : "mdi:send", step.busy ? "is-turning" : "")}<span
+          class="sr"
+          >${step.busy ? t("sending") : t("replyAllSend")}</span
+        >
+      </button>`,
   };
 }
 
-// An unread thread is marked read, and a read one unread, as Aula's one button toggles them.
-function readPart(
+// A read thread is marked unread again, as Aula's own button does: a tool in the window's head, as
+// it is seldom needed, and what came of it under the messages.
+function unmarkPart(
   item: MessagesItem,
   open: ThreadWindow,
   state: CardState,
@@ -316,90 +326,107 @@ function readPart(
   changed: Changed,
 ): Part {
   const { t } = ctx;
-  // The answer takes the button's place, so that nothing below it moves.
-  if (open.read.done)
+  const step = open.unmark;
+  if (step.done)
     return {
-      above: stepAfterError(open.read, t("afterThreadRead"), t),
-      action: done(t("markedSeen")),
+      above: html`${done(t("markedUnread"))}${stepAfterError(step, t("afterThreadUnread"), t)}`,
+      action: nothing,
     };
-  if (open.unmark.done)
-    return {
-      above: stepAfterError(open.unmark, t("afterThreadUnread"), t),
-      action: done(t("markedUnread")),
-    };
-  const unread = open.unread;
-  if (!item.entry.allowed.includes("read_messages")) return DONE;
-  const step = unread ? open.read : open.unmark;
-  const marked = (): void => {
-    open.unread = !unread;
-    changed(item.thread.id, !open.unread);
-  };
+  if (!item.entry.allowed.includes("read_messages") || item.thread.sensitive) return NONE;
   follow(state, step);
   const go = whileOnline(state, WINDOW_WAIT);
+  const above = html`${stepFailure(state, step, ctx)}${listedNotes(
+    state,
+    listedIn(state, item, READ_MARKS),
+    ctx,
+    step,
+  )}`;
+  // One unread is marked read as it is left, and has nothing to be marked unread from.
+  if (open.unread) return { above, action: nothing };
   return {
-    above: html`${stepFailure(state, step, ctx)}${listedNotes(
-      state,
-      listedIn(state, item, READ_MARKS),
-      ctx,
-      step,
-    )}`,
+    above,
     action: html`<button
-      class="filled-button tonal"
+      class="head-tool"
       type="button"
+      title=${t("markUnread")}
       ?disabled=${held(step) || held(open.reply) || open.messages === undefined}
       aria-disabled=${go.disabled}
       aria-describedby=${go.describedBy}
       @click=${go.click(() => {
+        unreadAgain(threadKey(item.thread.id));
         run(
           state,
           step,
-          (callWS) => {
-            const { entry, thread, page } = item;
-            return unread
-              ? markThreadRead(callWS, entry.entry_id, thread.id, page)
-              : markThreadUnread(callWS, entry.entry_id, thread.id, page);
+          (callWS) => markThreadUnread(callWS, item.entry.entry_id, item.thread.id, item.page),
+          () => {
+            open.unread = true;
+            open.kept = true;
+            changed(item.thread.id, false);
           },
-          marked,
         );
       })}
     >
-      ${icon(unread ? "mdi:check" : "mdi:email-mark-as-unread")}<span
-        >${step.busy ? t("sending") : t(unread ? "markSeen" : "markUnread")}</span
+      ${icon("mdi:email-mark-as-unread")}<span class="sr"
+        >${step.busy ? t("sending") : t("markUnread")}</span
       >
     </button>`,
   };
 }
 
-// Replying and marking read stay at the foot of the window, under the conversation, as in a
-// messaging app; the reply's button last, as the main one.
-function actions(
-  item: MessagesItem,
+// The reply stays at the foot of the window, under the conversation, as in a messaging app: what
+// is written, and the button that sends it.
+function composer(
   open: ThreadWindow,
+  reply: Part,
+  unmark: Part,
   state: CardState,
   ctx: ViewContext,
-  changed: Changed,
 ): unknown {
-  const reply = replyPart(item, open, state, ctx, changed);
-  const read = readPart(item, open, state, ctx, changed);
-  // Where the user may neither reply nor mark it read, nothing stands under the messages; a part
-  // says something above only beside its action.
-  if (read.action === nothing && reply.action === nothing) return nothing;
   return html`<div class="msg-composer">
-    ${reply.above} ${read.above}
+    ${reply.above} ${unmark.above}
     ${windowWait(
       state,
       ctx.t,
-      [open.reply, open.read, open.unmark].find((step) => unsure(step.error)),
+      [open.reply, open.unmark].find((step) => unsure(step.error)),
     )}
-    <div class="window-actions">${read.action} ${reply.action}</div>
+    ${reply.action === nothing ? nothing : html`<div class="msg-write">${reply.action}</div>`}
   </div>`;
+}
+
+// A thread the user read and left is marked read in Aula; not one whose messages never came, one
+// marked unread again here, or one a reply on its way marks read.
+function left(open: ThreadWindow, state: CardState, words: Translate, changed: Changed): void {
+  const { entry, thread, page } = open.item;
+  if (
+    !open.unread ||
+    open.kept ||
+    open.messages === undefined ||
+    thread.sensitive ||
+    open.reply.busy ||
+    !entry.allowed.includes("read_messages") ||
+    isRead(threadKey(thread.id))
+  )
+    return;
+  markRead(state.callWS, {
+    key: threadKey(thread.id),
+    words: {
+      said: words("threadRead"),
+      undo: words("undoRead"),
+      failed: words("threadReadFailed"),
+    },
+    sends: [(callWS) => markThreadRead(callWS, entry.entry_id, thread.id, page)],
+    done: () => {
+      changed(thread.id, true);
+    },
+  });
 }
 
 /**
  * Opens a thread's window: its newest messages, the oldest of them first, as a conversation, a
- * reply to everyone in it where the login allows replying, and the button that marks it read. A thread marked sensitive is not read: its window says to read it
- * in Aula. `key` is the opening row's `data-detail`; `changed` is called once it is marked read
- * or unread, or replied in.
+ * reply to everyone in it where the login allows replying. It is marked read once the user closes it
+ * or goes on from it, and not where the window closes by itself or the page goes. A thread marked
+ * sensitive is not read: its window says to read it in Aula. `key` is the opening row's
+ * `data-detail`; `changed` is called once it is marked read or unread, or replied in.
  */
 export function openThread(
   item: MessagesItem,
@@ -462,11 +489,11 @@ function windowOf(
     shown,
     messages: undefined,
     error: undefined,
-    read: { busy: false, error: undefined, done: false },
     unmark: { busy: false, error: undefined, done: false },
     reply: { busy: false, error: undefined, done: false },
     text: "",
     unread: item.unread,
+    kept: false,
     firstUnread: undefined,
     file,
   };
@@ -484,24 +511,31 @@ function openWindow(
     (open.messages ?? []).map((message) => message.attachments),
   );
   if (!open.item.thread.sensitive) load(open.item, open, state, attached);
+  const shell = `${kindClass("messages")} is-item`;
+  let words: Translate | undefined;
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
+      words = t;
       const { item } = open;
       if (open.gone) {
         return modal(
-          html`${head(t("addressTitle"), [], [], ctx, close)}
+          html`${head(t("addressTitle"), [], [], ctx, close, kindTile("messages"))}
             <p class="window-note">${t("addressGone")}</p>`,
           close,
+          "",
+          shell,
         );
       }
       if (!open.found) {
         return modal(
-          html`${head(t("navMessages"), [], [], ctx, close)}${
+          html`${head(t("navMessages"), [], [], ctx, close, kindTile("messages"))}${
             open.error === undefined ? loading(t) : apiError(open.error, t)
           }`,
           close,
+          "",
+          shell,
         );
       }
       const meta = [
@@ -544,17 +578,73 @@ function openWindow(
           ></li>
         </ol>`;
       }
+      const reply = item.thread.sensitive ? NONE : replyPart(item, open, state, ctx, changed);
+      const unmark = unmarkPart(item, open, state, ctx, changed);
+      // Where the user may neither reply nor mark it unread, nothing stands under the messages.
+      const foot =
+        reply === NONE && unmark === NONE ? nothing : composer(open, reply, unmark, state, ctx);
       return html`${modal(
-        html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close)} ${body}
-        ${item.thread.sensitive ? nothing : actions(item, open, state, ctx, changed)}`,
+        html`${head(aula(item.thread.subject, ctx), meta, marks, ctx, close, kindTile("messages"), unmark.action)}
+        ${body} ${foot}`,
         close,
+        "",
+        shell,
       )}${attached.over(ctx)}`;
     },
     open.file === undefined ? address : attached.address(open.file),
     (named) => attached.follows(named),
-    () => {
+    (byUser) => {
       attached.leave();
+      if (byUser && words) left(open, state, words, changed);
     },
+  );
+}
+
+/** Shows a thread's row: who started it, its subject and its newest message's first lines, and whom it is about. */
+export function threadRow(
+  item: MessagesItem,
+  several: boolean,
+  ctx: ViewContext,
+  state: CardState,
+  key: string,
+  open: () => void,
+): TemplateResult {
+  const { thread, children } = item;
+  return itemButton(
+    {
+      kind: "messages",
+      lead: writer(thread.from),
+      title: html`<span>${aula(thread.subject, ctx)}</span>${
+          thread.sensitive ? html` ${label(ctx.t("messageSensitive"), "warning")}` : nothing
+        }`,
+      when: agoText(item.day, ctx),
+      excerpt: item.text ? aula(oneLine(item.text), ctx) : undefined,
+      by:
+        several || thread.from
+          ? html`<span class="news-by"
+              >${
+                several
+                  ? minis(
+                      children.map((child) => state.face(child)),
+                      ctx,
+                      "news-faces",
+                    )
+                  : nothing
+              }<span
+                >${aula(
+                  [
+                    ...(several ? [names(children, ctx)] : []),
+                    ...(thread.from ? [thread.from] : []),
+                  ].join(" · "),
+                  ctx,
+                )}</span
+              ></span
+            >`
+          : nothing,
+      unread: item.unread ? ctx.t("messageUnread") : undefined,
+    },
+    key,
+    open,
   );
 }
 
@@ -590,57 +680,9 @@ export function renderMessages(
       ${view.items.map((item) => {
         const key = `thread|${String(item.thread.id)}`;
         return html`<li>
-          <button
-            class="news-item ${item.unread ? "is-unread" : ""}"
-            type="button"
-            aria-haspopup="dialog"
-            data-detail=${key}
-            @click=${() => {
-              openThread(item, view, state, key, changed);
-            }}
-          >
-            <span class="news-when">${agoText(item.day, ctx)}</span>
-            <span class="news-main">
-              <span class="news-title"
-                >${aula(item.thread.subject, ctx)}${
-                  item.unread ? html` ${label(t("messageUnread"), "news-unread")}` : nothing
-                }${
-                  item.thread.sensitive
-                    ? html` ${label(t("messageSensitive"), "warning")}`
-                    : nothing
-                }</span
-              >
-              ${
-                item.text
-                  ? html`<span class="news-excerpt">${aula(oneLine(item.text), ctx)}</span>`
-                  : nothing
-              }
-              ${
-                view.several || item.thread.from
-                  ? html`<span class="news-by"
-                      >${
-                        view.several
-                          ? minis(
-                              item.children.map((child) => state.face(child)),
-                              ctx,
-                              "news-faces",
-                            )
-                          : nothing
-                      }<span
-                        >${aula(
-                          [
-                            ...(view.several ? [names(item.children, ctx)] : []),
-                            ...(item.thread.from ? [item.thread.from] : []),
-                          ].join(" · "),
-                          ctx,
-                        )}</span
-                      ></span
-                    >`
-                  : nothing
-              }
-            </span>
-            ${icon("mdi:chevron-right", "chevron-end")}
-          </button>
+          ${threadRow(item, view.several, ctx, state, key, () => {
+            openThread(item, view, state, key, changed);
+          })}
         </li>`;
       })}
     </ul>

@@ -12,7 +12,6 @@ import { fileAt, POSTS, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
-import { after, checks, outcomes, UNKNOWN } from "./outcome-helpers.ts";
 
 const NEWS = "aula-connect-news-card";
 const OVERVIEW = "aula-connect-overview-card";
@@ -51,8 +50,8 @@ describe("the news feed", () => {
     expect(texts(card, ".news-when")).toEqual(["I dag", "I går", "Tirsdag", "20. okt."]);
     expect(texts(card, ".news-title")).toEqual([
       "Frugt i dag",
-      "Juleklip for hele skolen fredag Ulæst Vigtigt",
-      "Kor for 3.-5. klasse Ulæst",
+      "Juleklip for hele skolen fredag Vigtigt, Ulæst",
+      "Kor for 3.-5. klasse, Ulæst",
       "Skolefoto torsdag",
     ]);
     expect(texts(card, ".news-excerpt")[0]).toBe("Æbler og pærer");
@@ -82,7 +81,7 @@ describe("the news feed", () => {
     expect(windowText(card)).toContain("Juleklip for hele skolen fredag");
     expect(windowText(card)).toContain("I går 09.15");
     expect(windowText(card)).toContain("Bakkedal Skole");
-    expect(texts(card, "dialog .label")).toEqual(["Ulæst", "Vigtigt til 30. okt."]);
+    expect(texts(card, "dialog .label")).toEqual(["Vigtigt til 30. okt."]);
     expect(windowText(card)).toContain("Husk en saks");
     expect(windowText(card)).toContain("Hele skolen");
     expect(windowText(card)).not.toContain("Vedhæftet");
@@ -165,7 +164,7 @@ describe("the news feed", () => {
     expect(windowText(card)).toContain("Vedhæftet billede.jpg skript data");
     expect(all(card, "dialog .news-files a")).toEqual([]);
     expect(windowText(card)).not.toContain("Delt med");
-    expect(texts(card, "dialog .label")).toEqual(["Ulæst", "Vigtigt"]);
+    expect(texts(card, "dialog .label")).toEqual(["Vigtigt"]);
   });
 
   it("reads the news through the first login the user may read it through, and no other", async () => {
@@ -226,7 +225,7 @@ describe("the news feed", () => {
       commands: { "aula_connect/post/subscribe": () => POSTS },
     });
     expect(texts(card, ".news-title")).toEqual([
-      "Juleklip for hele skolen fredag Ulæst Vigtigt",
+      "Juleklip for hele skolen fredag Vigtigt, Ulæst",
       "Skolefoto torsdag",
     ]);
     expect(texts(card, ".news-by > span:last-child")).toEqual(["Kontoret", "Karen Lund"]);
@@ -236,72 +235,6 @@ describe("the news feed", () => {
 });
 
 describe("marking a post read", () => {
-  it("tells Aula once, on a tap, through the login the post is unread to", async () => {
-    const posts = vi.fn(() => POSTS);
-    const seen = vi.fn(() => ({ notifications_deleted: 1 }));
-    const { card, hass } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/post/subscribe": posts, "aula_connect/post/mark_seen": seen },
-    });
-    await tap(card, '[data-detail="post|9001"]');
-    expect(windowText(card)).not.toContain("Aula får besked");
-    expect(seen).not.toHaveBeenCalled();
-    await tap(card, "dialog .window-actions .filled-button");
-    await settled(card);
-    expect(seen).toHaveBeenCalledTimes(1);
-    expect(
-      hass.callWS.mock.calls.filter(([message]) => message.type === "aula_connect/post/mark_seen"),
-    ).toEqual([[{ type: "aula_connect/post/mark_seen", entry_id: IDA.entry_id, post_id: 9001 }]]);
-    expect(windowText(card)).toContain("Markeret som læst");
-    expect(all(card, "dialog .window-actions .done-action")).toHaveLength(1);
-    expect(texts(card, "dialog .label")).toEqual(["Vigtigt til 30. okt."]);
-    expect(all(card, "dialog .window-actions .filled-button")).toEqual([]);
-  });
-
-  it("offers nothing for a post that is not new, and says where the options turn it off", async () => {
-    const { card } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/post/subscribe": () => POSTS },
-    });
-    await tap(card, '[data-detail="post|9003"]');
-    expect(windowText(card)).not.toContain("Markér som læst");
-    expect(all(card, "dialog .window-note")).toEqual([]);
-    unmountAll();
-    const { card: off } = await mount(NEWS, "thu-1000", {
-      children: [
-        { ...IDA, allowed: [] },
-        { ...OSKAR, allowed: [] },
-      ],
-      commands: { "aula_connect/post/subscribe": () => POSTS },
-    });
-    await tap(off, '[data-detail="post|9001"]');
-    expect(windowText(off)).not.toContain("indstillinger");
-    expect(all(off, "dialog .filled-button")).toEqual([]);
-    unmountAll();
-    const { card: pictures } = await mount(NEWS, "thu-1000", {
-      children: [
-        { ...IDA, allowed: ["gallery_seen"] },
-        { ...OSKAR, allowed: ["gallery_seen"] },
-      ],
-      commands: { "aula_connect/post/subscribe": () => POSTS },
-    });
-    await tap(pictures, '[data-detail="post|9001"]');
-    expect(all(pictures, "dialog .filled-button")).toEqual([]);
-  });
-
-  it("says marking Aula did not take was not done, and lets it be tried again", async () => {
-    const seen = vi.fn(() => {
-      throw wsError("home_assistant_error", "Aula could not be reached");
-    });
-    const { card } = await mount(NEWS, "thu-1000", {
-      commands: { "aula_connect/post/subscribe": () => POSTS, "aula_connect/post/mark_seen": seen },
-    });
-    await tap(card, '[data-detail="post|9001"]');
-    await tap(card, "dialog .window-actions .filled-button");
-    await settled(card);
-    expect(all(card, "dialog .alert")).toHaveLength(1);
-    expect(all(card, "dialog .window-actions .filled-button")).toHaveLength(1);
-    expect(seen).toHaveBeenCalledTimes(1);
-  });
-
   it("reads how many were marked as a count", async () => {
     await expect(
       markPostSeen(() => Promise.resolve({ notifications_deleted: 2 }), "entry-a", 1),
@@ -453,51 +386,5 @@ describe("reading the posts", () => {
         "2026-10-29",
       ).items[0]?.important,
     ).toBe(false);
-  });
-});
-
-describe("marking a post read where Aula answered with an error", () => {
-  it("reads it back where it cannot be seen whether it went, and takes it found done as done", async () => {
-    const seen = vi.fn(outcomes(["unknown"]));
-    const { card, hass } = await mount(NEWS, "thu-1000", {
-      commands: {
-        "aula_connect/post/subscribe": () => POSTS,
-        "aula_connect/post/mark_seen": seen,
-        "aula_connect/unsettled/check": checks(["unknown", "done"]),
-      },
-    });
-    await tap(card, '[data-detail="post|9001"]');
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
-    await settled(card);
-    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
-    expect(find(card, "dialog .window-actions .filled-button", "Markér som læst").disabled).toBe(
-      true,
-    );
-    await tap(card, "dialog .check-again button", "Tjek igen");
-    expect(texts(card, "dialog .alert")).toEqual([UNKNOWN]);
-    await tap(card, "dialog .check-again button", "Tjek igen");
-    const check = { type: "aula_connect/unsettled/check", unsettled_id: "u-own" };
-    expect(
-      hass.callWS.mock.calls
-        .map(([message]) => message)
-        .filter((message) => message.type === "aula_connect/unsettled/check"),
-    ).toEqual([check, check]);
-    expect(seen).toHaveBeenCalledTimes(1);
-    expect(windowText(card)).toContain("Markeret som læst");
-    expect(texts(card, "dialog .after-error")).toEqual([after("opslaget er markeret som set")]);
-  });
-
-  it("says a post was marked seen though Aula answered with an error", async () => {
-    const { card } = await mount(NEWS, "thu-1000", {
-      commands: {
-        "aula_connect/post/subscribe": () => POSTS,
-        "aula_connect/post/mark_seen": outcomes(["after"], { notifications_deleted: 1 }),
-      },
-    });
-    await tap(card, '[data-detail="post|9001"]');
-    await tap(card, "dialog .window-actions .filled-button", "Markér som læst");
-    await settled(card);
-    expect(windowText(card)).toContain("Markeret som læst");
-    expect(texts(card, "dialog .after-error")).toEqual([after("opslaget er markeret som set")]);
   });
 });

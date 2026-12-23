@@ -392,16 +392,20 @@ stand in a column at the right, apart from the children.
 invitations awaiting the guardian's answer and the meetings with a time still to book for a child
 shown (**Invitations**, each with its deadline, "Answer by Oct 29", the first due first), and
 the unread threads, the unread posts and the albums with pictures unseen, as Aula counts its gallery,
-the first three of each and a way to the page for the rest: for the posts and the albums, their area
-of [Notifications](#notifications) (`notifications?area=posts`, `?area=pictures`). A post or an album
-opens on its own page, and closing it leads [back to the overview](#going-back).
+the first three of each and a way to its list for the rest. Each kind has its colour and its icon, the same on every
+page: messages blue, news purple, pictures teal, and what the calendar and the vacations ask orange. The
+list opens in one window over the overview, and what is tapped in it - a thread, a post, an album, a
+request, an invitation - opens in the same window: the arrow at the top left, and the phone's back
+button, go one step back to the list, and **X**, a tap outside and Escape close it all. On a phone
+the window slides up from the bottom, larger for what is opened than for the list, and is dragged
+down by its head to close; with reduced motion set on the device, nothing slides.
 The counts come from what Aula Connect says Aula's notifications leave unread, for the login each
-is read through, and the titles from the same notifications: the overview reads neither the posts nor the albums. On a wide
+is read through, and the titles from the same notifications: the overview reads the posts and the albums only once
+their list, or one of them, is opened. On a wide
 screen it heads the column at the right; on a narrow one it is a row of small symbols at the top,
 each with a word under it - **Vacation**, **Invitations**, **Messages**, **News**, **Pictures** -
 and its count, in one row that scrolls sideways where they do not fit, a tap on one opening its
-list, or the only one waiting at once. A request
-awaiting an answer is marked, as that is what must not be forgotten. A tap opens it - an invitation or a
+list, or the only one waiting at once. A tap opens it - an invitation or a
 meeting the same window as from the week - and once it is answered, booked or read it is gone. The
 invitations and meetings are told by the calendar's unread notifications, read as
 [Notifications](#notifications) reads them, and only where something in the calendar is unread. What is unread is shown only to a user whom Aula Connect lets see
@@ -475,7 +479,8 @@ takes the focus, and closing it gives the focus back to what was tapped.
 | An event of the whole day under the bar (**Skolefoto**)                      | Its window.                                                                                                                                                                 |
 | A thing to bring                                                             | [Its window](#things-to-bring), with what it holds for the child.                                                                                                           |
 | A vacation request                                                           | Its answer.                                                                                                                                                                 |
-| A row of **Waiting for you**                                                 | The request's, the invitation's, the meeting's or the thread's window; the post's or the album's, on its own page.                                                          |
+| A row of **Waiting for you**                                                 | The window of the request, the invitation, the meeting, the thread, the post or the album.                                                                                  |
+| A count of **Waiting for you**, **+ 2 more** under a kind                    | The list of the kind, each of it opening in the same window.                                                                                                                |
 | A tile, where `tabs` is off                                                  | Its page.                                                                                                                                                                   |
 | An event in **Coming up**                                                    | Its window.                                                                                                                                                                 |
 | A day an institution is closed in **Coming up**                              | The institution's hours, that day marked.                                                                                                                                   |
@@ -495,13 +500,13 @@ A window opened from another stands over it, with **Back** at the top left: it, 
 **Done** and Escape go back to the window under it as it was left, the focus on the button that
 opened the one going, and **X** closes them all. The sheet asks first where something written
 would be lost, as it does when it closes. A window over another keeps the address of the one
-under it. Opening one never sends anything and never lets go of a change held for its answer;
+under it, but for what is opened from a list of **Waiting for you**, which has its own. Opening one never sends anything and never lets go of a change held for its answer;
 without a connection the windows open all the same, and their buttons that send wait for it.
 
 ### Going back
 
-What leads to another page leads back again. Where a tap opens a window on another page - a post or an
-album from **Waiting for you**, an item from [Notifications](#notifications) - closing it, whichever way,
+What leads to another page leads back again. Where a tap opens a window on another page, as an
+item from [Notifications](#notifications) does, closing it, whichever way,
 goes back to where it was tapped. Where a tap leads to a page alone, as **Week** and **All that is
 important** do, the page has **← Overview**, or **← Notifications**, at the top. A page chosen in Home
 Assistant's tabs starts anew: closing a window there stays on the page. With `tabs: false` the arrow is
@@ -894,7 +899,7 @@ a child Aula lets the guardian plan for.
 **News** shows the newest posts of Aula's news feed ("Overview") for the
 login the news comes through, in Aula's order - two logins' posts woven together by their time,
 each list kept in its order: each post's day, title, first words and
-author, **Unread** on a post Aula counts unread, and **Important** on one marked important - only while
+author, a picture of it where it has one, a bold title and a purple dot on a post Aula counts unread, and **Important** on one marked important - only while
 it is, from its first day important to its last, as Aula shows it. Where the page shows more than one child, each post shows the faces and names
 of the children Aula relates it to; a child hidden in the
 children's bar hides the posts for it alone. A tap opens the post whole: its
@@ -907,8 +912,7 @@ file of another kind, such as a Word document, can only be saved. The phone's ba
 to the post. Nothing leaves the dashboard: Aula Connect reads a file from Aula when it is opened. Aula Connect keeps the posts for every screen alike: it reads them from Aula when
 the first screen shows them, and again only when Aula tells of a new post while one does, never at
 an interval, and sends each change to every screen; **Refresh**, at the top, has them read from Aula
-now. A post is unread while Aula counts it so; its window then has **Mark as read**, which tells Aula you have
-seen it, as opening it in Aula does, where Aula Connect's options allow marking news seen. Nothing is marked read by being shown. A post's text keeps its paragraphs, bold, italic, underline, lists and links to the web, an email address or a phone number, as Aula shows them; nothing else of its markup is shown, and a link opens in the browser.
+now. A post is unread while Aula counts it so, and is [marked read once you close it](#marked-read-once-you-close-it), where Aula Connect's options allow marking news seen. A post's text keeps its paragraphs, bold, italic, underline, lists and links to the web, an email address or a phone number, as Aula shows them; nothing else of its markup is shown, and a link opens in the browser.
 
 ### Pictures
 
@@ -970,7 +974,7 @@ at the top, has them read now.
 messages come through, in Aula's order - two logins' threads woven together by their newest
 message, each list kept in its order - where Aula Connect lets you read them - else the dashboard has no
 **Messages** page and the overview no tile. Each thread's day, subject,
-the newest message's first words, the children it is about and who started it; **Unread** on a thread you have not read, and **Sensitive** on one marked sensitive. A tap
+the newest message's first words, the children it is about and who started it, whose initials lead it; a bold title and a blue dot on a thread you have not read, and **Sensitive** on one marked sensitive. A tap
 opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
 when, by name, as Aula shows it - **You** for you - and what Aula notes,
 such as recipients changed. Under a message is what is attached to it: its
@@ -978,11 +982,10 @@ pictures, videos, sounds, PDFs and other files, shown, opened and saved as a pos
 between those of the same message. A link opens in the browser, where it is an address of the web,
 an email address or a phone number; a document of Aula's own says it opens in Aula. An unread thread has a line saying **Unread** above the first message
 you have not read, as Aula marks it, and opens there; any other opens at the newest message. At its foot, staying there while the
-conversation scrolls, **Write to everyone in the thread…** takes a reply, and **Send reply to all**
+conversation scrolls, **Write to everyone in the thread…** takes a reply, and the round button beside it, **Send reply to all**,
 sends it, once, to everyone in the thread, where Aula Connect's options allow replying; where it fails, what was written stays to be sent again.
 Once sent, the thread is read, as writing in it in Aula leaves it: Aula Connect marks it read to
-the reply. An unread thread's window has **Mark as read**, which tells Aula you have read it, as opening it
-in Aula does; nothing is marked read by being shown. A read thread's window has **Mark as unread** in its place, which tells Aula you have not, as the same button in Aula does. A thread marked
+the reply. An unread thread is [marked read once you close it](#marked-read-once-you-close-it). At the top of a read thread's window, an envelope, **Mark as unread**, tells Aula you have not read it, as the same button in Aula does; the thread is then left unread as you close it. A thread marked
 sensitive is never read: its window says to read it in Aula. A thread an address names that is no
 longer among the newest is found further back by its id. Scrolled towards the end of the list,
 **Messages** reads the threads further back from Aula, a page at a time, saying **Loading more threads…** while they come and **No more threads** once there are none; where a page could not be
@@ -991,6 +994,22 @@ read, **Try again** reads it again, and nothing is read again by itself. They ar
 unread threads, as the overview's **Messages** tile does where `tabs` is off. A message's text keeps its paragraphs, bold, italic, underline, lists and links, as a post's does.
 
 ![A thread](docs/messages-thu-1000-380-light-blue-en-US-2child-thread.png)
+
+### Marked read once you close it
+
+A post or a thread opened by mistake is not lost among the read ones: it is marked read only when you
+leave it yourself - by **X**, the arrow back, dragging it down, a tap outside it, Escape or the phone's back
+button - and only a moment later. As it closes, a note at the foot of the page says "Post marked as read" with
+**Undo**, for six seconds; Aula is told once they have passed. **Undo** leaves it unread, and
+nothing is sent.
+
+It stays unread where you did not leave it: the app closed or the phone locked while it was open, the
+connection to Home Assistant lost, or the window closed by itself after ten minutes without a
+touch. Where Aula could not be told, the note says so, and it is unread again. A thread whose messages could not be
+read, or one marked sensitive, is never marked read.
+
+Pictures are marked as Aula marks them: one opened large is seen, and **Mark as seen** in an album marks
+them all.
 
 ### Contacts
 
@@ -1165,17 +1184,18 @@ its page, `?aula=<kind>-<ids>`, so that a notification can open exactly that, fo
 `/aula/week?aula=event-4711`. The address names no login: the window reads it through the
 login it reads that kind through, your own first.
 
-| Window                            | Page             | Address                                                                       |
-| --------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
-| A post, a file attached to it     | News             | `?aula=post-<post>`, `?aula=postfile-<post>-<file>`                           |
-| An album, a picture in it         | Pictures         | `?aula=album-<album>`, `?aula=picture-<album>-<id>`                           |
-| A thread, a file attached in it   | Messages         | `?aula=thread-<thread>`, `?aula=threadfile-<thread>-<file>`                   |
-| An event or a lesson              | Week             | `?aula=event-<id>`, with `?week=` its week; one time of a series `-<day>` too |
-| A vacation request                | Coming and going | `?aula=request-<id>`, the guardian's answer's id                              |
-| Reporting sick, Ferie/fri         | Coming and going | `?aula=sick`, `?aula=vacation`                                                |
-| What is important, hours, a child | the overview     | `?aula=important-<child>`, `?aula=hours-<child>`, `?aula=presence-<child>`    |
-| A child of a contact list         | Contacts         | `?aula=contact-<group>-<child>`                                               |
-| An area of what is unread         | Notifications    | `?area=<area>`, such as `?area=pictures`, written in place                    |
+| Window                            | Page                           | Address                                                                          |
+| --------------------------------- | ------------------------------ | -------------------------------------------------------------------------------- |
+| A post, a file attached to it     | News, the overview             | `?aula=post-<post>`, `?aula=postfile-<post>-<file>`                              |
+| An album, a picture in it         | Pictures, the overview         | `?aula=album-<album>`, `?aula=picture-<album>-<id>`                              |
+| A thread, a file attached in it   | Messages, the overview         | `?aula=thread-<thread>`, `?aula=threadfile-<thread>-<file>`                      |
+| An event or a lesson              | Week                           | `?aula=event-<id>`, with `?week=` its week; one time of a series `-<day>` too    |
+| A vacation request                | Coming and going, the overview | `?aula=request-<id>`, the guardian's answer's id                                 |
+| Reporting sick, Ferie/fri         | Coming and going               | `?aula=sick`, `?aula=vacation`                                                   |
+| What is important, hours, a child | the overview                   | `?aula=important-<child>`, `?aula=hours-<child>`, `?aula=presence-<child>`       |
+| A child of a contact list         | Contacts                       | `?aula=contact-<group>-<child>`                                                  |
+| A list of what waits              | the overview                   | `?aula=waiting-<kind>`: `requests`, `invitations`, `messages`, `news`, `gallery` |
+| An area of what is unread         | Notifications                  | `?area=<area>`, such as `?area=pictures`, written in place                       |
 
 - A window opened by a tap adds one step to the browser's history, marked as the cards', so that
   the phone's back button closes it and stays on the page. Its **X** closes it and takes that step
@@ -1279,7 +1299,7 @@ chosen to collect a child is sent by the `text` Aula Connect gives of them.
   `aula_connect/thread/list` with an `entry_id` and a `page`, as the end of the messages is
   scrolled near, or on a tap of **Try again**. The counts of
   what is unread come from `aula_connect/unread/subscribe` alone.
-- `aula_connect/post/mark_seen` with an `entry_id` and a `post_id`, on a tap;
+- `aula_connect/post/mark_seen` with an `entry_id` and a `post_id`, six seconds after the user closed it;
   `aula_connect/album/get` with an `entry_id`, an `album_id` and a `page`, 0 the first, when an
   album is opened and for its next pictures; `aula_connect/album/mark_opened` with an `entry_id`
   and an `album_id` when an album is opened, and `aula_connect/media/mark_seen` with an
@@ -1288,7 +1308,7 @@ chosen to collect a child is sent by the `text` Aula Connect gives of them.
 - `aula_connect/thread/get` with an `entry_id` and a `thread_id` when a thread is opened, and
   again after a reply; `aula_connect/thread/reply` with an `entry_id`, a `thread_id` and the
   `text`, and `aula_connect/thread/mark_read` and `aula_connect/thread/mark_unread` with an
-  `entry_id` and a `thread_id`, each on a tap; for a thread read further back than the newest,
+  `entry_id` and a `thread_id`, the first six seconds after the user closed it and the other on a tap; for a thread read further back than the newest,
   each also with the `page` it was read on, where Aula Connect looks for it first.
 - `aula_connect/contact_group/get` with an `entry_id` and a `contact_group_id`, by **Contacts**,
   when a group is shown or chosen, and on a tap of **Refresh**.
@@ -1349,11 +1369,10 @@ chosen to collect a child is sent by the `text` Aula Connect gives of them.
 
 ## Privacy
 
-The dashboard's pages show, and act in Aula only on a tap. The overview, **Important**, **Week**
-and **Contacts** change nothing in Aula and mark nothing as read. **News**, **Pictures** and
-**Messages** mark a post, an album's pictures or a thread read only on a tap of its button, but
-for the pictures, which are marked seen as Aula marks them, an album opened and an unseen picture
-opened; **Messages** sends a reply only on a tap of **Send reply to all**, and
+The dashboard's pages show, and act in Aula only on what you do. **Important**, **Week**
+and **Contacts** change nothing in Aula and mark nothing as read. A post or a thread is marked read
+only once you have closed it yourself, with **Undo** first, and an album's pictures as Aula marks them, an album opened and an unseen picture
+opened, or on a tap of **Mark as seen**; a thread's window sends a reply only on a tap of **Send reply to all**, and
 **Notifications** clears notifications only on a tap of the button in its window. **Coming and going**,
 and the overview's presence, request and plan windows, act in Aula only on a tap of a button that
 names what it does, in a window that says first what is sent for whom: a report and its message,

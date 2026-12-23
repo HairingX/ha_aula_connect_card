@@ -768,3 +768,16 @@ export function notificationItems(message: Record<string, unknown>): unknown {
     message_notification_count: kind === "messages" ? MESSAGE_NOTIFICATIONS : null,
   };
 }
+
+/** Each kind of what is unread as Aula Connect tells it in `aula_connect/info`. */
+export const NOTIFICATION_KINDS = {
+  calendar: { clearable: true, clears: ["calendar"] },
+  schedule: { clearable: false, clears: [] },
+  presence: { clearable: true, clears: ["presence"] },
+  messages: { clearable: true, clears: ["messages"] },
+  posts: { clearable: true, clears: ["posts", "file_scanning"] },
+  pictures: { clearable: true, clears: ["pictures"] },
+  documents: { clearable: true, clears: ["documents"] },
+  administration: { clearable: false, clears: [] },
+  file_scanning: { clearable: true, clears: ["posts", "file_scanning"] },
+} as const;

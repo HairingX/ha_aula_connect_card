@@ -61,6 +61,48 @@ export const base = css`
     line-height: var(--aula-condensed);
   }
 
+  /* Each kind of what Aula holds has a colour of its own, mixed with the text's so that it is read
+     on a light and a dark theme alike, and faint as a ground. */
+  .k-messages {
+    --kind-hue: var(--blue-color, #2196f3);
+  }
+  .k-news {
+    --kind-hue: var(--purple-color, #926bc7);
+  }
+  .k-gallery {
+    --kind-hue: var(--teal-color, #009688);
+  }
+  .k-calendar {
+    --kind-hue: var(--deep-orange-color, #ff6f22);
+  }
+  .k-other {
+    --kind-hue: var(--aula-text-2);
+  }
+  :is(.k-messages, .k-news, .k-gallery, .k-calendar, .k-other) {
+    --kind: color-mix(in srgb, var(--kind-hue) 62%, var(--aula-text));
+    --kind-fill: color-mix(in srgb, var(--kind-hue) 18%, transparent);
+  }
+  .kind-tile,
+  .writer {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--kind-fill);
+    color: var(--kind);
+    --mdc-icon-size: 22px;
+  }
+  :is(.kind-tile, .writer, .attn-chip, .msg-send) ha-icon {
+    color: inherit;
+  }
+  .writer {
+    border-radius: 50%;
+    font-size: var(--aula-font-m);
+    font-weight: var(--aula-bold);
+  }
+
   .body {
     padding: var(--aula-space-4);
     display: flex;
@@ -1271,7 +1313,114 @@ export const details = css`
     }
   }
   .detail::backdrop {
-    background: var(--mdc-dialog-scrim-color, rgba(0, 0, 0, 0.32));
+    background: rgba(0, 0, 0, 0.55);
+  }
+  /* A window of what Aula holds: the lists and what is opened from them, larger than one that asks. */
+  @media (min-width: 601px) {
+    .detail:is(.is-list, .is-item) {
+      width: min(calc(100vw - 2 * var(--aula-space-4)), 600px);
+    }
+  }
+  /* On a phone it takes the screen it needs to be seen: a list over half, one of its own nearly all. */
+  @media (max-width: 600px) {
+    .detail.is-list {
+      min-height: 62dvh;
+    }
+    .detail.is-item {
+      height: calc(100dvh - var(--aula-space-8));
+    }
+  }
+  .detail:is(.is-list, .is-item)[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  :is(.is-list, .is-item) > .detail-body {
+    flex: 1 0 auto;
+  }
+  .detail-grab {
+    display: none;
+  }
+  @media (max-width: 600px) {
+    .detail-grab {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: block;
+      height: 0;
+      touch-action: none;
+    }
+    .detail-grab::before {
+      content: "";
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      width: 36px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--aula-fill-strong);
+      transform: translateX(-50%);
+    }
+    .detail-head {
+      touch-action: none;
+    }
+  }
+  /* A window comes in from where it stands: a sheet from below, another from its middle. One that
+     takes another's place is there already, and only what it shows comes in. */
+  @media (prefers-reduced-motion: no-preference) {
+    .detail[open]:not([data-swapped]) {
+      animation: window-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .detail[open]:not([data-swapped])::backdrop {
+      animation: scrim-in 0.22s ease-out;
+    }
+    @media (max-width: 600px) {
+      .detail[open]:not([data-swapped]) {
+        animation: sheet-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+    }
+    .detail[data-swapped] > .detail-body {
+      animation: content-in 0.22s ease-out;
+    }
+  }
+  @keyframes window-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes scrim-in {
+    from {
+      background: transparent;
+    }
+  }
+  @keyframes content-in {
+    from {
+      opacity: 0.4;
+    }
+  }
+  /* What was marked read stays at the window's foot while it can be taken back. */
+  .undo-bar {
+    position: sticky;
+    bottom: var(--aula-space-4);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--aula-space-3);
+    margin-top: auto;
+    padding: var(--aula-space-1) var(--aula-space-2) var(--aula-space-1) var(--aula-space-4);
+    border-radius: var(--aula-radius);
+    background: var(--aula-text);
+    color: var(--aula-surface);
+  }
+  .undo-bar .text-button {
+    color: inherit;
+    font-weight: var(--aula-bold);
   }
   .detail-body {
     --detail-pad: var(--aula-space-6);
@@ -1349,7 +1498,8 @@ export const details = css`
     font-size: var(--aula-font-s);
   }
   /* Its target is 48 px; its mark lines up with the window's edge and the title's first line. */
-  .detail-close {
+  .detail-close,
+  .head-tool {
     flex: none;
     display: grid;
     place-items: center;
@@ -1397,14 +1547,32 @@ export const details = css`
     flex: none;
     color: var(--aula-text-2);
   }
-  .detail-close ha-icon {
+  .detail-close ha-icon,
+  .head-tool ha-icon {
     color: var(--aula-text);
   }
-  /* Tilbage leads the head, back to the window this one was opened from. */
-  .detail-head > .detail-back {
+  /* The arrow leads the head, back to the window this one was opened from. */
+  .detail-back {
+    display: grid;
     flex: none;
-    margin-inline-start: calc(-1 * var(--aula-space-3));
-    padding-inline: var(--aula-space-2) var(--aula-space-3);
+    place-items: center;
+    width: var(--aula-target);
+    height: var(--aula-target);
+    margin-inline: calc(-1 * var(--aula-space-3)) calc(-1 * var(--aula-space-2));
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--aula-text);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    --mdc-icon-size: 24px;
+  }
+  .detail-head > .kind-tile {
+    margin-top: var(--aula-space-1);
+  }
+  .head-tool {
+    margin-inline-end: 0;
   }
   .child-times {
     display: flex;
@@ -1446,11 +1614,13 @@ export const details = css`
     --mdc-icon-size: 20px;
   }
   @media (hover: hover) {
-    .detail-close:hover {
+    .detail-close:hover,
+    .head-tool:hover {
       background: var(--aula-fill-muted);
     }
   }
-  .detail-close:active {
+  .detail-close:active,
+  .head-tool:active {
     background: var(--aula-fill-strong);
   }
   .detail-labels {
@@ -2136,7 +2306,7 @@ export const family = css`
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
-  .refresh-button .is-turning {
+  :is(.refresh-button, .msg-send) .is-turning {
     animation: turn 1s linear infinite;
   }
   @keyframes turn {
@@ -2145,7 +2315,7 @@ export const family = css`
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .refresh-button .is-turning {
+    :is(.refresh-button, .msg-send) .is-turning {
       animation: none;
     }
   }
@@ -3708,10 +3878,6 @@ export const family = css`
   .notif-item {
     align-items: center;
   }
-  .notif-icon {
-    flex: none;
-    color: var(--aula-text-2);
-  }
   .notif-item.is-plain {
     cursor: default;
   }
@@ -3883,12 +4049,44 @@ export const family = css`
       var(--mdc-theme-surface, var(--card-background-color, #fff))
     );
   }
-  /* Its buttons share the row, and each takes a row of its own where they do not fit. */
-  .msg-composer .window-actions > * {
-    flex: 1 1 auto;
+  .is-item .msg-composer {
+    margin-top: auto;
+  }
+  .msg-composer:not(:has(*)) {
+    display: none;
+  }
+  .msg-composer:has(+ .undo-bar) {
+    position: static;
+  }
+  .msg-write {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--aula-space-2);
+  }
+  .msg-send {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--aula-target);
+    height: var(--aula-target);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--kind);
+    color: var(--aula-surface);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    --mdc-icon-size: 22px;
+  }
+  .msg-send:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
   }
   textarea.msg-input {
-    min-height: calc(2lh + 2 * var(--aula-space-2));
+    flex: 1;
+    min-width: 0;
+    border-radius: 24px;
+    padding-inline: var(--aula-space-4);
     max-height: 40dvh;
     field-sizing: content;
     resize: none;
@@ -3923,18 +4121,32 @@ export const family = css`
     padding: 0;
     list-style: none;
   }
+  .msg-line {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--aula-space-2);
+    max-width: 90%;
+  }
+  .msg-line.is-own {
+    align-self: flex-end;
+  }
+  .msg-line > .writer {
+    width: 32px;
+    height: 32px;
+    font-size: var(--aula-font-s);
+    --mdc-icon-size: 18px;
+  }
   .msg {
     display: flex;
     flex-direction: column;
     gap: var(--aula-space-1);
-    max-width: 85%;
+    min-width: 0;
     padding: var(--aula-space-2) var(--aula-space-3);
     border-radius: var(--aula-radius);
     background: var(--aula-fill-faint);
   }
   .msg.is-own {
-    align-self: flex-end;
-    background: var(--aula-fill-muted);
+    background: var(--kind-fill);
   }
   .msg-head {
     display: flex;
@@ -3995,8 +4207,32 @@ export const family = css`
     border-radius: var(--aula-radius);
     background: var(--aula-fill-muted);
   }
-  .gallery-cover {
+  .gallery-covers {
+    display: grid;
     aspect-ratio: 4 / 3;
+    gap: 2px;
+    overflow: hidden;
+    border-radius: var(--aula-radius);
+  }
+  .gallery-covers.is-several {
+    grid-template: 1fr 1fr / 2fr 1fr;
+  }
+  .gallery-covers.is-several > :first-child {
+    grid-row: span 2;
+  }
+  .gallery-covers > .gallery-cover {
+    min-width: 0;
+    min-height: 0;
+    border-radius: 0;
+  }
+  .gallery-skeleton > .gallery-cover,
+  .gallery-cover.gallery-skeleton {
+    aspect-ratio: 4 / 3;
+  }
+  .gallery-about {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--aula-space-2);
   }
   /* A box shimmers while its picture comes, and stands still once it came or failed. */
   .gallery-slot,
@@ -4049,19 +4285,19 @@ export const family = css`
     color: var(--aula-text-2);
     --mdc-icon-size: 32px;
   }
-  /* Over a picture the label needs a ground of its own to be read. */
   .label.gallery-badge {
-    position: absolute;
-    top: var(--aula-space-2);
-    left: var(--aula-space-2);
-    background: var(--aula-surface);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    flex: none;
+    background: var(--kind-fill);
+    color: var(--kind);
+    font-weight: var(--aula-bold);
   }
   .gallery-title {
     font-weight: var(--aula-medium);
     overflow-wrap: anywhere;
   }
+  /* A tile is too narrow for who and when on one line, which would leave the dot between them last. */
   .gallery-meta {
+    display: grid;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
@@ -4094,7 +4330,7 @@ export const family = css`
     height: 10px;
     border: 2px solid #fff;
     border-radius: 50%;
-    background: var(--aula-accent);
+    background: var(--kind-hue, var(--aula-accent));
   }
   /* How many pictures are unseen, marked as they are on their tiles, and marking them seen. */
   .gallery-seen {
@@ -4578,16 +4814,40 @@ export const family = css`
       background: var(--aula-fill-faint);
     }
   }
+  .news-item:is(.notif-area, .notif-item) {
+    align-items: center;
+  }
+  .news-item.is-plain {
+    cursor: default;
+  }
+  .news-item > .chevron-end {
+    align-self: center;
+  }
+  .news-top {
+    display: flex;
+    align-items: baseline;
+    gap: var(--aula-space-3);
+  }
   .news-when {
     flex: none;
-    width: 64px;
-    padding-top: 2px;
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
   }
+  /* What is unread is the same everywhere: its title bold, and a dot in its kind's colour. */
   .is-unread .news-when {
-    color: var(--aula-accent, var(--primary-color));
+    color: var(--kind);
+    font-weight: var(--aula-medium);
+  }
+  .is-unread :is(.news-title, .gallery-title) {
     font-weight: var(--aula-bold);
+  }
+  .is-unread .news-title::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--kind-hue);
   }
   .news-main {
     display: flex;
@@ -4598,16 +4858,39 @@ export const family = css`
   }
   .news-title {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--aula-space-1) var(--aula-space-2);
-    font-weight: var(--aula-bold);
+    min-width: 0;
+    font-weight: var(--aula-medium);
+  }
+  .news-title > span:not(.label, .sr) {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% - 16px);
+    overflow-wrap: anywhere;
   }
   .news-excerpt {
+    display: -webkit-box;
     overflow: hidden;
     color: var(--aula-text-2);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .item-picture {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    overflow: hidden;
+    border-radius: var(--aula-radius);
+    background: var(--aula-fill-muted);
+  }
+  .item-picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .news-by {
     display: flex;
@@ -4615,10 +4898,6 @@ export const family = css`
     gap: var(--aula-space-2);
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
-  }
-  .label.news-unread {
-    background: var(--aula-accent, var(--primary-color));
-    color: var(--text-primary-color, #fff);
   }
   .news-clip {
     flex: none;
@@ -4786,63 +5065,8 @@ export const family = css`
     font-weight: var(--aula-bold);
     --mdc-icon-size: 18px;
   }
-  .attn-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--aula-space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .attn-row {
-    display: flex;
-    align-items: center;
-    gap: var(--aula-space-2);
-    box-sizing: border-box;
-    width: 100%;
-    min-height: var(--aula-target, 48px);
-    padding: var(--aula-space-2) var(--aula-space-3);
-    border: 0;
-    border-radius: var(--aula-radius);
-    background: var(--aula-fill-muted);
-    color: var(--aula-text);
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  /* None of the guardians has read it: that is what must not be forgotten. */
-  .attn-row.is-none {
-    background: var(--aula-warning-fill);
-    box-shadow: inset 3px 0 0 var(--aula-warning);
-  }
-  .attn-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .attn-title {
-    overflow: hidden;
-    font-weight: var(--aula-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .attn-row.is-some .attn-title {
-    font-weight: var(--aula-normal);
-  }
-  .attn-sub,
-  .attn-status {
-    overflow: hidden;
-    color: var(--aula-text-2);
-    font-size: var(--aula-font-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .attn-row.is-none .attn-status {
-    color: var(--aula-text);
-    font-weight: var(--aula-bold);
+  .attn-group-head > ha-icon {
+    color: var(--kind);
   }
   .attn-more {
     align-self: flex-start;
@@ -4871,8 +5095,8 @@ export const family = css`
     padding: 6px 12px 5px;
     border: 0;
     border-radius: 14px;
-    background: var(--aula-fill-muted);
-    color: var(--aula-text);
+    background: var(--kind-fill);
+    color: var(--kind);
     font: inherit;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;

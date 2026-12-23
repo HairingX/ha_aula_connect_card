@@ -9,7 +9,6 @@ import {
   EVERY_UNREAD,
   MESSAGE_THREADS,
   notificationItems,
-  POSTS,
   REQUESTS,
   THREAD_MESSAGES,
   THREADS,
@@ -301,21 +300,9 @@ const WINDOWS: readonly Opened[] = [
             "aula_connect/thread/get": () => THREAD_MESSAGES,
           },
         }),
-        ['[data-detail="thread|601"]'],
+        ['[data-detail="thread|602"]'],
       ),
-    buttons: ["dialog .window-actions button"],
-  },
-  {
-    name: "a post's window",
-    open: () =>
-      opened(
-        mount("aula-connect-news-card", "thu-1000", {
-          children: EVERY,
-          commands: { "aula_connect/post/subscribe": () => POSTS },
-        }),
-        ['[data-detail="post|9001"]'],
-      ),
-    buttons: [PRIMARY],
+    buttons: ["dialog .msg-send", "dialog .head-tool"],
   },
   {
     name: "an album's window",

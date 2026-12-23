@@ -47,6 +47,7 @@ const LINKED = "link";
  * of a repeating event where it has one.
  */
 const ARITY = {
+  waiting: 1,
   post: 1,
   postfile: 2,
   album: 1,
@@ -63,7 +64,7 @@ const ARITY = {
 } as const;
 
 /**
- * A kind of window with an address: a post, an album, a picture, a thread, what is attached to a
+ * A kind of window with an address: the list of a kind of what waits for the family, a post, an album, a picture, a thread, what is attached to a
  * post or in a thread, an event or a lesson,
  * a vacation request, reporting sick, registering a vacation, a child's important notes, its
  * institution's hours, its presence, and a contact.
@@ -183,12 +184,21 @@ function stateAt(key: string): unknown {
 }
 
 /**
+ * Returns how many steps of the history the cards' windows added up to the current one, the step of
+ * a link that opens a window among them; 0 on a step that carries no mark of theirs.
+ */
+export function markedSteps(): number {
+  const mark = stateAt(MARK);
+  if (typeof mark === "number") return mark;
+  return mark === true || mark === LINKED ? 1 : 0;
+}
+
+/**
  * Tells whether the history's current step carries the cards' mark: a window added it, or a link
  * that opens a window.
  */
 export function onMarkedStep(): boolean {
-  const mark = stateAt(MARK);
-  return mark === true || mark === LINKED;
+  return markedSteps() > 0;
 }
 
 /** Tells whether a link that opens a window added the history's current step. */
@@ -209,13 +219,15 @@ export function linkStep(origin: Origin, url: string): Record<string, unknown> {
 }
 
 /**
- * Writes a window's address: a step of its own, marked, for a window opened by a tap; in place of
- * the step otherwise, which keeps its mark.
+ * Writes a window's address: a step of its own, marked with how many the windows have added, for a
+ * window opened by a tap; in place of the step otherwise, which keeps its mark.
  */
 export function writeAddress(address: Address, step: boolean): void {
   const url = withParam(WINDOW_PARAM, formatAddress(address));
   const from = cameFrom();
-  if (step) history.pushState({ [MARK]: true, ...(from ? { [FROM]: from } : {}) }, "", url);
+  const before = markedSteps();
+  const mark = before === 0 ? true : before + 1;
+  if (step) history.pushState({ [MARK]: mark, ...(from ? { [FROM]: from } : {}) }, "", url);
   else history.replaceState(history.state, "", url);
 }
 

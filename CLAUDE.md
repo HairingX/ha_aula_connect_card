@@ -31,13 +31,14 @@ Agreed with the owner, and broken only where the owner has approved it:
   visual editor or a stub; the dashboard's settings, set in its own editor, are given to every
   card that has them. The cards are placed by the strategy alone, one card for each kind
   of window on a page.
-- The overview, Important, Week and Contacts only show, but for an event's window, for **Edit**
+- The overview, Important, Week and Contacts only show, but for the windows of what waits and
+  an event's window, for **Edit**
   and **Delete** of what is brought, for the ticks of homework done, wherever homework is shown,
   and for the ticks of things packed, wherever what is brought is shown, which change only what
   Aula Connect keeps, on a tap. Coming and going,
   the overview's presence, request and plan windows, an event's window, a new post's
   window, an album's window, a thread's window and the window that clears notifications act in
-  Aula only on a tap: one window for what is done, saying what it does and for whom,
+  Aula only on what the user does: one window for what is done, saying what it does and for whom,
   its one button naming it ("Report sick today and send message"), with no dialog to confirm it and no note
   that Aula is told. What cannot be taken back - a sick report, a message - is sent only after a
   choice made in the window, such as the child or the reply written, nothing chosen for the
@@ -47,10 +48,20 @@ Agreed with the owner, and broken only where the owner has approved it:
   and the window says what Aula Connect found: done all the same ("Aula answered with an error, but your answer 'Attending' is registered."), not done, with the change offered again on a tap, or that it cannot
   be seen whether it went through, with **Check again**, which only reads it back and never sends the
   change, the change itself not offered again meanwhile. Where part of it fails, the window says
-  what was done and offers the rest again. A post, an album's pictures and a thread are marked read only by their own button, never by
-  being shown, with one exception, as Aula does: a picture opened is marked seen, and an album
-  opened has its own notifications deleted. What is
-  opened closes again by itself.
+  what was done and offers the rest again. What is opened closes again by itself.
+- A post and a thread are marked read once the user leaves them - by the X, the arrow, dragging them
+  down, a tap outside, Escape or the browser's back - never by being shown, and never where the
+  window closes by itself, the page goes or the connection is lost. They are shown read at once,
+  with **Undo**, and Aula is told once its six seconds have passed (`src/ui/read-marks.ts`); a mark
+  Aula refused is taken back and said. A thread marked unread in its window is left unread. An
+  album's pictures are marked seen by their own button and as Aula does: a picture opened is
+  marked seen, and an album opened has its own notifications deleted.
+- What waits opens over the overview in one window: the list of its kind, and each of it in the
+  list's place, with an address and a step of the history of its own; the arrow and the browser's back go to the
+  list, and the X, Escape and a tap outside close it all.
+- Each kind - messages, news, pictures, the calendar with the vacations - has its colour, its icon
+  and one row (`src/ui/kinds.ts`), the same wherever it is shown; red is for counts alone. What is unread has a bold title and a dot
+  of the kind's colour, said to a screen reader, and no label.
 - The overview shows, in Rows and Columns, each child's day with what to bring and the next
   school days' homework and notes, ticked - in Rows only the first of those days open and each
   later one a line that opens on a tap, in Columns every one open; on Board each child's

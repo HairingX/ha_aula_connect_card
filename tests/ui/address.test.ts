@@ -37,7 +37,8 @@ import {
   idOf,
   weekData,
 } from "../fixtures/week.ts";
-import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { closeRead, find, settled, tap, texts, windowText } from "./family-helpers.ts";
+import { sentOf } from "./outcome-helpers.ts";
 
 const READING: Child[] = CHILDREN.map((child) => ({
   ...child,
@@ -529,7 +530,7 @@ describe("a window opened from an address", () => {
     const card = await mountOn("messages", { commands });
     expect(texts(card, "dialog .detail-title")).toEqual(["Gammel tråd"]);
     expect(windowText(card)).toContain("Oskar");
-    expect(texts(card, "dialog .window-actions button")).toContain("Markér som læst");
+    expect(texts(card, "dialog .head-tool")).toEqual([]);
     unmountAll();
     at("/aula/messages?aula=thread-613");
     const none = await mountOn("messages", { commands });
@@ -541,7 +542,7 @@ describe("a window opened from an address", () => {
     const empty = await mountOn("messages", { commands });
     expect(texts(empty, "dialog .detail-title")).toEqual(["Tom tråd"]);
     expect(empty.shadowRoot?.querySelectorAll("dialog .msg-list li:not(.msg-end)")).toHaveLength(0);
-    expect(texts(empty, "dialog .window-actions button")).toContain("Markér som ulæst");
+    expect(texts(empty, "dialog .head-tool")).toEqual(["Markér som ulæst"]);
     for (const [id, text] of [
       ["609", "Følsom"],
       ["610", "Aula kunne ikke læses lige nu"],
@@ -852,8 +853,8 @@ describe("a window opened from an address, once what it shows has come", () => {
     expect(open(news.card)).toBe(false);
     news.hass.connection.last("aula_connect/post/subscribe").callback(POSTS);
     await settled(news.card);
-    await tap(news.card, "dialog .window-actions .filled-button", "Markér som læst");
-    expect(windowText(news.card)).toContain("Markeret som læst");
+    await closeRead(news.card);
+    expect(sentOf(news.hass, "post/mark_seen")).toHaveLength(1);
     unmountAll();
     at("/aula/messages?aula=thread-601");
     const messages = await mount("aula-connect-messages-card", "thu-1000", {
@@ -868,8 +869,8 @@ describe("a window opened from an address, once what it shows has come", () => {
     expect(open(messages.card)).toBe(false);
     messages.hass.connection.last("aula_connect/thread/subscribe").callback(MESSAGE_THREADS);
     await settled(messages.card);
-    await tap(messages.card, "dialog .window-actions .filled-button", "Markér som læst");
-    expect(windowText(messages.card)).toContain("Markeret som læst");
+    await closeRead(messages.card);
+    expect(sentOf(messages.hass, "thread/mark_read")).toHaveLength(1);
     unmountAll();
     at("/aula/pictures?aula=album-701");
     const gallery = await mount("aula-connect-gallery-card", "thu-1000", {

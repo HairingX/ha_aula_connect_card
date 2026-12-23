@@ -17,6 +17,7 @@ import { onEntryForgotten } from "../core/feeds.ts";
 import { messagesView, withOlder, type ThreadsLoad } from "../model/messages.ts";
 import { AulaCard } from "../ui/card.ts";
 import { openThread, openThreadById, renderMessages, type Changed } from "../ui/messages.ts";
+import { readThreads } from "../ui/read-marks.ts";
 import { ReadOn } from "../ui/read-on.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
 
@@ -77,14 +78,15 @@ export class AulaConnectMessagesCard extends AulaCard<CommonConfig, FamilyView> 
     let more: boolean | undefined;
     const loads = logins.map((entry): ThreadsLoad => {
       const feed = this.feeds.get(this.connection, entry.entry_id, "messages");
-      if (entry !== first || !feed.data) return { entry, ...feed, data: feed.data?.threads };
+      if (entry !== first || !feed.data)
+        return { entry, ...feed, data: readThreads(feed.data?.threads) };
       more = feed.data.more;
       const older = this.#readOn.older(entry.entry_id);
       const newest = new Set(feed.data.threads.map((thread) => thread.id));
       return {
         entry,
         ...feed,
-        data: withOlder(feed.data.threads, older),
+        data: readThreads(withOlder(feed.data.threads, older)),
         pages: new Map([...this.#readOn.pages].filter(([id]) => !newest.has(id))),
       };
     });

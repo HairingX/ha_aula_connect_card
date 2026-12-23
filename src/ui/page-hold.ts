@@ -25,3 +25,8 @@ export function releasePage(): void {
   holders -= 1;
   if (holders === 0) document.documentElement.style.overflow = before;
 }
+
+/** Tells whether a window of the cards' is open. */
+export function pageHeld(): boolean {
+  return holders > 0;
+}

@@ -11,7 +11,6 @@ import {
   EVERY_UNREAD,
   MESSAGE_THREADS,
   notificationItems,
-  POSTS,
   REQUESTS,
   THREAD_MESSAGES,
   THREADS,
@@ -145,7 +144,7 @@ function messages(found: Found) {
       "aula_connect/thread/subscribe": () => MESSAGE_THREADS,
       "aula_connect/thread/get": () => THREAD_MESSAGES,
       "aula_connect/thread/reply": outcomes([refused]),
-      "aula_connect/thread/mark_read": outcomes([refused]),
+      "aula_connect/thread/mark_unread": outcomes([refused]),
       "aula_connect/unsettled/check": checks([found]),
     },
   });
@@ -286,34 +285,17 @@ const WINDOWS: readonly Held[] = [
       if (all(card, "dialog .msg-input:not([disabled])").length > 0)
         await type(card, "dialog .msg-input", "Tak, vi husker det.");
     },
-    send: ["dialog .window-actions .filled-button", "Send svar til alle"],
+    send: ["dialog .msg-send", "Send svar til alle"],
     command: "thread/reply",
     listed: { command: "thread/mark_read", about: { from: null, to: null, thread_id: 601 } },
   },
   {
-    name: "a thread's window, its read mark",
+    name: "a thread's window, its unread mark",
     mount: messages,
-    open: [['[data-detail="thread|601"]']],
-    send: ["dialog .window-actions .filled-button", "Markér som læst"],
-    command: "thread/mark_read",
-    listed: { command: "thread/mark_unread", about: { from: null, to: null, thread_id: 601 } },
-  },
-  {
-    name: "a post's window",
-    mount: (found) =>
-      mount("aula-connect-news-card", "thu-1000", {
-        children: EVERY,
-        commands: {
-          ...REQUEST,
-          "aula_connect/post/subscribe": () => POSTS,
-          "aula_connect/post/mark_seen": outcomes([refused]),
-          "aula_connect/unsettled/check": checks([found]),
-        },
-      }),
-    open: [['[data-detail="post|9001"]']],
-    send: [PRIMARY],
-    command: "post/mark_seen",
-    listed: { command: "post/mark_seen", about: { from: null, to: null, post_id: 9001 } },
+    open: [['[data-detail="thread|602"]']],
+    send: ["dialog .head-tool", "Markér som ulæst"],
+    command: "thread/mark_unread",
+    listed: { command: "thread/mark_read", about: { from: null, to: null, thread_id: 602 } },
   },
   {
     name: "an album's window",

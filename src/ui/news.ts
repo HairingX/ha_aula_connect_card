@@ -1,6 +1,6 @@
 /**
- * The news feed's template: a line for each post, the unread and the important marked, and a window
- * with the whole post on a tap.
+ * The news feed's template: a row for each post, the unread and the important marked, and a window
+ * with the whole post on a tap, which marks it read once the user closes it.
  *
  * @packageDocumentation
  */
@@ -10,6 +10,8 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import { markPostSeen } from "../core/api.ts";
 import type { ViewContext } from "../core/context.ts";
 import { formatShortDate, formatTime } from "../core/dates.ts";
+import type { TextKey, Translate } from "../core/i18n.ts";
+import type { Attachment, Child } from "../core/types.ts";
 import type { NewsItem, NewsView } from "../model/news.ts";
 import { oneLine } from "../model/notes.ts";
 import type { Address } from "./address.ts";
@@ -28,46 +30,35 @@ import {
   refreshButton,
   type Refresh,
 } from "./primitives.ts";
-import {
-  held,
-  follow,
-  listedNotes,
-  runEach,
-  stepAfterError,
-  stepFailure,
-  whileOnline,
-  windowWait,
-  WINDOW_WAIT,
-  type Step,
-} from "./outcome.ts";
+import { itemButton, kindClass, kindTile } from "./kinds.ts";
+import { listedNotes } from "./outcome.ts";
+import { isRead, markRead, postKey } from "./read-marks.ts";
 import { rich } from "./rich.ts";
+import { picture } from "./viewer.ts";
 import { head, modal, section } from "./window.ts";
 
-function marks(item: NewsItem, ctx: ViewContext, until = false, seen = false): TemplateResult[] {
+function marks(item: NewsItem, ctx: ViewContext, until = false): TemplateResult[] {
   const last = until ? item.post.important_to : null;
   const important = last
     ? ctx.t("newsImportantUntil", { day: formatShortDate(last, ctx.language) })
     : ctx.t("newsImportant");
-  return [
-    ...(item.unread && !seen ? [label(ctx.t("newsUnread"), "news-unread")] : []),
-    ...(item.important ? [label(html`${icon("mdi:flag")}${important}`, "warning")] : []),
-  ];
+  return item.important ? [label(html`${icon("mdi:flag")}${important}`, "warning")] : [];
 }
 
 function byLine(
   item: NewsItem,
-  view: NewsView,
+  several: boolean,
   ctx: ViewContext,
   state: CardState,
 ): TemplateResult | typeof nothing {
   const parts = [
-    ...(view.several ? [names(item.children, ctx)] : []),
+    ...(several ? [names(item.children, ctx)] : []),
     ...(item.post.author ? [item.post.author] : []),
   ];
   if (parts.length === 0) return nothing;
   return html`<span class="news-by"
     >${
-      view.several
+      several
         ? minis(
             item.children.map((child) => state.face(child)),
             ctx,
@@ -78,116 +69,169 @@ function byLine(
   >`;
 }
 
-/** Marking a post seen: the logins it was told through already. */
-interface SeenStep extends Step {
-  readonly marked: Set<string>;
+// The logins the post is unread to and may be marked read through.
+function markers(item: NewsItem): readonly Child[] {
+  return item.from.filter((entry) => entry.allowed.includes("news_seen"));
 }
 
-function seenPart(
-  item: NewsItem,
-  step: SeenStep,
-  state: CardState,
-  ctx: ViewContext,
-  changed: () => void,
-): unknown {
-  if (!item.unread && !step.done) return nothing;
-  const { t } = ctx;
-  // The answer takes the button's place, so that nothing below it moves.
-  if (step.done) {
-    return html`<div class="window-actions">
-        <p class="done-line done-action">
-          ${icon("mdi:check-circle-outline")}<span>${t("markedSeen")}</span>
-        </p>
-      </div>
-      ${stepAfterError(step, t("afterPostSeen"), t)}`;
-  }
-  const logins = item.from.filter((entry) => entry.allowed.includes("news_seen"));
-  if (logins.length === 0) return nothing;
-  follow(state, step);
-  const listed = logins.flatMap((entry) =>
+// A post the user read and left is marked read in Aula through each login it is unread to.
+function left(item: NewsItem, state: CardState, words: Translate, changed: () => void): void {
+  const logins = markers(item);
+  if (!item.unread || logins.length === 0 || isRead(postKey(item.post.id))) return;
+  markRead(state.callWS, {
+    key: postKey(item.post.id),
+    words: { said: words("postRead"), undo: words("undoRead"), failed: words("postReadFailed") },
+    sends: logins.map((entry) => (callWS) => markPostSeen(callWS, entry.entry_id, item.post.id)),
+    done: changed,
+  });
+}
+
+// What Aula Connect lists of marking the post read, said in its window until it is settled.
+function listed(item: NewsItem, state: CardState, ctx: ViewContext): unknown {
+  const changes = markers(item).flatMap((entry) =>
     state.waiting.concerning({
       commands: ["post/mark_seen"],
       entryId: entry.entry_id,
       about: (about) => about.post_id === item.post.id,
     }),
   );
-  const go = whileOnline(state, WINDOW_WAIT);
-  return html`${stepFailure(state, step, ctx)} ${listedNotes(state, listed, ctx, step)}
-    ${windowWait(state, t, step)}
-    <div class="window-actions">
-      <button
-        class="filled-button"
-        type="button"
-        ?disabled=${held(step)}
-        aria-disabled=${go.disabled}
-        aria-describedby=${go.describedBy}
-        @click=${go.click(() => {
-          runEach(
-            state,
-            step,
-            logins,
-            {
-              key: (entry) => entry.entry_id,
-              send: (entry, callWS) => markPostSeen(callWS, entry.entry_id, item.post.id),
-              sent: step.marked,
-            },
-            changed,
-          );
-        })}
-      >
-        ${icon("mdi:check")}<span>${step.busy ? t("sending") : t("markSeen")}</span>
-      </button>
-    </div>`;
+  return listedNotes(state, changes, ctx);
+}
+
+/** A post to open that is found while its window is open, as where the posts have not come yet. */
+export interface PostSource {
+  /** Aula's id of it. */
+  readonly id: string;
+  /** Its title, as far as it is known; empty where it is not. */
+  readonly title: string;
+  /** Returns the post, `wait` while it may still come, or the text saying why it cannot be shown. */
+  readonly find: () => NewsItem | "wait" | TextKey;
+  /** Whether more than one child is shown, so that it says whom it is for. */
+  readonly several: boolean;
 }
 
 /**
- * Opens a post's window: its text, what is attached to it and the groups it is shared with, and
- * the button that marks it seen, where a login allows it; nothing marks it seen but that button.
- * `key` is the opening button's `data-detail`, and `changed` is called once it is marked seen.
- * `file` names what is attached to open over it.
+ * Opens a post's window: its text, what is attached to it and the groups it is shared with. It is
+ * marked read once the user closes it or goes on from it, where a login allows it, and not where
+ * the window closes by itself or the page goes. `key` is the opening button's `data-detail`, and
+ * `changed` is called once it is marked read. `file` names what is attached to open over it.
  */
 export function openPost(
-  item: NewsItem,
-  view: NewsView,
+  source: PostSource,
   state: CardState,
   key: string,
   changed: () => void,
   file?: string,
 ): void {
-  const window: Address = { kind: "post", ids: [String(item.post.id)] };
-  const attached = new Attachments(state, window, "postfile", () => [item.post.attachments]);
-  const step: SeenStep = { busy: false, error: undefined, done: false, marked: new Set() };
+  const window: Address = { kind: "post", ids: [source.id] };
+  let item: NewsItem | undefined;
+  let words: Translate | undefined;
+  let wanted = file;
+  let files: readonly Attachment[] = [];
+  const attached = new Attachments(state, window, "postfile", () => [files]);
+  const openFile = (): void => {
+    if (wanted === undefined) return;
+    if (attached.openNamed(wanted)) state.requestUpdate();
+    else state.readdress(window);
+    wanted = undefined;
+  };
+  const shell = `${kindClass("news")} is-item`;
   state.openModal(
     key,
     (ctx, close) => {
+      const { t } = ctx;
+      words = t;
+      const found = source.find();
+      if (typeof found === "object") {
+        item ??= found;
+        files = item.post.attachments;
+        // After this render, as it changes the page's address and what is shown.
+        if (wanted !== undefined) queueMicrotask(openFile);
+      }
+      if (!item) {
+        return modal(
+          html`${head(
+            source.title === "" ? t("navNews") : aula(source.title, ctx),
+            [],
+            [],
+            ctx,
+            close,
+            kindTile("news"),
+          )}${
+            found === "wait" ? loading(t) : html`<p class="window-note">${t(found as TextKey)}</p>`
+          }`,
+          close,
+          "",
+          shell,
+        );
+      }
       const { post } = item;
       const at = formatTime(item.at, ctx.language, ctx.zone, ctx.amPm);
       const meta = [
-        ...(view.several ? [names(item.children, ctx)] : []),
+        ...(source.several ? [names(item.children, ctx)] : []),
         `${agoText(item.day, ctx)} ${at}`,
         ...(post.author ? [aula(post.author, ctx)] : []),
         ...(post.institution ? [aula(post.institution, ctx)] : []),
       ];
       return html`${modal(
-        html`${head(aula(post.title, ctx), meta, marks(item, ctx, true, step.done), ctx, close)}
+        html`${head(aula(post.title, ctx), meta, marks(item, ctx, true), ctx, close, kindTile("news"))}
         ${rich(post.html, ctx, "news-text")}
         ${section(
-          ctx.t("newsAttachments"),
+          t("newsAttachments"),
           [],
           post.attachments.length === 0 ? nothing : attached.list(post.attachments, ctx),
         )}
-        ${post.groups.length > 0 ? section(ctx.t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
-        ${seenPart(item, step, state, ctx, changed)}`,
+        ${post.groups.length > 0 ? section(t("newsGroups"), [], html`<p>${post.groups.join(", ")}</p>`) : nothing}
+        ${listed(item, state, ctx)}`,
         close,
+        "",
+        shell,
       )}${attached.over(ctx)}`;
     },
     file === undefined ? window : attached.address(file),
     (address) => attached.follows(address),
-    () => {
+    (byUser) => {
       attached.leave();
+      if (byUser && item && words) left(item, state, words, changed);
     },
   );
-  if (file !== undefined && !attached.openNamed(file)) state.readdress(window);
+}
+
+/** Returns where a post already read is found. */
+export function postSource(item: NewsItem, several: boolean): PostSource {
+  return { id: String(item.post.id), title: item.post.title, find: () => item, several };
+}
+
+/** Shows a post's row: its title, first lines and a picture of it, whom it is for and from. */
+export function postRow(
+  item: NewsItem,
+  several: boolean,
+  ctx: ViewContext,
+  state: CardState,
+  key: string,
+  open: () => void,
+): TemplateResult {
+  const { post } = item;
+  const preview = post.attachments.find((each) => each.preview !== null)?.preview;
+  return itemButton(
+    {
+      kind: "news",
+      lead: kindTile("news"),
+      title: html`<span>${aula(post.title, ctx)}</span
+        >${marks(item, ctx).map((mark) => html` ${mark}`)}`,
+      when: agoText(item.day, ctx),
+      excerpt: aula(oneLine(item.text), ctx),
+      by: byLine(item, several, ctx, state),
+      end: preview
+        ? html`<span class="item-picture">${picture(preview)}</span>`
+        : post.attachments.length > 0
+          ? icon("mdi:paperclip", "news-clip")
+          : nothing,
+      unread: item.unread ? ctx.t("newsUnread") : undefined,
+    },
+    key,
+    open,
+  );
 }
 
 /**
@@ -217,26 +261,9 @@ export function renderNews(
         const key = `post|${String(item.post.id)}`;
         return html`${weekBreak(item.day, shown[index - 1]?.day, ctx, true)}
           <li>
-            <button
-              class="news-item ${item.unread ? "is-unread" : ""}"
-              type="button"
-              aria-haspopup="dialog"
-              data-detail=${key}
-              @click=${() => {
-                openPost(item, view, state, key, changed);
-              }}
-            >
-              <span class="news-when">${agoText(item.day, ctx)}</span>
-              <span class="news-main">
-                <span class="news-title"
-                  >${aula(item.post.title, ctx)}${marks(item, ctx).map((mark) => html` ${mark}`)}</span
-                >
-                <span class="news-excerpt">${aula(oneLine(item.text), ctx)}</span>
-                ${byLine(item, view, ctx, state)}
-              </span>
-              ${item.post.attachments.length > 0 ? icon("mdi:paperclip", "news-clip") : nothing}
-              ${icon("mdi:chevron-right", "chevron-end")}
-            </button>
+            ${postRow(item, view.several, ctx, state, key, () => {
+              openPost(postSource(item, view.several), state, key, changed);
+            })}
           </li>`;
       })}
     </ul>
