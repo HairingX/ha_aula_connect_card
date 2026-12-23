@@ -223,7 +223,7 @@ describe("what is never cut", () => {
     expect(declared(hoursStyles, ".hours-when")).toContain("white-space: nowrap");
   });
 
-  it("keeps the descenders of a line trimmed to its capitals, clipping it only with a margin", () => {
+  it("keeps the descenders of a line trimmed to its capitals, clipping it with room that Safari keeps too", () => {
     const sheets = `${blocks}${next}`;
     const selectors = [
       ...sheets.matchAll(/:is\(([^)]*)\)\s*\{\s*text-box: trim-both cap alphabetic;/g),
@@ -232,8 +232,10 @@ describe("what is never cut", () => {
     );
     expect(selectors).toContain(".nx-chip-holds");
     expect(declared(blocks, ".nx-chip-holds")).toEqual(
-      expect.arrayContaining(["overflow: clip", "overflow-clip-margin: 0.3em"]),
+      expect.arrayContaining(["overflow: clip", "padding-block: 0.3em", "margin-block: -0.3em"]),
     );
+    // Safari knows no clip margin.
+    expect(sheets).not.toContain("overflow-clip-margin");
     for (const selector of selectors) {
       const overflow = declared(sheets, selector).filter((item) => item.startsWith("overflow"));
       expect(overflow, selector).not.toContain("overflow: hidden");

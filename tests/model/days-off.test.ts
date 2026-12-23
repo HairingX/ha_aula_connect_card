@@ -36,6 +36,10 @@ function overview(
   );
 }
 
+// The break each child is in or goes into, in order.
+const breaks = (view: OverviewView): unknown[] =>
+  view.children.map((item) => item.focus.daysOff?.fact);
+
 const between = (view: OverviewView, from: string, to: string): string[] =>
   view.browse?.days.filter((day) => day > from && day < to) ?? [];
 
@@ -49,36 +53,26 @@ describe("a break on the overview", () => {
       "2026-12-20",
       "2027-01-05",
     ]);
-    expect(view.daysOff?.lines).toEqual([{ children: [IDA], fact: IDA_BREAK }]);
+    expect(breaks(view)).toEqual([IDA_BREAK]);
   });
 
-  it("makes a sibling's later end a step of its own, each child with a line of its own", () => {
+  it("makes a sibling's later end a step of its own, each child with its own break", () => {
     const view = overview();
     expect(view.browse?.days.filter((day) => day > "2026-12-18")).toEqual([
       "2026-12-20",
       "2027-01-05",
       "2027-01-11",
     ]);
-    expect(view.daysOff?.lines).toEqual([
-      { children: [IDA], fact: IDA_BREAK },
-      { children: [OSKAR], fact: OSKAR_BREAK },
-    ]);
-  });
-
-  it("puts children with equal runs on one line", () => {
-    const same = (child: Child, date: string): Wire =>
-      child === OSKAR && date === "2027-01-05" ? { kind: "school" } : {};
-    const view = overview({ told: same });
-    expect(view.daysOff?.lines).toEqual([{ children: [IDA, OSKAR], fact: IDA_BREAK }]);
+    expect(breaks(view)).toEqual([IDA_BREAK, OSKAR_BREAK]);
   });
 
   it("shows the break's runs of the step's date when browsed to, and none on another day", () => {
     const step = overview({ browsed: "2026-12-20" });
     expect(step.browse?.browsed).toBe("2026-12-20");
     expect(step.children.map((item) => item.focus.day)).toEqual(["2026-12-20", "2026-12-20"]);
-    expect(step.daysOff?.lines.map((line) => line.fact.end)).toEqual(["2027-01-05", "2027-01-11"]);
-    expect(overview({ browsed: "2026-12-18" }).daysOff).toBeUndefined();
-    expect(overview({ browsed: "2027-01-05" }).daysOff).toBeUndefined();
+    expect(breaks(step)).toEqual([IDA_BREAK, OSKAR_BREAK]);
+    expect(breaks(overview({ browsed: "2026-12-18" }))).toEqual([undefined, undefined]);
+    expect(breaks(overview({ browsed: "2027-01-05" }))).toEqual([undefined, undefined]);
   });
 
   it("sits at its first date where today is before it", () => {
@@ -88,7 +82,7 @@ describe("a break on the overview", () => {
       "2026-12-19",
       "2027-01-05",
     ]);
-    expect(view.daysOff?.lines).toEqual([{ children: [IDA], fact: IDA_BREAK }]);
+    expect(breaks(view)).toEqual([IDA_BREAK]);
   });
 
   it("splits at a date not known: the break, the unknown day, the break", () => {
@@ -151,7 +145,7 @@ describe("a break on the overview", () => {
       browsed: "2027-01-04",
     });
     expect(view.browse?.browsed).toBe("2027-01-04");
-    expect(view.daysOff).toBeUndefined();
+    expect(breaks(view)).toEqual([undefined]);
   });
 
   it("shows the break whose end is not known where no date after it is attended", () => {
@@ -160,12 +154,12 @@ describe("a break on the overview", () => {
       told: (_child, date) => (date >= "2027-01-05" ? { kind: null } : {}),
     });
     expect([view.children[0]?.focus.day, view.browse]).toEqual([undefined, undefined]);
-    expect(view.daysOff?.lines).toEqual([{ children: [IDA], fact: { ...IDA_BREAK, end: null } }]);
+    expect(breaks(view)).toEqual([{ ...IDA_BREAK, end: null }]);
   });
 
   it("shows no break on the day before its end, which is tomorrow", () => {
     const view = overview({ children: [IDA], at: local("2027-01-04", "10:00") });
     expect(view.children[0]?.focus).toMatchObject({ day: "2027-01-05", reason: "tomorrow" });
-    expect(view.daysOff).toBeUndefined();
+    expect(breaks(view)).toEqual([undefined]);
   });
 });

@@ -20,12 +20,13 @@ function plain(text: string | undefined): string | undefined {
   return text?.replace(/\u2060/g, "").replace(/[\u202f\u2009\u00a0]/g, " ");
 }
 
+// What each child's tile says: its title, and the line under it.
 function box(card: Card): string[] {
-  return texts(card, ".ov-break > *").map((text) => plain(text) ?? "");
+  return texts(card, ".nx-away-title, .nx-away-until").map((text) => plain(text) ?? "");
 }
 
 function bars(card: Card): (string | null)[] {
-  return [...(card.shadowRoot?.querySelectorAll(".ov-break-bar > span") ?? [])].map((bar) =>
+  return [...(card.shadowRoot?.querySelectorAll(".nx-away-bar > span") ?? [])].map((bar) =>
     bar.getAttribute("style"),
   );
 }
@@ -35,35 +36,20 @@ function title(card: Card): string | undefined {
 }
 
 describe("a break on the overview", () => {
-  it("shows its name, its dates, the day of it with a bar, and the day the child is back", async () => {
+  it("shows its name, the day of it with a bar, and the day the child is back", async () => {
     const { card } = await mount(OVERVIEW, "christmas", { config: { children: [IDA] } });
     expect(title(card)).toBe("Tirsdag 5. januar");
-    expect(box(card)).toEqual([
-      "Juleferie",
-      "19. dec.–4. jan. · Dag 2 af 17 Tilbage tirsdag 5. januar",
-    ]);
+    expect(box(card)).toEqual(["Juleferie", "Dag 2 af 17 · Tilbage tirsdag 5. jan."]);
     expect(bars(card)).toEqual([`width: ${String((2 / 17) * 100)}%`]);
-    expect(card.shadowRoot?.querySelector(".ov-break")?.getAttribute("aria-label")).toBe(
-      "Juleferie",
-    );
   });
 
-  it("gives each child a line of its own where their breaks end on different days", async () => {
+  it("is each child's own, as their breaks may end on different days", async () => {
     const { card } = await mount(OVERVIEW, "christmas", { language: "en" });
     expect(box(card)).toEqual([
       "Juleferie",
-      "Ida · Dec 19 – Jan 4 · Day 2 of 17 Back Tuesday, January 5",
-      "Oskar · Dec 19 – Jan 10 · Day 2 of 23 Back Monday, January 11",
-    ]);
-  });
-
-  it("puts the children on one line where their breaks are the same", async () => {
-    const { card } = await mount(OVERVIEW, "christmas", {
-      day: (_child, date) => (date >= "2027-01-05" ? { kind: "school" } : undefined),
-    });
-    expect(box(card)).toEqual([
+      "Day 2 of 17 · Back Tuesday, Jan 5",
       "Juleferie",
-      "19. dec.–4. jan. · Dag 2 af 17 Tilbage tirsdag 5. januar",
+      "Day 2 of 23 · Back Monday, Jan 11",
     ]);
   });
 
@@ -80,7 +66,7 @@ describe("a break on the overview", () => {
       config: { children: [IDA] },
       day: (_child, date) => (date === "2026-12-18" ? { kind: null } : undefined),
     });
-    expect(box(card)).toEqual(["Juleferie", "Til 4. jan. Tilbage tirsdag 5. januar"]);
+    expect(box(card)).toEqual(["Juleferie", "Tilbage tirsdag 5. jan."]);
     expect(bars(card)).toEqual([]);
   });
 
@@ -89,7 +75,7 @@ describe("a break on the overview", () => {
       config: { children: [IDA] },
       day: (_child, date) => (date === "2027-01-05" ? { kind: null } : undefined),
     });
-    expect(box(card)).toEqual(["Juleferie", "Siden 19. dec. · Dag 2 Tilbage vides ikke endnu"]);
+    expect(box(card)).toEqual(["Juleferie", "Dag 2 · Tilbage vides ikke endnu"]);
     expect(bars(card)).toEqual([]);
   });
 
@@ -98,25 +84,25 @@ describe("a break on the overview", () => {
       config: { children: [IDA] },
       day: (_child, date) => (date >= "2027-01-05" ? { kind: null } : undefined),
     });
-    expect(box(card)).toEqual(["Juleferie", "Siden 19. dec. · Dag 2 Tilbage vides ikke endnu"]);
+    expect(box(card)).toEqual(["Juleferie", "Dag 2 · Tilbage vides ikke endnu"]);
     unmountAll();
     const english = await mount(OVERVIEW, "christmas", {
       config: { children: [IDA] },
       language: "en",
       day: (_child, date) => (date >= "2027-01-05" ? { kind: null } : undefined),
     });
-    expect(box(english.card)).toEqual(["Juleferie", "Since Dec 19 · Day 2 Back not known yet"]);
+    expect(box(english.card)).toEqual(["Juleferie", "Day 2 · Back not known yet"]);
   });
 
-  it("names each child's line by its own break where the breaks are named differently", async () => {
+  it("names each child's tile by its own break where the breaks are named differently", async () => {
     const { card } = await mount(OVERVIEW, "christmas", {
       day: (child) => (child.child_id === IDA ? undefined : { holiday: null }),
     });
-    expect(texts(card, ".ov-break-title")).toEqual([]);
-    expect(card.shadowRoot?.querySelector(".ov-break")?.getAttribute("aria-label")).toBe("Fri");
     expect(box(card)).toEqual([
-      "Ida · Juleferie · 19. dec.–4. jan. · Dag 2 af 17 Tilbage tirsdag 5. januar",
-      "Oskar · Fri · 19. dec.–10. jan. · Dag 2 af 23 Tilbage mandag 11. januar",
+      "Juleferie",
+      "Dag 2 af 17 · Tilbage tirsdag 5. jan.",
+      "Fri",
+      "Dag 2 af 23 · Tilbage mandag 11. jan.",
     ]);
   });
 
@@ -135,10 +121,7 @@ describe("a break on the overview", () => {
       config: { children: [IDA] },
       clock: local("2026-12-18", "15:00"),
     });
-    expect(box(card)).toEqual([
-      "Juleferie",
-      "19. dec.–4. jan. · Fra i morgen Tilbage tirsdag 5. januar",
-    ]);
+    expect(box(card)).toEqual(["Juleferie", "Fra i morgen · Tilbage tirsdag 5. jan."]);
     expect(bars(card)).toEqual(["width: 0%"]);
   });
 
@@ -149,9 +132,7 @@ describe("a break on the overview", () => {
     });
     expect(box(card)).toEqual([]);
     while (title(card) !== "Lørdag 19. december") await tap(card, '[data-detail="day-next"]');
-    expect(box(card)[1]).toBe(
-      "19. dec.–4. jan. · Fra lørdag 19. december Tilbage tirsdag 5. januar",
-    );
+    expect(box(card)[1]).toBe("Fra lørdag · Tilbage tirsdag 5. jan.");
     await tap(card, '[data-detail="day-next"]');
     expect([title(card), box(card)]).toEqual(["Tirsdag 5. januar", []]);
     await tap(card, '[data-detail="day-previous"]');
@@ -179,6 +160,57 @@ describe("a break on the overview", () => {
     });
     expect([title(card), box(card)]).toEqual(["I morgen tirsdag 5. januar", []]);
   });
+});
+
+describe("the overview while the children's days are on their way", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    reloadSelection();
+  });
+
+  // What stands on the page above and in each child's day, in order, by its class.
+  const outline = (card: Card): string[] =>
+    [
+      ...(card.shadowRoot?.querySelectorAll(".ov-main > *, .nx-panel > *, .nx-child > *") ?? []),
+    ].map((element) => element.classList.item(0) ?? "");
+
+  it.each<Look>(["board", "rows", "columns"])(
+    "keeps the heading's line, and says the break where it said the child was off or loading, in the look %s",
+    async (look) => {
+      setLook(look);
+      let told = false;
+      const isDays = (message: Record<string, unknown>): boolean =>
+        message.type === "aula_connect/day/subscribe";
+      const vacations = [IDA, 1002].map((child_id) => ({
+        id: child_id,
+        child_id,
+        title: "Ferie",
+        start: "2026-12-19",
+        end: "2027-01-05",
+      }));
+      const { card, hass } = await mount(OVERVIEW, "christmas", {
+        commands: { "aula_connect/vacation/list": () => ({ vacations }) },
+        setup: ({ connection }) => {
+          const { respond } = connection;
+          connection.respond = (message) =>
+            isDays(message) && !told ? undefined : respond?.(message);
+        },
+      });
+      await settled(card);
+      const before = outline(card);
+      expect(before[0]).toBe("ov-title-row");
+      if (look === "board") expect(box(card)[0]).toBe("Fri i dag");
+      told = true;
+      for (const { message, callback } of hass.connection.active.filter(({ message }) =>
+        isDays(message),
+      ))
+        callback(hass.connection.respond?.(message));
+      await settled(card);
+      expect(box(card)[0]).toBe("Juleferie");
+      // A line that says the data is coming becomes the tile, in its place.
+      expect(outline(card)).toEqual(before.map((each) => (each === "status" ? "nx-away" : each)));
+    },
+  );
 });
 
 describe("the homework and notes of a break's own days", () => {

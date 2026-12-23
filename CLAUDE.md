@@ -89,7 +89,7 @@ Agreed with the owner, and broken only where the owner has approved it:
   has a way back on a page without one. A tab the user chose has neither.
 - The day that matters is today while any child's day goes on - until it is checked out, does not
   come, has had its last lesson where Coming and going is not used, or its institution closes - then
-  the next school day; a break - a run of days off holding a weekday - is shown above it until the
+  the next school day; a break - a run of days off holding a weekday - is shown in each child's day until the
   day before its end, which then has its end as tomorrow, and is one step on the overview; the cards
   share one store and one clock per connection, in `src/core/`.
 - The layers stay apart: `src/model/` builds plain views from the store's data and imports no
