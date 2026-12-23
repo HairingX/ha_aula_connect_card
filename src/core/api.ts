@@ -130,7 +130,7 @@ export const API = 1;
  * The revision of `API` the cards need: they send no command or field, and read no answer field, a
  * lower one lacks.
  */
-export const REQUIRED_REVISION = 3;
+export const REQUIRED_REVISION = 4;
 
 let strict = false;
 
@@ -732,6 +732,7 @@ function childDay(item: Fields): ChildDay | undefined {
     date: item.date,
     kind: known(DAY_KINDS, item.kind),
     attends: maybe(item.attends),
+    school_day: maybe(item.school_day),
     institution: institutionDay(item.institution),
     holiday:
       holiday && isId(holiday.event_id) && text(holiday.title)

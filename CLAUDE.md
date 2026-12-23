@@ -143,6 +143,9 @@ Agreed with the owner, and broken only where the owner has approved it:
     minutes without a touch. One refused is asked again as the others are. The cards move to a new
     day and week by their own clock, as events come only on change, and subscribe again after a lost
     connection; a subscription that ends is made again where its entry is loaded.
+  - The overview's next days leave out the week plan's notes that are no homework on a day the child
+    is off (`attends` false) and its school holds no lessons (`school_day` false); a child on a
+    vacation while its class has school keeps them, as does a day where that is not known.
   - Notes and birthdays come only from a week plan: without one the cards leave them out, and say
     nothing of what is important. A lesson with a substitute says so, and one whose status is
     unknown says that; any other status says nothing.
