@@ -132,6 +132,7 @@ describe("an address", () => {
       expect(parseAddress(wrong)).toBeUndefined();
     }
     expect(formatAddress({ kind: "contact", ids: ["61", "41"] })).toBe("contact-61-41");
+    expect(parseAddress("contactpicture-61-41-ab")?.ids).toEqual(["61", "41", "ab"]);
     expect(sameAddress(parseAddress("thread-1"), parseAddress("thread-1"))).toBe(true);
     expect(sameAddress(undefined, parseAddress("thread-1"))).toBe(false);
   });

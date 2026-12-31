@@ -61,13 +61,14 @@ const ARITY = {
   hours: 1,
   presence: 1,
   contact: 2,
+  contactpicture: 3,
 } as const;
 
 /**
  * A kind of window with an address: the list of a kind of what waits for the family, a post, an album, a picture, a thread, what is attached to a
  * post or in a thread, an event or a lesson,
  * a vacation request, reporting sick, registering a vacation, a child's important notes, its
- * institution's hours, its presence, and a contact.
+ * institution's hours, its presence, a contact, and a picture of one of its people.
  */
 export type WindowKind = keyof typeof ARITY | "event";
 

@@ -8,7 +8,7 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Post } from "../../src/core/types.ts";
 import { newsView } from "../../src/model/news.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
-import { fileAt, POSTS, UNREAD } from "../fixtures/family.ts";
+import { faceAt, fileAt, POSTS, UNREAD } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { find, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -65,10 +65,10 @@ describe("the news feed", () => {
     ).toContain("Skolefoto torsdag");
     expect(all(card, ".news-clip")).toHaveLength(1);
     expect(texts(card, ".news-by > span:last-child")).toEqual([
-      "Oskar · Karen Lund",
-      "Ida og Oskar · Kontoret",
-      "Ida · Mette Juhl",
-      "Oskar · Karen Lund",
+      "Oskar, Karen Lund",
+      "Ida og Oskar, Kontoret",
+      "Ida, Mette Juhl",
+      "Oskar, Karen Lund",
     ]);
     expect(all(card, ".news-item")[2]?.querySelectorAll(".news-faces .face")).toHaveLength(1);
   });
@@ -219,6 +219,20 @@ describe("the news feed", () => {
     expect(posts).not.toHaveBeenCalled();
   });
 
+  it("shows the picture of who wrote a post beside their name, and their initials where Aula has none", async () => {
+    const { card } = await mount(NEWS, "thu-1000", {
+      commands: { "aula_connect/post/subscribe": () => POSTS },
+    });
+    const faces = (selector: string): string[] =>
+      all(card, selector).map(
+        (face) => face.querySelector("img")?.getAttribute("src") ?? face.textContent.trim(),
+      );
+    expect(faces(".news-by .person")).toContain(faceAt("Mette"));
+    expect(faces(".news-by .person")).toContain("K");
+    await tap(card, '[data-detail="post|9002"]');
+    expect(faces("dialog .detail-meta .person")).toEqual([faceAt("Mette")]);
+  });
+
   it("shows only the posts for the children shown, and then says no names", async () => {
     const { card } = await mount(NEWS, "thu-1000", {
       config: { children: [OSKAR.child_id] },
@@ -277,6 +291,7 @@ describe("reading the posts", () => {
         important_from: null,
         important_to: null,
         author: null,
+        author_picture: null,
         institution: null,
         groups: ["3.B"],
         comments: 0,

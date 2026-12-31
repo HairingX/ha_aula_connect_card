@@ -9,7 +9,15 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { galleryView } from "../../src/model/gallery.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
-import { ALBUM, ALBUMS, fileAt, mediaOf, SECOND_ENTRY, UNREAD } from "../fixtures/family.ts";
+import {
+  faceAt,
+  ALBUM,
+  ALBUMS,
+  fileAt,
+  mediaOf,
+  SECOND_ENTRY,
+  UNREAD,
+} from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, seeingUnread } from "../fixtures/week.ts";
 import { root, settled, tap, texts, windowText } from "./family-helpers.ts";
@@ -261,6 +269,11 @@ describe("an album's window", () => {
       { type: "aula_connect/album/get", entry_id: IDA.entry_id, album_id: 701, page: 0 },
     ]);
     expect(texts(card, "dialog .detail-meta")).toEqual(["onsdag 28. oktober, Karen Lund"]);
+    expect(
+      all(card, ".gallery-meta .person img, dialog .detail-meta .person img").map((face) =>
+        face.getAttribute("src"),
+      ),
+    ).toEqual([faceAt("Karen"), faceAt("Karen")]);
     expect(texts(card, "dialog .detail-labels .label")).toEqual(["7 billeder"]);
     expect(windowText(card)).toContain("3.B var i skoven og så på svampe.");
     expect(all(card, "dialog .gallery-thumb")).toHaveLength(5);
@@ -1682,6 +1695,7 @@ describe("the gallery as the card reads it", () => {
         description: "",
         time: null,
         creator: null,
+        creator_picture: null,
         thumbnails: ["a.jpg"],
         unread: 0,
       },

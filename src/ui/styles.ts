@@ -102,6 +102,70 @@ export const base = css`
     font-size: var(--aula-font-m);
     font-weight: var(--aula-bold);
   }
+  /* A person Aula names: their initials in a round, and their picture over them once it has come. */
+  .person {
+    --person: 40px;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--person);
+    height: var(--person);
+    border-radius: 50%;
+    background: var(--aula-fill-strong);
+    font-size: calc(var(--person) * 0.36);
+    font-weight: var(--aula-bold);
+    line-height: 1;
+    --mdc-icon-size: calc(var(--person) * 0.6);
+  }
+  .person.is-small {
+    --person: 22px;
+  }
+  .person.is-large {
+    --person: 144px;
+  }
+  :is(.person, .writer) {
+    position: relative;
+    overflow: hidden;
+  }
+  :is(.person, .writer) > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* As Aula shows a picture of someone: an upright school photo has the face near its top. */
+    object-position: 50% 4%;
+  }
+  :is(.person, .writer) > img[data-loaded="loaded"] {
+    background: var(--aula-surface);
+  }
+  :is(.person, .writer) > img[data-loaded="failed"] {
+    display: none;
+  }
+  .person-button {
+    display: grid;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .person-button:has(> .is-large) {
+    justify-self: center;
+    align-self: center;
+    margin-inline: auto;
+  }
+  .by-person {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aula-space-1);
+    min-width: 0;
+    vertical-align: middle;
+  }
 
   .body {
     padding: var(--aula-space-4);
@@ -3940,6 +4004,15 @@ export const family = css`
   .contact-guardian + .contact-guardian {
     margin-top: var(--aula-space-3);
   }
+  .contact-guardian-top {
+    display: flex;
+    align-items: center;
+    gap: var(--aula-space-3);
+    margin-bottom: var(--aula-space-2);
+  }
+  .contact-guardian-top .person {
+    --person: 48px;
+  }
   .contact-guardian-head {
     display: flex;
     flex-wrap: wrap;
@@ -4817,7 +4890,7 @@ export const family = css`
       background: var(--aula-fill-faint);
     }
   }
-  .news-item:is(.notif-area, .notif-item) {
+  .news-item:is(.notif-area, .notif-item, .contact-item) {
     align-items: center;
   }
   .news-item.is-plain {
@@ -4901,6 +4974,9 @@ export const family = css`
     gap: var(--aula-space-2);
     color: var(--aula-text-2);
     font-size: var(--aula-font-s);
+  }
+  .news-by .segs-in {
+    align-items: center;
   }
   .news-clip {
     flex: none;

@@ -212,12 +212,15 @@ Agreed with the owner, and broken only where the owner has approved it:
     the kind, and again when what is unread changes it; **Invitationer** are the events Aula
     Connect says await the guardian's answer (`awaits_answer`) or have a child shown that needs a
     time (`needs_booking`), each event once, the first due first.
-- What is attached to a post or a message, and an album's pictures, are shown in place by one viewer
+- What is attached to a post or a message, an album's pictures and the pictures of a contact list's
+  people are shown in place by one viewer
   (`src/ui/viewer.ts`), and saved by a plain link of Home Assistant's own origin with `download`:
   Home Assistant's apps hand any other link to the browser. A video has controls of the cards' own
   (`src/ui/player.ts`), never the browser's, which take every touch on it, a swipe too. Aula Connect gives each file's address
   and its `format`; the cards never tell a file by its name. A file's window is named in the page's
   address by the key Aula Connect's address of it ends with.
+- A person Aula names is shown by one face (`src/ui/kinds.ts`): the picture Aula Connect gives, over
+  their initials in the same space, so that nothing moves as it comes or cannot be read.
 - PDFs are drawn by pdf.js, as the apps' own browsers show none, or only its first page, within a page. Its
   library, its worker and its decoders are files of their own beside the bundle in `dist/`, copied
   from the package unchanged by `vite.config.ts` and released with it, and read only when a PDF is

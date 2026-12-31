@@ -59,6 +59,7 @@ import {
   notificationItems,
   notificationOf,
   attachedOf,
+  drawnFace,
   fileAt,
   threadOf,
   UNREAD,
@@ -458,6 +459,19 @@ const LONG_THREAD = {
     })),
   ],
 };
+
+/** The made-up people's drawn faces, by the last part of their pictures' addresses. */
+const FACES: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries({
+    Alma: "#e3c9b0",
+    Bo: "#c4d6e6",
+    Ida: "#e8d9c5",
+    Karen: "#cfe0d0",
+    Kim: "#d9cde4",
+    Mette: "#ecd3d3",
+    Sam: "#d3dcc3",
+  }).map(([name, color]) => [`face${name}`, drawnFace(color)]),
+);
 
 // A letter of two pages, as a school attaches one, written as a PDF is.
 const LETTER = pdfOf([
@@ -1490,6 +1504,13 @@ function family(width: number): Shot[] {
       then: ["dialog button.contact-way-value"],
       tag: "contact-map",
     }),
+    shot("contacts", "thu-1000", width, {
+      ...look,
+      allow: ["contacts"],
+      dialog: '[data-detail="contact|53"]',
+      then: ["dialog .person-button"],
+      tag: "contact-picture",
+    }),
     shot("presence", "thu-1000", width, { ...look, ...ABSENCE, tag: "absence" }),
     shot("presence", "thu-1000", width, {
       ...look,
@@ -2404,6 +2425,12 @@ for (const item of shots) {
     }
     // A video never comes, and so stands at its still.
     if (pathname === new URL(fileAt("c3"), DASHBOARD).pathname) return Promise.resolve();
+    const face = FACES[name];
+    if (face !== undefined)
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: decodeURIComponent(face.slice(face.indexOf(",") + 1)),
+      });
     if (pathname.startsWith("/api/aula_connect/file/"))
       return route.fulfill({ contentType: "application/pdf", body: LETTER });
     return route.fulfill({ contentType: "text/html", body: page(item) });

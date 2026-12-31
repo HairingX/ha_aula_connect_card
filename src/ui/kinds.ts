@@ -7,9 +7,10 @@
 
 import { html, nothing, type TemplateResult } from "lit/html.js";
 
+import type { ViewContext } from "../core/context.ts";
 import type { UnreadKind } from "../core/types.ts";
 import { ABSENCE_ICON, GALLERY_ICON, MESSAGES_ICON, NEWS_ICON } from "../config/family.ts";
-import { icon } from "./primitives.ts";
+import { aula, icon, settle } from "./primitives.ts";
 
 /** A kind with a colour of its own; `other` has none. */
 export type Kind = "messages" | "news" | "gallery" | "calendar" | "other";
@@ -57,11 +58,37 @@ function initials(name: string): string {
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }
 
-/** Shows who wrote, by their initials in a round, as a messaging app does; the kind's icon where no one is named. */
-export function writer(name: string | null): TemplateResult {
-  const letters = initials(name ?? "");
+// The picture lies over the initials, which stand where it has not come, or cannot be read.
+function portrait(picture: string | null): unknown {
+  return picture === null
+    ? nothing
+    : html`<img src=${picture} alt="" loading="lazy" @load=${settle} @error=${settle} />`;
+}
+
+/**
+ * Shows a person as Aula has them: their picture, else their initials in a round of the same size;
+ * an icon where no name of theirs has any.
+ */
+export function person(name: string, picture: string | null, cls = ""): TemplateResult {
+  return html`<span class="person ${cls}" aria-hidden="true"
+    >${initials(name) || icon("mdi:account")}${portrait(picture)}</span
+  >`;
+}
+
+/** Shows a person's small face and name in a line. */
+export function byPerson(name: string, picture: string | null, ctx: ViewContext): TemplateResult {
+  return html`<span class="by-person"
+    >${person(name, picture, "is-small")}<span>${aula(name, ctx)}</span></span
+  >`;
+}
+
+/**
+ * Shows who wrote, by their picture, else by their initials in a round, as a messaging app does;
+ * the kind's icon where no one is named.
+ */
+export function writer(name: string | null, picture: string | null = null): TemplateResult {
   return html`<span class="writer ${kindClass("messages")}" aria-hidden="true"
-    >${letters === "" ? icon(MESSAGES_ICON) : letters}</span
+    >${initials(name ?? "") || icon(MESSAGES_ICON)}${portrait(picture)}</span
   >`;
 }
 

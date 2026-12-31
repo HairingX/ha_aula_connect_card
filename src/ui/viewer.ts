@@ -12,7 +12,7 @@ import { html, nothing, type TemplateResult } from "lit/html.js";
 import type { ViewContext } from "../core/context.ts";
 import type { CardState } from "./card.ts";
 import { controlsOf, newFilm, play, videoOf, withVideo, type Film } from "./player.ts";
-import { icon } from "./primitives.ts";
+import { icon, settle } from "./primitives.ts";
 import { transformOf, Zoom, type Hooks } from "./zoom.ts";
 
 /** A picture or a video to look at, every address of it Home Assistant's own. */
@@ -105,11 +105,6 @@ export function leaveLook(look: Look): void {
   look.film = newFilm();
   look.entering = "";
   if (document.fullscreenElement) void document.exitFullscreen();
-}
-
-// Marks a picture once it came or failed, so that the grey box under it stops shimmering.
-function settle(event: Event): void {
-  (event.currentTarget as HTMLElement).dataset.loaded = event.type === "load" ? "loaded" : "failed";
 }
 
 /** Shows a picture of a tile, read only once it comes near the screen. */

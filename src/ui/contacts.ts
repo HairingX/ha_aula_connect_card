@@ -1,7 +1,7 @@
 /**
  * The contact lists' template: the groups the children are in as one list to choose from, a search
- * by a child's name or a guardian's, the children of the group chosen a line each with their
- * guardians, and how to reach each guardian in the child's window.
+ * by a child's name or a guardian's, the children of the group chosen a line each with their face and
+ * their guardians, and the pictures of them and how to reach each guardian in the child's window.
  *
  * @packageDocumentation
  */
@@ -12,7 +12,10 @@ import type { ViewContext } from "../core/context.ts";
 import type { TextKey } from "../core/i18n.ts";
 import type { Child, ContactChild, ContactGroup, ContactGuardian } from "../core/types.ts";
 import { findContacts, groupSections, type GroupItem, type GroupsView } from "../model/contacts.ts";
-import type { CardState, ModalRender } from "./card.ts";
+import type { Address } from "./address.ts";
+import { Attachments, type Kept } from "./attachments.ts";
+import type { CardState } from "./card.ts";
+import { person } from "./kinds.ts";
 import type { Load } from "./loads.ts";
 import {
   apiError,
@@ -39,6 +42,8 @@ export interface ContactsChoice {
   readonly choose: (item: GroupItem) => void;
   /** Searches for something else. */
   readonly search: (query: string) => void;
+  /** Opens the window of a child of `item` from the button whose `data-detail` is `key`. */
+  readonly open: (item: GroupItem, child: ContactChild, key: string) => void;
 }
 
 // "Mor Anne Hansen · Far Andreas Hansen", each guardian with what they are to the child, where told.
@@ -170,88 +175,147 @@ function guardianWays(
       </p>`;
 }
 
-// A child's window: each of its guardians, with what they are to the child and how to reach them.
-function contactWindow(child: ContactChild, group: ContactGroup, state: CardState): ModalRender {
-  const open = new Set<number>();
-  return (ctx, close) =>
-    modal(
-      html`${head(aula(child.name, ctx), [aula(group.name, ctx)], [], ctx, close)}
-      ${
-        child.guardians.length > 0
-          ? child.guardians.map(
-              (guardian) =>
-                html`<section class="contact-guardian">
-                  <h3 class="contact-guardian-head">
-                    <span class="contact-guardian-name">${aula(guardian.name, ctx)}</span>
-                    ${
-                      guardian.relation
-                        ? html`<span class="contact-guardian-relation"
-                            >${aula(guardian.relation, ctx)}</span
-                          >`
-                        : nothing
-                    }
-                  </h3>
-                  ${guardianWays(guardian, open, state, ctx)}
-                </section>`,
-            )
-          : html`<p class="window-note">
-              ${icon("mdi:account-question-outline")}<span>${ctx.t("contactsNoGuardians")}</span>
-            </p>`
-      }`,
-      close,
-    );
+// The people of a child's window Aula has a picture of, the child first, each as a file to look at and save.
+function portraits(child: ContactChild): readonly Kept[] {
+  return [child, ...child.guardians].flatMap(({ name, picture }) =>
+    picture === null
+      ? []
+      : [{ name, kind: "media", format: "picture", file: picture, preview: null, url: null }],
+  );
 }
 
-/** Opens a child's window with its guardians, as the page's address names it. */
-export function openContact(
+// A person's face, which opens their picture on the whole screen where Aula has one.
+function face(
+  who: ContactChild | ContactGuardian,
+  cls: string,
+  pictures: Attachments,
+  all: readonly Kept[],
+  ctx: ViewContext,
+): TemplateResult {
+  const shown = person(who.name, who.picture, cls);
+  const file = all.find((each) => each.file === who.picture);
+  return file
+    ? html`<button
+        class="person-button"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label=${ctx.t("contactsPicture", { name: who.name })}
+        @click=${pictures.tapped(file, all)}
+      >
+        ${shown}
+      </button>`
+    : shown;
+}
+
+// A child's window: its picture, and each of its guardians, with what they are to the child and how
+// to reach them.
+function contactParts(
   child: ContactChild,
   group: ContactGroup,
+  open: Set<number>,
+  pictures: Attachments,
+  all: readonly Kept[],
   state: CardState,
-  key: string,
-): void {
-  state.openModal(key, contactWindow(child, group, state), {
-    kind: "contact",
-    ids: [String(group.id), String(child.id)],
-  });
+  ctx: ViewContext,
+  close: () => void,
+): TemplateResult {
+  return html`${head(aula(child.name, ctx), [aula(group.name, ctx)], [], ctx, close)}
+  ${child.picture === null ? nothing : face(child, "is-large", pictures, all, ctx)}
+  ${
+    child.guardians.length > 0
+      ? child.guardians.map(
+          (guardian) =>
+            html`<section class="contact-guardian">
+              <div class="contact-guardian-top">
+                ${face(guardian, "", pictures, all, ctx)}
+                <h3 class="contact-guardian-head">
+                  <span class="contact-guardian-name">${aula(guardian.name, ctx)}</span>
+                  ${
+                    guardian.relation
+                      ? html`<span class="contact-guardian-relation"
+                          >${aula(guardian.relation, ctx)}</span
+                        >`
+                      : nothing
+                  }
+                </h3>
+              </div>
+              ${guardianWays(guardian, open, state, ctx)}
+            </section>`,
+        )
+      : html`<p class="window-note">
+          ${icon("mdi:account-question-outline")}<span>${ctx.t("contactsNoGuardians")}</span>
+        </p>`
+  }`;
+}
+
+/** Where a child to open is found: at once, or once its group's list is read. */
+export interface ContactSource {
+  /** Aula's id of the child. */
+  readonly id: number;
+  /** The group it is in. */
+  readonly group: ContactGroup;
+  /** Returns the group's list as it stands. */
+  readonly current: () => Load<ContactChild[]> | undefined;
+  /** What reads the list again. */
+  readonly refresh: () => Refresh;
 }
 
 /**
- * Opens the window of a child whose group's list could not be read: that it could not, with
- * **Refresh**, and the child once the list is read; `current` gives the list as it stands, and
- * `refresh` what reads it again.
+ * Opens a child's window with its guardians, as the page's address names it. Where the group's list
+ * could not be read, the window says so, with **Refresh**, and shows the child once the list is
+ * read. `picture` names the picture of one of them to open over it.
  */
-export function openUnreadContact(
-  group: ContactGroup,
-  id: number,
-  current: () => Load<ContactChild[]> | undefined,
-  refresh: () => Refresh,
+export function openContact(
+  source: ContactSource,
   state: CardState,
   key: string,
+  picture?: string,
 ): void {
-  let shown: ModalRender | undefined;
+  const { group, id } = source;
+  const window: Address = { kind: "contact", ids: [String(group.id), String(id)] };
+  const open = new Set<number>();
+  let child: ContactChild | undefined;
+  let faces: readonly Kept[] = [];
+  const pictures = new Attachments(state, window, "contactpicture", () => [faces], true);
+  const openPicture = (named: string): void => {
+    if (pictures.openNamed(named)) state.requestUpdate();
+    else state.readdress(window);
+  };
   state.openModal(
     key,
     (ctx, close) => {
       const { t } = ctx;
-      const load = current();
-      const again = refresh();
-      const contact = load?.data?.find((found) => found.id === id);
-      if (contact && !again.busy) {
-        shown ??= contactWindow(contact, group, state);
-        return shown(ctx, close);
+      if (!child) {
+        const load = source.current();
+        const again = source.refresh();
+        child = load?.data?.find((found) => found.id === id);
+        if (!child) {
+          const status =
+            load?.loading !== false || again.busy
+              ? loading(t)
+              : load.error === undefined
+                ? html`<p class="window-note">${t("addressGone")}</p>`
+                : apiError(load.error, t);
+          return modal(
+            html`${head(t("navContacts"), [], [], ctx, close)}${status}${refreshButton(again, t)}`,
+            close,
+          );
+        }
+        faces = portraits(child);
+        // After this render, as it changes the page's address and what is shown.
+        if (picture !== undefined) {
+          queueMicrotask(() => {
+            openPicture(picture);
+          });
+        }
       }
-      const status =
-        load?.loading !== false || again.busy
-          ? loading(t)
-          : load.error === undefined
-            ? html`<p class="window-note">${t("addressGone")}</p>`
-            : apiError(load.error, t);
-      return modal(
-        html`${head(t("navContacts"), [], [], ctx, close)}${status}${refreshButton(again, t)}`,
-        close,
-      );
+      return html`${modal(contactParts(child, group, open, pictures, faces, state, ctx, close), close)}${pictures.over(ctx)}`;
     },
-    { kind: "contact", ids: [String(group.id), String(id)] },
+    picture === undefined ? window : pictures.address(picture),
+    (address) => pictures.follows(address),
+    () => {
+      pictures.leave();
+    },
   );
 }
 
@@ -311,7 +375,6 @@ export function renderContacts(
   shown: readonly Child[],
   choice: ContactsChoice,
   ctx: ViewContext,
-  state: CardState,
   refresh: Refresh,
 ): TemplateResult {
   const { t } = ctx;
@@ -361,14 +424,15 @@ export function renderContacts(
                 const line = guardians(contact);
                 return html`<li>
                   <button
-                    class="news-item"
+                    class="news-item contact-item"
                     type="button"
                     aria-haspopup="dialog"
                     data-detail=${key}
                     @click=${() => {
-                      openContact(contact, group.group, state, key);
+                      choice.open(group, contact, key);
                     }}
                   >
+                    ${person(contact.name, contact.picture)}
                     <span class="news-main">
                       <span class="news-title">
                         ${aula(contact.name, ctx)}

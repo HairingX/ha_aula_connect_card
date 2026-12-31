@@ -182,6 +182,11 @@ export function faceImage(face: Face, cls = ""): TemplateResult {
       >`;
 }
 
+/** Marks a picture once it came or failed, so that what stands under it meanwhile gives way or stays. */
+export function settle(event: Event): void {
+  (event.currentTarget as HTMLElement).dataset.loaded = event.type === "load" ? "loaded" : "failed";
+}
+
 /** Returns the name a guardian's entry is shown by: the guardian's, else the entry's id. */
 export function guardianName(entry: Child): string {
   return entry.guardian || entry.entry_id;

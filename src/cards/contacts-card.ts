@@ -17,7 +17,7 @@ import { resolveImportantConfig } from "../config/family.ts";
 import { groupsView, type GroupItem } from "../model/contacts.ts";
 import { familyView, sourcesOf, type FamilyView } from "../model/family.ts";
 import { AulaCard } from "../ui/card.ts";
-import { openContact, openUnreadContact, renderContacts } from "../ui/contacts.ts";
+import { openContact, renderContacts, type ContactSource } from "../ui/contacts.ts";
 import type { Load } from "../ui/loads.ts";
 import type { Refresh } from "../ui/primitives.ts";
 import { base, blocks, details, family } from "../ui/styles.ts";
@@ -31,7 +31,7 @@ function keyOf(item: GroupItem): string {
 export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> {
   /** The card's styles. */
   static override styles = base + blocks + details + family;
-  protected override windows = ["contact"] as const;
+  protected override windows = ["contact", "contactpicture"] as const;
   readonly #contacts = this.loads<ContactChild[]>();
   #group: number | undefined;
   /** How many times each group's list was opened by a tap, by its key. */
@@ -95,6 +95,12 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
       this.#contacts.get(keyOf(group), String(this.#opened.get(keyOf(group)) ?? 0), () =>
         fetchContacts(this.callWS, group.entry.entry_id, group.group.id),
       );
+    const source = (item: GroupItem, id: number): ContactSource => ({
+      id,
+      group: item.group,
+      current: () => this.#shown,
+      refresh: () => this.#refresh(logins),
+    });
     // A child the page's address names opens in its group, once the group's children have come.
     this.follow((address) => {
       if (!groups) return "addressNotShared";
@@ -107,23 +113,11 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
         return "wait";
       }
       if (contacts?.loading !== false) return "wait";
-      const contact = contacts.data?.find((found) => String(found.id) === address.ids[1]);
-      if (contact) {
-        return () => {
-          openContact(contact, named.group, this, `contact|${String(contact.id)}`);
-        };
-      }
       const id = Number(address.ids[1]);
-      if (contacts.error === undefined || !Number.isInteger(id)) return "addressGone";
+      const listed = contacts.data?.some((found) => found.id === id) ?? false;
+      if (!listed && (contacts.error === undefined || !Number.isInteger(id))) return "addressGone";
       return () => {
-        openUnreadContact(
-          named.group,
-          id,
-          () => this.#shown,
-          () => this.#refresh(logins),
-          this,
-          `contact|${String(id)}`,
-        );
+        openContact(source(named, id), this, `contact|${String(id)}`, address.ids[2]);
       };
     });
     this.#shown = contacts;
@@ -143,9 +137,11 @@ export class AulaConnectContactsCard extends AulaCard<CommonConfig, FamilyView> 
           this.#query = query;
           this.requestUpdate();
         },
+        open: (item, contact, key) => {
+          openContact(source(item, contact.id), this, key);
+        },
       },
       ctx,
-      this,
       this.#refresh(logins),
     );
   }
