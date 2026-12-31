@@ -185,7 +185,7 @@ function messageRow(
     return html`<li class="msg-note">${[ctx.t(note), time].filter(Boolean).join(" · ")}</li>`;
   }
   return html`<li class="msg-line ${message.from.own ? "is-own" : ""}">
-    ${message.from.own ? nothing : writer(message.from.name)}
+    ${message.from.own ? nothing : writer(message.from.name, message.from.picture)}
     <div class="msg ${message.from.own ? "is-own" : ""}">
       <span class="msg-head"
         ><span class="msg-from">${aula(sender(message, ctx), ctx)}</span

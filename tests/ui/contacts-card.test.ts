@@ -8,7 +8,7 @@ import { reloadSelection } from "../../src/core/selection.ts";
 import type { Child } from "../../src/core/types.ts";
 import { findContacts, groupSections, groupsView } from "../../src/model/contacts.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
-import { CONTACT_GROUPS, CONTACTS, SECOND_ENTRY } from "../fixtures/family.ts";
+import { CONTACT_GROUPS, CONTACTS, faceAt, SECOND_ENTRY } from "../fixtures/family.ts";
 import { all, mount, unmountAll } from "../fixtures/mount.ts";
 import { CHILDREN, EVERY_CHANGE } from "../fixtures/week.ts";
 import { find, root, settled, tap, texts, type, windowText } from "./family-helpers.ts";
@@ -364,6 +364,97 @@ describe("the contact lists", () => {
   });
 });
 
+describe("the pictures of the people in a contact list", () => {
+  const srcs = (card: Parameters<typeof root>[0], selector: string): (string | null)[] =>
+    all(card, selector).map((image) => image.getAttribute("src"));
+  const opened = async (address = ""): ReturnType<typeof mount> => {
+    history.replaceState(null, "", `/aula/contacts${address}`);
+    return mount(CONTACTS_CARD, "thu-1000", { children: ALLOWING, commands: commands() });
+  };
+
+  afterEach(() => {
+    history.replaceState(null, "", "/");
+  });
+
+  it("stand beside each child's name, and its initials where Aula has none", async () => {
+    const { card } = await opened();
+    expect(
+      all(card, ".news-item .person").map(
+        (face) => face.querySelector("img")?.getAttribute("src") ?? face.textContent.trim(),
+      ),
+    ).toEqual([faceAt("Alma"), faceAt("Bo"), "EE", faceAt("Ida"), "MS"]);
+  });
+
+  it("give way to the initials under them where one cannot be read", async () => {
+    const { card } = await opened();
+    const [face] = all(card, ".news-item .person img");
+    present(face).dispatchEvent(new Event("error"));
+    expect(present(face).getAttribute("data-loaded")).toBe("failed");
+    expect(present(present(face).parentElement).textContent).toContain("AH");
+  });
+
+  it("leave an icon where a name has no letter to begin with", async () => {
+    const { card } = await mount(CONTACTS_CARD, "thu-1000", {
+      children: ALLOWING,
+      commands: commands({
+        "aula_connect/contact_group/get": () => ({
+          ...CONTACTS,
+          children: [{ ...CONTACTS.children[2], name: "3 4" }],
+        }),
+      }),
+    });
+    expect(all(card, ".news-item .person ha-icon")).toHaveLength(1);
+  });
+
+  it("stand in the child's window, the child's large at the top and each guardian's beside the name", async () => {
+    const { card } = await opened();
+    await tap(card, '[data-detail="contact|53"]');
+    expect(srcs(card, "dialog .person.is-large img")).toEqual([faceAt("Alma")]);
+    expect(srcs(card, "dialog .contact-guardian .person img")).toEqual([faceAt("Kim")]);
+    expect(
+      all(card, "dialog .person-button").map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Vis billedet af Alma Hansen", "Vis billedet af Kim Hansen"]);
+    await tap(card, "dialog .detail-close");
+    await tap(card, '[data-detail="contact|54"]');
+    expect(all(card, "dialog .person")).toEqual([]);
+  });
+
+  it("open on the whole screen on a tap, named after the person, to be saved, and lead back to the child", async () => {
+    const { card } = await opened();
+    await tap(card, '[data-detail="contact|53"]');
+    await tap(card, "dialog .person-button");
+    expect(location.search).toBe("?aula=contactpicture-61-53-faceAlma");
+    expect(texts(card, "dialog.viewer .viewer-count")).toEqual(["Alma Hansen"]);
+    const save = present(root(card).querySelector("dialog.viewer a[download]"));
+    expect([save.getAttribute("href"), save.getAttribute("download")]).toEqual([
+      faceAt("Alma"),
+      "Alma Hansen",
+    ]);
+    await tap(card, "dialog .viewer-step.is-next");
+    expect(texts(card, "dialog.viewer .viewer-count")).toEqual(["Kim Hansen"]);
+    await tap(card, 'dialog.viewer [aria-label="Tilbage"]');
+    expect(all(card, "dialog.viewer")).toEqual([]);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Alma Hansen"]);
+    expect(location.search).toBe("?aula=contact-61-53");
+  });
+
+  it("open from the page's address, and the child alone where the picture is there no more", async () => {
+    const { card } = await opened("?aula=contactpicture-61-53-faceKim");
+    expect(texts(card, "dialog.viewer .viewer-count")).toEqual(["Kim Hansen"]);
+    // Another child of the same group has a window of its own.
+    history.pushState(null, "", "/aula/contacts?aula=contact-61-51");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await settled(card);
+    expect(all(card, "dialog.viewer")).toEqual([]);
+    expect(texts(card, "dialog .detail-title")).toEqual(["Bo Sample"]);
+    unmountAll();
+    const { card: gone } = await opened("?aula=contactpicture-61-53-faceZoe");
+    expect(all(gone, "dialog.viewer")).toEqual([]);
+    expect(texts(gone, "dialog .detail-title")).toEqual(["Alma Hansen"]);
+    expect(location.search).toBe("?aula=contact-61-53");
+  });
+});
+
 describe("the contact lists as the card reads them", () => {
   it("shows a group two logins share once, through the first, and only those of the children shown", () => {
     const second = present(SECOND_ENTRY[0]);
@@ -449,12 +540,13 @@ describe("the contact lists as the card reads them", () => {
         61,
       ),
     ).resolves.toEqual([
-      { id: 4, own: true, name: "Al", first_name: "", guardians: [] },
+      { id: 4, own: true, name: "Al", first_name: "", picture: null, guardians: [] },
       {
         id: 5,
         own: false,
         name: "Bo",
         first_name: "",
+        picture: null,
         guardians: [
           {
             id: 6,
@@ -466,6 +558,7 @@ describe("the contact lists as the card reads them", () => {
             mobile_phone: null,
             work_phone: null,
             email: null,
+            picture: null,
           },
         ],
       },

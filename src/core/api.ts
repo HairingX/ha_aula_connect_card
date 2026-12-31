@@ -130,7 +130,7 @@ export const API = 1;
  * The revision of `API` the cards need: they send no command or field, and read no answer field, a
  * lower one lacks.
  */
-export const REQUIRED_REVISION = 4;
+export const REQUIRED_REVISION = 5;
 
 let strict = false;
 
@@ -2245,6 +2245,7 @@ function post(item: Fields): Post | undefined {
     important_from: dayOrNull(item.important_start),
     important_to: lastDay(item.important_end),
     author: or(item.author, null),
+    author_picture: link(item.author_picture),
     institution: or(item.institution_name, null),
     groups: list(item.groups).filter(text),
     comments: count(item.comment_count),
@@ -2270,6 +2271,7 @@ function album(item: Fields): Album | undefined {
     description: or(item.description, ""),
     time: link(item.time),
     creator: link(fields(item.creator)?.name),
+    creator_picture: link(item.creator_picture),
     thumbnails: list(item.thumbnails).filter((url): url is string => text(url) && url !== ""),
     unread: count(item.unseen_count),
   };
@@ -2410,6 +2412,7 @@ function threadMessage(item: Fields): ThreadMessage | undefined {
       name: link(from?.name),
       role: or(from?.role, ""),
       own: from?.own === true,
+      picture: link(from?.picture),
     },
     attachments: items(item.attachments, attachment),
     unread: item.unread === true,
@@ -2631,6 +2634,7 @@ function guardian(item: Fields): ContactGuardian | undefined {
     mobile_phone: link(item.mobile_phone),
     work_phone: link(item.work_phone),
     email: link(item.email),
+    picture: link(item.picture),
   };
 }
 
@@ -2641,6 +2645,7 @@ function contactChild(item: Fields): ContactChild | undefined {
     own: item.own === true,
     name: or(item.name, ""),
     first_name: or(item.first_name, ""),
+    picture: link(item.picture),
     guardians: items(item.guardians, guardian),
   };
 }

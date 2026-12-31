@@ -47,7 +47,7 @@ import {
   WINDOW_WAIT,
   type Step,
 } from "./outcome.ts";
-import { kindClass, kindTile } from "./kinds.ts";
+import { byPerson, kindClass, kindTile } from "./kinds.ts";
 import {
   leaveLook,
   newLook,
@@ -666,7 +666,7 @@ export function openAlbum(
       const day = item.day ?? (at ? dayOf(at, ctx.zone) : null);
       const meta = [
         ...(day ? [formatDay(day, ctx.language)] : []),
-        ...(album.creator ? [aula(album.creator, ctx)] : []),
+        ...(album.creator ? [byPerson(album.creator, album.creator_picture, ctx)] : []),
       ];
       // Until the first page tells how many pictures it has, or where it could not be read, a grey
       // label holds the count's place.
@@ -756,6 +756,7 @@ export function openAlbumById(
     description: "",
     time: null,
     creator: null,
+    creator_picture: null,
     thumbnails: [],
     unread: 0,
   };
@@ -774,10 +775,12 @@ export function albumTile(
   open: () => void,
 ): TemplateResult {
   const whole = "album" in item ? item : undefined;
-  const { thumbnails, title, creator } =
-    "album" in item ? item.album : { thumbnails: [], title: item.title, creator: null };
+  const { thumbnails, title, creator, creator_picture } =
+    "album" in item
+      ? item.album
+      : { thumbnails: [], title: item.title, creator: null, creator_picture: null };
   const about = [
-    ...(creator ? [aula(creator, ctx)] : []),
+    ...(creator ? [byPerson(creator, creator_picture, ctx)] : []),
     ...(whole?.day ? [formatShortDate(whole.day, ctx.language)] : []),
   ];
   // Three pictures tell more of an album than one; two would leave a hole.

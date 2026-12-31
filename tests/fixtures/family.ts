@@ -15,6 +15,11 @@ export function fileAt(key: string): string {
   return `/api/aula_connect/file/entry-a/${key}?authSig=x`;
 }
 
+/** The address of the picture of the person whose first name is `name`, as Aula Connect signs it. */
+export function faceAt(name: string): string {
+  return fileAt(`face${name}`);
+}
+
 /** What is attached to a message as `aula_connect/thread/get` answers it, nothing said of it empty. */
 export function attachedOf(fields: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -234,6 +239,7 @@ export const POSTS = {
       important_start: "2026-10-28",
       important_end: "2026-10-31",
       author: "Kontoret",
+      author_picture: null,
       institution_name: "Bakkedal Skole",
       groups: ["Hele skolen"],
       comment_count: 0,
@@ -250,6 +256,7 @@ export const POSTS = {
       important_start: null,
       important_end: null,
       author: "Mette Juhl",
+      author_picture: faceAt("Mette"),
       institution_name: "Bakkedal Skole",
       groups: ["3.B", "4.A", "5.A"],
       comment_count: 2,
@@ -276,6 +283,7 @@ export const POSTS = {
       important_start: null,
       important_end: null,
       author: "Karen Lund",
+      author_picture: faceAt("Karen"),
       institution_name: "Bakkedal Skole",
       groups: ["3.B"],
       comment_count: 0,
@@ -342,6 +350,7 @@ export const ALBUMS = {
       description: "3.B var i skoven og så på svampe.",
       time: "2026-10-28T13:00:00+01:00",
       creator: { name: "Karen Lund", role: "teacher" },
+      creator_picture: faceAt("Karen"),
       thumbnails: [picture(120, "hills")],
       unseen_count: 2,
     },
@@ -351,6 +360,7 @@ export const ALBUMS = {
       description: "",
       time: "2026-10-16T12:00:00+02:00",
       creator: { name: "Bo Holm", role: null },
+      creator_picture: null,
       thumbnails: [picture(30)],
       unseen_count: 0,
     },
@@ -360,6 +370,7 @@ export const ALBUMS = {
       description: "",
       time: null,
       creator: null,
+      creator_picture: null,
       thumbnails: [],
       unseen_count: 0,
     },
@@ -464,7 +475,7 @@ export const THREAD_MESSAGES = {
       kind: "message",
       time: "2026-10-29T08:15:00+01:00",
       html: "<p>Husk gummistøvler og madpakke.</p>",
-      from: { name: "Karen Lund", role: "employee", own: false },
+      from: { name: "Karen Lund", role: "employee", own: false, picture: faceAt("Karen") },
       attachments: [],
     },
     {
@@ -472,7 +483,7 @@ export const THREAD_MESSAGES = {
       kind: "message",
       time: "2026-10-28T19:30:00+01:00",
       html: "<p>Skal de have regntøj med?</p>",
-      from: { name: "Mette Jensen", role: "guardian", own: false },
+      from: { name: "Mette Jensen", role: "guardian", own: false, picture: null },
       attachments: [],
     },
     {
@@ -480,7 +491,7 @@ export const THREAD_MESSAGES = {
       kind: "recipients_added",
       time: "2026-10-28T12:00:00+01:00",
       html: "",
-      from: { name: null, role: "", own: false },
+      from: { name: null, role: "", own: false, picture: null },
       attachments: [],
     },
     {
@@ -488,7 +499,7 @@ export const THREAD_MESSAGES = {
       kind: "message",
       time: "2026-10-28T11:00:00+01:00",
       html: "<p>Vi glæder os.</p>",
-      from: { name: "Lise Testesen", role: "guardian", own: true },
+      from: { name: "Lise Testesen", role: "guardian", own: true, picture: null },
       attachments: [],
     },
   ],
@@ -521,6 +532,7 @@ const SAM = {
   mobile_phone: "12 34 56 78",
   work_phone: "87 65 43 21",
   email: "sam@example.org",
+  picture: faceAt("Sam"),
 };
 
 /**
@@ -535,6 +547,7 @@ export const CONTACTS = {
       own: false,
       name: "Alma Hansen",
       first_name: "Alma",
+      picture: faceAt("Alma"),
       guardians: [
         {
           id: 42,
@@ -543,22 +556,45 @@ export const CONTACTS = {
           relation: "",
           ...NOT_SHOWN,
           home_phone: "11 22 33 44",
+          picture: faceAt("Kim"),
         },
-        { id: 43, name: "Ulla Ukendt", first_name: "Ulla", relation: "Mor", ...NOT_SHOWN },
+        {
+          id: 43,
+          name: "Ulla Ukendt",
+          first_name: "Ulla",
+          relation: "Mor",
+          ...NOT_SHOWN,
+          picture: null,
+        },
       ],
     },
-    { id: 51, own: false, name: "Bo Sample", first_name: "Bo", guardians: [SAM] },
-    { id: 54, own: false, name: "Ea Enlig", first_name: "Ea", guardians: [] },
+    {
+      id: 51,
+      own: false,
+      name: "Bo Sample",
+      first_name: "Bo",
+      picture: faceAt("Bo"),
+      guardians: [SAM],
+    },
+    { id: 54, own: false, name: "Ea Enlig", first_name: "Ea", picture: null, guardians: [] },
     {
       id: 1001,
       own: true,
       name: "Ida Testesen",
       first_name: "Ida",
+      picture: faceAt("Ida"),
       guardians: [
-        { id: 44, name: "Lene Testesen", first_name: "Lene", relation: "Mor", ...NOT_SHOWN },
+        {
+          id: 44,
+          name: "Lene Testesen",
+          first_name: "Lene",
+          relation: "Mor",
+          ...NOT_SHOWN,
+          picture: null,
+        },
       ],
     },
-    { id: 52, own: false, name: "Mo Sample", first_name: "", guardians: [SAM] },
+    { id: 52, own: false, name: "Mo Sample", first_name: "", picture: null, guardians: [SAM] },
   ],
 };
 

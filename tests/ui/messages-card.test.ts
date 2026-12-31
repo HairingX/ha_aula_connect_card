@@ -16,6 +16,7 @@ import { messagesView } from "../../src/model/messages.ts";
 import { firstUnread } from "../../src/ui/messages.ts";
 import { present, sendingOffContract, wsError } from "../fake-hass.ts";
 import {
+  faceAt,
   MESSAGE_THREADS,
   SECOND_ENTRY,
   THREAD_MESSAGES,
@@ -208,6 +209,20 @@ describe("a thread's window", () => {
     ]);
   });
 
+  it("shows the picture of who wrote a message, and their initials where Aula has none", async () => {
+    const { card } = await mount(MESSAGES, "thu-1000", {
+      children: READING,
+      commands: commands(),
+    });
+    await tap(card, '[data-detail="thread|601"]');
+    await settled(card);
+    expect(
+      all(card, "dialog .msg-line .writer").map(
+        (face) => face.querySelector("img")?.getAttribute("src") ?? face.textContent.trim(),
+      ),
+    ).toEqual(["MJ", faceAt("Karen")]);
+  });
+
   it("opens at the newest message once it is on the page, and again once a reply has come back", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
@@ -232,7 +247,7 @@ describe("a thread's window", () => {
       kind: "message",
       time: "2026-10-29T10:00:00+01:00",
       html: "<p>Ja.</p>",
-      from: { name: "Ida Hansen", role: "guardian", own: true },
+      from: { name: "Ida Hansen", role: "guardian", own: true, picture: null },
       attachments: [],
     };
     let replied = false;
@@ -308,7 +323,7 @@ describe("a thread's window", () => {
         kind: "message" as const,
         time: "",
         html: "",
-        from: { name: null, role: "", own: false },
+        from: { name: null, role: "", own: false, picture: null },
         attachments: [],
         unread: unread.includes(id),
       }));
@@ -424,7 +439,7 @@ describe("a thread's window", () => {
       kind: index === 3 ? "message_deleted" : "message",
       time: index === 2 ? "soon" : "2026-10-28T11:00:00+01:00",
       html: "<p>Hej</p>",
-      from: { name: null, role, own: false },
+      from: { name: null, role, own: false, picture: null },
     }));
     const { card } = await mount(MESSAGES, "thu-1000", {
       children: READING,
@@ -760,7 +775,7 @@ describe("the messages as the card reads them", () => {
           kind: "unknown",
           time: "2026-10-29T08:00:00+01:00",
           html: "",
-          from: { name: null, role: "", own: false },
+          from: { name: null, role: "", own: false, picture: null },
           attachments: [
             {
               name: "Brev.pdf",

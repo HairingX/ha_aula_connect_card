@@ -935,6 +935,8 @@ export interface Post {
   important_to: Day | null;
   /** Who wrote it. */
   author: string | null;
+  /** The author's picture, at Home Assistant's address; null where Aula has none. */
+  author_picture: string | null;
   /** The institution its author is at. */
   institution: string | null;
   /** The groups it is shared with, by name. */
@@ -975,6 +977,8 @@ export interface MessageSender {
   role: string;
   /** Whether the guardian wrote it. */
   own: boolean;
+  /** Their picture, at Home Assistant's address; null where Aula has none. */
+  picture: string | null;
 }
 
 /**
@@ -1037,6 +1041,8 @@ export interface Album {
   time: string | null;
   /** Who made it, by name. */
   creator: string | null;
+  /** The picture of who made it, at Home Assistant's address; null where Aula has none. */
+  creator_picture: string | null;
   /** Small pictures of it, at Home Assistant's addresses, which the browser keeps a week. */
   thumbnails: string[];
   /** How many of its pictures Aula counts unseen by the guardian. */
@@ -1141,6 +1147,8 @@ export interface ContactGuardian {
   work_phone: string | null;
   /** Their email; null where not shown. */
   email: string | null;
+  /** Their picture, at Home Assistant's address; null where Aula has none. */
+  picture: string | null;
 }
 
 /** A child of a group's contact list, with its guardians. */
@@ -1153,6 +1161,8 @@ export interface ContactChild {
   name: string;
   /** The child's first name. */
   first_name: string;
+  /** The child's picture, at Home Assistant's address; null where Aula has none. */
+  picture: string | null;
   /** The child's guardians, as Aula lists them. */
   guardians: ContactGuardian[];
 }

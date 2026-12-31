@@ -301,6 +301,7 @@ const TEXTS = {
   contactsSearch: ["Search by child or parent", "Søg efter barn eller forælder"],
   contactsNone: ["No contacts", "Ingen kontakter"],
   contactsOwn: ["Your child", "Jeres barn"],
+  contactsPicture: ["Show the picture of {name}", "Vis billedet af {name}"],
   contactsNoMatch: ["No one matches “{query}”", "Ingen matcher “{query}”"],
   contactsNoGroups: ["The children are in no group", "Børnene er ikke i nogen gruppe"],
   contactsGroup: ["Group", "Gruppe"],

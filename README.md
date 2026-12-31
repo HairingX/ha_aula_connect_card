@@ -903,7 +903,7 @@ a child Aula lets the guardian plan for.
 **News** shows the newest posts of Aula's news feed ("Overview") for the
 login the news comes through, in Aula's order - two logins' posts woven together by their time,
 each list kept in its order: each post's day, title, first words and
-author, a picture of it where it has one, a bold title and a purple dot on a post Aula counts unread, and **Important** on one marked important - only while
+author with their picture or initials, a picture of it where it has one, a bold title and a purple dot on a post Aula counts unread, and **Important** on one marked important - only while
 it is, from its first day important to its last, as Aula shows it. Where the page shows more than one child, each post shows the faces and names
 of the children Aula relates it to; a child hidden in the
 children's bar hides the posts for it alone. A tap opens the post whole: its
@@ -928,7 +928,7 @@ tiles: each album's first picture, title and day, and
 **2 unseen** on one with pictures Aula counts unseen. While the albums come, grey tiles stand where
 they will be, and every tile whose picture is coming shimmers until it has come - still, for one
 whose device asks for less motion.
-A tap opens the album: its day, who made it, what it is about, and its pictures and videos as tiles,
+A tap opens the album: its day, who made it with their picture or initials, what it is about, and its pictures and videos as tiles,
 the unseen marked with a dot, 12 at a time as Aula's web app reads them, the next read as the last near the screen; an address naming a picture further back reads on to it. Over the
 pictures, where the album has unseen ones, the window says how many, marked with the same dot, beside
 **Mark as seen**, which tells Aula you have seen them all, where Aula Connect's options allow
@@ -979,7 +979,7 @@ messages come through, in Aula's order - two logins' threads woven together by t
 message, each list kept in its order - where Aula Connect lets you read them - else the dashboard has no
 **Messages** page and the overview no tile. Each thread's day, subject,
 the newest message's first words, the children it is about and who started it, whose initials lead it; a bold title and a blue dot on a thread you have not read, and **Sensitive** on one marked sensitive. A tap
-opens the thread as a conversation, the oldest of its newest messages first: who wrote each and
+opens the thread as a conversation, the oldest of its newest messages first: who wrote each, with their picture or initials, and
 when, by name, as Aula shows it - **You** for you - and what Aula notes,
 such as recipients changed. Under a message is what is attached to it: its
 pictures, videos, sounds, PDFs and other files, shown, opened and saved as a post's are, stepping
@@ -1019,15 +1019,18 @@ them all.
 
 ![The contacts](docs/contacts-thu-1000-380-light-blue-en-US-2child.png)
 
-**Contacts** shows the children of the groups the children the bar shows are in, each with its
-guardians under it - as Aula's portal shows them - where Aula Connect's options allow the contact
+**Contacts** shows the children of the groups the children the bar shows are in, each with the
+picture Aula has of it, else its initials, and its guardians under it - as Aula's portal shows them - where Aula Connect's options allow the contact
 lists; else the dashboard has no **Contacts** page and the overview no tile. The groups are one
 list to choose from, a child's class first, then its other groups, such as the after-school club,
 under the name of the child they are for where the children are not in the same ones. The search
 finds a child by its name or a guardian's. Each child is a line with its guardians and what they
 are to it, and a tap opens what each guardian lets Aula show of how to reach them: mobile, home
 and work phone, email and address. A tap on a number calls it, on the email writes to it, and on
-the address asks whether to show it on a map, where it is pinned to navigate to. Every child of
+the address asks whether to show it on a map, where it is pinned to navigate to. The child's picture
+stands large at the top of its window and each guardian's beside their name; a tap shows it on the
+whole screen, where it is saved, or held to be copied, as for the child's watch or a phone's
+contacts. Every child of
 the group is listed, so that the whole class is seen, the household's own marked **Your child**.
 Aula Connect keeps the lists in memory for a week, never on disk, and
 the page only while it is shown, forgetting them, what was searched and what was opened once it is
@@ -1198,6 +1201,7 @@ login it reads that kind through, your own first.
 | Reporting sick, Ferie/fri         | Coming and going               | `?aula=sick`, `?aula=vacation`                                                   |
 | What is important, hours, a child | the overview                   | `?aula=important-<child>`, `?aula=hours-<child>`, `?aula=presence-<child>`       |
 | A child of a contact list         | Contacts                       | `?aula=contact-<group>-<child>`                                                  |
+| A picture of its people           | Contacts                       | `?aula=contactpicture-<group>-<child>-<file>`                                    |
 | A list of what waits              | the overview                   | `?aula=waiting-<kind>`: `requests`, `invitations`, `messages`, `news`, `gallery` |
 | An area of what is unread         | Notifications                  | `?area=<area>`, such as `?area=pictures`, written in place                       |
 

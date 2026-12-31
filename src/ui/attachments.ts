@@ -18,7 +18,7 @@ import { aula, icon } from "./primitives.ts";
 import { leaveLook, newLook, picture, saveButton, viewer, type Exhibit } from "./viewer.ts";
 
 /** An attachment whose file Home Assistant has an address of. */
-type Kept = Attachment & { readonly file: string };
+export type Kept = Attachment & { readonly file: string };
 
 type Shown =
   | { readonly kind: "media"; readonly all: readonly Kept[]; readonly item: Kept }
@@ -63,23 +63,27 @@ export class Attachments {
   readonly #kind: WindowKind;
   readonly #window: Address;
   readonly #lists: () => readonly (readonly Attachment[])[];
+  readonly #named: boolean;
   readonly #look = newLook();
   #shown: Shown | undefined;
 
   /**
    * `window` is the address of the window it is attached in, `kind` that of a file open over it,
-   * and `lists` gives what is attached in the window, each post's or message's by itself.
+   * and `lists` gives what is attached in the window, each post's or message's by itself. With
+   * `named`, a picture on the whole screen is told by its name rather than by its place.
    */
   constructor(
     state: CardState,
     window: Address,
     kind: WindowKind,
     lists: () => readonly (readonly Attachment[])[],
+    named = false,
   ) {
     this.#state = state;
     this.#window = window;
     this.#kind = kind;
     this.#lists = lists;
+    this.#named = named;
   }
 
   /** Returns the address of the window with the file named `key` open over it. */
@@ -101,12 +105,12 @@ export class Attachments {
 
   /** Follows the browser's back and forward between the window and what is open over it. */
   follows(address: Address | undefined): boolean {
-    if (!address || address.ids[0] !== this.#window.ids[0]) return false;
+    if (!address || this.#window.ids.some((id, index) => address.ids[index] !== id)) return false;
     if (address.kind === this.#window.kind) {
       this.leave();
       return true;
     }
-    return address.kind === this.#kind && this.openNamed(String(address.ids[1]));
+    return address.kind === this.#kind && this.openNamed(String(address.ids.at(-1)));
   }
 
   /** Lets go of what is open over the window. */
@@ -128,7 +132,8 @@ export class Attachments {
     this.#shown = { kind: "media", all: mediaOf(list), item };
   }
 
-  #tapped(item: Kept, list: readonly Attachment[]): () => void {
+  /** Returns what opens a picture, a video or a PDF of `list` over the window, as a tap on it does. */
+  tapped(item: Kept, list: readonly Attachment[]): () => void {
     return () => {
       this.#open(item, list);
       this.#state.readdress(this.address(fileKey(item.file)), true);
@@ -178,7 +183,7 @@ export class Attachments {
         type="button"
         aria-haspopup="dialog"
         aria-label=${`${what}: ${item.name}`}
-        @click=${this.#tapped(item, list)}
+        @click=${this.tapped(item, list)}
       >
         ${small ? picture(small) : icon(ICONS[item.format], "gallery-none")}
         ${video ? icon("mdi:play-circle", "gallery-play") : nothing}
@@ -200,7 +205,7 @@ export class Attachments {
                 class="attached-open"
                 type="button"
                 aria-haspopup="dialog"
-                @click=${this.#tapped(item, list)}
+                @click=${this.tapped(item, list)}
               >
                 ${name}
               </button>`
@@ -264,10 +269,12 @@ export class Attachments {
       exhibit(item),
       this.#look,
       {
-        what: ctx.t(item.format === "video" ? "galleryVideo" : "galleryPicture", {
-          n: index + 1,
-          total: all.length,
-        }),
+        what: this.#named
+          ? item.name
+          : ctx.t(item.format === "video" ? "galleryVideo" : "galleryPicture", {
+              n: index + 1,
+              total: all.length,
+            }),
         near: [all[index + 1], all[index - 1]].map((near) =>
           near?.format === "picture" ? near.file : null,
         ),

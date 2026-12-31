@@ -28,9 +28,10 @@ import {
   names,
   weekBreak,
   refreshButton,
+  segments,
   type Refresh,
 } from "./primitives.ts";
-import { itemButton, kindClass, kindTile } from "./kinds.ts";
+import { byPerson, itemButton, kindClass, kindTile } from "./kinds.ts";
 import { listedNotes } from "./outcome.ts";
 import { isRead, markRead, postKey } from "./read-marks.ts";
 import { rich } from "./rich.ts";
@@ -51,9 +52,10 @@ function byLine(
   ctx: ViewContext,
   state: CardState,
 ): TemplateResult | typeof nothing {
+  const { author, author_picture } = item.post;
   const parts = [
-    ...(several ? [names(item.children, ctx)] : []),
-    ...(item.post.author ? [item.post.author] : []),
+    ...(several ? [aula(names(item.children, ctx), ctx)] : []),
+    ...(author ? [byPerson(author, author_picture, ctx)] : []),
   ];
   if (parts.length === 0) return nothing;
   return html`<span class="news-by"
@@ -65,7 +67,7 @@ function byLine(
             "news-faces",
           )
         : nothing
-    }<span>${aula(parts.join(" · "), ctx)}</span></span
+    }${segments(parts)}</span
   >`;
 }
 
@@ -170,7 +172,7 @@ export function openPost(
       const meta = [
         ...(source.several ? [names(item.children, ctx)] : []),
         `${agoText(item.day, ctx)} ${at}`,
-        ...(post.author ? [aula(post.author, ctx)] : []),
+        ...(post.author ? [byPerson(post.author, post.author_picture, ctx)] : []),
         ...(post.institution ? [aula(post.institution, ctx)] : []),
       ];
       return html`${modal(

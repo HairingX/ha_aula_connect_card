@@ -15,10 +15,17 @@ export function root(card: Card): ShadowRoot {
   return present(card.shadowRoot);
 }
 
+// What an element says, without the initials that stand in a person's face.
+function said(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  for (const face of copy.querySelectorAll(".person")) face.remove();
+  return copy.textContent;
+}
+
 /** Returns the text of each element a selector matches, its white space collapsed. */
 export function texts(card: Card, selector: string): string[] {
   return [...root(card).querySelectorAll(selector)].map((element) =>
-    element.textContent.replace(/⁠/g, "").replace(/\s+/g, " ").trim(),
+    said(element).replace(/⁠/g, "").replace(/\s+/g, " ").trim(),
   );
 }
 
